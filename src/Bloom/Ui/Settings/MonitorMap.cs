@@ -45,7 +45,9 @@ internal sealed class MonitorMap : SmoothBorder
         Margin = new Thickness(0, 12, 0, 0);
         ClipToBounds = true;
         Child = canvas;
-        foreach (var s in screens) tiles.Add((s, Tile(s)));
+        // in the order of the desktop, top to bottom and then left to right, which is the Tab order and the first monitor
+        // the keyboard goes to
+        foreach (var s in screens.OrderBy(s => s.Bounds.Top).ThenBy(s => s.Bounds.Left)) tiles.Add((s, Tile(s)));
         SizeChanged += (_, _) => Lay();
         Loaded += (_, _) =>
         {
@@ -152,11 +154,12 @@ internal sealed class MonitorMap : SmoothBorder
             if (edge > 0 && edge != s.Edge) Moved?.Invoke(s, edge, false);
         };
         // the keyboard: a Tab stop with the page's ring, the arrows move the taskbar (SettingsView.HandleKey hands them
-        // to the focused element's own key reader); held with Ctrl they are the page's, and Escape leaves the map
+        // to the focused element's own key reader); held with Ctrl they are the page's (its pages), except ← and →, which the
+        // page would give to the line it is on and so move the keyboard away from the map; Escape leaves the map
         TutorialParts.TabStop(tile, new CornerRadius(8));
         tile.Tag = (Func<Key, bool>)(key =>
         {
-            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) return false;
+            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) return key is Key.Left or Key.Right;
             if (key == Key.Escape)
             {
                 Escaped?.Invoke();

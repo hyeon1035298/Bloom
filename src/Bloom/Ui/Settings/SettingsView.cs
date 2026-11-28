@@ -414,6 +414,8 @@ internal sealed partial class SettingsView : ScrollViewer
             Select(index);
             toggle?.Invoke();
         };
+        // the keyboard moving into the line (a Tab stop inside it) selects it, so Enter and the arrows act on the line the keyboard is in
+        r.GotKeyboardFocus += (_, _) => Select(index, false);
         rows.Add((r, toggle, step));
         var into = Card(filter);
         if (into.Children.Count > 0) into.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Rule });
@@ -991,12 +993,13 @@ internal sealed partial class SettingsView : ScrollViewer
         return dot;
     }
 
-    private void Select(int i)
+    /// `scroll`: brings the row into view (not for one the keyboard is already inside, which the focus scrolls to itself).
+    private void Select(int i, bool scroll = true)
     {
         if (rows.Count == 0) return;
         sel = Math.Clamp(i, 0, rows.Count - 1);
         for (int k = 0; k < rows.Count; k++) rows[k].row.Selected = k == sel;
-        rows[sel].row.BringIntoView();
+        if (scroll) rows[sel].row.BringIntoView();
     }
 
     public bool HandleKey(Key key)
@@ -1032,6 +1035,7 @@ internal sealed partial class SettingsView : ScrollViewer
                 Select(sel - 1 < 0 ? rows.Count - 1 : sel - 1);
                 return true;
             case Key.Enter:
+                if (TutorialParts.TakesEnter(Keyboard.FocusedElement)) return false; // a chip or link with the keyboard runs itself
                 if (sel >= 0 && sel < rows.Count) rows[sel].toggle?.Invoke();
                 return true;
             case Key.Left:

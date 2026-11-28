@@ -12,7 +12,7 @@ internal sealed class ToggleKey : SmoothBorder
 {
     private readonly TextBlock text;
     private readonly TextBlock? glyph;
-    private bool on, hover;
+    private bool on, hover, pressed;
 
     /// The new state, after a click.
     public event Action<bool>? Changed;
@@ -47,10 +47,15 @@ internal sealed class ToggleKey : SmoothBorder
         MouseLeave += (_, _) =>
         {
             hover = false;
+            pressed = false;
             Paint();
         };
+        MouseLeftButtonDown += (_, _) => pressed = true;
+        // a click is a press and a release both on the key, not a button let go here that went down elsewhere
         MouseLeftButtonUp += (_, e) =>
         {
+            if (!pressed) return;
+            pressed = false;
             on = !on;
             Paint();
             Changed?.Invoke(on);

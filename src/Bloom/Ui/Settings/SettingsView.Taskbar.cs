@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Bloom.Addons;
 using Bloom.Ai;
 using Bloom.Core;
@@ -114,12 +115,15 @@ internal sealed partial class SettingsView
     /// The monitor the map gives the keyboard after the page is built again (the one an arrow key just moved).
     private string? edgeMapFocus;
 
+    /// The keyboard goes to the Windows대로 chip once the page is built again (it was used with a key).
+    private bool edgeChipFocus;
+
     /// 화면의 어디에: a map of the monitors (MonitorMap), each with its taskbar on the edge it is on; a click on an edge of
     /// a monitor, or an arrow key on one, moves it there. While the add-on can set each monitor's edge (PerMonitorEdges,
     /// with records it has listed: one per monitor with a taskbar), that monitor's record changes and a monitor with
     /// no record has no taskbar to move; else pill.edge changes and every monitor's taskbar moves with it. With Windows'
     /// taskbar on the main display only, the others are drawn without one. Windows대로 at the top right (Enter on the
-    /// line, or Space with the keyboard on it) gives the place back to Windows: pill.edge "windows" and every record 0;
+    /// line, or Space or Enter with the keyboard on it) gives the place back to Windows: pill.edge "windows" and every record 0;
     /// ←→ on the line take the keyboard into the map.
     private void EdgeMap(AddonSchema schema, AddonValues v, string filter)
     {
@@ -158,7 +162,7 @@ internal sealed partial class SettingsView
         // on while every taskbar follows Windows: pill.edge "windows", and the connected monitors' records 0 while the add-on
         // reads them
         bool windows = v.Text("pill.edge") == "windows" && (!own || connected.All(id => MonitorEdge(v.Record(key, id, "edge")) == 0));
-        void UseWindows()
+        void UseWindows(bool keyboard)
         {
             // already on, it stays on (the chip is drawn again as it was): an edge picked on the map turns it off
             if (!windows)
@@ -167,12 +171,19 @@ internal sealed partial class SettingsView
                 foreach (var r in records) v.SetRecord(key, r.id, "edge", System.Text.Json.Nodes.JsonValue.Create(0));
             }
             edgeMapFocus = null;
+            edgeChipFocus = keyboard;
             Dispatcher.BeginInvoke(TaskbarRebuild);
         }
         var chip = new ToggleKey(OptionLabel("pill.edge", "windows")!, windows) { VerticalAlignment = VerticalAlignment.Top };
-        chip.Changed += _ => UseWindows();
+        chip.Changed += _ => UseWindows(false);
         TutorialParts.TabStop(chip, new CornerRadius(10));
-        TutorialParts.Keys(chip, UseWindows);
+        // Enter is the chip's own while it has the keyboard (SettingsView.HandleKey leaves it), not the selected line's
+        TutorialParts.Keys(chip, () => UseWindows(true), enter: true);
+        if (edgeChipFocus)
+        {
+            edgeChipFocus = false;
+            chip.Loaded += (_, _) => Dispatcher.BeginInvoke(() => Keyboard.Focus(chip), DispatcherPriority.Input);
+        }
         var drawn = new MonitorMap(map, edgeMapFocus);
         edgeMapFocus = null;
         drawn.Moved += (s, edge, keyboard) =>
@@ -201,7 +212,7 @@ internal sealed partial class SettingsView
             all.Children.Add(drawn);
             r.Add(all, new GridLength(1, GridUnitType.Star));
             return r;
-        }, UseWindows, _ =>
+        }, () => UseWindows(true), _ =>
         {
             drawn.FocusFirst();
             return true;
