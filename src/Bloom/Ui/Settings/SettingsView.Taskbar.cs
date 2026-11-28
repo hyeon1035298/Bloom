@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Bloom.Addons;
 using Bloom.Ai;
@@ -116,8 +117,10 @@ internal sealed partial class SettingsView
     /// 화면의 어디에: a map of the monitors (MonitorMap), each with its taskbar on the edge it is on; a click on an edge of
     /// a monitor, or an arrow key on one, moves it there. While the add-on can set each monitor's edge (PerMonitorEdges,
     /// with records it has listed: one per monitor with a taskbar), that monitor's record changes and a monitor with
-    /// no record has no taskbar to move; else pill.edge changes and every monitor's taskbar moves with it. Windows대로
-    /// at the top right gives the place back to Windows: pill.edge "windows" and every record 0.
+    /// no record has no taskbar to move; else pill.edge changes and every monitor's taskbar moves with it. With Windows'
+    /// taskbar on the main display only, the others are drawn without one. Windows대로 at the top right (Enter on the
+    /// line, or Space with the keyboard on it) gives the place back to Windows: pill.edge "windows" and every record 0;
+    /// ←→ on the line take the keyboard into the map.
     private void EdgeMap(AddonSchema schema, AddonValues v, string filter)
     {
         const string key = "pill.monitorEdges";
@@ -126,28 +129,50 @@ internal sealed partial class SettingsView
         if (Record(title, sub, filter)) return;
         var records = schema[key] is null ? [] : v.Records(key);
         var screens = Native.MonitorNames.Read().Where(s => s.Width > 0 && s.Height > 0).ToList();
-        string? RecordOf(Native.MonitorNames.Screen s) => records.FirstOrDefault(r => string.Equals(r.id, s.Id, StringComparison.OrdinalIgnoreCase)).id;
-        // records none of the connected monitors answers to (an id derived differently): the common edge, as without
+        string? Find(string id) => records.FirstOrDefault(r => string.Equals(r.id, id, StringComparison.OrdinalIgnoreCase)).id;
+        string? Direct(Native.MonitorNames.Screen s) => Find(s.Id) ?? Find("DISPLAY" + s.Number.ToString(CultureInfo.InvariantCulture));
+        // a record under an id derived another way (one side fell back to the GDI name, or read a cloned output through
+        // another path): the one under DISPLAY<n>, else the only one with the monitor's name that no other monitor answers to
+        string? RecordOf(Native.MonitorNames.Screen s)
+        {
+            if (Direct(s) is { } id) return id;
+            if (s.Name.Length == 0) return null;
+            var named = records.Where(r => r.name == s.Name && !screens.Exists(o => o != s && Direct(o) == r.id)).ToList();
+            return named.Count == 1 ? named[0].id : null;
+        }
+        // records none of the connected monitors answers to: the common edge, as without
         bool own = PerMonitorEdges(v) && screens.Exists(s => RecordOf(s) is not null);
+        bool allDisplays = TaskbarOnAllDisplays();
         var map = new List<MonitorMap.Screen>();
+        var connected = new List<string>();
         foreach (var s in screens)
         {
             string? id = RecordOf(s);
+            if (id is not null) connected.Add(id);
             string name = s.Name.Length > 0 ? s.Name : records.FirstOrDefault(r => r.id == id).name is { Length: > 0 } n ? n : Tr("이름 없는 모니터", "Unnamed Monitor");
-            int edge = own ? id is null ? 0 : EdgeOf(v, id) : CommonEdge(v);
+            int edge = !HasTaskbar(s.Primary, allDisplays, own, id is not null) ? 0 : own ? EdgeOf(v, id) : CommonEdge(v);
             map.Add(new MonitorMap.Screen(id ?? s.Id, name, s.Primary, new Rect(s.X, s.Y, s.Width, s.Height), edge));
         }
         // no display configuration to read: one monitor stands for all of them, its edge the common one
         if (map.Count == 0) map.Add(new MonitorMap.Screen("", Tr("이름 없는 모니터", "Unnamed Monitor"), true, new Rect(0, 0, 1920, 1080), CommonEdge(v)));
-        bool windows = v.Text("pill.edge") == "windows" && records.All(r => MonitorEdge(v.Record(key, r.id, "edge")) == 0);
-        var chip = new ToggleKey(OptionLabel("pill.edge", "windows")!, windows) { VerticalAlignment = VerticalAlignment.Top };
-        chip.Changed += _ =>
+        // on while every taskbar follows Windows: pill.edge "windows", and the connected monitors' records 0 while the add-on
+        // reads them
+        bool windows = v.Text("pill.edge") == "windows" && (!own || connected.All(id => MonitorEdge(v.Record(key, id, "edge")) == 0));
+        void UseWindows()
         {
-            v.Set("pill.edge", "windows");
-            foreach (var r in records) v.SetRecord(key, r.id, "edge", System.Text.Json.Nodes.JsonValue.Create(0));
+            // already on, it stays on (the chip is drawn again as it was): an edge picked on the map turns it off
+            if (!windows)
+            {
+                v.Set("pill.edge", "windows");
+                foreach (var r in records) v.SetRecord(key, r.id, "edge", System.Text.Json.Nodes.JsonValue.Create(0));
+            }
             edgeMapFocus = null;
             Dispatcher.BeginInvoke(TaskbarRebuild);
-        };
+        }
+        var chip = new ToggleKey(OptionLabel("pill.edge", "windows")!, windows) { VerticalAlignment = VerticalAlignment.Top };
+        chip.Changed += _ => UseWindows();
+        TutorialParts.TabStop(chip, new CornerRadius(10));
+        TutorialParts.Keys(chip, UseWindows);
         var drawn = new MonitorMap(map, edgeMapFocus);
         edgeMapFocus = null;
         drawn.Moved += (s, edge, keyboard) =>
@@ -157,7 +182,7 @@ internal sealed partial class SettingsView
             edgeMapFocus = keyboard ? s.Id : null;
             Dispatcher.BeginInvoke(TaskbarRebuild); // the bars and the preview follow
         };
-        Place(title, sub, () =>
+        var placed = Place(title, sub, () =>
         {
             var r = new Row(null) { Height = double.NaN, MinHeight = 56, Margin = new Thickness(0), Padding = new Thickness(0, 9, 12, 12), Selectable = false };
             var head = new DockPanel { LastChildFill = true };
@@ -176,11 +201,20 @@ internal sealed partial class SettingsView
             all.Children.Add(drawn);
             r.Add(all, new GridLength(1, GridUnitType.Star));
             return r;
-        }, drawn.FocusFirst, _ =>
+        }, UseWindows, _ =>
         {
             drawn.FocusFirst();
             return true;
         }, filter);
+        if (placed is null) return;
+        int at = rows.Count - 1;
+        // a click on the line (its title, the map between the monitors) only picks it: Windows대로 is the chip's to click
+        placed.Clicked = () => Select(at);
+        drawn.Escaped += () =>
+        {
+            Select(at);
+            Keyboard.ClearFocus();
+        };
     }
 
     /// The size preset the three numbers match ("m" while the add-on leaves the size to Windows), else "custom".

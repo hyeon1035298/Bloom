@@ -166,6 +166,26 @@ internal static class TaskbarMap
         }
     }
 
+    /// Whether Windows shows a taskbar on every display (its "Show my taskbar on all displays"):
+    /// Explorer\Advanced's MMTaskbarEnabled, on when it is not there (Windows' own default).
+    public static bool TaskbarOnAllDisplays()
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
+            return k?.GetValue("MMTaskbarEnabled") is not int n || n != 0;
+        }
+        catch (System.Exception e) when (e is System.Security.SecurityException or System.IO.IOException or System.UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// Whether a monitor has a taskbar to draw on the map: with Windows' taskbar on the main display only
+    /// (`allDisplays` false) just the main one, and while each monitor has its own edge (`own`) only one the add-on has
+    /// a record for (`recorded`).
+    public static bool HasTaskbar(bool primary, bool allDisplays, bool own, bool recorded) => (primary || allDisplays) && (!own || recorded);
+
     /// The edge a monitor's taskbar is on (1 top, 2 bottom, 3 left, 4 right): its own in pill.monitorEdges while the
     /// add-on can use it (PerMonitorEdges), else the common one. `id`: the monitor's AddonId, null for the common edge.
     public static int EdgeOf(Bloom.Addons.AddonValues v, string? id)

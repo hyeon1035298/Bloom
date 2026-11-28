@@ -22,11 +22,17 @@ internal sealed class MonitorMap : SmoothBorder
     /// A monitor's taskbar moved to an edge (`keyboard`: by an arrow key).
     public event Action<Screen, int, bool>? Moved;
 
+    /// Escape on a monitor with the keyboard: the keyboard goes back to the page's lines.
+    public event Action? Escaped;
+
     private const double Area = 300, Pad = 20, Gap = 3, Thick = 7, Inset = 4;
 
     private readonly List<(Screen screen, SmoothBorder tile)> tiles = new();
     private readonly Canvas canvas = new();
     private readonly string? focus;
+
+    /// The monitor the left button went down on, for the release to count only there.
+    private SmoothBorder? down;
 
     /// `focus`: the id of the monitor to give the keyboard once shown (the one an arrow key just moved, the page built
     /// again under it).
@@ -48,7 +54,7 @@ internal sealed class MonitorMap : SmoothBorder
         };
     }
 
-    /// The first monitor with a taskbar takes the keyboard (Enter or ←→ on the map's line).
+    /// The first monitor with a taskbar takes the keyboard (←→ on the map's line).
     public void FocusFirst()
     {
         if (tiles.FirstOrDefault(t => t.screen.Edge > 0).tile is { } tile) Keyboard.Focus(tile);
@@ -65,7 +71,8 @@ internal sealed class MonitorMap : SmoothBorder
         double x0 = (w - (right - left) * k) / 2, y0 = (h - (bottom - top) * k) / 2;
         foreach (var (s, tile) in tiles)
         {
-            double tw = Math.Max(24, s.Bounds.Width * k - 2 * Gap), th = Math.Max(24, s.Bounds.Height * k - 2 * Gap);
+            // inside its own share of the area, however small, so no two monitors overlap
+            double tw = Math.Max(0, s.Bounds.Width * k - 2 * Gap), th = Math.Max(0, s.Bounds.Height * k - 2 * Gap);
             tile.Width = Math.Round(tw);
             tile.Height = Math.Round(th);
             Canvas.SetLeft(tile, Math.Round(x0 + (s.Bounds.Left - left) * k + Gap));
@@ -129,18 +136,32 @@ internal sealed class MonitorMap : SmoothBorder
             ghost.Visibility = Visibility.Visible;
         }
         tile.MouseMove += (_, e) => Hover(Near(e.GetPosition(tile)));
-        tile.MouseLeave += (_, _) => Hover(0);
+        tile.MouseLeave += (_, _) =>
+        {
+            Hover(0);
+            down = null;
+        };
+        tile.MouseLeftButtonDown += (_, _) => down = tile;
         tile.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
+            bool mine = down == tile; // not a press that started elsewhere and was let go here
+            down = null;
+            if (!mine) return;
             int edge = Near(e.GetPosition(tile));
             if (edge > 0 && edge != s.Edge) Moved?.Invoke(s, edge, false);
         };
         // the keyboard: a Tab stop with the page's ring, the arrows move the taskbar (SettingsView.HandleKey hands them
-        // to the focused element's own key reader)
+        // to the focused element's own key reader); held with Ctrl they are the page's, and Escape leaves the map
         TutorialParts.TabStop(tile, new CornerRadius(8));
         tile.Tag = (Func<Key, bool>)(key =>
         {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) return false;
+            if (key == Key.Escape)
+            {
+                Escaped?.Invoke();
+                return true;
+            }
             int edge = key switch { Key.Up => 1, Key.Down => 2, Key.Left => 3, Key.Right => 4, _ => 0 };
             if (edge == 0) return false;
             if (edge != s.Edge) Moved?.Invoke(s, edge, true);
