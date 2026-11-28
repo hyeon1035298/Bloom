@@ -2746,7 +2746,8 @@ Taskbar height and icon size	任务栏高度与图标大小
 Blurs the backdrop behind pills	使胶囊背景呈现模糊透光效果
 Clicking the flower button opens or closes Bloom	点击花朵按钮可打开或关闭 Bloom
 Position on screen	屏幕位置
-Does not change Windows Settings	不更改 Windows 系统设置
+Click a monitor's edge to move its taskbar there	点击显示器的边缘，任务栏就会移到那一侧
+Primary monitor	主显示器
 Pill alignment	胶囊对齐方式
 Changing a number sets the size above to ‘Custom’	修改数值后，上方的大小将变为“自定义”
 Taskbar Tray	任务栏托盘

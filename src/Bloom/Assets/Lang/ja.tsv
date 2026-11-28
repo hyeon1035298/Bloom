@@ -2746,7 +2746,8 @@ Taskbar height and icon size	タスクバーの高さとアイコンサイズ
 Blurs the backdrop behind pills	ピルの背後をぼかして透かします
 Clicking the flower button opens or closes Bloom	花ボタンをクリックすると Bloom を開閉します
 Position on screen	画面上の位置
-Does not change Windows Settings	Windows の設定は変更しません
+Click a monitor's edge to move its taskbar there	モニターの端をクリックするとタスクバーがその位置に移動します
+Primary monitor	メインモニター
 Pill alignment	ピルの配置
 Changing a number sets the size above to ‘Custom’	数値を変更すると上のサイズは「カスタム」になります
 Taskbar Tray	タスクバートレイ
