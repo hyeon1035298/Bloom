@@ -138,6 +138,11 @@ internal static class TaskbarMap
     /// (3 and 4 are kept for the sides).
     public static int MonitorEdge(System.Text.Json.Nodes.JsonNode? edge) => Bloom.Addons.AddonSchema.Int(edge) is int e and (1 or 2) ? e : 0;
 
+    /// Whether the add-on can give each monitor its own edge on this Windows build: true only when it wrote
+    /// "perMonitorEdges": true into prefs.json (missing: no). Without it, pill.monitorEdges' records do nothing.
+    public static bool PerMonitorEdges(Bloom.Addons.AddonValues v) =>
+        v.FileField("pill.monitorEdges", "perMonitorEdges") is System.Text.Json.Nodes.JsonValue j && j.GetValueKind() == System.Text.Json.JsonValueKind.True;
+
     /// Numbers the add-on reads as "not set" (its about texts say so): shown as words, never as the number.
     private static readonly Dictionary<string, int> Unset = new()
     {

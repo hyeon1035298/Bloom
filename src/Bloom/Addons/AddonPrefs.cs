@@ -12,7 +12,9 @@ namespace Bloom.Addons;
 /// A JSON file in an add-on's data folder where the add-on keeps its window's settings, which Bloom changes too
 /// (settings.schema.json's "file"). Read again whenever it changed on disk. A change touches only its own field: on
 /// writing, the file is read fresh, the waiting changes are put in and the whole is written by rename, so the add-on's
-/// other fields (and what it wrote in the meantime) stay. A run of changes is written at most ten times a second.
+/// other fields (and what it wrote in the meantime) stay. A run of changes is written at most ten times a second. While the
+/// file is there but cannot be read, nothing is written (that would put only the waiting changes in place of the add-on's
+/// fields): the changes wait and the write is tried again a second later.
 internal sealed class AddonPrefs
 {
     private readonly string file;
@@ -20,7 +22,10 @@ internal sealed class AddonPrefs
     private readonly List<(string[] path, JsonNode value)> pending = new();
     private JsonObject now = new();
     private (DateTime time, long length) seen;
+    private bool unread; // the last read of an existing file failed
     private Timer? timer;
+
+    private static readonly TimeSpan RetryEvery = TimeSpan.FromSeconds(1);
 
     public AddonPrefs(string file) => this.file = file;
 
@@ -58,6 +63,11 @@ internal sealed class AddonPrefs
             timer = null;
             if (pending.Count == 0) return;
             Fresh(true);
+            if (unread)
+            {
+                timer = new Timer(_ => Flush(), null, RetryEvery, Timeout.InfiniteTimeSpan);
+                return;
+            }
             pending.Clear();
             string text = now.ToJsonString();
             try
@@ -73,21 +83,27 @@ internal sealed class AddonPrefs
         }
     }
 
-    /// Reads the file again when it changed (`force`: always), then puts the waiting changes back on top.
+    /// Reads the file again when it changed (`force`: always), then puts the waiting changes back on top. A missing or
+    /// empty file reads as {}. A read that fails (not JSON, not an object, locked) keeps what was read before and is tried
+    /// again on the next call; `unread` says so until a read works.
     private void Fresh(bool force)
     {
         var stamp = Stamp();
-        if (!force && stamp == seen) return;
-        seen = stamp;
+        if (!force && !unread && stamp == seen) return;
         JsonObject read = new();
         try
         {
-            if (stamp.length > 0 && JsonNode.Parse(System.IO.File.ReadAllText(file)) is JsonObject o) read = o;
+            if (stamp.length > 0)
+                read = JsonNode.Parse(System.IO.File.ReadAllText(file)) as JsonObject ?? throw new JsonException("not a JSON object");
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            Log.Error("add-on prefs " + Path.GetFileName(file), e);
+            if (!unread) Log.Error("add-on prefs " + Path.GetFileName(file), e); // once per run of failures
+            unread = true;
+            return;
         }
+        unread = false;
+        seen = stamp;
         foreach (var (path, value) in pending) Put(read, path, value.DeepClone());
         now = read;
     }

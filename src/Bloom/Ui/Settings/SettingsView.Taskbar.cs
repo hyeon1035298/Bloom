@@ -111,13 +111,14 @@ internal sealed partial class SettingsView
         Fold("look", Section.LookMore, schema, v, filter, Tr("숫자로 바꾸면 위의 크기는 ‘직접’이 됩니다", "Changing a number sets the size above to ‘Custom’"));
     }
 
-    /// Under 화면의 어디에, with two or more monitors the add-on has listed (it lists each one with a taskbar): a line per
+    /// Under 화면의 어디에, when the add-on says it can set each monitor's edge on this Windows build (PerMonitorEdges) and
+    /// with two or more monitors it has listed (it lists each one with a taskbar): a line per
     /// monitor, 공통 (the line above), 위 or 아래. Named as the monitor names itself (and the main one as such), else as
     /// the add-on wrote it.
     private void MonitorEdges(AddonSchema schema, AddonValues v, string filter)
     {
         const string key = "pill.monitorEdges";
-        if (schema[key] is null || schema["pill.edge"] is null) return;
+        if (schema[key] is null || schema["pill.edge"] is null || !PerMonitorEdges(v)) return;
         var records = v.Records(key);
         if (records.Count < 2) return;
         var screens = Native.MonitorNames.Read();

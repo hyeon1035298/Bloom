@@ -137,12 +137,13 @@ internal static class AddonPreviews
         };
     }
 
-    /// Whether the main monitor's taskbar is at the top: its own edge in pill.monitorEdges, else pill.edge.
+    /// Whether the main monitor's taskbar is at the top: its own edge in pill.monitorEdges when the add-on can use it
+    /// (PerMonitorEdges), else pill.edge.
     private static bool TopOnMain(AddonValues v)
     {
         const string key = "pill.monitorEdges";
         int own = 0;
-        var records = v.Records(key);
+        var records = TaskbarMap.PerMonitorEdges(v) ? v.Records(key) : [];
         if (records.Count > 0 && Native.MonitorNames.Read().FirstOrDefault(s => s.Primary) is { } main
             && records.FirstOrDefault(r => string.Equals(r.id, main.Id, StringComparison.OrdinalIgnoreCase)).id is { } id)
             own = TaskbarMap.MonitorEdge(v.Record(key, id, "edge"));

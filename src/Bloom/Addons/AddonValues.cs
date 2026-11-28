@@ -97,6 +97,10 @@ internal sealed class AddonValues
             item.Label is { } l && p.Value![l] is JsonValue v && v.TryGetValue(out string? n) && n.Length > 0 ? n : p.Key)).ToList();
     }
 
+    /// A top-level field of the file the setting `key` lives in, one the add-on writes for Bloom to read; null when the
+    /// setting is not in a file or the field is not there.
+    public JsonNode? FileField(string key, string field) => InFile(key) is { } item ? Prefs(item).Get(field) : null;
+
     /// One field of a record, else that field's default.
     public JsonNode? Record(string key, string id, string field)
     {
