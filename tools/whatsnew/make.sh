@@ -49,5 +49,11 @@ case "$1" in
   for lang in ko en; do
     python "$here/pack.py" "$DRAW_FRAMES/drawclip-$lang" "$out/draw-$lang.webp"
   done ;;
+1.7.0)
+  # the taskbar page's monitor map: take its frames first, one capture folder for both languages in $EDGE_FRAMES:
+  #   Bloom.exe --data <empty folder> --no-hook --no-tray --demo --lang <lang> --capture $EDGE_FRAMES --qa-set edgeclip
+  for lang in ko en; do
+    python "$here/pack.py" "$EDGE_FRAMES/edgeclip-$lang" "$out/edge-$lang.webp"
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

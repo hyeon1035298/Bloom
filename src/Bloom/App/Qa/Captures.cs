@@ -60,6 +60,7 @@ internal static partial class Captures
         ["new"] = NewScreens,
         ["draw"] = DrawScreens,
         ["drawclip"] = DrawClipScreens,
+        ["edgeclip"] = EdgeClipScreens,
         ["guide"] = GuideScreens,
         ["home"] = HomeScreens,
         ["homecmd"] = HomeCommandScreens,

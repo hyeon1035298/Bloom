@@ -28,6 +28,7 @@ internal sealed class MonitorMap : SmoothBorder
     private const double Area = 300, Pad = 20, Gap = 3, Thick = 7, Inset = 4;
 
     private readonly List<(Screen screen, SmoothBorder tile)> tiles = new();
+    private readonly Dictionary<string, Action<int>> hovers = new();
     private readonly Canvas canvas = new();
     private readonly string? focus;
 
@@ -150,6 +151,7 @@ internal sealed class MonitorMap : SmoothBorder
             Put(ghost, edge, tile);
             ghost.Visibility = Visibility.Visible;
         }
+        hovers[s.Id] = Hover;
         tile.MouseMove += (_, e) => Hover(Near(e.GetPosition(tile)));
         tile.MouseLeave += (_, _) =>
         {
@@ -184,6 +186,16 @@ internal sealed class MonitorMap : SmoothBorder
             return true;
         });
         return tile;
+    }
+
+    /// QA: the pointer near `edge` of monitor `id` (0: away), as a mouse there shows it.
+    internal void HoverForQa(string id, int edge) => hovers[id](edge);
+
+    /// QA: where monitor `id` is drawn, in the map's DIPs.
+    internal Rect TileForQa(string id)
+    {
+        var tile = tiles.First(t => t.screen.Id == id).tile;
+        return new Rect(Canvas.GetLeft(tile), Canvas.GetTop(tile), tile.Width, tile.Height);
     }
 
     /// A bar along `edge` of the tile, inset from it and centred along it, half the tile's shorter side long.

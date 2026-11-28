@@ -196,21 +196,7 @@ internal sealed partial class SettingsView
         var placed = Place(title, sub, () =>
         {
             var r = new Row(null) { Height = double.NaN, MinHeight = 56, Margin = new Thickness(0), Padding = new Thickness(0, 9, 12, 12), Selectable = false };
-            var head = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(chip, Dock.Right);
-            chip.Margin = new Thickness(16, 0, 0, 0);
-            head.Children.Add(chip);
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(Theme.T(title, 13, Theme.P.Text, Theme.Medium));
-            var line = Theme.T(Hangul.KeepAll(sub), 12, Theme.P.TextFaint);
-            line.TextWrapping = TextWrapping.Wrap;
-            line.Margin = new Thickness(0, 2, 0, 0);
-            text.Children.Add(line);
-            head.Children.Add(text);
-            var all = new StackPanel();
-            all.Children.Add(head);
-            all.Children.Add(drawn);
-            r.Add(all, new GridLength(1, GridUnitType.Star));
+            r.Add(EdgeMapLine(title, sub, chip, drawn), new GridLength(1, GridUnitType.Star));
             return r;
         }, () => UseWindows(true), _ =>
         {
@@ -226,6 +212,27 @@ internal sealed partial class SettingsView
             Select(at);
             Keyboard.ClearFocus();
         };
+    }
+
+    /// 화면의 어디에's line inside its row: the title and its line beside the Windows대로 chip, the map under them (also
+    /// the picture of 바뀐 점, Captures.EdgeClip).
+    internal static StackPanel EdgeMapLine(string title, string sub, ToggleKey chip, MonitorMap map)
+    {
+        var head = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(chip, Dock.Right);
+        chip.Margin = new Thickness(16, 0, 0, 0);
+        head.Children.Add(chip);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Theme.T(title, 13, Theme.P.Text, Theme.Medium));
+        var line = Theme.T(Hangul.KeepAll(sub), 12, Theme.P.TextFaint);
+        line.TextWrapping = TextWrapping.Wrap;
+        line.Margin = new Thickness(0, 2, 0, 0);
+        text.Children.Add(line);
+        head.Children.Add(text);
+        var all = new StackPanel();
+        all.Children.Add(head);
+        all.Children.Add(map);
+        return all;
     }
 
     /// The size preset the three numbers match ("m" while the add-on leaves the size to Windows), else "custom".
