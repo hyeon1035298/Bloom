@@ -1000,6 +1000,9 @@ internal sealed partial class SettingsView : ScrollViewer
         sel = Math.Clamp(i, 0, rows.Count - 1);
         for (int k = 0; k < rows.Count; k++) rows[k].row.Selected = k == sel;
         if (scroll) rows[sel].row.BringIntoView();
+        // the keyboard in another line's part (a chip, a link) goes back to the search box: Enter acts on the selected line
+        // and typing goes on there
+        if (Keyboard.FocusedElement is DependencyObject held && rows.Where((r, k) => k != sel && r.row.IsAncestorOf(held)).Any()) FocusFilter?.Invoke();
     }
 
     public bool HandleKey(Key key)

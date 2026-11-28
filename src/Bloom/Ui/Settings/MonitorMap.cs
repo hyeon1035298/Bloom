@@ -45,15 +45,28 @@ internal sealed class MonitorMap : SmoothBorder
         Margin = new Thickness(0, 12, 0, 0);
         ClipToBounds = true;
         Child = canvas;
-        // in the order of the desktop, top to bottom and then left to right, which is the Tab order and the first monitor
-        // the keyboard goes to
-        foreach (var s in screens.OrderBy(s => s.Bounds.Top).ThenBy(s => s.Bounds.Left)) tiles.Add((s, Tile(s)));
+        // in the order of the desktop, which is the Tab order and the first monitor the keyboard goes to
+        foreach (var s in ByPlace(screens)) tiles.Add((s, Tile(s)));
         SizeChanged += (_, _) => Lay();
         Loaded += (_, _) =>
         {
             if (focus is null || tiles.FirstOrDefault(t => t.screen.Id == focus).tile is not { } tile) return;
             Dispatcher.BeginInvoke(() => Keyboard.Focus(tile), DispatcherPriority.Input);
         };
+    }
+
+    /// The monitors in rows, as the desktop reads: those whose vertical ranges overlap share a row (a few pixels of offset
+    /// between side-by-side screens do not matter), the rows top to bottom and each row left to right.
+    internal static List<Screen> ByPlace(IEnumerable<Screen> screens)
+    {
+        var rows = new List<(double bottom, List<Screen> members)>();
+        foreach (var s in screens.OrderBy(s => s.Bounds.Top))
+        {
+            if (rows.Count > 0 && s.Bounds.Top < rows[^1].bottom) rows[^1] = (Math.Max(rows[^1].bottom, s.Bounds.Bottom), rows[^1].members);
+            else rows.Add((s.Bounds.Bottom, new List<Screen>()));
+            rows[^1].members.Add(s);
+        }
+        return rows.SelectMany(r => r.members.OrderBy(s => s.Bounds.Left)).ToList();
     }
 
     /// The first monitor with a taskbar takes the keyboard (←→ on the map's line).
