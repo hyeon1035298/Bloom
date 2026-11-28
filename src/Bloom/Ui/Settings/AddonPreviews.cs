@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -115,7 +116,7 @@ internal static class AddonPreviews
             TopLine = style == "glass" ? new SolidColorBrush(Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)) : null,
             Child = row,
             HorizontalAlignment = v.Text("pill.align") switch { "left" => HorizontalAlignment.Left, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Center },
-            VerticalAlignment = v.Text("pill.edge") == "top" ? VerticalAlignment.Top : VerticalAlignment.Bottom,
+            VerticalAlignment = TopOnMain(v) ? VerticalAlignment.Top : VerticalAlignment.Bottom,
             Margin = new Thickness(12, 9, 12, 9),
         };
         pill.Lift(10, 2, 0.14);
@@ -134,6 +135,18 @@ internal static class AddonPreviews
             ClipToBounds = true,
             Child = desk,
         };
+    }
+
+    /// Whether the main monitor's taskbar is at the top: its own edge in pill.monitorEdges, else pill.edge.
+    private static bool TopOnMain(AddonValues v)
+    {
+        const string key = "pill.monitorEdges";
+        int own = 0;
+        var records = v.Records(key);
+        if (records.Count > 0 && Native.MonitorNames.Read().FirstOrDefault(s => s.Primary) is { } main
+            && records.FirstOrDefault(r => string.Equals(r.id, main.Id, StringComparison.OrdinalIgnoreCase)).id is { } id)
+            own = TaskbarMap.MonitorEdge(v.Record(key, id, "edge"));
+        return own == 0 ? v.Text("pill.edge") == "top" : own == 1;
     }
 
     /// "21:41", or "오후 9:41" / "9:41 PM" on a 12-hour clock.

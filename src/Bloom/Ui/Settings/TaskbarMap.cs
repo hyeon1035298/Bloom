@@ -21,6 +21,7 @@ internal static class TaskbarMap
         Curated, // a row written for the page (size, background, start button, media, usage, island, hover)
         SetWith, // set together with a curated row, never shown alone (size.enabled, autohide.enabled)
         Running, // the running folder's switch and name in the folder editor
+        Kept, // records the add-on keeps for itself (the island's place on each monitor): no line of their own
     }
 
     internal readonly record struct Entry(string Key, Section Section, Control Control);
@@ -34,6 +35,7 @@ internal static class TaskbarMap
         new("pill.glass", Section.Look, Control.SetWith), // Bloom's own 유리 효과 (AddonHub.FollowTheme)
         new("start.mode", Section.Look, Control.Curated),
         new("pill.edge", Section.Look, Control.Choice),
+        new("pill.monitorEdges", Section.Look, Control.Curated), // a line per monitor under 화면의 어디에, with two or more
         new("pill.align", Section.Look, Control.Choice),
         new("size.taskbarHeight", Section.LookMore, Control.Number),
         new("size.iconSize", Section.LookMore, Control.Number),
@@ -76,6 +78,7 @@ internal static class TaskbarMap
         new("island.showMemory", Section.Island, Control.Chip),
         new("island.showCpu", Section.Island, Control.Chip),
         new("island.hoverTransparency", Section.Island, Control.Curated),
+        new("island.positions", Section.IslandMore, Control.Kept), // set by Ctrl-dragging the island
         new("island.height", Section.IslandMore, Control.Number),
         new("island.width", Section.IslandMore, Control.Number),
         new("island.clockAt", Section.IslandMore, Control.Choice),
@@ -130,6 +133,10 @@ internal static class TaskbarMap
         "folders" => Section.FoldersMore,
         _ => null,
     };
+
+    /// A monitor's own edge in pill.monitorEdges: 1 top, 2 bottom; 0 follows pill.edge, and so does any other number
+    /// (3 and 4 are kept for the sides).
+    public static int MonitorEdge(System.Text.Json.Nodes.JsonNode? edge) => Bloom.Addons.AddonSchema.Int(edge) is int e and (1 or 2) ? e : 0;
 
     /// Numbers the add-on reads as "not set" (its about texts say so): shown as words, never as the number.
     private static readonly Dictionary<string, int> Unset = new()

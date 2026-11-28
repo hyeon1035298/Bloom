@@ -7,7 +7,8 @@ namespace Bloom.Native;
 /// The monitors connected now, by the number in their GDI name (\\.\DISPLAY<n>, the number add-ons pick a monitor by),
 /// with the name the monitor gives itself (its model name, from its EDID through Windows' display configuration) and
 /// whether it is the main one; where it sits on the desktop (pixels) and its scale (1 = 96 DPI), for the add-on pages'
-/// map of the monitors. Read when a settings page shows a monitor choice, never on a poll.
+/// map of the monitors; and the id the taskbar add-on keeps its per-monitor records under (AddonId). Read when a settings
+/// page shows a monitor choice, never on a poll.
 internal static class MonitorNames
 {
     internal sealed record Screen(int Number, string Name, bool Primary)
@@ -17,6 +18,7 @@ internal static class MonitorNames
         public int Width { get; init; }
         public int Height { get; init; }
         public double Scale { get; init; } = 1;
+        public string Id { get; init; } = "";
     }
 
     public static IReadOnlyList<Screen> Read()
@@ -37,12 +39,14 @@ internal static class MonitorNames
                 const string Prefix = @"\\.\DISPLAY";
                 if (!gdi.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) || !int.TryParse(gdi[Prefix.Length..], out int number)) continue;
                 var target = new TARGET_NAME { header = new HEADER { type = GET_TARGET_NAME, size = Marshal.SizeOf<TARGET_NAME>(), adapterId = p.targetAdapter, id = p.targetId } };
-                string name = DisplayConfigGetDeviceInfo(ref target) == 0 ? (target.monitorFriendlyDeviceName ?? "").Trim() : "";
+                bool named = DisplayConfigGetDeviceInfo(ref target) == 0;
+                string name = named ? (target.monitorFriendlyDeviceName ?? "").Trim() : "";
+                string id = AddonId(named ? target.monitorDevicePath : null, number);
                 // the main monitor is the one at the desktop's origin
                 var mode = p.sourceModeIndex < modeCount && modes[p.sourceModeIndex].infoType == MODE_SOURCE ? modes[p.sourceModeIndex] : default;
                 bool primary = mode is { infoType: MODE_SOURCE, x: 0, y: 0 };
                 if (list.Exists(s => s.Number == number)) continue; // a cloned display: once
-                list.Add(new Screen(number, name, primary) { X = mode.x, Y = mode.y, Width = (int)mode.width, Height = (int)mode.height, Scale = ScaleAt(mode) });
+                list.Add(new Screen(number, name, primary) { X = mode.x, Y = mode.y, Width = (int)mode.width, Height = (int)mode.height, Scale = ScaleAt(mode), Id = id });
             }
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
@@ -51,6 +55,19 @@ internal static class MonitorNames
         }
         list.Sort((a, b) => a.Number.CompareTo(b.Number));
         return list;
+    }
+
+    /// The id the taskbar add-on gives a monitor, the same across restarts: the hardware and instance parts of its device
+    /// path (\\?\DISPLAY#<hardware>#<instance>#{class}), joined by '_', else its GDI name without \\.\ (DISPLAY<n>);
+    /// letters, digits and '-' kept, anything else '_'. The add-on derives it the same way, so the two must stay equal.
+    internal static string AddonId(string? devicePath, int number)
+    {
+        string[] parts = (devicePath ?? "").Split('#');
+        string id = parts.Length >= 3 && parts[1].Length > 0 ? parts[1] + "_" + parts[2] : "DISPLAY" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return string.Create(id.Length, id, (span, s) =>
+        {
+            for (int i = 0; i < s.Length; i++) span[i] = char.IsAsciiLetterOrDigit(s[i]) || s[i] == '-' ? s[i] : '_';
+        });
     }
 
     /// The scale Windows gives the monitor whose middle that is (1 when unknown).

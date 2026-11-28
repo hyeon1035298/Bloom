@@ -106,8 +106,38 @@ internal sealed partial class SettingsView
         SchemaRow(schema, v, "pill.style", G.Palette, filter, Tr("배경", "Background"), Tr("알약 뒤를 흐리게 비춥니다", "Blurs the backdrop behind pills"), rebuild: true);
         SchemaRow(schema, v, "start.mode", G.Power, filter, sub: Tr("꽃 버튼은 누르면 Bloom을 열고 닫습니다", "Clicking the flower button opens or closes Bloom"), rebuild: true);
         SchemaRow(schema, v, "pill.edge", G.Screen, filter, Tr("화면의 어디에", "Position on screen"), Tr("Windows 설정은 바꾸지 않습니다", "Does not change Windows Settings"), rebuild: true);
+        MonitorEdges(schema, v, filter);
         SchemaRow(schema, v, "pill.align", G.Screen, filter, Tr("알약 정렬", "Pill alignment"), "", rebuild: true);
         Fold("look", Section.LookMore, schema, v, filter, Tr("숫자로 바꾸면 위의 크기는 ‘직접’이 됩니다", "Changing a number sets the size above to ‘Custom’"));
+    }
+
+    /// Under 화면의 어디에, with two or more monitors the add-on has listed (it lists each one with a taskbar): a line per
+    /// monitor, 공통 (the line above), 위 or 아래. Named as the monitor names itself (and the main one as such), else as
+    /// the add-on wrote it.
+    private void MonitorEdges(AddonSchema schema, AddonValues v, string filter)
+    {
+        const string key = "pill.monitorEdges";
+        if (schema[key] is null || schema["pill.edge"] is null) return;
+        var records = v.Records(key);
+        if (records.Count < 2) return;
+        var screens = Native.MonitorNames.Read();
+        (string, string)[] options = [("0", Tr("공통", "Same as all")), ("1", Tr("위", "Top")), ("2", Tr("아래", "Bottom"))];
+        string? sub = Tr("공통은 위 설정을 따릅니다", "Same as all uses the setting above");
+        indenting = true;
+        foreach (var (id, name) in records)
+        {
+            string title = screens.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)) is { Name.Length: > 0 } s
+                ? MonitorDetail("display" + s.Number.ToString(CultureInfo.InvariantCulture), screens) ?? name
+                : name;
+            string now = MonitorEdge(v.Record(key, id, "edge")).ToString(CultureInfo.InvariantCulture);
+            Choice(title, sub, G.Screen, options, now, x =>
+            {
+                v.SetRecord(key, id, "edge", System.Text.Json.Nodes.JsonValue.Create(int.Parse(x, CultureInfo.InvariantCulture)));
+                Dispatcher.BeginInvoke(TaskbarRebuild); // the preview follows the main monitor's
+            }, filter);
+            sub = null;
+        }
+        indenting = false;
     }
 
     /// The size preset the three numbers match ("m" while the add-on leaves the size to Windows), else "custom".
