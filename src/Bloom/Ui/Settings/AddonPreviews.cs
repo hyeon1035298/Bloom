@@ -40,9 +40,12 @@ internal static class AddonPreviews
 
     // ── 작업표시줄 ──────────────────────────────────────────────────────────────────────────────
     /// The taskbar as its values draw it: its size, background, start button, edge and alignment, the tray icons on,
-    /// now playing, AI usage and the clock, on a plain desktop. The pill follows Bloom's light or dark like the add-on.
+    /// now playing, AI usage and the clock, on a plain desktop. The pill follows Bloom's light or dark like the add-on,
+    /// and the main monitor's edge: on the left or right a column down the desk's side, its pieces stacked.
     public static FrameworkElement Taskbar(AddonValues v)
     {
+        int edge = MainEdge(v);
+        bool side = edge is 3 or 4;
         bool dark = Theme.P.Dark;
         int height = 48, icon = 24, spacing = 20;
         if (v.Bool("size.enabled"))
@@ -56,11 +59,13 @@ internal static class AddonPreviews
         var ink = new SolidColorBrush(dark ? Color.FromRgb(0xEC, 0xED, 0xEE) : Color.FromRgb(0x27, 0x27, 0x2A));
         var tiles = new[] { Color.FromRgb(0x7D, 0x8A, 0xA0), Color.FromRgb(0x8B, 0x9A, 0xB0), Color.FromRgb(0x6E, 0x7C, 0x93), Color.FromRgb(0x7D, 0x8A, 0xA0) };
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        void Add(FrameworkElement e, double left)
+        var row = new StackPanel { Orientation = side ? Orientation.Vertical : Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        void Add(FrameworkElement e, double before)
         {
-            e.Margin = new Thickness(row.Children.Count == 0 ? 0 : left, 0, 0, 0);
+            double at = row.Children.Count == 0 ? 0 : side ? Math.Min(before, 8) : before;
+            e.Margin = side ? new Thickness(0, at, 0, 0) : new Thickness(at, 0, 0, 0);
             e.VerticalAlignment = VerticalAlignment.Center;
+            e.HorizontalAlignment = HorizontalAlignment.Center;
             row.Children.Add(e);
         }
         switch (v.Text("start.mode"))
@@ -74,7 +79,9 @@ internal static class AddonPreviews
         }
         foreach (var c in tiles) Add(new SmoothBorder { Width = s, Height = s, CornerRadius = new CornerRadius(s / 4), Background = new SolidColorBrush(c) }, gap + 4);
         double trayGap = 8;
-        if (v.Bool("media.enabled"))
+        if (v.Bool("media.enabled") && side)
+            Add(new SmoothBorder { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Background = Theme.P.Accent }, 14); // the album art; the title is a tooltip there
+        else if (v.Bool("media.enabled"))
         {
             var media = new StackPanel { Orientation = Orientation.Horizontal };
             media.Children.Add(new SmoothBorder { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), Background = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center });
@@ -83,7 +90,7 @@ internal static class AddonPreviews
             media.Children.Add(title);
             Add(new SmoothBorder { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(3, 0, 6, 0), Background = new SolidColorBrush(Color.FromArgb(dark ? (byte)0x1A : (byte)0x10, (byte)(dark ? 255 : 0), (byte)(dark ? 255 : 0), (byte)(dark ? 255 : 0))), Child = media }, 14);
         }
-        if (v.Bool("usage.enabled")) Add(UsageBars(26, 3, Color.FromArgb(0x24, ink.Color.R, ink.Color.G, ink.Color.B)), trayGap);
+        if (v.Bool("usage.enabled")) Add(UsageBars(side ? Math.Min(26, h - 12) : 26, 3, Color.FromArgb(0x24, ink.Color.R, ink.Color.G, ink.Color.B)), trayGap);
         foreach (var (key, glyph) in new[] { ("tray.hideMicrophone", '\uE720'), ("tray.hideVolume", '\uE767'), ("tray.hideNetwork", '\uE701'), ("tray.hideBattery", '\uE83F') })
             if (!v.Bool(key)) Add(Theme.Glyph(glyph, 12, ink), trayGap);
         if (v.Text("tray.bell") != "hidden") Add(Theme.Glyph('\uEA8F', 12, ink), trayGap);
@@ -91,45 +98,54 @@ internal static class AddonPreviews
         if (clock != "hidden")
         {
             string time = Clock(v.Text("tray.clockFormat") == "h12");
+            if (side && v.Text("tray.clockFormat") == "h12") time = "9:41"; // the column is narrow: hours and minutes alone
             if (clock == "timeDate")
             {
                 var two = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 var t1 = Theme.T(time, 10, ink, Theme.Medium, false);
-                var t2 = Theme.T("2026-11-09", 9, ink, Theme.Regular, false);
-                t1.HorizontalAlignment = t2.HorizontalAlignment = HorizontalAlignment.Right;
+                var t2 = Theme.T(side ? "11-09" : "2026-11-09", 9, ink, Theme.Regular, false);
+                t1.HorizontalAlignment = t2.HorizontalAlignment = side ? HorizontalAlignment.Center : HorizontalAlignment.Right;
                 two.Children.Add(t1);
                 two.Children.Add(t2);
                 Add(two, trayGap);
             }
-            else Add(Theme.Label(time, 11, ink, Theme.Medium, false, true), trayGap);
+            // a label's ink is centred in the pill's height (InkText), which on a column is its length: a plain line there
+            else Add(side ? Theme.T(time, 10, ink, Theme.Medium, false) : Theme.Label(time, 11, ink, Theme.Medium, false, true), trayGap);
         }
 
         string style = v.Text("pill.style");
+        double end = Math.Round(h * 0.38);
         var pill = new SmoothBorder
         {
-            Height = h,
+            Width = side ? h : double.NaN,
+            Height = side ? double.NaN : h,
             CornerRadius = new CornerRadius(h / 2),
-            Padding = new Thickness(Math.Round(h * 0.38), 0, Math.Round(h * 0.38), 0),
+            Padding = side ? new Thickness(0, end, 0, end) : new Thickness(end, 0, end, 0),
             Background = new SolidColorBrush(dark ? Color.FromArgb(0xC8, 0x20, 0x20, 0x24) : Color.FromArgb(0xBD, 0xFA, 0xFA, 0xFA)),
             BorderBrush = style == "windowGlass" ? null : new SolidColorBrush(dark ? Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(style == "windowGlass" ? 0 : 1),
-            TopLine = style == "glass" ? new SolidColorBrush(Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)) : null,
+            TopLine = style == "glass" && !side ? new SolidColorBrush(Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)) : null,
             Child = row,
-            HorizontalAlignment = v.Text("pill.align") switch { "left" => HorizontalAlignment.Left, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Center },
-            VerticalAlignment = TopOnMain(v) ? VerticalAlignment.Top : VerticalAlignment.Bottom,
-            Margin = new Thickness(12, 9, 12, 9),
+            // on a side, pill.align's left / centre / right read as top / middle / bottom
+            HorizontalAlignment = side ? edge == 3 ? HorizontalAlignment.Left : HorizontalAlignment.Right
+                : v.Text("pill.align") switch { "left" => HorizontalAlignment.Left, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Center },
+            VerticalAlignment = !side ? edge == 1 ? VerticalAlignment.Top : VerticalAlignment.Bottom
+                : v.Text("pill.align") switch { "left" => VerticalAlignment.Top, "right" => VerticalAlignment.Bottom, _ => VerticalAlignment.Center },
+            Margin = side ? new Thickness(9, 12, 9, 12) : new Thickness(12, 9, 12, 9),
         };
         pill.Lift(10, 2, 0.14);
         var tag = Caption(Tr("미리 보기", "Preview"), new SolidColorBrush(Color.FromRgb(0x3F, 0x3F, 0x46)));
-        tag.Margin = new Thickness(12, 9, 0, 9);
-        tag.HorizontalAlignment = HorizontalAlignment.Left;
-        tag.VerticalAlignment = pill.VerticalAlignment == VerticalAlignment.Top ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        tag.Margin = new Thickness(12, 9, 12, 9);
+        // the caption in a corner the pill keeps clear of
+        tag.HorizontalAlignment = side && edge == 3 ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        tag.VerticalAlignment = !side && pill.VerticalAlignment == VerticalAlignment.Top ? VerticalAlignment.Bottom : VerticalAlignment.Top;
         var desk = new Grid();
         desk.Children.Add(tag);
         desk.Children.Add(pill);
         return new SmoothBorder
         {
-            Height = 136,
+            Height = side ? double.NaN : 136, // a column makes the desk as tall as it needs
+            MinHeight = 136,
             CornerRadius = new CornerRadius(10),
             Background = new LinearGradientBrush(WallTop, WallBottom, 70),
             ClipToBounds = true,
@@ -137,18 +153,9 @@ internal static class AddonPreviews
         };
     }
 
-    /// Whether the main monitor's taskbar is at the top: its own edge in pill.monitorEdges when the add-on can use it
-    /// (PerMonitorEdges), else pill.edge.
-    private static bool TopOnMain(AddonValues v)
-    {
-        const string key = "pill.monitorEdges";
-        int own = 0;
-        var records = TaskbarMap.PerMonitorEdges(v) ? v.Records(key) : [];
-        if (records.Count > 0 && Native.MonitorNames.Read().FirstOrDefault(s => s.Primary) is { } main
-            && records.FirstOrDefault(r => string.Equals(r.id, main.Id, StringComparison.OrdinalIgnoreCase)).id is { } id)
-            own = TaskbarMap.MonitorEdge(v.Record(key, id, "edge"));
-        return own == 0 ? v.Text("pill.edge") == "top" : own == 1;
-    }
+    /// The edge of the main monitor's taskbar (1 top, 2 bottom, 3 left, 4 right): its own in pill.monitorEdges when the
+    /// add-on can use it, else the common one (TaskbarMap.EdgeOf).
+    private static int MainEdge(AddonValues v) => TaskbarMap.EdgeOf(v, Native.MonitorNames.Read().FirstOrDefault(s => s.Primary)?.Id);
 
     /// "21:41", or "오후 9:41" / "9:41 PM" on a 12-hour clock.
     private static string Clock(bool twelve) => twelve ? Tr("오후 9:41", "9:41 PM") : "21:41";

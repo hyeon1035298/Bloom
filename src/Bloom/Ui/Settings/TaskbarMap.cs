@@ -34,8 +34,8 @@ internal static class TaskbarMap
         new("pill.theme", Section.Look, Control.SetWith), // Bloom's own light or dark (AddonHub.FollowTheme)
         new("pill.glass", Section.Look, Control.SetWith), // Bloom's own 유리 효과 (AddonHub.FollowTheme)
         new("start.mode", Section.Look, Control.Curated),
-        new("pill.edge", Section.Look, Control.Choice),
-        new("pill.monitorEdges", Section.Look, Control.Curated), // a line per monitor under 화면의 어디에, with two or more
+        new("pill.edge", Section.Look, Control.Curated), // 화면의 어디에's monitor map (SettingsView.EdgeMap)
+        new("pill.monitorEdges", Section.Look, Control.Curated), // the same map, a monitor's own edge when the add-on can set it
         new("pill.align", Section.Look, Control.Choice),
         new("size.taskbarHeight", Section.LookMore, Control.Number),
         new("size.iconSize", Section.LookMore, Control.Number),
@@ -134,9 +134,48 @@ internal static class TaskbarMap
         _ => null,
     };
 
-    /// A monitor's own edge in pill.monitorEdges: 1 top, 2 bottom; 0 follows pill.edge, and so does any other number
-    /// (3 and 4 are kept for the sides).
-    public static int MonitorEdge(System.Text.Json.Nodes.JsonNode? edge) => Bloom.Addons.AddonSchema.Int(edge) is int e and (1 or 2) ? e : 0;
+    /// A monitor's own edge in pill.monitorEdges: 1 top, 2 bottom, 3 left, 4 right; 0 follows pill.edge, and so does any
+    /// other number.
+    public static int MonitorEdge(System.Text.Json.Nodes.JsonNode? edge) => Bloom.Addons.AddonSchema.Int(edge) is int e and >= 1 and <= 4 ? e : 0;
+
+    /// pill.edge's value for an edge number (1 top, 2 bottom, 3 left, 4 right).
+    public static string EdgeName(int edge) => edge switch { 1 => "top", 3 => "left", 4 => "right", _ => "bottom" };
+
+    /// The edge every monitor without one of its own uses: pill.edge, or while that is "windows", Windows' own.
+    public static int CommonEdge(Bloom.Addons.AddonValues v) => v.Text("pill.edge") switch
+    {
+        "top" => 1,
+        "bottom" => 2,
+        "left" => 3,
+        "right" => 4,
+        _ => WindowsEdge(),
+    };
+
+    /// Where Windows puts the taskbar: Explorer\Advanced's TaskbarLocation (0 left, 1 top, 2 right, 3 bottom), bottom
+    /// when it is not there.
+    public static int WindowsEdge()
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
+            return k?.GetValue("TaskbarLocation") is int n ? n switch { 0 => 3, 1 => 1, 2 => 4, _ => 2 } : 2;
+        }
+        catch (System.Exception e) when (e is System.Security.SecurityException or System.IO.IOException or System.UnauthorizedAccessException)
+        {
+            return 2;
+        }
+    }
+
+    /// The edge a monitor's taskbar is on (1 top, 2 bottom, 3 left, 4 right): its own in pill.monitorEdges while the
+    /// add-on can use it (PerMonitorEdges), else the common one. `id`: the monitor's AddonId, null for the common edge.
+    public static int EdgeOf(Bloom.Addons.AddonValues v, string? id)
+    {
+        const string key = "pill.monitorEdges";
+        if (id is not null && PerMonitorEdges(v) && v.Records(key).FirstOrDefault(r => string.Equals(r.id, id, System.StringComparison.OrdinalIgnoreCase)).id is { } own
+            && MonitorEdge(v.Record(key, own, "edge")) is var e and > 0)
+            return e;
+        return CommonEdge(v);
+    }
 
     /// Whether the add-on can give each monitor its own edge on this Windows build: true only when it wrote
     /// "perMonitorEdges": true into prefs.json (missing: no). Without it, pill.monitorEdges' records do nothing.

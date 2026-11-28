@@ -105,40 +105,82 @@ internal sealed partial class SettingsView
         else Choice(sizeTitle, sizeSub, G.Screen, sizes.ToArray(), size, PickSize, filter);
         SchemaRow(schema, v, "pill.style", G.Palette, filter, Tr("배경", "Background"), Tr("알약 뒤를 흐리게 비춥니다", "Blurs the backdrop behind pills"), rebuild: true);
         SchemaRow(schema, v, "start.mode", G.Power, filter, sub: Tr("꽃 버튼은 누르면 Bloom을 열고 닫습니다", "Clicking the flower button opens or closes Bloom"), rebuild: true);
-        SchemaRow(schema, v, "pill.edge", G.Screen, filter, Tr("화면의 어디에", "Position on screen"), Tr("Windows 설정은 바꾸지 않습니다", "Does not change Windows Settings"), rebuild: true);
-        MonitorEdges(schema, v, filter);
+        EdgeMap(schema, v, filter);
         SchemaRow(schema, v, "pill.align", G.Screen, filter, Tr("알약 정렬", "Pill alignment"), "", rebuild: true);
         Fold("look", Section.LookMore, schema, v, filter, Tr("숫자로 바꾸면 위의 크기는 ‘직접’이 됩니다", "Changing a number sets the size above to ‘Custom’"));
     }
 
-    /// Under 화면의 어디에, when the add-on says it can set each monitor's edge on this Windows build (PerMonitorEdges) and
-    /// with two or more monitors it has listed (it lists each one with a taskbar): a line per
-    /// monitor, 공통 (the line above), 위 or 아래. Named as the monitor names itself (and the main one as such), else as
-    /// the add-on wrote it.
-    private void MonitorEdges(AddonSchema schema, AddonValues v, string filter)
+    /// The monitor the map gives the keyboard after the page is built again (the one an arrow key just moved).
+    private string? edgeMapFocus;
+
+    /// 화면의 어디에: a map of the monitors (MonitorMap), each with its taskbar on the edge it is on; a click on an edge of
+    /// a monitor, or an arrow key on one, moves it there. While the add-on can set each monitor's edge (PerMonitorEdges,
+    /// with records it has listed: one per monitor with a taskbar), that monitor's record changes and a monitor with
+    /// no record has no taskbar to move; else pill.edge changes and every monitor's taskbar moves with it. Windows대로
+    /// at the top right gives the place back to Windows: pill.edge "windows" and every record 0.
+    private void EdgeMap(AddonSchema schema, AddonValues v, string filter)
     {
         const string key = "pill.monitorEdges";
-        if (schema[key] is null || schema["pill.edge"] is null || !PerMonitorEdges(v)) return;
-        var records = v.Records(key);
-        if (records.Count < 2) return;
-        var screens = Native.MonitorNames.Read();
-        (string, string)[] options = [("0", Tr("공통", "Same as all")), ("1", Tr("위", "Top")), ("2", Tr("아래", "Bottom"))];
-        string? sub = Tr("공통은 위 설정을 따릅니다", "Same as all uses the setting above");
-        indenting = true;
-        foreach (var (id, name) in records)
+        if (schema["pill.edge"] is null) return;
+        string title = Tr("화면의 어디에", "Position on screen"), sub = Tr("모니터의 가장자리를 누르면 작업표시줄이 그쪽으로 옮겨집니다", "Click a monitor's edge to move its taskbar there");
+        if (Record(title, sub, filter)) return;
+        var records = schema[key] is null ? [] : v.Records(key);
+        var screens = Native.MonitorNames.Read().Where(s => s.Width > 0 && s.Height > 0).ToList();
+        string? RecordOf(Native.MonitorNames.Screen s) => records.FirstOrDefault(r => string.Equals(r.id, s.Id, StringComparison.OrdinalIgnoreCase)).id;
+        // records none of the connected monitors answers to (an id derived differently): the common edge, as without
+        bool own = PerMonitorEdges(v) && screens.Exists(s => RecordOf(s) is not null);
+        var map = new List<MonitorMap.Screen>();
+        foreach (var s in screens)
         {
-            string title = screens.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase)) is { Name.Length: > 0 } s
-                ? MonitorDetail("display" + s.Number.ToString(CultureInfo.InvariantCulture), screens) ?? name
-                : name;
-            string now = MonitorEdge(v.Record(key, id, "edge")).ToString(CultureInfo.InvariantCulture);
-            Choice(title, sub, G.Screen, options, now, x =>
-            {
-                v.SetRecord(key, id, "edge", System.Text.Json.Nodes.JsonValue.Create(int.Parse(x, CultureInfo.InvariantCulture)));
-                Dispatcher.BeginInvoke(TaskbarRebuild); // the preview follows the main monitor's
-            }, filter);
-            sub = null;
+            string? id = RecordOf(s);
+            string name = s.Name.Length > 0 ? s.Name : records.FirstOrDefault(r => r.id == id).name is { Length: > 0 } n ? n : Tr("이름 없는 모니터", "Unnamed Monitor");
+            int edge = own ? id is null ? 0 : EdgeOf(v, id) : CommonEdge(v);
+            map.Add(new MonitorMap.Screen(id ?? s.Id, name, s.Primary, new Rect(s.X, s.Y, s.Width, s.Height), edge));
         }
-        indenting = false;
+        // no display configuration to read: one monitor stands for all of them, its edge the common one
+        if (map.Count == 0) map.Add(new MonitorMap.Screen("", Tr("이름 없는 모니터", "Unnamed Monitor"), true, new Rect(0, 0, 1920, 1080), CommonEdge(v)));
+        bool windows = v.Text("pill.edge") == "windows" && records.All(r => MonitorEdge(v.Record(key, r.id, "edge")) == 0);
+        var chip = new ToggleKey(OptionLabel("pill.edge", "windows")!, windows) { VerticalAlignment = VerticalAlignment.Top };
+        chip.Changed += _ =>
+        {
+            v.Set("pill.edge", "windows");
+            foreach (var r in records) v.SetRecord(key, r.id, "edge", System.Text.Json.Nodes.JsonValue.Create(0));
+            edgeMapFocus = null;
+            Dispatcher.BeginInvoke(TaskbarRebuild);
+        };
+        var drawn = new MonitorMap(map, edgeMapFocus);
+        edgeMapFocus = null;
+        drawn.Moved += (s, edge, keyboard) =>
+        {
+            if (own) v.SetRecord(key, s.Id, "edge", System.Text.Json.Nodes.JsonValue.Create(edge));
+            else v.Set("pill.edge", EdgeName(edge));
+            edgeMapFocus = keyboard ? s.Id : null;
+            Dispatcher.BeginInvoke(TaskbarRebuild); // the bars and the preview follow
+        };
+        Place(title, sub, () =>
+        {
+            var r = new Row(null) { Height = double.NaN, MinHeight = 56, Margin = new Thickness(0), Padding = new Thickness(0, 9, 12, 12), Selectable = false };
+            var head = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(chip, Dock.Right);
+            chip.Margin = new Thickness(16, 0, 0, 0);
+            head.Children.Add(chip);
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(Theme.T(title, 13, Theme.P.Text, Theme.Medium));
+            var line = Theme.T(Hangul.KeepAll(sub), 12, Theme.P.TextFaint);
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Margin = new Thickness(0, 2, 0, 0);
+            text.Children.Add(line);
+            head.Children.Add(text);
+            var all = new StackPanel();
+            all.Children.Add(head);
+            all.Children.Add(drawn);
+            r.Add(all, new GridLength(1, GridUnitType.Star));
+            return r;
+        }, drawn.FocusFirst, _ =>
+        {
+            drawn.FocusFirst();
+            return true;
+        }, filter);
     }
 
     /// The size preset the three numbers match ("m" while the add-on leaves the size to Windows), else "custom".
