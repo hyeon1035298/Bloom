@@ -21,7 +21,7 @@ internal sealed partial class Engine
             Title = query is { Length: > 0 } && !needsWords ? $"{l.Name} — “{query.Trim()}”" : l.Name,
             Subtitle = needsWords ? (l.Keyword is { Length: > 0 } k ? Tr($"{k} + 검색어 · {h}", $"{k} + query · {h}") : h) : h,
             Accessory = Tr("브라우저", "Browser"),
-            Icon = IconSpec.Of(G.Link),
+            Icon = Favicons.Cached(l.Plain) is { } site ? IconSpec.Thumb(site) : IconSpec.Of(G.Link),
             Data = l,
             PrimaryLabel = needsWords ? Tr("검색어 입력", "Enter query") : Tr("브라우저에서 열기", "Open in browser"),
             StayOpen = needsWords,

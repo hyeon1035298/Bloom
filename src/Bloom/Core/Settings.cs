@@ -33,6 +33,7 @@ internal sealed class Settings
     public List<ItemKey> ItemKeys { get; set; } = new(); // shortcuts given to single items (Core\ItemKeys.cs)
     public string WebBrowser { get; set; } = "default"; // default | a Browser.Web.Installed key — where searches and links open
     public string SearchEngine { get; set; } = "google"; // Browser.Web.Engines key
+    public bool SiteIcons { get; set; } = true; // 사이트 아이콘 받기: shortcut rows show each site's own icon (Browser.Favicons)
     public string AiProvider { get; set; } = "claude"; // claude | chatgpt | omp | api: the side new conversations use
     public string OmpChatModel { get; set; } = ""; // omp: "provider/model" for the chat (`omp models`); empty = omp's own default model
     public string OmpChatEffort { get; set; } = "medium"; // omp: off | minimal | low | medium | high | xhigh | max (fitted to the model's levels)

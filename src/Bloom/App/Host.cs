@@ -117,6 +117,11 @@ internal sealed partial class Host
         Icons.Start(ui);
         Window = new Launcher(this) { Capturing = Opt.CaptureDir is not null };
         Tools = new ToolDock(this);
+        // a site's icon arrived: the list showing its shortcut draws it (a hidden launcher builds anew when it opens)
+        Browser.Favicons.Fetched += () => ui.BeginInvoke(() =>
+        {
+            if (Window.IsVisible && Window.Mode != Mode.Chat) Window.Refresh(true);
+        });
         if (Opt.ResponsiveRounds is { } responsive)
         {
             _ = ResponsivenessBench.Run(this, ui, responsive);
