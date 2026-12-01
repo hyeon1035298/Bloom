@@ -39,7 +39,7 @@ internal sealed partial class Engine
         s.Items.Add(Item("lens:capture", Tr("6  캡처", "6  Capture"), Tr("이 영역을 그림으로 복사합니다 · Ctrl+V로 어디든 붙여넣기", "Copy region as an image · Paste anywhere with Ctrl+V"), G.Camera, false, Tr("복사", "Copy"), false, "capture"));
         s.Items.Add(Item("lens:palette", Tr("7  컬러 팔레트", "7  Color Palette"), Tr("이 영역의 색을 뽑아 팔레트로 만듭니다 · PC 안에서 처리하며 AI 사용량은 없습니다.", "Extract a color palette from this region locally · No AI usage"), G.Palette, false, Tr("만들기", "Create"), true, "palette"));
         s.Items.Add(Item("lens:record", Tr("8  화면 녹화", "8  Screen Recording"), Tr("이 영역을 영상으로 녹화합니다 · 동영상 › Screen Recordings에 저장", "Record video of this region · Saved to Videos › Screen Recordings"), G.Video, false, Tr("녹화", "Record"), false, "record"));
-        s.Items.Add(Item("lens:google", Tr("9  구글 이미지 검색", "9  Google Image Search"), Tr("이 영역을 Google 렌즈로 찾습니다 · 그림이 Google로 전송됩니다", "Search this region with Google Lens · The image is sent to Google"), G.Search, false, Tr("검색", "Search"), false, "google"));
+        s.Items.Add(Item("lens:google", Tr("9  구글 이미지 검색", "9  Google Image Search"), Tr("이 영역을 Google 렌즈로 검색합니다 · 이미지가 Google로 전송됩니다", "Search this region with Google Lens · The image is sent to Google"), G.Search, false, Tr("검색", "Search"), false, "google"));
         var again = new Section(null);
         again.Items.Add(new ResultItem { Id = "lens:again", Kind = ItemKind.Lens, Title = Tr("다른 영역 고르기", "Select another region"), Icon = IconSpec.Of(G.Page), PrimaryLabel = Tr("고르기", "Select"), Run = () => host.StartLens("menu"), Detail = Preview });
         return new List<Section> { s, again };

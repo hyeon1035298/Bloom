@@ -197,7 +197,7 @@ internal sealed partial class SettingsView
             s.SiteIcons = v;
             host.Window.Refresh(true);
         }, out var iconsT);
-        Add(Tr("사이트 아이콘 받기", "Download Site Icons"), Tr("바로 가기 사이트의 아이콘을 그 사이트에서 한 번 받아 이 PC에 저장합니다", "Downloads each shortcut's icon once from that site and keeps it on this PC"), iconsSw, G.Globe, iconsT, null, filter);
+        Add(Tr("사이트 아이콘 받기", "Download Site Icons"), Tr("바로 가기 사이트에서 아이콘을 한 번 받아 이 PC에 저장합니다", "Downloads each shortcut's icon once from that site and keeps it on this PC"), iconsSw, G.Globe, iconsT, null, filter);
         if (!FeatureOff(filter, "bookmarks")) BookmarkRows(s, filter);
         if (!FeatureOff(filter, "quicklinks"))
             Add(Tr("사이트 바로 가기", "Site Shortcuts"), Tr($"단축어 + 스페이스 + 검색어 (예: yt 고양이) · {Quicklinks.Current.Items.Count}개 · Enter로 런처에서 관리", $"Keyword + Space + query (e.g. yt cat) · {Quicklinks.Current.Items.Count} shortcuts · Press Enter to manage in Launcher"), null, G.Link, () => host.OpenView(App.Mode.Quicklinks), null, filter);

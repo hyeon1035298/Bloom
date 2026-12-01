@@ -202,7 +202,7 @@ internal sealed partial class Host
         }
         bool copied = Launch.CopyImage(Picture(l), l.Png);
         Browser.Web.Open(Browser.ImageSearch.LensPage);
-        Notices.Result(false, "Bloom Lens", Tr("구글에 그림을 보내지 못했습니다", "Could not send the picture to Google"),
+        Notices.Result(false, "Bloom Lens", Tr("Google로 이미지를 보내지 못했습니다", "Could not send the image to Google"),
             copied ? Tr("열린 Google 렌즈 페이지에 Ctrl+V로 붙여넣으세요", "Press Ctrl+V on the Google Lens page that opened") : Tr("인터넷 연결을 확인하고 다시 시도하세요", "Check your internet connection and try again"));
     }
 

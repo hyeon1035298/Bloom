@@ -13,9 +13,9 @@ internal sealed partial class SettingsView
     private void BookmarkRows(Settings s, string filter)
     {
         int found = collected is null ? Bookmarks.All().Count : 0; // collecting reads no browser's files
-        Add(Tr("북마크 폴더 추가…", "Add Bookmark Folder…"), Tr($"찾은 북마크 {found}개 · 목록에 없는 브라우저는 그 프로필 폴더나 User Data 폴더를 고르세요", $"{found} bookmarks found · For a browser not found, choose its profile or User Data folder"), null, G.Bookmark, () =>
+        Add(Tr("북마크 폴더 추가…", "Add Bookmark Folder…"), Tr($"찾은 북마크 {found}개 · 목록에 없는 브라우저는 프로필 폴더나 User Data 폴더를 고르세요", $"{found} bookmarks found · If your browser isn't listed, choose its profile or User Data folder"), null, G.Bookmark, () =>
         {
-            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Tr("북마크를 읽을 브라우저 폴더", "Browser folder to read bookmarks from") };
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Tr("북마크를 불러올 브라우저 폴더", "Browser folder to read bookmarks from") };
             if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
             if (!s.BookmarkFolders.Contains(dlg.FolderName, StringComparer.OrdinalIgnoreCase)) s.BookmarkFolders.Add(dlg.FolderName);
             Settings.Save();

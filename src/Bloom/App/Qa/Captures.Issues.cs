@@ -27,7 +27,7 @@ internal static partial class Captures
         await Shot(w, dir, "issues-1-lens", Mode.Lens, "");
         Rows("lens");
 
-        await Shot(w, dir, "issues-2-alt", Mode.Root, Tr("설정", "settings"), 700);
+        await Shot(w, dir, "issues-2-alt", Mode.Root, En ? "settings" : "설정", 700); // a typed sample, not the app's words: no Tr
         log.AppendLine("numbered: " + w.ShowNumbersForQa(true));
         await Snap(w, dir, "issues-2-alt");
         w.ShowNumbersForQa(false);
