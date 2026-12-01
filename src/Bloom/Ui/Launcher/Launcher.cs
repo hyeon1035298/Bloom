@@ -266,8 +266,13 @@ internal sealed partial class Launcher : Window, IChatHost
         PreviewKeyUp += (_, e) =>
         {
             if (Mode == Mode.Form && form?.Current.Keys == true) FormKeys(e, up: true); // PrintScreen arrives going up
+            if (IsAlt(e.Key == Key.System ? e.SystemKey : e.Key)) ShowNumbers(false);
         };
-        Deactivated += (_, _) => OnDeactivated();
+        Deactivated += (_, _) =>
+        {
+            ShowNumbers(false);
+            OnDeactivated();
+        };
         // with tools beside it, the launcher keeps the group's active look while the focus moves into one (ToolDock);
         // hooked after WindowChrome's (set above), so it is asked first
         SourceInitialized += (_, _) => HwndSource.FromHwnd(Handle)?.AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr _, ref bool handled) =>

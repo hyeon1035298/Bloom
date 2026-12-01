@@ -21,6 +21,7 @@ internal sealed class Row : SmoothBorder
     private static Row? pressed; // the row the left button last went down on: only a release on it clicks it
     private FrameworkElement? side;
     private FrameworkElement? enter; // a result's ↵ key cap, on the selected row only
+    private FrameworkElement? number; // while Alt is held: the digit that runs this row (Launcher.ShowNumbers)
     public readonly Grid Cells;
     private TextBlock? title; // a result's title (Result): up to its share of the row, the subtitle takes the rest
     private double titleShare;
@@ -83,6 +84,32 @@ internal sealed class Row : SmoothBorder
         Grid.SetColumn(el, Cells.ColumnDefinitions.Count - 1);
         Cells.Children.Add(el);
     }
+
+    /// While Alt is held, the key cap of the digit that runs this row with Alt (1…9) at its end; null hides it.
+    public void ShowNumber(int? digit)
+    {
+        if (number is not null)
+        {
+            Cells.Children.Remove(number); // its column stays, empty and Auto (no width) until a cap goes back in
+            number = null;
+        }
+        if (digit is not { } d) return;
+        var cap = Keys.Cap(d.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        cap.Margin = new Thickness(8, 0, 0, 0);
+        number = cap;
+        if (numberColumn < 0)
+        {
+            Add(cap, GridLength.Auto);
+            numberColumn = Cells.ColumnDefinitions.Count - 1;
+        }
+        else
+        {
+            Grid.SetColumn(cap, numberColumn);
+            Cells.Children.Add(cap);
+        }
+    }
+
+    private int numberColumn = -1;
 
     public bool Selected
     {

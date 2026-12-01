@@ -66,6 +66,21 @@ internal sealed partial class Launcher
             FormKeys(e); // before Ctrl+K, Ctrl+P …, which could be the shortcut being pressed in
             return;
         }
+        // Alt held: the digits of the rows Alt+1…9 run; Alt+digit runs one (AltGr is Ctrl+Alt: left to typing)
+        if ((mods & ModifierKeys.Alt) != 0 && !ctrl)
+        {
+            if (IsAlt(key))
+            {
+                ShowNumbers(true);
+                e.Handled = true;
+                return;
+            }
+            if (RunNumbered(key))
+            {
+                e.Handled = true;
+                return;
+            }
+        }
         if (key == Key.Escape && CancelHold()) // a home block (or a card) held goes back
         {
             e.Handled = true;
@@ -140,8 +155,8 @@ internal sealed partial class Launcher
             }
             return;
         }
-        // Bloom Lens: 1–8 pick the action right away
-        if (Mode == Mode.Lens && box.Text.Length == 0 && !ctrl && key is >= Key.D1 and <= Key.D8 && rows.Count >= key - Key.D1 + 1)
+        // Bloom Lens: 1–9 pick the action right away
+        if (Mode == Mode.Lens && box.Text.Length == 0 && !ctrl && key is >= Key.D1 and <= Key.D9 && rows.Count >= key - Key.D1 + 1)
         {
             Select(key - Key.D1, false);
             RunSelected(null);

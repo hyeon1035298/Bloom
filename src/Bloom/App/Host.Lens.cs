@@ -75,7 +75,7 @@ internal sealed partial class Host
         }
     }
 
-    /// One of the seven things to do with the last area (and 저장, from the capture's drawing bar).
+    /// One of the nine things to do with the last area (and 저장, from the capture's drawing bar).
     public async Task LensDo(string kind)
     {
         if (LastLens is not { } l) return;
@@ -109,6 +109,10 @@ internal sealed partial class Host
                     return;
                 case "palette":
                     await MakePalette(l);
+                    return;
+                case "google":
+                    Window.Dismiss();
+                    await SearchImage(l);
                     return;
             }
             var (px, w, h, _) = Ocr.ScreenGrab.ForOcr(l.Pixels(), l.Rect.Width, l.Rect.Height);
@@ -185,6 +189,21 @@ internal sealed partial class Host
         bool saved = SaveScreenshot(l);
         Notices.Result(ok, "Bloom Lens", ok ? Tr("캡처 복사 완료", "Capture Copied") : Tr("클립보드에 복사하지 못했습니다. 다시 시도하세요.", "Could not copy to clipboard. Please try again."),
             ok ? (saved ? Tr($"{l.Rect.Width} × {l.Rect.Height} · Ctrl+V로 붙여넣으세요 · 스크린샷 폴더에 저장됨", $"{l.Rect.Width} × {l.Rect.Height} · Press Ctrl+V to paste · Saved to Screenshots folder") : Tr($"{l.Rect.Width} × {l.Rect.Height} · Ctrl+V로 붙여넣으세요", $"{l.Rect.Width} × {l.Rect.Height} · Press Ctrl+V to paste")) : Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again"));
+    }
+
+    /// 구글 이미지 검색: Google Lens' results for the area in the picked browser. When the upload gives no page, the
+    /// picture goes on the clipboard and the Lens page opens, so pasting it there still works.
+    private static async Task SearchImage(LensShot l)
+    {
+        if (await Browser.ImageSearch.Upload(l.Png) is { } results)
+        {
+            Browser.Web.Open(results);
+            return;
+        }
+        bool copied = Launch.CopyImage(Picture(l), l.Png);
+        Browser.Web.Open(Browser.ImageSearch.LensPage);
+        Notices.Result(false, "Bloom Lens", Tr("구글에 그림을 보내지 못했습니다", "Could not send the picture to Google"),
+            copied ? Tr("열린 Google 렌즈 페이지에 Ctrl+V로 붙여넣으세요", "Press Ctrl+V on the Google Lens page that opened") : Tr("인터넷 연결을 확인하고 다시 시도하세요", "Check your internet connection and try again"));
     }
 
     /// The capture's PNG copied into the user's Screenshots folder as "Bloom <date> <time>.png" (" (2)" … when that name
