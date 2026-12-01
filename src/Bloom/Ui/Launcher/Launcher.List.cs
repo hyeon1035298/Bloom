@@ -267,6 +267,7 @@ internal sealed partial class Launcher
         if (keepScroll) scroll.ScrollToVerticalOffset(offset);
         else if (keep < 0 && keepStrip < 0) scroll.ScrollToTop(); // a kept favorite, as a kept row, keeps the view on it
         UpdateChrome();
+        QueueRenumber(); // a home kept in place reorders `rows` without adding any
     }
 
     /// A section's start in the list: a home block's own box in its column (while 홈 편집 is on its tools, and its header
@@ -362,7 +363,7 @@ internal sealed partial class Launcher
         };
         if (item.MoveTo is not null) RowReorder.Attach(r, RefreshTo);
         rows.Add(r);
-        NumberAdded(r);
+        QueueRenumber();
         return r;
     }
 

@@ -14,31 +14,49 @@ using Bloom.Search;
 
 namespace Bloom.Browser;
 
-/// Site icons for 사이트 바로 가기 rows (and anything else that names a site): each site's own icon, asked of that site
-/// once and kept as a PNG under Local\favicons. Only the site itself is asked (its page for an icon link, else
-/// /favicon.ico), without cookies; 설정 > 검색 › 사이트 아이콘 받기 off asks nothing.
+/// Site icons for 사이트 바로 가기 rows: each site's own icon, asked of that site once and kept as a PNG under
+/// Local\favicons. What is asked: the site's first page (following its redirects) for an icon link, then that icon,
+/// which may sit on the site's own file server, else /favicon.ico; without cookies. Bookmarks only show icons already
+/// kept (Cached with fetch off): searching them never contacts their sites. Addresses on this PC or the local network
+/// (localhost, 192.168.x.x, a name without a dot) are never asked; 설정 > 검색 › 사이트 아이콘 받기 off asks nothing.
 internal static partial class Favicons
 {
-    /// A kept icon is asked for again after this long; a site that gave none, after the shorter wait.
+    /// A kept icon is asked for again after this long; a site that answered with none, after the shorter wait.
     private static readonly TimeSpan Fresh = TimeSpan.FromDays(30), RetryMissing = TimeSpan.FromDays(7);
+
+    /// A site that could not be reached (offline, still connecting after start, no DNS) is asked again after this long;
+    /// remembered only while Bloom runs, so the next start tries at once.
+    private static readonly TimeSpan RetryUnreachable = TimeSpan.FromMinutes(10);
+
+    /// One request with its body, at most this long (a site that sends its headers and then stalls lets go).
+    private static readonly TimeSpan RequestLimit = TimeSpan.FromSeconds(8);
 
     private const int MaxPage = 256 * 1024; // the icon links are in the page's head
     private const int MaxIcon = 512 * 1024;
     private const int Wanted = 64; // px: the largest kept (a row icon is 24 DIP, up to 48 px at 200 %)
-    private const string Missing = ".none"; // beside where the PNG would be: this site gave no icon
+    private const string Missing = ".none"; // beside where the PNG would be: this site answered and gave no icon
+
+    private enum Outcome
+    {
+        Got,
+        NoIcon, // the site answered; nothing it offered was a picture
+        Unreachable, // no answer, or the icon could not be written: tried again later
+    }
 
     private static readonly HttpClient Http = MakeClient();
     private static readonly SemaphoreSlim Gate = new(2); // two sites at a time
     private static readonly ConcurrentDictionary<string, bool> Fetching = new();
     private static readonly ConcurrentDictionary<string, (string? png, DateTime checkedAt)> Known = new();
+    private static readonly ConcurrentDictionary<string, DateTime> RetryAfter = new();
 
-    /// After an icon arrives (on a worker thread): the lists showing sites are drawn again.
+    /// After an icon arrives (on a worker thread): the rows showing sites take it in place.
     public static event Action? Fetched;
 
     public static string Dir => Path.Combine(Paths.Local, "favicons");
 
-    /// The kept icon of the URL's site, or null; asks the site in the background when it has none yet or it is old.
-    public static string? Cached(string url)
+    /// The kept icon of the URL's site, or null; with `fetch`, asks the site in the background when it has none yet or
+    /// it is old.
+    public static string? Cached(string url, bool fetch = true)
     {
         if (!Settings.Current.SiteIcons || Quicklinks.HostOf(url) is not { } host || FileName(host) is not { } name) return null;
         if (Known.TryGetValue(name, out var known) && DateTime.UtcNow - known.checkedAt < TimeSpan.FromMinutes(1)) return known.png;
@@ -46,7 +64,7 @@ internal static partial class Favicons
         var have = new FileInfo(png);
         var none = new FileInfo(png + Missing);
         DateTime? last = have.Exists ? have.LastWriteTimeUtc : none.Exists ? none.LastWriteTimeUtc : null;
-        if (last is not { } at || DateTime.UtcNow - at > (have.Exists ? Fresh : RetryMissing)) Start(host, png);
+        if (fetch && (last is not { } at || DateTime.UtcNow - at > (have.Exists ? Fresh : RetryMissing))) Start(host, png);
         string? found = have.Exists ? png : null;
         Known[name] = (found, DateTime.UtcNow);
         return found;
@@ -59,67 +77,98 @@ internal static partial class Favicons
         return host.Length is > 0 and < 200 && host.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '-') ? host : null;
     }
 
+    /// Never asked: localhost, a name without a dot (an intranet machine), *.local, and private, loopback or link-local
+    /// addresses.
+    internal static bool Local(string host)
+    {
+        if (host == "localhost" || host.EndsWith(".local", StringComparison.Ordinal) || !host.Contains('.')) return true;
+        if (!System.Net.IPAddress.TryParse(host, out var ip)) return false;
+        if (System.Net.IPAddress.IsLoopback(ip) || ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal) return true;
+        var b = ip.GetAddressBytes();
+        return b.Length == 4 && (b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and < 32) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254));
+    }
+
     private static void Start(string host, string png)
     {
+        if (Local(host) || (RetryAfter.TryGetValue(host, out var after) && DateTime.UtcNow < after)) return;
         if (!Fetching.TryAdd(host, true)) return;
         _ = Task.Run(async () =>
         {
             await Gate.WaitAsync();
+            var outcome = Outcome.Unreachable;
             try
             {
-                bool got = await Fetch(host, png);
-                Known.TryRemove(Path.GetFileNameWithoutExtension(png), out _);
-                if (got) Fetched?.Invoke();
+                outcome = await Fetch(host, png);
             }
-            catch (Exception e)
+            catch (Exception e) // anything unforeseen counts as unreachable: asked again later, not every minute
             {
                 Log.Write("favicon " + host + ": " + e.GetType().Name + ": " + e.Message);
             }
             finally
             {
+                if (outcome == Outcome.Unreachable) RetryAfter[host] = DateTime.UtcNow + RetryUnreachable;
+                else RetryAfter.TryRemove(host, out _);
+                Known.TryRemove(Path.GetFileNameWithoutExtension(png), out _);
                 Gate.Release();
                 Fetching.TryRemove(host, out _);
             }
+            if (outcome == Outcome.Got) Fetched?.Invoke();
         });
     }
 
-    private static async Task<bool> Fetch(string host, string png)
+    private static async Task<Outcome> Fetch(string host, string png)
     {
         Directory.CreateDirectory(Dir);
         var site = new Uri("https://" + host + "/");
-        var (page, html) = await Page(site);
+        var (answered, page, html) = await Page(site);
+        bool anyFile = false;
         foreach (var icon in IconLinks(html, page).Append(new Uri(page, "/favicon.ico")).Distinct())
         {
             if (icon.Scheme != Uri.UriSchemeHttps && icon.Scheme != Uri.UriSchemeHttp) continue;
-            if (await Bytes(icon) is not { } bytes || Decode(bytes) is not { } picture) continue;
-            var enc = new PngBitmapEncoder();
-            enc.Frames.Add(BitmapFrame.Create(picture));
-            using (var fs = File.Create(png)) enc.Save(fs);
-            File.Delete(png + Missing);
-            return true;
+            if (await Bytes(icon) is not { } bytes) continue;
+            anyFile = true;
+            if (Decode(bytes) is not { } picture) continue;
+            // written beside it, then put in its place: a row never reads a half-written file
+            string part = png + ".part";
+            try
+            {
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(picture));
+                using (var fs = File.Create(part)) enc.Save(fs);
+                File.Move(part, png, overwrite: true);
+                File.Delete(png + Missing);
+                return Outcome.Got;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Write("favicon " + host + ": " + e.Message);
+                return Outcome.Unreachable;
+            }
         }
+        if (!answered && !anyFile) return Outcome.Unreachable;
         File.WriteAllText(png + Missing, "");
-        return false;
+        return Outcome.NoIcon;
     }
 
-    /// The site's first page (where it ended up after redirects) and up to MaxPage of its text; the address itself and
-    /// nothing when it does not answer.
-    private static async Task<(Uri page, string html)> Page(Uri site)
+    /// The site's first page (where it ended up after redirects) and up to MaxPage of its text; `answered` false when
+    /// the site gave no answer at all.
+    private static async Task<(bool answered, Uri page, string html)> Page(Uri site)
     {
+        using var limit = new CancellationTokenSource(RequestLimit);
         try
         {
-            using var res = await Http.GetAsync(site, HttpCompletionOption.ResponseHeadersRead);
+            using var res = await Http.GetAsync(site, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             var at = res.RequestMessage?.RequestUri ?? site;
-            if (!res.IsSuccessStatusCode || res.Content.Headers.ContentType?.MediaType?.Contains("html", StringComparison.OrdinalIgnoreCase) != true) return (at, "");
-            await using var stream = await res.Content.ReadAsStreamAsync();
+            if (!res.IsSuccessStatusCode || res.Content.Headers.ContentType?.MediaType?.Contains("html", StringComparison.OrdinalIgnoreCase) != true) return (true, at, "");
+            await using var stream = await res.Content.ReadAsStreamAsync(limit.Token);
             var buf = new byte[MaxPage];
             int n = 0, read;
-            while (n < buf.Length && (read = await stream.ReadAsync(buf.AsMemory(n))) > 0) n += read;
-            return (at, System.Text.Encoding.UTF8.GetString(buf, 0, n));
+            while (n < buf.Length && (read = await stream.ReadAsync(buf.AsMemory(n), limit.Token)) > 0) n += read;
+            return (true, at, System.Text.Encoding.UTF8.GetString(buf, 0, n));
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
-            return (site, "");
+            return (false, site, "");
         }
     }
 
@@ -167,16 +216,21 @@ internal static partial class Favicons
         return best == int.MaxValue ? 40 : best;
     }
 
+    /// The icon file, read whole (at most MaxIcon) within RequestLimit; null when it isn't there.
     private static async Task<byte[]?> Bytes(Uri icon)
     {
+        using var limit = new CancellationTokenSource(RequestLimit);
         try
         {
-            using var res = await Http.GetAsync(icon, HttpCompletionOption.ResponseHeadersRead);
+            using var res = await Http.GetAsync(icon, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (!res.IsSuccessStatusCode || res.Content.Headers.ContentLength > MaxIcon) return null;
-            var bytes = await res.Content.ReadAsByteArrayAsync();
-            return bytes.Length is > 0 and <= MaxIcon ? bytes : null;
+            await using var stream = await res.Content.ReadAsStreamAsync(limit.Token);
+            var buf = new byte[MaxIcon + 1];
+            int n = 0, read;
+            while (n < buf.Length && (read = await stream.ReadAsync(buf.AsMemory(n), limit.Token)) > 0) n += read;
+            return n is > 0 and <= MaxIcon ? buf[..n] : null;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
             return null;
         }
@@ -196,7 +250,7 @@ internal static partial class Favicons
             best.Freeze();
             return best;
         }
-        catch (Exception e) when (e is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or OverflowException)
+        catch (Exception) // WIC refuses odd files in many ways (COMException among them): not a picture
         {
             return null;
         }
@@ -204,7 +258,7 @@ internal static partial class Favicons
 
     private static HttpClient MakeClient()
     {
-        var http = new HttpClient(new HttpClientHandler { UseCookies = false, AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(5) };
+        var http = new HttpClient(new HttpClientHandler { UseCookies = false, AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(10) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Bloom");
         return http;
     }

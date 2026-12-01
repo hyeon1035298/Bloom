@@ -191,19 +191,27 @@ internal sealed partial class Host
             ok ? (saved ? Tr($"{l.Rect.Width} × {l.Rect.Height} · Ctrl+V로 붙여넣으세요 · 스크린샷 폴더에 저장됨", $"{l.Rect.Width} × {l.Rect.Height} · Press Ctrl+V to paste · Saved to Screenshots folder") : Tr($"{l.Rect.Width} × {l.Rect.Height} · Ctrl+V로 붙여넣으세요", $"{l.Rect.Width} × {l.Rect.Height} · Press Ctrl+V to paste")) : Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again"));
     }
 
-    /// 구글 이미지 검색: Google Lens' results for the area in the picked browser. When the upload gives no page, the
-    /// picture goes on the clipboard and the Lens page opens, so pasting it there still works.
+    /// 구글 이미지 검색: Google Lens' results for the area in the picked browser. With no connection the notice says so;
+    /// when Google answered without a results page, the picture goes on the clipboard and the Lens page opens, so pasting
+    /// it there still works (the notice says when the clipboard was busy instead).
     private static async Task SearchImage(LensShot l)
     {
-        if (await Browser.ImageSearch.Upload(l.Png) is { } results)
+        var (results, reached) = await Browser.ImageSearch.Upload(l.Png);
+        if (results is not null)
         {
             Browser.Web.Open(results);
             return;
         }
+        string title = Tr("Google로 이미지를 보내지 못했습니다", "Could not send the image to Google");
+        if (!reached)
+        {
+            Notices.Result(false, "Bloom Lens", title, Tr("인터넷 연결을 확인하고 다시 시도하세요", "Check your internet connection and try again"));
+            return;
+        }
         bool copied = Launch.CopyImage(Picture(l), l.Png);
         Browser.Web.Open(Browser.ImageSearch.LensPage);
-        Notices.Result(false, "Bloom Lens", Tr("Google로 이미지를 보내지 못했습니다", "Could not send the image to Google"),
-            copied ? Tr("열린 Google 렌즈 페이지에 Ctrl+V로 붙여넣으세요", "Press Ctrl+V on the Google Lens page that opened") : Tr("인터넷 연결을 확인하고 다시 시도하세요", "Check your internet connection and try again"));
+        Notices.Result(false, "Bloom Lens", title,
+            copied ? Tr("열린 Google 렌즈 페이지에 Ctrl+V로 붙여넣으세요", "Press Ctrl+V on the Google Lens page that opened") : Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again"));
     }
 
     /// The capture's PNG copied into the user's Screenshots folder as "Bloom <date> <time>.png" (" (2)" … when that name

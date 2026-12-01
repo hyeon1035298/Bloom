@@ -32,6 +32,10 @@ internal static partial class Captures
         await Snap(w, dir, "issues-2-alt");
         w.ShowNumbersForQa(false);
         Rows("alt");
+        await Shot(w, dir, "issues-2b-alt-calc", Mode.Root, "12*3", 700); // the calculator's card takes no digit
+        log.AppendLine("numbered with calc: " + w.ShowNumbersForQa(true));
+        await Snap(w, dir, "issues-2b-alt-calc");
+        w.ShowNumbersForQa(false);
 
         Quicklinks.Upsert(Quicklinks.New("Naver", "https://search.naver.com/search.naver?query={query}", "n"));
         await Shot(w, dir, "issues-3-n-before", Mode.Root, "n ", 300);
@@ -48,6 +52,8 @@ internal static partial class Captures
             """);
         Settings.Current.BookmarkFolders.Add(Path.GetDirectoryName(folder)!);
         Browser.Bookmarks.Forget();
+        Browser.Bookmarks.All(); // read on a worker: the search shows the list once it is in
+        await Task.Delay(1500);
         await Shot(w, dir, "issues-5-bookmark", Mode.Root, "qa 북마크", 700);
         Rows("bookmark");
         File.WriteAllText(Path.Combine(dir, "issues.txt"), log.ToString());

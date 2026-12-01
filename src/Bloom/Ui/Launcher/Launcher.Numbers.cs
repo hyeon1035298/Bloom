@@ -37,18 +37,24 @@ internal sealed partial class Launcher
         }
     }
 
-    /// A row added while Alt is held (the list drawn again as late results come in): its digit when it is among the
-    /// first nine.
-    private void NumberAdded(Row r)
+    private bool renumberQueued;
+
+    /// The list changed while Alt is held (late results, a home block drawn again in place): the digits are given anew
+    /// once it settles, from the rows in their new order, so what shows is what Alt+digit runs.
+    private void QueueRenumber()
     {
-        if (!numbersShown || !Numbered(r)) return;
-        int n = 0;
-        foreach (var x in rows)
-            if (Numbered(x) && ++n > NumberedRows) return;
-        r.ShowNumber(n);
+        if (!numbersShown || renumberQueued) return;
+        renumberQueued = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            renumberQueued = false;
+            if (numbersShown) ShowNumbers(true);
+        }, System.Windows.Threading.DispatcherPriority.ContextIdle);
     }
 
-    private static bool Numbered(Row r) => r.Selectable && r.Item?.Run is not null;
+    /// A row Alt+digit can run: one that runs something and draws its cells, where its key cap goes (the calculator's
+    /// card has Enter and its own copy buttons instead).
+    private static bool Numbered(Row r) => r.Selectable && r.ShowsCells && r.Item?.Run is not null;
 
     /// QA: the digits shown (or not) without a real Alt.
     public int ShowNumbersForQa(bool on)

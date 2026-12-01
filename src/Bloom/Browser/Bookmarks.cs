@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Bloom.Core;
 using Bloom.Search;
 
@@ -10,7 +12,8 @@ namespace Bloom.Browser;
 
 /// 브라우저 북마크 (설정 > 기능): the bookmarks of the Chromium browsers on this PC (Chrome, Edge, Whale, Brave,
 /// Vivaldi, Opera …, every profile) and of the folders added in 설정 > 검색 › 북마크 폴더, read from their
-/// `Bookmarks` files, which the browsers keep as JSON. Read only, never written; read again when a file changes.
+/// `Bookmarks` files, which the browsers keep as JSON. Read only, never written; read again on a worker when a file
+/// changes, so a keystroke never waits for it (the search uses the list read last).
 internal static class Bookmarks
 {
     /// Where each browser keeps its profiles (under %LOCALAPPDATA%, Opera under %APPDATA%).
@@ -32,52 +35,69 @@ internal static class Bookmarks
     /// The files are looked at again at most this often (each look is one stat per file).
     private static readonly TimeSpan Recheck = TimeSpan.FromSeconds(5);
 
-    private static readonly object Lock = new();
-    private static List<Bookmark> all = new();
-    private static string stamp = "";
-    private static DateTime checkedAt = DateTime.MinValue;
+    private static IReadOnlyList<Bookmark> all = Array.Empty<Bookmark>();
+    private static string stamp = ""; // the files and their times the list was read from (the worker's)
+    private static DateTime checkedAt = DateTime.MinValue; // the UI thread's
+    private static int loading; // 1 while a worker reads
 
     private static string Local(string rel) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), rel);
 
     private static string Roaming(string rel) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), rel);
 
-    /// Every bookmark, one per address (the first browser's name kept), read again when a file changed.
+    /// Every bookmark, one per address (the first browser's name kept), as read last; at most every Recheck a worker
+    /// looks whether a file changed and reads them again. Called on the UI thread.
     public static IReadOnlyList<Bookmark> All()
     {
-        lock (Lock)
+        if (DateTime.UtcNow - checkedAt >= Recheck && Interlocked.CompareExchange(ref loading, 1, 0) == 0)
         {
-            if (DateTime.UtcNow - checkedAt < Recheck) return all;
             checkedAt = DateTime.UtcNow;
-            var files = Files();
-            string now = string.Join('|', files.Select(f => f.path + "@" + File.GetLastWriteTimeUtc(f.path).Ticks));
-            if (now == stamp) return all;
-            stamp = now;
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var list = new List<Bookmark>();
-            foreach (var (path, from) in files)
-                foreach (var b in Read(path, from))
-                    if (seen.Add(b.Url)) list.Add(b);
-            all = list;
-            return all;
+            var folders = Settings.Current.BookmarkFolders.ToArray(); // the settings are the UI thread's
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    Load(folders);
+                }
+                catch (Exception e)
+                {
+                    Log.Error("bookmarks", e);
+                }
+                finally
+                {
+                    Volatile.Write(ref loading, 0);
+                }
+            });
         }
+        return Volatile.Read(ref all);
     }
 
-    /// Read again on the next look (a folder was added to or taken off 설정's list).
+    /// Read again at the next look (a folder was added to or taken off 설정's list). UI thread.
     public static void Forget()
     {
-        lock (Lock)
-        {
-            checkedAt = DateTime.MinValue;
-            stamp = "";
-        }
+        checkedAt = DateTime.MinValue;
+        Volatile.Write(ref stamp, "");
+    }
+
+    private static void Load(string[] folders)
+    {
+        var files = Files(folders);
+        string now = string.Join('|', files.Select(f => f.path + "@" + File.GetLastWriteTimeUtc(f.path).Ticks));
+        if (now == Volatile.Read(ref stamp)) return;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<Bookmark>();
+        foreach (var (path, from) in files)
+            foreach (var b in Read(path, from))
+                if (seen.Add(b.Url)) list.Add(b);
+        Volatile.Write(ref all, list);
+        Volatile.Write(ref stamp, now); // only once read: a failed read is tried again at the next look
     }
 
     /// The Bookmarks files found: each known browser's profiles, then the user's folders.
-    private static List<(string path, string from)> Files()
+    private static List<(string path, string from)> Files(string[] folders)
     {
         var list = new List<(string path, string from)>();
         foreach (var (name, dir) in KnownBrowsers) Expand(dir, name, list);
-        foreach (string dir in Settings.Current.BookmarkFolders)
+        foreach (string dir in folders)
             if (dir.Length > 0) Expand(dir, Path.GetFileName(Path.TrimEndingDirectorySeparator(dir)), list);
         return list.DistinctBy(f => f.path.ToLowerInvariant()).ToList();
     }
@@ -122,7 +142,7 @@ internal static class Bookmarks
             using var doc = JsonDocument.Parse(fs);
             return Parse(doc.RootElement, from);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             Log.Write("bookmarks " + from + ": " + e.Message);
             return Array.Empty<Bookmark>();
@@ -143,12 +163,12 @@ internal static class Bookmarks
 
     private static void Walk(JsonElement node, string folder, string from, List<Bookmark> list, int depth)
     {
-        if (depth > MaxDepth) return;
+        if (depth > MaxDepth || node.ValueKind != JsonValueKind.Object) return; // a file another program wrote may hold anything
         string name = node.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
         string type = node.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
         if (type == "url")
         {
-            if (node.TryGetProperty("url", out var u) && u.GetString() is { } url && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+            if (node.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String && u.GetString() is { } url && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
                 list.Add(new Bookmark(name.Length > 0 ? name : url, url, folder, from));
             return;
         }

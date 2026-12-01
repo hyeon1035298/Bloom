@@ -22,6 +22,7 @@ internal sealed class Row : SmoothBorder
     private FrameworkElement? side;
     private FrameworkElement? enter; // a result's ↵ key cap, on the selected row only
     private FrameworkElement? number; // while Alt is held: the digit that runs this row (Launcher.ShowNumbers)
+    private FrameworkElement? icon; // a result's icon box, put in again by SetIcon (a site's icon that arrived later)
     public readonly Grid Cells;
     private TextBlock? title; // a result's title (Result): up to its share of the row, the subtitle takes the rest
     private double titleShare;
@@ -84,6 +85,25 @@ internal sealed class Row : SmoothBorder
         Grid.SetColumn(el, Cells.ColumnDefinitions.Count - 1);
         Cells.Children.Add(el);
     }
+
+    /// The icon drawn anew from `spec` in the same place (a row built before its site's icon was kept).
+    public void SetIcon(IconSpec spec)
+    {
+        if (icon is null || Item is null) return;
+        Item.Icon = spec;
+        var fresh = Icons.Build(spec);
+        fresh.Margin = icon.Margin;
+        Grid.SetColumn(fresh, Grid.GetColumn(icon));
+        int at = Cells.Children.IndexOf(icon);
+        if (at < 0) return;
+        Cells.Children.RemoveAt(at);
+        Cells.Children.Insert(at, fresh);
+        icon = fresh;
+    }
+
+    /// Whether the row draws its cells (a calculator or card row draws a frame of its own instead, with no place for a
+    /// key cap).
+    public bool ShowsCells => ReferenceEquals(Child, Cells);
 
     /// While Alt is held, the key cap of the digit that runs this row with Alt (1…9) at its end; null hides it.
     public void ShowNumber(int? digit)
@@ -207,6 +227,7 @@ internal sealed class Row : SmoothBorder
         var icon = Icons.Build(item.Icon);
         icon.Margin = new Thickness(0, 0, 12, 0);
         r.Add(icon, GridLength.Auto);
+        r.icon = icon;
         var title = Theme.T(Core.Hangul.KeepAll(item.Title), 14, Theme.P.Text, Theme.Medium);
         r.title = title;
         r.titleShare = item.Subtitle is null ? LoneTitleShare : TitleShare;
@@ -237,6 +258,7 @@ internal sealed class Row : SmoothBorder
         var icon = Icons.Build(item.Icon);
         icon.Margin = new Thickness(0, 0, 12, 0);
         r.Add(icon, GridLength.Auto);
+        r.icon = icon;
         r.Add(Theme.T(Core.Hangul.KeepAll(item.Title), 14, Theme.P.Text, Theme.Medium), new GridLength(1, GridUnitType.Star));
         if (accessory && (item.Accessory ?? item.Live?.Invoke()) is { } acc)
         {
@@ -279,6 +301,7 @@ internal sealed class Row : SmoothBorder
         var icon = Icons.Build(item.Icon);
         icon.Margin = new Thickness(0, 0, 12, 0);
         r.Add(icon, GridLength.Auto);
+        r.icon = icon;
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(Theme.T(item.Title, 13.5, Theme.P.Text, Theme.Medium));
         if (item.Subtitle is { Length: > 0 } subtitle) // a command with no words under its name: the name alone, centred
