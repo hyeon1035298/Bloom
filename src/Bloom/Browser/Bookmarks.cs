@@ -11,7 +11,7 @@ using Bloom.Search;
 namespace Bloom.Browser;
 
 /// 브라우저 북마크 (설정 > 기능): the bookmarks of the Chromium browsers on this PC (Chrome, Edge, Whale, Brave,
-/// Vivaldi, Opera …, every profile) and of the folders added in 설정 > 검색 › 북마크 폴더, read from their
+/// Vivaldi, Opera …, every profile) and of the folders added in 설정 > 런처 › 웹 검색 › 북마크 폴더, read from their
 /// `Bookmarks` files, which the browsers keep as JSON. Read only, never written; read again on a worker when a file
 /// changes, so a keystroke never waits for it (the search uses the list read last).
 internal static class Bookmarks
@@ -96,7 +96,8 @@ internal static class Bookmarks
     private static List<(string path, string from)> Files(string[] folders)
     {
         var list = new List<(string path, string from)>();
-        foreach (var (name, dir) in KnownBrowsers) Expand(dir, name, list);
+        if (!Demo.On) // recording mode shows nothing of this PC: only the folders it was given
+            foreach (var (name, dir) in KnownBrowsers) Expand(dir, name, list);
         foreach (string dir in folders)
             if (dir.Length > 0) Expand(dir, Path.GetFileName(Path.TrimEndingDirectorySeparator(dir)), list);
         return list.DistinctBy(f => f.path.ToLowerInvariant()).ToList();

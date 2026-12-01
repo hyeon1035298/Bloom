@@ -7,7 +7,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// 설정 > 검색 › 북마크 폴더: what 브라우저 북마크 reads besides the browsers it finds itself, and how many it found.
+/// 설정 > 런처 › 웹 검색 › 북마크 폴더: what 브라우저 북마크 reads besides the browsers it finds itself, and how many it found.
 internal sealed partial class SettingsView
 {
     private void BookmarkRows(Settings s, string filter)

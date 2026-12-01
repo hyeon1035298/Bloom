@@ -18,7 +18,7 @@ namespace Bloom.Browser;
 /// Local\favicons. What is asked: the site's first page (following its redirects) for an icon link, then that icon,
 /// which may sit on the site's own file server, else /favicon.ico; without cookies. Bookmarks only show icons already
 /// kept (Cached with fetch off): searching them never contacts their sites. Addresses on this PC or the local network
-/// (localhost, 192.168.x.x, a name without a dot) are never asked; 설정 > 검색 › 사이트 아이콘 받기 off asks nothing.
+/// (localhost, 192.168.x.x, a name without a dot) are never asked; 설정 > 런처 › 웹 검색 › 사이트 아이콘 받기 off asks nothing.
 internal static partial class Favicons
 {
     /// A kept icon is asked for again after this long; a site that answered with none, after the shorter wait.
