@@ -362,6 +362,7 @@ internal sealed partial class Launcher
         };
         if (item.MoveTo is not null) RowReorder.Attach(r, RefreshTo);
         rows.Add(r);
+        NumberAdded(r);
         return r;
     }
 

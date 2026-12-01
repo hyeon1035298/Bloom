@@ -22,6 +22,7 @@ internal static class Features
         ("search", "emoji", Tr("이모지 · 기호", "Emoji · Symbols"), Tr("‘하트’ ‘화살표’로 찾아 붙여넣기와 그 단축키", "Search and paste by name like ‘heart’ or ‘arrow’ and its shortcut"), ''),
         ("search", "system", Tr("볼륨 · 시스템 조작", "Volume · System Controls"), Tr("‘볼륨 30’ · 다크 모드 · 블루투스 같은 켜고 끄기", "‘volume 30’ · Toggle Dark Mode, Bluetooth, and more"), G.Volume),
         ("search", "quicklinks", Tr("사이트 바로 가기", "Site Shortcuts"), Tr("‘yt 고양이’처럼 단축어로 사이트 검색", "Search websites with keywords like ‘yt cats’"), G.Link),
+        ("search", "bookmarks", Tr("브라우저 북마크", "Browser Bookmarks"), Tr("Chrome · Edge · 웨일 같은 브라우저의 북마크를 검색 결과에 표시", "Shows bookmarks from browsers like Chrome, Edge, and Whale in search results"), G.Bookmark),
         ("search", "mine", Tr("사용자 명령", "Custom Commands"), Tr("직접 만든 스크립트 · 글 조각 · 연속 실행", "Custom scripts · Text snippets · Multi-step actions"), G.Code),
         ("tools", "notes", Tr("메모장 · 도구 창", "Notes · Tool Windows"), Tr("메모 · 타이머 · 계산기 · 클립보드를 런처 옆 창으로 · 검색줄에서 메모 찾기", "Dock Notes, Timer, Calculator, and Clipboard beside the launcher · Search notes from the search bar"), G.Document),
         ("tools", "player", Tr("미니 플레이어", "Mini Player"), Tr("오디오 파일을 직접 재생하거나 JRiver · foobar2000 · MusicBee로 · 런처 옆 작은 창 · 대기열 · 파일 검색 결과의 ‘미니 플레이어로 재생’", "Play audio directly or via JRiver, foobar2000, or MusicBee · Side mini window · Queue · ‘Play in Mini Player’ in file search"), '\uE8D6'),

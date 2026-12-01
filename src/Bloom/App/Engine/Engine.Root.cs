@@ -107,6 +107,7 @@ internal sealed partial class Engine
         int below = sections.Count; // what the line typed out above stays (a quicklink's "yt 고양이"); the lists below lose their hidden rows
         if (notes is not null && !sections.Contains(notes)) sections.Add(notes);
         if (Features.On("windows") && RootWindows(q) is { } windows) sections.Add(windows);
+        if (Features.On("bookmarks") && RootBookmarks(q) is { } marks) sections.Add(marks);
         if (RootRecent(q) is { } recent) sections.Add(recent);
         if (RootSettings(q) is { } settings) sections.Add(settings); // below apps and commands
         HiddenResults.Strip(sections, below); // the results passed over theirs already (RootRanking)

@@ -17,7 +17,7 @@ internal sealed partial class Launcher
     {
         var list = new List<int>(NumberedRows);
         for (int i = 0; i < rows.Count && list.Count < NumberedRows; i++)
-            if (rows[i].Selectable && rows[i].Item?.Run is not null) list.Add(i);
+            if (Numbered(rows[i])) list.Add(i);
         return list;
     }
 
@@ -35,6 +35,26 @@ internal sealed partial class Launcher
             int at = numbered.IndexOf(i);
             rows[i].ShowNumber(at >= 0 ? at + 1 : null);
         }
+    }
+
+    /// A row added while Alt is held (the list drawn again as late results come in): its digit when it is among the
+    /// first nine.
+    private void NumberAdded(Row r)
+    {
+        if (!numbersShown || !Numbered(r)) return;
+        int n = 0;
+        foreach (var x in rows)
+            if (Numbered(x) && ++n > NumberedRows) return;
+        r.ShowNumber(n);
+    }
+
+    private static bool Numbered(Row r) => r.Selectable && r.Item?.Run is not null;
+
+    /// QA: the digits shown (or not) without a real Alt.
+    public int ShowNumbersForQa(bool on)
+    {
+        ShowNumbers(on);
+        return on ? NumberedRowIndexes().Count : 0;
     }
 
     private static bool IsAlt(Key key) => key is Key.LeftAlt or Key.RightAlt;
