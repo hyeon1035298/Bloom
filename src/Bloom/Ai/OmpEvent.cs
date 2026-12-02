@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.Json;
+using static Bloom.Ai.ApiJson;
 
 namespace Bloom.Ai;
 
@@ -155,6 +156,4 @@ internal readonly record struct OmpEvent(OmpKind Kind, string Text = "", bool Ok
     private static bool Flag(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
 
     private static long? Num(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d) ? (long)Math.Round(d) : null;
-
-    private static string Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 }

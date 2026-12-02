@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Core;
+using static Bloom.Ai.ApiJson;
 
 namespace Bloom.Ai;
 
@@ -198,19 +198,7 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
         {
             cancellation.ThrowIfCancellationRequested();
             File.WriteAllText(instructionFile, plan.Instructions);
-            var utf8 = new UTF8Encoding(false);
-            var psi = new ProcessStartInfo(plan.Exe)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = utf8,
-                StandardErrorEncoding = utf8,
-                StandardInputEncoding = utf8,
-                WorkingDirectory = plan.Cwd,
-            };
+            var psi = Cli.RedirectedPsi(plan.Exe, plan.Cwd);
             var args = new List<string> { "exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--sandbox", "read-only", "--cd", plan.Cwd, "--color", "never" };
             args.AddRange(Cli.CodexNoShell);
             if (plan.Slug is { Length: > 0 } model)
@@ -288,14 +276,10 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
                 Log.Error("codex start", e);
                 return false;
             }
-            var stderr = new StringBuilder();
+            var stderr = new StderrTail();
             p.ErrorDataReceived += (_, e) =>
             {
-                if (e.Data is null) return;
-                lock (stderr)
-                {
-                    if (stderr.Length < 4000) stderr.AppendLine(e.Data);
-                }
+                if (e.Data is not null) stderr.Append(e.Data);
             };
             p.BeginErrorReadLine();
             var input = launchedInput = new QueuedSessionInput(p.StandardInput, lines: false, e =>
@@ -344,7 +328,7 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
         }
     }
 
-    private void ReadLoop(Process p, StringBuilder stderr, PendingToolAsks pending, QueuedSessionInput input, string instructionFile)
+    private void ReadLoop(Process p, StderrTail stderr, PendingToolAsks pending, QueuedSessionInput input, string instructionFile)
     {
         bool ended = false;
         string? error = null;
@@ -380,16 +364,13 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
             if (!ended && ReferenceEquals(asks, pending))
             {
                 Busy = false;
-                string tail;
-                lock (stderr) tail = stderr.ToString().Trim();
-                TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : error is { Length: > 0 } ? error : tail.Length > 0 ? Trim(tail) : AiErrors.CodexNoAnswer);
+                string tail = stderr.Text().Trim();
+                TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : error is { Length: > 0 } ? error : tail.Length > 0 ? AiErrors.Tail(tail, AiErrors.ShownChars) : AiErrors.CodexNoAnswer);
             }
         }
         p.Dispose();
         TryDeleteInstructions(instructionFile);
     }
-
-    private static string Trim(string s) => s.Length > 600 ? s[^600..] : s;
 
     /// A TOML key: bare when it can be ("files-mcp"), else quoted.
     private static string TomlKey(string k) => k.Length > 0 && k.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? k : "\"" + k.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
@@ -425,10 +406,6 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
     private static readonly System.Text.RegularExpressions.Regex Citations = new("[^]*[ \t]*");
 
     internal static string Clean(string text) => Citations.Replace(text, "").TrimEnd();
-
-    private static long Num(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.TryGetInt64(out long n) ? n : 0;
-
-    private static string Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
     private void Handle(string line, PendingToolAsks pending, ref bool ended, ref string? error)
     {

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -167,19 +166,7 @@ internal static class OneShot
 
     public static ProcessStartInfo Psi(string exe)
     {
-        var utf8 = new UTF8Encoding(false);
-        var psi = new ProcessStartInfo(exe)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = utf8,
-            StandardErrorEncoding = utf8,
-            StandardInputEncoding = utf8,
-            WorkingDirectory = WorkDir(),
-        };
+        var psi = Cli.RedirectedPsi(exe, WorkDir());
         Cli.CleanEnvironment(psi);
         return psi;
     }
@@ -227,7 +214,7 @@ internal static class OneShot
         }
     }
 
-    public static string Short(string s) => s.Length > 160 ? s[..160] + "…" : s;
+    public static string Short(string s) => AiErrors.Head(s, 160);
 
     private static string Tail(string error, string output, string fallback, bool chatgpt = false)
     {

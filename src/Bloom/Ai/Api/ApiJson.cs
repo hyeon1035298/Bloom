@@ -3,11 +3,17 @@ using System.Text.Json.Nodes;
 
 namespace Bloom.Ai;
 
-/// Reading the providers' JSON: a string field, and the message of an error however it is wrapped.
+/// Reading the providers' and the CLIs' JSON: a string or whole-number field, and the message of an error however it is
+/// wrapped.
 internal static class ApiJson
 {
+    /// The field's text; "" when `e` is no object or the field is missing or not a string.
     public static string Str(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    /// The field as a whole number; 0 when `e` is no object or the field is missing or not one.
+    public static long Num(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
 
     /// `{"error":{"message":…}}`, `{"error":"…"}`, `{"message":…}`, or Gemini's `[{"error":…}]`; else the text itself,
     /// cut short.
@@ -24,8 +30,7 @@ internal static class ApiJson
         {
             /* not JSON: the text itself */
         }
-        string text = body.Trim();
-        return text.Length > MaxShown ? text[..MaxShown] + "…" : text;
+        return AiErrors.Head(body.Trim(), MaxShown);
     }
 
     /// The message of an error object inside a stream event or a body; null when it holds none.

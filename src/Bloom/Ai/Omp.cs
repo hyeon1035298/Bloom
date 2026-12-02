@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using Bloom.Core;
 
 namespace Bloom.Ai;
@@ -168,19 +167,7 @@ internal static class OmpCli
 
     public static ProcessStartInfo Psi(string exe, string? work = null)
     {
-        var utf8 = new UTF8Encoding(false);
-        var psi = new ProcessStartInfo(exe)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = utf8,
-            StandardErrorEncoding = utf8,
-            StandardInputEncoding = utf8,
-            WorkingDirectory = work ?? WorkDir(),
-        };
+        var psi = Cli.RedirectedPsi(exe, work ?? WorkDir());
         psi.Environment["NO_COLOR"] = "1";
         // omp connects its MCP servers in the background and gives them only 250 ms before the session starts; the first
         // message comes at once, so without this it would be answered with no MCP tool (measured). The wait ends when every

@@ -78,11 +78,17 @@ internal static class AiErrors
         return Friendly(e, false, details);
     }
 
-    private static string Last(string e)
-    {
-        string last = e.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0) ?? "";
-        return last.Length > 200 ? last[..200] + "…" : last;
-    }
+    /// How much of a CLI's own text a chat shows under its message: the end of its stderr, or the start of an error it
+    /// reported as the turn's result.
+    public const int ShownChars = 600;
+
+    /// The first `n` characters of `s`, with "…" after them when there was more.
+    public static string Head(string s, int n) => s.Length > n ? s[..n] + "…" : s;
+
+    /// The last `n` characters of `s`: a CLI's stderr ends with what went wrong.
+    public static string Tail(string s, int n) => s.Length > n ? s[^n..] : s;
+
+    private static string Last(string e) => Head(e.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0) ?? "", 200);
 
     /// `details`: an unknown error keeps its last line under the message (a chat answer; toasts stay one line).
     public static string Friendly(string e, bool chatgpt, bool details = false)
@@ -107,7 +113,7 @@ internal static class AiErrors
         string generic = Tr("AI 답변을 받지 못했습니다. 다시 보내세요. 문제가 반복되면 로그인 상태와 인터넷 연결을 확인하세요.", "Did not receive an AI response. Please send again. If this persists, check your sign-in and internet connection.");
         string? last = e.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0);
         if (!details || last is null) return generic;
-        string shown = last.Length > 200 ? last[..200] + "…" : last;
+        string shown = Head(last, 200);
         return generic + "\n\n" + Tr($"오류 내용: {shown}", $"Error details: {shown}");
     }
 }

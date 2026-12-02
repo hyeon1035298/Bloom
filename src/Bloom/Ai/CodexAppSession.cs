@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Core;
+using static Bloom.Ai.ApiJson;
 
 namespace Bloom.Ai;
 
@@ -54,17 +55,13 @@ internal sealed class AppServerPipe
         var utf8 = new UTF8Encoding(false);
         var output = new StreamReader(p.Output, utf8, false);
         var errors = new StreamReader(p.Error, utf8, false);
-        var stderr = new StringBuilder();
+        var stderr = new StderrTail();
         new Thread(() =>
         {
             try
             {
                 string? l;
-                while ((l = errors.ReadLine()) is not null)
-                    lock (stderr)
-                    {
-                        if (stderr.Length < 4000) stderr.AppendLine(l);
-                    }
+                while ((l = errors.ReadLine()) is not null) stderr.Append(l);
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException)
             {
@@ -97,10 +94,7 @@ internal sealed class AppServerPipe
                 try { return job.WaitEmpty(ms); }
                 catch (ObjectDisposedException) { return true; }
             },
-            Errors = () =>
-            {
-                lock (stderr) return stderr.ToString().Trim();
-            },
+            Errors = () => stderr.Text().Trim(),
             Release = () =>
             {
                 output.Dispose();
@@ -248,19 +242,8 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         }
         if (claimed is null) return new SessionStart(false, "its CODEX_HOME can't be made ready: " + why);
         string codexHome = claimed.Home;
-        var utf8 = new UTF8Encoding(false);
-        var psi = new ProcessStartInfo(cli)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = utf8,
-            StandardErrorEncoding = utf8,
-            StandardInputEncoding = utf8,
-            WorkingDirectory = plan.Cwd,
-        };
+        // only the program, its arguments, environment and folder are read (AppServerPipe.Spawn starts it with pipes of its own)
+        var psi = new ProcessStartInfo(cli) { WorkingDirectory = plan.Cwd };
         foreach (string a in new[] { "app-server", "--listen", "stdio://" }.Concat(Cli.CodexNoShell)) psi.ArgumentList.Add(a);
         Cli.CleanEnvironment(psi); // the ChatGPT login only
         psi.Environment["CODEX_HOME"] = codexHome;
@@ -354,7 +337,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
             Retire(p);
             if (cancellation.IsCancellationRequested) return new SessionStart(false, AiErrors.Stopped);
             string tail = p.Errors();
-            return new SessionStart(false, (e is OperationCanceledException ? "codex app-server did not answer in time" : e.Message) + (tail.Length > 0 ? ": " + Trim(tail) : ""));
+            return new SessionStart(false, (e is OperationCanceledException ? "codex app-server did not answer in time" : e.Message) + (tail.Length > 0 ? ": " + AiErrors.Tail(tail, AiErrors.ShownChars) : ""));
         }
     }
 
@@ -580,7 +563,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         if (current)
         {
             waiting?.Dispose();
-            if (wasBusy) TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : cut ? AiErrors.SignInChanged : turnError ?? (tail.Length > 0 ? Trim(tail) : AiErrors.CodexNoAnswer));
+            if (wasBusy) TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : cut ? AiErrors.SignInChanged : turnError ?? (tail.Length > 0 ? AiErrors.Tail(tail, AiErrors.ShownChars) : AiErrors.CodexNoAnswer));
             Exited?.Invoke(tail);
         }
         // Closed waits for the process and all it started to be gone (the pre-start's cap counts them until then): ended
@@ -606,8 +589,6 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
             if (disposed && running == 0 && !launching) closed.TrySetResult();
         }
     }
-
-    private static string Trim(string s) => s.Length > 600 ? s[^600..] : s;
 
     private void Handle(AppServerPipe p, string line)
     {
@@ -947,10 +928,6 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
                 if (!p.WaitForExit(ExitGrace)) p.Kill(); // one that keeps running with its input closed (its reader then ends it)
             });
     }
-
-    private static long Num(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.TryGetInt64(out long n) ? n : 0;
-
-    private static string Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
     /// Web-search citations (U+E200 … U+E201, and the spaces after) taken out of streamed text, a marker split across
     /// deltas too (CodexSession.Clean does the same to whole messages).

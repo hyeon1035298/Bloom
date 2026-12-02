@@ -183,14 +183,10 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
                 error = AiErrors.Stopped;
                 return false;
             }
-            var stderr = new StringBuilder();
+            var stderr = new StderrTail();
             p.ErrorDataReceived += (_, e) =>
             {
-                if (e.Data is null) return;
-                lock (stderr)
-                {
-                    if (stderr.Length < 4000) stderr.AppendLine(e.Data);
-                }
+                if (e.Data is not null) stderr.Append(e.Data);
             };
             p.BeginErrorReadLine();
             new Thread(() => ReadLoop(p, stderr, input)) { IsBackground = true, Name = "omp-out" }.Start();
@@ -341,7 +337,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         }
     }
 
-    private void ReadLoop(Process p, StringBuilder stderr, QueuedSessionInput input)
+    private void ReadLoop(Process p, StderrTail stderr, QueuedSessionInput input)
     {
         try
         {
@@ -365,20 +361,17 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         input.Dispose();
         interruptWatch.Cancel();
         lock (gate) asks?.Dispose(); // the process is gone: nothing it asked can still be answered
-        string err;
-        lock (stderr) err = stderr.ToString().Trim();
+        string err = stderr.Text().Trim();
         Compacting = false;
         if (Busy)
         {
             Busy = false;
             compactTurn = false;
             string last = err.Length > 0 ? err.Split('\n')[^1].Trim() : "";
-            TurnEnded?.Invoke(false, last.Length > 0 ? Clip(err) : AiErrors.OmpNoAnswer);
+            TurnEnded?.Invoke(false, last.Length > 0 ? AiErrors.Tail(err, AiErrors.ShownChars) : AiErrors.OmpNoAnswer);
         }
         Exited?.Invoke(err);
     }
-
-    private static string Clip(string s) => s.Length > 600 ? s[..600] + "…" : s;
 
     private void Handle(OmpEvent e)
     {
@@ -465,7 +458,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         lock (gate) asks?.Dispose();
         Busy = false;
         LastUsed = DateTime.UtcNow;
-        TurnEnded?.Invoke(e.Ok, e.Ok ? null : Clip(e.Text));
+        TurnEnded?.Invoke(e.Ok, e.Ok ? null : AiErrors.Head(e.Text, AiErrors.ShownChars));
         RefreshUsage();
     }
 

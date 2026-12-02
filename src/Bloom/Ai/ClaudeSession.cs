@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Core;
+using static Bloom.Ai.ApiJson;
 
 namespace Bloom.Ai;
 
@@ -188,18 +189,7 @@ internal sealed class ClaudeSession : IChatSession
         string mcpDir = ClaudeLaunch.McpDir;
         ClearOldMcpFiles(mcpDir, TimeSpan.FromDays(1));
         ClearOldMcpFiles(Path.Combine(Paths.Local, "ai"), TimeSpan.Zero); // where earlier versions wrote them, inside the CLIs' folder
-        var psi = new ProcessStartInfo(cli)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = new UTF8Encoding(false),
-            StandardErrorEncoding = new UTF8Encoding(false),
-            StandardInputEncoding = new UTF8Encoding(false),
-            WorkingDirectory = cwd,
-        };
+        var psi = Cli.RedirectedPsi(cli, cwd);
         bool fast = Effort == "fast" || !AiModels.HasEffort(Model);
         // Read / Write reach this conversation's folder without asking; anything else is asked in the chat
         // (--permission-prompt-tool stdio), under 자동 what Claude Code's auto mode asks about
@@ -264,14 +254,10 @@ internal sealed class ClaudeSession : IChatSession
                 error = AiErrors.Stopped;
                 return false;
             }
-            var stderr = new StringBuilder();
+            var stderr = new StderrTail();
             p.ErrorDataReceived += (_, e) =>
             {
-                if (e.Data is null) return;
-                lock (stderr)
-                {
-                    if (stderr.Length < 4000) stderr.AppendLine(e.Data);
-                }
+                if (e.Data is not null) stderr.Append(e.Data);
             };
             p.BeginErrorReadLine();
             var reader = new Thread(() => ReadLoop(p, stderr, input)) { IsBackground = true, Name = "claude-out" };
@@ -380,7 +366,7 @@ internal sealed class ClaudeSession : IChatSession
         }
     }
 
-    private void ReadLoop(Process p, StringBuilder stderr, QueuedSessionInput input)
+    private void ReadLoop(Process p, StderrTail stderr, QueuedSessionInput input)
     {
         bool sawDelta = false;
         try
@@ -408,16 +394,11 @@ internal sealed class ClaudeSession : IChatSession
         if (Busy)
         {
             Busy = false;
-            string tail;
-            lock (stderr) tail = stderr.ToString().Trim();
-            TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : tail.Length > 0 ? Trim(tail) : AiErrors.ClaudeNoAnswer);
+            string tail = stderr.Text().Trim();
+            TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : tail.Length > 0 ? AiErrors.Tail(tail, AiErrors.ShownChars) : AiErrors.ClaudeNoAnswer);
         }
-        string err;
-        lock (stderr) err = stderr.ToString();
-        Exited?.Invoke(err);
+        Exited?.Invoke(stderr.Text());
     }
-
-    private static string Trim(string s) => s.Length > 600 ? s[..600] + "…" : s;
 
     private void Handle(string line, ref bool sawDelta)
     {
@@ -498,16 +479,12 @@ internal sealed class ClaudeSession : IChatSession
                     string msg = Str(r, "result");
                     if (msg.Length == 0 && r.TryGetProperty("errors", out var errs) && errs.ValueKind == JsonValueKind.Array)
                         msg = string.Join("\n", errs.EnumerateArray().Select(e => e.ToString()));
-                    TurnEnded?.Invoke(false, msg.Length > 0 ? Trim(msg) : sub);
+                    TurnEnded?.Invoke(false, msg.Length > 0 ? AiErrors.Head(msg, AiErrors.ShownChars) : sub);
                 }
                 else TurnEnded?.Invoke(true, null);
                 break;
         }
     }
-
-    private static long Num(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.TryGetInt64(out long n) ? n : 0;
-
-    private static string Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
     private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool disposed;

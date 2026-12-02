@@ -88,8 +88,8 @@ internal static class ClaudeLaunch
         try
         {
             using var doc = JsonDocument.Parse(ask.Input);
-            url = Str(doc.RootElement, "url");
-            prompt = Str(doc.RootElement, "prompt");
+            url = ApiJson.Str(doc.RootElement, "url");
+            prompt = ApiJson.Str(doc.RootElement, "prompt");
         }
         catch (JsonException)
         {
@@ -110,6 +110,4 @@ internal static class ClaudeLaunch
         Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) && u.IdnHost.Length > 0
             ? (u.IsDefaultPort ? u.IdnHost : $"{u.IdnHost}:{u.Port}").ToLowerInvariant()
             : null;
-
-    private static string Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 }
