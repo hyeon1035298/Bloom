@@ -12,6 +12,7 @@ namespace Bloom.Search;
 internal static class Rates
 {
     private const string Url = "https://open.er-api.com/v6/latest/USD";
+    private const int MaxBody = 256 * 1024; // the answer is a few KB of rates: anything far larger is not it
     private static Dictionary<string, double>? rates;
     private static DateTime fetchedUtc;
     private static int fetching;
@@ -52,7 +53,7 @@ internal static class Rates
         {
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = MaxBody };
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("Bloom");
                 string json = await http.GetStringAsync(Url);
                 using var doc = JsonDocument.Parse(json);
