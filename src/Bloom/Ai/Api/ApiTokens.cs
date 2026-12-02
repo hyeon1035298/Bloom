@@ -14,9 +14,12 @@ internal readonly record struct ApiTokens(long In, long Out)
 
     /// "1.2K", "300", "3.4M".
     public static string Short(long n) =>
-        n >= 1_000_000 ? (n / 1_000_000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "M"
+        n >= MillionsFrom ? (n / 1_000_000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "M"
         : n >= 1_000 ? (n / 1_000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "K"
         : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// The least count shown in millions: from 999,950 on, thousands to one decimal would round up to "1000K".
+    private const long MillionsFrom = 999_950;
 
     /// The counts in a usage object (`usage`, by whichever names the wire uses for input and output); null when it has
     /// neither. Only a number counts: a null (Messages' message_delta may send `input_tokens: null`), a string or an

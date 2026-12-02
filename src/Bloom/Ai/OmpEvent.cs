@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using static Bloom.Ai.ApiJson;
@@ -22,12 +23,15 @@ internal readonly record struct OmpUsage(long? Tokens, long Window)
     /// 12400 → "12.4k", 1000000 → "1M", 850 → "850".
     public static string Count(long n)
     {
-        if (n >= 1_000_000) return Trim(n / 1_000_000.0) + "M";
+        if (n >= MillionsFrom) return Trim(n / 1_000_000.0) + "M";
         if (n >= 1000) return Trim(n / 1000.0) + "k";
-        return n.ToString();
+        return n.ToString(CultureInfo.InvariantCulture);
     }
 
-    private static string Trim(double v) => v >= 100 ? v.ToString("0") : v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    /// The least count shown in millions: from 999,500 on, whole thousands would round up to "1000k".
+    private const long MillionsFrom = 999_500;
+
+    private static string Trim(double v) => v.ToString(v >= 100 ? "0" : "0.#", CultureInfo.InvariantCulture);
 }
 
 /// `Tokens`/`Window` of a get_state answer's contextUsage (Usage non-null), or the tokens before and after of a compaction.
