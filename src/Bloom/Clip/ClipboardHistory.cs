@@ -36,6 +36,7 @@ internal sealed class ClipboardHistory : IDisposable
     private readonly object gate = new();
     private ClipFile data;
     private readonly bool loadedWhole;
+    private readonly bool saveBlocked; // the history file is there but did not read or open: this run saves nothing over it
     private HwndSource? window;
     private bool listening;
     private readonly DispatcherTimer settle, expiry;
@@ -54,7 +55,7 @@ internal sealed class ClipboardHistory : IDisposable
     public ClipboardHistory(Dispatcher ui)
     {
         this.ui = ui;
-        data = Load(out loadedWhole);
+        data = Load(out loadedWhole, out saveBlocked);
         saver = new Saver(Save, 600);
         settle = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = SettleTime };
         settle.Tick += (_, _) =>
@@ -79,7 +80,9 @@ internal sealed class ClipboardHistory : IDisposable
         }
     }
 
-    private static string Dir => Path.GetDirectoryName(Paths.InLocal(@"clipboard\history.dat"))!;
+    private static string HistoryFile => Paths.InLocal(@"clipboard\history.dat");
+
+    private static string Dir => Path.GetDirectoryName(HistoryFile)!;
 
     public static string ImagePath(ClipEntry e) => Path.Combine(Dir, e.Image ?? "");
 
@@ -121,7 +124,7 @@ internal sealed class ClipboardHistory : IDisposable
                 foreach (string f in Directory.EnumerateFiles(Dir))
                 {
                     string name = Path.GetFileName(f);
-                    bool stray = name.EndsWith(".png.tmp", StringComparison.OrdinalIgnoreCase) || (name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && !named.Contains(name));
+                    bool stray = name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || (name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && !named.Contains(name));
                     try
                     {
                         if (stray && File.GetLastWriteTimeUtc(f) < started) File.Delete(f);
@@ -334,8 +337,7 @@ internal sealed class ClipboardHistory : IDisposable
             // whole or not at all: Bloom may close while the pool writes it, and a cut file would keep its name
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bgra));
-            using (var fs = File.Create(path + ".tmp")) enc.Save(fs);
-            File.Move(path + ".tmp", path, true);
+            AtomicFile.Write(path, enc.Save);
         }
         MemoryTrim.AfterBigWork("clipboard picture"); // its decoded copy waits for a GC now
         return new ClipEntry { Kind = "image", Image = file, Width = bmp.PixelWidth, Height = bmp.PixelHeight, Id = "clip:" + hash };
@@ -603,11 +605,16 @@ internal sealed class ClipboardHistory : IDisposable
     }
 
     // ── storage (DPAPI, current user) ───────────────────────────────────────────────────────────
-    /// `read`: the history file was read whole, or there was none (Sweep goes only then).
-    private static ClipFile Load(out bool read)
+    /// `read`: the history file was read whole, or there was none (Sweep goes only then). `blocked`: it is there but
+    /// could not be read (held by another program) or opened (sealed for another Windows user, or Windows could not
+    /// unseal it now), so the empty history of this run is not saved over it. A file that opens to broken JSON is kept
+    /// beside it as .broken and may then be replaced.
+    private static ClipFile Load(out bool read, out bool blocked)
     {
-        string file = Paths.InLocal(@"clipboard\history.dat");
+        string file = HistoryFile;
         read = false;
+        blocked = false;
+        byte[]? plain;
         try
         {
             if (!File.Exists(file))
@@ -615,28 +622,57 @@ internal sealed class ClipboardHistory : IDisposable
                 read = true;
                 return new ClipFile();
             }
-            byte[]? plain = Dpapi(File.ReadAllBytes(file), false);
-            if (plain is null) return new ClipFile();
-            var loaded = JsonSerializer.Deserialize<ClipFile>(plain, Json.Options);
-            read = loaded is not null;
-            return loaded ?? new ClipFile();
+            plain = Dpapi(Json.ReadRetrying(() => File.ReadAllBytes(file)), false);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            read = true;
+            return new ClipFile();
+        }
+        catch (Exception e)
+        {
+            Log.Error("clipboard load, not saving over it", e);
+            blocked = true;
+            return new ClipFile();
+        }
+        if (plain is null)
+        {
+            Log.Write("clipboard load: the history did not open for this Windows user, not saving over it");
+            blocked = true;
+            return new ClipFile();
+        }
+        try
+        {
+            if (JsonSerializer.Deserialize<ClipFile>(plain, Json.Options) is { } loaded)
+            {
+                read = true;
+                return loaded;
+            }
         }
         catch (Exception e)
         {
             Log.Error("clipboard load", e);
-            return new ClipFile();
         }
+        try
+        {
+            File.Copy(file, file + ".broken", true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("clipboard load, not saving over it", e);
+            blocked = true;
+        }
+        return new ClipFile();
     }
 
     private void Save()
     {
+        if (saveBlocked) return;
         byte[] json;
         lock (gate) json = JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
         byte[]? sealedBytes = Dpapi(json, true);
         if (sealedBytes is null) return;
-        string file = Paths.InLocal(@"clipboard\history.dat");
-        File.WriteAllBytes(file + ".tmp", sealedBytes);
-        File.Move(file + ".tmp", file, true);
+        AtomicFile.WriteBytes(HistoryFile, sealedBytes, durable: true);
     }
 
     private static byte[]? Dpapi(byte[] data, bool protect)

@@ -30,8 +30,7 @@ internal static class OfficialLogos
                 if (!File.Exists(file) || !File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes))
                 {
                     Directory.CreateDirectory(dir);
-                    File.WriteAllBytes(file + ".part", bytes);
-                    File.Move(file + ".part", file, overwrite: true);
+                    AtomicFile.WriteBytes(file, bytes, durable: false);
                 }
                 Written.Add(file);
                 return file;

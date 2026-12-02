@@ -82,8 +82,6 @@ internal static class TutorialClip
 
     private static async Task<string?> Download(string variant, string file)
     {
-        // a name of this process's own: two Blooms fetching at once never write the same file
-        string part = file + ".part-" + Environment.ProcessId;
         try
         {
             using var wait = new CancellationTokenSource(ReleaseNotes.Wait);
@@ -93,21 +91,13 @@ internal static class TutorialClip
                 Log.Write($"tutorial clip: {variant} is not a clip ({bytes.Length} bytes)");
                 return null;
             }
-            await File.WriteAllBytesAsync(part, bytes, CancellationToken.None).ConfigureAwait(false);
-            File.Move(part, file, overwrite: true);
+            // each write stages a file of its own: two Blooms fetching at once never write the same one
+            await Task.Run(() => AtomicFile.WriteBytes(file, bytes, durable: false)).ConfigureAwait(false);
             return file;
         }
         catch (Exception e)
         {
             Log.Write($"tutorial clip: {variant}: {e.Message}");
-            try
-            {
-                File.Delete(part);
-            }
-            catch (Exception d) when (d is IOException or UnauthorizedAccessException)
-            {
-                /* not there, or held: the cache wipe takes it */
-            }
             return null;
         }
     }

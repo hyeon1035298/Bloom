@@ -129,13 +129,11 @@ internal static partial class Favicons
             anyFile = true;
             if (Decode(bytes) is not { } picture) continue;
             // written beside it, then put in its place: a row never reads a half-written file
-            string part = png + ".part";
             try
             {
                 var enc = new PngBitmapEncoder();
                 enc.Frames.Add(BitmapFrame.Create(picture));
-                using (var fs = File.Create(part)) enc.Save(fs);
-                File.Move(part, png, overwrite: true);
+                AtomicFile.Write(png, enc.Save);
                 File.Delete(png + Missing);
                 return Outcome.Got;
             }

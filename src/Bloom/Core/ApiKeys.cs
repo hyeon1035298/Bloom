@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -94,18 +93,9 @@ internal static class ApiKeys
         }
     }
 
-    internal static Dictionary<string, string> Read(string file)
-    {
-        try
-        {
-            if (File.Exists(file)) return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file)) ?? new();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-        {
-            Log.Error("api keys read", e);
-        }
-        return new();
-    }
+    /// Through Json.Load: a file that can't be read leaves no keys this run and is not written over (Write is refused
+    /// until a later read works), so one Set can't wipe the others; a broken one is kept beside it as .broken.
+    internal static Dictionary<string, string> Read(string file) => Json.Load<Dictionary<string, string>>(file);
 
     internal static void Write(string file, Dictionary<string, string> values) => Json.SaveText(file, JsonSerializer.Serialize(values));
 }
