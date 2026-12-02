@@ -70,6 +70,36 @@ internal sealed partial class Host
         Chats = new Chats(ui) { PreStartOn = Opt.CaptureDir is null && !Opt.Demo }; // QA pictures and the demo never start a CLI
         var tools = new App.Mcp.BloomTools(this, ui);
         Mcp = new App.Mcp.McpServer(tools);
+        WireChatTools(tools);
+        Engine = new Engine(this);
+        Clipboard = new Clip.ClipboardHistory(ui);
+        Icons.Start(ui);
+        Window = new Launcher(this) { Capturing = Opt.CaptureDir is not null };
+        Tools = new ToolDock(this);
+        // a site's icon arrived: the rows showing that site take it in place (a hidden launcher builds anew when it opens)
+        Browser.Favicons.Fetched += () => ui.BeginInvoke(() =>
+        {
+            if (Window.IsVisible) Window.TakeSiteIcons();
+        });
+        if (Features.On("bookmarks")) Browser.Bookmarks.All(); // read once on a worker, so the first search has them
+        if (StartBench()) return;
+        if (!Demo.On) _ = GptCatalog.RefreshAsync();
+        if (!Demo.On && OmpCli.FindCli() is not null && (Settings.Current.AiProvider == "omp" || Settings.Current.TranslateProvider == "omp" || Settings.Current.OmpModels.Count > 0)) OmpCatalog.Ensure(); // `omp models`, once in 3 days
+        _ = CodexAppHome.Sweep(); // a sign-in link a crash left in Bloom's Codex folders
+        if (StartQaRun()) return;
+
+        if (Opt.Demo) BeginDemo();
+        WireRefresh();
+
+        Apps.Start();
+        if (Opt.CaptureDir is null) StartLive();
+        else _ = Captures.Run(this, Opt.CaptureDir);
+        Log.Write($"started {(Paths.IsDev ? "dev " + Paths.Data : "")} pid {Environment.ProcessId}");
+    }
+
+    /// What the chats get from Bloom: its MCP server and the asking in a conversation.
+    private void WireChatTools(App.Mcp.BloomTools tools)
+    {
         // Bloom's MCP server for the chats (설정 > PC 작업 · MCP): Claude Code asks the user itself; for Codex runs the
         // server asks in the chat (Approve)
         ClaudeSession.PcTools = () =>
@@ -102,64 +132,66 @@ internal sealed partial class Host
         };
         tools.Approve = (conversation, tool, input) => ui.InvokeAsync(() => Chats.AskInConversation(conversation, tool, input)).Task.Unwrap();
         Chats.Tools = tools;
-        Engine = new Engine(this);
-        Clipboard = new Clip.ClipboardHistory(ui);
-        Icons.Start(ui);
-        Window = new Launcher(this) { Capturing = Opt.CaptureDir is not null };
-        Tools = new ToolDock(this);
-        // a site's icon arrived: the rows showing that site take it in place (a hidden launcher builds anew when it opens)
-        Browser.Favicons.Fetched += () => ui.BeginInvoke(() =>
-        {
-            if (Window.IsVisible) Window.TakeSiteIcons();
-        });
-        if (Features.On("bookmarks")) Browser.Bookmarks.All(); // read once on a worker, so the first search has them
+    }
+
+    /// A bench run (the responsiveness probe, the documents bench) takes the start here. True: it did.
+    private bool StartBench()
+    {
         if (Opt.ResponsiveRounds is { } responsive)
         {
             _ = ResponsivenessBench.Run(this, ui, responsive);
-            return; // synthetic sources only: no watchers, clipboard listeners, provider polling or global hooks
+            return true; // synthetic sources only: no watchers, clipboard listeners, provider polling or global hooks
         }
         if (Opt.MdBenchFile is { } mdBench)
         {
             _ = MdBench.Run(this, mdBench, Opt.MdBenchIn, Opt.MdBenchRounds);
-            return; // documents only, as the responsiveness probe
+            return true; // documents only, as the responsiveness probe
         }
-        if (!Demo.On) _ = GptCatalog.RefreshAsync();
-        if (!Demo.On && OmpCli.FindCli() is not null && (Settings.Current.AiProvider == "omp" || Settings.Current.TranslateProvider == "omp" || Settings.Current.OmpModels.Count > 0)) OmpCatalog.Ensure(); // `omp models`, once in 3 days
-        _ = CodexAppHome.Sweep(); // a sign-in link a crash left in Bloom's Codex folders
+        return false;
+    }
+
+    /// A QA run of one view (a chat, the warm-up bench, Space Cleaner, OCR, paste, glass) takes the start here. True:
+    /// it did.
+    private bool StartQaRun()
+    {
         if (Opt.ChatFile is not null)
         {
             _ = Captures.Chat(this, Opt.ChatFile, Opt.QaModel ?? "haiku", Opt.QaEffort, Opt.QaAsk?.Split('|'));
-            return;
+            return true;
         }
         if (Opt.WarmFile is not null)
         {
             _ = WarmBench.Run(this, Opt.WarmFile, Opt.QaModel, Opt.QaEffort);
-            return;
+            return true;
         }
         if (Opt.SpaceDir is not null)
         {
             _ = Captures.Space(this, Opt.SpaceDir, Opt.SpacePath ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-            return;
+            return true;
         }
         if (Opt.OcrFile is not null)
         {
             _ = Captures.OcrTest(this, Opt.OcrFile, Opt.QaTranslate);
-            return;
+            return true;
         }
         if (Opt.PasteFile is not null)
         {
             _ = Captures.Paste(this, Opt.PasteFile, Opt.Display ?? 2);
-            return;
+            return true;
         }
         if (Opt.GlassFile is not null)
         {
             Apps.Start();
             Window.Capturing = false;
             _ = Captures.Glass(this, Opt.GlassFile, Opt.Display ?? 2);
-            return;
+            return true;
         }
+        return false;
+    }
 
-        if (Opt.Demo) BeginDemo();
+    /// What the lists show changed: the events that ask for a refresh, and the timer that makes a burst of them one.
+    private void WireRefresh()
+    {
         Chats.Updated += t => Window.ChatChanged(t);
         Chats.SessionsChanged += () => Window.SessionsChanged();
         // a tool call waiting while no Bloom window is in front: a card says so
@@ -193,61 +225,60 @@ internal sealed partial class Host
             dataDirty = false;
             Window.DataChanged();
         };
+    }
 
-        Apps.Start();
-        if (Opt.CaptureDir is null)
+    /// An ordinary run (no QA pictures): the alarms, watchers and links, keys, tray, add-ons and updates, then what
+    /// the start opens.
+    private void StartLive()
+    {
+        // timers and reminders: due ones ring (also those that came due while Bloom was off), the countdowns tick
+        alarmTick = new DispatcherTimer(DispatcherPriority.Normal, ui) { Interval = TimeSpan.FromSeconds(1) };
+        alarmTick.Tick += (_, _) =>
         {
-            // timers and reminders: due ones ring (also those that came due while Bloom was off), the countdowns tick
-            alarmTick = new DispatcherTimer(DispatcherPriority.Normal, ui) { Interval = TimeSpan.FromSeconds(1) };
-            alarmTick.Tick += (_, _) =>
-            {
-                foreach (var e in Timers.TakeDue()) Ring(e);
-                Window.TickLive();
-            };
-            SyncAlarm();
-            AiUsage.Start(ui);
-            if (!Opt.Demo) TokenStats.Start(ui); // recording mode: made-up numbers (BeginDemo), no log read
-            Notices.Quiet = Opt.MeasureSeconds is not null || Opt.SummonRounds is not null;
-            if (!Opt.Demo) Notices.Start(ui); // recording mode: no cards from the real Claude Code and Codex
-            if (!Opt.Demo) StartSchedule(); // 내 AI 명령's own runs
-            if (!Opt.Demo) ClaudeApprovals.Start(ui);
-            if (!Opt.Demo) RunCardLink.Start(ui); // the Run Card add-on's cards: turns and approval requests
-            if (!Opt.Demo) T3Link.Start(); // the other add-ons' 보내기 · 정지 for T3 Code's threads (PillTaskbar)
-            if (!Opt.Demo) WindowsToasts.Apply(ui);
-            if (Opt.MeasureSeconds is { } measure) MeasureLater(measure);
-            if (Opt.SummonRounds is { } rounds) _ = SummonBench.Run(this, ui, rounds);
-            if (!Opt.Demo) Clipboard.Start(); // recording mode: the PC's clipboard stays out, the samples stay in
-            Shortcuts = new Hotkeys();
-            ApplyHotkeys();
-            if (!Opt.NoTray)
-            {
-                tray = new Tray();
-                tray.Toggle += Summon;
-                tray.OpenSettings += OpenSettings;
-                tray.Quit += () => QuitForGood();
-            }
-            if (Settings.Current.Autostart && !Paths.IsDev && !Autostart.IsCurrent()) Autostart.Set(true);
-            if (!Opt.Autostart) Addons.AddonHub.Begin(autostart: false);
-            LogonTask.SyncLater();
-            FileAssoc.Repair(); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
-            if (!Opt.Demo) Updates.Start(ui);
-            // UI-thread stalls go to the log; watched once start-up has settled
-            ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => stalls = new StallWatch(ui, Log.Write));
-            _ = System.Threading.Tasks.Task.Run(() => StallWatch.RemoveOldDumps(System.IO.Path.Combine(Paths.Local, "stalls")));
-            Window.Prewarm();
-            HomePlayer.Start(Window, Later, Opt.Demo); // after Prewarm: its moment shown off-screen is nothing to watch for
-            Tools.Restore(); // floating tool windows come back now, attached ones with the launcher
-            // started by Explorer's 연결 프로그램: the document (or the song) only — no launcher, and the first-run screens wait for the next start
-            if (Opt.Open is { } doc && !OpenHanded(doc)) ui.BeginInvoke(() => DocHandoff.Tell(doc, DocHandoff.Refused)); // never silently
-            var s = Settings.Current;
-            (startRun, startEnv) = StartQueue.Tutorial(Opt.Open is not null, Opt.Tour, s.Onboarded, s.TutorialSeen, () => TutorialEnv.Now);
-            // before the tutorial opens: it reads whether this settings file had been through the first run
-            bool updated = !Opt.Demo && Opt.MeasureSeconds is null && Opt.SummonRounds is null && ReleaseNotes.JustUpdated();
-            startQueue = new(StartQueue.Plan(Opt.Open is not null, startRun.Count > 0, updated, Opt.Settings, Opt.Show));
-            Next();
+            foreach (var e in Timers.TakeDue()) Ring(e);
+            Window.TickLive();
+        };
+        SyncAlarm();
+        AiUsage.Start(ui);
+        if (!Opt.Demo) TokenStats.Start(ui); // recording mode: made-up numbers (BeginDemo), no log read
+        Notices.Quiet = Opt.MeasureSeconds is not null || Opt.SummonRounds is not null;
+        if (!Opt.Demo) Notices.Start(ui); // recording mode: no cards from the real Claude Code and Codex
+        if (!Opt.Demo) StartSchedule(); // 내 AI 명령's own runs
+        if (!Opt.Demo) ClaudeApprovals.Start(ui);
+        if (!Opt.Demo) RunCardLink.Start(ui); // the Run Card add-on's cards: turns and approval requests
+        if (!Opt.Demo) T3Link.Start(); // the other add-ons' 보내기 · 정지 for T3 Code's threads (PillTaskbar)
+        if (!Opt.Demo) WindowsToasts.Apply(ui);
+        if (Opt.MeasureSeconds is { } measure) MeasureLater(measure);
+        if (Opt.SummonRounds is { } rounds) _ = SummonBench.Run(this, ui, rounds);
+        if (!Opt.Demo) Clipboard.Start(); // recording mode: the PC's clipboard stays out, the samples stay in
+        Shortcuts = new Hotkeys();
+        ApplyHotkeys();
+        if (!Opt.NoTray)
+        {
+            tray = new Tray();
+            tray.Toggle += Summon;
+            tray.OpenSettings += OpenSettings;
+            tray.Quit += () => QuitForGood();
         }
-        else _ = Captures.Run(this, Opt.CaptureDir);
-        Log.Write($"started {(Paths.IsDev ? "dev " + Paths.Data : "")} pid {Environment.ProcessId}");
+        if (Settings.Current.Autostart && !Paths.IsDev && !Autostart.IsCurrent()) Autostart.Set(true);
+        if (!Opt.Autostart) Addons.AddonHub.Begin(autostart: false);
+        LogonTask.SyncLater();
+        FileAssoc.Repair(); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
+        if (!Opt.Demo) Updates.Start(ui);
+        // UI-thread stalls go to the log; watched once start-up has settled
+        ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => stalls = new StallWatch(ui, Log.Write));
+        _ = System.Threading.Tasks.Task.Run(() => StallWatch.RemoveOldDumps(System.IO.Path.Combine(Paths.Local, "stalls")));
+        Window.Prewarm();
+        HomePlayer.Start(Window, Later, Opt.Demo); // after Prewarm: its moment shown off-screen is nothing to watch for
+        Tools.Restore(); // floating tool windows come back now, attached ones with the launcher
+        // started by Explorer's 연결 프로그램: the document (or the song) only — no launcher, and the first-run screens wait for the next start
+        if (Opt.Open is { } doc && !OpenHanded(doc)) ui.BeginInvoke(() => DocHandoff.Tell(doc, DocHandoff.Refused)); // never silently
+        var s = Settings.Current;
+        (startRun, startEnv) = StartQueue.Tutorial(Opt.Open is not null, Opt.Tour, s.Onboarded, s.TutorialSeen, () => TutorialEnv.Now);
+        // before the tutorial opens: it reads whether this settings file had been through the first run
+        bool updated = !Opt.Demo && Opt.MeasureSeconds is null && Opt.SummonRounds is null && ReleaseNotes.JustUpdated();
+        startQueue = new(StartQueue.Plan(Opt.Open is not null, startRun.Count > 0, updated, Opt.Settings, Opt.Show));
+        Next();
     }
 
     // ---- what a start opens (StartQueue): each item gets Next as what follows it
