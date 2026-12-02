@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -22,8 +21,7 @@ namespace Bloom.Ai;
 /// Effort "fast" turns thinking off; the other levels go to --effort. The user's own Claude login (OAuth) is used.
 internal sealed class ClaudeSession : IChatSession
 {
-    private Process? proc;
-    private QueuedSessionInput? stdin;
+    private CliProcess? cli;
     private readonly object gate = new();
     private int reqCounter;
     private long turn;
@@ -36,7 +34,7 @@ internal sealed class ClaudeSession : IChatSession
     public string? SessionId { get; private set; }
     public bool Busy { get; private set; }
     public DateTime LastUsed { get; private set; } = DateTime.UtcNow;
-    public bool Alive => !ending && proc is { HasExited: false };
+    public bool Alive => !ending && cli is { HasExited: false };
 
     // all raised on the reader thread
     public event Action<string>? SessionStarted;
@@ -176,8 +174,8 @@ internal sealed class ClaudeSession : IChatSession
     {
         error = null;
         cancellation.ThrowIfCancellationRequested();
-        string? cli = FindCli(plan.Cli);
-        if (cli is null)
+        string? exe = FindCli(plan.Cli);
+        if (exe is null)
         {
             error = AiErrors.ClaudeMissing;
             return false;
@@ -189,7 +187,7 @@ internal sealed class ClaudeSession : IChatSession
         string mcpDir = ClaudeLaunch.McpDir;
         ClearOldMcpFiles(mcpDir, TimeSpan.FromDays(1));
         ClearOldMcpFiles(Path.Combine(Paths.Local, "ai"), TimeSpan.Zero); // where earlier versions wrote them, inside the CLIs' folder
-        var psi = Cli.RedirectedPsi(cli, cwd);
+        var psi = Cli.RedirectedPsi(exe, cwd);
         bool fast = Effort == "fast" || !AiModels.HasEffort(Model);
         // Read / Write reach this conversation's folder without asking; anything else is asked in the chat
         // (--permission-prompt-tool stdio), under 자동 what Claude Code's auto mode asks about
@@ -220,73 +218,43 @@ internal sealed class ClaudeSession : IChatSession
         }
         Cli.CleanEnvironment(psi); // a Claude session that launched us must not leak its routing into the user's CLI
         AiAccounts.UseHome(psi, "claude", AccountHome);
-        Process? launched = null;
-        QueuedSessionInput? launchedInput = null;
-        bool handedOff = false;
+        CliProcess? published = null;
+        bool refused = false, sawDelta = false;
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            var p = launched = ChildProcess.Spawn(psi);
-            if (p is null)
-            {
-                error = AiErrors.ClaudeStartFailed;
-                return false;
-            }
-            var input = launchedInput = new QueuedSessionInput(p.StandardInput, lines: true, e =>
-            {
-                Log.Error("claude stdin", e);
-                try { p.Kill(true); }
-                catch { /* the reader reports a process that already ended */ }
-            });
-            bool publish;
-            lock (gate)
-            {
-                publish = !ending && !cancellation.IsCancellationRequested;
-                if (publish)
-                {
-                    proc = p;
-                    stdin = input;
-                    SessionId = plan.Resume;
-                }
-            }
-            if (!publish)
-            {
-                error = AiErrors.Stopped;
-                return false;
-            }
-            var stderr = new StderrTail();
-            p.ErrorDataReceived += (_, e) =>
-            {
-                if (e.Data is not null) stderr.Append(e.Data);
-            };
-            p.BeginErrorReadLine();
-            var reader = new Thread(() => ReadLoop(p, stderr, input)) { IsBackground = true, Name = "claude-out" };
-            int pid = p.Id;
-            reader.Start();
-            handedOff = true;
-            Log.Write($"claude: started pid {pid} model {Model} effort {Effort} resume {plan.Resume ?? "-"}");
-            return true;
-        }
-        catch (Exception e)
-        {
-            Log.Error("claude start", e);
-            error = AiErrors.ClaudeStartFailed;
-            return false;
-        }
-        finally
-        {
-            if (!handedOff)
+            var started = CliProcess.Start(psi, "claude", p =>
             {
                 lock (gate)
                 {
-                    if (ReferenceEquals(proc, launched)) proc = null;
-                    if (ReferenceEquals(stdin, launchedInput)) stdin = null;
+                    refused = ending || cancellation.IsCancellationRequested;
+                    if (refused) return false;
+                    cli = published = p;
+                    SessionId = plan.Resume;
+                    return true;
                 }
-                launchedInput?.Dispose();
-                try { launched?.Kill(true); }
-                catch { /* startup failed or was cancelled */ }
-                launched?.Dispose();
+            }, line =>
+            {
+                if (line.Length > 0 && line[0] == '{') Handle(line, ref sawDelta);
+            }, Ended);
+            if (started is null)
+            {
+                error = refused ? AiErrors.Stopped : AiErrors.ClaudeStartFailed;
+                return false;
             }
+            Log.Write($"claude: started pid {started.Id} model {Model} effort {Effort} resume {plan.Resume ?? "-"}");
+            return true;
+        }
+        // a start cancelled meanwhile ends as cancelled (the chat says it was stopped), as the checks before it do
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log.Error("claude start", e);
+            lock (gate)
+            {
+                if (published is not null && ReferenceEquals(cli, published)) cli = null; // taken, then ended by its failed start
+            }
+            error = AiErrors.ClaudeStartFailed;
+            return false;
         }
     }
 
@@ -294,14 +262,14 @@ internal sealed class ClaudeSession : IChatSession
     {
         lock (gate)
         {
-            if (stdin is null || !Alive || Busy) return false;
+            if (cli is null || !Alive || Busy) return false;
             var pictures = images.ToArray();
             interruptWatch.Cancel();
             turn++;
             stopped = false;
             Busy = true;
             LastUsed = DateTime.UtcNow;
-            if (stdin.Enqueue(token =>
+            if (cli.Input.Enqueue(token =>
             {
                 var content = new List<object>();
                 foreach (string image in pictures)
@@ -335,8 +303,8 @@ internal sealed class ClaudeSession : IChatSession
     {
         lock (gate)
         {
-            if (stdin is null || !Alive) return;
-            stdin.Enqueue(_ => JsonSerializer.Serialize(new { type = "control_response", response }));
+            if (cli is null || !Alive) return;
+            cli.Input.Enqueue(_ => JsonSerializer.Serialize(new { type = "control_response", response }));
         }
     }
 
@@ -344,60 +312,37 @@ internal sealed class ClaudeSession : IChatSession
     {
         lock (gate)
         {
-            if (stdin is null || !Alive || !Busy) return;
-            var input = stdin;
-            var process = proc!;
+            if (cli is not { } process || !Alive || !Busy) return;
             long version = turn;
             string id = "int" + Interlocked.Increment(ref reqCounter);
-            var delivered = input.EnqueueTracked(_ => JsonSerializer.Serialize(new { type = "control_request", request_id = id, request = new { subtype = "interrupt" } }));
+            var delivered = process.Input.EnqueueTracked(_ => JsonSerializer.Serialize(new { type = "control_request", request_id = id, request = new { subtype = "interrupt" } }));
             _ = interruptWatch.Watch(delivered, () =>
             {
                 lock (gate)
                 {
-                    if (!Busy || turn != version || !ReferenceEquals(stdin, input) || !ReferenceEquals(proc, process)) return;
+                    if (!Busy || turn != version || !ReferenceEquals(cli, process)) return;
                     // Retire this process before releasing the gate: no new turn can start on it
                     // between the identity check and the (potentially slow) process-tree kill.
                     ending = stopped = true;
-                    input.Dispose();
+                    process.Input.Dispose();
                 }
-                try { process.Kill(true); }
-                catch { /* reader reports an already-ended process */ }
+                process.Kill();
             });
         }
     }
 
-    private void ReadLoop(Process p, StderrTail stderr, QueuedSessionInput input)
+    /// The process's output has ended (on its reader thread, its input already closed): a turn still going ends with the
+    /// end of its stderr.
+    private void Ended(CliProcess p)
     {
-        bool sawDelta = false;
-        try
-        {
-            string? line;
-            while ((line = p.StandardOutput.ReadLine()) is not null)
-            {
-                if (line.Length == 0 || line[0] != '{') continue;
-                try
-                {
-                    Handle(line, ref sawDelta);
-                }
-                catch (Exception e)
-                {
-                    Log.Error("claude line", e);
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            Log.Error("claude read", e);
-        }
-        input.Dispose();
         interruptWatch.Cancel();
         if (Busy)
         {
             Busy = false;
-            string tail = stderr.Text().Trim();
+            string tail = p.Errors.Text().Trim();
             TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : tail.Length > 0 ? AiErrors.Tail(tail, AiErrors.ShownChars) : AiErrors.ClaudeNoAnswer);
         }
-        Exited?.Invoke(stderr.Text());
+        Exited?.Invoke(p.Errors.Text());
     }
 
     private void Handle(string line, ref bool sawDelta)
@@ -491,46 +436,38 @@ internal sealed class ClaudeSession : IChatSession
 
     public Task Closed => closed.Task;
 
+    /// Ends the session: its process's input closes, and once the process is gone (CliProcess.Dispose) its MCP config file
+    /// goes and Closed completes. Never blocks the caller.
     public void Dispose()
     {
         bool again;
+        CliProcess? p;
         lock (gate)
         {
             again = disposed;
             disposed = true;
             ending = true;
             interruptWatch.Cancel();
-            try
-            {
-                stdin?.Dispose();
-            }
-            catch
-            {
-                /* closing */
-            }
-            stdin = null;
+            p = cli;
+            cli = null;
         }
-        var p = proc;
-        proc = null;
         if (p is null)
         {
             if (!again) closed.TrySetResult();
             return;
         }
-        Task.Run(() =>
+        p.Dispose();
+        _ = p.Closed.ContinueWith(_ =>
         {
             try
             {
-                if (!p.WaitForExit(3000)) p.Kill(true);
+                if (mcpFile is { } f) TryDelete(f);
             }
-            catch
+            finally
             {
-                /* gone */
+                closed.TrySetResult();
             }
-            p.Dispose();
-            if (mcpFile is { } f) TryDelete(f);
-            closed.TrySetResult();
-        });
+        }, TaskScheduler.Default);
     }
 
     private static void TryDelete(string file)
