@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -27,8 +26,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
     public static Func<Func<List<McpServerDef>>?>? PrepareMcp;
     public static Func<(string command, string pipe)>? Relay;
 
-    private Process? proc;
-    private QueuedSessionInput? stdin;
+    private CliProcess? cli;
     private readonly object gate = new();
     private readonly InputDeliveryWatchdog interruptWatch = new();
     private int counter;
@@ -41,7 +39,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
     public string? SessionId { get; private set; }
     public bool Busy { get; private set; }
     public DateTime LastUsed { get; private set; } = DateTime.UtcNow;
-    public bool Alive => !ending && proc is { HasExited: false };
+    public bool Alive => !ending && cli is { HasExited: false };
 
     public event Action<string>? SessionStarted;
     public event Action<string>? TextDelta;
@@ -149,72 +147,40 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         bool keep = plan.Resume is { Length: > 0 } && OmpCli.HasSession(plan.Resume);
         foreach (string a in OmpCli.ChatArgs(plan.Slug, Effort, plan.Prompt, OmpCli.SessionDir(), keep ? plan.Resume : null, plan.Search))
             psi.ArgumentList.Add(a);
-        Process? launched = null;
-        QueuedSessionInput? launchedInput = null;
-        bool handedOff = false;
+        CliProcess? published = null;
+        bool refused = false;
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            var p = launched = ChildProcess.Spawn(psi);
-            if (p is null)
+            var started = CliProcess.Start(psi, "omp", p =>
             {
-                error = AiErrors.OmpStartFailed;
-                return false;
-            }
-            var input = launchedInput = new QueuedSessionInput(p.StandardInput, lines: true, e =>
-            {
-                Log.Error("omp stdin", e);
-                try { p.Kill(true); }
-                catch { /* the reader reports a process that already ended */ }
-            });
-            bool publish;
-            lock (gate)
-            {
-                publish = !ending && !cancellation.IsCancellationRequested;
-                if (publish)
+                lock (gate)
                 {
-                    proc = p;
-                    stdin = input;
+                    refused = ending || cancellation.IsCancellationRequested;
+                    if (refused) return false;
+                    cli = published = p;
                     SessionId = keep ? plan.Resume : null;
+                    return true;
                 }
-            }
-            if (!publish)
+            }, line => Handle(OmpEvent.Parse(line)), Ended);
+            if (started is null)
             {
-                error = AiErrors.Stopped;
+                error = refused ? AiErrors.Stopped : AiErrors.OmpStartFailed;
                 return false;
             }
-            var stderr = new StderrTail();
-            p.ErrorDataReceived += (_, e) =>
-            {
-                if (e.Data is not null) stderr.Append(e.Data);
-            };
-            p.BeginErrorReadLine();
-            new Thread(() => ReadLoop(p, stderr, input)) { IsBackground = true, Name = "omp-out" }.Start();
-            handedOff = true;
             Write(new { id = "state", type = "get_state" }); // the session's id, to resume it later
-            Log.Write($"omp: started pid {p.Id} model {(plan.Slug.Length > 0 ? plan.Slug : "(default)")} effort {Effort} resume {(keep ? plan.Resume : "-")}");
+            Log.Write($"omp: started pid {started.Id} model {(plan.Slug.Length > 0 ? plan.Slug : "(default)")} effort {Effort} resume {(keep ? plan.Resume : "-")}");
             return true;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.Error("omp start", e);
+            lock (gate)
+            {
+                if (published is not null && ReferenceEquals(cli, published)) cli = null; // taken, then ended by its failed start
+            }
             error = AiErrors.OmpStartFailed;
             return false;
-        }
-        finally
-        {
-            if (!handedOff)
-            {
-                lock (gate)
-                {
-                    if (ReferenceEquals(proc, launched)) proc = null;
-                    if (ReferenceEquals(stdin, launchedInput)) stdin = null;
-                }
-                launchedInput?.Dispose();
-                try { launched?.Kill(true); }
-                catch { /* startup failed or was cancelled */ }
-                launched?.Dispose();
-            }
         }
     }
 
@@ -223,8 +189,8 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
     {
         lock (gate)
         {
-            if (stdin is null || !Alive) return false;
-            return stdin.Enqueue(_ => JsonSerializer.Serialize(command));
+            if (cli is null || !Alive) return false;
+            return cli.Input.Enqueue(_ => JsonSerializer.Serialize(command));
         }
     }
 
@@ -234,7 +200,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         {
             lock (gate)
             {
-                if (stdin is null || !Alive || Busy || Compacting) return false;
+                if (cli is null || !Alive || Busy || Compacting) return false;
                 Busy = true;
                 compactTurn = true;
                 LastUsed = DateTime.UtcNow;
@@ -248,7 +214,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         var pics = images.ToArray();
         lock (gate)
         {
-            if (stdin is null || !Alive || Busy) return false;
+            if (cli is null || !Alive || Busy) return false;
             interruptWatch.Cancel();
             turn++;
             asks?.Dispose();
@@ -256,7 +222,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
             Busy = true;
             LastUsed = DateTime.UtcNow;
             string id = "p" + Interlocked.Increment(ref counter);
-            if (stdin.Enqueue(token =>
+            if (cli.Input.Enqueue(token =>
             {
                 var list = new List<object>();
                 foreach (string image in pics)
@@ -276,7 +242,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
     {
         lock (gate)
         {
-            if (stdin is null || !Alive || Busy || Compacting) return false;
+            if (cli is null || !Alive || Busy || Compacting) return false;
         }
         return BeginCompact(instructions);
     }
@@ -317,51 +283,30 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         lock (gate)
         {
             asks?.Dispose();
-            if (stdin is null || !Alive || !Busy) return;
-            var input = stdin;
-            var process = proc!;
+            if (cli is not { } process || !Alive || !Busy) return;
             long version = turn;
-            var delivered = input.EnqueueTracked(_ => JsonSerializer.Serialize(new { id = "stop", type = "abort" }));
+            var delivered = process.Input.EnqueueTracked(_ => JsonSerializer.Serialize(new { id = "stop", type = "abort" }));
             _ = interruptWatch.Watch(delivered, () =>
             {
                 lock (gate)
                 {
-                    if (!Busy || turn != version || !ReferenceEquals(stdin, input) || !ReferenceEquals(proc, process)) return;
+                    if (!Busy || turn != version || !ReferenceEquals(cli, process)) return;
                     // a stop that could not be delivered: retire this process before releasing the gate, so no new turn starts on it
                     ending = true;
-                    input.Dispose();
+                    process.Input.Dispose();
                 }
-                try { process.Kill(true); }
-                catch { /* the reader reports an already-ended process */ }
+                process.Kill();
             });
         }
     }
 
-    private void ReadLoop(Process p, StderrTail stderr, QueuedSessionInput input)
+    /// The process's output has ended (on its reader thread, its input already closed): a turn still going ends with the
+    /// end of its stderr.
+    private void Ended(CliProcess p)
     {
-        try
-        {
-            string? line;
-            while ((line = p.StandardOutput.ReadLine()) is not null)
-            {
-                try
-                {
-                    Handle(OmpEvent.Parse(line));
-                }
-                catch (Exception e)
-                {
-                    Log.Error("omp line", e);
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            Log.Error("omp read", e);
-        }
-        input.Dispose();
         interruptWatch.Cancel();
         lock (gate) asks?.Dispose(); // the process is gone: nothing it asked can still be answered
-        string err = stderr.Text().Trim();
+        string err = p.Errors.Text().Trim();
         Compacting = false;
         if (Busy)
         {
@@ -492,9 +437,12 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
 
     public Task Closed => closed.Task;
 
+    /// Ends the session: its process's input closes, and Closed completes once the process is gone (CliProcess.Dispose).
+    /// Never blocks the caller.
     public void Dispose()
     {
         bool again;
+        CliProcess? p;
         lock (gate)
         {
             again = disposed;
@@ -502,35 +450,15 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
             ending = true;
             interruptWatch.Cancel();
             asks?.Dispose();
-            try
-            {
-                stdin?.Dispose();
-            }
-            catch
-            {
-                /* closing */
-            }
-            stdin = null;
+            p = cli;
+            cli = null;
         }
-        var p = proc;
-        proc = null;
         if (p is null)
         {
             if (!again) closed.TrySetResult();
             return;
         }
-        Task.Run(() =>
-        {
-            try
-            {
-                if (!p.WaitForExit(3000)) p.Kill(true);
-            }
-            catch
-            {
-                /* gone */
-            }
-            p.Dispose();
-            closed.TrySetResult();
-        });
+        p.Dispose();
+        _ = p.Closed.ContinueWith(_ => closed.TrySetResult(), TaskScheduler.Default);
     }
 }
