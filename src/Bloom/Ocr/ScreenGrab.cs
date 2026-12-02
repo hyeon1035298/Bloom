@@ -381,15 +381,15 @@ internal static class ScreenGrab
     private static T? Capture<T>(ScreenRect r, Func<IntPtr, T> use) where T : class
     {
         IntPtr screen = Win32.GetDC(IntPtr.Zero);
-        IntPtr mem = CreateCompatibleDC(screen);
+        IntPtr mem = Win32.CreateCompatibleDC(screen);
         var bi = new Win32.BITMAPINFOHEADER { biSize = Marshal.SizeOf<Win32.BITMAPINFOHEADER>(), biWidth = r.Width, biHeight = -r.Height, biPlanes = 1, biBitCount = 32 };
         IntPtr bmp = Win32.CreateDIBSection(screen, ref bi, 0, out IntPtr bits, IntPtr.Zero, 0);
         try
         {
             if (bmp == IntPtr.Zero) return null;
-            IntPtr old = SelectObject(mem, bmp);
-            bool ok = BitBlt(mem, 0, 0, r.Width, r.Height, screen, r.X, r.Y, 0x00CC0020 | 0x40000000 /* SRCCOPY | CAPTUREBLT */);
-            SelectObject(mem, old);
+            IntPtr old = Win32.SelectObject(mem, bmp);
+            bool ok = Win32.BitBlt(mem, 0, 0, r.Width, r.Height, screen, r.X, r.Y, 0x00CC0020 | 0x40000000 /* SRCCOPY | CAPTUREBLT */);
+            Win32.SelectObject(mem, old);
             if (!ok) return null;
             Opaque(bits, r.Width * r.Height);
             return use(bits);
@@ -397,7 +397,7 @@ internal static class ScreenGrab
         finally
         {
             if (bmp != IntPtr.Zero) Win32.DeleteObject(bmp);
-            DeleteDC(mem);
+            Win32.DeleteDC(mem);
             _ = Win32.ReleaseDC(IntPtr.Zero, screen);
         }
     }
@@ -435,11 +435,6 @@ internal static class ScreenGrab
         big.CopyPixels(px, width * 2 * 4, 0);
         return (px, width * 2, height * 2, 2);
     }
-
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
-    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
 }
 
 /// The area being dragged, in physical pixels, shared by every monitor's overlay: each draws its own part of it, so a

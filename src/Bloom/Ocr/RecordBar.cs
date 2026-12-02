@@ -136,7 +136,7 @@ internal sealed class RecordBar : Window
         {
             IntPtr h = new WindowInteropHelper(this).Handle;
             Glass.ToolWindow(this);
-            SetWindowDisplayAffinity(h, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
+            Win32.HideFromCapture(h);
             // Pill taskbar: the pointer on the bar doesn't bring the hidden taskbar out (the island and the edge stay as
             // they are); gone with the window
             SetPropW(h, HoldRevealProp, new IntPtr(1));
@@ -476,7 +476,6 @@ internal sealed class RecordBar : Window
 
     private const char Microphone = '';
 
-    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetPropW(IntPtr hwnd, string name, IntPtr data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr RemovePropW(IntPtr hwnd, string name);
 }

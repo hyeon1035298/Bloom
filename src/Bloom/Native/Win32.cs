@@ -363,6 +363,13 @@ internal static class Win32
     [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS m);
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
+    public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
+    [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+    /// Keeps the window out of screenshots and recordings (it still shows on the screen), so Bloom's own capture
+    /// chrome never lands in what it captures.
+    public static bool HideFromCapture(IntPtr hwnd) => SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+
     // ── shell ───────────────────────────────────────────────────────────────────────────────────
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct SHELLEXECUTEINFO
@@ -469,6 +476,10 @@ internal static class Win32
     [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER bi, uint usage, out IntPtr bits, IntPtr section, uint offset);
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
+    [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
 
     // ── misc ────────────────────────────────────────────────────────────────────────────────────
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();

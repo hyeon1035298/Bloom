@@ -354,7 +354,7 @@ internal sealed class FrameGrabber : IDisposable
     {
         this.area = area;
         screen = Win32.GetDC(IntPtr.Zero);
-        mem = screen == IntPtr.Zero ? IntPtr.Zero : CreateCompatibleDC(screen);
+        mem = screen == IntPtr.Zero ? IntPtr.Zero : Win32.CreateCompatibleDC(screen);
         var bi = new Win32.BITMAPINFOHEADER { biSize = Marshal.SizeOf<Win32.BITMAPINFOHEADER>(), biWidth = area.Width, biHeight = -area.Height, biPlanes = 1, biBitCount = 32 };
         IntPtr bits = IntPtr.Zero;
         if (mem != IntPtr.Zero) bmp = Win32.CreateDIBSection(screen, ref bi, 0, out bits, IntPtr.Zero, 0);
@@ -364,13 +364,13 @@ internal sealed class FrameGrabber : IDisposable
             throw new InvalidOperationException("no screen bitmap");
         }
         Bits = bits;
-        old = SelectObject(mem, bmp);
+        old = Win32.SelectObject(mem, bmp);
     }
 
     /// The rectangle now. A failed grab (the secure desktop of a UAC prompt, a locked PC) keeps the last picture.
     public void Grab()
     {
-        if (!BitBlt(mem, 0, 0, area.Width, area.Height, screen, area.X, area.Y, 0x00CC0020 | 0x40000000 /* SRCCOPY | CAPTUREBLT */)) return;
+        if (!Win32.BitBlt(mem, 0, 0, area.Width, area.Height, screen, area.X, area.Y, 0x00CC0020 | 0x40000000 /* SRCCOPY | CAPTUREBLT */)) return;
         var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
         if (!GetCursorInfo(ref ci) || (ci.flags & 1 /* CURSOR_SHOWING */) == 0 || ci.hCursor == IntPtr.Zero) return;
         int x = ci.ptScreenPos.X - area.X, y = ci.ptScreenPos.Y - area.Y;
@@ -390,9 +390,9 @@ internal sealed class FrameGrabber : IDisposable
 
     public void Dispose()
     {
-        if (old != IntPtr.Zero) SelectObject(mem, old);
+        if (old != IntPtr.Zero) Win32.SelectObject(mem, old);
         if (bmp != IntPtr.Zero) Win32.DeleteObject(bmp);
-        if (mem != IntPtr.Zero) DeleteDC(mem);
+        if (mem != IntPtr.Zero) Win32.DeleteDC(mem);
         if (screen != IntPtr.Zero) _ = Win32.ReleaseDC(IntPtr.Zero, screen);
         old = bmp = mem = screen = IntPtr.Zero;
     }
@@ -403,8 +403,4 @@ internal sealed class FrameGrabber : IDisposable
     [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CURSORINFO info);
     [DllImport("user32.dll")] private static extern bool GetIconInfo(IntPtr icon, out Win32.ICONINFO info);
     [DllImport("user32.dll")] private static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr icon, int w, int h, int step, IntPtr brush, int flags);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
-    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
 }

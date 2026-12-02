@@ -79,7 +79,7 @@ internal sealed class RecordingFrame
         }
         SetLayeredWindowAttributes(hwnd, 0, alpha, 2 /* LWA_ALPHA */);
         if (SetWindowRgn(hwnd, region, false) == 0) Win32.DeleteObject(region);
-        SetWindowDisplayAffinity(hwnd, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
+        Win32.HideFromCapture(hwnd);
         Win32.ShowWindow(hwnd, Win32.SW_SHOWNOACTIVATE);
         return hwnd;
     }
@@ -132,7 +132,6 @@ internal sealed class RecordingFrame
     [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
     [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hwnd, IntPtr rgn, bool redraw);
-    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
     [DllImport("user32.dll")] private static extern IntPtr LoadCursor(IntPtr inst, int id);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
     [DllImport("gdi32.dll")] private static extern int CombineRgn(IntPtr dst, IntPtr a, IntPtr b, int mode);

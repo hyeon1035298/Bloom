@@ -73,6 +73,6 @@ internal static class GlassFrame
     {
         frame.Background = Theme.Acrylic ? Theme.P.Tint : Theme.P.Solid;
         if (new System.Windows.Interop.WindowInteropHelper(w).Handle != IntPtr.Zero)
-            Glass.Apply(w, Theme.P.Dark, Theme.Acrylic, Theme.P.Dark ? Color.FromRgb(0x35, 0x2E, 0x31) : Color.FromRgb(0xD9, 0xD2, 0xD5));
+            Glass.Apply(w, Theme.P.Dark, Theme.Acrylic);
     }
 }

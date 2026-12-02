@@ -18,6 +18,12 @@ namespace Bloom.Ui;
 /// (the launcher opens 100+ times a day — it must appear instantly).
 internal static class Glass
 {
+    /// The hairline every glass window draws round itself: a rosy grey a step off the glass in each theme.
+    public static Color Border(bool dark) => dark ? Color.FromRgb(0x35, 0x2E, 0x31) : Color.FromRgb(0xD9, 0xD2, 0xD5);
+
+    /// The glass with Bloom's own hairline border.
+    public static void Apply(Window w, bool dark, bool acrylic) => Apply(w, dark, acrylic, Border(dark));
+
     public static void Apply(Window w, bool dark, bool acrylic, Color border)
     {
         IntPtr hwnd = new WindowInteropHelper(w).Handle;

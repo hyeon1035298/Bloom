@@ -162,7 +162,7 @@ internal static unsafe class OwnGlass
             layer.Zoomed = zoomed;
         }
         // a window kept out of screen captures (the translation window, over the text it reads) has its glass kept out too
-        if (GetWindowDisplayAffinity(layer.Glass, out uint affinity) && affinity != layer.Affinity && SetWindowDisplayAffinity(layer.Under, affinity))
+        if (GetWindowDisplayAffinity(layer.Glass, out uint affinity) && affinity != layer.Affinity && Win32.SetWindowDisplayAffinity(layer.Under, affinity))
             layer.Affinity = affinity;
         var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
         if (zoomed && Win32.GetMonitorInfo(Win32.MonitorFromWindow(layer.Glass, 2 /* nearest */), ref info))
@@ -460,7 +460,6 @@ internal static unsafe class OwnGlass
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
-    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
     [DllImport("dwmapi.dll")] private static extern int DwmEnableBlurBehindWindow(IntPtr hwnd, ref DWM_BLURBEHIND bb);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? name);

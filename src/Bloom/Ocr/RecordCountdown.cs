@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -58,7 +57,7 @@ internal sealed class RecordCountdown : Window
             const long WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000;
             long ex = Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE).ToInt64() | WS_EX_TRANSPARENT | WS_EX_LAYERED | Win32.WS_EX_NOACTIVATE;
             Win32.SetWindowLongPtr(h, Win32.GWL_EXSTYLE, new IntPtr(ex));
-            SetWindowDisplayAffinity(h, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
+            Win32.HideFromCapture(h);
             Place();
         };
         DpiChanged += (_, _) => Place();
@@ -93,6 +92,4 @@ internal sealed class RecordCountdown : Window
         Win32.SetWindowPos(new WindowInteropHelper(this).Handle, Win32.HWND_TOPMOST,
             area.X + area.Width / 2 - side / 2, area.Y + area.Height / 2 - side / 2, side, side, Win32.SWP_NOACTIVATE);
     }
-
-    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 }

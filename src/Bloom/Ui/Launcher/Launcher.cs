@@ -408,7 +408,7 @@ internal sealed partial class Launcher : Window, IChatHost
     {
         frame.Background = Theme.Acrylic && !Capturing ? Theme.P.Tint : Theme.P.Solid;
         if (IsLoaded || new WindowInteropHelper(this).Handle != IntPtr.Zero)
-            Glass.Apply(this, Theme.P.Dark, Theme.Acrylic && !Capturing, Theme.P.Dark ? Color.FromRgb(0x35, 0x2E, 0x31) : Color.FromRgb(0xD9, 0xD2, 0xD5));
+            Glass.Apply(this, Theme.P.Dark, Theme.Acrylic && !Capturing);
         home = null; // drawn in the old colours
         if (Mode == Mode.Chat && thread is not null) chat.Show(thread);
         else Render(sections, Selected?.Id);

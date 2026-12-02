@@ -145,7 +145,7 @@ internal sealed class TranslateWindow : Window
             IntPtr h = new WindowInteropHelper(this).Handle;
             Glass.ToolWindow(this);
             // never in a screen capture: neither in our own live readings nor in anyone's screenshots
-            SetWindowDisplayAffinity(h, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
+            Win32.HideFromCapture(h);
             Paint();
             Glass.CloakFirstFrame(this);
             if (Left > -30000) Place(h); // QA pictures stay off-screen
@@ -173,7 +173,7 @@ internal sealed class TranslateWindow : Window
     private void Paint()
     {
         frame.Background = Theme.Acrylic ? Theme.P.Tint : Theme.P.Solid;
-        Glass.Apply(this, Theme.P.Dark, Theme.Acrylic, Theme.P.Dark ? Color.FromRgb(0x35, 0x2E, 0x31) : Color.FromRgb(0xD9, 0xD2, 0xD5));
+        Glass.Apply(this, Theme.P.Dark, Theme.Acrylic);
     }
 
     /// Under the area when there is room on its monitor, else above it, else inside its bottom edge.
@@ -317,14 +317,19 @@ internal sealed class TranslateWindow : Window
         reading = true;
         try
         {
-            byte[]? px = ScreenGrab.Grab(area);
-            if (px is null) return;
-            string sig = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(px));
+            // the grab, its hash and the upscale off the UI thread: a large area costs tens of ms every tick; `reading`
+            // keeps it to one at a time, and the fields are read and written here, back on the UI thread
+            ScreenRect rect = area;
+            string? before = lastPixels;
+            var grab = await Task.Run(() => Sample(rect, before));
+            if (grab is null) return;
+            var (sig, px, ocr) = grab.Value;
             if (sig != lastPixels)
             {
                 // something moved: read it; it is translated once a later reading finds it unchanged
                 lastPixels = sig;
-                var (big, w, h, _) = ScreenGrab.ForOcr(px, area.Width, area.Height);
+                // no upscale yet when a resume cleared lastPixels while this grab was out
+                var (big, w, h, _) = ocr ?? await Task.Run(() => ScreenGrab.ForOcr(px, rect.Width, rect.Height));
                 var r = await WinOcr.Recognize(big, w, h, host.OcrLanguage());
                 if (r is null) return;
                 bool settled = Normalize(r.Text) == Normalize(seen);
@@ -343,6 +348,16 @@ internal sealed class TranslateWindow : Window
         {
             reading = false;
         }
+    }
+
+    /// The area's pixels and their hash, upscaled for the OCR only when they differ from `before`; null when the screen
+    /// can't be read. Runs on a worker: touches nothing of the window.
+    private static (string sig, byte[] px, (byte[] bgra, int width, int height, double scale)? ocr)? Sample(ScreenRect rect, string? before)
+    {
+        byte[]? px = ScreenGrab.Grab(rect);
+        if (px is null) return null;
+        string sig = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(px));
+        return (sig, px, sig == before ? null : ScreenGrab.ForOcr(px, rect.Width, rect.Height));
     }
 
     private static string Normalize(string s) => string.Join(" ", s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -403,6 +418,4 @@ internal sealed class TranslateWindow : Window
         frame.Background = Theme.P.Solid; // no acrylic in an off-screen picture
         Shots.Save(frame, file);
     }
-
-    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 }
