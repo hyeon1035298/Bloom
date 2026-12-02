@@ -122,7 +122,8 @@ internal sealed class WhatsNewWindow : Window
 
     private void Open(string link)
     {
-        if (!link.StartsWith(SettingsLink, StringComparison.OrdinalIgnoreCase)) Launch.Open(link);
+        // the notes link to settings pages and to web pages only: any other scheme would start whatever program claimed it
+        if (!link.StartsWith(SettingsLink, StringComparison.OrdinalIgnoreCase)) Browser.Web.Open(link);
         else openSettings?.Invoke(link[SettingsLink.Length..]);
     }
 
