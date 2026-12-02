@@ -139,8 +139,8 @@ internal sealed partial class SettingsView
             grip.Margin = new Thickness(0, 0, 8, 0);
             grip.ToolTip = Tr("끌어서 순서 바꾸기", "Drag to reorder");
             ctl.Children.Add(grip);
-            ctl.Children.Add(Arrow('\uE70E', Tr("위로 (Ctrl+↑)", "Move Up (Ctrl+↑)"), () => MoveHome(key, -1)));
-            ctl.Children.Add(Arrow('\uE70D', Tr("아래로 (Ctrl+↓)", "Move Down (Ctrl+↓)"), () => MoveHome(key, 1)));
+            ctl.Children.Add(ToolUi.Button('\uE70E', Tr("위로 (Ctrl+↑)", "Move Up (Ctrl+↑)"), () => MoveHome(key, -1)));
+            ctl.Children.Add(ToolUi.Button('\uE70D', Tr("아래로 (Ctrl+↓)", "Move Down (Ctrl+↓)"), () => MoveHome(key, 1)));
             hsw.Margin = new Thickness(10, 0, 0, 0);
             ctl.Children.Add(hsw);
             // the token blocks: the one thing to know on the line, the rest of what they show in its tooltip

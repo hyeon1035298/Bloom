@@ -50,9 +50,9 @@ internal sealed partial class SettingsView
                 dropdowns.Add(dd);
                 ctl.Children.Add(dd);
             }
-            ctl.Children.Add(Arrow(G.Up, Tr("위로", "Move Up"), () => Moved(slug, -1)));
-            ctl.Children.Add(Arrow(G.Down, Tr("아래로", "Move Down"), () => Moved(slug, 1)));
-            ctl.Children.Add(Arrow(G.Close, Tr("목록에서 빼기", "Remove from List"), () =>
+            ctl.Children.Add(ToolUi.Button(G.Up, Tr("위로", "Move Up"), () => Moved(slug, -1)));
+            ctl.Children.Add(ToolUi.Button(G.Down, Tr("아래로", "Move Down"), () => Moved(slug, 1)));
+            ctl.Children.Add(ToolUi.Button(G.Close, Tr("목록에서 빼기", "Remove from List"), () =>
             {
                 OmpModelList.Remove(slug);
                 RebuildSoon();

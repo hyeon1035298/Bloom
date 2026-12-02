@@ -997,30 +997,6 @@ internal sealed partial class SettingsView : ScrollViewer
         host.Window.Refresh(true);
     }
 
-    private static FrameworkElement Arrow(char glyph, string tip, Action click)
-    {
-        var b = new SmoothBorder
-        {
-            Width = 26,
-            Height = 26,
-            CornerRadius = new CornerRadius(6),
-            Background = System.Windows.Media.Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            ToolTip = tip,
-            Child = Theme.Glyph(glyph, 11, Theme.P.TextDim),
-        };
-        ((FrameworkElement)b.Child).HorizontalAlignment = HorizontalAlignment.Center;
-        ((FrameworkElement)b.Child).VerticalAlignment = VerticalAlignment.Center;
-        b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-        b.MouseLeave += (_, _) => b.Background = System.Windows.Media.Brushes.Transparent;
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        return b;
-    }
-
     private static string LangName(string tag) => tag.Split('-')[0] switch
     {
         "ko" => Tr("한국어", "Korean"),
@@ -1029,12 +1005,6 @@ internal sealed partial class SettingsView : ScrollViewer
         "zh" => Tr("중국어", "Chinese"),
         _ => tag,
     };
-
-    private static FrameworkElement Status(bool ok)
-    {
-        var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = ok ? Theme.P.Ok : Theme.P.Track, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
-        return dot;
-    }
 
     /// `scroll`: brings the row into view (not for one the keyboard is already inside, which the focus scrolls to itself).
     private void Select(int i, bool scroll = true)
