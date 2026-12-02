@@ -41,7 +41,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
     public string? SessionId { get; private set; }
     public bool Busy { get; private set; }
     public DateTime LastUsed { get; private set; } = DateTime.UtcNow;
-    public bool Alive => proc is { HasExited: false };
+    public bool Alive => !ending && proc is { HasExited: false };
 
     public event Action<string>? SessionStarted;
     public event Action<string>? TextDelta;
@@ -439,7 +439,12 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
                     lock (local) local.AppendLine(e.Text);
                 break;
             case OmpKind.LocalDone:
-                if (Busy && !compactTurn) _ = Task.Delay(250).ContinueWith(_ => EndLocal()); // its output can come just after this answer
+                if (Busy && !compactTurn)
+                {
+                    long version;
+                    lock (gate) version = turn;
+                    _ = Task.Delay(250).ContinueWith(_ => EndLocal(version)); // its output can come just after this answer
+                }
                 break;
             case OmpKind.TurnEnded:
                 if (!Busy) break; // an older omp's prompt_result after its agent_end
@@ -462,18 +467,22 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         RefreshUsage();
     }
 
-    /// A slash command that ran in omp itself: what it printed is the answer, and the turn is over.
-    private void EndLocal()
+    /// A slash command that ran in omp itself: what it printed is the answer, and its turn (`version`) is over. Checked
+    /// under the lock: that turn may have ended another way during the wait, and a new one started.
+    private void EndLocal(long version)
     {
-        if (!Busy || compactTurn) return;
         string said;
-        lock (local)
+        lock (gate)
         {
-            said = local.ToString().Trim();
-            local.Clear();
+            if (!Busy || compactTurn || turn != version) return;
+            lock (local)
+            {
+                said = local.ToString().Trim();
+                local.Clear();
+            }
+            Busy = false;
+            LastUsed = DateTime.UtcNow;
         }
-        Busy = false;
-        LastUsed = DateTime.UtcNow;
         TextDelta?.Invoke(said.Length > 0 ? "```\n" + said + "\n```" : Tr("명령을 실행했습니다.", "Command executed."));
         TurnEnded?.Invoke(true, null);
         RefreshUsage(); // /new and /clear change what the model holds
