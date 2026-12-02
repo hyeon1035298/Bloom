@@ -798,11 +798,25 @@ internal sealed partial class Host
         Quit();
     }
 
-    /// Windows is signing out or shutting down: what a quit writes is written now, the tutorial closed first.
-    public void EndingSession()
+    /// Windows is signing out or shutting down, and WPF ends Bloom right after: what a quit writes is written now, and
+    /// the document windows close without asking (no one is there to answer).
+    public void EndingSession() => WriteAndLetGo(save: true);
+
+    /// What every ending writes and lets go of, in this order: the tutorial closed, where the tool windows are (before
+    /// the settings are written), the stores, the documents, then the chats (turns under way kept as stopped).
+    /// `save: false` is the reset: nothing goes back to the data, a document is still kept.
+    private void WriteAndLetGo(bool save)
     {
-        CloseTutorial();
-        SaveAll();
+        if (save)
+        {
+            Step("tutorial", CloseTutorial);
+            Step("tools", () => Tools?.Save());
+            Step("save", SaveAll);
+            Step("usage", UsageExport.Closed);
+        }
+        Step("documents", DocWindow.RescueAll); // a document is the user's file, kept even by the reset: what can't be written goes to a copy
+        DocWindow.Quitting();
+        Step("chats", () => Chats?.Shutdown(save));
     }
 
     // Bloom is ending and writing what it keeps: the tutorial closes before that, so what its close keeps (the pages
@@ -825,16 +839,7 @@ internal sealed partial class Host
         Log.Write("quit");
         Step("schedule", StopSchedule);
         stalls?.Dispose(); // the saving and shutting down below may hold the UI thread on purpose
-        if (save)
-        {
-            Step("tutorial", CloseTutorial);
-            Step("tools", () => Tools.Save()); // where the tool windows are, before the settings are written
-            Step("save", SaveAll);
-            Step("usage", UsageExport.Closed);
-        }
-        Step("documents", DocWindow.RescueAll); // a document is the user's file, kept even by the reset: what can't be written goes to a copy
-        DocWindow.Quitting();
-        Step("chats", () => Chats.Shutdown(save));
+        WriteAndLetGo(save);
         Step("win key", () => winKey?.Dispose());
         Step("win key helper", () => winKeyAdmin?.Dispose());
         Step("toasts", WindowsToasts.Stop); // PillTaskbar shows Windows' banners again
@@ -859,7 +864,7 @@ internal sealed partial class Host
         }
         catch (Exception e)
         {
-            Log.Error("quit: " + what, e);
+            Log.Error("ending: " + what, e);
         }
     }
 }

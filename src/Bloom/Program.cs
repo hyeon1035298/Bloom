@@ -296,12 +296,8 @@ internal static class Program
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("fatal " + e.ExceptionObject);
-        app.SessionEnding += (_, _) =>
-        {
-            host.EndingSession();
-            Ai.UsageExport.Closed();
-            Ui.DocWindow.RescueAll(); // no one to ask: what a document couldn't write goes to a copy beside it
-        };
+        // WPF shuts Bloom down right after this: the document windows must not stop to ask while Windows signs out
+        app.SessionEnding += (_, _) => host.EndingSession();
         app.Startup += (_, _) =>
         {
             // first: a start handing a file over waits for this pipe; what it hands over opens once the start is done
