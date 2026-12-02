@@ -184,25 +184,30 @@ internal static class T3Agent
     }
 
     /// `work` signed in; a failure is logged under `what` and comes back as t3-off (T3 not reached) or failed.
-    private static async Task<Sent> Sending(string what, string origin, Func<T3Session, Task<Sent>> work, CancellationToken ct)
+    private static Task<Sent> Sending(string what, string origin, Func<T3Session, Task<Sent>> work, CancellationToken ct) =>
+        Guard(what, () => Signed(origin, work, ct), why => new Sent(false, why));
+
+    /// `work`'s result, or `failed`'s for why it ended: t3-off (the switch went off, or T3 isn't reached), the reason a
+    /// write Refusal barred, or failed; the last two are logged under `what`.
+    private static async Task<T> Guard<T>(string what, Func<Task<T>> work, Func<string, T> failed)
     {
         try
         {
-            return await Signed(origin, work, ct);
+            return await work();
         }
         catch (Off)
         {
-            return new(false, "t3-off");
+            return failed("t3-off");
         }
         catch (NotSent n)
         {
             Log.Write(what + ": not sent, " + n.Why);
-            return new(false, n.Why);
+            return failed(n.Why);
         }
         catch (Exception e) when (Failure(e))
         {
             Log.Write(what + ": " + e.GetType().Name + " " + e.Message); // messages carry no token: T3's errors and Bloom's own
-            return new(false, Unreached(e) ? "t3-off" : "failed");
+            return failed(Unreached(e) ? "t3-off" : "failed");
         }
     }
 
@@ -219,20 +224,9 @@ internal static class T3Agent
     public static async Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> PendingOf(string thread, CancellationToken ct)
     {
         if (!On || OriginOf() is not { } origin) return null;
-        try
-        {
-            return await Signed<(string, List<(string, CardQuestion)>)?>(origin, async s =>
-                await Pending(s, thread, ct) is { } read && read["requestId"]?.GetValue<string>() is { } id ? (id, Read(read)) : null, ct);
-        }
-        catch (Off)
-        {
-            return null;
-        }
-        catch (Exception e) when (Failure(e))
-        {
-            Log.Write("t3 agent question: " + e.GetType().Name + " " + e.Message);
-            return null;
-        }
+        // only reads go out here, and Refusal bars none: nothing ends as not sent
+        return await Guard("t3 agent question", () => Signed<(string, List<(string, CardQuestion)>)?>(origin, async s =>
+            await Pending(s, thread, ct) is { } read && read["requestId"]?.GetValue<string>() is { } id ? (id, Read(read)) : null, ct), _ => null);
     }
 
     private static async Task<List<(string Id, CardQuestion Question)>?> QuestionOf(string thread, CancellationToken ct) =>
@@ -262,24 +256,7 @@ internal static class T3Agent
         if (!On) return new(null, "t3-off");
         if (Refusal(tool, arguments) is { } why) return new(null, why);
         if (OriginOf() is not { } origin) return new(null, "t3-off");
-        try
-        {
-            return new(await Signed(origin, s => Tool(s, tool, arguments, ct), ct), "");
-        }
-        catch (Off)
-        {
-            return new(null, "t3-off");
-        }
-        catch (NotSent n)
-        {
-            Log.Write(what + ": not sent, " + n.Why);
-            return new(null, n.Why);
-        }
-        catch (Exception e) when (Failure(e))
-        {
-            Log.Write(what + ": " + e.GetType().Name + " " + e.Message);
-            return new(null, Unreached(e) ? "t3-off" : "failed");
-        }
+        return await Guard(what, async () => new Got(await Signed(origin, s => Tool(s, tool, arguments, ct), ct), ""), why => new Got(null, why));
     }
 
     private static bool Failure(Exception e) => e is HttpRequestException or TaskCanceledException or IOException or JsonException or Refused or InvalidOperationException or System.ComponentModel.Win32Exception;
@@ -486,7 +463,7 @@ internal static class T3Agent
         if (headers is not null)
             foreach (var (k, v) in headers) req.Headers.TryAddWithoutValidation(k, v);
         using var res = await http.SendAsync(req, ct);
-        string body = await res.Content.ReadAsStringAsync(ct);
+        string body = await BoundedBody.ReadAsync(res.Content, ApiLimits.MaxBody, ct);
         if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new Refused($"{path} {(int)res.StatusCode}");
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"{path} {(int)res.StatusCode}: {OneShot.Short(body)}");
         return body;
@@ -623,7 +600,7 @@ internal static class T3Agent
         req.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
         if (!string.IsNullOrEmpty(session)) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", session);
         using var res = await http.SendAsync(req, ct);
-        string body = await res.Content.ReadAsStringAsync(ct);
+        string body = await BoundedBody.ReadAsync(res.Content, ApiLimits.MaxBody, ct);
         // 401/403: the agent token is gone; 404: T3 forgot the MCP session (it says so for an unknown one)
         if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound) throw new Refused($"mcp {method} {(int)res.StatusCode}");
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"mcp {method} {(int)res.StatusCode}: {OneShot.Short(body)}");
