@@ -33,7 +33,7 @@ internal sealed partial class SettingsView
                 set(v);
                 ompTyping = null;
             }
-            Dispatcher.BeginInvoke(() => Build(lastFilter)); // the levels follow the model; the field opens or closes
+            RebuildSoon(); // the levels follow the model; the field opens or closes
         }, filter);
         if (ompTyping != which && collected is null) return;
         Field(Tr("모델 직접 입력", "Custom Model"), Tr("omp 모델 목록에 없는 모델: 제공자/모델 · 비우면 omp의 기본 모델", "Model not in the omp model list: provider/model · Leave blank for omp default model"), G.Keyboard, value.Length > 0 ? value : null, "provider/model",
@@ -86,7 +86,7 @@ internal sealed partial class SettingsView
             Add(Tr($"omp 모델 목록 · {n}개", $"omp Model List · {n}"), ompListOpen ? Tr("Enter로 닫기", "Press Enter to close") : Tr("모델 메뉴에 보이는 omp 모델 · Enter로 편집", "omp models shown in the model menu · Press Enter to edit"), null, G.Model, () =>
             {
                 ompListOpen = !ompListOpen;
-                Dispatcher.BeginInvoke(() => Build(lastFilter));
+                RebuildSoon();
             }, null, filter);
             if (ompListOpen || collected is not null || filter.Length > 0) PageOmpModels(s, filter);
         }

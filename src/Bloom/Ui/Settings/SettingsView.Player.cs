@@ -28,7 +28,7 @@ internal sealed partial class SettingsView
         {
             s.PlayerMode = v;
             MusicPlayer.ModeChanged();
-            Dispatcher.BeginInvoke(() => Build(lastFilter)); // the lines of the picked way
+            RebuildSoon(); // the lines of the picked way
         }, filter);
 
         // JRiver's lines: while it is the way, or while a JRiver value is saved (its password can be cleared here)

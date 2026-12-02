@@ -55,12 +55,12 @@ internal sealed partial class SettingsView
             ctl.Children.Add(Arrow(G.Close, Tr("목록에서 빼기", "Remove from List"), () =>
             {
                 OmpModelList.Remove(slug);
-                Dispatcher.BeginInvoke(() => Build(lastFilter));
+                RebuildSoon();
             }));
             Add(OmpModelList.NameOf(slug), sub, ctl, gone ? G.Warning : G.Model, () =>
             {
                 renaming = renaming == slug ? null : slug; // Enter / a click: the name can be typed
-                Dispatcher.BeginInvoke(() => Build(lastFilter));
+                RebuildSoon();
             }, null, filter);
             if (renaming == slug)
                 Field(Tr("표시 이름", "Display Name"), Tr($"메뉴에 보이는 이름 · 비우면 기본 이름 ({OmpCli.ShortName(slug)})", $"Name shown in the menu · Leave blank for default ({OmpCli.ShortName(slug)})"), G.Tag, m.Name, OmpCli.ShortName(slug), v =>
@@ -78,7 +78,7 @@ internal sealed partial class SettingsView
                 addOpen = !addOpen;
                 addQuery = "";
                 addProvider = null;
-                Dispatcher.BeginInvoke(() => Build(lastFilter));
+                RebuildSoon();
             }, null, filter);
         Field(Tr("직접 추가", "Add Manually"), Tr("제공자/모델 모양으로 적고 Enter (예: anthropic/claude-sonnet-5-5)", "Enter as provider/model and press Enter (e.g. anthropic/claude-sonnet-5-5)"), G.Keyboard, null, "provider/model",
             v =>
@@ -92,7 +92,7 @@ internal sealed partial class SettingsView
                 if (refreshing) return;
                 refreshing = true;
                 refreshNote = "";
-                Dispatcher.BeginInvoke(() => Build(lastFilter));
+                RebuildSoon();
                 _ = OmpCatalog.Refresh(ok => Dispatcher.BeginInvoke(() =>
                 {
                     refreshing = false;
@@ -106,7 +106,7 @@ internal sealed partial class SettingsView
     private void Moved(string slug, int d)
     {
         OmpModelList.Move(slug, d);
-        Dispatcher.BeginInvoke(() => Build(lastFilter));
+        RebuildSoon();
     }
 
     /// Search and pick from the catalog; nothing searched = the providers in a list (one opens to its models), else the
@@ -136,7 +136,7 @@ internal sealed partial class SettingsView
                 Add(provider, Tr($"{g.Count()}개 모델", $"{g.Count()} models"), null, open ? G.Up : G.Down, () =>
                 {
                     addProvider = open ? null : provider;
-                    Dispatcher.BeginInvoke(() => Build(lastFilter));
+                    RebuildSoon();
                 }, null, filter);
                 if (open) ModelRows(g, 80, filter);
             }
@@ -164,7 +164,7 @@ internal sealed partial class SettingsView
             {
                 if (have) OmpModelList.Remove(slug);
                 else OmpModelList.Add(slug);
-                Dispatcher.BeginInvoke(() => Build(lastFilter));
+                RebuildSoon();
             }, null, filter);
         }
         if (list.Count > cap)

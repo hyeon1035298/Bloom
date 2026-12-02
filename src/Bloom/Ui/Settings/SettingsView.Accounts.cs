@@ -78,7 +78,7 @@ internal sealed partial class SettingsView
                     {
                         s.ChatGptUsage = v;
                         _ = AiUsage.Refresh();
-                        Dispatcher.BeginInvoke(() => Build(lastFilter));
+                        RebuildSoon();
                     }, filter)),
             (s.ExportUsage != Defaults.ExportUsage, () =>
             {

@@ -69,7 +69,7 @@ internal sealed partial class SettingsView
                     : addon.Commands.TimedOut ? Tr("작업표시줄이 5초 안에 답하지 않아 지금은 볼 수만 있습니다", "Taskbar did not respond within 5s; currently view-only")
                     : state.Folders is { Enabled: false } ? Tr("작업표시줄 폴더가 아직 켜지지 않았습니다", "Taskbar folders are not enabled yet")
                     : null;
-                Block(new TaskbarEditor(host, addon, v, state, taskbarEdit, why, TaskbarRebuild), filter, true);
+                Block(new TaskbarEditor(host, addon, v, state, taskbarEdit, why, RebuildInPlace), filter, true);
             }
         }
         else if (on)
@@ -98,7 +98,7 @@ internal sealed partial class SettingsView
             v.Set("size.taskbarHeight", p.height);
             v.Set("size.iconSize", p.icon);
             v.Set("size.iconSpacing", p.spacing);
-            Dispatcher.BeginInvoke(TaskbarRebuild); // 직접 goes, and 자세히's numbers follow
+            Dispatcher.BeginInvoke(RebuildInPlace); // 직접 goes, and 자세히's numbers follow
         }
         string sizeTitle = Tr("크기", "Size"), sizeSub = Tr("작업표시줄 높이와 아이콘 크기", "Taskbar height and icon size");
         var sizePictures = sizes.Select(o => AddonPictures.Option(schema, "size", o.key)).ToArray();
@@ -172,7 +172,7 @@ internal sealed partial class SettingsView
             }
             edgeMapFocus = null;
             edgeChipFocus = keyboard;
-            Dispatcher.BeginInvoke(TaskbarRebuild);
+            Dispatcher.BeginInvoke(RebuildInPlace);
         }
         var chip = new ToggleKey(OptionLabel("pill.edge", "windows")!, windows) { VerticalAlignment = VerticalAlignment.Top };
         chip.Changed += _ => UseWindows(false);
@@ -191,7 +191,7 @@ internal sealed partial class SettingsView
             if (own) v.SetRecord(key, s.Id, "edge", System.Text.Json.Nodes.JsonValue.Create(edge));
             else v.Set("pill.edge", EdgeName(edge));
             edgeMapFocus = keyboard ? s.Id : null;
-            Dispatcher.BeginInvoke(TaskbarRebuild); // the bars and the preview follow
+            Dispatcher.BeginInvoke(RebuildInPlace); // the bars and the preview follow
         };
         var placed = Place(title, sub, () =>
         {
@@ -265,7 +265,7 @@ internal sealed partial class SettingsView
             {
                 UsageExport.Set(true);
                 Settings.Save();
-                TaskbarRebuild();
+                RebuildInPlace();
             }
             Add(Tr("사용량 파일 내보내기 꺼짐", "Usage file export is off"), Tr("작업표시줄은 Bloom이 내보낸 사용량 파일을 읽습니다. 켜야 사용량이 보입니다", "The taskbar reads the usage file exported by Bloom. Turn this on to display usage"),
                 RowButton(Tr("켜기", "Turn On"), Export), G.Warning, Export, null, filter);
@@ -302,7 +302,7 @@ internal sealed partial class SettingsView
             if (schema[e.Key] is not { } item) continue;
             string key = e.Key;
             // a chip changes the preview above it: the page follows
-            void Then() => Dispatcher.BeginInvoke(TaskbarRebuild);
+            void Then() => Dispatcher.BeginInvoke(RebuildInPlace);
             if (e.Control == Control.Shown) chips.Add((ChipName(item), !v.Bool(key), on =>
             {
                 v.Set(key, !on);
@@ -380,7 +380,7 @@ internal sealed partial class SettingsView
                     v.Set("island.enabled", x);
                     v.Set("autohide.enabled", x);
                     Native.SystemControl.SetTaskbarAutoHide(x);
-                    Dispatcher.BeginInvoke(TaskbarRebuild);
+                    Dispatcher.BeginInvoke(RebuildInPlace);
                 }, filter);
         }
         // the island's own lines while it is on, set in under its switch
@@ -408,7 +408,7 @@ internal sealed partial class SettingsView
         dots.Picked += x =>
         {
             v.Set("island.color", x);
-            Dispatcher.BeginInvoke(TaskbarRebuild);
+            Dispatcher.BeginInvoke(RebuildInPlace);
         };
         Add(title, null, dots, G.Palette, null, null, filter);
     }
@@ -427,7 +427,7 @@ internal sealed partial class SettingsView
             void Flip()
             {
                 if (!taskbarOpen.Remove(id)) taskbarOpen.Add(id);
-                TaskbarRebuild();
+                RebuildInPlace();
             }
             int n = items.Count + extras, changed = items.Count(e => v.Changed(e.Key));
             Disclose(Tr($"자세히 · {n}개", $"Details · {n}"), open ? openSub : changed > 0 ? Tr($"바꾼 값 {changed}개", $"{changed} modified") : null, open, Flip, filter);
@@ -487,7 +487,7 @@ internal sealed partial class SettingsView
         if (sub?.Length == 0) sub = null;
         void Then()
         {
-            if (rebuild) Dispatcher.BeginInvoke(TaskbarRebuild);
+            if (rebuild) Dispatcher.BeginInvoke(RebuildInPlace);
         }
         switch (item.Type)
         {
@@ -497,7 +497,7 @@ internal sealed partial class SettingsView
                     PictureSwitch(title, sub, thumb, v.Bool(key), on =>
                     {
                         v.Set(key, on);
-                        Dispatcher.BeginInvoke(TaskbarRebuild); // the picture follows
+                        Dispatcher.BeginInvoke(RebuildInPlace); // the picture follows
                     }, filter);
                     break;
                 }
@@ -523,7 +523,7 @@ internal sealed partial class SettingsView
                     {
                         v.Set(key, x);
                         also?.Invoke(x);
-                        Dispatcher.BeginInvoke(TaskbarRebuild); // a preview, or the lines under it, follow
+                        Dispatcher.BeginInvoke(RebuildInPlace); // a preview, or the lines under it, follow
                     }, filter);
                     break;
                 }
@@ -555,7 +555,7 @@ internal sealed partial class SettingsView
                 if (max - min <= 200)
                 {
                     Level(title, sub, glyph, Math.Clamp(v.Int(key), min, max), min, max, max - min >= 100 ? 5 : 1, n => Special(key, n) ?? Unit(n, unit), n => v.Set(key, n), filter,
-                        rebuild ? () => Dispatcher.BeginInvoke(TaskbarRebuild) : null, mark);
+                        rebuild ? () => Dispatcher.BeginInvoke(RebuildInPlace) : null, mark);
                     break;
                 }
                 // a wide range (a height in pixels, a delay in ms): typed in, empty = the default; a "not set" number
@@ -590,14 +590,6 @@ internal sealed partial class SettingsView
         taskbarEdit.Selected = selected;
         taskbarEdit.New = false;
         taskbarEdit.Error = error;
-    }
-
-    /// Builds again where the page is scrolled to (a fold, a folder picked, the taskbar's state changing).
-    private void TaskbarRebuild()
-    {
-        double y = VerticalOffset;
-        Build(lastFilter);
-        ScrollToVerticalOffset(y);
     }
 
     /// A text button sized to its text in a row's control column (the row would stretch it to its height).

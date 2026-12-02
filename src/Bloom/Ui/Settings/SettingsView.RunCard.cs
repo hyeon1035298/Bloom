@@ -28,7 +28,7 @@ internal sealed partial class SettingsView
         void Pick(string x)
         {
             v.Set(key, x);
-            Dispatcher.BeginInvoke(TaskbarRebuild); // the screen below follows
+            Dispatcher.BeginInvoke(RebuildInPlace); // the screen below follows
         }
         var chips = new Segmented(options, chosen is null ? value : RunCardScreenValue(chosen));
         chips.Picked += Pick;
@@ -53,7 +53,7 @@ internal sealed partial class SettingsView
         void Pick(string x)
         {
             v.Set(key, x);
-            Dispatcher.BeginInvoke(TaskbarRebuild);
+            Dispatcher.BeginInvoke(RebuildInPlace);
         }
         var screens = Native.MonitorNames.Read();
         var screen = RunCardPictures.Chosen(v.Text("card.monitor"), screens) ?? screens.FirstOrDefault(s => s.Primary);
@@ -74,7 +74,7 @@ internal sealed partial class SettingsView
         Choice(item.Name.Shown, item.About?.Shown, Glyph(item), options, v.Text(item.Key), x =>
         {
             v.Set(item.Key, x);
-            Dispatcher.BeginInvoke(TaskbarRebuild);
+            Dispatcher.BeginInvoke(RebuildInPlace);
         }, filter, most: options.Length);
     }
 }

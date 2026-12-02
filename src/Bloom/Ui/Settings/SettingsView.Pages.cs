@@ -76,7 +76,7 @@ internal sealed partial class SettingsView
         {
             s.Transparency = v ? "system" : "off";
             Theme.Apply(s.Theme);
-            Dispatcher.BeginInvoke(() => Build(lastFilter)); // 유리 투명도 shows only with it on
+            RebuildSoon(); // 유리 투명도 shows only with it on
         }, out var glassT);
         Add(Tr("유리 효과", "Glass Effect"), Tr("Windows 투명 효과를 따릅니다. 끄면 단색 배경입니다.", "Follows Windows transparency effects. Uses a solid background when turned off."), glassSw, G.Palette, glassT, null, filter);
         void ResetSize()
@@ -393,7 +393,7 @@ internal sealed partial class SettingsView
                 {
                     s.AiProvider = v;
                     if (v == "api" && AiModels.ApiDefault() is { } api && api != AiModels.ApiUnset) s.ApiModel = api; // the model new chats will use, saved
-                    Dispatcher.BeginInvoke(() => Build(lastFilter)); // the model and its levels follow the AI
+                    RebuildSoon(); // the model and its levels follow the AI
                 }, filter);
             foreach (var (_, add) in SideRows(s, side, true, apiIds, filter)) add();
             // the picked AI's CLI missing: where to get it, in its place
@@ -458,7 +458,7 @@ internal sealed partial class SettingsView
                                 gpts.Select(m => (m.Slug, m.Name, (string?)GptCatalog.About(m))).ToArray(), gptSlug ?? gpts[0].Slug, v =>
                                 {
                                     s.GptModel = v;
-                                    Dispatcher.BeginInvoke(() => Build(lastFilter)); // the levels and the line under it follow the model
+                                    RebuildSoon(); // the levels and the line under it follow the model
                                 }, filter);
                         else
                             Add(title, Tr("Codex의 모델 목록이 아직 없음 — Codex를 실행하여 목록을 불러오세요", "Codex model list not loaded yet — run Codex to load the list"), null, G.Model, null, null, filter);
@@ -482,7 +482,7 @@ internal sealed partial class SettingsView
                             apiIds.Select(id => (id, AiModels.Who(id), (string?)null)).ToArray(), apiModel, v =>
                             {
                                 s.ApiModel = v;
-                                Dispatcher.BeginInvoke(() => Build(lastFilter)); // the levels follow the model's provider
+                                RebuildSoon(); // the levels follow the model's provider
                             }, filter)));
                     if (AiModels.HasEffort(apiModel))
                         list.Add((s.ApiEffort != d.ApiEffort, () =>
@@ -514,19 +514,19 @@ internal sealed partial class SettingsView
         string tp = collected is null ? Translator.Provider() : s.TranslateProvider == "chatgpt" ? "chatgpt" : "claude";
         string[] engines = collected is null ? Translator.Providers() : new[] { "claude", "chatgpt" };
         Choice(Tr("번역 엔진", "Translation Engine"), Tr("AI 빠른 동작도 이 엔진을 사용합니다 · 번역 창에서도 바꿀 수 있습니다", "AI Quick Actions also use this engine · Can also be changed in the translation window"), G.Sparkle,
-            engines.Select(e => (e, e == "api" ? "API" : Translator.Label(e))).ToArray(), tp, v => { s.TranslateProvider = v; Dispatcher.BeginInvoke(() => Build(lastFilter)); }, filter);
+            engines.Select(e => (e, e == "api" ? "API" : Translator.Label(e))).ToArray(), tp, v => { s.TranslateProvider = v; RebuildSoon(); }, filter);
         string model = Tr("모델", "Model");
         if (tp == "claude")
             Choice(model, Tr("Haiku는 생각 수준을 지원하지 않습니다.", "Haiku does not support thinking levels."), G.Model,
-                AiModels.Claude.Select(m => (m, AiModels.Name(m))).ToArray(), Translator.Model("claude"), v => { s.TranslateClaudeModel = v; Dispatcher.BeginInvoke(() => Build(lastFilter)); }, filter);
+                AiModels.Claude.Select(m => (m, AiModels.Name(m))).ToArray(), Translator.Model("claude"), v => { s.TranslateClaudeModel = v; RebuildSoon(); }, filter);
         else if (tp == "omp")
             OmpModelPick("fast", model, Tr("가벼울수록 빠릅니다 · 비우면 omp의 기본 모델", "Lighter models are faster · Leave blank for omp default model"), s.OmpFastModel, v => s.OmpFastModel = v, filter);
         else if (tp == "api")
             Menu(model, Tr("가벼운 모델일수록 빠르고 비용이 적습니다", "Lighter models are faster and cost less"), G.Model,
-                ApiCatalog.Ids().Select(id => (id, AiModels.Who(id), (string?)null)).ToArray(), Translator.Model("api"), v => { s.TranslateApiModel = v; Dispatcher.BeginInvoke(() => Build(lastFilter)); }, filter);
+                ApiCatalog.Ids().Select(id => (id, AiModels.Who(id), (string?)null)).ToArray(), Translator.Model("api"), v => { s.TranslateApiModel = v; RebuildSoon(); }, filter);
         else if (GptCatalog.All.Count > 0)
             Menu(model, Tr("가벼운 모델일수록 빠르고 사용량이 적습니다", "Lighter models are faster and use less quota"), G.Model,
-                GptCatalog.All.Select(m => (m.Slug, m.Name, (string?)GptCatalog.About(m))).ToArray(), AiModels.GptSlug(Translator.Model("chatgpt")) ?? GptCatalog.All[0].Slug, v => { s.TranslateGptModel = v; Dispatcher.BeginInvoke(() => Build(lastFilter)); }, filter);
+                GptCatalog.All.Select(m => (m.Slug, m.Name, (string?)GptCatalog.About(m))).ToArray(), AiModels.GptSlug(Translator.Model("chatgpt")) ?? GptCatalog.All[0].Slug, v => { s.TranslateGptModel = v; RebuildSoon(); }, filter);
         var tLevels = Translator.Levels(tp);
         if (tLevels.Length > 0)
             Choice(Tr("생각 수준", "Thinking Level"), Tr("낮을수록 빠르고 사용량이 적습니다. 번역 창에서도 변경할 수 있습니다.", "Lower levels are faster and use less quota. You can also change this in the translation window."), G.Bulb,
@@ -652,7 +652,7 @@ internal sealed partial class SettingsView
                     host.ApplyHotkeys();
                     if (key != "docs") return;
                     FileAssoc.Repair(); // Explorer's 연결 프로그램 follows the switch
-                    Dispatcher.BeginInvoke(() => Build(lastFilter)); // 기본 앱으로 정하기 with it
+                    RebuildSoon(); // 기본 앱으로 정하기 with it
                 }, out var t);
                 Add(f.name, f.about, sw, f.glyph, t, null, filter);
                 // Windows lets only the user make an app the default: its page, while Bloom is in its list
@@ -671,7 +671,7 @@ internal sealed partial class SettingsView
         {
             s.ClipHistory = v;
             host.ApplyHotkeys();
-            Dispatcher.BeginInvoke(() => Build(lastFilter)); // 보관 기간 shows only with it on
+            RebuildSoon(); // 보관 기간 shows only with it on
         }, out var clT);
         Tip(s.ClipHistory ? Tr("메모리 약 +2 MB부터, 이미지가 많을수록 늘어납니다", "Uses ~2 MB+ of memory; increases with more images") : Tr("켜면 메모리 약 +2 MB부터", "Uses ~2 MB+ of memory when enabled"));
         Add(Tr("클립보드 기록", "Clipboard History"), s.ClipHistory ? Tr($"켜짐 · {clips}개 · 비밀번호 관리자가 숨긴 내용 제외", $"On · {clips} items · Excludes items hidden by password managers") : Tr("꺼짐 · 기록 저장 안 함", "Off · History not saved"), clSw, G.Paste, clT, null, filter);
@@ -725,7 +725,7 @@ internal sealed partial class SettingsView
             s.Notices = v;
             Notices.Apply();
             WindowsToasts.Apply(Dispatcher);
-            Dispatcher.BeginInvoke(() => Build(lastFilter)); // the groups below follow the switch
+            RebuildSoon(); // the groups below follow the switch
         }, out var onT);
         Add(Tr("작업 알림", "Task Notifications"), s.Notices ? Tr("켜짐 · 메모리 약 +1 MB", "On · Uses ~1 MB of memory") : Tr("꺼짐 — 알림도 소리도 없음 · 켜면 메모리 약 +1 MB", "Off — no cards or sounds · Uses ~1 MB of memory when enabled"), on, G.Bell, onT, null, filter);
         if (!s.Notices) return;
@@ -759,7 +759,7 @@ internal sealed partial class SettingsView
         Choice(Tr("카드를 누르면", "When card is clicked"), NoticeClickNote(s.NoticeClick), G.Chat, new[] { ("app", Tr("앱으로 이동", "Go to app")), ("taskbar", Tr("작업표시줄 AI 패널", "Taskbar AI panel")) }, s.NoticeClick, v =>
         {
             s.NoticeClick = v;
-            Dispatcher.BeginInvoke(() => Build(lastFilter)); // the line under it says what the add-on still needs
+            RebuildSoon(); // the line under it says what the add-on still needs
         }, filter);
         Header(Tr("알릴 일", "Events to Notify"));
         void Kind(string title, string sub, char glyph, bool value, Action<bool> set)
@@ -777,7 +777,7 @@ internal sealed partial class SettingsView
             {
                 s.NoticeApprove = !v;
                 Notices.Result(false, Tr("Bloom · 알림", "Bloom · Notification"), Tr("Claude Code 설정을 바꾸지 못했습니다", "Could not update Claude Code settings"), ClaudeHooks.SettingsFile);
-                Dispatcher.BeginInvoke(() => Build(lastFilter)); // the switch shows what holds
+                RebuildSoon(); // the switch shows what holds
                 return;
             }
             ClaudeApprovals.Apply();

@@ -77,7 +77,7 @@ internal sealed partial class SettingsView
             Disclose(words, null, open, () =>
             {
                 if (!unfolded.Remove(key)) unfolded.Add(key);
-                TaskbarRebuild();
+                RebuildInPlace();
             }, filter);
         }
         if (!open) return;
@@ -181,7 +181,7 @@ internal sealed partial class SettingsView
                 v.Set("monitor.winAltTabLocation", v.Text("monitor.altTabLocation"));
                 v.Set("monitor.winAltTabWindows", v.Text("monitor.altTabWindows"));
             }
-            Dispatcher.BeginInvoke(TaskbarRebuild);
+            Dispatcher.BeginInvoke(RebuildInPlace);
         }, out var t);
         var caps = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         void Combo(string combo)
@@ -233,7 +233,7 @@ internal sealed partial class SettingsView
             AddonEasy.CustomAreas = k == "custom";
             var step = AddonEasy.Strengths.FirstOrDefault(s => s.key == k);
             if (step.key is not null) v.Set(key, step.bits);
-            Dispatcher.BeginInvoke(TaskbarRebuild);
+            Dispatcher.BeginInvoke(RebuildInPlace);
         }
         // an add-on without the pictures: the four steps side by side
         if (pictures.All(p => p is not null)) Pictures(title, sub, G.Sliders, steps.Select((o, i) => (o.Item1, o.Item2, pictures[i]!)).ToArray(), now, Pick, filter, squares);
@@ -259,11 +259,11 @@ internal sealed partial class SettingsView
                 int now = v.Int(key), next = on ? now | bit : now & ~bit;
                 if (next == 0 && item.Min >= 1)
                 {
-                    Dispatcher.BeginInvoke(TaskbarRebuild); // the key goes back on
+                    Dispatcher.BeginInvoke(RebuildInPlace); // the key goes back on
                     return;
                 }
                 v.Set(key, next);
-                Dispatcher.BeginInvoke(TaskbarRebuild); // the squares by 정리 세기 follow
+                Dispatcher.BeginInvoke(RebuildInPlace); // the squares by 정리 세기 follow
             };
             chips.Add((o.Name.Shown, (bits & bit) != 0, set));
         }
@@ -284,7 +284,7 @@ internal sealed partial class SettingsView
             void Remove()
             {
                 v.SetList(key, v.List(key).Where(x => x != e));
-                Dispatcher.BeginInvoke(TaskbarRebuild);
+                Dispatcher.BeginInvoke(RebuildInPlace);
             }
             Add(e, null, RowButton(Tr("지우기", "Clear"), Remove), G.Delete, null, null, filter);
         }
@@ -319,7 +319,7 @@ internal sealed partial class SettingsView
                     Run = () =>
                     {
                         if (!v.List(key).Contains(n)) v.SetList(key, v.List(key).Append(n));
-                        Dispatcher.BeginInvoke(TaskbarRebuild);
+                        Dispatcher.BeginInvoke(RebuildInPlace);
                     },
                 }).ToList();
                 if (items.Count == 0) return;
@@ -377,7 +377,7 @@ internal sealed partial class SettingsView
         {
             if (c == "off") v.SetKey(key, 0, 0);
             else if (Hotkeys.Parse(c) is { } k) v.SetKey(key, k.mods, k.vk);
-            Dispatcher.BeginInvoke(TaskbarRebuild);
+            Dispatcher.BeginInvoke(RebuildInPlace);
         };
         Add(title, sub, keys, G.Keyboard, keys.Start, null, filter);
     }
@@ -438,7 +438,7 @@ internal sealed partial class SettingsView
         {
             v.SetRecord(key, id, lo.Key, JsonValue.Create(a));
             v.SetRecord(key, id, hi.Key, JsonValue.Create(b));
-            Dispatcher.BeginInvoke(TaskbarRebuild);
+            Dispatcher.BeginInvoke(RebuildInPlace);
         };
         Add(title, sub, range, G.Sliders, null, null, filter);
     }

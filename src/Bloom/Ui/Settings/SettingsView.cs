@@ -30,7 +30,8 @@ internal sealed partial class SettingsView : ScrollViewer
     private int sel;
     private static string? drawing; // "AI로 전부 그리기" while it runs
     private string lastFilter = "";
-    private bool redrawAfterDrag; // an add-on's status moved while something on the page held the mouse
+    private bool redrawOwed; // something outside moved while a field was typed in or the mouse held (Follow)
+    private bool rebuildQueued; // RebuildSoon's build is on its way
     private List<Ai.McpServerDef>? mcpFound; // 설정 > PC 작업 · MCP: the servers found on this PC, read once a visit
 
     /// Collect mode (SettingsCatalog): the lines the pages add are recorded here as text instead of built as rows.
@@ -58,15 +59,9 @@ internal sealed partial class SettingsView : ScrollViewer
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         Focusable = false;
         Template = Launcher.ThinScroll();
-        // a slider or the scroll bar let go: what an add-on changed meanwhile shows now
-        LostMouseCapture += (_, _) =>
-        {
-            if (redrawAfterDrag)
-            {
-                redrawAfterDrag = false;
-                OnAddons();
-            }
-        };
+        // a field left, or a slider or the scroll bar let go: what moved meanwhile shows now
+        LostKeyboardFocus += (_, _) => PayRedraw();
+        LostMouseCapture += (_, _) => PayRedraw();
         // 업데이트 확인's line and the AI accounts' sign-in lines follow while the window is open
         Loaded += (_, _) =>
         {
@@ -88,33 +83,69 @@ internal sealed partial class SettingsView : ScrollViewer
         };
     }
 
-    private void OnUpdates() => Dispatcher.BeginInvoke(() => Build(lastFilter));
+    private void OnUpdates() => Follow(() => true, false);
 
-    private void OnCatalog()
+    /// A model list came in: the pages that offer its models.
+    private void OnCatalog() => Follow(() => current is "ai" or "accounts" || lastFilter.Length > 0, false);
+
+    /// An add-on's status moved (the host started, the symbol files came in, the taskbar's folders changed): its page
+    /// follows where it is scrolled to.
+    private void OnAddons() => Follow(() => current == "addons" || current.StartsWith("addon:", StringComparison.Ordinal) || lastFilter.Length > 0, true);
+
+    /// Something outside moved what a page shows: the page follows while `shows` (built again where it is scrolled to
+    /// when `inPlace`), but not under a field being typed in or the mouse held (the redraw would drop the text or the
+    /// drag); then it is owed, and comes once they are let go (PayRedraw).
+    private void Follow(Func<bool> shows, bool inPlace)
     {
         if (Dispatcher.HasShutdownStarted) return;
         Dispatcher.BeginInvoke(() =>
         {
-            if (IsLoaded && IsVisible && (current is "ai" or "accounts" || lastFilter.Length > 0)) Build(lastFilter);
+            if (!IsLoaded || !IsVisible || !shows()) return;
+            if (InUse())
+            {
+                redrawOwed = true;
+                return;
+            }
+            if (inPlace) RebuildInPlace();
+            else Build(lastFilter);
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
-    /// An add-on's status moved (the host started, the symbol files came in, the taskbar's folders changed): its page
-    /// follows while it shows, where it is scrolled to, and not under a field being typed in or a slider being dragged
-    /// (the redraw would drop it; after a drag it comes once the mouse is let go).
-    private void OnAddons()
+    /// A field left or the mouse let go: the redraw held back meanwhile, where the page is scrolled to.
+    private void PayRedraw()
     {
-        if (Dispatcher.HasShutdownStarted) return;
+        if (!redrawOwed) return;
+        redrawOwed = false;
+        Follow(() => true, true);
+    }
+
+    /// A field on the page has the keyboard (or kept it as the window's focus while another window is in front, so
+    /// the text typed so far comes back with the window), or the mouse is held on the page (a slider, the scroll bar).
+    private bool InUse()
+    {
+        foreach (var focused in new[] { Keyboard.FocusedElement, FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) })
+            if (focused is TextBox box && IsAncestorOf(box)) return true;
+        return Mouse.Captured is DependencyObject held && (held == this || IsAncestorOf(held));
+    }
+
+    /// Builds again once the handlers running now are done (a value other lines follow); asks before then make one build.
+    private void RebuildSoon()
+    {
+        if (rebuildQueued) return;
+        rebuildQueued = true;
         Dispatcher.BeginInvoke(() =>
         {
-            if (Keyboard.FocusedElement is TextBox box && IsAncestorOf(box)) return;
-            if (Mouse.Captured is DependencyObject held && (held == this || IsAncestorOf(held)))
-            {
-                redrawAfterDrag = true;
-                return;
-            }
-            if (IsLoaded && IsVisible && (current == "addons" || current.StartsWith("addon:", StringComparison.Ordinal) || lastFilter.Length > 0)) TaskbarRebuild();
-        }, System.Windows.Threading.DispatcherPriority.Background);
+            rebuildQueued = false;
+            Build(lastFilter);
+        });
+    }
+
+    /// Builds again where the page is scrolled to (a fold, a folder picked, an add-on's state changing).
+    private void RebuildInPlace()
+    {
+        double y = VerticalOffset;
+        Build(lastFilter);
+        ScrollToVerticalOffset(y);
     }
 
     /// A line: its title, a faint line under it, its control at the end, and no icon (the sidebar carries the page's).
@@ -343,7 +374,7 @@ internal sealed partial class SettingsView : ScrollViewer
             Disclose(Tr($"자세히 · {lines.Count}개", $"Details · {lines.Count}"), !open && changed > 0 ? Tr($"바꾼 값 {changed}개", $"{changed} modified") : null, open, () =>
             {
                 if (!unfolded.Remove(key)) unfolded.Add(key);
-                TaskbarRebuild();
+                RebuildInPlace();
             }, filter);
         }
         if (!open) return;
@@ -549,7 +580,7 @@ internal sealed partial class SettingsView : ScrollViewer
             set(v);
             Settings.Save();
             host.ApplyHotkeys();
-            Dispatcher.BeginInvoke(() => Build(lastFilter)); // the status line under it
+            RebuildSoon(); // the status line under it
         };
         Add(title, sub, keys, glyph, keys.Start, null, filter);
     }
@@ -564,7 +595,7 @@ internal sealed partial class SettingsView : ScrollViewer
         {
             set(v);
             Settings.Save();
-            Dispatcher.BeginInvoke(() => Build(lastFilter));
+            RebuildSoon();
         };
         Add(title, sub(value), field, glyph, field.FocusBox, null, filter);
     }
@@ -578,7 +609,7 @@ internal sealed partial class SettingsView : ScrollViewer
         {
             set(v);
             Settings.Save();
-            Dispatcher.BeginInvoke(() => Build(lastFilter));
+            RebuildSoon();
         };
         Add(title, sub, field, glyph, field.FocusBox, null, filter);
     }
@@ -607,6 +638,7 @@ internal sealed partial class SettingsView : ScrollViewer
         filter = filter.Trim();
         int keep = filter == lastFilter ? sel : 0;
         lastFilter = filter;
+        redrawOwed = false; // this build shows what moved
         foreach (var dd in dropdowns) dd.Close();
         dropdowns.Clear();
         stack.Children.Clear();

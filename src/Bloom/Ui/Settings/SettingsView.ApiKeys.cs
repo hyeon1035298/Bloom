@@ -39,7 +39,7 @@ internal sealed partial class SettingsView
         dd.Picked += id =>
         {
             if (missing.Find(p => p.Id == id) is { } p) EnterApiKey(p);
-            Dispatcher.BeginInvoke(() => Build(lastFilter)); // the list shows its prompt again (or the new key's line)
+            RebuildSoon(); // the list shows its prompt again (or the new key's line)
         };
         dropdowns.Add(dd);
         Add(Tr("API 키 추가…", "Add API Key…"), sub, dd, G.Add, dd.Open, null, filter);
