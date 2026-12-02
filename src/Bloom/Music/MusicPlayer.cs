@@ -555,12 +555,23 @@ internal static class MusicPlayer
 
     private static string Name => PlayerWays.NameOf(Way);
 
-    private static bool IsRunning(string way) => Process.GetProcessesByName(PlayerExe.ProcessName(way)).Length > 0;
+    /// Whether the player's program is on; it lists the processes, so off the UI thread.
+    private static bool IsRunning(string way)
+    {
+        var found = Process.GetProcessesByName(PlayerExe.ProcessName(way));
+        foreach (var p in found) p.Dispose();
+        return found.Length > 0;
+    }
 
     /// The player program's path (the settings', the running one's, the usual folders'), or null.
-    public static string? FindExe(string way)
+    public static string? FindExe(string way) => FindExe(way, ExeSetting(way));
+
+    /// The path set in 설정 > 도구 > 미니 플레이어 (read on the UI thread, where the settings live).
+    private static string? ExeSetting(string way) => way == PlayerWays.MusicBee ? Settings.Current.MusicBeePath : Settings.Current.FoobarPath;
+
+    /// FindExe with the setting already read: it reads the running program's module, so off the UI thread.
+    private static string? FindExe(string way, string? setting)
     {
-        string? setting = way == PlayerWays.MusicBee ? Settings.Current.MusicBeePath : Settings.Current.FoobarPath;
         string? running = null;
         foreach (var p in Process.GetProcessesByName(PlayerExe.ProcessName(way)))
         {
@@ -582,7 +593,7 @@ internal static class MusicPlayer
         bool open = op is PlayerOp.Play or PlayerOp.Add; // the others are for a player that is on
         if (!open)
         {
-            if (!IsRunning(way))
+            if (!await Task.Run(() => IsRunning(way)))
             {
                 Note = Tr($"{Name}이(가) 꺼져 있습니다 — 곡을 선택하면 함께 실행됩니다", $"{Name} is not running — selecting a track will launch it");
                 return false;
@@ -593,7 +604,8 @@ internal static class MusicPlayer
                 return true;
             }
         }
-        string? exe = FindExe(way);
+        string? setting = ExeSetting(way);
+        string? exe = await Task.Run(() => FindExe(way, setting));
         if (exe is null)
         {
             Note = Tr($"{Name}을(를) 찾을 수 없습니다 — 설정 > 도구 > 미니 플레이어에서 실행 파일 경로를 지정하세요", $"Could not find {Name} — set the executable path in Settings > Tools > Mini Player");
@@ -666,7 +678,8 @@ internal static class MusicPlayer
             exPosition = exLength = TimeSpan.Zero;
             return;
         }
-        bool running = IsRunning(way);
+        bool running = await Task.Run(() => IsRunning(way));
+        if (way != Way) return;
         exHas = false;
         exPlaying = running && exPlaying; // a player that does not say whether it plays: what we sent holds while it is on (it is starting)
         exTitle = exArtist = "";
