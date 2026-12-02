@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Core;
 using Microsoft.Win32;
@@ -81,6 +82,10 @@ internal static class Uninstalls
         return Launch.Start(file, args.Length == 0 ? null : args, p.Machine && !p.Msi ? "runas" : "open");
     }
 
+    /// How long a Store app's removal may take before PowerShell is ended and it counts as failed (Remove-AppxPackage
+    /// takes seconds; a hung one would otherwise keep its process for good).
+    private static readonly TimeSpan StoreRemoveLimit = TimeSpan.FromMinutes(2);
+
     /// A Store app (shell:AppsFolder\<family>!<app>) removed for this user; the result as (ok, what PowerShell said).
     public static async Task<(bool ok, string? error)> RemoveStore(string aumid)
     {
@@ -89,21 +94,41 @@ internal static class Uninstalls
         if (family.Length == 0 || family.Any(c => c is '\'' or '"' or '`' or '$' or ';')) return (false, null);
         string script = $"$p = Get-AppxPackage | Where-Object {{ $_.PackageFamilyName -eq '{family}' -and -not $_.NonRemovable -and $_.SignatureKind -ne 'System' }}; " +
             "if (-not $p) { [Console]::Error.Write('not removable'); exit 2 }; $p | Remove-AppxPackage -ErrorAction Stop";
-        var psi = new ProcessStartInfo("powershell.exe")
+        // Windows' own PowerShell by its full path, not whichever powershell.exe comes first on PATH; only its errors are read
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
         {
             ArgumentList = { "-NoProfile", "-NonInteractive", "-Command", script },
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardError = true,
-            RedirectStandardOutput = true,
         };
         try
         {
             using var proc = Bloom.Ai.ChildProcess.Spawn(psi);
             if (proc is null) return (false, null);
-            string err = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
-            return (proc.ExitCode == 0, err.Trim().Length > 0 ? err.Trim() : null);
+            var err = proc.StandardError.ReadToEndAsync();
+            using (var limit = new CancellationTokenSource(StoreRemoveLimit))
+            {
+                try
+                {
+                    await proc.WaitForExitAsync(limit.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                    }
+                    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+                    {
+                        // it ended meanwhile
+                    }
+                    Log.Write("uninstalls: Remove-AppxPackage did not finish in time");
+                    return (false, null);
+                }
+            }
+            string said = (await err).Trim();
+            return (proc.ExitCode == 0, said.Length > 0 ? said : null);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
