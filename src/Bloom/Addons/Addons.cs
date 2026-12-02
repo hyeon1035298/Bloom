@@ -408,8 +408,8 @@ internal sealed class Addon
         bool alive = false;
         if (AddonHub.Offered && Manifest is not null && !Broken && On)
         {
-            host = AddonHub.ReadState<HostState>(Path.Combine(DataDir, AddonProtocol.HostStateFile));
-            runtime = AddonHub.ReadState<RuntimeState>(Path.Combine(DataDir, AddonProtocol.RuntimeStateFile));
+            host = hostState.Read(Path.Combine(DataDir, AddonProtocol.HostStateFile));
+            runtime = runtimeState.Read(Path.Combine(DataDir, AddonProtocol.RuntimeStateFile));
             alive = r?.Running == true || (host is { Pid: > 0 } && IsHost(host.Pid));
         }
         return AddonHub.Decide(new AddonHub.Facts(AddonHub.Offered, Manifest is not null, Broken, On, AddonHub.SkippedByShift, r is not null,
@@ -419,19 +419,57 @@ internal sealed class Addon
 
     /// The process id in host-state.json while that process is this add-on's host.
     private int? OtherHost() =>
-        AddonHub.ReadState<HostState>(Path.Combine(DataDir, AddonProtocol.HostStateFile)) is { Pid: > 0 } h && IsHost(h.Pid) ? h.Pid : null;
+        hostState.Read(Path.Combine(DataDir, AddonProtocol.HostStateFile)) is { Pid: > 0 } h && IsHost(h.Pid) ? h.Pid : null;
 
+    private readonly AddonStateCache<HostState> hostState = new();
+    private readonly AddonStateCache<RuntimeState> runtimeState = new();
+    private readonly object hostGate = new();
+    private Process? knownHost; // the last process found to be the host, its handle held (hostGate)
+    private string? knownHostName;
+
+    /// The process is this add-on's host. Its name is looked up once (that walks the system's process list); the process
+    /// found is kept with its handle open, which keeps its id from going to another process, and later calls only ask
+    /// whether it has exited.
     private bool IsHost(int pid)
     {
         if (Manifest is null) return false;
-        try
+        string name = Path.GetFileNameWithoutExtension(Manifest.HostExe);
+        lock (hostGate)
         {
-            using var p = Process.GetProcessById(pid);
-            return !p.HasExited && string.Equals(p.ProcessName, Path.GetFileNameWithoutExtension(Manifest.HostExe), StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return false;
+            try
+            {
+                if (knownHost is { } known && known.Id == pid && knownHostName == name && !known.HasExited) return true;
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // asked afresh below
+            }
+            knownHost?.Dispose();
+            knownHost = null;
+            Process? p = null;
+            try
+            {
+                p = Process.GetProcessById(pid);
+                if (p.HasExited || !string.Equals(p.ProcessName, name, StringComparison.OrdinalIgnoreCase)) return false;
+                try
+                {
+                    _ = p.SafeHandle; // held from here on: HasExited asks this process, never a later one with its id
+                    (knownHost, knownHostName, p) = (p, name, null);
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    // no handle to keep (a host of another rank): it is the host, looked up again next time
+                }
+                return true;
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                return false;
+            }
+            finally
+            {
+                p?.Dispose();
+            }
         }
     }
 
