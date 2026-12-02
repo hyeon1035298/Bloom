@@ -623,19 +623,7 @@ internal sealed class TaskbarEditor : Border
     private static (Popup popup, StackPanel body) Pop(FrameworkElement under, double width)
     {
         var body = new StackPanel();
-        var card = new SmoothBorder
-        {
-            Background = Theme.P.Popup,
-            BorderBrush = Theme.P.PopupLine,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(12),
-            Width = width,
-            Margin = new Thickness(14, 4, 14, 20),
-            Child = body,
-            LayoutTransform = Theme.Zoom,
-        };
-        card.LiftMenu();
+        var card = MenuCard.Make(body, new Thickness(12), width: width);
         var popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PlacementTarget = under, Placement = PlacementMode.Bottom, HorizontalOffset = -14 };
         return (popup, body);
     }
@@ -858,11 +846,22 @@ internal sealed class TaskbarEditor : Border
         edit.Busy = true;
         edit.Error = null;
         rebuild();
-        var r = await addon.Commands.Send(command);
-        edit.Busy = false;
-        edit.Error = r.Ok ? null : ErrorText(what, r.Error);
-        if (r.Ok && select is not null) edit.Selected = select;
-        rebuild();
+        try
+        {
+            var r = await addon.Commands.Send(command);
+            edit.Error = r.Ok ? null : ErrorText(what, r.Error);
+            if (r.Ok && select is not null) edit.Selected = select;
+        }
+        catch (Exception e)
+        {
+            Log.Error("taskbar command", e);
+            edit.Error = ErrorText(what, null);
+        }
+        finally
+        {
+            edit.Busy = false;
+            rebuild();
+        }
     }
 
     /// "<what> 실패 · <why>", the why from the mod's error.

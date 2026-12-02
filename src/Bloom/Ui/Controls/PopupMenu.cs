@@ -22,19 +22,7 @@ internal sealed class PopupMenu
 
     public PopupMenu()
     {
-        card = new SmoothBorder
-        {
-            Background = Theme.P.Popup,
-            BorderBrush = Theme.P.PopupLine,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(0, 6, 0, 6),
-            MinWidth = 220,
-            Margin = new Thickness(14, 4, 14, 20), // room for the shadow inside the popup
-            Child = list,
-        };
-        card.LiftMenu();
-        card.LayoutTransform = Theme.Zoom; // a popup is a window of its own: Bloom's scale reaches it this way
+        card = MenuCard.Make(list, new Thickness(0, 6, 0, 6), minWidth: 220);
         popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.None };
     }
 
@@ -93,11 +81,8 @@ internal sealed class PopupMenu
         switch (key)
         {
             case Key.Down:
-                sel = (sel + 1) % rows.Count;
-                Paint();
-                break;
             case Key.Up:
-                sel = sel <= 0 ? rows.Count - 1 : sel - 1;
+                sel = MenuSelection.Step(sel, rows.Count, key == Key.Down);
                 Paint();
                 break;
             case Key.Enter when sel >= 0:

@@ -43,19 +43,7 @@ internal sealed class Dropdown : SmoothBorder
         sp.Children.Add(chevron);
         Child = sp;
         var sv = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
-        card = new SmoothBorder
-        {
-            Background = Theme.P.Popup,
-            BorderBrush = Theme.P.PopupLine,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(0, 6, 0, 6),
-            MinWidth = 280,
-            Margin = new Thickness(14, 4, 14, 20), // room for the shadow inside the popup
-            Child = sv,
-        };
-        card.LiftMenu();
-        card.LayoutTransform = Theme.Zoom; // a popup is a window of its own: Bloom's scale reaches it this way
+        card = MenuCard.Make(sv, new Thickness(0, 6, 0, 6), minWidth: 280);
         popup = new System.Windows.Controls.Primitives.Popup
         {
             Child = card,
@@ -135,6 +123,7 @@ internal sealed class Dropdown : SmoothBorder
 
     public string Step(int delta)
     {
+        if (options.Length == 0) return Value;
         int i = Array.FindIndex(options, o => o.value == Value);
         Set(options[Math.Clamp(i + delta, 0, options.Length - 1)].value);
         return Value;
@@ -147,15 +136,12 @@ internal sealed class Dropdown : SmoothBorder
         switch (key)
         {
             case Key.Down:
-                sel = (sel + 1) % rows.Count;
-                Paint();
-                return true;
             case Key.Up:
-                sel = (sel - 1 + rows.Count) % rows.Count;
+                sel = MenuSelection.Step(sel, rows.Count, key == Key.Down);
                 Paint();
                 return true;
             case Key.Enter:
-                Pick(options[sel].value);
+                if (sel >= 0 && sel < options.Length) Pick(options[sel].value);
                 return true;
             case Key.Escape:
                 Close();
