@@ -212,14 +212,25 @@ internal sealed partial class SettingsView
         {
             drawing = Tr("그리는 중…", "Generating…");
             Build(lastFilter);
-            await host.Engine.DrawAllIcons((d, n, bad) =>
+            // `drawing` outlives this window (a new one shows the progress line); a closed one is not built again
+            try
             {
-                drawing = d < n ? Tr($"그리는 중… {d}/{n}", $"Generating… {d}/{n}") + (bad > 0 ? Tr($" · 실패 {bad}", $" · {bad} failed") : "") : null;
-                Build(lastFilter);
-                host.Window.Refresh(true);
-            });
-            drawing = null;
-            Build(lastFilter);
+                await host.Engine.DrawAllIcons((d, n, bad) =>
+                {
+                    drawing = d < n ? Tr($"그리는 중… {d}/{n}", $"Generating… {d}/{n}") + (bad > 0 ? Tr($" · 실패 {bad}", $" · {bad} failed") : "") : null;
+                    if (IsLoaded) Build(lastFilter);
+                    host.Window.Refresh(true);
+                });
+            }
+            catch (Exception e)
+            {
+                Log.Error("draw all icons", e);
+            }
+            finally
+            {
+                drawing = null;
+                if (IsLoaded) Build(lastFilter);
+            }
         }, null, filter);
         if (monos > 0)
             Add(Tr("원래 아이콘으로 되돌리기", "Restore Original Icons"), Tr($"그림 아이콘 {monos}개를 원래 앱 아이콘으로 복원합니다.", $"Restores {monos} custom icons to their original app icons."), null, G.Refresh, () =>
