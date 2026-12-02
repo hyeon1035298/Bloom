@@ -5,6 +5,7 @@ using System.IO.Pipes;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using Bloom.Ai;
@@ -24,6 +25,12 @@ namespace Bloom.App;
 internal static class ClaudeApprovals
 {
     private static readonly UTF8Encoding Utf8 = new(false);
+
+    /// The longest request the hook may send (bytes): Claude Code's whole hook input as a JSON string inside the
+    /// request, so a tool's input escaped twice (a Write of a large file among them), with room to spare. A longer one
+    /// closes the connection, and the terminal asks.
+    internal const int MaxLine = 32 * 1024 * 1024;
+
     private static readonly TimeSpan RunCardShownWait = TimeSpan.FromSeconds(1.5); // the add-on says shown or none in this time, else Bloom's card asks
     private static readonly HashSet<TaskCompletionSource<string>> open = new(); // the requests waiting on a card (UI thread)
     private static Dispatcher? ui;
@@ -49,49 +56,23 @@ internal static class ClaudeApprovals
         }
         if (ui is null || listening) return;
         listening = true;
-        _ = Task.Run(Accept);
-    }
-
-    private static async Task Accept()
-    {
-        string name = ClaudeApprovalHook.Pipe;
-        bool told = false;
-        while (true)
-        {
-            NamedPipeServerStream? pipe = null;
-            try
-            {
-                pipe = new NamedPipeServerStream(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await pipe.WaitForConnectionAsync();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                pipe?.Dispose();
-                if (!told) Log.Error("approval pipe", e); // once per run of failures; tried again every few seconds
-                told = true;
-                await Task.Delay(5000);
-                continue;
-            }
-            told = false;
-            var connected = pipe;
-            _ = Task.Run(() => Serve(connected));
-        }
+        _ = Task.Run(() => PipeHost.Accept(ClaudeApprovalHook.Pipe, "approval pipe", pipe => _ = Task.Run(() => Serve(pipe)), CancellationToken.None));
     }
 
     /// One hook run: its request in, the answer out ("allow", "deny", "answers:{…}" for AskUserQuestion, or an empty
     /// line: the terminal asks).
-    private static async Task Serve(NamedPipeServerStream pipe)
+    internal static async Task Serve(NamedPipeServerStream pipe)
     {
         using (pipe)
         {
             try
             {
-                using var reader = new StreamReader(pipe, Utf8);
+                var reader = new BoundedLineReader(pipe, MaxLine);
                 using var writer = new StreamWriter(pipe, Utf8) { AutoFlush = true, NewLine = "\n" };
                 string answer = "";
-                if (await reader.ReadLineAsync() is { } line && Request.Parse(line) is { } r && Session(r) is { Interactive: true } s)
+                if (await reader.ReadLineAsync(CancellationToken.None) is { } line && Request.Parse(line) is { } r && Session(r) is { Interactive: true } s)
                 {
-                    var ended = reader.ReadLineAsync(); // the hook's end (Claude Code stopped waiting) closes the pipe
+                    var ended = reader.ReadLineAsync(CancellationToken.None).AsTask(); // the hook's end (Claude Code stopped waiting) closes the pipe
                     string? about = AgentText.Title(s.Name) ?? Folder(r.Cwd ?? s.Cwd);
                     answer = await ui!.InvokeAsync(() => Ask(r, about, ended)).Task.Unwrap();
                 }
@@ -99,7 +80,7 @@ internal static class ClaudeApprovals
             }
             catch (IOException)
             {
-                /* Claude Code stopped waiting */
+                /* Claude Code stopped waiting, or its request was longer than one may be */
             }
         }
     }

@@ -16,38 +16,20 @@ internal static class LinePipe
 {
     private static readonly UTF8Encoding Utf8 = new(false);
 
+    /// The longest line a start may hand over (bytes): a full path at Windows' longest (32,767 characters, up to three
+    /// bytes each in UTF-8) or a settings key, with room to spare. A longer one closes the connection unanswered.
+    public const int MaxLine = 256 * 1024;
+
+    /// How long a start that connected may take to say its line.
+    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(5);
+
     /// What the running Bloom said to a line handed over.
     public enum Answer { Done, Refused, Silent }
 
     /// The running Bloom, from its start: every line handed over that is `acceptable` goes to `act` (true: done), and
     /// the answer back is "ok" or "no". `what` names the pipe in the log.
     public static void Listen(string name, Func<string, bool> acceptable, Func<string, Task<bool>> act, string what) =>
-        _ = Task.Run(() => Accept(name, acceptable, act, what));
-
-    private static async Task Accept(string name, Func<string, bool> acceptable, Func<string, Task<bool>> act, string what)
-    {
-        bool told = false;
-        while (true)
-        {
-            NamedPipeServerStream? pipe = null;
-            try
-            {
-                pipe = new NamedPipeServerStream(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await pipe.WaitForConnectionAsync();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                pipe?.Dispose();
-                if (!told) Log.Error(what + " pipe", e); // once per run of failures; tried again every few seconds
-                told = true;
-                await Task.Delay(5000);
-                continue;
-            }
-            told = false;
-            var connected = pipe;
-            _ = Task.Run(() => Serve(connected, acceptable, act, what));
-        }
-    }
+        _ = Task.Run(() => PipeHost.Accept(name, what + " pipe", pipe => _ = Task.Run(() => Serve(pipe, acceptable, act, what)), CancellationToken.None));
 
     /// One start's line in, its answer out. A start that connects and says nothing is let go after a few seconds.
     private static async Task Serve(NamedPipeServerStream pipe, Func<string, bool> acceptable, Func<string, Task<bool>> act, string what)
@@ -56,9 +38,9 @@ internal static class LinePipe
         {
             try
             {
-                using var reader = new StreamReader(pipe, Utf8);
+                var reader = new Ai.BoundedLineReader(pipe, MaxLine);
                 using var writer = new StreamWriter(pipe, Utf8) { AutoFlush = true, NewLine = "\n" };
-                using var quiet = new CancellationTokenSource(5000);
+                using var quiet = new CancellationTokenSource(Quiet);
                 string? line = await reader.ReadLineAsync(quiet.Token);
                 bool done = line is not null && acceptable(line) && await act(line);
                 if (!done) Log.Write(what + ": refused " + Shown(line));
@@ -66,7 +48,7 @@ internal static class LinePipe
             }
             catch (Exception e) when (e is IOException or OperationCanceledException)
             {
-                /* the start gave up waiting, or never said anything */
+                /* the start gave up waiting, never said anything, or said more than a line may hold */
             }
         }
     }

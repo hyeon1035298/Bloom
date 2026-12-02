@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Core;
 
@@ -15,7 +16,15 @@ internal sealed class McpServer
 {
     public string Pipe { get; } = "bloom-mcp-" + Guid.NewGuid().ToString("N")[..16];
     public readonly BloomTools Tools;
-    private bool started;
+    private int started;
+
+    /// The longest message a relay may send (bytes): a tool call's arguments, or a proxied server's tool input, with
+    /// room to spare beyond what any MCP line Bloom reads elsewhere may hold (ApiLimits.MaxLine). A longer one ends
+    /// the session.
+    internal const int MaxLine = 16 * 1024 * 1024;
+
+    /// How long the accept loop waits before it tries the pipe again.
+    private static readonly TimeSpan Retry = TimeSpan.FromSeconds(1);
 
     public McpServer(BloomTools tools) => Tools = tools;
 
@@ -29,29 +38,8 @@ internal sealed class McpServer
     /// Listens from the first chat session that wants it on.
     public void Start()
     {
-        if (started) return;
-        started = true;
-        _ = Task.Run(Accept);
-    }
-
-    private async Task Accept()
-    {
-        while (true)
-        {
-            NamedPipeServerStream pipe;
-            try
-            {
-                pipe = new NamedPipeServerStream(Pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await pipe.WaitForConnectionAsync();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Log.Error("mcp pipe", e);
-                await Task.Delay(1000);
-                continue;
-            }
-            _ = Task.Run(() => Serve(pipe));
-        }
+        if (Interlocked.Exchange(ref started, 1) == 1) return;
+        _ = Task.Run(() => PipeHost.Accept(Pipe, "mcp pipe", pipe => _ = Task.Run(() => Serve(pipe)), CancellationToken.None, retry: Retry));
     }
 
     private async Task Serve(NamedPipeServerStream pipe)
@@ -60,11 +48,11 @@ internal sealed class McpServer
         {
             try
             {
-                using var reader = new StreamReader(pipe, new UTF8Encoding(false));
+                var reader = new Ai.BoundedLineReader(pipe, MaxLine);
                 using var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
                 string? line, conversation = null;
                 bool first = true, proxy = false;
-                while ((line = await reader.ReadLineAsync()) is not null)
+                while ((line = await reader.ReadLineAsync(CancellationToken.None)) is not null)
                 {
                     if (line.Length == 0) continue;
                     if (first)
@@ -87,7 +75,7 @@ internal sealed class McpServer
             }
             catch (IOException)
             {
-                /* the session ended */
+                /* the session ended, or a message was longer than one may be */
             }
         }
     }
