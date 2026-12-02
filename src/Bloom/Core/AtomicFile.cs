@@ -19,6 +19,7 @@ internal static class AtomicFile
     private const int StagingIdLength = 32; // Guid "N"
 
     private static readonly ConcurrentDictionary<string, byte> Swept = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxSwept = 1024; // content-named files (clipboard pictures, site icons) would grow it without end
 
     public static void Write(string file, Action<Stream> write) => Stage(file, write);
 
@@ -63,6 +64,7 @@ internal static class AtomicFile
     /// own, so nothing writes over it: the first write to each file in a run takes away what earlier runs left there.
     private static void SweepAbandoned(string file)
     {
+        if (Swept.Count >= MaxSwept) Swept.Clear();
         if (!Swept.TryAdd(file, 0)) return;
         try
         {

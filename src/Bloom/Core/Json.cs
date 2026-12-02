@@ -137,6 +137,13 @@ internal static class Json
     /// Commit an already captured snapshot; callers may write it away from the owning UI thread.
     internal static void SaveText(string file, string text) => _ = TrySaveText(file, text);
 
+    /// The file did not read at start and is kept as it is this run (see Load): a saver counts it as settled.
+    internal static bool IsBlocked(string file)
+    {
+        string path = Path.GetFullPath(file);
+        lock (Blocked) return Blocked.ContainsKey(path);
+    }
+
     /// SaveText that tells whether the file was written: false when it was refused (see Load) or the write failed.
     internal static bool TrySaveText(string file, string text)
     {

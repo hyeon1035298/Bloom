@@ -43,7 +43,7 @@ internal sealed class Saver : IDisposable
     public static Saver ForJson<T>(string file, Func<T> value, int delayMs = 400) => new(() =>
     {
         string snapshot = JsonSerializer.Serialize(value(), Json.Options);
-        return () => Json.TrySaveText(file, snapshot);
+        return () => Json.TrySaveText(file, snapshot) || Json.IsBlocked(file); // a blocked file waits for a new Load, not a retry
     }, Dispatcher.CurrentDispatcher, delayMs);
 
     /// For data a UI holds itself (a document's text): `prepare` runs on this thread's dispatcher and takes the snapshot,

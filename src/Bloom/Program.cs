@@ -241,6 +241,9 @@ internal static class Program
             // alone. One quitting closes the pipe without a word or doesn't answer while its signal is still there: tried
             // again until it lets go of the mutex, which this start then takes to open the page itself. One that refuses,
             // or doesn't answer for 30 s, gets the signal.
+            // a Bloom that is starting makes its signal next to the pipe it is still making: a signal with no pipe means
+            // an older Bloom only after this long
+            const int OlderBloomGraceMs = 1000;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             bool seen = false;
             while (!first)
@@ -248,7 +251,7 @@ internal static class Program
                 seen |= LinePipe.Listening(SettingsHandoff.Pipe);
                 var said = SettingsHandoff.Send(SettingsHandoff.Pipe, page);
                 if (said == LinePipe.Answer.Done) return 0;
-                if (said == LinePipe.Answer.Refused || clock.ElapsedMilliseconds > 30000 || (!seen && Signals(id + ".Settings"))) break;
+                if (said == LinePipe.Answer.Refused || clock.ElapsedMilliseconds > 30000 || (!seen && clock.ElapsedMilliseconds > OlderBloomGraceMs && Signals(id + ".Settings"))) break;
                 Thread.Sleep(150);
                 first = Take(mutex);
             }

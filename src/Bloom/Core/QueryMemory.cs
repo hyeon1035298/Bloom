@@ -32,7 +32,7 @@ internal sealed class QueryMemory
         Current = Json.Load<QueryMemory>(file);
         saver = new Saver(() =>
         {
-            lock (Current.gate) return Json.Save(file, Current);
+            lock (Current.gate) return Json.Save(file, Current) || Json.IsBlocked(file);
         }, 2000);
     }
 
