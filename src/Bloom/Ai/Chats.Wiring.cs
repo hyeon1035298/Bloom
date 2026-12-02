@@ -110,6 +110,9 @@ internal sealed partial class Chats
         }
         s.Exited += _ => events.Post(() =>
         {
+            // a process that ends mid-tidy says no more about it (omp clears its own flag without a UsageChanged): the
+            // conversation is no longer tidying, and its gauge is told
+            if (IsCurrent() && compacting.Remove(t.Id)) UsageChanged?.Invoke(t);
             // a pre-started process that ended on its own (its sign-in changed) is dropped as any: it counts until it is gone
             if (warm.TryGetValue(t.Id, out var idleOne) && ReferenceEquals(idleOne.Session, s))
             {
