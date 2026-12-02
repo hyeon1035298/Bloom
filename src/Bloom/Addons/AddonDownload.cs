@@ -86,13 +86,18 @@ internal static class AddonDownload
     /// No byte from the server for this long ends the download.
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(30);
 
-    /// Download, check and put in, in one go (the tests; Addon.Download puts in under its own lock).
-    public static async Task Install(HttpClient http, AddonRelease e, string root, Action<long, long>? progress = null, CancellationToken ct = default)
+    /// Download, check and put in, in one go.
+    public static Task Install(HttpClient http, AddonRelease e, string root, Action<long, long>? progress = null, CancellationToken ct = default) =>
+        Install(http, e, root, commit => commit(), progress, ct);
+
+    /// The same, with `around` running the step that puts it in (Commit): Addon.Fetched holds its add-on's lock around it
+    /// and reads the add-on again inside.
+    public static async Task Install(HttpClient http, AddonRelease e, string root, Action<Action> around, Action<long, long>? progress, CancellationToken ct)
     {
         string staging = await Prepare(http, e, root, progress, ct).ConfigureAwait(false);
         try
         {
-            Commit(staging, e, root);
+            around(() => Commit(staging, e, root));
         }
         finally
         {

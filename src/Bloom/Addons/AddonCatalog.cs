@@ -105,25 +105,49 @@ internal static class AddonCatalog
 
     private static int Count(JsonObject o, string name) => o[name] is JsonValue v && v.TryGetValue(out int n) && n > 0 ? n : 0;
 
-    /// `a` is a later version than `b`: by the numbers before any -suffix or +suffix, then a release before its
-    /// pre-release ("1.0.0" after "1.0.0-beta"), then by text. Versions that aren't numbers compare by text.
+    /// `a` is a later version than `b`: by the numbers before any -suffix, then a release before its pre-release ("1.0.0"
+    /// after "1.0.0-beta"), then by the suffix's parts split at '.' and '-', each by number when both are numbers
+    /// ("1.2.1-10" after "1.2.1-9", the add-on builds' numbering) and by text otherwise, fewer equal parts first. A +suffix
+    /// is build data and counts for nothing. Versions that aren't numbers compare by text.
     public static bool Newer(string a, string b) => Compare(a, b) > 0;
 
     public static int Compare(string a, string b)
     {
-        static (Version? number, string rest) Split(string v)
+        static (Version? number, string pre) Split(string v)
         {
-            int cut = v.AsSpan().IndexOfAny('-', '+');
-            return (System.Version.TryParse(cut < 0 ? v : v[..cut], out var n) ? n : null, cut < 0 ? "" : v[cut..]);
+            int build = v.IndexOf('+');
+            if (build >= 0) v = v[..build];
+            int cut = v.IndexOf('-');
+            return (System.Version.TryParse(cut < 0 ? v : v[..cut], out var n) ? n : null, cut < 0 ? "" : v[(cut + 1)..]);
         }
         var (na, ra) = Split(a);
         var (nb, rb) = Split(b);
-        if (na is not null && nb is not null)
+        if (na is null || nb is null) return string.CompareOrdinal(a, b);
+        int c = na.CompareTo(nb);
+        if (c != 0) return c;
+        if (ra.Length == 0 || rb.Length == 0) return (ra.Length == 0).CompareTo(rb.Length == 0);
+        return ComparePre(ra, rb);
+    }
+
+    /// Two pre-release suffixes, part by part.
+    private static int ComparePre(string a, string b)
+    {
+        string[] pa = a.Split('.', '-'), pb = b.Split('.', '-');
+        for (int i = 0; i < Math.Min(pa.Length, pb.Length); i++)
         {
-            int c = na.CompareTo(nb);
+            int c = IsNumber(pa[i]) && IsNumber(pb[i]) ? CompareNumbers(pa[i], pb[i]) : string.CompareOrdinal(pa[i], pb[i]);
             if (c != 0) return c;
-            if (ra.Length == 0 != (rb.Length == 0)) return ra.Length == 0 ? 1 : -1;
         }
-        return string.CompareOrdinal(a, b);
+        return pa.Length.CompareTo(pb.Length);
+    }
+
+    private static bool IsNumber(string s) => s.Length > 0 && s.All(char.IsAsciiDigit);
+
+    /// Digits of any length (no overflow): leading zeros dropped, then the longer is larger, then digit by digit.
+    private static int CompareNumbers(string a, string b)
+    {
+        a = a.TrimStart('0');
+        b = b.TrimStart('0');
+        return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b);
     }
 }

@@ -237,22 +237,17 @@ internal sealed class Addon
 
     private async Task Fetched(HttpClient http, AddonRelease e, string root)
     {
-        string staging = await AddonDownload.Prepare(http, e, root, (done, total) =>
-        {
-            if (Fetch.Report(done, total)) AddonHub.Notify();
-        }, CancellationToken.None).ConfigureAwait(false);
-        try
+        await AddonDownload.Install(http, e, root, commit =>
         {
             lock (gate)
             {
-                AddonDownload.Commit(staging, e, root);
+                commit();
                 Load();
             }
-        }
-        finally
+        }, (done, total) =>
         {
-            if (Directory.Exists(staging)) Directory.Delete(staging, true);
-        }
+            if (Fetch.Report(done, total)) AddonHub.Notify();
+        }, CancellationToken.None).ConfigureAwait(false);
         Log.Write($"add-on {Id}: {e.Version} downloaded");
         if (!On || AddonHub.SkippedByShift) return;
         // at once: the host of the version before is stopped (explorer lets go of its DLLs) and this one starts
