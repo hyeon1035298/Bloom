@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Media;
 
@@ -312,6 +313,26 @@ internal static class Accents
     {
         uint v = dark ? a.Dark : a.Light;
         return Color.FromArgb(0xFF, (byte)(v >> 16), (byte)(v >> 8), (byte)v);
+    }
+
+    /// 직접's dot while no colour is kept for it.
+    private static readonly Color NoCustom = Color.FromRgb(0x8C, 0x8C, 0x90);
+
+    /// A colour picker's dots in the theme shown (`dark`): every preset, then 직접 in the colour kept for it (`custom`),
+    /// gray while there is none.
+    public static IEnumerable<(string key, string name, Color colour)> Dots(string? custom, bool dark)
+    {
+        bool ok = TryParse(custom, out var c, out _);
+        return All.Select(a => (a.Key, a.Name, Swatch(a, dark))).Append((CustomKey, Tr("직접", "Custom"), ok ? (dark ? DarkOf(c) : c) : NoCustom));
+    }
+
+    /// The pair (dark theme's, light theme's) the colour picker opens on: the typed colour while 직접 is in use, else
+    /// the accent in use (Rose when there is none).
+    public static (Color dark, Color light) PickerStart(string? key, string? custom)
+    {
+        if (key == CustomKey && TryParse(custom, out var c, out _)) return (DarkOf(c), c);
+        var a = Resolve(key, custom) ?? All[0];
+        return (Swatch(a, true), Swatch(a, false));
     }
 }
 

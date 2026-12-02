@@ -25,11 +25,10 @@ internal sealed partial class OnboardingWindow
     private Swatches AccentDots(Settings s)
     {
         bool dark = Theme.P.Dark;
-        bool customOk = Accents.TryParse(s.AccentCustom, out var custom, out _);
+        bool customOk = Accents.TryParse(s.AccentCustom, out _, out _);
         string first = Accents.All[0].Key;
         string current = s.Accent == Accents.CustomKey && !customOk ? first : (Accents.Current ?? Accents.All[0]).Key;
-        var dots = new Swatches(Accents.All.Select(a => (a.Key, a.Name, Accents.Swatch(a, dark)))
-            .Append((Accents.CustomKey, Tr("직접", "Custom"), customOk ? (dark ? Accents.DarkOf(custom) : custom) : Color.FromRgb(0x8C, 0x8C, 0x90))), current, Accents.CustomKey);
+        var dots = new Swatches(Accents.Dots(s.AccentCustom, dark), current, Accents.CustomKey);
         void Pick(string v)
         {
             s.Accent = v;
@@ -74,11 +73,8 @@ internal sealed partial class OnboardingWindow
         if (PresentationSource.FromVisual(row) is null) return;
         var s = Settings.Current;
         bool dark = accentDark = Theme.P.Dark;
-        var accent = Accents.Current ?? Accents.All[0];
         // the colour the theme shown wears: the custom one, or the accent in use to start from
-        var pair = s.Accent == Accents.CustomKey && Accents.TryParse(s.AccentCustom, out var kept, out _)
-            ? (Accents.DarkOf(kept), kept)
-            : (Accents.Swatch(accent, true), Accents.Swatch(accent, false));
+        var pair = Accents.PickerStart(s.Accent, s.AccentCustom);
         // as many recent picks as the picker's side has room for under this window
         var recent = ColorBook.Current.Recent.Select(ColorBook.Parse).OfType<Color>().Take(6).ToArray();
         var picker = new AccentPicker(pair, null, dark, recent) { Done = CloseAccent };

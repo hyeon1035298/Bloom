@@ -22,7 +22,7 @@ internal sealed partial class SettingsView
     private void AccentRows(Settings s, string filter)
     {
         var accent = Accents.Current ?? Accents.All[0];
-        bool customOk = Accents.TryParse(s.AccentCustom, out var customColour, out _);
+        bool customOk = Accents.TryParse(s.AccentCustom, out _, out _);
         bool dark = Theme.P.Dark;
         string colourTitle = Tr("색", "Color"), customTitle = Tr("직접 고른 색", "Custom Color");
         string colourSub = Tr($"{accent.Name} · 켠 스위치, 고른 줄, 글자 커서에 쓰입니다", $"{accent.Name} · Used for active toggles, selected rows, and the text cursor");
@@ -33,9 +33,7 @@ internal sealed partial class SettingsView
             return;
         }
         bool custom = s.Accent == Accents.CustomKey && customOk;
-        var dots = Accents.All.Select(a => (a.Key, a.Name, Accents.Swatch(a, dark)))
-            .Append((Accents.CustomKey, Tr("직접", "Custom"), customOk ? (dark ? Accents.DarkOf(customColour) : customColour) : Color.FromRgb(0x8C, 0x8C, 0x90)));
-        var sw = new Swatches(dots, accentOpen && !custom ? Accents.CustomKey : s.Accent == Accents.CustomKey && !customOk ? Accents.All[0].Key : accent.Key, Accents.CustomKey);
+        var sw = new Swatches(Accents.Dots(s.AccentCustom, dark), accentOpen && !custom ? Accents.CustomKey : s.Accent == Accents.CustomKey && !customOk ? Accents.All[0].Key : accent.Key, Accents.CustomKey);
         void PickAccent(string v)
         {
             if (v == Accents.CustomKey)
@@ -77,7 +75,7 @@ internal sealed partial class SettingsView
 
         if (!custom && !accentOpen && filter.Length == 0) return;
         // the colour the theme shown wears: the custom one, or the accent in use to start from
-        var pair = custom ? (Accents.DarkOf(customColour), customColour) : (Accents.Swatch(accent, true), Accents.Swatch(accent, false));
+        var pair = Accents.PickerStart(s.Accent, s.AccentCustom);
         accentStart ??= (s.Accent, s.AccentCustom);
         (double h, double s, double v)? at = accentAt is { } k && custom && k.kept == s.AccentCustom ? (k.h, k.s, k.v) : null;
         var recent = ColorBook.Current.Recent.Select(ColorBook.Parse).OfType<Color>().ToArray();
