@@ -58,17 +58,7 @@ internal sealed partial class Host
         // started at sign-in: the taskbar add-on goes first, before the indexing, the home and the usage lookups, so the
         // stock taskbar shows as briefly as it can
         if (Opt.Autostart) Addons.AddonHub.Begin(autostart: true);
-        Usage.Load();
-        QueryMemory.Load();
-        Favorites.Load();
-        AppNames.Load();
-        HiddenResults.Load();
-        Quicklinks.Load();
-        UserCommands.Load();
-        Rates.Load();
-        Timers.Load();
-        Notes.Load();
-        ColorBook.Load();
+        foreach (var store in DataStores.AfterSettings) store.Load?.Invoke();
         if (!Settings.Current.GpuDrawing) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly; // 설정 › 성능: about 30 MB less without the GPU driver
         Theme.InitScale();
         Theme.Apply(Settings.Current.Theme);
@@ -760,18 +750,7 @@ internal sealed partial class Host
     {
         DocWindow.FlushAll(); // documents being written go to their files
         Chats.Flush(); // explicit save/export boundary; normal chat updates queue immutable snapshots
-        Settings.Flush();
-        Usage.Flush();
-        QueryMemory.Flush();
-        Favorites.Flush();
-        AppNames.Flush();
-        HiddenResults.Flush();
-        Quicklinks.Flush();
-        UserCommands.Flush();
-        NoticeLog.Flush();
-        Timers.Flush();
-        Notes.Flush();
-        ColorBook.Flush();
+        foreach (var store in DataStores.All) store.Flush?.Invoke();
         Clipboard?.Flush();
     }
 

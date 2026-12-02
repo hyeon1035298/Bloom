@@ -214,13 +214,7 @@ internal sealed partial class Host
     /// Everything that was read from the data folder, read again and applied (look, keys, names, lists).
     private void Reload()
     {
-        Settings.Load();
-        Favorites.Load();
-        AppNames.Load();
-        HiddenResults.Load();
-        Quicklinks.Load();
-        UserCommands.Load();
-        ColorBook.Load();
+        foreach (var store in DataStores.Travelling) store.Load?.Invoke(); // the settings first, as at the start
         Settings.Current.Onboarded = true;
         Settings.Current.TutorialSeen ??= [.. TutorialSteps.Before]; // a file from before the ids: the pages it had are seen
         Settings.Save();
