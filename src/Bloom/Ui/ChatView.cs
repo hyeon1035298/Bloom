@@ -93,8 +93,7 @@ internal sealed class ChatView : Grid, IComposerHost
         name.MaxWidth = 220;
         name.VerticalAlignment = VerticalAlignment.Center;
         sp.Children.Add(name);
-        long size = File.Exists(path) ? new FileInfo(path).Length : -1;
-        if (size >= 0)
+        if (MadeLength(path) is { } size) // a file going away meanwhile shows no size rather than blanking the message
         {
             var sz = Theme.T(Engine.Size(size), 11, Theme.P.TextFaint, Theme.Regular, false);
             sz.Margin = new Thickness(7, 0, 0, 0);

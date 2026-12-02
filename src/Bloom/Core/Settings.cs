@@ -246,12 +246,17 @@ internal sealed class Settings
     };
 
     /// Kept written over settings.json for the restart that follows, and this run's saving stopped so nothing in memory
-    /// goes back over it.
-    public static void WriteDefaults()
+    /// goes back over it. A file that did not read at start is read again first: it holds the accounts Kept keeps, which
+    /// this run's defaults don't. False when the file still can't be read or the write failed (saving is then stopped:
+    /// KeepCurrent starts it again).
+    public static bool WriteDefaults()
     {
+        string file = Paths.In("settings.json");
+        var basis = Json.IsBlocked(file) ? Json.Load<Settings>(file) : Current;
+        if (Json.IsBlocked(file)) return false;
         saver?.Dispose();
         saver = null;
-        Json.Save(Paths.In("settings.json"), Current.Kept());
+        return Json.Save(file, basis.Kept());
     }
 
     /// The restart after WriteDefaults did not start: what is in memory goes back to the file and saving goes on.

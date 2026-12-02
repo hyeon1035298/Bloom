@@ -239,18 +239,18 @@ internal sealed partial class Host
             Window.TickLive();
         };
         SyncAlarm();
-        AiUsage.Start(ui);
-        if (!Opt.Demo) TokenStats.Start(ui); // recording mode: made-up numbers (BeginDemo), no log read
+        Optional("usage", () => AiUsage.Start(ui));
+        if (!Opt.Demo) Optional("token stats", () => TokenStats.Start(ui)); // recording mode: made-up numbers (BeginDemo), no log read
         Notices.Quiet = Opt.MeasureSeconds is not null || Opt.SummonRounds is not null;
-        if (!Opt.Demo) Notices.Start(ui); // recording mode: no cards from the real Claude Code and Codex
-        if (!Opt.Demo) StartSchedule(); // 내 AI 명령's own runs
-        if (!Opt.Demo) ClaudeApprovals.Start(ui);
-        if (!Opt.Demo) RunCardLink.Start(ui); // the Run Card add-on's cards: turns and approval requests
-        if (!Opt.Demo) T3Link.Start(); // the other add-ons' 보내기 · 정지 for T3 Code's threads (PillTaskbar)
-        if (!Opt.Demo) WindowsToasts.Apply(ui);
+        if (!Opt.Demo) Optional("notices", () => Notices.Start(ui)); // recording mode: no cards from the real Claude Code and Codex
+        if (!Opt.Demo) Optional("schedule", StartSchedule); // 내 AI 명령's own runs
+        if (!Opt.Demo) Optional("approvals", () => ClaudeApprovals.Start(ui));
+        if (!Opt.Demo) Optional("run card", () => RunCardLink.Start(ui)); // the Run Card add-on's cards: turns and approval requests
+        if (!Opt.Demo) Optional("t3 link", T3Link.Start); // the other add-ons' 보내기 · 정지 for T3 Code's threads (PillTaskbar)
+        if (!Opt.Demo) Optional("toasts", () => WindowsToasts.Apply(ui));
         if (Opt.MeasureSeconds is { } measure) MeasureLater(measure);
         if (Opt.SummonRounds is { } rounds) _ = SummonBench.Run(this, ui, rounds);
-        if (!Opt.Demo) Clipboard.Start(); // recording mode: the PC's clipboard stays out, the samples stay in
+        if (!Opt.Demo) Optional("clipboard", Clipboard.Start); // recording mode: the PC's clipboard stays out, the samples stay in
         Shortcuts = new Hotkeys();
         ApplyHotkeys();
         if (!Opt.NoTray)
@@ -260,17 +260,20 @@ internal sealed partial class Host
             tray.OpenSettings += OpenSettings;
             tray.Quit += () => QuitForGood();
         }
-        if (Settings.Current.Autostart && !Paths.IsDev && !Autostart.IsCurrent()) Autostart.Set(true);
-        if (!Opt.Autostart) Addons.AddonHub.Begin(autostart: false);
-        LogonTask.SyncLater();
-        FileAssoc.Repair(); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
-        if (!Opt.Demo) Updates.Start(ui);
+        if (Settings.Current.Autostart && !Paths.IsDev) Optional("autostart", () =>
+        {
+            if (!Autostart.IsCurrent()) Autostart.Set(true);
+        });
+        if (!Opt.Autostart) Optional("add-ons", () => Addons.AddonHub.Begin(autostart: false));
+        Optional("logon task", LogonTask.SyncLater);
+        Optional("file association", FileAssoc.Repair); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
+        if (!Opt.Demo) Optional("updates", () => Updates.Start(ui));
         // UI-thread stalls go to the log; watched once start-up has settled
         ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => stalls = new StallWatch(ui, Log.Write));
         _ = System.Threading.Tasks.Task.Run(() => StallWatch.RemoveOldDumps(System.IO.Path.Combine(Paths.Local, "stalls")));
-        Window.Prewarm();
-        HomePlayer.Start(Window, Later, Opt.Demo); // after Prewarm: its moment shown off-screen is nothing to watch for
-        Tools.Restore(); // floating tool windows come back now, attached ones with the launcher
+        Optional("prewarm", Window.Prewarm);
+        Optional("home player", () => HomePlayer.Start(Window, Later, Opt.Demo)); // after Prewarm: its moment shown off-screen is nothing to watch for
+        Optional("tools", Tools.Restore); // floating tool windows come back now, attached ones with the launcher
         // started by Explorer's 연결 프로그램: the document (or the song) only — no launcher, and the first-run screens wait for the next start
         if (Opt.Open is { } doc && !OpenHanded(doc)) ui.BeginInvoke(() => DocHandoff.Tell(doc, DocHandoff.Refused)); // never silently
         var s = Settings.Current;
@@ -279,6 +282,20 @@ internal sealed partial class Host
         bool updated = !Opt.Demo && Opt.MeasureSeconds is null && Opt.SummonRounds is null && ReleaseNotes.JustUpdated();
         startQueue = new(StartQueue.Plan(Opt.Open is not null, startRun.Count > 0, updated, Opt.Settings, Opt.Show));
         Next();
+    }
+
+    /// A start step Bloom works without: what it throws is logged and the start goes on, so the keys, the tray and what
+    /// the start opens still come (a failure of those ends the start: Program tells the user and quits).
+    private static void Optional(string what, Action step)
+    {
+        try
+        {
+            step();
+        }
+        catch (Exception e)
+        {
+            Log.Error("start " + what, e);
+        }
     }
 
     // ---- what a start opens (StartQueue): each item gets Next as what follows it

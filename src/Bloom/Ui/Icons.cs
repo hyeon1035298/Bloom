@@ -30,6 +30,10 @@ internal static class Icons
     private const int MaxCached = 2000;
     private static readonly ConcurrentDictionary<string, int> Tones = new(); // +1 white glyph, -1 black glyph
     private static readonly BlockingQueue Work = new();
+    /// A row icon whose extraction threw (a locked or half-written file, or a shell handler that always throws): key → the
+    /// tick it may be tried again. Until then it shows none without a shell call, and its error is logged once.
+    private static readonly ConcurrentDictionary<string, long> Failed = new();
+    private const int RetryFailedMs = 60_000;
     private static Dispatcher? ui;
     public static int Pixels = 48;
 
@@ -123,13 +127,25 @@ internal static class Icons
             }
             catch (Exception e)
             {
-                Log.Error("icon " + job.Path, e);
+                if (!Failed.ContainsKey(job.Key)) Log.Error("icon " + job.Path, e);
                 failed = true;
             }
             // previews and covers are big and seen once: only the small row icons stay in memory. A file that has no
             // picture is remembered as null (no shell call again on every list); one that threw (locked, half written)
-            // is not, so it is tried again the next time it is shown
-            if (!failed && !job.Key.StartsWith(LargePrefix, StringComparison.Ordinal) && !job.Key.StartsWith(ArtPrefix, StringComparison.Ordinal)) Remember(job.Key, img);
+            // is not, so it is tried again when it is shown after RetryFailedMs
+            if (!job.Key.StartsWith(LargePrefix, StringComparison.Ordinal) && !job.Key.StartsWith(ArtPrefix, StringComparison.Ordinal))
+            {
+                if (!failed)
+                {
+                    Remember(job.Key, img);
+                    Failed.TryRemove(job.Key, out _);
+                }
+                else
+                {
+                    if (Failed.Count >= MaxCached) Failed.Clear();
+                    Failed[job.Key] = Environment.TickCount64 + RetryFailedMs;
+                }
+            }
             var callbacks = job.Done;
             ui?.BeginInvoke(DispatcherPriority.Background, () =>
             {
@@ -174,6 +190,11 @@ internal static class Icons
         if (TryCached(key, out var img))
         {
             done(img);
+            return;
+        }
+        if (Failed.TryGetValue(key, out long retryAt) && Environment.TickCount64 < retryAt)
+        {
+            done(null);
             return;
         }
         Work.Add(key, path, done);

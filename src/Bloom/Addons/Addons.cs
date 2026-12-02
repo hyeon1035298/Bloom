@@ -387,6 +387,7 @@ internal sealed class Addon
             if (runner is { } r) r.Stop();
             else AddonRunner.StopHost(StopEvent, null, OtherHost, AddonRunner.StopWait);
         }
+        ForgetHost();
         AddonHub.Notify();
     }
 
@@ -397,6 +398,17 @@ internal sealed class Addon
         runner?.Dispose();
         watcher?.Dispose();
         watcher = null;
+        ForgetHost();
+    }
+
+    /// The host stopped or let go: the handle IsHost kept goes with it, so the ended process's id is not held.
+    private void ForgetHost()
+    {
+        lock (hostGate)
+        {
+            knownHost?.Dispose();
+            knownHost = null;
+        }
     }
 
     public AddonStatus Status()

@@ -322,13 +322,10 @@ internal static class Program
             catch (Exception e)
             {
                 Log.Error("start", e);
-                // a later step failing leaves a Bloom that works without it; no launcher means nothing to show or quit
-                // from, so this process ends and lets go of the mutex instead of running unseen
-                if (host.Window is null)
-                {
-                    MessageBox.Show(Tr("Bloom을 시작하지 못했습니다. 다시 열어 보세요.", "Bloom couldn't start. Try opening it again."), "Bloom", MessageBoxButton.OK, MessageBoxImage.Error);
-                    app.Shutdown();
-                }
+                // the steps Bloom works without catch their own failures (Host.Optional); one that gets here leaves no
+                // launcher, keys, tray or first window, so this process ends and lets go of the mutex instead of running unseen
+                MessageBox.Show(Tr("Bloom을 시작하지 못했습니다. 다시 열어 보세요.", "Bloom couldn't start. Try opening it again."), "Bloom", MessageBoxButton.OK, MessageBoxImage.Error);
+                app.Shutdown();
             }
         };
         app.Run();

@@ -84,7 +84,12 @@ internal sealed partial class Host
     {
         if (!DocWindow.SettleAll()) return;
         SaveAll();
-        Settings.WriteDefaults();
+        if (!Settings.WriteDefaults())
+        {
+            Settings.KeepCurrent();
+            Tell(owner, Tr("설정 기본값으로", "Reset Settings to Default"), NoSettingsAccess);
+            return;
+        }
         if (!StartSuccessor("--restart-from"))
         {
             Settings.KeepCurrent();

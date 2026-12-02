@@ -47,15 +47,33 @@ internal static class ApiKeys
     public static void Set(string provider, string key)
     {
         string blob = Protect(key.Trim());
+        ReadAgainIfBlocked();
         lock (Gate) Blobs()[provider] = blob;
         Persist();
     }
 
     public static void Remove(string provider)
     {
+        ReadAgainIfBlocked();
         bool removed;
         lock (Gate) removed = Blobs().Remove(provider);
         if (removed) Persist();
+    }
+
+    /// The file did not read when it was loaded, so nothing was written over it: before a change it is read again, and
+    /// once it reads, the change is written with the keys in it (what was set meanwhile laid over them). While it still
+    /// can't be read, the keys stay for this run only. Off the UI thread: the read may wait for another program.
+    private static void ReadAgainIfBlocked()
+    {
+        if (!Json.IsBlocked(FilePath)) return;
+        var onDisk = Read(FilePath);
+        if (Json.IsBlocked(FilePath)) return;
+        lock (Gate)
+        {
+            if (blobs is not null)
+                foreach (var (provider, blob) in blobs) onDisk[provider] = blob;
+            blobs = onDisk;
+        }
     }
 
     /// Set and Remove on a worker thread, for the UI (설정 > AI 계정).

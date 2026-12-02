@@ -42,6 +42,9 @@ internal sealed partial class Host
         }
     }
 
+    /// settings.json can't be read or written (another program holds it, or its permissions): 설정 불러오기 and 설정 기본값으로.
+    private static string NoSettingsAccess => Tr("설정 파일에 접근하지 못했습니다. 파일과 데이터 폴더의 권한을 확인하고 다시 시도하세요.", "Could not access the settings file. Check permissions for the file and data folder, then try again.");
+
     /// Asks for a file, puts its settings in place (what they replace goes to backups\) and applies them at once.
     /// `restartThen` = the argument for the new Bloom when the imported language makes the user restart.
     public bool ImportSettings(Window? owner, string? restartThen = null)
@@ -71,7 +74,7 @@ internal sealed partial class Host
             Log.Error("import", e);
             string reason = e.Data["BloomCopy"] as string
                 ?? (e is UnauthorizedAccessException
-                    ? Tr("설정 파일에 접근하지 못했습니다. 파일과 데이터 폴더의 권한을 확인하고 다시 시도하세요.", "Could not access the settings file. Check permissions for the file and data folder, then try again.")
+                    ? NoSettingsAccess
                     : Tr("설정 파일을 읽지 못했습니다. Bloom에서 내보낸 파일을 선택하세요.", "Could not read the settings file. Select a file exported from Bloom."));
             Tell(owner, Tr("설정 불러오기 실패", "Import Settings Failed"), reason);
             return false;
