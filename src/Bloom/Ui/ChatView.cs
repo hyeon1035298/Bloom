@@ -171,7 +171,8 @@ internal sealed class ChatView : Grid, IComposerHost
         g.Children.Add(icon);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(Theme.T(Path.GetFileName(path), 13, Theme.P.Text, Theme.Medium));
-        text.Children.Add(Theme.T(File.Exists(path) ? Tr($"{Engine.Size(new FileInfo(path).Length)} · AI 생성 파일", $"{Engine.Size(new FileInfo(path).Length)} · AI-generated file") : Tr("파일이 없습니다. 다시 생성하거나 위치를 확인하세요.", "File not found. Generate it again or check its location."), 11.5, Theme.P.TextFaint));
+        long? length = MadeLength(path);
+        text.Children.Add(Theme.T(length is { } n ? Tr($"{Engine.Size(n)} · AI 생성 파일", $"{Engine.Size(n)} · AI-generated file") : Tr("파일이 없습니다. 다시 생성하거나 위치를 확인하세요.", "File not found. Generate it again or check its location."), 11.5, Theme.P.TextFaint));
         Grid.SetColumn(text, 1);
         g.Children.Add(text);
         var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -192,6 +193,19 @@ internal sealed class ChatView : Grid, IComposerHost
             MaxWidth = 520,
             HorizontalAlignment = HorizontalAlignment.Left,
         };
+    }
+
+    /// The made file's size, read once; null when it is gone (or vanished between the check and the read).
+    private static long? MadeLength(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? new FileInfo(path).Length : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static SmoothBorder Small(string label, Action click)
@@ -254,7 +268,7 @@ internal sealed class ChatView : Grid, IComposerHost
         for (int i = 0; i < t.Messages.Count; i++)
         {
             var m = t.Messages[i];
-            var el = Build(m, t);
+            var el = BuildOrSkip(m, t);
             built[m] = el;
             builtText[m] = Key(m);
             stack.Children.Add(el);
@@ -265,6 +279,21 @@ internal sealed class ChatView : Grid, IComposerHost
     }
 
     private int builtCount;
+
+    /// One message that fails to draw stands as an empty slot (logged), so the messages after it are still drawn and
+    /// the thread stays in step with what was built instead of being redrawn, and failing again, on every update.
+    private FrameworkElement BuildOrSkip(ChatMessage m, ChatThread t)
+    {
+        try
+        {
+            return Build(m, t);
+        }
+        catch (Exception e)
+        {
+            Log.Error("chat message", e);
+            return new Border();
+        }
+    }
 
     // the answer being streamed keeps its document between updates: only its last, still open blocks are made again
     private ChatMessage? streamed;
@@ -308,16 +337,34 @@ internal sealed class ChatView : Grid, IComposerHost
         return line;
     }
 
+    /// A picture decoded at the given width, or null when it is missing, unreadable or in a format this PC cannot decode
+    /// (a .webp without the WebP codec): the caller draws its plain look instead, so one bad file cannot stop a chat
+    /// from being drawn.
+    internal static BitmapImage? TryLoadPicture(string path, int decodeWidth)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var pic = new BitmapImage();
+            pic.BeginInit();
+            pic.CacheOption = BitmapCacheOption.OnLoad;
+            pic.DecodePixelWidth = decodeWidth;
+            pic.UriSource = new Uri(path);
+            pic.EndInit();
+            pic.Freeze();
+            return pic;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            Log.Error("chat picture", e);
+            return null;
+        }
+    }
+
     /// An attached picture, small, opening in the default viewer.
     private static FrameworkElement Thumb(string path)
     {
-        var pic = new BitmapImage();
-        pic.BeginInit();
-        pic.CacheOption = BitmapCacheOption.OnLoad;
-        pic.DecodePixelWidth = 300;
-        pic.UriSource = new Uri(path);
-        pic.EndInit();
-        pic.Freeze();
+        if (TryLoadPicture(path, 300) is not { } pic) return FileChip(path, true);
         var view = new Image { Source = pic, Stretch = Stretch.Uniform, MaxWidth = 150, MaxHeight = 110 };
         RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
         var b = new SmoothBorder { CornerRadius = new CornerRadius(10), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), ClipToBounds = true, Child = view, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = Path.GetFileName(path) };
@@ -360,7 +407,7 @@ internal sealed class ChatView : Grid, IComposerHost
         {
             var m = t.Messages[i];
             if (builtText.TryGetValue(m, out string? k) && k == Key(m)) continue;
-            var el = Build(m, t);
+            var el = BuildOrSkip(m, t);
             int at = stack.Children.IndexOf(built[m]);
             if (at < 0) continue;
             stack.Children.RemoveAt(at);
@@ -374,16 +421,9 @@ internal sealed class ChatView : Grid, IComposerHost
     private FrameworkElement Empty()
     {
         // Bloom Lens: the picture that goes with the first message, where the sparkle would be
-        if (owner.AttachedImage is { } img && File.Exists(img))
+        if (owner.AttachedImage is { } img && TryLoadPicture(img, 640) is { } pic)
         {
             var lens = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0) };
-            var pic = new BitmapImage();
-            pic.BeginInit();
-            pic.CacheOption = BitmapCacheOption.OnLoad;
-            pic.DecodePixelWidth = 640;
-            pic.UriSource = new Uri(img);
-            pic.EndInit();
-            pic.Freeze();
             var view = new Image { Source = pic, Stretch = Stretch.Uniform, MaxWidth = 380, MaxHeight = 190 };
             RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
             lens.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(12), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), ClipToBounds = true, Child = view, HorizontalAlignment = HorizontalAlignment.Center });
@@ -414,15 +454,8 @@ internal sealed class ChatView : Grid, IComposerHost
         if (m.Role == "user")
         {
             var col = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(80, 4, 0, 14) };
-            if (m.Image is { } img && File.Exists(img))
+            if (m.Image is { } img && TryLoadPicture(img, 440) is { } pic)
             {
-                var pic = new BitmapImage();
-                pic.BeginInit();
-                pic.CacheOption = BitmapCacheOption.OnLoad;
-                pic.DecodePixelWidth = 440;
-                pic.UriSource = new Uri(img);
-                pic.EndInit();
-                pic.Freeze();
                 var view = new Image { Source = pic, Stretch = Stretch.Uniform, MaxWidth = 220, MaxHeight = 150 };
                 RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
                 col.Children.Add(new SmoothBorder
