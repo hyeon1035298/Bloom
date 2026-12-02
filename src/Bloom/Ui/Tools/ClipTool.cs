@@ -59,9 +59,7 @@ internal sealed class ClipTool : ITool
             list.Children.Add(ToolUi.Empty(Tr("클립보드 기록 꺼짐", "Clipboard history is off")));
             var on = ToolUi.TextButton(Tr("켜기", "Turn On"), () =>
             {
-                Settings.Current.ClipHistory = true;
-                Settings.Save();
-                host.ApplyHotkeys();
+                SettingEffects.ClipHistory(host, true);
                 Fill();
             });
             on.HorizontalAlignment = HorizontalAlignment.Center;

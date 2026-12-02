@@ -31,9 +31,7 @@ internal sealed partial class Engine
                 StayOpen = true,
                 Run = () =>
                 {
-                    Settings.Current.ClipHistory = true;
-                    Settings.Save();
-                    host.ApplyHotkeys();
+                    SettingEffects.ClipHistory(host, true);
                     host.Window.Refresh(false);
                 },
             });

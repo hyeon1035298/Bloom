@@ -31,18 +31,13 @@ internal sealed partial class SettingsView
             }, filter);
         Header(Tr("열기", "Open"));
         string winSub = Tr("Win 키만 눌렀다 떼면 열립니다 (Win+E 같은 조합은 그대로)", "Opens when you press and release the Win key alone (shortcuts like Win+E work normally)");
-        SwitchRow(Tr("Win 키로 열기", "Open with Win Key"), winSub, s.WinKey, v => { s.WinKey = v; host.ApplyHotkeys(); }, filter);
+        SwitchRow(Tr("Win 키로 열기", "Open with Win Key"), winSub, s.WinKey, v => SettingEffects.WinKey(host, v), filter);
         // the recording mode shows what an installed copy says for these switches, not this run (no hooks, maybe a dev build)
         string altSub = Core.Demo.On ? (s.AltSpace ? Tr("켜짐", "On") : Tr("꺼짐", "Off"))
             : host.AltSpaceStatus switch { "taken" => Tr("다른 앱에서 사용 중", "In use by another app"), "ok" => Tr("켜짐", "On"), _ => Tr("꺼짐", "Off") };
-        SwitchRow(Tr("Alt + Space로 열기", "Open with Alt + Space"), altSub, s.AltSpace, v => { s.AltSpace = v; host.ApplyHotkeys(); }, filter);
+        SwitchRow(Tr("Alt + Space로 열기", "Open with Alt + Space"), altSub, s.AltSpace, v => SettingEffects.AltSpace(host, v), filter);
         bool autoOn = Core.Demo.On ? s.Autostart : Autostart.IsOn();
-        SwitchRow(Tr("Windows 시작 시 실행", "Launch at Windows Startup"), Paths.IsDev && !Core.Demo.On ? Tr("개발 실행에서는 자동 시작 설정 불가", "Startup setting is unavailable in development builds") : autoOn ? Tr("로그인 시 트레이에서 실행", "Runs in the system tray at sign-in") : Tr("등록 안 됨", "Not registered"), s.Autostart, v =>
-        {
-            s.Autostart = v;
-            Autostart.Set(v);
-            LogonTask.SyncLater(); // the earlier start at sign-in for a taskbar add-on follows this switch
-        }, filter);
+        SwitchRow(Tr("Windows 시작 시 실행", "Launch at Windows Startup"), Paths.IsDev && !Core.Demo.On ? Tr("개발 실행에서는 자동 시작 설정 불가", "Startup setting is unavailable in development builds") : autoOn ? Tr("로그인 시 트레이에서 실행", "Runs in the system tray at sign-in") : Tr("등록 안 됨", "Not registered"), s.Autostart, SettingEffects.Autostart, filter);
         var open = new List<(bool, Action)>();
         if (ElevatedWinKey.Offered)
             open.Add((s.WinKeyAdmin != Defaults.WinKeyAdmin, () =>
@@ -56,11 +51,8 @@ internal sealed partial class SettingsView
         More("open", filter, open);
         Header(Tr("모양", "Appearance"));
         Choice(Tr("테마", "Theme"), Tr("시스템은 Windows의 밝기 설정을 따릅니다", "System follows your Windows theme setting"), G.Palette,
-            new[] { ("system", Tr("시스템", "System")), ("light", Tr("밝게", "Light")), ("dark", Tr("어둡게", "Dark")) }, s.Theme, v =>
-            {
-                s.Theme = v;
-                Theme.Apply(v);
-            }, filter);
+            new[] { ("system", Tr("시스템", "System")), ("light", Tr("밝게", "Light")), ("dark", Tr("어둡게", "Dark")) }, s.Theme,
+            SettingEffects.Theme, filter);
         AccentRows(s, filter);
 
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -71,8 +63,7 @@ internal sealed partial class SettingsView
         bool glass = s.Transparency != "off";
         SwitchRow(Tr("유리 효과", "Glass Effect"), Tr("Windows 투명 효과를 따릅니다. 끄면 단색 배경입니다.", "Follows Windows transparency effects. Uses a solid background when turned off."), glass, v =>
         {
-            s.Transparency = v ? "system" : "off";
-            Theme.Apply(s.Theme);
+            SettingEffects.Glass(v);
             RebuildSoon(); // 유리 투명도 shows only with it on
         }, filter);
         void ResetSize()
@@ -664,8 +655,7 @@ internal sealed partial class SettingsView
         Tip(s.ClipHistory ? Tr("메모리 약 +2 MB부터, 이미지가 많을수록 늘어납니다", "Uses ~2 MB+ of memory; increases with more images") : Tr("켜면 메모리 약 +2 MB부터", "Uses ~2 MB+ of memory when enabled"));
         SwitchRow(Tr("클립보드 기록", "Clipboard History"), s.ClipHistory ? Tr($"켜짐 · {clips}개 · 비밀번호 관리자가 숨긴 내용 제외", $"On · {clips} items · Excludes items hidden by password managers") : Tr("꺼짐 · 기록 저장 안 함", "Off · History not saved"), s.ClipHistory, v =>
         {
-            s.ClipHistory = v;
-            host.ApplyHotkeys();
+            SettingEffects.ClipHistory(host, v);
             RebuildSoon(); // 보관 기간 shows only with it on
         }, filter);
         if (s.ClipHistory)

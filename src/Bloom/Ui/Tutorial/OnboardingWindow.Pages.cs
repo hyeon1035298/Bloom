@@ -47,21 +47,11 @@ internal sealed partial class OnboardingWindow
         }
         Tile(TutorialScene.OpenWin, Tr("Win 키", "Win key"), Tr("눌렀다 떼면 열림", "Press and release to open"), s.WinKey, v =>
         {
-            s.WinKey = v;
-            host.ApplyHotkeys();
+            SettingEffects.WinKey(host, v);
             if (adminRow is not null) adminRow.Off = !v; // nothing to open over an admin window with
         });
-        Tile(TutorialScene.OpenAltSpace, "Alt + Space", Tr("어디서나 열림", "Opens from anywhere"), s.AltSpace, v =>
-        {
-            s.AltSpace = v;
-            host.ApplyHotkeys();
-        });
-        Tile(TutorialScene.OpenAutostart, Tr("Windows와 함께", "With Windows"), Tr("로그인하면 바로 대기", "Ready right after sign-in"), s.Autostart, v =>
-        {
-            s.Autostart = v;
-            if (!Paths.IsDev) Autostart.Set(v);
-            LogonTask.SyncLater(); // the earlier start at sign-in for a taskbar add-on follows this switch
-        });
+        Tile(TutorialScene.OpenAltSpace, "Alt + Space", Tr("어디서나 열림", "Opens from anywhere"), s.AltSpace, v => SettingEffects.AltSpace(host, v));
+        Tile(TutorialScene.OpenAutostart, Tr("Windows와 함께", "With Windows"), Tr("로그인하면 바로 대기", "Ready right after sign-in"), s.Autostart, SettingEffects.Autostart);
         page.Children.Add(grid);
         if (admin)
         {
@@ -94,24 +84,14 @@ internal sealed partial class OnboardingWindow
         var grid = Under(new TileGrid(3, 9, 9), 18);
         foreach (var (value, picture, name, about) in themes)
             grid.Add(new PictureTile(TutorialArt.For(picture, 178, 120), 120, name, about, TileMark.Pick, value == theme));
-        grid.PickOne(i =>
-        {
-            s.Theme = themes[i].value;
-            Settings.Save();
-            Theme.Apply(s.Theme); // every window repaints; this page is built again by its window
-        });
+        grid.PickOne(i => SettingEffects.Theme(themes[i].value)); // every window repaints; this page is built again by its window
         page.Children.Add(grid);
 
         accentDots = AccentDots(s);
         accentRow = new ThumbRow(TutorialArt.For(TutorialScene.ThumbAccent, 64, 38), Tr("강조색", "Accent color"), null, accentDots);
         page.Children.Add(Under(accentRow, 12));
         page.Children.Add(Under(ThumbRow.Switched(TutorialArt.For(TutorialScene.ThumbGlass, 64, 38), Tr("유리 효과", "Glass Effect"),
-            Tr("창 뒤가 살짝 비칩니다", "Slightly shows what's behind the window"), s.Transparency != "off", v =>
-            {
-                s.Transparency = v ? "system" : "off";
-                Settings.Save();
-                Theme.Apply(s.Theme);
-            }), 6));
+            Tr("창 뒤가 살짝 비칩니다", "Slightly shows what's behind the window"), s.Transparency != "off", SettingEffects.Glass), 6));
     }
 
     // ── the browser ─────────────────────────────────────────────────────────────────────────────
