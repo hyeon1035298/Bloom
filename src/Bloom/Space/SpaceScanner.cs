@@ -128,13 +128,32 @@ internal sealed class SpaceDir : SpaceNode
             if (kids.Length != count) Array.Resize(ref kids, count);
     }
 
-    /// Adds to this folder and every folder above it.
+    /// Adds to this folder and every folder above it, up to a folder taken out of the map: what is still being
+    /// counted under a deleted folder stays with it and never reaches the folders it was in.
     public void Grow(long bytes, long files)
     {
         for (var n = this; n is not null; n = n.Parent)
         {
-            Interlocked.Add(ref n.Size, bytes);
-            Interlocked.Add(ref n.Files, files);
+            lock (n)
+            {
+                Interlocked.Add(ref n.Size, bytes);
+                Interlocked.Add(ref n.Files, files);
+                if (n.removed) return;
+            }
+        }
+    }
+
+    private bool removed;
+
+    /// Takes the folder out of the map's totals: its size and file count as of now, which the caller takes off the
+    /// folders above. Under the same lock as Grow, so a count still climbing from the scan is either in these totals
+    /// (and goes on up) or stops here.
+    public (long size, long files) Detach()
+    {
+        lock (this)
+        {
+            removed = true;
+            return (Volatile.Read(ref Size), Volatile.Read(ref Files));
         }
     }
 }

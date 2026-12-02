@@ -374,7 +374,7 @@ internal sealed class SpaceWindow : Window
     {
         long size = Volatile.Read(ref n.Size);
         string what = n.IsDir ? Tr($"‘{n.Name}’ 폴더 (파일 {n.FileCount:#,0}개, {TreemapView.Size(size)})", $"Folder ‘{n.Name}’ ({n.FileCount:#,0} files, {TreemapView.Size(size)})") : $"‘{n.Name}’ ({TreemapView.Size(size)})";
-        Ask(Tr($"{what} — 휴지통 이동", $"{what} — Move to Recycle Bin"), Tr("휴지통에서 복원할 수 있습니다. 크기가 너무 커서 휴지통에 넣을 수 없으면 Windows 확인 창이 표시됩니다.", "You can restore it from the Recycle Bin. If it is too large for the Recycle Bin, Windows will show a confirmation dialog."), Tr("휴지통으로", "Move to bin"), () => Delete(n, size));
+        Ask(Tr($"{what} — 휴지통 이동", $"{what} — Move to Recycle Bin"), Tr("휴지통에서 복원할 수 있습니다. 크기가 너무 커서 휴지통에 넣을 수 없으면 Windows 확인 창이 표시됩니다.", "You can restore it from the Recycle Bin. If it is too large for the Recycle Bin, Windows will show a confirmation dialog."), Tr("휴지통으로", "Move to bin"), () => Delete(n));
     }
 
     /// A question over the window (Enter = yes, Esc = no), in the window's own look.
@@ -420,16 +420,18 @@ internal sealed class SpaceWindow : Window
         PreviewKeyDown += Keys;
     }
 
-    private void Delete(SpaceNode n, long size)
+    private void Delete(SpaceNode n)
     {
         if (!Recycle(n.Path))
         {
             hoverText.Text = Tr("휴지통 이동 실패 · 파일을 사용하는 앱을 닫고 권한을 확인한 뒤 다시 시도하세요", "Failed to move to Recycle Bin · Close any app using the file, check permissions, and try again");
             return;
         }
-        // the map forgets it at once
+        // the map forgets it at once; its totals are read now, not when asked (the scan may have added to a folder since),
+        // and a folder is cut off so what the scan still counts under it no longer reaches the folders above
+        var (size, files) = n is SpaceDir d ? d.Detach() : (Volatile.Read(ref n.Size), n.FileCount);
         n.Parent?.Remove(n);
-        n.Parent?.Grow(-size, -n.FileCount);
+        n.Parent?.Grow(-size, -files);
         if (current == n || IsUnder(current, n)) Show(n.Parent ?? scan!.Root);
         else
         {
