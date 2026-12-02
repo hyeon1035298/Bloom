@@ -20,6 +20,7 @@ internal sealed class AddonValues
     private readonly string userFile, valuesFile;
     private readonly AddonSchema schema;
     private readonly object gate = new();
+    private readonly object writeGate = new(); // Flush's, outside `gate`: Set never waits on a write
     private readonly Dictionary<string, AddonPrefs> files = new(StringComparer.OrdinalIgnoreCase);
     private JsonObject map = new();
     private Timer? pending;
@@ -166,33 +167,37 @@ internal sealed class AddonValues
         _ => JsonNode.DeepEquals(item.Default, value),
     };
 
-    /// What is waiting goes to both files now.
+    /// What is waiting goes to both files now. It runs from the timer, a theme change's worker and the UI at once: one
+    /// Flush at a time takes the values and writes them, so an older snapshot never lands after a newer one.
     public void Flush()
     {
-        AddonPrefs[] own;
-        lock (gate) own = files.Values.ToArray();
-        foreach (var p in own) p.Flush();
-        string text;
-        lock (gate)
+        lock (writeGate)
         {
-            pending?.Dispose();
-            pending = null;
-            text = AddonHub.ValuesText(map);
-        }
-        foreach (string file in new[] { userFile, valuesFile })
-            try
+            AddonPrefs[] own;
+            lock (gate) own = files.Values.ToArray();
+            foreach (var p in own) p.Flush();
+            string text;
+            lock (gate)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                if (File.Exists(file) && File.ReadAllText(file) == text) continue;
-                AtomicFile.Write(file, stream =>
+                pending?.Dispose();
+                pending = null;
+                text = AddonHub.ValuesText(map);
+            }
+            foreach (string file in new[] { userFile, valuesFile })
+                try
                 {
-                    using var w = new StreamWriter(stream);
-                    w.Write(text);
-                });
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Log.Error("add-on values " + Path.GetFileName(file), e);
-            }
+                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                    if (File.Exists(file) && File.ReadAllText(file) == text) continue;
+                    AtomicFile.Write(file, stream =>
+                    {
+                        using var w = new StreamWriter(stream);
+                        w.Write(text);
+                    });
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Log.Error("add-on values " + Path.GetFileName(file), e);
+                }
+        }
     }
 }
