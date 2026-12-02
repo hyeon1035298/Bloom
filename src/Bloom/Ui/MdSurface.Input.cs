@@ -92,12 +92,6 @@ internal sealed partial class MdSurface
         Select(StartOf(0), EndOf(boxes.Count - 1));
     }
 
-    public void ClearSelection()
-    {
-        selA = selB = null;
-        PaintSelection();
-    }
-
     /// The selection as plain text: each text's part, cells in a row by tabs and rows by line breaks, other texts and
     /// blocks by line breaks; an empty block adds nothing.
     public string SelectedText()
@@ -485,7 +479,4 @@ internal sealed partial class MdSurface
         foreach (var b in boxes) b.Items(items);
         return n < items.Count && TickBox(items[n]);
     }
-
-    /// QA: what the view has selected, as copied, or "" .
-    internal string PaintedForQa() => SelectedText();
 }

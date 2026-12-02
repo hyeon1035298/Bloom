@@ -43,7 +43,7 @@ internal sealed partial class Launcher
     /// view). 홈 편집's changes keep the scroll where it was.
     public void Refresh(bool keep, string? select = null)
     {
-        int v = ++version;
+        version++;
         string text = box.Text;
         string? keepId = select ?? (keep ? Selected?.Id : null);
         switch (Mode)
@@ -71,7 +71,6 @@ internal sealed partial class Launcher
                 Render(sections, keepId, keepScroll: keep && spec.KeepScroll);
                 break;
         }
-        _ = v;
     }
 
     private bool slowBusy, slowAgain; // an Everything question is out; the text changed meanwhile (debounce)
