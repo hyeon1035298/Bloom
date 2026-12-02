@@ -18,7 +18,7 @@ internal sealed partial class SettingsView
 {
     private void PageGeneral(Settings s, string filter)
     {
-        Page("general", Tr("일반", "General"), G.Settings, Tr("Bloom을 여는 방법과 모양", "How Bloom opens and looks"), filter);
+        if (!Page("general", Tr("일반", "General"), G.Settings, Tr("Bloom을 여는 방법과 모양", "How Bloom opens and looks"), filter)) return;
         Header(Tr("언어", "Language"));
         Choice("언어 · Language", Tr("언어 변경 시 Bloom 다시 시작 · 자동은 Windows 표시 언어 사용", "Changing language restarts Bloom · Auto uses the Windows display language"), G.Globe,
             Lang.Choices, s.Language, v =>
@@ -131,7 +131,7 @@ internal sealed partial class SettingsView
 
     private void PageLauncher(Settings s, string filter)
     {
-        Page("launcher", Tr("런처", "Launcher"), G.Search, Tr("검색줄이 비었을 때의 홈과 검색 결과", "Home view when the search bar is empty, and search results"), filter);
+        if (!Page("launcher", Tr("런처", "Launcher"), G.Search, Tr("검색줄이 비었을 때의 홈과 검색 결과", "Home view when the search bar is empty, and search results"), filter)) return;
         Header(Tr("홈 블록", "Home Blocks"), Tr("끌기, ▲▼, Ctrl+↑↓로 순서", "Reorder by dragging, ▲▼, or Ctrl+↑↓"));
         foreach (var w in Home.Order().ToList())
         {
@@ -335,7 +335,7 @@ internal sealed partial class SettingsView
 
     private void PageShortcuts(Settings s, string filter)
     {
-        Page("shortcuts", Tr("단축키", "Shortcuts"), G.Keyboard, Tr("어느 앱에서든 쓰는 단축키", "Global shortcuts available in any app"), filter);
+        if (!Page("shortcuts", Tr("단축키", "Shortcuts"), G.Keyboard, Tr("어느 앱에서든 쓰는 단축키", "Global shortcuts available in any app"), filter)) return;
         Header(Tr("창", "Windows"));
         if (!FeatureOff(filter, "chat"))
             Shortcut("chat", Tr("AI 채팅 창", "AI Chat Window"), Tr("AI 채팅 창 열기 · 앞에 있으면 최소화", "Open AI Chat window · Minimize if already in front"), G.Chat, s.ChatHotkey, v => s.ChatHotkey = v, filter);
@@ -372,7 +372,7 @@ internal sealed partial class SettingsView
 
     private void PageAi(Settings s, string filter)
     {
-        Page("ai", Tr("AI 채팅", "AI Chat"), G.Chat, Tr("Tab으로 여는 AI 채팅과 번역, AI 빠른 동작", "AI Chat opened with Tab, translation, and AI Quick Actions"), filter);
+        if (!Page("ai", Tr("AI 채팅", "AI Chat"), G.Chat, Tr("Tab으로 여는 AI 채팅과 번역, AI 빠른 동작", "AI Chat opened with Tab, translation, and AI Quick Actions"), filter)) return;
         List<string> apiIds = collected is null ? ApiCatalog.Ids() : []; // collecting reads no keys
         string? omp = collected is null ? OmpCli.FindCli(s.OmpPath) : null; // collecting looks nowhere on the PC
         if (omp is not null) OmpCatalog.Ensure(); // the list from `omp models` arrives once (OnCatalog builds the page again)
@@ -543,7 +543,7 @@ internal sealed partial class SettingsView
 
     private void PageMcp(Settings s, string filter)
     {
-        Page("mcp", Tr("PC 작업 · MCP", "PC Actions · MCP"), G.Bolt, Tr("AI 채팅에서 이 PC의 앱 실행, 파일 정리, 타이머를 사용합니다", "Launch apps, organize files, and use timers on this PC from AI Chat"), filter);
+        if (!Page("mcp", Tr("PC 작업 · MCP", "PC Actions · MCP"), G.Bolt, Tr("AI 채팅에서 이 PC의 앱 실행, 파일 정리, 타이머를 사용합니다", "Launch apps, organize files, and use timers on this PC from AI Chat"), filter)) return;
         Header("");
         // each chat's own switch; a running session took its tools when it began, so Claude's and omp's end
         var chats = new List<(string label, bool on, Action<bool> set)>
@@ -639,7 +639,7 @@ internal sealed partial class SettingsView
 
     private void PageFeatures(Settings s, string filter)
     {
-        Page("features", Tr("기능", "Features"), G.Sliders, Tr("기능을 끄면 검색 결과, 명령 목록, 홈, 즐겨찾기에서 제외되고 단축키가 해제됩니다. 저장된 데이터는 유지됩니다.", "Turned-off features are hidden from search results, commands, Home, and favorites, and their shortcuts are disabled. Saved data is kept."), filter);
+        if (!Page("features", Tr("기능", "Features"), G.Sliders, Tr("기능을 끄면 검색 결과, 명령 목록, 홈, 즐겨찾기에서 제외되고 단축키가 해제됩니다. 저장된 데이터는 유지됩니다.", "Turned-off features are hidden from search results, commands, Home, and favorites, and their shortcuts are disabled. Saved data is kept."), filter)) return;
         foreach (var (group, title) in new[] { ("ai", "AI"), ("search", Tr("검색줄에서", "In Search Bar")), ("tools", Tr("창 · 도구", "Windows · Tools")) })
         {
             Header(title);
@@ -664,7 +664,7 @@ internal sealed partial class SettingsView
 
     private void PageTools(Settings s, string filter)
     {
-        Page("tools", Tr("도구", "Tools"), G.Stopwatch, Tr("클립보드 기록, Bloom Lens, 타이머, 컬러 피커, 미니 플레이어", "Clipboard history, Bloom Lens, Timer, Color Picker, Mini Player"), filter);
+        if (!Page("tools", Tr("도구", "Tools"), G.Stopwatch, Tr("클립보드 기록, Bloom Lens, 타이머, 컬러 피커, 미니 플레이어", "Clipboard history, Bloom Lens, Timer, Color Picker, Mini Player"), filter)) return;
         Header(Tr("클립보드 기록", "Clipboard History"));
         int clips = collected is null ? host.Clipboard.Items.Count : 0; // collecting starts no history
         var clSw = Toggle(s.ClipHistory, v =>
@@ -718,7 +718,7 @@ internal sealed partial class SettingsView
 
     private void PageNotices(Settings s, string filter)
     {
-        Page("notices", Tr("작업 알림", "Task Notifications"), G.Bell, Tr("AI 작업의 시작, 완료, 승인 대기를 화면 구석 카드로", "Show corner cards when AI tasks start, finish, or await approval"), filter);
+        if (!Page("notices", Tr("작업 알림", "Task Notifications"), G.Bell, Tr("AI 작업의 시작, 완료, 승인 대기를 화면 구석 카드로", "Show corner cards when AI tasks start, finish, or await approval"), filter)) return;
         Header("");
         var on = Toggle(s.Notices, v =>
         {
@@ -805,7 +805,7 @@ internal sealed partial class SettingsView
 
     private void PageAbout(Settings s, string filter)
     {
-        Page("about", Tr("정보", "About"), G.Info, Tr("버전, 업데이트, 도움말", "Version, updates, and help"), filter);
+        if (!Page("about", Tr("정보", "About"), G.Info, Tr("버전, 업데이트, 도움말", "Version, updates, and help"), filter)) return;
         Header(Tr("버전", "Version"));
         UpdateRows(s, filter);
         Add(Tr("업데이트 기록", "Release notes"), Tr("버전별 변경 사항을 GitHub에서 불러옵니다 · 업데이트한 뒤 처음 켤 때도 한 번 표시합니다 · Enter로 보기", "Loads release notes from GitHub · Also shown once on first launch after an update · Press Enter to view"), null, G.Document, () => host.ShowWhatsNew(), null, filter);

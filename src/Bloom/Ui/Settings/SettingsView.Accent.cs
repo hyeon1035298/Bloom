@@ -32,7 +32,6 @@ internal sealed partial class SettingsView
             Record(customTitle, customSub, filter);
             return;
         }
-        AccentRowForQa = -1;
         bool custom = s.Accent == Accents.CustomKey && customOk;
         var dots = Accents.All.Select(a => (a.Key, a.Name, Accents.Swatch(a, dark)))
             .Append((Accents.CustomKey, Tr("직접", "Custom"), customOk ? (dark ? Accents.DarkOf(customColour) : customColour) : Color.FromRgb(0x8C, 0x8C, 0x90)));

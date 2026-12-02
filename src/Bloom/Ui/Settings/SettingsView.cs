@@ -207,7 +207,8 @@ internal sealed partial class SettingsView : ScrollViewer
 
     /// A category: a title and one line under it on its page, an entry in the list on the left. A sub-page (`parent`)
     /// shows the way back (애드온 › 작업표시줄) in place of its title, and sits indented under its parent in the list.
-    private void Page(string key, string title, char glyph, string blurb, string filter, string? parent = null, System.Windows.Media.Brush? mark = null)
+    /// False: none of its lines show (another category is open, no filter, not collecting), so the caller adds none.
+    private bool Page(string key, string title, char glyph, string blurb, string filter, string? parent = null, System.Windows.Media.Brush? mark = null)
     {
         pages.Add((key, title, glyph, section, parent, mark));
         pageKey = key;
@@ -236,6 +237,7 @@ internal sealed partial class SettingsView : ScrollViewer
             }
             pageShown = true;
         }
+        return collected is not null || filter.Length > 0 || key == current;
     }
 
     /// ← 애드온 › 작업표시줄: a sub-page's top line; the arrow and the parent's name open the parent.
@@ -648,6 +650,7 @@ internal sealed partial class SettingsView : ScrollViewer
         pages.Clear();
         hits.Clear();
         heads.Clear();
+        AccentRowForQa = -1; // set again only while 일반 shows the colour picker
         BuildPages(Settings.Current, filter);
         if (filter.Length == 0 && current.StartsWith("addon:", StringComparison.Ordinal) && !pages.Any(p => p.key == current))
         {

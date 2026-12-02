@@ -18,7 +18,7 @@ internal sealed partial class SettingsView
 {
     private void PageAccounts(Settings s, string filter)
     {
-        Page("accounts", Tr("AI 계정", "AI Accounts"), G.Account, Tr("Claude · ChatGPT 계정과 API 키, 홈의 사용량", "Claude · ChatGPT accounts, API keys, and Home usage"), filter);
+        if (!Page("accounts", Tr("AI 계정", "AI Accounts"), G.Account, Tr("Claude · ChatGPT 계정과 API 키, 홈의 사용량", "Claude · ChatGPT accounts, API keys, and Home usage"), filter)) return;
         foreach (var (kind, title) in new[] { ("claude", "Claude"), ("chatgpt", "ChatGPT") })
         {
             Header(title, kind == "claude" ? Tr("한도에 닿아도 계정은 자동으로 바뀌지 않습니다", "Accounts do not switch automatically when a limit is reached") : null);

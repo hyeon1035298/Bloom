@@ -34,6 +34,7 @@ internal sealed partial class SettingsView
         // for QA pictures or the recording mode, whose page stays the same whatever GitHub holds)
         if (collected is null && taskbarAddon is null && listedAddons is null && host.Opt.CaptureDir is null && !host.Opt.Demo)
             AddonHub.Look(listed.Prepend(taskbar));
+        // no early return here: each add-on's own page is listed under this one, also while another page is open
         Page("addons", Tr("애드온", "Add-ons"), G.Plug,
             Tr("애드온은 Bloom이 함께 실행하는 별도 프로그램이며, 여기서 하나씩 켜고 끕니다. 줄을 누르면 그 애드온의 페이지가 열립니다. Bloom의 로컬 데이터 폴더 안 user-addons에 직접 넣은 애드온은 Bloom을 다시 시작하면 보입니다.",
                 "Add-ons are separate programs launched by Bloom that you can turn on or off individually. Click a row to open its settings. Custom add-ons placed in user-addons inside Bloom's local data folder appear after restarting Bloom."), filter);
@@ -142,7 +143,7 @@ internal sealed partial class SettingsView
     private void AddonPage(Settings s, AddonView v, string filter)
     {
         string key = AddonPageKey(v.Addon.Id);
-        Page(key, v.Name, v.Glyph, "", filter, "addons", v.Status.State == AddonState.Running ? Theme.P.Ok : null);
+        if (!Page(key, v.Name, v.Glyph, "", filter, "addons", v.Status.State == AddonState.Running ? Theme.P.Ok : null)) return;
         int jumps = -1;
         if (collected is null && filter.Length == 0 && key == current)
         {

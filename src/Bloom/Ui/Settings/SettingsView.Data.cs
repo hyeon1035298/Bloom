@@ -33,8 +33,7 @@ internal sealed partial class SettingsView
 
     private void PageData(Settings s, string filter)
     {
-        Page("data", Tr("데이터", "Data"), G.Save, Tr("Bloom이 이 PC에 저장한 것을 보고 지웁니다. 크기는 이 페이지를 열 때 잽니다.", "View and clear data stored by Bloom on this PC. Sizes are calculated when you open this page."), filter);
-        if (collected is null && filter.Length == 0 && current != "data")
+        if (!Page("data", Tr("데이터", "Data"), G.Save, Tr("Bloom이 이 PC에 저장한 것을 보고 지웁니다. 크기는 이 페이지를 열 때 잽니다.", "View and clear data stored by Bloom on this PC. Sizes are calculated when you open this page."), filter))
         {
             dataSizes = null; // measured again at the next visit
             return;
