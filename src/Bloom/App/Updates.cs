@@ -150,12 +150,24 @@ internal static class Updates
         Set(Stage.Ready);
     }
 
-    /// 다시 시작해서 업데이트 (after Host has saved): Bloom ends, the update goes in, the new version starts on 설정.
-    public static void ApplyAndRestart()
+    /// 다시 시작해서 업데이트, before Host quits: the updater waits for this Bloom to end, puts the update in and starts
+    /// the new version on 설정. False: the updater could not be started (the stage says Failed), and Bloom keeps running.
+    public static bool ApplyAndRestart()
     {
-        if (ready is null || manager is null) return;
+        if (ready is null || manager is null) return false;
+        try
+        {
+            // not ApplyUpdatesAndRestart: that one ends the process at once, before Host has quit
+            manager.WaitExitThenApplyUpdates(ready, silent: false, restart: true, new[] { "--settings" });
+        }
+        catch (Exception e)
+        {
+            Log.Error("update", e);
+            Set(Stage.Failed);
+            return false;
+        }
         Log.Write("update: restarting into " + Found);
-        manager.ApplyUpdatesAndRestart(ready, new[] { "--settings" });
+        return true;
     }
 
     /// Quitting on purpose: the downloaded update goes in once Bloom has ended, without starting it again.

@@ -786,20 +786,16 @@ internal sealed partial class Host
         Quit();
     }
 
-    /// 설정 > 정보 > 다시 시작해서 업데이트: everything saved, then the update goes in and the new Bloom starts (unless a
-    /// document's edits that can't be written yet are kept by 취소).
+    /// 설정 > 정보 > 다시 시작해서 업데이트: the updater is told to wait, then Bloom quits as at any quit (everything
+    /// saved), the update goes in and the new Bloom starts (unless a document's edits that can't be written yet are kept
+    /// by 취소). An updater that can't be started leaves Bloom running as it was, 설정 saying the update failed.
     public void UpdateNow()
     {
         if (!DocWindow.SettleAll()) return;
-        stalls?.Dispose(); // the saving and shutting down below may hold the UI thread on purpose
-        CloseTutorial();
-        Tools.Save();
-        SaveAll();
-        UsageExport.Closed();
-        Chats.Shutdown();
+        if (!Updates.ApplyAndRestart()) return;
         // the add-on hosts run from their run copy under Paths.Local, not from the install folder Velopack swaps: they
-        // are let go like at any quit (Quit), and the restarted Bloom takes them over
-        Updates.ApplyAndRestart();
+        // are let go like at any quit, and the restarted Bloom takes them over
+        Quit();
     }
 
     /// Windows is signing out or shutting down: what a quit writes is written now, the tutorial closed first.
