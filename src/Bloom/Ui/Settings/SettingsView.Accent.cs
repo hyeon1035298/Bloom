@@ -58,7 +58,7 @@ internal sealed partial class SettingsView
             Theme.Apply(s.Theme); // every window repaints; this list is rebuilt by its window
         }
         sw.Picked += PickAccent;
-        Add(colourTitle, colourSub, sw, G.Palette, () =>
+        Add(colourTitle, colourSub, sw, () =>
         {
             string next = sw.Cycle();
             if (next == Accents.CustomKey && !customOk) // nothing typed in: round to the first

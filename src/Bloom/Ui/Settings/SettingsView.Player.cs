@@ -24,7 +24,7 @@ internal sealed partial class SettingsView
             PlayerWays.Foobar => Tr("명령줄로 틀고, Windows 미디어 세션으로 지금 곡을 읽고 조작합니다. 곡을 틀면 foobar2000이 파일을 여는 방식을 따릅니다.", "Starts playback via command line and reads/controls the current track via Windows Media Session. Follows foobar2000's file-opening behavior."),
             PlayerWays.MusicBee => Tr("명령줄로 틀고 조작합니다. 지금 곡은 창 제목으로 읽습니다.", "Plays and controls via command line. Reads the current track from the window title."),
             _ => Tr("Bloom이 직접 재생합니다. flac, mp3, wav, m4a, aac, wma 파일을 엽니다.", "Played directly by Bloom. Supports flac, mp3, wav, m4a, aac, and wma files."),
-        }, G.Plug, PlayerWays.All.Select(w => (w.key, w.name)).ToArray(), way, v =>
+        }, PlayerWays.All.Select(w => (w.key, w.name)).ToArray(), way, v =>
         {
             s.PlayerMode = v;
             MusicPlayer.ModeChanged();
@@ -38,11 +38,11 @@ internal sealed partial class SettingsView
             string address = string.IsNullOrWhiteSpace(s.JriverAddress) ? Mcws.DefaultAddress : s.JriverAddress;
             // plain http to another PC (a LAN setup is allowed): the password goes unencrypted, said on the rows it concerns
             string clear = Mcws.PasswordInClear(s.JriverAddress) ? " · " + Tr("주의: http라서 비밀번호가 암호화되지 않은 채 네트워크로 전송됩니다. https 주소를 권장합니다", "Warning: Over http, your password is sent unencrypted across the network. An https URL is recommended") : "";
-            Add(Tr("JRiver 주소", "JRiver URL"), Tr($"{address} · JRiver의 Media Network(웹 서비스)가 켜져 있어야 합니다 · 클릭하여 바꾸기", $"{address} · JRiver's Media Network (web service) must be enabled · Click to change") + clear, null, G.Link, () => EditJriver("address"), null, filter);
-            Add(Tr("JRiver 사용자", "JRiver username"), s.JriverUser.Length == 0 ? Tr("없음 · JRiver에 사용자 이름과 비밀번호를 정했을 때만 필요 · 클릭하여 입력", "None · Only needed if a username and password are set in JRiver · Click to enter") : Tr($"{s.JriverUser} · 클릭하여 바꾸기", $"{s.JriverUser} · Click to change"), null, G.Lock, () => EditJriver("user"), null, filter);
+            Add(Tr("JRiver 주소", "JRiver URL"), Tr($"{address} · JRiver의 Media Network(웹 서비스)가 켜져 있어야 합니다 · 클릭하여 바꾸기", $"{address} · JRiver's Media Network (web service) must be enabled · Click to change") + clear, null, () => EditJriver("address"), null, filter);
+            Add(Tr("JRiver 사용자", "JRiver username"), s.JriverUser.Length == 0 ? Tr("없음 · JRiver에 사용자 이름과 비밀번호를 정했을 때만 필요 · 클릭하여 입력", "None · Only needed if a username and password are set in JRiver · Click to enter") : Tr($"{s.JriverUser} · 클릭하여 바꾸기", $"{s.JriverUser} · Click to change"), null, () => EditJriver("user"), null, filter);
             string passwordState = collected is not null ? "" : password ? Tr("저장됨 · 이 PC에만 암호화 · JRiver에 보내는 요청에만 사용 · 클릭하여 바꾸기", "Saved · Encrypted on this PC only · Used only for requests to JRiver · Click to change") : Tr("없음 · 클릭하여 입력", "None · Click to enter");
             if (password) passwordState += clear;
-            Add(Tr("JRiver 비밀번호", "JRiver Password"), passwordState, null, G.Lock, () => EditJriver("password"), null, filter);
+            Add(Tr("JRiver 비밀번호", "JRiver Password"), passwordState, null, () => EditJriver("password"), null, filter);
         }
         if (way == PlayerWays.Foobar) ProgramRow(PlayerWays.Foobar, "foobar2000", s.FoobarPath, filter);
         if (way == PlayerWays.MusicBee) ProgramRow(PlayerWays.MusicBee, "MusicBee", s.MusicBeePath, filter);
@@ -54,7 +54,7 @@ internal sealed partial class SettingsView
         string sub = path.Length > 0 ? Tr($"{path} · 클릭하여 바꾸기", $"{path} · Click to change")
             : found.Length > 0 ? Tr($"자동으로 찾음: {found} · 다른 곳에 있다면 클릭하여 경로 입력", $"Auto-detected: {found} · Click to enter path if installed elsewhere")
             : Tr("찾지 못함 · 클릭하여 .exe 경로 입력", "Not found · Click to enter .exe path");
-        Add(Tr($"{name} 프로그램", $"{name} program"), sub, null, G.Folder, () =>
+        Add(Tr($"{name} 프로그램", $"{name} program"), sub, null, () =>
         {
             string? v = ValueWindow.Ask(Window.GetWindow(this), Tr($"{name} 프로그램 경로", $"{name} executable path"), Tr($"{name}.exe의 전체 경로입니다. 비워 두면 Bloom이 실행 중인 것이나 보통의 설치 폴더에서 찾습니다.", $"Full path to {name}.exe. If left blank, Bloom looks for a running instance or checks standard install folders."), path, false, path.Length > 0, p => p.Length == 0 || (Path.IsPathFullyQualified(p.Trim('"')) && File.Exists(p.Trim('"')) && p.Trim('"').EndsWith(".exe", System.StringComparison.OrdinalIgnoreCase)) ? null : Tr("있는 .exe 파일의 전체 경로여야 합니다", "Must be the full path to an existing .exe file"));
             if (v is null) return;

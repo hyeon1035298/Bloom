@@ -121,10 +121,10 @@ internal sealed partial class SettingsView
                     break;
                 case ("memory-clean", "auto.percent", _):
                     int now = AddonPreviews.MemoryNow();
-                    SchemaRow(schema, v, key, G.Sliders, filter, easy: easy, mark: now, sub: now >= 0 ? Tr($"세로 눈금이 지금 사용량 {now}%입니다", $"The vertical mark shows current usage at {now}%") : null);
+                    SchemaRow(schema, v, key, filter, easy: easy, mark: now, sub: now >= 0 ? Tr($"세로 눈금이 지금 사용량 {now}%입니다", $"The vertical mark shows current usage at {now}%") : null);
                     break;
                 case ("run-card", "card.monitor", _):
-                    if (!RunCardMonitor(item, v, filter)) SchemaRow(schema, v, key, Glyph(item), filter, rebuild: true, easy: easy);
+                    if (!RunCardMonitor(item, v, filter)) SchemaRow(schema, v, key, filter, rebuild: true, easy: easy);
                     break;
                 case ("run-card", "card.position", _):
                     RunCardPlace(item, v, filter);
@@ -134,7 +134,7 @@ internal sealed partial class SettingsView
                     break;
                 case ("run-card", "card.arrange", _):
                 case ("run-card", "pill.width", _):
-                    SchemaRow(schema, v, key, Glyph(item), filter, rebuild: true, easy: easy); // the place's picture follows
+                    SchemaRow(schema, v, key, filter, rebuild: true, easy: easy); // the place's picture follows
                     break;
                 case (_, _, "flags"):
                     AddonFlags(item, v, filter);
@@ -157,7 +157,7 @@ internal sealed partial class SettingsView
                         ("alt-tab-per-monitor", "monitor.altTabWindows") when AddonEasy.SameWin(v) => x => v.Set("monitor.winAltTabWindows", x),
                         _ => null,
                     };
-                    SchemaRow(schema, v, key, Glyph(item), filter, rebuild: true, easy: easy, also: also);
+                    SchemaRow(schema, v, key, filter, rebuild: true, easy: easy, also: also);
                     break;
             }
         }
@@ -236,8 +236,8 @@ internal sealed partial class SettingsView
             Dispatcher.BeginInvoke(RebuildInPlace);
         }
         // an add-on without the pictures: the four steps side by side
-        if (pictures.All(p => p is not null)) Pictures(title, sub, G.Sliders, steps.Select((o, i) => (o.Item1, o.Item2, pictures[i]!)).ToArray(), now, Pick, filter, squares);
-        else Choice(title, sub, G.Sliders, steps, now, Pick, filter);
+        if (pictures.All(p => p is not null)) Pictures(title, sub, steps.Select((o, i) => (o.Item1, o.Item2, pictures[i]!)).ToArray(), now, Pick, filter, squares);
+        else Choice(title, sub, steps, now, Pick, filter);
         if (now != "custom" && collected is null && filter.Length == 0) return;
         indenting = true;
         AddonFlags(item, v, filter, Tr("정리할 곳", "Areas to Clean"));
@@ -286,14 +286,14 @@ internal sealed partial class SettingsView
                 v.SetList(key, v.List(key).Where(x => x != e));
                 Dispatcher.BeginInvoke(RebuildInPlace);
             }
-            Add(e, null, RowButton(Tr("지우기", "Clear"), Remove), G.Delete, null, null, filter);
+            Add(e, null, RowButton(Tr("지우기", "Clear"), Remove), null, null, filter);
         }
         int max = item.Max ?? 200;
         string name = easy?.Title ?? item.Name.Shown;
         string title = Tr($"{name} 더하기", $"Add {name}");
         if (list.Count >= max)
         {
-            Add(title, Tr($"{max}개까지 넣을 수 있습니다", $"Up to {max} items can be added"), null, G.Add, null, null, filter);
+            Add(title, Tr($"{max}개까지 넣을 수 있습니다", $"Up to {max} items can be added"), null, null, null, filter);
             return;
         }
         string? suffix = item.Suffix;
@@ -327,12 +327,12 @@ internal sealed partial class SettingsView
                 running.Open(items, button);
             }
             button = RowButton(pickTitle, Pick);
-            Add(title, Tr("실행 중인 프로그램에서 고르거나, 아래에 이름을 입력하세요", "Pick from running apps or enter a name below"), button, G.Add, Pick, null, filter);
+            Add(title, Tr("실행 중인 프로그램에서 고르거나, 아래에 이름을 입력하세요", "Pick from running apps or enter a name below"), button, Pick, null, filter);
         }
         string sub = suffix is null
             ? Tr("이름을 입력하고 Enter를 누릅니다", "Enter a name and press Enter")
             : Tr($"{suffix}로 끝나는 파일 이름을 입력하고 Enter를 누릅니다", $"Enter a file name ending with {suffix} and press Enter");
-        Field(suffix == ".exe" ? Tr("이름으로 더하기", "Add by Name") : title, sub, G.Add, "", suffix is null ? "" : "name" + suffix, x =>
+        Field(suffix == ".exe" ? Tr("이름으로 더하기", "Add by Name") : title, sub, "", suffix is null ? "" : "name" + suffix, x =>
         {
             string entryName = ListEntry(x, suffix);
             if (entryName.Length > 0 && !v.List(key).Contains(entryName)) v.SetList(key, v.List(key).Append(entryName));
@@ -379,7 +379,7 @@ internal sealed partial class SettingsView
             else if (Hotkeys.Parse(c) is { } k) v.SetKey(key, k.mods, k.vk);
             Dispatcher.BeginInvoke(RebuildInPlace);
         };
-        Add(title, sub, keys, G.Keyboard, keys.Start, null, filter);
+        Add(title, sub, keys, keys.Start, null, filter);
     }
 
     /// Records the add-on keeps (a monitor each): its fields under each one's name, a low and a high field as one range.
@@ -390,7 +390,7 @@ internal sealed partial class SettingsView
         var records = v.Records(key);
         if (records.Count == 0)
         {
-            Add(item.Name.Shown, Tr("애드온이 한 번 실행되면 여기에 보입니다", "Appears here once the add-on has run"), null, G.Screen, null, null, filter);
+            Add(item.Name.Shown, Tr("애드온이 한 번 실행되면 여기에 보입니다", "Appears here once the add-on has run"), null, null, null, filter);
             return;
         }
         var lo = item.Fields.FirstOrDefault(f => f.Key == "lo" && f.Type == "int");
@@ -416,7 +416,7 @@ internal sealed partial class SettingsView
                 {
                     int min = f.Min ?? 0, max = f.Max ?? 100;
                     int now = Math.Clamp(AddonSchema.Int(v.Record(key, id, field)) ?? AddonSchema.Int(f.Default) ?? min, min, max);
-                    Level(fieldName, sub, G.Sliders, now, min, max, max - min >= 100 ? 5 : 1, n => Unit(n, unit), n => v.SetRecord(key, id, field, JsonValue.Create(n)), filter);
+                    Level(fieldName, sub, now, min, max, max - min >= 100 ? 5 : 1, n => Unit(n, unit), n => v.SetRecord(key, id, field, JsonValue.Create(n)), filter);
                 }
             }
         }
@@ -439,6 +439,6 @@ internal sealed partial class SettingsView
             v.SetRecord(key, id, hi.Key, JsonValue.Create(b));
             Dispatcher.BeginInvoke(RebuildInPlace);
         };
-        Add(title, sub, range, G.Sliders, null, null, filter);
+        Add(title, sub, range, null, null, filter);
     }
 }

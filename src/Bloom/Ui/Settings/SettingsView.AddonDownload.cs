@@ -27,10 +27,10 @@ internal sealed partial class SettingsView
         {
             long done = fetch.Done, total = fetch.Total;
             if (total < 0 && done == 0)
-                Add(Tr($"{name} 새 버전 확인 중", $"Checking for {name} updates"), Tr("GitHub 릴리스", "GitHub Releases"), null, G.Download, null, null, filter);
+                Add(Tr($"{name} 새 버전 확인 중", $"Checking for {name} updates"), Tr("GitHub 릴리스", "GitHub Releases"), null, null, null, filter);
             else
                 Add(Tr($"{name} 받는 중", $"Downloading {name}"), total > 0 ? $"{fetch.Percent}% · {Engine.Size(done)} / {Engine.Size(total)}" : Engine.Size(done),
-                    null, G.Download, null, null, filter);
+                    null, null, null, filter);
             return;
         }
         var offer = addon.Offer();
@@ -39,19 +39,19 @@ internal sealed partial class SettingsView
         // look while the version here is the latest is said nowhere: it is tried again tomorrow
         bool here = addon.Manifest is not null || addon.Broken;
         if (fetch.Failed is { } why && (offer is not null || addon.Manifest is null))
-            Add(Tr($"{name} 받기 실패", $"Failed to download {name}"), FailureText(why), here ? null : RowButton(Tr("다시 받기", "Retry Download"), Get), G.Warning,
+            Add(Tr($"{name} 받기 실패", $"Failed to download {name}"), FailureText(why), here ? null : RowButton(Tr("다시 받기", "Retry Download"), Get),
                 here ? null : Get, null, filter);
         else if (!here && offer is { } first)
             Add(Tr($"{name} {first.Version} 받기", $"Download {name} {first.Version}"), Tr("GitHub 릴리스에서 받아 Bloom이 확인한 뒤 설치합니다", "Downloaded from GitHub Releases, verified by Bloom, and installed"),
-                RowButton($"{get} · {Engine.Size(first.Size)}", Get), G.Download, Get, null, filter);
+                RowButton($"{get} · {Engine.Size(first.Size)}", Get), Get, null, filter);
         else if (!here)
             Add(Tr($"{name} 받기", $"Download {name}"), Tr("GitHub 릴리스에서 받아 Bloom이 확인한 뒤 설치합니다", "Downloaded from GitHub Releases, verified by Bloom, and installed"),
-                RowButton(get, Get), G.Download, Get, null, filter);
+                RowButton(get, Get), Get, null, filter);
         if (addon.Manifest is { } m && status.State is AddonState.SafeMode or AddonState.Stopped or AddonState.Broken or AddonState.PortCrashed)
         {
             void Report() => Launch.Open(IssueUrl(catalog, m.Version, status.State));
             Add(Tr("GitHub에 문제 알리기", "Report an Issue on GitHub"), Tr("이 애드온 저장소에 이슈를 엽니다 · 버전과 상태가 미리 채워집니다", "Opens an issue in this add-on's repository · Version and status are pre-filled"),
-                RowButton(Tr("이슈 열기", "Open Issue"), Report), G.Chat, Report, null, filter);
+                RowButton(Tr("이슈 열기", "Open Issue"), Report), Report, null, filter);
         }
     }
 

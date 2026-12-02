@@ -35,10 +35,10 @@ internal sealed partial class SettingsView
                 if (!Demo.On && a.Alias is { Length: > 0 } && a.Email is { Length: > 0 } mail) status = mail + " · " + status; // the title is the user's own words
                 var chip = a.Id == chatId ? Theme.T(Tr("AI 채팅에 사용 중", "Used for AI Chat"), 12, Theme.P.TextDim, Theme.Medium, false) : null;
                 var account = a;
-                Add(Demo.On ? title : AiAccounts.Label(a), status, a.IsDefault ? chip : SignOutEnd(chip, account), G.Account, () => AccountMenu(account), null, filter);
+                Add(Demo.On ? title : AiAccounts.Label(a), status, a.IsDefault ? chip : SignOutEnd(chip, account), () => AccountMenu(account), null, filter);
                 UsageIconRow(account, filter);
             }
-            Add(Tr($"{title} 계정 추가…", $"Add {title} Account…"), Tr("새 터미널에서 공식 로그인 실행 · 브라우저에서 로그인", "Runs official sign-in in a new terminal · Sign in with your browser"), null, G.Add, () =>
+            Add(Tr($"{title} 계정 추가…", $"Add {title} Account…"), Tr("새 터미널에서 공식 로그인 실행 · 브라우저에서 로그인", "Runs official sign-in in a new terminal · Sign in with your browser"), null, () =>
             {
                 if (UsageLogin.Blocked(kind) is { } why)
                 {
@@ -53,14 +53,14 @@ internal sealed partial class SettingsView
         ApiKeyRows(filter);
         Header(Tr("사용량", "Usage"));
         Tip(Tr("받을 때만 창 없이: Claude 약 470 MB 4초 · Codex 약 110 MB 1초", "Headless only while fetching: Claude ~470 MB for 4s · Codex ~110 MB for 1s"));
-        Choice(Tr("새로 받는 간격", "Refresh Interval"), Tr($"추가한 계정은 {AiUsage.ExtraMinutes}분마다 · 홈의 ↻는 모든 계정", $"Added accounts every {AiUsage.ExtraMinutes} min · ↻ on Home refreshes all accounts"), G.Refresh,
+        Choice(Tr("새로 받는 간격", "Refresh Interval"), Tr($"추가한 계정은 {AiUsage.ExtraMinutes}분마다 · 홈의 ↻는 모든 계정", $"Added accounts every {AiUsage.ExtraMinutes} min · ↻ on Home refreshes all accounts"),
             new[] { ("5", Tr("5분", "5 min")), ("10", Tr("10분", "10 min")) }, s.UsageMinutes == 5 ? "5" : "10", v =>
             {
                 s.UsageMinutes = v == "5" ? 5 : 10;
                 AiUsage.Schedule();
                 UsageExport.Changed();
             }, filter);
-        Choice(Tr("보여 줄 값", "Display Value"), Tr("쓴 만큼(32%) 또는 남은 만큼(68% 남음) · 막대도 같이 바뀝니다", "Used (32%) or Remaining (68% left) · Also updates the progress bar"), G.Model,
+        Choice(Tr("보여 줄 값", "Display Value"), Tr("쓴 만큼(32%) 또는 남은 만큼(68% 남음) · 막대도 같이 바뀝니다", "Used (32%) or Remaining (68% left) · Also updates the progress bar"),
             new[] { ("used", Tr("쓴 만큼", "Used")), ("left", Tr("남은 만큼", "Remaining")) }, s.UsageLeft ? "left" : "used", v =>
             {
                 s.UsageLeft = v == "left";
@@ -73,7 +73,7 @@ internal sealed partial class SettingsView
             (s.ChatGptUsage != Defaults.ChatGptUsage, () =>
                 Choice(Tr("ChatGPT 조회 방식", "ChatGPT Fetch Method"), s.ChatGptUsage == "light"
                         ? Tr("가벼운 방식: Codex 로그인으로 HTTPS 요청 1번 · CLI 실행 없음 · 공식 API가 아니라 바뀔 수 있음", "Lightweight: 1 HTTPS request via Codex sign-in · No CLI process · Unofficial API, subject to change")
-                        : Tr("공식 CLI: 계정마다 Codex 실행 · 약 110 MB 1초", "Official CLI: Runs Codex per account · ~110 MB for 1s"), G.Sync,
+                        : Tr("공식 CLI: 계정마다 Codex 실행 · 약 110 MB 1초", "Official CLI: Runs Codex per account · ~110 MB for 1s"),
                     new[] { ("cli", Tr("공식 CLI", "Official CLI")), ("light", Tr("가벼운 방식", "Lightweight")) }, s.ChatGptUsage == "light" ? "light" : "cli", v =>
                     {
                         s.ChatGptUsage = v;
@@ -85,7 +85,7 @@ internal sealed partial class SettingsView
                 SwitchRow(Tr("사용량 파일 내보내기", "Export Usage File"), Tr("다른 프로그램이 읽을 수 있게 퍼센트와 리셋 시각만 %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json에 씁니다 (이메일 없음) · 홈 블록이 꺼져 있어도 조회가 돌아 Claude 약 470 MB 4초가 간격마다 듭니다", "Writes only percentages and reset times to %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json for other apps (no email) · Fetches even when the Home block is off, using ~470 MB for 4s per interval for Claude"), s.ExportUsage, UsageExport.Set, filter);
             }),
             (false, () =>
-                Add(Tr("가격표 고치기", "Edit Price Table"), Tr($"내장 가격({TokenPrices.Checked} 기준) 위에 덮어씀 · prices.json", $"Overrides built-in pricing (as of {TokenPrices.Checked}) · prices.json"), null, G.Pen, () =>
+                Add(Tr("가격표 고치기", "Edit Price Table"), Tr($"내장 가격({TokenPrices.Checked} 기준) 위에 덮어씀 · prices.json", $"Overrides built-in pricing (as of {TokenPrices.Checked}) · prices.json"), null, () =>
                 {
                     TokenPrices.EnsureOverride();
                     Launch.Open(TokenPrices.OverridePath);

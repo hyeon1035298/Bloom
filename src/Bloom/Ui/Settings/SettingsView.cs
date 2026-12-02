@@ -343,9 +343,8 @@ internal sealed partial class SettingsView : ScrollViewer
         return card;
     }
 
-    /// A line (when it shows: the open category, or a match while filtering) → its row, else null. `glyph` is not drawn
-    /// since the lines lost their icons; the pages still give one per line.
-    private Row? Add(string title, string? sub, FrameworkElement? control, char glyph, Action? toggle, Func<int, bool>? step, string filter) =>
+    /// A line (when it shows: the open category, or a match while filtering) → its row, else null.
+    private Row? Add(string title, string? sub, FrameworkElement? control, Action? toggle, Func<int, bool>? step, string filter) =>
         Place(title, sub, () => Line(title, sub, control, folding && filter.Length > 0), toggle, step, filter);
 
     // ── 자세히 · N개 ──
@@ -391,7 +390,7 @@ internal sealed partial class SettingsView : ScrollViewer
     {
         if (keys.Any(Features.On)) return false;
         string names = string.Join(", ", keys.Select(k => Features.All.First(f => f.key == k).name));
-        Add(names, Tr("꺼진 기능 · 기능에서 켜기", "Feature disabled · Enable in Features"), null, G.Sliders, () => Go("features"), null, filter);
+        Add(names, Tr("꺼진 기능 · 기능에서 켜기", "Feature disabled · Enable in Features"), null, () => Go("features"), null, filter);
         return true;
     }
 
@@ -460,7 +459,7 @@ internal sealed partial class SettingsView : ScrollViewer
     private bool Record(string title, string? sub, string filter)
     {
         if (collected is null) return false;
-        Add(title, sub, null, '\0', null, null, filter);
+        Add(title, sub, null, null, null, filter);
         return true;
     }
 
@@ -481,16 +480,16 @@ internal sealed partial class SettingsView : ScrollViewer
     {
         if (Record(title, sub, filter)) return null;
         var sw = Toggle(value, set, out var toggle);
-        return Add(title, sub, sw, '\0', toggle, null, filter);
+        return Add(title, sub, sw, toggle, null, filter);
     }
 
     /// A segmented choice: click or ←→ picks, Enter goes round. Past `most` options (four), a list that opens under the value
     /// (Menu).
-    private void Choice(string title, string? sub, char glyph, (string value, string label)[] options, string value, Action<string> set, string filter, int most = 4)
+    private void Choice(string title, string? sub, (string value, string label)[] options, string value, Action<string> set, string filter, int most = 4)
     {
         if (options.Length > most)
         {
-            Menu(title, sub, glyph, options.Select(o => (o.value, o.label, (string?)null)).ToArray(), value, set, filter);
+            Menu(title, sub, options.Select(o => (o.value, o.label, (string?)null)).ToArray(), value, set, filter);
             return;
         }
         if (Record(title, sub, filter)) return;
@@ -501,7 +500,7 @@ internal sealed partial class SettingsView : ScrollViewer
             Settings.Save();
         }
         seg.Picked += Pick;
-        Add(title, sub, seg, glyph, () => Pick(seg.Cycle()), d =>
+        Add(title, sub, seg, () => Pick(seg.Cycle()), d =>
         {
             Pick(seg.Step(d));
             return true;
@@ -511,7 +510,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// A choice of how something looks: its options as pictures under the line's title (PictureChoice); click or ←→
     /// picks, Enter goes round.
     /// `above`: a line of its own between the title and the pictures (정리 세기's squares).
-    private void Pictures(string title, string? sub, char glyph, (string value, string label, Func<bool, FrameworkElement> picture)[] options, string value, Action<string> set, string filter, FrameworkElement? above = null)
+    private void Pictures(string title, string? sub, (string value, string label, Func<bool, FrameworkElement> picture)[] options, string value, Action<string> set, string filter, FrameworkElement? above = null)
     {
         if (Record(title, sub, filter)) return;
         var pc = new PictureChoice(options, value);
@@ -548,7 +547,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// A value along a track (LevelSlider): dragging sets it as it moves, letting go saves it; ←→ step it by `step`.
     /// `kept`: after the value is let go (or stepped), what follows it (a preview drawn again). `mark`: a reading shown on
     /// the track (LevelSlider.Mark), -1 for none.
-    private void Level(string title, string? sub, char glyph, int value, int min, int max, int step, Func<int, string> label, Action<int> set, string filter, Action? kept = null, int mark = -1)
+    private void Level(string title, string? sub, int value, int min, int max, int step, Func<int, string> label, Action<int> set, string filter, Action? kept = null, int mark = -1)
     {
         if (Record(title, sub, filter)) return;
         var slider = new LevelSlider(value, min, max, label);
@@ -559,7 +558,7 @@ internal sealed partial class SettingsView : ScrollViewer
             Settings.Save();
             kept?.Invoke();
         };
-        Add(title, sub, slider, glyph, null, d =>
+        Add(title, sub, slider, null, d =>
         {
             set(slider.Step(d * step));
             Settings.Save();
@@ -570,7 +569,7 @@ internal sealed partial class SettingsView : ScrollViewer
 
     /// A global shortcut, pressed in (KeyRecorder): the row's Enter or a click listens for it; the line under it says
     /// whether Windows gave it to us.
-    private void Shortcut(string name, string title, string what, char glyph, string value, Action<string> set, string filter)
+    private void Shortcut(string name, string title, string what, string value, Action<string> set, string filter)
     {
         string sub = host.Shortcuts?.Status(name) switch
         {
@@ -592,12 +591,12 @@ internal sealed partial class SettingsView : ScrollViewer
             host.ApplyHotkeys();
             RebuildSoon(); // the status line under it
         };
-        Add(title, sub, keys, glyph, keys.Start, null, filter);
+        Add(title, sub, keys, keys.Start, null, filter);
     }
 
     /// A length of time on its row (보관 기간, 쉬는 대화 닫기): DurationField, the row's Enter (or a click) puts the caret
     /// in it; the line under it (`sub` of the value) follows a change.
-    private void Duration(string title, Func<int, string?> sub, char glyph, int value, int max, (string key, string label, int minutes)[] units, Action<int> set, string filter)
+    private void Duration(string title, Func<int, string?> sub, int value, int max, (string key, string label, int minutes)[] units, Action<int> set, string filter)
     {
         if (Record(title, sub(value), filter)) return;
         var field = new DurationField(value, max, units) { Done = () => FocusFilter?.Invoke() };
@@ -607,11 +606,11 @@ internal sealed partial class SettingsView : ScrollViewer
             Settings.Save();
             RebuildSoon();
         };
-        Add(title, sub(value), field, glyph, field.FocusBox, null, filter);
+        Add(title, sub(value), field, field.FocusBox, null, filter);
     }
 
     /// A line of text on its row (a model name, a program's path): TextField; empty = the default.
-    private void Field(string title, string? sub, char glyph, string? value, string hint, Action<string> set, string filter, Func<string, string?>? check = null)
+    private void Field(string title, string? sub, string? value, string hint, Action<string> set, string filter, Func<string, string?>? check = null)
     {
         if (Record(title, sub, filter)) return;
         var field = new TextField(value, hint) { Done = () => FocusFilter?.Invoke(), Check = check };
@@ -621,11 +620,11 @@ internal sealed partial class SettingsView : ScrollViewer
             Settings.Save();
             RebuildSoon();
         };
-        Add(title, sub, field, glyph, field.FocusBox, null, filter);
+        Add(title, sub, field, field.FocusBox, null, filter);
     }
 
     /// A choice from a list that opens under the value (many options): click or Enter opens it, ←→ step.
-    private void Menu(string title, string? sub, char glyph, (string value, string label, string? sub)[] options, string value, Action<string> set, string filter)
+    private void Menu(string title, string? sub, (string value, string label, string? sub)[] options, string value, Action<string> set, string filter)
     {
         if (Record(title, sub, filter)) return;
         var dd = new Dropdown(options, value);
@@ -636,7 +635,7 @@ internal sealed partial class SettingsView : ScrollViewer
         }
         dd.Picked += Pick;
         dropdowns.Add(dd);
-        Add(title, sub, dd, glyph, dd.Open, d =>
+        Add(title, sub, dd, dd.Open, d =>
         {
             Pick(dd.Step(d));
             return true;

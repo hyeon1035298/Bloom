@@ -71,7 +71,7 @@ internal sealed partial class SettingsView
     private void RunCardSize(AddonSetting item, AddonValues v, string filter)
     {
         var options = item.Options.Select((o, i) => (o.Value, i == item.Options.Count - 1 ? o.Name.Shown : o.Value)).ToArray();
-        Choice(item.Name.Shown, item.About?.Shown, Glyph(item), options, v.Text(item.Key), x =>
+        Choice(item.Name.Shown, item.About?.Shown, options, v.Text(item.Key), x =>
         {
             v.Set(item.Key, x);
             Dispatcher.BeginInvoke(RebuildInPlace);

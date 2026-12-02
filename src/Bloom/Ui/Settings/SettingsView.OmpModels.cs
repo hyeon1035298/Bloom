@@ -57,37 +57,37 @@ internal sealed partial class SettingsView
                 OmpModelList.Remove(slug);
                 RebuildSoon();
             }));
-            Add(OmpModelList.NameOf(slug), sub, ctl, gone ? G.Warning : G.Model, () =>
+            Add(OmpModelList.NameOf(slug), sub, ctl, () =>
             {
                 renaming = renaming == slug ? null : slug; // Enter / a click: the name can be typed
                 RebuildSoon();
             }, null, filter);
             if (renaming == slug)
-                Field(Tr("표시 이름", "Display Name"), Tr($"메뉴에 보이는 이름 · 비우면 기본 이름 ({OmpCli.ShortName(slug)})", $"Name shown in the menu · Leave blank for default ({OmpCli.ShortName(slug)})"), G.Tag, m.Name, OmpCli.ShortName(slug), v =>
+                Field(Tr("표시 이름", "Display Name"), Tr($"메뉴에 보이는 이름 · 비우면 기본 이름 ({OmpCli.ShortName(slug)})", $"Name shown in the menu · Leave blank for default ({OmpCli.ShortName(slug)})"), m.Name, OmpCli.ShortName(slug), v =>
                 {
                     OmpModelList.Rename(slug, v);
                     renaming = null;
                 }, filter);
         }
         if (items.Count == 0)
-            Add(Tr("목록이 비어 있습니다", "List is empty"), Tr("모델을 추가하기 전까지 채팅창 모델 메뉴에는 omp 기본 모델만 표시됩니다", "Until you add models, only the omp default model appears in the chat model menu"), null, G.Info, null, null, filter);
+            Add(Tr("목록이 비어 있습니다", "List is empty"), Tr("모델을 추가하기 전까지 채팅창 모델 메뉴에는 omp 기본 모델만 표시됩니다", "Until you add models, only the omp default model appears in the chat model menu"), null, null, null, filter);
 
         Add(addOpen ? Tr("추가 화면 닫기", "Close Add Panel") : Tr("모델 추가", "Add Model"),
-            Tr("omp가 아는 모델을 제공자별로 찾아 고릅니다", "Browse and pick models known to omp by provider"), null, G.Add, () =>
+            Tr("omp가 아는 모델을 제공자별로 찾아 고릅니다", "Browse and pick models known to omp by provider"), null, () =>
             {
                 addOpen = !addOpen;
                 addQuery = "";
                 addProvider = null;
                 RebuildSoon();
             }, null, filter);
-        Field(Tr("직접 추가", "Add Manually"), Tr("제공자/모델 모양으로 적고 Enter (예: anthropic/claude-sonnet-5-5)", "Enter as provider/model and press Enter (e.g. anthropic/claude-sonnet-5-5)"), G.Keyboard, null, "provider/model",
+        Field(Tr("직접 추가", "Add Manually"), Tr("제공자/모델 모양으로 적고 Enter (예: anthropic/claude-sonnet-5-5)", "Enter as provider/model and press Enter (e.g. anthropic/claude-sonnet-5-5)"), null, "provider/model",
             v =>
             {
                 if (v.Length > 0) OmpModelList.Add(v);
             }, filter, v => v.Contains('/') ? OmpModelList.Contains(v.Trim()) ? Tr("이미 목록에 있습니다", "Already in the list") : null : Tr("제공자/모델 모양이어야 합니다", "Must be in provider/model format"));
         string when = OmpCatalog.Read is { } t ? t.ToString("yyyy-MM-dd HH:mm") : Tr("아직 읽지 않음", "Not loaded yet");
         Add(refreshing ? Tr("불러오는 중…", "Loading…") : Tr("omp 모델 목록 새로고침", "Refresh omp Model List"),
-            Tr($"omp models를 지금 다시 읽습니다 · {OmpCatalog.All.Count}개 · 마지막 {when}", $"Reloads omp models now · {OmpCatalog.All.Count} models · Last updated {when}") + refreshNote, null, G.Refresh, () =>
+            Tr($"omp models를 지금 다시 읽습니다 · {OmpCatalog.All.Count}개 · 마지막 {when}", $"Reloads omp models now · {OmpCatalog.All.Count} models · Last updated {when}") + refreshNote, null, () =>
             {
                 if (refreshing) return;
                 refreshing = true;
@@ -115,14 +115,14 @@ internal sealed partial class SettingsView
     {
         var all = OmpCatalog.All;
         Header(Tr("추가할 모델", "Models to Add"));
-        Field(Tr("찾기", "Search"), Tr("글자로 찾습니다 (제공자 이름도 가능) · 비우면 제공자별로 표시합니다", "Filter by text (including provider name) · Leave blank to group by provider"), G.Search, addQuery, Tr("예: gemini", "e.g. gemini"), v =>
+        Field(Tr("찾기", "Search"), Tr("글자로 찾습니다 (제공자 이름도 가능) · 비우면 제공자별로 표시합니다", "Filter by text (including provider name) · Leave blank to group by provider"), addQuery, Tr("예: gemini", "e.g. gemini"), v =>
         {
             addQuery = v;
             addProvider = null;
         }, filter);
         if (all.Count == 0)
         {
-            Add(Tr("모델 목록이 아직 없습니다", "No model list yet"), Tr("위의 ‘omp 모델 목록 새로고침’을 누르세요", "Click 'Refresh omp Model List' above"), null, G.Info, null, null, filter);
+            Add(Tr("모델 목록이 아직 없습니다", "No model list yet"), Tr("위의 ‘omp 모델 목록 새로고침’을 누르세요", "Click 'Refresh omp Model List' above"), null, null, null, filter);
             return;
         }
         var words = addQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -133,7 +133,7 @@ internal sealed partial class SettingsView
             {
                 string provider = g.Key;
                 bool open = addProvider == provider;
-                Add(provider, Tr($"{g.Count()}개 모델", $"{g.Count()} models"), null, open ? G.Up : G.Down, () =>
+                Add(provider, Tr($"{g.Count()}개 모델", $"{g.Count()} models"), null, () =>
                 {
                     addProvider = open ? null : provider;
                     RebuildSoon();
@@ -149,7 +149,7 @@ internal sealed partial class SettingsView
             ModelRows(g, 30, filter);
             shown += g.Count();
         }
-        if (shown == 0) Add(Tr("찾은 모델이 없습니다", "No matching models found"), Tr("‘직접 추가’에 제공자/모델을 적어도 됩니다", "You can also enter provider/model in 'Add Manually'"), null, G.Info, null, null, filter);
+        if (shown == 0) Add(Tr("찾은 모델이 없습니다", "No matching models found"), Tr("‘직접 추가’에 제공자/모델을 적어도 됩니다", "You can also enter provider/model in 'Add Manually'"), null, null, null, filter);
     }
 
     private void ModelRows(IEnumerable<OmpCatalog.Entry> models, int cap, string filter)
@@ -160,7 +160,7 @@ internal sealed partial class SettingsView
             string slug = e.Slug;
             bool have = OmpModelList.Contains(slug);
             string levels = e.Thinking.Length == 0 ? Tr("생각 단계 없음", "No thinking levels") : string.Join(" · ", e.Thinking.Select(AiModels.EffortName));
-            Add(OmpCli.ShortName(slug), slug + " · " + levels + (have ? Tr(" · 목록에 있음", " · In list") : ""), null, have ? G.Check : G.Add, () =>
+            Add(OmpCli.ShortName(slug), slug + " · " + levels + (have ? Tr(" · 목록에 있음", " · In list") : ""), null, () =>
             {
                 if (have) OmpModelList.Remove(slug);
                 else OmpModelList.Add(slug);
@@ -168,6 +168,6 @@ internal sealed partial class SettingsView
             }, null, filter);
         }
         if (list.Count > cap)
-            Add(Tr($"…외 {list.Count - cap}개", $"…and {list.Count - cap} more"), Tr("위 찾기에 글자를 넣어 좁히세요", "Type in Search above to narrow results"), null, G.Info, null, null, filter);
+            Add(Tr($"…외 {list.Count - cap}개", $"…and {list.Count - cap} more"), Tr("위 찾기에 글자를 넣어 좁히세요", "Type in Search above to narrow results"), null, null, null, filter);
     }
 }

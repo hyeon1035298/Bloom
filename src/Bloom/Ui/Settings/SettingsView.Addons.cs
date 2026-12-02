@@ -365,7 +365,7 @@ internal sealed partial class SettingsView
                 Build(lastFilter);
             }
             Add(again, reset ? Tr("탐색기가 멈춘 기록을 지우고 다시 켭니다", "Clears the Explorer crash record and turns the add-on back on") : againSub,
-                RowButton(again, Again), G.Refresh, Again, null, filter);
+                RowButton(again, Again), Again, null, filter);
         }
         return status;
     }

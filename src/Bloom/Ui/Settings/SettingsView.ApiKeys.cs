@@ -29,7 +29,7 @@ internal sealed partial class SettingsView
                 : ApiCatalog.Failure(p.Id) is { } failure ? failure.Split('\n')[0]
                 : Tr($"키 저장됨 · 모델 {count}개 · 이 PC에만 암호화 저장", $"Key saved · {count} models · Encrypted on this PC only");
             var provider = p;
-            Add(p.Name, status, null, G.Lock, () => ApiKeyMenu(provider), null, filter);
+            Add(p.Name, status, null, () => ApiKeyMenu(provider), null, filter);
         }
         if (missing.Count == 0) return;
         // the providers with no key in one list: picking one asks for its key (ApiKeyWindow); their names find the line
@@ -42,7 +42,7 @@ internal sealed partial class SettingsView
             RebuildSoon(); // the list shows its prompt again (or the new key's line)
         };
         dropdowns.Add(dd);
-        Add(Tr("API 키 추가…", "Add API Key…"), sub, dd, G.Add, dd.Open, null, filter);
+        Add(Tr("API 키 추가…", "Add API Key…"), sub, dd, dd.Open, null, filter);
     }
 
     /// No key yet: the key entry. Else: test (the model list asked again), another key, or no key.

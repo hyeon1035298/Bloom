@@ -161,9 +161,9 @@ internal sealed partial class SettingsView
 
         Header(Tr("설정", "Settings"));
         Add(Tr("설정 내보내기", "Export Settings"), Tr("설정, 즐겨찾기, 앱 이름, 사이트 바로 가기, 최근 색을 파일 하나로", "Save settings, favorites, app names, site shortcuts, and recent colors to a single file"),
-            DataButton(Tr("내보내기", "Export"), () => host.ExportSettings(Window.GetWindow(this))), G.Send, () => host.ExportSettings(Window.GetWindow(this)), null, filter);
+            DataButton(Tr("내보내기", "Export"), () => host.ExportSettings(Window.GetWindow(this))), () => host.ExportSettings(Window.GetWindow(this)), null, filter);
         Add(Tr("설정 불러오기", "Import Settings"), Tr("내보낸 설정 파일에서 불러옵니다. 지금 설정은 데이터 폴더에 백업합니다.", "Import from an exported settings file. Current settings are backed up to the data folder."),
-            DataButton(Tr("불러오기", "Import"), () => host.ImportSettings(Window.GetWindow(this))), G.Import, () => host.ImportSettings(Window.GetWindow(this)), null, filter);
+            DataButton(Tr("불러오기", "Import"), () => host.ImportSettings(Window.GetWindow(this))), () => host.ImportSettings(Window.GetWindow(this)), null, filter);
         DataLine("settings", Tr("설정 기본값으로", "Reset Settings to Default"), Tr("즐겨찾기, 대화, 계정, API 키는 남습니다", "Favorites, chats, accounts, and API keys will remain"), false, filter, () =>
         {
             if (Demo.On) return;
@@ -205,9 +205,9 @@ internal sealed partial class SettingsView
 
         Header(Tr("전체", "All Data"));
         Add(Tr("Bloom 초기화", "Reset Bloom"), Tr("모든 데이터를 지우고 처음 설정 화면부터 다시 시작합니다", "Clear all data and restart from initial setup"),
-            DataButton(Tr("초기화…", "Reset…"), ResetBloom), G.Delete, ResetBloom, null, filter);
+            DataButton(Tr("초기화…", "Reset…"), ResetBloom), ResetBloom, null, filter);
         Add(Tr("Bloom 삭제", "Uninstall Bloom"), Tr("이 PC에서 Bloom을 삭제합니다. 데이터를 남길지 고릅니다", "Uninstall Bloom from this PC. You can choose whether to keep your data"),
-            DataButton(Tr("삭제…", "Uninstall…"), UninstallBloom), G.Delete, UninstallBloom, null, filter);
+            DataButton(Tr("삭제…", "Uninstall…"), UninstallBloom), UninstallBloom, null, filter);
     }
 
     private void ResetBloom()
@@ -225,7 +225,7 @@ internal sealed partial class SettingsView
     {
         if (Record(title, what, filter)) return;
         string sub = dataSizes is { } d ? Join(what, Engine.Size(d.GetValueOrDefault(key))) : Join(what, Tr("크기 계산 중", "Calculating size"));
-        Add(title, sub, OpenButton(folder), G.Folder, () => OpenFolder(folder), null, filter);
+        Add(title, sub, OpenButton(folder), () => OpenFolder(folder), null, filter);
     }
 
     /// A line that asks, deletes and says how it went (Wipe). `empty`: nothing to delete ("없음", the button off); null
@@ -267,7 +267,7 @@ internal sealed partial class SettingsView
             both.Children.Add(act);
             control = both;
         }
-        Add(title, sub, control, G.Delete, off ? null : run, null, filter);
+        Add(title, sub, control, off ? null : run, null, filter);
     }
 
     /// Deletes (the user already said yes), measures again and says how it went: "{분류} 삭제 · {크기} 확보", "{분류}

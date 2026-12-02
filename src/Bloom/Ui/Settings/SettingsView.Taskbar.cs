@@ -56,7 +56,7 @@ internal sealed partial class SettingsView
     {
         Header(Tr("작업표시줄 폴더", "Taskbar Folders"));
         bool on = v.Bool("folders.enabled");
-        SchemaRow(schema, v, "folders.enabled", G.Folder, filter, sub: on
+        SchemaRow(schema, v, "folders.enabled", filter, sub: on
             ? Tr("앱을 다른 앱 위에 끌어 놓으면 폴더가 됩니다", "Drag an app onto another app to create a folder")
             : Tr("켜면 고정한 앱을 폴더로 묶습니다", "Group pinned apps into folders on the taskbar"), rebuild: true);
         if (on && collected is null && filter.Length == 0)
@@ -75,10 +75,10 @@ internal sealed partial class SettingsView
         else if (on)
         {
             // the editor isn't a line: the search finds it, and the running folder's two settings, by these
-            Add(Tr("폴더 편집", "Edit folders"), Tr("폴더를 만들고 이름, 아이콘, 안의 앱을 바꿉니다", "Create folders and change their names, icons, and apps"), null, G.Folder, () => Go(AddonPageKey(addon.Id)), null, filter);
+            Add(Tr("폴더 편집", "Edit folders"), Tr("폴더를 만들고 이름, 아이콘, 안의 앱을 바꿉니다", "Create folders and change their names, icons, and apps"), null, () => Go(AddonPageKey(addon.Id)), null, filter);
             foreach (var e in In(Section.Folders).Where(e => e.Control == Control.Running))
                 if (schema[e.Key] is { } item && AddonEasy.Of(schema, e.Key) is var easy)
-                    Add(easy?.Title ?? item.Split().name, easy?.Sub is { Length: > 0 } s ? s : item.About?.Shown, null, G.Folder, () => Go(AddonPageKey(addon.Id)), null, filter);
+                    Add(easy?.Title ?? item.Split().name, easy?.Sub is { Length: > 0 } s ? s : item.About?.Shown, null, () => Go(AddonPageKey(addon.Id)), null, filter);
         }
         Fold("folders", Section.FoldersMore, schema, v, filter);
     }
@@ -103,12 +103,12 @@ internal sealed partial class SettingsView
         string sizeTitle = Tr("크기", "Size"), sizeSub = Tr("작업표시줄 높이와 아이콘 크기", "Taskbar height and icon size");
         var sizePictures = sizes.Select(o => AddonPictures.Option(schema, "size", o.key)).ToArray();
         // an add-on without the pictures: the sizes side by side
-        if (sizePictures.All(p => p is not null)) Pictures(sizeTitle, sizeSub, G.Screen, sizes.Select((o, i) => (o.key, o.Item2, sizePictures[i]!)).ToArray(), size, PickSize, filter);
-        else Choice(sizeTitle, sizeSub, G.Screen, sizes.ToArray(), size, PickSize, filter);
-        SchemaRow(schema, v, "pill.style", G.Palette, filter, Tr("배경", "Background"), Tr("알약 뒤를 흐리게 비춥니다", "Blurs the backdrop behind pills"), rebuild: true);
-        SchemaRow(schema, v, "start.mode", G.Power, filter, sub: Tr("꽃 버튼은 누르면 Bloom을 열고 닫습니다", "Clicking the flower button opens or closes Bloom"), rebuild: true);
+        if (sizePictures.All(p => p is not null)) Pictures(sizeTitle, sizeSub, sizes.Select((o, i) => (o.key, o.Item2, sizePictures[i]!)).ToArray(), size, PickSize, filter);
+        else Choice(sizeTitle, sizeSub, sizes.ToArray(), size, PickSize, filter);
+        SchemaRow(schema, v, "pill.style", filter, Tr("배경", "Background"), Tr("알약 뒤를 흐리게 비춥니다", "Blurs the backdrop behind pills"), rebuild: true);
+        SchemaRow(schema, v, "start.mode", filter, sub: Tr("꽃 버튼은 누르면 Bloom을 열고 닫습니다", "Clicking the flower button opens or closes Bloom"), rebuild: true);
         EdgeMap(schema, v, filter);
-        SchemaRow(schema, v, "pill.align", G.Screen, filter, Tr("알약 정렬", "Pill alignment"), "", rebuild: true);
+        SchemaRow(schema, v, "pill.align", filter, Tr("알약 정렬", "Pill alignment"), "", rebuild: true);
         Fold("look", Section.LookMore, schema, v, filter, Tr("숫자로 바꾸면 위의 크기는 ‘직접’이 됩니다", "Changing a number sets the size above to ‘Custom’"));
     }
 
@@ -248,15 +248,15 @@ internal sealed partial class SettingsView
     {
         Header(Tr("작업표시줄 트레이", "Taskbar Tray"));
         IconChips(schema, v, Section.Tray, Tr("보일 아이콘", "Visible icons"), Tr("끈 아이콘은 자리도 남기지 않습니다", "Hidden icons take up no space"), filter);
-        SchemaRow(schema, v, "tray.clock", G.Clock, filter, sub: "", rebuild: true);
+        SchemaRow(schema, v, "tray.clock", filter, sub: "", rebuild: true);
         if (v.Text("tray.clock") != "hidden" || collected is not null || filter.Length > 0)
         {
             indenting = true;
-            SchemaRow(schema, v, "tray.clockFormat", G.Clock, filter, sub: "", rebuild: true);
+            SchemaRow(schema, v, "tray.clockFormat", filter, sub: "", rebuild: true);
             indenting = false;
         }
-        SchemaRow(schema, v, "media.enabled", G.Volume, filter, Tr("재생 중인 곡", "Now playing"), Tr("앨범 아트, 제목, 재생 단추", "Album art, title, and playback controls"), rebuild: true);
-        SchemaRow(schema, v, "usage.enabled", G.Speed, filter, Tr("AI 사용량", "AI Usage"), Tr("계정마다 막대 하나. 숨김 아일랜드에도 나옵니다", "One bar per account. Also shown on the Hidden Island"), rebuild: true);
+        SchemaRow(schema, v, "media.enabled", filter, Tr("재생 중인 곡", "Now playing"), Tr("앨범 아트, 제목, 재생 단추", "Album art, title, and playback controls"), rebuild: true);
+        SchemaRow(schema, v, "usage.enabled", filter, Tr("AI 사용량", "AI Usage"), Tr("계정마다 막대 하나. 숨김 아일랜드에도 나옵니다", "One bar per account. Also shown on the Hidden Island"), rebuild: true);
         // the add-on reads the usage file Bloom writes (설정 > 홈 화면 > AI 사용량), which is off by default
         if (collected is null && v.Bool("usage.enabled") && !UsageExport.On)
         {
@@ -268,7 +268,7 @@ internal sealed partial class SettingsView
                 RebuildInPlace();
             }
             Add(Tr("사용량 파일 내보내기 꺼짐", "Usage file export is off"), Tr("작업표시줄은 Bloom이 내보낸 사용량 파일을 읽습니다. 켜야 사용량이 보입니다", "The taskbar reads the usage file exported by Bloom. Turn this on to display usage"),
-                RowButton(Tr("켜기", "Turn On"), Export), G.Warning, Export, null, filter);
+                RowButton(Tr("켜기", "Turn On"), Export), Export, null, filter);
             indenting = false;
         }
         // shared with the home cards (SettingsView.Usage): each account's bar, 이름표, 아이콘 색
@@ -387,10 +387,10 @@ internal sealed partial class SettingsView
         {
             indenting = true;
             Block(AddonPreviews.Island(v), filter, true);
-            SchemaRow(schema, v, "island.reveal", G.Up, filter, Tr("작업표시줄 부르기", "Show taskbar on"), "", rebuild: true);
+            SchemaRow(schema, v, "island.reveal", filter, Tr("작업표시줄 부르기", "Show taskbar on"), "", rebuild: true);
             IslandColour(schema, v, filter);
             IconChips(schema, v, Section.Island, Tr("아일랜드에 보일 것", "Show on island"), null, filter);
-            SchemaRow(schema, v, "island.hoverTransparency", G.View, filter, Tr("포인터를 올리면 비침", "Opacity on hover"),
+            SchemaRow(schema, v, "island.hoverTransparency", filter, Tr("포인터를 올리면 비침", "Opacity on hover"),
                 Tr("0이면 그대로, 100이면 다 비칩니다", "0 keeps it solid; 100 makes it fully transparent"));
             indenting = false;
         }
@@ -409,7 +409,7 @@ internal sealed partial class SettingsView
             v.Set("island.color", x);
             Dispatcher.BeginInvoke(RebuildInPlace);
         };
-        Add(title, null, dots, G.Palette, null, null, filter);
+        Add(title, null, dots, null, null, filter);
     }
 
     // ── the pieces ──────────────────────────────────────────────────────────────────────────────
@@ -433,7 +433,7 @@ internal sealed partial class SettingsView
         }
         if (!open) return;
         extra?.Invoke();
-        foreach (var e in items) SchemaRow(schema, v, e.Key, Glyph(schema[e.Key]!), filter);
+        foreach (var e in items) SchemaRow(schema, v, e.Key, filter);
     }
 
     /// What a monitor choice's option says under its name: the monitor's own name and whether it is the main one, or that
@@ -461,21 +461,13 @@ internal sealed partial class SettingsView
         _ => $"{n} {unit}",
     };
 
-    private static char Glyph(AddonSetting item) => item.Type switch
-    {
-        "int" => G.Sliders,
-        "choice" => G.Settings,
-        "text" => G.Pen,
-        _ => G.Check,
-    };
-
     /// One of the add-on's settings on its row, by its kind: a switch; a segmented choice (a list past three options); a
     /// slider for a short range, else a number field; a text field. Name and range come from the schema, `title` and
     /// `sub` replace them where the page words a line its own way ("" for no line under it), and so does AddonEasy's
     /// `easy`. `rebuild`: other lines follow the value. A switch with a picture of what it turns on, and a choice whose
     /// options all have pictures (AddonPictures, from the schema), are drawn with them. `also`: after a choice is
     /// set (another setting that follows it). `mark`: a reading on a slider's track.
-    private void SchemaRow(AddonSchema schema, AddonValues v, string key, char glyph, string filter, string? title = null, string? sub = null, bool rebuild = false,
+    private void SchemaRow(AddonSchema schema, AddonValues v, string key, string filter, string? title = null, string? sub = null, bool rebuild = false,
         AddonEasy.Line? easy = null, Action<string>? also = null, int mark = -1)
     {
         if (schema[key] is not { } item) return;
@@ -517,7 +509,7 @@ internal sealed partial class SettingsView
                 var pictures = options.Select(o => AddonPictures.Option(schema, key, o.Value)).ToArray();
                 if (options.Length <= 4 && pictures.All(p => p is not null))
                 {
-                    Pictures(title, sub, glyph, options.Select((o, i) => (o.Value, o.parts.name, pictures[i]!)).ToArray(), v.Text(key), x =>
+                    Pictures(title, sub, options.Select((o, i) => (o.Value, o.parts.name, pictures[i]!)).ToArray(), v.Text(key), x =>
                     {
                         v.Set(key, x);
                         also?.Invoke(x);
@@ -527,14 +519,14 @@ internal sealed partial class SettingsView
                 }
                 // a few short names side by side; else a list, with what an option's name says in brackets under it
                 if (options.Length <= 3 && options.All(o => o.parts.name.Length <= 16))
-                    Choice(title, sub, glyph, options.Select(o => (o.Value, o.parts.name)).ToArray(), v.Text(key), x =>
+                    Choice(title, sub, options.Select(o => (o.Value, o.parts.name)).ToArray(), v.Text(key), x =>
                     {
                         v.Set(key, x);
                         also?.Invoke(x);
                         Then();
                     }, filter);
                 else
-                    Menu(title, sub, glyph, options.Select(o => (o.Value, o.parts.name, o.parts.detail)).ToArray(), v.Text(key), x =>
+                    Menu(title, sub, options.Select(o => (o.Value, o.parts.name, o.parts.detail)).ToArray(), v.Text(key), x =>
                     {
                         v.Set(key, x);
                         also?.Invoke(x);
@@ -547,12 +539,12 @@ internal sealed partial class SettingsView
                 {
                     // minutes past an hour: typed in minutes or hours
                     string? said = sub;
-                    Duration(title, _ => said, glyph, Math.Clamp(v.Int(key), min, max), max, DurationField.MinutesHours, n => v.Set(key, Math.Clamp(n, min, max)), filter);
+                    Duration(title, _ => said, Math.Clamp(v.Int(key), min, max), max, DurationField.MinutesHours, n => v.Set(key, Math.Clamp(n, min, max)), filter);
                     break;
                 }
                 if (max - min <= 200)
                 {
-                    Level(title, sub, glyph, Math.Clamp(v.Int(key), min, max), min, max, max - min >= 100 ? 5 : 1, n => Special(key, n) ?? Unit(n, unit), n => v.Set(key, n), filter,
+                    Level(title, sub, Math.Clamp(v.Int(key), min, max), min, max, max - min >= 100 ? 5 : 1, n => Special(key, n) ?? Unit(n, unit), n => v.Set(key, n), filter,
                         rebuild ? () => Dispatcher.BeginInvoke(RebuildInPlace) : null, mark);
                     break;
                 }
@@ -561,13 +553,13 @@ internal sealed partial class SettingsView
                 int low = Special(key, min) is null ? min : min + 1;
                 string range = Tr($"{low}~{Unit(max, unit)}", $"{low}–{Unit(max, unit)}");
                 int now = v.Int(key);
-                Field(title, sub is null ? range : $"{sub} · {range}", glyph, Special(key, now) is null ? now.ToString(CultureInfo.InvariantCulture) : "",
+                Field(title, sub is null ? range : $"{sub} · {range}", Special(key, now) is null ? now.ToString(CultureInfo.InvariantCulture) : "",
                     Special(key, def) ?? def.ToString(CultureInfo.InvariantCulture),
                     x => v.Set(key, x.Length == 0 ? def : int.Parse(x, CultureInfo.InvariantCulture)), filter,
                     x => x.Length == 0 || int.TryParse(x, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n) && n >= min && n <= max ? null : range);
                 break;
             default:
-                Field(title, sub, glyph, v.Text(key), v.Default(key), x => v.Set(key, x.Length > 0 ? x : v.Default(key)), filter);
+                Field(title, sub, v.Text(key), v.Default(key), x => v.Set(key, x.Length > 0 ? x : v.Default(key)), filter);
                 break;
         }
     }

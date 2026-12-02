@@ -17,7 +17,7 @@ internal sealed partial class SettingsView
 {
     /// 아이콘 색: Settings.UsageLogo, written to the add-on's usage.logoColor too; each choice drawn (AddonPictures).
     private void UsageLogoRow(AddonValues? values, string sub, string filter) =>
-        Pictures(Tr("아이콘 색", "Icon color"), sub, G.Palette, new[] { ("brand", Tr("원래 색", "Original color")), ("mono", Tr("단색", "Single colour")) }
+        Pictures(Tr("아이콘 색", "Icon color"), sub, new[] { ("brand", Tr("원래 색", "Original color")), ("mono", Tr("단색", "Single colour")) }
             .Select(o => (o.Item1, o.Item2, AddonPictures.Logo(o.Item1))).ToArray(),
             Settings.Current.UsageLogo == "mono" ? "mono" : "brand", v =>
             {
@@ -33,7 +33,7 @@ internal sealed partial class SettingsView
 
     /// 이름표: the usage file's tag; each choice drawn (AddonPictures).
     private void UsageTagRow(string filter) =>
-        Pictures(Tr("이름표", "Label"), Tr("아이콘 옆에 적습니다. 이름이 없는 계정은 요금제를 적습니다", "Shown next to the icon. Accounts without a custom name show their plan"), G.Tag,
+        Pictures(Tr("이름표", "Label"), Tr("아이콘 옆에 적습니다. 이름이 없는 계정은 요금제를 적습니다", "Shown next to the icon. Accounts without a custom name show their plan"),
             new[] { ("none", Tr("없음", "None")), ("name", Tr("이름", "Name")), ("plan", Tr("요금제", "Plan")) }
                 .Select(o => (o.Item1, o.Item2, AddonPictures.Tag(o.Item1))).ToArray(),
             Settings.Current.UsageTag is "name" or "plan" ? Settings.Current.UsageTag : "none", v =>
@@ -55,11 +55,11 @@ internal sealed partial class SettingsView
             string title = a.Alias is { Length: > 0 } alias && !Demo.On ? alias : card.Name;
             if (bars.Count == 1)
             {
-                Add(title, Tr($"이 요금제는 {bars[0].name} 한도만 있습니다", $"This plan only has a {bars[0].name} limit"), null, G.Speed, null, null, filter);
+                Add(title, Tr($"이 요금제는 {bars[0].name} 한도만 있습니다", $"This plan only has a {bars[0].name} limit"), null, null, null, filter);
                 continue;
             }
             string now = bars.Exists(b => b.key == a.Bar) ? a.Bar! : bars.Exists(b => b.key == "week") ? "week" : bars[0].key;
-            Choice(title, card.Plan, G.Speed, bars.ToArray(), now, v =>
+            Choice(title, card.Plan, bars.ToArray(), now, v =>
             {
                 a.Bar = v;
                 UsageExport.Changed();
@@ -94,7 +94,7 @@ internal sealed partial class SettingsView
         string sub = a.Icon is not null ? Tr("홈 카드와 작업표시줄에 이 그림을 씁니다", "Uses this image on the Home card and taskbar")
             : shown is not null ? Tr("회사 로고를 씁니다. 다른 그림을 쓰려면 파일을 고르세요", "Uses the provider logo. Choose a file to use a custom image")
             : Tr("글자로 보입니다. 로고 파일(SVG, PNG, ICO)을 고를 수 있습니다", "Displayed as text. You can choose a logo file (SVG, PNG, ICO)");
-        Add(Tr("아이콘", "Icon"), sub, end, G.Palette, () => PickUsageIcon(a), null, filter);
+        Add(Tr("아이콘", "Icon"), sub, end, () => PickUsageIcon(a), null, filter);
     }
 
     private void PickUsageIcon(AiAccount a)
