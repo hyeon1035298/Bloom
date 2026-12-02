@@ -20,8 +20,11 @@ namespace Bloom.Ui;
 internal static class Icons
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new();
-    // the worker's order of what it put in Cache, oldest first: past MaxCached the oldest go (only the worker writes Cache)
+    // the worker's order of what it put in Cache, oldest first: past MaxCached the oldest go (only the worker writes Cache),
+    // except one shown again since it came in (Used), which goes to the back once instead, so the icons on screen all
+    // the time (apps, favorites, the home) stay and the ones seen once age out
     private static readonly Queue<string> CacheOrder = new();
+    private static readonly ConcurrentDictionary<string, byte> Used = new();
     /// Enough for every row a long launcher session shows (apps, favorites, a few file searches) at ~10 KB each; the
     /// icons that fall out are extracted again when they come back on screen.
     private const int MaxCached = 2000;
@@ -143,19 +146,32 @@ internal static class Icons
             return;
         }
         CacheOrder.Enqueue(key);
-        while (CacheOrder.Count > MaxCached)
+        // each pass clears the marks it meets, so this ends within two rounds of the queue
+        for (int spared = 0; CacheOrder.Count > MaxCached;)
         {
             string old = CacheOrder.Dequeue();
+            if (spared < 2 * MaxCached && Used.TryRemove(old, out _))
+            {
+                spared++;
+                CacheOrder.Enqueue(old);
+                continue;
+            }
             Cache.TryRemove(old, out _);
             Tones.TryRemove(old, out _);
+            Used.TryRemove(old, out _);
         }
     }
 
-    public static bool TryCached(string key, out ImageSource? img) => Cache.TryGetValue(key, out img);
+    public static bool TryCached(string key, out ImageSource? img)
+    {
+        if (!Cache.TryGetValue(key, out img)) return false;
+        Used.TryAdd(key, 0);
+        return true;
+    }
 
     public static void Request(string key, string path, Action<ImageSource?> done)
     {
-        if (Cache.TryGetValue(key, out var img))
+        if (TryCached(key, out var img))
         {
             done(img);
             return;

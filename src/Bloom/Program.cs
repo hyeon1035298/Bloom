@@ -323,7 +323,7 @@ internal static class Program
                 // from, so this process ends and lets go of the mutex instead of running unseen
                 if (host.Window is null)
                 {
-                    MessageBox.Show(Tr("Bloom을 시작하지 못했습니다. 다시 열어 보세요.", "Bloom could not start. Please open it again."), "Bloom", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(Tr("Bloom을 시작하지 못했습니다. 다시 열어 보세요.", "Bloom couldn't start. Try opening it again."), "Bloom", MessageBoxButton.OK, MessageBoxImage.Error);
                     app.Shutdown();
                 }
             }

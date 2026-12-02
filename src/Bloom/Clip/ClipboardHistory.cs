@@ -605,10 +605,10 @@ internal sealed class ClipboardHistory : IDisposable
     }
 
     // ── storage (DPAPI, current user) ───────────────────────────────────────────────────────────
-    /// `read`: the history file was read whole, or there was none (Sweep goes only then). `blocked`: it is there but
-    /// could not be read (held by another program) or opened (sealed for another Windows user, or Windows could not
-    /// unseal it now), so the empty history of this run is not saved over it. A file that opens to broken JSON is kept
-    /// beside it as .broken and may then be replaced.
+    /// `read`: the history file was read whole, or there was none (Sweep goes only then); an empty file counts as none.
+    /// `blocked`: it is there but could not be read (held by another program), so the empty history of this run is not
+    /// saved over it. A file that does not open (sealed for another Windows user, or cut short) or opens to broken JSON
+    /// would stay that way for good, so it is kept beside it as .broken and replaced; blocked only if that copy fails.
     private static ClipFile Load(out bool read, out bool blocked)
     {
         string file = HistoryFile;
@@ -622,7 +622,13 @@ internal sealed class ClipboardHistory : IDisposable
                 read = true;
                 return new ClipFile();
             }
-            plain = Dpapi(Json.ReadRetrying(() => File.ReadAllBytes(file)), false);
+            byte[] raw = Json.ReadRetrying(() => File.ReadAllBytes(file));
+            if (raw.Length == 0)
+            {
+                read = true;
+                return new ClipFile();
+            }
+            plain = Dpapi(raw, false);
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -635,23 +641,21 @@ internal sealed class ClipboardHistory : IDisposable
             blocked = true;
             return new ClipFile();
         }
-        if (plain is null)
+        if (plain is null) Log.Write("clipboard load: the history did not open for this Windows user, keeping it as .broken");
+        else
         {
-            Log.Write("clipboard load: the history did not open for this Windows user, not saving over it");
-            blocked = true;
-            return new ClipFile();
-        }
-        try
-        {
-            if (JsonSerializer.Deserialize<ClipFile>(plain, Json.Options) is { } loaded)
+            try
             {
-                read = true;
-                return loaded;
+                if (JsonSerializer.Deserialize<ClipFile>(plain, Json.Options) is { } loaded)
+                {
+                    read = true;
+                    return loaded;
+                }
             }
-        }
-        catch (Exception e)
-        {
-            Log.Error("clipboard load", e);
+            catch (Exception e)
+            {
+                Log.Error("clipboard load", e);
+            }
         }
         try
         {
@@ -665,14 +669,25 @@ internal sealed class ClipboardHistory : IDisposable
         return new ClipFile();
     }
 
-    private void Save()
+    /// False only when the file could not be written now, so the saver tries again; a blocked run or a history Windows
+    /// would not seal counts as done (trying again would not change it).
+    private bool Save()
     {
-        if (saveBlocked) return;
+        if (saveBlocked) return true;
         byte[] json;
         lock (gate) json = JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
         byte[]? sealedBytes = Dpapi(json, true);
-        if (sealedBytes is null) return;
-        AtomicFile.WriteBytes(HistoryFile, sealedBytes, durable: true);
+        if (sealedBytes is null) return true;
+        try
+        {
+            AtomicFile.WriteBytes(HistoryFile, sealedBytes, durable: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("clipboard save", e);
+            return false;
+        }
     }
 
     private static byte[]? Dpapi(byte[] data, bool protect)

@@ -354,7 +354,8 @@ internal sealed class ChatView : Grid, IComposerHost
             pic.Freeze();
             return pic;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException
+            or FormatException or OverflowException or System.Runtime.InteropServices.ExternalException) // FormatException: a corrupt file (FileFormatException)
         {
             Log.Error("chat picture", e);
             return null;

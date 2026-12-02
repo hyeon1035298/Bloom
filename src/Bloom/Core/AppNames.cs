@@ -18,7 +18,7 @@ internal sealed class AppNames
         Current = Json.Load<AppNames>(Paths.In("names.json"));
         saver = new Saver(() =>
         {
-            lock (gate) Json.Save(Paths.In("names.json"), Current);
+            lock (gate) return Json.Save(Paths.In("names.json"), Current);
         });
     }
 

@@ -1,5 +1,6 @@
 The running instance of Bloom did not respond	正在运行的 Bloom 未响应
 Bloom was not ready within 30 seconds	Bloom 未能在 30 秒内就绪
+Bloom couldn't start. Try opening it again.	Bloom 无法启动，请重新打开试试。
 Response stopped	已停止回答
 Claude Code not found. Please install it and sign in.	未找到 Claude Code。请安装后登录。
 Codex not found. Please install it and sign in.	未找到 Codex。请安装后登录。
@@ -239,6 +240,9 @@ Could not copy to clipboard. Please try again.	无法复制到剪贴板，请重
 {0} × {1} · Press Ctrl+V to paste · Saved to Screenshots folder	{0} × {1} · 按 Ctrl+V 粘贴 · 已保存到屏幕截图文件夹
 {0} × {1} · Press Ctrl+V to paste	{0} × {1} · 按 Ctrl+V 粘贴
 Another app is using the clipboard — please try again	其他应用正在使用剪贴板 — 请重试
+Could not send the image to Google	无法将图片发送到 Google
+Check your internet connection and try again	请检查网络连接后重试
+Press Ctrl+V on the Google Lens page that opened	在打开的 Google 智能镜头页面按 Ctrl+V 粘贴
 Custom Command · Completed	自定义命令 · 完成
 Custom Command · Failed	自定义命令 · 失败
 Running ‘{0}’	正在运行 ‘{0}’
@@ -403,6 +407,10 @@ Enable scheduled run	开启定时运行
 Disable scheduled run	关闭定时运行
 Scheduled run disabled	已关闭定时运行
 Schedule for '{0}'	“{0}”的执行周期
+Bookmarks	书签
+Open in browser	在浏览器中打开
+Open in default browser	在默认浏览器中打开
+Copy link	复制链接
 No matching reminders	无匹配的提醒
 {0} reminders	{0} 个提醒
 No reminders for this date	该日期无提醒
@@ -434,7 +442,6 @@ No clipboard history	暂无剪贴板历史
 Copied text, images, and files · Excludes items hidden by password managers	已复制的文本、图像和文件记录 · 不含密码管理器隐藏的内容
 Paste	粘贴
 Copy only	仅复制
-Open in browser	在浏览器中打开
 Open image	打开图像
 Open file location	打开文件所在位置
 Ask AI with this text	就此文本询问 AI
@@ -653,8 +660,6 @@ Just now	刚刚
 {0}h ago	{0} 小时前
 {0}d ago	{0} 天前
 MMM d	M月d日
-Open in default browser	在默认浏览器中打开
-Copy link	复制链接
 Save as web shortcut	保存为浏览器快捷方式
 Ask AI “{0}”	向 AI 提问“{0}”
 Continue: {0}	继续：{0}
@@ -702,6 +707,8 @@ Extract a color palette from this region locally · No AI usage	提取此区域�
 8  Screen Recording	8  屏幕录制
 Record video of this region · Saved to Videos › Screen Recordings	将此区域录制为视频 · 保存到“视频 › Screen Recordings”
 Record	录制
+9  Google Image Search	9  Google 图片搜索
+Search this region with Google Lens · The image is sent to Google	用 Google 智能镜头搜索此区域 · 图片会发送到 Google
 Select another region	选择其他区域
 Recognized Text	识别出的文字
 {0} lines · Windows OCR · Recognized on device	{0} 行 · Windows OCR · 本地识别完成
@@ -1006,6 +1013,8 @@ Move to Recycle Bin: {0}{1}	移至回收站：{0}{1}
 Read clipboard	读取剪贴板
 Copy to clipboard: {0}	复制到剪贴板：{0}
 saved captures	已保存的截图
+Position on screen	屏幕位置
+Click a monitor's edge to move its taskbar there	点击显示器的边缘，任务栏就会移到那一侧
 glass	玻璃效果
 shortcut	快捷键
 Hide from search	在搜索中隐藏
@@ -1259,6 +1268,8 @@ Search and paste by name like ‘heart’ or ‘arrow’ and its shortcut	搜索
 Volume · System Controls	音量 · 系统控制
 ‘volume 30’ · Toggle Dark Mode, Bluetooth, and more	“音量 30” · 深色模式、蓝牙等开关控制
 Search websites with keywords like ‘yt cats’	用简写快速搜索网站，如“yt 猫咪”
+Browser Bookmarks	浏览器书签
+Shows bookmarks from browsers like Chrome, Edge, and Whale in search results	在搜索结果中显示 Chrome、Edge、Whale 等浏览器的书签
 Custom scripts · Text snippets · Multi-step actions	自定义脚本 · 文本片段 · 连续动作
 Notes · Tool Windows	便签 · 工具窗口
 Dock Notes, Timer, Calculator, and Clipboard beside the launcher · Search notes from the search bar	将笔记、计时器、计算器、剪贴板停靠在启动器旁 · 在搜索栏中查找笔记
@@ -1305,8 +1316,6 @@ Tomorrow	明天
 Not an audio file	不是音频文件
 Bloom cannot play {0} files directly — choose another player in Settings > Tools > Mini Player	Bloom 无法直接播放 {0} 格式 — 请在“设置 > 工具 > 迷你播放器”中选择其他播放器
 File not found	找不到文件
-Playlists can only be opened in Direct Playback mode — Settings > Tools > Mini Player	播放列表仅可在直接播放模式下打开 — 设置 > 工具 > 迷你播放器
-Playlist has no playable tracks	播放列表中没有可播放的曲目
 Cannot open this file	无法打开此文件
 {0} tracks	{0} 首
 Skipped	已跳过
@@ -1322,6 +1331,8 @@ JRiver rejected the request (HTTP {0})	JRiver 拒绝了请求 (HTTP {0})
 Cannot reach JRiver — is JRiver running with Web Service (Media Network) enabled?	无法连接到 JRiver — 请确认 JRiver 已启动且已开启 Web 服务 (Media Network)
 JRiver did not accept this request	JRiver 未接受此请求
 Could not read the response from JRiver	无法读取 JRiver 的响应
+Playlists can only be opened in Direct Playback mode — Settings > Tools > Mini Player	播放列表仅可在直接播放模式下打开 — 设置 > 工具 > 迷你播放器
+Playlist has no playable tracks	播放列表中没有可播放的曲目
 Direct Playback	直接播放
 Click to pick a color · Arrow keys to nudge · Esc to cancel	点击取色位置 · 方向键逐像素微调 · Esc 取消
 Pen P · Highlighter H · Eraser E · Enter Copy · Esc Cancel	画笔 P · 荧光笔 H · 橡皮擦 E · Enter 复制 · Esc 取消
@@ -2112,11 +2123,11 @@ How to use	使用方法
 {0} API Key	{0} API 密钥
 Your key is encrypted and stored only on this PC, and used only for requests to {0}. Usage is billed to your {1} account.	密钥仅加密保存在此电脑上，仅用于向 {0} 发送请求。使用费用将从您的 {1} 账户中扣除。
 Open Key Page	打开密钥获取页面
+Primary monitor	主显示器
 Unnamed Monitor	未命名显示器
 Custom Color	自定义颜色
 {0} · Used for active toggles, selected rows, and the text cursor	{0} · 用于开启的开关、选中行和文本光标
 Enter as #RRGGBB (e.g. #3A7BD5) · Used as-is in Light theme, brightened in Dark theme	按 #RRGGBB 格式输入（如 #3A7BD5） · 浅色主题直接使用该颜色，深色主题自动调亮
-Custom	自定义
 Reset Color	恢复默认颜色
 Pick the color shown in the current theme. The other theme adjusts the same color brighter or darker.	选择当前主题下显示的颜色。另一主题会自动将该颜色调亮或调暗
 AI Accounts	AI 账户
@@ -2189,6 +2200,7 @@ Custom: Choose which areas to clean below	自定义：在下方选择要清理�
 Gentle	轻度
 Normal	标准
 Deep	深度
+Custom	自定义
 {0} of {1}	{1} 项中的 {0} 项
 Areas to Clean	清理项目
 Add {0}	添加{0}
@@ -2258,6 +2270,10 @@ Change Key	更换密钥
 Delete Key	删除密钥
 Delete the {0} API key and model list from this PC.	从此电脑删除 {0} API 密钥和模型列表。
 Connected. Loaded {0} models.	连接成功，已加载 {0} 个模型。
+Add Bookmark Folder…	添加书签文件夹…
+{0} bookmarks found · If your browser isn't listed, choose its profile or User Data folder	已找到 {0} 个书签 · 列表中没有的浏览器，请选择其配置文件或 User Data 文件夹
+Browser folder to read bookmarks from	读取书签的浏览器文件夹
+Click to remove from the list	点击即可从列表中移除
 Data	数据
 View and clear data stored by Bloom on this PC. Sizes are calculated when you open this page.	查看并清理 Bloom 在此电脑上保存的数据。大小在打开此页面时计算。
 Storage Locations	存储位置
@@ -2450,10 +2466,10 @@ Lower frame rates use less GPU · CPU	帧率越低，占用的 GPU · CPU 越少
 60 FPS	60 帧/秒
 Glass Transparency	毛玻璃透明度
 Higher values let more of the background show through	数值越大，背景越透亮
-Bloom needs to restart to apply the GPU rendering setting.	需要重启 Bloom 以应用 GPU 渲染设置。
 GPU Rendering (Experimental)	GPU 渲染（实验性）
 Renders the UI using the GPU. On some PCs, the screen may stutter or freeze for a few seconds. When off, renders on the CPU and uses ~30 MB less memory.	使用 GPU 渲染界面。在部分电脑上可能会出现画面卡顿或停顿数秒。关闭后使用 CPU 渲染，可减少约 30 MB 内存占用。
 Takes effect after restart	重启后生效
+Bloom needs to restart to apply the GPU rendering setting.	需要重启 Bloom 以应用 GPU 渲染设置。
 Current Bloom Memory Usage	Bloom 当前内存占用
 {0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0} MB · 全部关闭时约 80 MB，开启各项功能所增加的占用已在对应设置中注明
 Launcher	启动器
@@ -2479,6 +2495,8 @@ Web Search	网页搜索
 Search Engine	搜索引擎
 Browser for Opening Links	打开链接的浏览器
 Choose from browsers installed on this PC · Opens web searches and links directly in this browser	从此电脑已安装的浏览器中选择 · 直接使用该浏览器打开网页搜索和链接
+Download Site Icons	下载网站图标
+Downloads each shortcut's icon once from that site and keeps it on this PC	从快捷方式网站下载一次图标，并保存在这台电脑上
 Keyword + Space + query (e.g. yt cat) · {0} shortcuts · Press Enter to manage in Launcher	缩写词 + 空格 + 搜索词（如 yt 猫） · {0} 个 · 按 Enter 在启动器中管理
 Favorite Icons	收藏夹图标
 Icon Style	图标样式
@@ -2745,9 +2763,6 @@ Taskbar Appearance	任务栏外观
 Taskbar height and icon size	任务栏高度与图标大小
 Blurs the backdrop behind pills	使胶囊背景呈现模糊透光效果
 Clicking the flower button opens or closes Bloom	点击花朵按钮可打开或关闭 Bloom
-Position on screen	屏幕位置
-Click a monitor's edge to move its taskbar there	点击显示器的边缘，任务栏就会移到那一侧
-Primary monitor	主显示器
 Pill alignment	胶囊对齐方式
 Changing a number sets the size above to ‘Custom’	修改数值后，上方的大小将变为“自定义”
 Taskbar Tray	任务栏托盘
@@ -2990,17 +3005,3 @@ What's this error?	这报错啥意思
 Path not found.	提示找不到路径
 Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
-9  Google Image Search	9  Google 图片搜索
-Search this region with Google Lens · The image is sent to Google	用 Google 智能镜头搜索此区域 · 图片会发送到 Google
-Could not send the image to Google	无法将图片发送到 Google
-Press Ctrl+V on the Google Lens page that opened	在打开的 Google 智能镜头页面按 Ctrl+V 粘贴
-Check your internet connection and try again	请检查网络连接后重试
-Bookmarks	书签
-Browser Bookmarks	浏览器书签
-Shows bookmarks from browsers like Chrome, Edge, and Whale in search results	在搜索结果中显示 Chrome、Edge、Whale 等浏览器的书签
-Add Bookmark Folder…	添加书签文件夹…
-{0} bookmarks found · If your browser isn't listed, choose its profile or User Data folder	已找到 {0} 个书签 · 列表中没有的浏览器，请选择其配置文件或 User Data 文件夹
-Browser folder to read bookmarks from	读取书签的浏览器文件夹
-Click to remove from the list	点击即可从列表中移除
-Download Site Icons	下载网站图标
-Downloads each shortcut's icon once from that site and keeps it on this PC	从快捷方式网站下载一次图标，并保存在这台电脑上

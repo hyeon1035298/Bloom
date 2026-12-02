@@ -23,8 +23,12 @@ internal sealed class Saver : IDisposable
     private bool pending, disposed;
     private int failures; // writes failed in a row
 
-    /// For stores that already synchronize access to their data (clipboard, query memory, app names).
+    /// For stores that already synchronize access to their data: a write that reports nothing is not tried again.
     public Saver(Action save, int delayMs = 400) : this(() => Done(save), null, delayMs) { }
+
+    /// For stores that already synchronize access to their data (clipboard, query memory, app names): `save` says
+    /// whether the file was written, and a write that was not stays pending and is tried again.
+    public Saver(Func<bool> save, int delayMs = 400) : this(() => save, null, delayMs) { }
 
     private Saver(Func<Func<bool>> prepare, Dispatcher? owner, int delayMs)
     {

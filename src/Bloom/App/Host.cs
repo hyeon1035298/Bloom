@@ -683,7 +683,7 @@ internal sealed partial class Host
             {
                 settingsWindow = null;
             };
-            settingsWindow.Activated += (_, _) => settingsWindow?.Refresh();
+            settingsWindow.Activated += (_, _) => settingsWindow?.Reactivated();
             settingsWindow.Show();
         }
         if (page is not null) settingsWindow.Page(page);

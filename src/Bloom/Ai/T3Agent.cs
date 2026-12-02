@@ -259,7 +259,7 @@ internal static class T3Agent
         return await Guard(what, async () => new Got(await Signed(origin, s => Tool(s, tool, arguments, ct), ct), ""), why => new Got(null, why));
     }
 
-    private static bool Failure(Exception e) => e is HttpRequestException or TaskCanceledException or IOException or JsonException or Refused or InvalidOperationException or System.ComponentModel.Win32Exception;
+    private static bool Failure(Exception e) => e is HttpRequestException or OperationCanceledException or IOException or JsonException or Refused or InvalidOperationException or System.ComponentModel.Win32Exception;
 
     /// T3 isn't listening there (not running, or gone since its runtime file was written).
     private static bool Unreached(Exception e) => e is HttpRequestException { StatusCode: null };
@@ -462,8 +462,11 @@ internal static class T3Agent
         req.Headers.TryAddWithoutValidation("User-Agent", Agent);
         if (headers is not null)
             foreach (var (k, v) in headers) req.Headers.TryAddWithoutValidation(k, v);
-        using var res = await http.SendAsync(req, ct);
-        string body = await BoundedBody.ReadAsync(res.Content, ApiLimits.MaxBody, ct);
+        // headers only, so the body is read through the cap; the client's timeout then covers the headers alone
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(http.Timeout);
+        using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+        string body = await BoundedBody.ReadAsync(res.Content, ApiLimits.MaxBody, limit.Token);
         if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new Refused($"{path} {(int)res.StatusCode}");
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"{path} {(int)res.StatusCode}: {OneShot.Short(body)}");
         return body;
@@ -599,8 +602,11 @@ internal static class T3Agent
         req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
         req.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
         if (!string.IsNullOrEmpty(session)) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", session);
-        using var res = await http.SendAsync(req, ct);
-        string body = await BoundedBody.ReadAsync(res.Content, ApiLimits.MaxBody, ct);
+        // headers only, so the body is read through the cap; the client's timeout then covers the headers alone
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(http.Timeout);
+        using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+        string body = await BoundedBody.ReadAsync(res.Content, ApiLimits.MaxBody, limit.Token);
         // 401/403: the agent token is gone; 404: T3 forgot the MCP session (it says so for an unknown one)
         if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound) throw new Refused($"mcp {method} {(int)res.StatusCode}");
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"mcp {method} {(int)res.StatusCode}: {OneShot.Short(body)}");

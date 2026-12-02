@@ -120,16 +120,17 @@ internal static class Json
         return true;
     }
 
-    /// Write-then-rename so a crash never leaves half a file.
-    public static void Save<T>(string file, T value)
+    /// Write-then-rename so a crash never leaves half a file. Returns whether the file was written; a failure is logged.
+    public static bool Save<T>(string file, T value)
     {
         try
         {
-            SaveText(file, JsonSerializer.Serialize(value, Options));
+            return TrySaveText(file, JsonSerializer.Serialize(value, Options));
         }
         catch (Exception e)
         {
             Log.Error("json save " + Path.GetFileName(file), e);
+            return false;
         }
     }
 

@@ -82,9 +82,9 @@ internal static class Uninstalls
         return Launch.Start(file, args.Length == 0 ? null : args, p.Machine && !p.Msi ? "runas" : "open");
     }
 
-    /// How long a Store app's removal may take before PowerShell is ended and it counts as failed (Remove-AppxPackage
-    /// takes seconds; a hung one would otherwise keep its process for good).
-    private static readonly TimeSpan StoreRemoveLimit = TimeSpan.FromMinutes(2);
+    /// How long a Store app's removal may take before PowerShell is ended and it counts as failed. Large packages (games)
+    /// can take many minutes, so this only ends a removal that has hung; a hung one would otherwise keep its process for good.
+    private static readonly TimeSpan StoreRemoveLimit = TimeSpan.FromMinutes(15);
 
     /// A Store app (shell:AppsFolder\<family>!<app>) removed for this user; the result as (ok, what PowerShell said).
     public static async Task<(bool ok, string? error)> RemoveStore(string aumid)

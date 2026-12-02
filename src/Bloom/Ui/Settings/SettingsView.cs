@@ -92,6 +92,9 @@ internal sealed partial class SettingsView : ScrollViewer
     /// follows where it is scrolled to.
     private void OnAddons() => Follow(() => current == "addons" || current.StartsWith("addon:", StringComparison.Ordinal) || lastFilter.Length > 0, true);
 
+    /// The window came back to the front: whatever moved meanwhile, held back like the rest under a field being typed in.
+    internal void Redraw() => Follow(() => true, false);
+
     /// Something outside moved what a page shows: the page follows while `shows` (built again where it is scrolled to
     /// when `inPlace`), but not under a field being typed in or the mouse held (the redraw would drop the text or the
     /// drag); then it is owed, and comes once they are let go (PayRedraw).

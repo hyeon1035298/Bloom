@@ -177,6 +177,9 @@ internal sealed class SettingsWindow : Window
     /// The list again (a connection or the Tool changed state).
     public void Refresh() => view.Build(box.Text);
 
+    /// Back in front: the page follows what moved, but not over a field being typed in (Refresh builds at once).
+    public void Reactivated() => view.Redraw();
+
     public void Filter(string text) => box.Text = text;
 
     public void Page(string key) => view.GoForQa(key);

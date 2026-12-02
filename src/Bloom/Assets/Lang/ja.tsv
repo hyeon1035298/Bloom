@@ -1,5 +1,6 @@
 The running instance of Bloom did not respond	実行中の Bloom が応答しませんでした
 Bloom was not ready within 30 seconds	Bloom が 30 秒以内に準備完了になりませんでした
+Bloom couldn't start. Try opening it again.	Bloomを起動できませんでした。もう一度開いてみてください。
 Response stopped	回答を停止しました
 Claude Code not found. Please install it and sign in.	Claude Code が見つかりません。インストールしてログインしてください。
 Codex not found. Please install it and sign in.	Codex が見つかりません。インストールしてログインしてください。
@@ -239,6 +240,9 @@ Could not copy to clipboard. Please try again.	クリップボードにコピー
 {0} × {1} · Press Ctrl+V to paste · Saved to Screenshots folder	{0} × {1} · Ctrl+V で貼り付け · スクリーンショット フォルダーに保存済み
 {0} × {1} · Press Ctrl+V to paste	{0} × {1} · Ctrl+V で貼り付け
 Another app is using the clipboard — please try again	他のアプリがクリップボードを使用しています — 再試行してください
+Could not send the image to Google	Google に画像を送信できませんでした
+Check your internet connection and try again	インターネット接続を確認して、もう一度お試しください
+Press Ctrl+V on the Google Lens page that opened	開いた Google レンズのページに Ctrl+V で貼り付けてください
 Custom Command · Completed	ユーザー コマンド · 完了
 Custom Command · Failed	ユーザー コマンド · 失敗
 Running ‘{0}’	‘{0}’ を実行中
@@ -403,6 +407,10 @@ Enable scheduled run	定期実行をオンにする
 Disable scheduled run	定期実行をオフにする
 Scheduled run disabled	定期実行をオフにしました
 Schedule for '{0}'	「{0}」の実行間隔
+Bookmarks	ブックマーク
+Open in browser	ブラウザーで開く
+Open in default browser	既定のブラウザーで開く
+Copy link	リンクをコピー
 No matching reminders	一致するリマインダーがありません
 {0} reminders	リマインダー {0} 件
 No reminders for this date	この日のリマインダーはありません
@@ -434,7 +442,6 @@ No clipboard history	クリップボード履歴はありません
 Copied text, images, and files · Excludes items hidden by password managers	コピーしたテキスト・画像・ファイルの履歴 · パスワードマネージャーが隠した内容を除く
 Paste	貼り付け
 Copy only	コピーのみ
-Open in browser	ブラウザーで開く
 Open image	画像を開く
 Open file location	ファイルの場所を開く
 Ask AI with this text	このテキストで AI に質問する
@@ -653,8 +660,6 @@ Just now	たった今
 {0}h ago	{0}時間前
 {0}d ago	{0}日前
 MMM d	M月d日
-Open in default browser	既定のブラウザーで開く
-Copy link	リンクをコピー
 Save as web shortcut	ブラウザーショートカットとして保存
 Ask AI “{0}”	“{0}” をAIに質問
 Continue: {0}	続き: {0}
@@ -702,6 +707,8 @@ Extract a color palette from this region locally · No AI usage	この領域か�
 8  Screen Recording	8  画面録画
 Record video of this region · Saved to Videos › Screen Recordings	この領域を動画として録画します · ビデオ › Screen Recordingsに保存
 Record	録画
+9  Google Image Search	9  Google 画像検索
+Search this region with Google Lens · The image is sent to Google	この範囲を Google レンズで検索します · 画像は Google に送信されます
 Select another region	別の領域を選択
 Recognized Text	読み取った文字
 {0} lines · Windows OCR · Recognized on device	{0}行 · Windows OCR · PC内で認識完了
@@ -1006,6 +1013,8 @@ Move to Recycle Bin: {0}{1}	ごみ箱へ移動: {0}{1}
 Read clipboard	クリップボードを読み取る
 Copy to clipboard: {0}	クリップボードにコピー: {0}
 saved captures	保存したキャプチャ
+Position on screen	画面上の位置
+Click a monitor's edge to move its taskbar there	モニターの端をクリックするとタスクバーがその位置に移動します
 glass	ガラス効果
 shortcut	ショートカットキー
 Hide from search	検索から隠す
@@ -1259,6 +1268,8 @@ Search and paste by name like ‘heart’ or ‘arrow’ and its shortcut	「ハ
 Volume · System Controls	音量 · システム操作
 ‘volume 30’ · Toggle Dark Mode, Bluetooth, and more	「音量 30」 · ダークモード · Bluetoothなどの切り替え
 Search websites with keywords like ‘yt cats’	「yt 猫」のようにキーワードでサイト検索
+Browser Bookmarks	ブラウザのブックマーク
+Shows bookmarks from browsers like Chrome, Edge, and Whale in search results	Chrome、Edge、Whale などのブラウザのブックマークを検索結果に表示します
 Custom scripts · Text snippets · Multi-step actions	自作スクリプト · 定型文 · 連続実行
 Notes · Tool Windows	メモ帳 · ツールウィンドウ
 Dock Notes, Timer, Calculator, and Clipboard beside the launcher · Search notes from the search bar	メモ · タイマー · 電卓 · クリップボードをランチャー横に表示 · 検索バーからメモを検索
@@ -1305,8 +1316,6 @@ Tomorrow	明日
 Not an audio file	オーディオ ファイルではありません
 Bloom cannot play {0} files directly — choose another player in Settings > Tools > Mini Player	{0} 形式は Bloom で直接再生できません — 設定 > ツール > ミニプレーヤーで別のプレーヤーを選択してください
 File not found	ファイルが見つかりません
-Playlists can only be opened in Direct Playback mode — Settings > Tools > Mini Player	プレイリストは直接再生でのみ開けます — 設定 > ツール > ミニプレーヤー
-Playlist has no playable tracks	再生できる曲がないプレイリスト
 Cannot open this file	開けないファイルです
 {0} tracks	{0} 曲
 Skipped	スキップしました
@@ -1322,6 +1331,8 @@ JRiver rejected the request (HTTP {0})	JRiver がリクエストを拒否しま�
 Cannot reach JRiver — is JRiver running with Web Service (Media Network) enabled?	JRiver に接続できません — JRiver が起動していて Web サービス (Media Network) がオンになっていますか？
 JRiver did not accept this request	JRiver がこのリクエストを受け付けませんでした
 Could not read the response from JRiver	JRiver の応答を読み取れませんでした
+Playlists can only be opened in Direct Playback mode — Settings > Tools > Mini Player	プレイリストは直接再生でのみ開けます — 設定 > ツール > ミニプレーヤー
+Playlist has no playable tracks	再生できる曲がないプレイリスト
 Direct Playback	直接再生
 Click to pick a color · Arrow keys to nudge · Esc to cancel	色を取得する場所をクリック · 矢印キーで1ピクセル移動 · Esc でキャンセル
 Pen P · Highlighter H · Eraser E · Enter Copy · Esc Cancel	ペン P · 蛍光ペン H · 消しゴム E · Enter コピー · Esc キャンセル
@@ -2112,11 +2123,11 @@ How to use	使い方
 {0} API Key	{0} API キー
 Your key is encrypted and stored only on this PC, and used only for requests to {0}. Usage is billed to your {1} account.	キーはこの PC にのみ暗号化して保存され、{0} へのリクエストにのみ使用されます。利用料金は {1} アカウントに請求されます。
 Open Key Page	キー発行ページを開く
+Primary monitor	メインモニター
 Unnamed Monitor	名前のないモニター
 Custom Color	カスタムカラー
 {0} · Used for active toggles, selected rows, and the text cursor	{0} · オンのスイッチ、選択した行、テキストカーソルに使われます
 Enter as #RRGGBB (e.g. #3A7BD5) · Used as-is in Light theme, brightened in Dark theme	#RRGGBB 形式で入力します (例: #3A7BD5) · ライトはそのまま、ダークは同じ色を明るくします
-Custom	カスタム
 Reset Color	元の色に戻す
 Pick the color shown in the current theme. The other theme adjusts the same color brighter or darker.	現在のテーマで表示する色を選びます。別のテーマでは同じ色を明るくまたは暗く調整します
 AI Accounts	AI アカウント
@@ -2189,6 +2200,7 @@ Custom: Choose which areas to clean below	カスタム: 整理する対象を下
 Gentle	軽め
 Normal	標準
 Deep	強め
+Custom	カスタム
 {0} of {1}	{1}個中{0}個
 Areas to Clean	整理する対象
 Add {0}	{0} を追加
@@ -2258,6 +2270,10 @@ Change Key	キーを変更
 Delete Key	キーを削除
 Delete the {0} API key and model list from this PC.	この PC から {0} API キーとモデル一覧を削除します。
 Connected. Loaded {0} models.	接続しました。モデルを {0}個読み込みました。
+Add Bookmark Folder…	ブックマークフォルダを追加…
+{0} bookmarks found · If your browser isn't listed, choose its profile or User Data folder	見つかったブックマーク {0} 件 · 一覧にないブラウザはプロファイルまたは User Data フォルダを選んでください
+Browser folder to read bookmarks from	ブックマークを読み込むブラウザフォルダ
+Click to remove from the list	クリックすると一覧から削除します
 Data	データ
 View and clear data stored by Bloom on this PC. Sizes are calculated when you open this page.	Bloom がこの PC に保存したデータを確認・消去します。サイズはこのページを開いたときに計測されます。
 Storage Locations	保存場所
@@ -2450,10 +2466,10 @@ Lower frame rates use less GPU · CPU	低くするほど GPU · CPU の使用量
 60 FPS	60 FPS
 Glass Transparency	ガラスの透明度
 Higher values let more of the background show through	大きいほど後ろの画面が透けて見えます
-Bloom needs to restart to apply the GPU rendering setting.	GPU 描画の設定を適用するには Bloom を再起動する必要があります。
 GPU Rendering (Experimental)	GPU で描画 (実験的)
 Renders the UI using the GPU. On some PCs, the screen may stutter or freeze for a few seconds. When off, renders on the CPU and uses ~30 MB less memory.	GPU で画面を描画します。一部の PC では画面がカクついたり数秒間止まったりすることがあります。オフにすると CPU で描画し、メモリ使用量が約 30 MB 減ります。
 Takes effect after restart	再起動後に反映されます
+Bloom needs to restart to apply the GPU rendering setting.	GPU 描画の設定を適用するには Bloom を再起動する必要があります。
 Current Bloom Memory Usage	現在の Bloom のメモリ使用量
 {0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0} MB · すべてオフの状態で約 80 MB、オンにしたときの増加量は各設定に記載されています
 Launcher	ランチャー
@@ -2479,6 +2495,8 @@ Web Search	ウェブ検索
 Search Engine	検索エンジン
 Browser for Opening Links	リンクを開くブラウザー
 Choose from browsers installed on this PC · Opens web searches and links directly in this browser	この PC にインストールされているブラウザーから選択 · ウェブ検索とリンクをこのブラウザーで直接開きます
+Download Site Icons	サイトアイコンを取得
+Downloads each shortcut's icon once from that site and keeps it on this PC	ショートカットのサイトからアイコンを一度だけ取得し、この PC に保存します
 Keyword + Space + query (e.g. yt cat) · {0} shortcuts · Press Enter to manage in Launcher	キーワード + スペース + 検索語 (例: yt 猫) · {0}件 · Enter でランチャーから管理
 Favorite Icons	お気に入りアイコン
 Icon Style	アイコンスタイル
@@ -2745,9 +2763,6 @@ Taskbar Appearance	タスクバーの外観
 Taskbar height and icon size	タスクバーの高さとアイコンサイズ
 Blurs the backdrop behind pills	ピルの背後をぼかして透かします
 Clicking the flower button opens or closes Bloom	花ボタンをクリックすると Bloom を開閉します
-Position on screen	画面上の位置
-Click a monitor's edge to move its taskbar there	モニターの端をクリックするとタスクバーがその位置に移動します
-Primary monitor	メインモニター
 Pill alignment	ピルの配置
 Changing a number sets the size above to ‘Custom’	数値を変更すると上のサイズは「カスタム」になります
 Taskbar Tray	タスクバートレイ
@@ -2990,17 +3005,3 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
-9  Google Image Search	9  Google 画像検索
-Search this region with Google Lens · The image is sent to Google	この範囲を Google レンズで検索します · 画像は Google に送信されます
-Could not send the image to Google	Google に画像を送信できませんでした
-Press Ctrl+V on the Google Lens page that opened	開いた Google レンズのページに Ctrl+V で貼り付けてください
-Check your internet connection and try again	インターネット接続を確認して、もう一度お試しください
-Bookmarks	ブックマーク
-Browser Bookmarks	ブラウザのブックマーク
-Shows bookmarks from browsers like Chrome, Edge, and Whale in search results	Chrome、Edge、Whale などのブラウザのブックマークを検索結果に表示します
-Add Bookmark Folder…	ブックマークフォルダを追加…
-{0} bookmarks found · If your browser isn't listed, choose its profile or User Data folder	見つかったブックマーク {0} 件 · 一覧にないブラウザはプロファイルまたは User Data フォルダを選んでください
-Browser folder to read bookmarks from	ブックマークを読み込むブラウザフォルダ
-Click to remove from the list	クリックすると一覧から削除します
-Download Site Icons	サイトアイコンを取得
-Downloads each shortcut's icon once from that site and keeps it on this PC	ショートカットのサイトからアイコンを一度だけ取得し、この PC に保存します
