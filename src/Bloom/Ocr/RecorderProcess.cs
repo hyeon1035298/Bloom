@@ -60,7 +60,7 @@ internal sealed class RecorderProcess : IDisposable
         {
             var p = new Process { StartInfo = psi };
             r = new RecorderProcess(outFile, p);
-            p.Start();
+            _ = Bloom.Ai.ChildProcess.Launching(p.Start); // under the launch gate: it inherits no other launch's pipe ends
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException)
         {

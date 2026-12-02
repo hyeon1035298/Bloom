@@ -607,7 +607,7 @@ internal static class MusicPlayer
                 // no CreateNoWindow: a MusicBee started with it stopped answering the command lines that followed (seen once)
                 var start = new ProcessStartInfo(exe) { UseShellExecute = false };
                 foreach (string a in args) start.ArgumentList.Add(a);
-                Process.Start(start)?.Dispose();
+                Bloom.Ai.ChildProcess.Spawn(start)?.Dispose();
             });
             Via = "command line";
             return true;
