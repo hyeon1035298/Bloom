@@ -286,8 +286,7 @@ internal sealed partial class SettingsView
             // the bell's third choice: its chip above is shown / hidden
             if (schema["tray.bell"] is not null)
             {
-                var bell = Toggle(v.Text("tray.bell") == "whenNew", on => v.Set("tray.bell", on ? "whenNew" : "shown"), out var t);
-                Add(Tr("새 알림이 있을 때만 알림 벨", "Show notification bell only for new notifications"), Tr("알림이 없으면 알림 벨을 숨깁니다", "Hides the notification bell when there are no notifications"), bell, G.Bell, t, null, filter);
+                SwitchRow(Tr("새 알림이 있을 때만 알림 벨", "Show notification bell only for new notifications"), Tr("알림이 없으면 알림 벨을 숨깁니다", "Hides the notification bell when there are no notifications"), v.Text("tray.bell") == "whenNew", on => v.Set("tray.bell", on ? "whenNew" : "shown"), filter);
             }
         });
     }
@@ -501,12 +500,11 @@ internal sealed partial class SettingsView
                     }, filter);
                     break;
                 }
-                var sw = Toggle(v.Bool(key), on =>
+                SwitchRow(title, sub, v.Bool(key), on =>
                 {
                     v.Set(key, on);
                     Then();
-                }, out var t);
-                Add(title, sub, sw, glyph, t, null, filter);
+                }, filter);
                 break;
             case "choice":
                 var options = item.Options.Select(o => (o.Value, parts: (easy?.Option?.Invoke(o.Value) ?? OptionLabel(key, o.Value)) is { } own ? (name: own, detail: (string?)null) : OptionName(o.Name.Shown))).ToArray();

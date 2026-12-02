@@ -410,8 +410,7 @@ internal sealed partial class SettingsView
                 if (f.Type == "bool")
                 {
                     bool on = AddonSchema.Int(v.Record(key, id, field)) is { } i ? i != 0 : v.Record(key, id, field)?.GetValueKind() == System.Text.Json.JsonValueKind.True;
-                    var sw = Toggle(on, x => v.SetRecord(key, id, field, JsonValue.Create(x)), out var t);
-                    Add(fieldName, sub, sw, G.Check, t, null, filter);
+                    SwitchRow(fieldName, sub, on, x => v.SetRecord(key, id, field, JsonValue.Create(x)), filter);
                 }
                 else
                 {

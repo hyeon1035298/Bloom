@@ -476,6 +476,14 @@ internal sealed partial class SettingsView : ScrollViewer
         return sw;
     }
 
+    /// A switch at the end of its line: click or Enter flips it, and the value is saved (Toggle).
+    private Row? SwitchRow(string title, string? sub, bool value, Action<bool> set, string filter)
+    {
+        if (Record(title, sub, filter)) return null;
+        var sw = Toggle(value, set, out var toggle);
+        return Add(title, sub, sw, '\0', toggle, null, filter);
+    }
+
     /// A segmented choice: click or ←→ picks, Enter goes round. Past `most` options (four), a list that opens under the value
     /// (Menu).
     private void Choice(string title, string? sub, char glyph, (string value, string label)[] options, string value, Action<string> set, string filter, int most = 4)

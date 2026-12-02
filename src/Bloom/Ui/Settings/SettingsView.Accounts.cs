@@ -82,8 +82,7 @@ internal sealed partial class SettingsView
                     }, filter)),
             (s.ExportUsage != Defaults.ExportUsage, () =>
             {
-                var exportSw = Toggle(s.ExportUsage, UsageExport.Set, out var exportT);
-                Add(Tr("사용량 파일 내보내기", "Export Usage File"), Tr("다른 프로그램이 읽을 수 있게 퍼센트와 리셋 시각만 %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json에 씁니다 (이메일 없음) · 홈 블록이 꺼져 있어도 조회가 돌아 Claude 약 470 MB 4초가 간격마다 듭니다", "Writes only percentages and reset times to %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json for other apps (no email) · Fetches even when the Home block is off, using ~470 MB for 4s per interval for Claude"), exportSw, G.Document, exportT, null, filter);
+                SwitchRow(Tr("사용량 파일 내보내기", "Export Usage File"), Tr("다른 프로그램이 읽을 수 있게 퍼센트와 리셋 시각만 %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json에 씁니다 (이메일 없음) · 홈 블록이 꺼져 있어도 조회가 돌아 Claude 약 470 MB 4초가 간격마다 듭니다", "Writes only percentages and reset times to %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json for other apps (no email) · Fetches even when the Home block is off, using ~470 MB for 4s per interval for Claude"), s.ExportUsage, UsageExport.Set, filter);
             }),
             (false, () =>
                 Add(Tr("가격표 고치기", "Edit Price Table"), Tr($"내장 가격({TokenPrices.Checked} 기준) 위에 덮어씀 · prices.json", $"Overrides built-in pricing (as of {TokenPrices.Checked}) · prices.json"), null, G.Pen, () =>

@@ -60,12 +60,11 @@ internal sealed partial class SettingsView
     /// omp's chats may search the web; what they may do on the PC is Bloom's (설정 › PC 작업 · MCP).
     private void OmpSearchRow(Settings s, string filter)
     {
-        var searchSw = Toggle(s.OmpSearch, v =>
+        SwitchRow(Tr("omp 채팅에서 웹 검색", "Web Search in omp Chat"), Tr("omp의 파일 읽기와 쓰기, 명령 실행은 막습니다. Bloom의 PC 작업과 켠 MCP 서버는 PC 작업 · MCP에서 정합니다.", "Blocks omp file read/write and command execution. Configure Bloom PC Actions and active MCP servers in PC Actions · MCP."), s.OmpSearch, v =>
         {
             s.OmpSearch = v;
             host.Chats.EndAll(); // omp reads its tools when the session starts
-        }, out var searchT);
-        Add(Tr("omp 채팅에서 웹 검색", "Web Search in omp Chat"), Tr("omp의 파일 읽기와 쓰기, 명령 실행은 막습니다. Bloom의 PC 작업과 켠 MCP 서버는 PC 작업 · MCP에서 정합니다.", "Blocks omp file read/write and command execution. Configure Bloom PC Actions and active MCP servers in PC Actions · MCP."), searchSw, G.Globe, searchT, null, filter);
+        }, filter);
     }
 
     /// Under 다른 AI와 고급: where omp is (or where to get it), its path, and omp 모델 목록 · N개, whose Enter opens the
