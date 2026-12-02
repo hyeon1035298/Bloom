@@ -20,6 +20,11 @@ namespace Bloom.Ui;
 internal static class Icons
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new();
+    // the worker's order of what it put in Cache, oldest first: past MaxCached the oldest go (only the worker writes Cache)
+    private static readonly Queue<string> CacheOrder = new();
+    /// Enough for every row a long launcher session shows (apps, favorites, a few file searches) at ~10 KB each; the
+    /// icons that fall out are extracted again when they come back on screen.
+    private const int MaxCached = 2000;
     private static readonly ConcurrentDictionary<string, int> Tones = new(); // +1 white glyph, -1 black glyph
     private static readonly BlockingQueue Work = new();
     private static Dispatcher? ui;
@@ -86,6 +91,7 @@ internal static class Icons
         {
             var job = Work.Take();
             ImageSource? img = null;
+            bool failed = false;
             try
             {
                 if (job.Key.StartsWith(EmojiPrefix, StringComparison.Ordinal))
@@ -115,14 +121,33 @@ internal static class Icons
             catch (Exception e)
             {
                 Log.Error("icon " + job.Path, e);
+                failed = true;
             }
-            // previews and covers are big and seen once: only the small row icons stay in memory
-            if (!job.Key.StartsWith(LargePrefix, StringComparison.Ordinal) && !job.Key.StartsWith(ArtPrefix, StringComparison.Ordinal)) Cache[job.Key] = img;
+            // previews and covers are big and seen once: only the small row icons stay in memory. A file that has no
+            // picture is remembered as null (no shell call again on every list); one that threw (locked, half written)
+            // is not, so it is tried again the next time it is shown
+            if (!failed && !job.Key.StartsWith(LargePrefix, StringComparison.Ordinal) && !job.Key.StartsWith(ArtPrefix, StringComparison.Ordinal)) Remember(job.Key, img);
             var callbacks = job.Done;
             ui?.BeginInvoke(DispatcherPriority.Background, () =>
             {
                 foreach (var cb in callbacks) cb(img);
             });
+        }
+    }
+
+    private static void Remember(string key, ImageSource? img)
+    {
+        if (!Cache.TryAdd(key, img))
+        {
+            Cache[key] = img;
+            return;
+        }
+        CacheOrder.Enqueue(key);
+        while (CacheOrder.Count > MaxCached)
+        {
+            string old = CacheOrder.Dequeue();
+            Cache.TryRemove(old, out _);
+            Tones.TryRemove(old, out _);
         }
     }
 
@@ -136,11 +161,6 @@ internal static class Icons
             return;
         }
         Work.Add(key, path, done);
-    }
-
-    public static void Prefetch(string key, string path)
-    {
-        if (!Cache.ContainsKey(key)) Work.Add(key, path, _ => { });
     }
 
     /// Cache keys starting with this ask for the picture's thumbnail instead of its icon.
