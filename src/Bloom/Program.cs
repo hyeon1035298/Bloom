@@ -307,10 +307,30 @@ internal static class Program
             // first: a start handing a file over waits for this pipe; what it hands over opens once the start is done
             DocHandoff.Listen(DocHandoff.Pipe, path => app.Dispatcher.InvokeAsync(() => host.OpenHanded(path)).Task);
             SettingsHandoff.Listen(SettingsHandoff.Pipe, key => app.Dispatcher.InvokeAsync(() => host.OpenSettingsAt(key)).Task);
-            host.Start();
+            // the other starts' signals before the start itself: a start that fails part way can still be shown, opened
+            // on 설정 or quit (the launcher not made yet: show and 설정 do nothing, quit just ends)
             Listen(id + ".Show", () => host.Summon());
             Listen(id + ".Settings", host.OpenSettings);
-            Listen(id + ".Quit", () => host.QuitForGood(ask: false)); // a script waits on it (install.ps1): nothing asks
+            Listen(id + ".Quit", () => // a script waits on it (install.ps1): nothing asks
+            {
+                if (host.Window is null) app.Shutdown();
+                else host.QuitForGood(ask: false);
+            });
+            try
+            {
+                host.Start();
+            }
+            catch (Exception e)
+            {
+                Log.Error("start", e);
+                // a later step failing leaves a Bloom that works without it; no launcher means nothing to show or quit
+                // from, so this process ends and lets go of the mutex instead of running unseen
+                if (host.Window is null)
+                {
+                    MessageBox.Show(Tr("Bloom을 시작하지 못했습니다. 다시 열어 보세요.", "Bloom could not start. Please open it again."), "Bloom", MessageBoxButton.OK, MessageBoxImage.Error);
+                    app.Shutdown();
+                }
+            }
         };
         app.Run();
         return 0;

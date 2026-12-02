@@ -392,7 +392,12 @@ internal sealed partial class Host
     /// A Bloom-only app name changed: names and order again, the list follows.
     public void AppsChanged() => Apps.ApplyNames();
 
-    public void Summon() => Window.Summon(Opt.Display);
+    /// The launcher in front; nothing while a start that failed early never made it (Program's signals come in first).
+    public void Summon()
+    {
+        if (Window is null) return;
+        Window.Summon(Opt.Display);
+    }
 
     /// Opens the hidden launcher straight into a view (no home built first); Chat = the caller shows the conversation.
     private void SummonInto(Mode mode, string text = "") => Window.Summon(Opt.Display, mode, text);
@@ -653,6 +658,7 @@ internal sealed partial class Host
 
     public void OpenSettings(string? page)
     {
+        if (Window is null) return; // a start that failed before the launcher: 설정 needs it
         Window.Dismiss();
         if (settingsWindow is null)
         {
@@ -815,34 +821,49 @@ internal sealed partial class Host
     /// Bloom is ending (a quit, a restart, the reset): work still under way stops instead of opening or changing anything.
     public bool Quitting { get; private set; }
 
+    /// Each step runs on its own: one that throws (or a start that failed part way left unmade) is logged and the rest
+    /// still run, so Bloom always ends.
     public void Quit(bool save = true)
     {
         Quitting = true;
         Log.Write("quit");
-        StopSchedule();
+        Step("schedule", StopSchedule);
         stalls?.Dispose(); // the saving and shutting down below may hold the UI thread on purpose
         if (save)
         {
-            CloseTutorial();
-            Tools.Save(); // where the tool windows are, before the settings are written
-            SaveAll();
-            UsageExport.Closed();
+            Step("tutorial", CloseTutorial);
+            Step("tools", () => Tools.Save()); // where the tool windows are, before the settings are written
+            Step("save", SaveAll);
+            Step("usage", UsageExport.Closed);
         }
-        DocWindow.RescueAll(); // a document is the user's file, kept even by the reset: what can't be written goes to a copy
+        Step("documents", DocWindow.RescueAll); // a document is the user's file, kept even by the reset: what can't be written goes to a copy
         DocWindow.Quitting();
-        Chats.Shutdown(save);
-        winKey?.Dispose();
-        winKeyAdmin?.Dispose();
-        WindowsToasts.Stop(); // PillTaskbar shows Windows' banners again
-        RunCardLink.Stop();
-        T3Link.Stop();
-        Addons.AddonHub.Quit(); // let go, not stopped: the host unloads by itself unless the next Bloom takes it over
-        Clipboard.Dispose();
-        Shortcuts?.Dispose();
-        tray?.Dispose();
-        Everything.Dispose();
-        Apps.Dispose();
-        Window.AllowClose = true;
+        Step("chats", () => Chats.Shutdown(save));
+        Step("win key", () => winKey?.Dispose());
+        Step("win key helper", () => winKeyAdmin?.Dispose());
+        Step("toasts", WindowsToasts.Stop); // PillTaskbar shows Windows' banners again
+        Step("run card", RunCardLink.Stop);
+        Step("t3", T3Link.Stop);
+        Step("add-ons", Addons.AddonHub.Quit); // let go, not stopped: the host unloads by itself unless the next Bloom takes it over
+        Step("clipboard", () => Clipboard?.Dispose());
+        Step("hotkeys", () => Shortcuts?.Dispose());
+        Step("tray", () => tray?.Dispose());
+        Step("everything", () => Everything?.Dispose());
+        Step("apps", () => Apps?.Dispose());
+        if (Window is not null) Window.AllowClose = true;
         Application.Current.Shutdown();
+    }
+
+    /// One step of ending Bloom: a throw goes to the log and the steps after it still run.
+    private static void Step(string what, Action step)
+    {
+        try
+        {
+            step();
+        }
+        catch (Exception e)
+        {
+            Log.Error("quit: " + what, e);
+        }
     }
 }
