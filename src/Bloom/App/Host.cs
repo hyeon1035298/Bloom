@@ -537,9 +537,7 @@ internal sealed partial class Host
             spaceWindow.Show();
         }
         else if (path is not null) spaceWindow.Scan(path);
-        if (spaceWindow.WindowState == WindowState.Minimized) spaceWindow.WindowState = WindowState.Normal;
-        spaceWindow.Activate();
-        Win32.ForceForeground(new System.Windows.Interop.WindowInteropHelper(spaceWindow).Handle);
+        Front(spaceWindow);
     }
 
     /// Kill Process: a snapshot now, then one every 1.5 s while the view is in front.
@@ -622,9 +620,7 @@ internal sealed partial class Host
         if (tour is { } open)
         {
             if (closed is not null) open.Closed += (_, _) => closed(); // the caller waits for the window that is up
-            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
-            open.Activate();
-            Win32.ForceForeground(new System.Windows.Interop.WindowInteropHelper(open).Handle);
+            Front(open);
             return;
         }
         var w = tour = new OnboardingWindow(this, only, env);
@@ -634,8 +630,7 @@ internal sealed partial class Host
             closed?.Invoke();
         };
         w.Show();
-        w.Activate();
-        Win32.ForceForeground(new System.Windows.Interop.WindowInteropHelper(w).Handle);
+        Front(w); // just shown: never minimized
     }
 
     public void OpenSettings() => OpenSettings(null);
@@ -660,10 +655,8 @@ internal sealed partial class Host
             settingsWindow.Activated += (_, _) => settingsWindow?.Refresh();
             settingsWindow.Show();
         }
-        if (settingsWindow.WindowState == WindowState.Minimized) settingsWindow.WindowState = WindowState.Normal;
         if (page is not null) settingsWindow.Page(page);
-        settingsWindow.Activate();
-        Win32.ForceForeground(new System.Windows.Interop.WindowInteropHelper(settingsWindow).Handle);
+        Front(settingsWindow);
     }
 
     /// 설정 opened from outside (`--settings-page`, SettingsHandoff): on that page when this Bloom has it — one of its
@@ -685,8 +678,7 @@ internal sealed partial class Host
     }
 
     /// The conversation Tab picks up: the last one, while 이어가기 is on and it was used in the last 30 minutes.
-    public ChatThread? TabThread => Settings.Current.TabContinuesLastThread && Chats.Latest is { } last
-        && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - last.Updated < 30 * 60 * 1000 && !last.Busy ? last : null;
+    public ChatThread? TabThread => Settings.Current.TabContinuesLastThread && Recent(Chats.Latest, edge: false) is { Busy: false } last ? last : null;
 
     /// Ask in a conversation: the one given, else the one Tab picks up, else a new one (`fresh`: always a new one).
     public void Ask(string text, ChatThread? t, bool fresh = false)
@@ -729,9 +721,16 @@ internal sealed partial class Host
         }
         else if (t is not null) chatWindow.Open(t);
         if (draft is { Length: > 0 } || files is { Count: > 0 }) chatWindow.Draft(draft, files);
-        if (chatWindow.WindowState == WindowState.Minimized) chatWindow.WindowState = WindowState.Normal;
-        chatWindow.Activate();
-        Win32.ForceForeground(new System.Windows.Interop.WindowInteropHelper(chatWindow).Handle);
+        Front(chatWindow);
+    }
+
+    /// One of Bloom's own windows in front: back from the taskbar when minimized, activated, and given the foreground
+    /// Windows may hold back from a window that didn't take the last input.
+    private static void Front(System.Windows.Window w)
+    {
+        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        w.Activate();
+        Win32.ForceForeground(new System.Windows.Interop.WindowInteropHelper(w).Handle);
     }
 
     /// The AI 채팅 shortcut: the window comes forward, or goes down when it is already in front.
@@ -741,8 +740,16 @@ internal sealed partial class Host
         else OpenChatWindow();
     }
 
-    /// The conversation, if it was used in the last 30 minutes (an older one isn't "the last one" any more).
-    private static ChatThread? Recent(ChatThread? t) => t is not null && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - t.Updated <= 30 * 60 * 1000 ? t : null;
+    /// The conversation, if it was used in the last 30 minutes (an older one isn't "the last one" any more). `edge`: one
+    /// used exactly 30 minutes ago still counts (Tab's pick leaves it out).
+    private static ChatThread? Recent(ChatThread? t, bool edge = true)
+    {
+        if (t is null) return null;
+        long age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - t.Updated;
+        return age < RecentMs || (edge && age == RecentMs) ? t : null;
+    }
+
+    private const long RecentMs = 30 * 60 * 1000;
 
     // ── import ──────────────────────────────────────────────────────────────────────────────────
     /// Pending debounced writes go to disk now (quit, restart, Windows signing out).
