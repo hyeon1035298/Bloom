@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.8.3
+
+- Search: Keywords work even when your keyboard is set to Korean. Typing 'ㅜ cat' searches Naver just like 'n cat'.
+
+### 한국어
+
+- 검색: 단축어를 한글 자판 상태로 쳐도 알아봅니다. 'ㅜ 고양이'를 입력해도 'n 고양이'처럼 네이버에서 찾습니다.
+
 ## 1.8.2
 
 - Fixed: If the settings file couldn't be read at startup, clicking 'Reset Settings to Default' did nothing and restarted Bloom with the old settings. Bloom now reads the file again, and if it still can't be read, notifies you instead of restarting.

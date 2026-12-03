@@ -99,13 +99,14 @@ internal sealed class Quicklinks
 
     public static void Flush() => saver?.Flush();
 
-    /// "yt 고양이" → (YouTube, "고양이"); the keyword alone with a space waits for the words.
+    /// "yt 고양이" → (YouTube, "고양이"), "ㅛㅅ 고양이" too (the same keys in Korean mode); the keyword alone with a space
+    /// waits for the words.
     public static (Quicklink link, string query)? Typed(string text)
     {
         int sp = text.IndexOf(' ');
         if (sp <= 0) return null;
         string kw = text[..sp];
-        var q = Current.Items.FirstOrDefault(x => x.TakesQuery && string.Equals(x.Keyword, kw, StringComparison.OrdinalIgnoreCase));
+        var q = KeywordMatch.Find(Current.Items.Where(x => x.TakesQuery), x => x.Keyword, kw);
         return q is null ? null : (q, text[(sp + 1)..]);
     }
 

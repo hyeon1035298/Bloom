@@ -109,18 +109,18 @@ internal static class Providers
 
     private static int Int(JsonElement e, string key, int fallback) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i) ? i : fallback;
 
-    /// "ff 보고서" → (the "ff" provider, "보고서"). The keyword is whole (followed by a space) and compared without case;
-    /// "ff" alone is not a call. The rest may be empty ("ff "): the row then asks for words.
-    /// A provider wins over everything else that uses the same keyword (quicklinks like "yt", commands).
+    /// "ff 보고서" → (the "ff" provider, "보고서"). The keyword is whole (followed by a space) and compared as
+    /// KeywordMatch.Same does (no case, either input mode); "ff" alone is not a call. The rest may be empty ("ff "): the
+    /// row then asks for words. A provider wins over everything else that uses the same keyword (quicklinks like "yt",
+    /// commands).
     public static (Provider provider, string rest)? Match(string text, IReadOnlyList<Provider>? providers = null)
     {
         string t = text.TrimStart();
-        foreach (var p in providers ?? Current)
-        {
-            if (t.Length <= p.Keyword.Length || !t.StartsWith(p.Keyword, StringComparison.OrdinalIgnoreCase) || !char.IsWhiteSpace(t[p.Keyword.Length])) continue;
-            return (p, t[p.Keyword.Length..].Trim());
-        }
-        return null;
+        int sp = 0;
+        while (sp < t.Length && !char.IsWhiteSpace(t[sp])) sp++;
+        if (sp == 0 || sp == t.Length) return null;
+        var p = KeywordMatch.Find(providers ?? Current, x => x.Keyword, t[..sp]);
+        return p is null ? null : (p, t[sp..].Trim());
     }
 
     /// Only http and https are opened in the browser: nothing that runs a program or reads a file.

@@ -117,14 +117,14 @@ internal sealed partial class UserCommands
         int sp = text.IndexOf(' ');
         if (sp <= 0) return null;
         string kw = text[..sp];
-        var c = Current.Items.FirstOrDefault(x => x.TakesInput && string.Equals(x.Keyword, kw, StringComparison.OrdinalIgnoreCase));
+        var c = KeywordMatch.Find(Current.Items.Where(x => x.TakesInput), x => x.Keyword, kw);
         return c is null ? null : (c, text[(sp + 1)..]);
     }
 
-    /// Is the keyword free (among 내 명령 and the browser shortcuts)?
+    /// Is the keyword free (among 내 명령 and the browser shortcuts)? "ㅜ" is taken when "n" is: they are the same keys.
     public static bool KeywordFree(string keyword, string? self) =>
-        !Current.Items.Any(x => x.Id != self && string.Equals(x.Keyword, keyword, StringComparison.OrdinalIgnoreCase))
-        && !Quicklinks.Current.Items.Any(x => x.Id != self && string.Equals(x.Keyword, keyword, StringComparison.OrdinalIgnoreCase));
+        !Current.Items.Any(x => x.Id != self && KeywordMatch.Same(x.Keyword, keyword))
+        && !Quicklinks.Current.Items.Any(x => x.Id != self && KeywordMatch.Same(x.Keyword, keyword));
 
     // ── what a command does ─────────────────────────────────────────────────────────────────────
     /// {input}, {date} (2026-10-08), {time} (14:05), {clipboard}; a snippet's "\n" is a new line.
