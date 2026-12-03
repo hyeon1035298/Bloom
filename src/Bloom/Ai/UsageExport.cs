@@ -96,6 +96,15 @@ internal static class UsageExport
         return list;
     }
 
+    /// The limit an account's taskbar shows (its pick in 설정 > AI 사용량 while the account still has it), else its
+    /// week, else its first: the AI chat window's account chip shows the same one.
+    public static UsageLimit? BarLimit(UsageAccount card, AiAccount a)
+    {
+        var taken = new HashSet<string>();
+        var keyed = Ordered(card.Limits).Select(l => (l, key: Key(l, taken))).ToList();
+        return keyed.Find(x => x.key is not null && x.key == a.Bar).l ?? keyed.Find(x => x.key == "week").l ?? keyed.FirstOrDefault().l;
+    }
+
     // A reader takes the longest window (the later one on a tie) and only the first four limits: the 5-hour session
     // first, then at most two models' weeks, the all-models week last, so it stays the week a reader finds and the cap never cuts it.
     private static List<UsageLimit> Ordered(List<UsageLimit> limits)

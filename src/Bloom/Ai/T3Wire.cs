@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Bloom.Ai;
 
 /// A thread in T3's list (t3_thread_list, or the `thread` of a t3_thread_read): its project, title and status, the
-/// provider instance and model it runs on, when it last changed, whether it is settled (marked done in T3), and how
-/// many requests wait on the user (0 when the list doesn't say).
-internal sealed record T3Row(string Id, string? ProjectId, string Title, string Status, string Instance, string Model, DateTime Updated, bool Settled, int Pending)
+/// provider instance and model it runs on, when it last changed, whether it is settled (marked done in T3), how many
+/// requests wait on the user (0 when the list doesn't say), and whether T3 pins it (first in its project) or keeps it
+/// archived (not listed).
+internal sealed record T3Row(string Id, string? ProjectId, string Title, string Status, string Instance, string Model, DateTime Updated, bool Settled, int Pending, bool Pinned = false, bool Archived = false)
 {
     /// T3 has a turn of it going or about to (it reads on, and a send steers it).
     public bool Active => T3Wire.ActiveStatus(Status);
@@ -50,14 +52,16 @@ internal static class T3Wire
     /// A thread Bloom lists: a top-level one (T3 lists a subagent's even when asked not to, through `parentThreadId`
     /// or `relationshipToParent`), neither archived nor snoozed.
     internal static bool Shown(JsonObject thread) =>
-        Str(thread["parentThreadId"]) is null && Str(thread["relationshipToParent"]) is not "subagent"
-        && thread["archived"]?.GetValueKind() != JsonValueKind.True && thread["snoozed"]?.GetValueKind() != JsonValueKind.True;
+        Str(thread["parentThreadId"]) is null && Str(thread["relationshipToParent"]) is not "subagent" && !Archived(thread) && !True(thread["snoozed"]);
+
+    /// T3 keeps the thread archived: `archived` in a read, `archivedAt` where an answer names it.
+    private static bool Archived(JsonObject thread) => True(thread["archived"]) || Str(thread["archivedAt"]) is not null;
 
     public static T3Row? Row(JsonNode? thread)
     {
         if (thread is not JsonObject o || Str(o["threadId"]) is not { Length: > 0 } id) return null;
         return new T3Row(id, Str(o["projectId"]), Str(o["title"]) ?? "", Str(o["status"]) ?? "idle", Str(o["providerInstanceId"]) ?? "", Str(o["model"]) ?? "",
-            Time(o["updatedAt"]) ?? Time(o["createdAt"]) ?? DateTime.MinValue, o["settled"]?.GetValueKind() == JsonValueKind.True, Int(o["pendingRequestCount"]) ?? 0);
+            Time(o["updatedAt"]) ?? Time(o["createdAt"]) ?? DateTime.MinValue, True(o["settled"]), Int(o["pendingRequestCount"]) ?? 0, True(o["pinned"]), Archived(o));
     }
 
     /// t3_thread_read: the thread and a page of its items, in position order.
@@ -68,10 +72,10 @@ internal static class T3Wire
             foreach (var i in list)
             {
                 if (i is not JsonObject o || Int(o["position"]) is not { } position || Str(o["itemId"]) is not { Length: > 0 } id) continue;
-                items.Add(new T3Item(position, id, Str(o["type"]) ?? "", Str(o["status"]) ?? "", Str(o["text"]) ?? "", Str(o["title"]), o["textTruncated"]?.GetValueKind() == JsonValueKind.True));
+                items.Add(new T3Item(position, id, Str(o["type"]) ?? "", Str(o["status"]) ?? "", Str(o["text"]) ?? "", Str(o["title"]), True(o["textTruncated"])));
             }
         items.Sort((a, b) => a.Position.CompareTo(b.Position));
-        return new T3Page(Row(answer["thread"]), items, Int(answer["nextPosition"]), answer["hasMore"]?.GetValueKind() == JsonValueKind.True, Int(answer["earlierPosition"]));
+        return new T3Page(Row(answer["thread"]), items, Int(answer["nextPosition"]), True(answer["hasMore"]), Int(answer["earlierPosition"]));
     }
 
     /// t3_project_list: the projects (not archived nor deleted) and the cursor of the page after.
@@ -90,6 +94,108 @@ internal static class T3Wire
 
     /// The id of the thread t3_thread_launch made (`threadId`, or the `thread` it gives back); null when it names none.
     public static string? Launched(JsonNode answer) => Str(answer["threadId"]) ?? Str(answer["thread"]?["threadId"]) ?? Str(answer["id"]);
+
+    /// t3_thread_configure read (no modelSelection asked): the provider instance, model and options the thread runs
+    /// with; null when it names no model.
+    public static (string Instance, string Model, JsonArray Options)? Setup(JsonNode answer) =>
+        answer["modelSelection"] is JsonObject s && Str(s["model"]) is { } model
+            ? (Str(s["instanceId"]) ?? Str(s["provider"]) ?? "", model, Options(s["options"]))
+            : null;
+
+    /// A model's options in the form T3 answers with, `[{id, value}]`; T3 also takes the older `{id: value}`, read the same.
+    public static JsonArray Options(JsonNode? options)
+    {
+        var list = new JsonArray();
+        if (options is JsonArray array)
+        {
+            foreach (var o in array)
+                if (o is JsonObject one && Str(one["id"]) is { } id) list.Add(new JsonObject { ["id"] = id, ["value"] = one["value"]?.DeepClone() });
+        }
+        else if (options is JsonObject named)
+            foreach (var (id, value) in named) list.Add(new JsonObject { ["id"] = id, ["value"] = value?.DeepClone() });
+        return list;
+    }
+
+    /// The value of option `id` in `options` (Options' form) as text; null when it isn't there.
+    public static string? OptionValue(JsonArray? options, string id) =>
+        options?.OfType<JsonObject>().FirstOrDefault(o => Str(o["id"]) == id)?["value"] is JsonValue v ? Text(v) : null;
+
+    /// `options` with option `id` set to `value` (added at the end when it isn't there), the rest as they were.
+    public static JsonArray WithOption(JsonArray? options, string id, string value)
+    {
+        var list = new JsonArray();
+        bool set = false;
+        foreach (var o in options?.OfType<JsonObject>() ?? [])
+        {
+            if (Str(o["id"]) != id) list.Add(o.DeepClone());
+            else if (!set)
+            {
+                list.Add(new JsonObject { ["id"] = id, ["value"] = value });
+                set = true;
+            }
+        }
+        if (!set) list.Add(new JsonObject { ["id"] = id, ["value"] = value });
+        return list;
+    }
+
+    /// orchestrator_capabilities: T3's provider instances, each with its models and their options.
+    public static T3Catalog Catalog(JsonNode answer)
+    {
+        var providers = new List<T3Provider>();
+        if (answer["providers"] is JsonArray list)
+            foreach (var p in list)
+            {
+                if (p is not JsonObject o || Str(o["providerInstanceId"]) is not { } instance) continue;
+                var models = new List<T3CatalogModel>();
+                if (o["models"] is JsonArray ms)
+                    foreach (var m in ms)
+                        if (m is JsonObject mo && Str(mo["id"]) is { } id) models.Add(new T3CatalogModel(id, Str(mo["label"]), CatalogOptions(mo["options"])));
+                // T3 names a provider instance turned off in its settings by a constraint, not by a field of its own
+                bool off = o["constraints"] is JsonArray c && c.Any(x => Str(x)?.Contains("disabled", StringComparison.OrdinalIgnoreCase) == true);
+                providers.Add(new T3Provider(instance, Str(o["driverKind"]) ?? "", Str(o["displayName"]) ?? instance, !off, models));
+            }
+        return new T3Catalog(providers);
+    }
+
+    private static List<T3Option> CatalogOptions(JsonNode? options)
+    {
+        var list = new List<T3Option>();
+        if (options is not JsonArray array) return list;
+        foreach (var o in array)
+        {
+            if (o is not JsonObject one || Str(one["id"]) is not { } id) continue;
+            var values = one["values"] is JsonArray vs ? vs.OfType<JsonValue>().Select(Text).OfType<string>().ToList() : new List<string>();
+            list.Add(new T3Option(id, values, one["default"] is JsonValue d ? Text(d) : null));
+        }
+        return list;
+    }
+
+    /// t3_attachment_prepare_upload: the upload's id and the path on T3's own address its bytes go to; null when T3
+    /// named no id, or a path that isn't its upload route (its `uploadUrl` is never used: the bytes go to T3 alone).
+    public static (string Id, string Path)? Ticket(JsonNode answer) =>
+        Str(answer["attachmentId"]) is { } id && Str(answer["relativeUrl"]) is { } path && UploadPath(path) ? (id, path) : null;
+
+    /// T3's upload route with one token after it (letters, digits, `_ - .`), nothing more.
+    internal static bool UploadPath(string path) =>
+        path.StartsWith(UploadRoute, StringComparison.Ordinal) && path.Length > UploadRoute.Length && !path.Contains("..", StringComparison.Ordinal)
+        && path[UploadRoute.Length..].All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
+
+    private const string UploadRoute = "/api/attachments/upload/";
+
+    /// t3_thread_send_attachments: the status of the run the message went to ("queued": a turn after the one running).
+    public static string? RunStatus(JsonNode answer) => Str(answer["status"]);
+
+    private static bool True(JsonNode? n) => n?.GetValueKind() == JsonValueKind.True;
+
+    /// A value as text: a string as it is, true/false and numbers as JSON writes them.
+    private static string? Text(JsonValue v) => v.GetValueKind() switch
+    {
+        JsonValueKind.String => v.GetValue<string>(),
+        JsonValueKind.True => "true",
+        JsonValueKind.False => "false",
+        JsonValueKind.Number => v.ToJsonString(),
+        _ => null,
+    };
 
     private static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrEmpty(s) ? s : null;
 

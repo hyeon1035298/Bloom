@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -77,6 +78,18 @@ internal static partial class Captures
         Made("업무", "Work", false, open, threads[1]);
         Made("여행", "Trips", true, threads[2]);
         var study = Made("공부", "Study", false, threads[3]);
+        // T3's section under the chats: made-up threads, nothing asked of T3 (QuietT3)
+        var t3 = host.Chats.T3;
+        var link = t3.Link;
+        t3.Link = new QuietT3();
+        DateTime utc = DateTime.UtcNow;
+        t3.SetForQa(new List<T3Row>
+        {
+            new("qa-t1", "p1", Tr("결제 화면 테스트 보강", "Shore up the checkout tests"), "running", "claudeAgent", "claude-opus-5-5", utc.AddMinutes(-2), false, 0),
+            new("qa-t2", "p1", Tr("로그인 범위 정하기", "Scope the login rework"), "waiting", "claudeAgent", "claude-opus-5-5", utc.AddMinutes(-9), false, 1),
+            new("qa-t3", "p1", Tr("의존성 올리기", "Bump the dependencies"), "idle", "claudeAgent", "claude-sonnet-5-5", utc.AddHours(-1), false, 0, Pinned: true),
+            new("qa-t4", "p2", Tr("README 번역 점검", "Check the README translation"), "idle", "codex", "gpt-6", utc.AddDays(-1), true, 0),
+        }, new List<T3Project> { new("p1", "shop-web", null, null, null, null), new("p2", "docs", null, null, null, null) });
         var cw = new ChatWindow(host, open) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false };
         try
         {
@@ -106,6 +119,22 @@ internal static partial class Captures
             cw.Height = 720;
             await Task.Delay(200);
             cw.CaptureMenuForQa(open, Path.Combine(dir, $"{l}-dark-cw5-menu.png"));
+            cw.CaptureAccountsForQa(Path.Combine(dir, $"{l}-dark-cw9-accounts.png"));
+            await cw.HandoffForQa(true);
+            await Cap("dark-cw10-handoff");
+            await cw.HandoffForQa(false);
+            cw.CaptureT3MenuForQa(t3.Rows[2], Path.Combine(dir, $"{l}-dark-cw11-t3-menu.png"));
+            // a T3 thread with nine files waiting (two from before): the ninth is past T3's eight, and says so on its chip
+            var notes = new List<string>();
+            for (int i = 1; i <= 7; i++)
+            {
+                notes.Add(Path.Combine(dir, Tr($"메모 {i}.txt", $"note {i}.txt")));
+                await File.WriteAllTextAsync(notes[^1], "qa");
+            }
+            cw.Open(t3.Chat(t3.Rows[0]));
+            cw.Draft(null, notes);
+            await Cap("dark-cw12-t3-files");
+            cw.Open(open);
             var fresh = host.Chats.NewGroup();
             cw.RenameForQa(fresh, true);
             await Cap("dark-cw6-new-group");
@@ -121,6 +150,8 @@ internal static partial class Captures
         finally
         {
             cw.Close();
+            t3.Link = link;
+            t3.SetForQa(new List<T3Row>(), new List<T3Project>());
             host.Chats.SetLiveForQa(open, false);
             foreach (var g in host.Chats.Groups.ToList()) host.Chats.DeleteGroup(g);
             foreach (var t in threads) host.Chats.Threads.Remove(t);

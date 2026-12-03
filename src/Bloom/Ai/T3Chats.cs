@@ -16,7 +16,7 @@ namespace Bloom.Ai;
 /// disk (the chats are ChatThreads with a T3Ref, never in Chats.Threads) and gives the threads none of Bloom's tools.
 /// Every call goes through T3Agent, so 설정 > AI 'T3 Code 연결' off asks T3 nothing. An
 /// Antigravity thread is view-only: read and shown, never sent to, stopped or answered, and no new one made on it. UI thread.
-internal sealed class T3Chats
+internal sealed partial class T3Chats
 {
     private sealed class AgentLink : IT3Link
     {
@@ -27,6 +27,7 @@ internal sealed class T3Chats
         public Task<T3Agent.Sent> Answer(string thread, IReadOnlyDictionary<string, string> given, CancellationToken ct) => Task.Run(() => T3Agent.AnswerTo(thread, given, ct));
         public Task<T3Agent.Sent> Stop(string thread, CancellationToken ct) => Task.Run(() => T3Agent.StopThread(thread, ct));
         public Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> Pending(string thread, CancellationToken ct) => Task.Run(() => T3Agent.PendingOf(thread, ct));
+        public Task<string> Upload(string uploadPath, string path, long size, CancellationToken ct) => Task.Run(() => T3Agent.Upload(uploadPath, path, size, ct));
     }
 
     /// The first page of a thread opened, the size of each page read after, and the longest text an item gives.
@@ -44,7 +45,7 @@ internal sealed class T3Chats
     private readonly Dictionary<string, T3Mirror> mirrors = new();
     private readonly Dictionary<string, int> after = new(); // where each followed thread reads on from
     private readonly Dictionary<string, List<Echo>> echoes = new(); // what was sent and isn't in T3's items yet
-    private readonly Dictionary<string, (string Text, string Note)> failed = new(); // the last send that didn't go
+    private readonly Dictionary<string, (string Text, List<string>? Files, string Note)> failed = new(); // the last send that didn't go
     private readonly CancellationTokenSource life = new();
     private DispatcherTimer? timer;
     private ChatThread? followed;
@@ -59,7 +60,8 @@ internal sealed class T3Chats
     /// Wakes come at most this often; one sooner is held until then.
     private static readonly TimeSpan WakeGap = TimeSpan.FromSeconds(2);
 
-    private sealed record Echo(string Text, int UsersBefore, DateTime At);
+    /// What was sent (its words, the files sent with it), how many user messages T3 had then, and when.
+    private sealed record Echo(string Text, int UsersBefore, DateTime At, List<string>? Files = null);
 
     public IT3Link Link { get; set; } = new AgentLink();
 
@@ -167,13 +169,15 @@ internal sealed class T3Chats
         if (DateTime.UtcNow - listedAt > ListStale) _ = Refresh();
     }
 
-    /// The list's threads by project, in the order of each project's newest thread; a thread of no project (scratch)
-    /// under "폴더 없이", one of a project T3 no longer lists under its id.
+    /// The list's threads by project, in the order of each project's newest thread, the ones T3 pins first in each (else
+    /// newest first, as listed); a thread of no project (scratch) under "폴더 없이", one of a project T3 no longer lists
+    /// under its id. An archived one is left out.
     internal static List<(string? ProjectId, string Title, List<T3Row> Rows)> Groups(IEnumerable<T3Row> rows, IReadOnlyList<T3Project> projects)
     {
         var groups = new List<(string? ProjectId, string Title, List<T3Row> Rows)>();
         foreach (var row in rows)
         {
+            if (row.Archived) continue;
             int at = groups.FindIndex(g => g.ProjectId == row.ProjectId);
             if (at < 0)
             {
@@ -182,6 +186,16 @@ internal sealed class T3Chats
                 at = groups.Count - 1;
             }
             groups[at].Rows.Add(row);
+        }
+        foreach (var g in groups)
+        {
+            // a stable split: each part keeps the list's order
+            var pinned = g.Rows.Where(r => r.Pinned).ToList();
+            if (pinned.Count == 0 || pinned.Count == g.Rows.Count) continue;
+            var rest = g.Rows.Where(r => !r.Pinned).ToList();
+            g.Rows.Clear();
+            g.Rows.AddRange(pinned);
+            g.Rows.AddRange(rest);
         }
         return groups;
     }
@@ -241,7 +255,7 @@ internal sealed class T3Chats
     }
 
     /// The models a new thread can start on: those T3's projects start with, the one last picked, those of the threads
-    /// listed (T3 says no more of what it has without its catalog); none of Antigravity's.
+    /// listed, then those of T3's catalog once read (Capabilities); none of Antigravity's.
     public List<string> Models()
     {
         var list = new List<string>();
@@ -252,6 +266,10 @@ internal sealed class T3Chats
         foreach (var p in Projects) Add(p.Instance is { Length: > 0 } && p.Model is { Length: > 0 } ? AiModels.T3(p.Instance, p.Model) : null);
         Add(Settings.Current.T3Pick);
         foreach (var r in Rows) Add(r.Instance.Length > 0 && r.Model.Length > 0 ? AiModels.T3(r.Instance, r.Model) : null);
+        // then what each instance T3 has on can run (its short list, once Capabilities has read it)
+        foreach (var p in Catalog?.Providers ?? [])
+            if (p.Enabled)
+                foreach (var m in p.Models) Add(AiModels.T3(p.Instance, m.Id));
         return list;
     }
 
@@ -274,6 +292,7 @@ internal sealed class T3Chats
         {
             r.ProjectId = row.ProjectId;
             r.Settled = row.Settled;
+            r.Pinned = row.Pinned;
             r.Status = row.Status;
             if (row.Instance.Length > 0) r.ViewOnly = T3Threads.AntigravityInstance(row.Instance);
             if (row.Pending > 0) r.Pending = row.Pending;
@@ -394,6 +413,7 @@ internal sealed class T3Chats
         {
             mirrors[id] = mirror = new T3Mirror();
             t.Messages.Clear();
+            _ = ReadSetup(t); // the level it runs with, for the model menu
         }
         mirror.Take(page.Items);
         if (page.Thread is { } row)
@@ -447,14 +467,14 @@ internal sealed class T3Chats
             sent.RemoveAll(e => DateTime.UtcNow - e.At > TimeSpan.FromMinutes(2) || fresh.Where(m => m.Role == "user").Skip(e.UsersBefore).Any(m => m.Text.Trim() == e.Text.Trim()));
             foreach (var e in sent)
             {
-                fresh.Add(new ChatMessage { Role = "user", Text = e.Text });
+                fresh.Add(new ChatMessage { Role = "user", Text = e.Text, Files = e.Files });
                 if (!t.T3.Active) fresh.Add(new ChatMessage { Role = "assistant", Streaming = true, Status = Tr("보내는 중…", "Sending…") });
             }
             if (sent.Count > 0 && t.T3.Active && fresh[^1].Role == "user") fresh.Add(new ChatMessage { Role = "assistant", Streaming = true });
         }
         if (failed.TryGetValue(id, out var no))
         {
-            fresh.Add(new ChatMessage { Role = "user", Text = no.Text });
+            fresh.Add(new ChatMessage { Role = "user", Text = no.Text, Files = no.Files });
             fresh.Add(new ChatMessage { Role = "assistant", Error = true, Text = no.Note });
         }
         if (question is not null || approval)
@@ -495,7 +515,7 @@ internal sealed class T3Chats
         if (!sent.Ok)
         {
             echoes.Remove(id);
-            failed[id] = (text, Notices.SentNote(sent));
+            failed[id] = (text, null, Notices.SentNote(sent));
             Render(t, null, false);
             return;
         }
@@ -509,10 +529,10 @@ internal sealed class T3Chats
         _ = Refresh();
     }
 
-    private void Add(string id, string text)
+    private void Add(string id, string text, List<string>? files = null)
     {
         if (!echoes.TryGetValue(id, out var list)) echoes[id] = list = new();
-        list.Add(new Echo(text, mirrors.TryGetValue(id, out var m) ? m.Messages(false).Count(x => x.Role == "user") : 0, DateTime.UtcNow));
+        list.Add(new Echo(text, mirrors.TryGetValue(id, out var m) ? m.Messages(false).Count(x => x.Role == "user") : 0, DateTime.UtcNow, files));
     }
 
     /// ■ or Esc: T3 interrupts the thread's turn (never an Antigravity one's).
@@ -553,30 +573,35 @@ internal sealed class T3Chats
     }
 
     /// The first message of a new chat: T3 makes the thread (in its project's own checkout, or a new scratch folder) at
-    /// full access on the model picked, and the chat follows it from then on.
-    private async Task Launch(ChatThread t, string text)
+    /// full access on the model picked (at the level picked, Configure), titled `title` (else after the words), with
+    /// the uploads `attachments` (the `files` they are, shown on the message), and the chat follows it from then on.
+    /// The new thread's id, or why there is none: no-model, busy (the launch before is still out), shutdown, or how
+    /// T3's answer went (Got.Why; failed when it named no thread).
+    private async Task<(string? Id, string Why)> Launch(ChatThread t, string text, string? title = null, JsonArray? attachments = null, List<string>? files = null)
     {
         var r = t.T3!;
         if (AiModels.T3Parts(t.Model) is not { } model)
         {
             Noted?.Invoke(t, Tr("먼저 모델을 선택하세요", "Select a model first"));
-            return;
+            return (null, "no-model");
         }
-        if (t.Messages.Any(m => m.Streaming)) return; // the launch before is still out
-        string launch = string.Join("\n", text, r.ProjectId, r.Scratch, t.Model);
+        if (t.Messages.Any(m => m.Streaming)) return (null, "busy");
+        string uploads = string.Join(",", attachments?.Select(a => a?["id"]?.GetValue<string>()) ?? []);
+        string launch = string.Join("\n", text, r.ProjectId, r.Scratch, t.Model, r.Effort, uploads);
         if (r.LaunchId is null || r.LaunchOf != launch)
         {
             r.LaunchId = Guid.NewGuid().ToString();
             r.LaunchOf = launch;
         }
-        t.Title = TitleOf(text);
+        t.Title = title ?? TitleOf(text);
         t.Messages.Clear();
-        t.Messages.Add(new ChatMessage { Role = "user", Text = text });
+        t.Messages.Add(new ChatMessage { Role = "user", Text = text, Files = files });
         t.Messages.Add(new ChatMessage { Role = "assistant", Streaming = true, Status = Tr("T3에 스레드를 만드는 중…", "Creating thread in T3…") });
         updated(t);
         var project = Projects.FirstOrDefault(p => p.Id == r.ProjectId);
-        var got = await Link.Act("t3_thread_launch", LaunchArgs(t.Title, text, r.Scratch ? null : r.ProjectId, model.Instance, model.Model, project, r.LaunchId), life.Token);
-        if (shutdown) return;
+        (string, string)? effort = r.Effort is { } level && EffortsFor(t.Model, t) is { } e ? (e.OptionId, level) : null;
+        var got = await Link.Act("t3_thread_launch", LaunchArgs(t.Title, text, r.Scratch ? null : r.ProjectId, model.Instance, model.Model, project, r.LaunchId, attachments, effort), life.Token);
+        if (shutdown) return (null, "shutdown");
         if (got.Node is not { } node || T3Wire.Launched(node) is not { } id)
         {
             t.Messages[^1].Streaming = false;
@@ -586,7 +611,7 @@ internal sealed class T3Chats
                 : got.Why is T3Agent.ViewOnly or T3Agent.Unchecked ? Notices.SentNote(new T3Agent.Sent(false, got.Why)) : Tr("T3에서 스레드를 만들지 못했습니다. 같은 메시지를 다시 보내면 동일한 요청으로 다시 시도합니다.", "T3 could not create the thread. Send the same message again to retry the request.");
             t.Messages.RemoveAt(0);
             updated(t);
-            return;
+            return (null, got.Node is null ? got.Why : "failed");
         }
         r.ThreadId = id;
         r.Status = "running";
@@ -596,20 +621,24 @@ internal sealed class T3Chats
         Settings.Current.T3Project = r.Scratch ? ScratchKey : r.ProjectId;
         Settings.Save();
         // what was typed shows until T3's own copy of it is read
-        echoes[id] = new List<Echo> { new(text, 0, DateTime.UtcNow) };
+        echoes[id] = new List<Echo> { new(text, 0, DateTime.UtcNow, files) };
         if (followed is null && visible) followed = t;
         _ = Refresh();
         if (ReferenceEquals(followed, t)) _ = Tick();
         else updated(t);
+        return (id, "");
     }
 
     /// t3_thread_launch's arguments: a project's thread in that project's own checkout (`root`), a scratch one in a new
-    /// folder; full access, the default interaction; the project's own options for its own model; `launchId` so a send
-    /// again after a lost answer makes the same thread.
-    internal static JsonObject LaunchArgs(string title, string text, string? projectId, string instance, string model, T3Project? project, string launchId)
+    /// folder; full access, the default interaction; the project's own options for its own model, with the level
+    /// `effort` (its option's id and value) over them; the uploads `attachments`; `launchId` so a send again after a
+    /// lost answer makes the same thread.
+    internal static JsonObject LaunchArgs(string title, string text, string? projectId, string instance, string model, T3Project? project, string launchId, JsonArray? attachments = null, (string Id, string Value)? effort = null)
     {
         var selection = new JsonObject { ["instanceId"] = instance, ["model"] = model };
-        if (project is { Options: { } options } && project.Instance == instance && project.Model == model) selection["options"] = options.DeepClone();
+        JsonArray? options = project is { Options: { } own } && project.Instance == instance && project.Model == model ? T3Wire.Options(own) : null;
+        if (effort is { } level) options = T3Wire.WithOption(options, level.Id, level.Value);
+        if (options is { Count: > 0 }) selection["options"] = options;
         var args = new JsonObject
         {
             ["title"] = title,
@@ -619,6 +648,7 @@ internal sealed class T3Chats
             ["interactionMode"] = "default",
             ["clientRequestId"] = launchId,
         };
+        if (attachments is { Count: > 0 }) args["attachments"] = attachments.DeepClone();
         if (projectId is not null)
         {
             args["projectId"] = projectId;

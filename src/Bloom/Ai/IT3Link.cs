@@ -16,4 +16,8 @@ internal interface IT3Link
     Task<T3Agent.Sent> Answer(string thread, IReadOnlyDictionary<string, string> given, CancellationToken ct);
     Task<T3Agent.Sent> Stop(string thread, CancellationToken ct);
     Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> Pending(string thread, CancellationToken ct);
+
+    /// A file's bytes to T3's upload path (T3Agent.Upload): "" taken, else why not. A stand-in that never reaches T3
+    /// (the QA pictures') takes nothing.
+    Task<string> Upload(string uploadPath, string path, long size, CancellationToken ct) => Task.FromResult("t3-off");
 }

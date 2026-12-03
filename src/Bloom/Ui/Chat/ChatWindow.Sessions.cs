@@ -13,78 +13,69 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The chat window's left column: 새 대화, a filter, the groups (ChatWindow.Groups), then the other conversations by day
-/// (오늘 · 어제 · 지난 7일 · 이전), the open one in rose. A dot marks a conversation whose CLI session still runs; hovering
-/// shows 세션 종료, ⋯ (groups, delete) and 삭제 (two clicks); a conversation can be dragged onto a group. Under the list,
-/// how many sessions run and 모두 종료.
+/// The chat window's left column: its title with 찾기 and 새 대화, a filter that opens on 찾기 or Ctrl+F, one list —
+/// Bloom's chats (the groups (ChatWindow.Groups), then the others, newest first) and under them T3's projects with
+/// their threads (ChatWindow.T3) — and the account chip at the foot (ChatWindow.Account). A row is one line: a dot while
+/// its session runs, its name, who answers and when; hovering shows 세션 종료, ⋯ (groups, delete) and 삭제 (two clicks);
+/// a conversation can be dragged onto a group.
 internal sealed partial class ChatWindow
 {
     private TextBox find = null!;
+    private SmoothBorder findCard = null!;
     private readonly StackPanel list = new();
     private readonly ScrollViewer listScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Background = Brushes.Transparent };
     private readonly ContentControl running = new();
     private int listKey;
 
+    /// Segoe Fluent's "Edit" pen: the 새 대화 key at the top of the list.
+    private const char NewGlyph = '';
+
     private FrameworkElement BuildSide()
     {
         var side = new Grid();
-        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // 새 대화
-        var plus = Theme.Glyph(G.Add, 13, Theme.P.Accent);
-        plus.VerticalAlignment = VerticalAlignment.Center;
-        plus.Margin = new Thickness(0, 0, 10, 0);
-        var label = Theme.T(Tr("새 대화", "New chat"), 13.5, Theme.P.AccentText, Theme.Semi);
-        var caps = Keys.Caps("Ctrl+N");
-        caps.VerticalAlignment = VerticalAlignment.Center;
-        var g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.Children.Add(plus);
-        Grid.SetColumn(label, 1);
-        g.Children.Add(label);
-        Grid.SetColumn(caps, 2);
-        g.Children.Add(caps);
-        var fresh = new SmoothBorder
-        {
-            Height = 38,
-            CornerRadius = new CornerRadius(9),
-            Background = Theme.P.AccentSoft,
-            Padding = new Thickness(13, 0, 8, 0),
-            Margin = new Thickness(10, 14, 10, 8),
-            Cursor = Cursors.Hand,
-            Child = g,
-        };
-        fresh.MouseLeftButtonUp += (_, e) =>
-        {
-            Open(NewChat());
-            e.Handled = true;
-        };
-        side.Children.Add(fresh);
+        // AI 채팅, with 찾기 and 새 대화
+        var head = new Grid { Margin = new Thickness(16, 0, 8, 0) };
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var spark = Theme.Sparkle(13, Theme.P.Accent);
+        spark.VerticalAlignment = VerticalAlignment.Center;
+        spark.Margin = new Thickness(0, 0, 9, 0);
+        head.Children.Add(spark);
+        var name = Theme.T(Tr("AI 채팅", "AI Chat"), 13, Theme.P.Text, Theme.Semi);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(name, 1);
+        head.Children.Add(name);
+        var search = SmallButton(G.Search, Tr("찾기 (Ctrl+F)", "Search (Ctrl+F)"), _ => ShowFind(findCard.Visibility != Visibility.Visible));
+        search.Width = search.Height = 30;
+        Grid.SetColumn(search, 2);
+        head.Children.Add(search);
+        var fresh = SmallButton(NewGlyph, Tr("새 대화 (Ctrl+N)", "New chat (Ctrl+N)"), _ => Open(host.Chats.New()));
+        fresh.Width = fresh.Height = 30;
+        Grid.SetColumn(fresh, 3);
+        head.Children.Add(fresh);
+        side.Children.Add(head);
 
-        // Bloom | T3 (ChatWindow.T3)
-        var switcher = SideSwitch();
-        Grid.SetRow(switcher, 1);
-        side.Children.Add(switcher);
-
-        // 대화 찾기, built like the settings window's filter
+        // the filter, built like the settings window's
         var bar = new Grid { Margin = new Thickness(10, 0, 0, 0) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var glyph = Theme.Glyph(G.Search, 13, Theme.P.TextFaint);
-        glyph.Margin = new Thickness(0, 0, 9, 0);
+        var glyph = Theme.Glyph(G.Search, 12, Theme.P.TextFaint);
+        glyph.Margin = new Thickness(0, 0, 8, 0);
         glyph.VerticalAlignment = VerticalAlignment.Center;
         bar.Children.Add(glyph);
         find = new TextBox
         {
             FontFamily = Theme.Sans,
-            FontSize = 13.5,
+            FontSize = 13,
             Foreground = Theme.P.Text,
             CaretBrush = Theme.P.Accent,
             SelectionBrush = Theme.P.Selection,
@@ -95,7 +86,7 @@ internal sealed partial class ChatWindow
             Padding = new Thickness(0),
             Template = Launcher.BareTextBox(),
         };
-        var placeholder = findHint = Theme.T(Tr("대화 찾기", "Search chats"), 13.5, Theme.P.TextFaint);
+        var placeholder = Theme.T(Tr("대화와 스레드 찾기", "Search chats and threads"), 13, Theme.P.TextFaint);
         placeholder.IsHitTestVisible = false;
         placeholder.VerticalAlignment = VerticalAlignment.Center;
         var boxHost = new Grid();
@@ -103,54 +94,70 @@ internal sealed partial class ChatWindow
         boxHost.Children.Add(find);
         Grid.SetColumn(boxHost, 1);
         bar.Children.Add(boxHost);
-        var pick = pickKey = SmallButton(G.Check, Tr("여러 개 골라서 지우기 (Ctrl+클릭)", "Select multiple to delete (Ctrl+Click)"), _ =>
+        var pick = SmallButton(G.Check, Tr("여러 개 골라서 지우기 (Ctrl+클릭)", "Select multiple to delete (Ctrl+Click)"), _ =>
         {
             if (selecting) EndSelect();
             else StartSelect();
         });
-        pick.Margin = new Thickness(4, 0, 4, 0);
+        pick.Margin = new Thickness(4, 0, 3, 0);
         Grid.SetColumn(pick, 2);
         bar.Children.Add(pick);
-        Hints();
-        var findCard = new SmoothBorder
+        findCard = new SmoothBorder
         {
-            Height = 36,
-            CornerRadius = new CornerRadius(9),
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
             Margin = new Thickness(10, 0, 10, 6),
             Child = bar,
             Cursor = Cursors.IBeam,
+            Visibility = Visibility.Collapsed,
         };
         findCard.MouseLeftButtonDown += (_, _) => find.Focus();
-        Grid.SetRow(findCard, 2);
+        Grid.SetRow(findCard, 1);
         side.Children.Add(findCard);
         find.TextChanged += (_, _) =>
         {
             placeholder.Visibility = find.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (OnT3) FindOnT3();
+            if (T3.Present) FindOnT3();
             BuildList();
         };
         find.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter) return;
-            if (OnT3)
-            {
-                if (T3Matches().FirstOrDefault() is { } row) Open(T3.Chat(row));
-            }
-            else if (Matches().FirstOrDefault() is { } first) Open(first);
+            if (Matches().FirstOrDefault() is { } first) Open(first);
+            else if (T3.Present && T3Matches().FirstOrDefault() is { } row) Open(T3.Chat(row));
             e.Handled = true;
+        };
+        find.LostKeyboardFocus += (_, _) =>
+        {
+            if (find.Text.Length == 0 && !selecting) findCard.Visibility = Visibility.Collapsed;
         };
 
         listScroll.Content = list;
         listScroll.Template = Launcher.ThinScroll();
         list.Margin = new Thickness(0, 0, 0, 10);
-        Grid.SetRow(listScroll, 3);
+        Grid.SetRow(listScroll, 2);
         side.Children.Add(listScroll);
-        Grid.SetRow(running, 4);
+        Grid.SetRow(running, 3);
         side.Children.Add(running);
+        var account = AccountArea();
+        Grid.SetRow(account, 4);
+        side.Children.Add(account);
         return side;
+    }
+
+    /// The filter opens (Ctrl+F, 찾기) with the cursor in it; closing it clears it.
+    private void ShowFind(bool show)
+    {
+        findCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            find.Focus();
+            find.SelectAll();
+        }
+        else if (find.Text.Length > 0) find.Clear();
     }
 
     private IEnumerable<ChatThread> Matches()
@@ -186,16 +193,11 @@ internal sealed partial class ChatWindow
         ListChanged(); // the key of what is drawn now
         list.Children.Clear();
         headers.Clear();
-        if (OnT3)
-        {
-            BuildT3List();
-            return;
-        }
         var q = new Query(find.Text);
         bool filtering = !q.IsEmpty;
         bool Hit(ChatThread t) => !filtering || Matcher.Score(q, new MatchTarget(t.Title)) > 0;
         // the conversation being written that isn't saved yet shows where it will be
-        var all = host.Chats.Threads.Contains(thread) ? host.Chats.Threads : host.Chats.Threads.Prepend(thread).ToList();
+        var all = host.Chats.Threads.Contains(thread) || thread.T3 is not null ? host.Chats.Threads : host.Chats.Threads.Prepend(thread).ToList();
         int shown = 0;
 
         // the groups first, in the order they were made; while filtering, those with a match (or a matching name)
@@ -211,70 +213,63 @@ internal sealed partial class ChatWindow
             if (inside.Count == 0) groups.Add(EmptyGroup(g));
             shown += inside.Count;
         }
-        if (!filtering || groups.Count > 0)
-        {
-            list.Children.Add(GroupsLabel());
-            foreach (var el in groups) list.Children.Add(el);
-        }
+        list.Children.Add(GroupsLabel());
+        foreach (var el in groups) list.Children.Add(el);
 
-        // then the others by day
-        string? day = null;
+        // then the others, newest first (each row says when)
         foreach (var t in all.Where(t => t.Group is null && Hit(t)))
         {
-            string d = Day(DateTimeOffset.FromUnixTimeMilliseconds(t.Updated).LocalDateTime);
-            if (d != day) list.Children.Add(Label(day = d));
             list.Children.Add(Item(t, null));
             shown++;
         }
         if (filtering ? shown == 0 : host.Chats.Threads.Count == 0)
         {
-            var none = Theme.T(Core.Hangul.KeepAll(filtering ? Tr("검색된 대화 없음", "No matching chats") : Tr("Tab으로 물어본 대화도 여기에 저장됩니다", "Chats started with Tab are also saved here")), 12.5, Theme.P.TextFaint, null, false);
+            var none = Theme.T(Core.Hangul.KeepAll(filtering ? Tr("검색된 대화 없음", "No matching chats") : Tr("Tab으로 물어본 대화도 여기에 저장됩니다", "Chats started with Tab are also saved here")), 12, Theme.P.TextFaint, null, false);
             none.TextWrapping = TextWrapping.Wrap;
-            none.Margin = new Thickness(22, 14, 18, 0);
+            none.Margin = new Thickness(18, 6, 18, 4);
             list.Children.Add(none);
         }
+        if (T3.Present) BuildT3List();
         Running();
     }
 
-    private static string Day(DateTime t) =>
-        t.Date == DateTime.Today ? Tr("오늘", "Today")
-        : t.Date == DateTime.Today.AddDays(-1) ? Tr("어제", "Yesterday")
-        : t.Date > DateTime.Today.AddDays(-7) ? Tr("지난 7일", "Previous 7 days")
-        : Tr("이전", "Older");
-
-    private static TextBlock Label(string title)
-    {
-        var t = Theme.T(title, 11.5, Theme.P.TextFaint, Theme.Semi, false);
-        t.Margin = new Thickness(22, 12, 0, 5);
-        return t;
-    }
-
-    /// One conversation: its name, who answers and when; the dot while its session runs. In a group it sits indented
-    /// under the group's line (and carries the group for a drop).
+    /// One conversation on one line: a dot while its session runs (a ring while it answers), its name, who answers and
+    /// when (the buttons take their place under the pointer). In a group it sits indented under the group's line (and
+    /// carries the group for a drop).
     private SmoothBorder Item(ChatThread t, ChatGroup? group)
     {
         bool on = ReferenceEquals(t, thread), live = host.Chats.IsLive(t);
         var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var head = new Grid();
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.Children.Add(Theme.T(NameOf(t), 13.5, Theme.P.Text, on ? Theme.Semi : Theme.Medium));
-        if (live)
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        if (t.Busy || live)
         {
-            var dot = new Ellipse { Width = 6, Height = 6, Fill = Theme.P.Accent, Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = Tr("세션 실행 중 · 바로 답변 가능", "Session active · Ready to reply immediately") };
-            Grid.SetColumn(dot, 1);
-            head.Children.Add(dot);
+            var dot = new Ellipse { Width = 7, Height = 7, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            if (t.Busy)
+            {
+                dot.Stroke = Theme.P.Accent;
+                dot.StrokeThickness = 1.6;
+                dot.ToolTip = Tr("답하는 중", "Replying");
+            }
+            else
+            {
+                dot.Fill = Theme.P.Accent;
+                dot.ToolTip = Tr("세션 실행 중 · 바로 답변 가능", "Session active · Ready to reply immediately");
+            }
+            g.Children.Add(dot);
         }
-        words.Children.Add(head);
-        string sub = t.Busy ? Tr("답하는 중…", "Replying…")
-            : AiModels.Who(AiModels.Normalize(t.Model)) + "  ·  " + Engine.Ago(DateTimeOffset.FromUnixTimeMilliseconds(t.Updated).LocalDateTime);
-        var s = Theme.T(sub, 11.5, t.Busy ? Theme.P.AccentText : Theme.P.TextFaint);
-        s.Margin = new Thickness(0, 3, 0, 0);
-        words.Children.Add(s);
-        g.Children.Add(words);
+        var title = Theme.T(NameOf(t), 13, Theme.P.Text, on ? Theme.Semi : Theme.Regular);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(title, 1);
+        g.Children.Add(title);
+        string sub = t.Busy ? Tr("답하는 중", "Replying") : ShortWho(t.Model) + " · " + Engine.Ago(DateTimeOffset.FromUnixTimeMilliseconds(t.Updated).LocalDateTime);
+        var meta = Theme.T(sub, 11, Theme.P.TextFaint, Theme.Regular, false);
+        meta.VerticalAlignment = VerticalAlignment.Center;
+        meta.Margin = new Thickness(8, 1, 0, 0);
+        Grid.SetColumn(meta, 2);
+        g.Children.Add(meta);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
         if (live) buttons.Children.Add(SmallButton(G.Stop, Tr("세션 종료 — 대화는 유지됩니다", "End session — keeps chat history"), b => EndSession(t)));
@@ -295,7 +290,7 @@ internal sealed partial class ChatWindow
                 host.DeleteThread(t);
             }));
         }
-        Grid.SetColumn(buttons, 1);
+        Grid.SetColumn(buttons, 3);
         g.Children.Add(buttons);
         FrameworkElement content = g;
         if (selecting && host.Chats.Threads.Contains(t))
@@ -310,24 +305,28 @@ internal sealed partial class ChatWindow
 
         var item = new SmoothBorder
         {
-            Height = 52,
+            Height = 32,
             CornerRadius = new CornerRadius(8),
-            Margin = new Thickness(group is null ? 10 : 24, 1, 10, 1),
-            Padding = new Thickness(12, 0, 6, 0),
+            Margin = new Thickness(8, 0, 8, 0),
+            Padding = new Thickness(group is null ? 10 : 26, 0, 6, 0),
             Background = on ? Theme.P.Selected : Brushes.Transparent,
             Cursor = Cursors.Hand,
             Child = content,
             Tag = group,
+            ToolTip = NameOf(t),
         };
         item.MouseEnter += (_, _) =>
         {
             if (!on) item.Background = Theme.P.Hover;
-            if (!selecting) buttons.Visibility = Visibility.Visible;
+            if (selecting) return;
+            buttons.Visibility = Visibility.Visible;
+            meta.Visibility = Visibility.Collapsed;
         };
         item.MouseLeave += (_, _) =>
         {
             if (!on) item.Background = Brushes.Transparent;
             buttons.Visibility = Visibility.Collapsed;
+            meta.Visibility = Visibility.Visible;
         };
         // a click opens it; pressed and moved, it is dragged (onto a group, or out of one)
         Point? press = null;
@@ -360,6 +359,9 @@ internal sealed partial class ChatWindow
         return item;
     }
 
+    /// A row's model, short: the model's own name without its company (the chip and the account say that).
+    private static string ShortWho(string model) => AiModels.Name(AiModels.Normalize(model));
+
     private static SmoothBorder SmallButton(char glyph, string tip, Action<SmoothBorder> click)
     {
         var icon = Theme.Glyph(glyph, 12, Theme.P.TextDim);
@@ -376,36 +378,12 @@ internal sealed partial class ChatWindow
         return b;
     }
 
-    /// Under the list: how many CLI sessions are open, and 모두 종료.
+    /// Over the account chip while picking chats to delete: the select bar (ChatWindow.Select). The open sessions and
+    /// 모두 종료 live in the account list (ChatWindow.Account).
     private void Running()
     {
-        if (selecting)
-        {
-            SelectBar();
-            return;
-        }
-        var live = host.Chats.Threads.Where(host.Chats.IsLive).ToList();
-        if (live.Count == 0)
-        {
-            running.Content = null;
-            return;
-        }
-        var g = new Grid { Margin = new Thickness(22, 10, 12, 12) };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 0) });
-        var t = Theme.T(Tr($"세션 {live.Count}개 열림", $"{live.Count} open sessions"), 12, Theme.P.TextDim, Theme.Medium);
-        t.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(t, 1);
-        g.Children.Add(t);
-        var all = TextButton(G.Stop, Tr("모두 종료", "End all"), () =>
-        {
-            foreach (var x in live) host.Chats.EndSession(x);
-        });
-        all.ToolTip = Tr("모든 대화의 메모리를 해제합니다. 대화 기록은 유지됩니다.", "Unloads memory for all active chats. Chat history is kept.");
-        Grid.SetColumn(all, 2);
-        g.Children.Add(all);
-        running.Content = new StackPanel { Children = { new SmoothBorder { Height = 1, Background = Theme.P.Line }, g } };
+        if (selecting) SelectBar();
+        else running.Content = null;
+        PaintAccount();
     }
 }

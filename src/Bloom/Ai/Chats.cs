@@ -49,6 +49,16 @@ internal sealed class ChatThread
     [System.Text.Json.Serialization.JsonIgnore] public bool Busy => Messages.Count > 0 && Messages[^1].Streaming;
     [System.Text.Json.Serialization.JsonIgnore] public readonly HashSet<string> AlwaysAllowed = new(); // 이 대화에서 항상 허용
     [System.Text.Json.Serialization.JsonIgnore] public T3Ref? T3 { get; set; } // a chat of the window's T3 side (T3Chats): never saved, never in Chats.Threads
+    public ChatHandoff? Handoff { get; set; } // T3에서 이어 하기: the T3 thread this conversation went on in
+}
+
+/// Where a conversation went on in T3 (T3에서 이어 하기): the thread, and after how many messages, where its line shows.
+internal sealed class ChatHandoff
+{
+    public string ThreadId { get; set; } = "";
+    public string? ProjectId { get; set; }
+    public string Title { get; set; } = "";
+    public int At { get; set; }
 }
 
 /// A folder of conversations in the AI chat window (chat-groups.json, in the order they were made).
@@ -858,6 +868,14 @@ internal sealed partial class Chats
             if (old.Busy) break;
             Delete(old);
         }
+    }
+
+    /// A conversation went on in T3 thread `threadId`: its line shows after the messages it has now.
+    public void HandedOff(ChatThread t, string threadId, string? projectId, string title)
+    {
+        t.Handoff = new ChatHandoff { ThreadId = threadId, ProjectId = projectId, Title = title, At = t.Messages.Count };
+        Save(t);
+        Updated?.Invoke(t);
     }
 
     private void Save(ChatThread t)

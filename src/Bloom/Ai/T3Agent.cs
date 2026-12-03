@@ -46,6 +46,9 @@ internal static class T3Agent
     private static readonly SemaphoreSlim signing = new(1, 1);
     private static readonly HttpClient http = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
 
+    /// Attachments' bytes: a client's timeout covers the body sent too, and a 50 MB file read off a slow disk needs longer.
+    private static readonly HttpClient uploads = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
+
     /// This run's mark in its sessions' user agent: the cleanup keeps the session that carries it.
     private static readonly string Agent = "Bloom/" + (typeof(T3Agent).Assembly.GetName().Version?.ToString(3) ?? "0") + " run-" + Guid.NewGuid().ToString("N")[..12];
 
@@ -110,7 +113,9 @@ internal static class T3Agent
     /// Refusal with what tells an Antigravity thread (null: can't tell) and an Antigravity provider instance.
     internal static string? Refusal(string tool, JsonObject arguments, Func<string, bool?> antigravityThread, Func<string, bool> antigravityInstance)
     {
-        if (tool is "t3_thread_list" or "t3_thread_read" or "t3_project_list" || (tool == "t3_pending_request" && Text(arguments["action"]) is "list" or "read")) return null;
+        if (Reads(tool, arguments)) return null;
+        // a thread's title, pin, settle and archive live in T3 alone: nothing of them reaches the provider, Antigravity's either
+        if (tool == "t3_thread_organize" || (tool == "t3_thread_update" && Text(arguments["action"]) == "rename")) return null;
         if (Text(arguments["threadId"]) is { } thread)
             switch (antigravityThread(thread))
             {
@@ -122,7 +127,49 @@ internal static class T3Agent
         return tool == "t3_thread_launch" ? Unchecked : null; // on T3's own default model: what that runs isn't known here
     }
 
+    /// A call that only reads: the lists, a thread's items, its questions, its model setup (t3_thread_configure with no
+    /// modelSelection), and what T3 can run.
+    private static bool Reads(string tool, JsonObject arguments) =>
+        tool is "t3_thread_list" or "t3_thread_read" or "t3_project_list" or "orchestrator_capabilities"
+        || (tool == "t3_pending_request" && Text(arguments["action"]) is "list" or "read")
+        || (tool == "t3_thread_configure" && arguments["modelSelection"] is null);
+
     private static string? Text(JsonNode? n) => n is JsonValue v && v.TryGetValue(out string? s) && s.Length > 0 ? s : null;
+
+    /// The bytes of the file at `path` (`size` of them, as its upload was asked for) posted to `uploadPath` on the
+    /// running T3's own address (T3Wire.Ticket checked it is T3's upload route): "" when T3 took them, else why not:
+    /// t3-off, unreadable (the file can't be read, or isn't that size now), failed. The route's path is signed and
+    /// takes no agent token.
+    public static async Task<string> Upload(string uploadPath, string path, long size, CancellationToken ct)
+    {
+        if (!On) return "t3-off";
+        if (!T3Wire.UploadPath(uploadPath)) return "failed";
+        if (OriginOf() is not { } origin) return "t3-off";
+        FileStream file;
+        try
+        {
+            file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, useAsync: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return "unreadable";
+        }
+        await using (file)
+        {
+            if (file.Length != size) return "unreadable"; // T3 takes exactly the size its upload was asked for
+            return await Guard("t3 upload", async () =>
+            {
+                if (!On) throw new Off();
+                using var req = new HttpRequestMessage(HttpMethod.Post, origin + uploadPath) { Content = new StreamContent(file) };
+                req.Content.Headers.ContentLength = size;
+                req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+                req.Headers.TryAddWithoutValidation("User-Agent", Agent);
+                using var res = await uploads.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"upload {(int)res.StatusCode}: {OneShot.Short(await BoundedBody.ReadAsync(res.Content, ApiLimits.MaxBody, ct))}");
+                return "";
+            }, why => why);
+        }
+    }
 
     /// `text` (and `picks`, the choices picked for the question it waits on, per question) into the thread `session`
     /// runs in.
@@ -232,8 +279,8 @@ internal static class T3Agent
     private static async Task<List<(string Id, CardQuestion Question)>?> QuestionOf(string thread, CancellationToken ct) =>
         await PendingOf(thread, ct) is { } p && p.Questions.Count > 0 ? p.Questions : null;
 
-    /// One of T3's tools to look with (t3_thread_list, t3_thread_read, t3_project_list), in `lane`: busy at once while
-    /// that lane's last look is still out.
+    /// One of T3's tools to look with (t3_thread_list, t3_thread_read, t3_project_list, orchestrator_capabilities, a
+    /// t3_thread_configure read), in `lane`: busy at once while that lane's last look is still out.
     public static async Task<Got> Look(string lane, string tool, JsonObject arguments, CancellationToken ct)
     {
         lock (lanes)
@@ -248,7 +295,8 @@ internal static class T3Agent
         }
     }
 
-    /// One of T3's tools that changes something (t3_thread_launch): never waits behind a look.
+    /// One of T3's tools that changes something (t3_thread_launch, _update, _organize, _configure,
+    /// _send_attachments, t3_attachment_prepare_upload), or a read that must not be skipped: never waits behind a look.
     public static Task<Got> Act(string tool, JsonObject arguments, CancellationToken ct) => Call("t3 act " + tool, tool, arguments, ct);
 
     private static async Task<Got> Call(string what, string tool, JsonObject arguments, CancellationToken ct)

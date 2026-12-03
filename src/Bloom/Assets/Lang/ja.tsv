@@ -52,6 +52,11 @@ Extra High	さらに高
 Max	最大
 Ultra	ウルトラ
 Fast	高速
+API key	APIキー
+Default account	デフォルトアカウント
+Today	今日
+Tomorrow	明日
+Resets {0} {1:HH:mm}	{0} {1:HH:mm} リセット
 New group	新しいグループ
 New Group {0}	新しいグループ {0}
 Declined because the content is too large to display in the approval card	承認カードに表示しきれないほど大きいため拒否しました
@@ -128,13 +133,26 @@ More Casual	カジュアルな表現に
 Key Bullet Points	要点を箇条書きに
 Explain Simply	わかりやすく説明
 Draft a Reply	返信の下書きを作成
+Sending…	送信中…
+Up to {0} files at once	一度に{0}件まで送信できます
+Files over 50 MB can't be sent	50MB超のファイルは送信できません
+Empty files can't be sent	空のファイルは送信できません
+Could not read the file	ファイルを読み込めません
+Could not upload to T3	T3にアップロードできませんでした
+This is a conversation from Bloom's AI chat. Please continue from it.	BloomのAIチャットでの会話です。この続きを進めてください。
+[Next]	[次にやること]
+({0} earlier messages were left out to fit the length limit)	(長さ制限のため、前のメッセージ{0}件を省略しました)
+[User]	[ユーザー]
+[Attached files]	[添付ファイル]
+[Files the AI made]	[AIが作成したファイル]
+Could not change it because T3 is not running	T3が起動していないため変更できませんでした
+T3 could not make the change	T3で変更できませんでした
 No folder	フォルダーなし
 Other Folders	その他のフォルダー
 New T3 Thread	新しい T3 スレッド
 Untitled thread	無題のスレッド
 Could not reach T3. Make sure T3 Code is running and 'T3 Code connection' is turned on in Settings > AI.	T3 に接続できませんでした。T3 Code が起動しているか、設定 > AI の 'T3 Code 接続' がオンになっているか確認してください。
 Could not load the thread. Please try again shortly.	スレッドを読み込めませんでした。しばらくしてからもう一度読み込んでください。
-Sending…	送信中…
 Waiting for reply	回答待ち
 Waiting in T3	T3 で待機中
 Waiting for approval	承認を待っています
@@ -283,13 +301,13 @@ Export Bloom Settings	Bloom 設定のエクスポート
 Bloom Settings (*.zip)|*.zip	Bloom 設定 (*.zip)|*.zip
 Export Settings Failed	設定のエクスポートに失敗
 Could not save the file. Check the destination and permissions, then try again.	ファイルを保存できませんでした。保存先と権限を確認してもう一度お試しください。
+Could not access the settings file. Check permissions for the file and data folder, then try again.	設定ファイルにアクセスできませんでした。ファイルとデータ フォルダーのアクセス許可を確認して再試行してください。
 Import Bloom Settings	Bloom 設定のインポート
 Settings Imported	設定のインポート完了
 Your previous settings were backed up in the data folder. AI permissions and MCP server selections on this PC were kept unchanged.	既存の設定はデータ フォルダーにバックアップされました。AI の権限と MCP サーバーの選択はこの PC の設定を維持しました。
 Restart Bloom	Bloom の再起動
 Restart Bloom to apply the imported language setting.	インポートした言語を適用するには、Bloom を再起動する必要があります。
 Later	後で
-Could not access the settings file. Check permissions for the file and data folder, then try again.	設定ファイルにアクセスできませんでした。ファイルとデータ フォルダーのアクセス許可を確認して再試行してください。
 Could not read the settings file. Select a file exported from Bloom.	設定ファイルを読み取れませんでした。Bloom からエクスポートしたファイルを選択してください。
 Import Settings Failed	設定のインポートに失敗
 Imported: {0} custom command(s), {1} favorite(s), {2} quick search(es).	インポートした項目: マイ コマンド {0} 件、お気に入り {1} 件、クイック検索 {2} 件。
@@ -432,7 +450,6 @@ Clipboard history is off	クリップボード履歴はオフです
 Press Enter to enable · Items copied after enabling will be saved	Enter でオンにする · オンにした後にコピーしたものから保存されます
 Turn On	オンにする
 Pinned	ピン留め済み
-Today	今日
 Yesterday	昨日
 This week	今週
 Older	それ以前
@@ -1101,6 +1118,14 @@ Payment details	振込のご案内
 It ships as soon as the payment arrives.	入金を確認しだい発送いたします。
 payment	入金
 Closed today	本日は休業です
+Read checkout.test.ts	checkout.test.ts を読み込み
+Read payment.ts	payment.ts を読み込み
+How far should I go?	どこまで変更しますか？
+Scope	範囲
+Just the login screen	ログイン画面のみ
+The session code stays as it is	セッションのコードはそのままにします
+The session handling too	セッション処理まで
+Split up the whole auth folder	auth フォルダ全体を分割します
 Rename	名前の変更
 File Explorer	エクスプローラー
 Running	実行中
@@ -1117,8 +1142,13 @@ Plan next week	来週の予定を立てて
 store photo.png	store photo.png
 Sum up Q3 from the attached sales data, briefly	添付した売上データから第3四半期を簡単にまとめて
 Q3 went up every month.\n\n- **July** 120 → **September** 151, about 26% up\n- Each month grew a little more (15 → 16)\n- At this pace October lands near 165\n\n```text\nJul  120  ████████████\nAug  135  █████████████▌\nSep  151  ███████████████\n```	第3四半期は毎月伸びました。\n\n- **7月** 120 → **9月** 151、約 26% 増\n- 毎月の伸び幅も少しずつ大きく (15 → 16)\n- このペースなら 10月は 165 前後\n\n```text\n7月  120  ████████████\n8月  135  █████████████▌\n9月  151  ███████████████\n```
+Shore up the checkout tests	決済画面のテストを強化
+Scope the login rework	ログイン改修の範囲を決める
+Bump the dependencies	依存パッケージを更新
+Check the README translation	README の翻訳をチェック
 Now estimate Q4 from this	これをもとに第4四半期も予測して
 sum	sum
+note {0}.txt	メモ {0}.txt
 Refresh every	更新間隔
 account	アカウント
 Claude's 2 questions	Claude の質問 2 件
@@ -1312,7 +1342,6 @@ Invalid settings file format. Select a file exported from Bloom.	設定ファイ
 No settings found in this file. Select a file exported from Bloom.	設定が含まれていないファイルです。Bloomからエクスポートしたファイルを選択してください。
 Reminder	リマインダー
 0s	0秒
-Tomorrow	明日
 Not an audio file	オーディオ ファイルではありません
 Bloom cannot play {0} files directly — choose another player in Settings > Tools > Mini Player	{0} 形式は Bloom で直接再生できません — 設定 > ツール > ミニプレーヤーで別のプレーヤーを選択してください
 File not found	ファイルが見つかりません
@@ -1643,6 +1672,8 @@ File ‘{0}’ not found	「{0}」が見つかりません
 File not found. Generate it again or check its location.	ファイルがありません。再生成するか場所を確認してください。
 Save as…	保存…
 Save File	ファイルを保存
+Continued in T3 · {0}	T3で続行 · {0}
+Open thread	スレッドを開く
 Tokens: {0} in · {1} out	トークン 入力 {0} · 出力 {1}
 Chat total: {0:N0} in · {1:N0} out tokens	このチャット合計: 入力 {0} · 出力 {1} トークン
 Ask about this screen	この画面について質問する
@@ -1828,13 +1859,31 @@ Bloom {0} · What's New	Bloom {0} · 新機能と変更点
 Updated to Bloom {0}	Bloom {0} にアップデートしました
 No release notes for this version	このバージョンの変更履歴はありません
 Could not load release notes. Check your internet connection or view them on GitHub.	変更履歴を読み込めませんでした。インターネット接続を確認するか、GitHub でご確認ください。
+Account chosen in T3	T3で設定されたアカウント
+{0} open sessions	{0} 個のセッションが実行中
+{0:0}% left	残り {0:0}%
+{0:0}% used	{0:0}% 使用
+Switch account (Ctrl+Shift+M)	アカウントを切り替え (Ctrl+Shift+M)
+omp · API keys	omp · APIキー
+Using {0}	{0} を使用中
+No open sessions	開いているセッションなし
+End all	すべて終了
+Unloads memory for all active chats. Chat history is kept.	すべてのチャットのメモリを解放します。チャット履歴は保持されます。
+Attach files or images (Ctrl+O)	ファイル · 画像を添付 (Ctrl+O)
+Model (Ctrl+M)	モデル (Ctrl+M)
+Thinking effort (Ctrl+E)	思考レベル (Ctrl+E)
+Stop (Esc)	停止 (Esc)
+Message · Shift+Enter for a new line	メッセージを入力 · Shift+Enter で改行
+Answer the question or send a follow-up	質問に回答するか続きを送信
+Steer or add to the current turn	追加の指示 · 現在のターンに送ります
+Follow up in T3 thread	T3 スレッドに続けて送信
 Context used: {0:0.#}% · omp automatically compacts the chat when it gets long	モデルが記憶している会話 {0}% · 会話が長くなると omp が自動で要約します
 Context usage — shown after the next reply finishes · omp automatically compacts long chats	モデルが記憶している会話の量 — 次の応答が完了すると表示されます · 会話が長くなると omp が自動で要約します
 Compacting…	要約中…
 Compact	要約
 Cannot compact right now	現在は要約できません
 Summarizes earlier messages to free up model context — on-screen chat history stays intact (unavailable while replying)	会話の前半を要約してモデルが記憶する分量を減らします — 画面上のチャット履歴はそのまま残ります (応答中は使用できません)
-Groups	グループ
+Chats	チャット
 New chat in this group	このグループで新しいチャット
 Group menu	グループメニュー
 Click to expand	クリックして展開
@@ -1847,6 +1896,16 @@ Move to new group	新しいグループを作成して移動
 Remove from group	グループから外す
 End session — keeps chat history	セッションを終了 — チャットは保持されます
 Delete ‘{0}’	「{0}」を削除
+Continue in T3	T3で続ける
+Starts a new T3 thread with this whole chat, in full access.	この会話の内容をすべて引き継いで、T3に新しいスレッドを作成します。フルアクセスで開始します。
+No models available in T3	T3で利用できるモデルがありません
+Empty scratch workspace	空の作業スペース (scratch)
+Project	プロジェクト
+Model	モデル
+What to do next (optional)	次にやること（省略可）
+Add a note	メモを追加
+Start thread	スレッドを作成
+Starting…	作成中…
 Click again to permanently delete.	もう一度押すと完全に削除されます。
 Deleted {0} chats · {1} groups	チャット {0} 件 · グループ {1} 件を削除しました
 {0} chats · {1} groups selected	チャット {0} 件 · グループ {1} 件を選択中
@@ -1858,53 +1917,55 @@ No items selected	選択された項目はありません
 Select all visible chats · Click again to deselect all (Ctrl+A)	表示中のチャットをすべて選択 · もう一度押すとすべて解除 (Ctrl+A)
 Confirm delete	本当に削除
 Delete	削除
-Search chats	チャットを検索
+Search (Ctrl+F)	検索 (Ctrl+F)
+New chat (Ctrl+N)	新しいチャット (Ctrl+N)
+Search chats and threads	チャットとスレッドを検索
 Select multiple to delete (Ctrl+Click)	複数選択して削除 (Ctrl+クリック)
 No matching chats	一致するチャットがありません
 Chats started with Tab are also saved here	Tab で質問したチャットもここに保存されます
-Previous 7 days	過去 7 日間
+Replying	応答中
 Session active · Ready to reply immediately	セッション実行中 · すぐに応答可能
-Replying…	応答中…
 Move to group · More	グループへ移動 · その他
 Click again to delete.	もう一度押すと削除されます。
 Click again to delete this chat.	もう一度押すとチャットが削除されます。
-{0} open sessions	{0} 個のセッションが実行中
-End all	すべて終了
-Unloads memory for all active chats. Chat history is kept.	すべてのチャットのメモリを解放します。チャット履歴は保持されます。
-Search threads	スレッドを検索
-Show more ({0})	さらに表示 ({0})
+Show {0} more	さらに{0}件表示
 Load more threads	スレッドをさらに読み込む
 Loading T3 threads…	T3 のスレッドを読み込み中…
 Could not connect to T3. Make sure T3 Code is running.	T3 に接続できませんでした。T3 Code が起動しているか確認してください。
 Could not load threads from T3.	T3 のスレッドを読み込めませんでした。
-No matching threads	一致するスレッドがありません
-No threads in T3. Start a new chat to create one.	T3 にスレッドがありません。新しいチャットから作成してください。
+No threads in T3. Use + to start one.	T3にスレッドがありません。+ で新しく作成できます。
+T3 Projects	T3 プロジェクト
+New T3 thread (Ctrl+Shift+N)	新しい T3 スレッド (Ctrl+Shift+N)
+New thread in this project	このプロジェクトで新規スレッド
+Needs reply	返信待ち
+Thread menu	スレッドメニュー
 Settled thread in T3	T3 で完了したスレッド
-Model (Ctrl+M)	モデル (Ctrl+M)
 Could not open T3	T3 を開けませんでした
+Full access	フルアクセス
+T3 permission mode · Change it in T3	T3の権限モード · T3で変更できます
+Applies from the next turn	次の応答から適用されます
+Changed	変更しました
 T3 account · {0}	T3 アカウント · {0}
 Which folder would you like to work in?	どのフォルダーで作業しますか？
 Projects registered in T3 · Sending a message creates a new thread in T3	T3 に登録されているプロジェクトです · 送信すると T3 に新しいスレッドが作成されます
 Loading folders from T3…	T3 のフォルダーを読み込み中…
  · 1 thread	 · スレッド 1
  · {0} threads	 · スレッド {0}
-Empty scratch workspace	空の作業スペース (scratch)
-Stop (Esc)	停止 (Esc)
-Type a message — Enter to send, Shift+Enter for new line	メッセージを入力 — Enter で送信、Shift+Enter で改行
-Answer the question or send a follow-up	質問に回答するか続きを送信
-Steer or add to the current turn	追加の指示 · 現在のターンに送ります
-Follow up in T3 thread	T3 スレッドに続けて送信
 Describe what to do in the scratch workspace	新しい作業スペースで行う作業を入力してください
 Describe what to do in {0}	{0} で行う作業を入力してください
 Describe a task for T3	T3 に任せる作業を入力してください
+Unsettle	完了を解除
+Settle	完了にする
+Archive	アーカイブ
+Settles when the current turn ends	現在の応答が終わると完了になります
+Archived · You can restore it in T3	アーカイブしました · T3から元に戻せます
 Bloom AI Chat	Bloom AI チャット
-Attach files or images (Ctrl+O)	ファイル · 画像を添付 (Ctrl+O)
-Attach	添付
 Thinking effort: {0}	思考レベル: {0}
-Thinking effort (Ctrl+E)	思考レベル (Ctrl+E)
+Starts a new T3 thread with this chat	この会話を引き継いで新しいT3スレッドを作成します
 End session	セッション終了
 Unloads chat memory and opens a new chat. Chat history is kept.	チャットのメモリを解放し、新しいチャットを開きます。チャット履歴は保持されます。
-Files cannot be attached to T3 threads from here	T3 スレッドにはここからファイルを添付できません
+More	その他
+{0} files were not sent	{0}件のファイルを送信できませんでした
 Saturation and brightness	彩度と明度
 Hue	色相
 Pick from screen	画面から抽出
@@ -1975,7 +2036,6 @@ Stop generating (Ctrl+.) · Esc returns to Home while reply continues.	回答を
 Model · Thinking Level (Ctrl+M · Ctrl+E · Ctrl+Shift+M Switch AI)	モデル · 思考レベル (Ctrl+M · Ctrl+E · Ctrl+Shift+M で AI 切替)
 Session ended · New chat started · Chat history saved	セッション終了 · 新しい会話を開始 · 過去の履歴は保持されます
 Home	ホーム
-More	その他
 Quick AI replying · Tab	クイック AI 回答中 · Tab
 Quick AI reply ready · Tab	クイック AI 回答完了 · Tab
 Edit Home	ホームを編集
@@ -2168,7 +2228,6 @@ Sign out of this account and remove it from the list. To use it again, add the a
 AI Chat will revert to the default account.	AI チャットはデフォルトアカウントに戻ります。
 Use for AI Chat	AI チャットで使用
 Show on Home	ホームに表示
-Default account	デフォルトアカウント
 Could not save the refreshed sign-in for this account yet. Try again shortly.	このアカウントの更新されたログイン情報をまだ保存できていません。しばらくしてからもう一度お試しください。
 Checking for {0} updates	{0} の新バージョンを確認中
 GitHub Releases	GitHub リリース
@@ -2386,7 +2445,6 @@ Enter an unlisted model as provider/model	一覧にないモデルを プロバ�
 Custom Model	モデルを直接入力
 Model not in the omp model list: provider/model · Leave blank for omp default model	omp モデル一覧にないモデル: プロバイダー/モデル · 空欄にすると omp のデフォルトモデル
 Must be in provider/model format	プロバイダー/モデル の形式で入力してください
-Model	モデル
 omp Chat Model	omp チャットモデル
 Default for new chats · Leave blank for omp default model · Ctrl+M during chat	新しい会話の初期値 · 空欄にすると omp のデフォルトモデル · 会話中は Ctrl+M
 Thinking Level	思考レベル

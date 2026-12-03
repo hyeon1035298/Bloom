@@ -52,6 +52,11 @@ Extra High	更高
 Max	最高
 Ultra	极高
 Fast	快速
+API key	API 密钥
+Default account	默认账户
+Today	今天
+Tomorrow	明天
+Resets {0} {1:HH:mm}	{0} {1:HH:mm} 重置
 New group	新建分组
 New Group {0}	新建分组 {0}
 Declined because the content is too large to display in the approval card	内容过大，无法在审批卡片中完整显示，已拒绝
@@ -128,13 +133,26 @@ More Casual	轻松口语
 Key Bullet Points	提炼要点列表
 Explain Simply	通俗解释
 Draft a Reply	起草回复
+Sending…	正在发送…
+Up to {0} files at once	一次最多发送 {0} 个文件
+Files over 50 MB can't be sent	超过 50 MB 的文件无法发送
+Empty files can't be sent	无法发送空文件
+Could not read the file	无法读取文件
+Could not upload to T3	无法上传到 T3
+This is a conversation from Bloom's AI chat. Please continue from it.	以下是在 Bloom AI 对话中聊过的内容，请接着继续。
+[Next]	[后续任务]
+({0} earlier messages were left out to fit the length limit)	(由于长度限制，已省略前面的 {0} 条消息)
+[User]	[用户]
+[Attached files]	[附件]
+[Files the AI made]	[AI 生成的文件]
+Could not change it because T3 is not running	T3 未运行，无法更改
+T3 could not make the change	无法在 T3 中更改
 No folder	无文件夹
 Other Folders	其他文件夹
 New T3 Thread	新建 T3 线程
 Untitled thread	无标题线程
 Could not reach T3. Make sure T3 Code is running and 'T3 Code connection' is turned on in Settings > AI.	无法连接到 T3。请检查 T3 Code 是否正在运行，以及“设置 > AI”中的 'T3 Code 连接' 是否已开启。
 Could not load the thread. Please try again shortly.	无法读取线程。请稍后重试。
-Sending…	正在发送…
 Waiting for reply	等待回复
 Waiting in T3	正在 T3 中等待
 Waiting for approval	等待批准中
@@ -283,13 +301,13 @@ Export Bloom Settings	导出 Bloom 设置
 Bloom Settings (*.zip)|*.zip	Bloom 设置 (*.zip)|*.zip
 Export Settings Failed	导出设置失败
 Could not save the file. Check the destination and permissions, then try again.	无法保存文件。请检查保存位置和权限后重试。
+Could not access the settings file. Check permissions for the file and data folder, then try again.	无法访问设置文件。请检查文件和数据文件夹的权限后重试。
 Import Bloom Settings	导入 Bloom 设置
 Settings Imported	导入设置完成
 Your previous settings were backed up in the data folder. AI permissions and MCP server selections on this PC were kept unchanged.	原有设置已备份至数据文件夹。AI 权限与 MCP 服务器选择保留了此电脑上的当前设置。
 Restart Bloom	重启 Bloom
 Restart Bloom to apply the imported language setting.	需要重启 Bloom 以应用导入的语言设置。
 Later	稍后
-Could not access the settings file. Check permissions for the file and data folder, then try again.	无法访问设置文件。请检查文件和数据文件夹的权限后重试。
 Could not read the settings file. Select a file exported from Bloom.	无法读取设置文件。请选择从 Bloom 导出的文件。
 Import Settings Failed	导入设置失败
 Imported: {0} custom command(s), {1} favorite(s), {2} quick search(es).	已导入项目：自定义命令 {0} 个、收藏夹 {1} 个、快捷搜索 {2} 个。
@@ -432,7 +450,6 @@ Clipboard history is off	剪贴板历史已关闭
 Press Enter to enable · Items copied after enabling will be saved	按 Enter 开启 · 开启后复制的内容将被保存
 Turn On	开启
 Pinned	已固定
-Today	今天
 Yesterday	昨天
 This week	本周
 Older	更早
@@ -1101,6 +1118,14 @@ Payment details	付款说明
 It ships as soon as the payment arrives.	确认收款后立即发货。
 payment	收款
 Closed today	今天休息
+Read checkout.test.ts	已读取 checkout.test.ts
+Read payment.ts	已读取 payment.ts
+How far should I go?	要改到什么程度？
+Scope	范围
+Just the login screen	仅登录页面
+The session code stays as it is	会话代码保持不变
+The session handling too	包括会话处理
+Split up the whole auth folder	拆分整个 auth 文件夹
 Rename	重命名
 File Explorer	文件资源管理器
 Running	运行中
@@ -1117,8 +1142,13 @@ Plan next week	安排一下下周的计划
 store photo.png	store photo.png
 Sum up Q3 from the attached sales data, briefly	根据附件里的销售数据，简要总结第三季度
 Q3 went up every month.\n\n- **July** 120 → **September** 151, about 26% up\n- Each month grew a little more (15 → 16)\n- At this pace October lands near 165\n\n```text\nJul  120  ████████████\nAug  135  █████████████▌\nSep  151  ███████████████\n```	第三季度每个月都在增长。\n\n- **7 月** 120 → **9 月** 151，增长约 26%\n- 每月增幅略有扩大 (15 → 16)\n- 照这个速度，10 月约为 165\n\n```text\n7月  120  ████████████\n8月  135  █████████████▌\n9月  151  ███████████████\n```
+Shore up the checkout tests	补充结账页面测试
+Scope the login rework	确定登录改动范围
+Bump the dependencies	更新依赖版本
+Check the README translation	检查 README 翻译
 Now estimate Q4 from this	再根据这些预测一下第四季度
 sum	sum
+note {0}.txt	笔记 {0}.txt
 Refresh every	刷新间隔
 account	账户
 Claude's 2 questions	Claude 的 2 个提问
@@ -1312,7 +1342,6 @@ Invalid settings file format. Select a file exported from Bloom.	设置文件格
 No settings found in this file. Select a file exported from Bloom.	文件中不包含设置数据，请选择从 Bloom 导出的文件。
 Reminder	提醒
 0s	0秒
-Tomorrow	明天
 Not an audio file	不是音频文件
 Bloom cannot play {0} files directly — choose another player in Settings > Tools > Mini Player	Bloom 无法直接播放 {0} 格式 — 请在“设置 > 工具 > 迷你播放器”中选择其他播放器
 File not found	找不到文件
@@ -1643,6 +1672,8 @@ File ‘{0}’ not found	找不到文件“{0}”
 File not found. Generate it again or check its location.	文件不存在。请重新生成或检查文件位置。
 Save as…	另存为…
 Save File	保存文件
+Continued in T3 · {0}	已在 T3 中继续 · {0}
+Open thread	打开线程
 Tokens: {0} in · {1} out	Token 输入 {0} · 输出 {1}
 Chat total: {0:N0} in · {1:N0} out tokens	当前对话总计：输入 {0} · 输出 {1} Token
 Ask about this screen	询问关于此画面的问题
@@ -1828,13 +1859,31 @@ Bloom {0} · What's New	Bloom {0} · 更新内容
 Updated to Bloom {0}	Bloom {0} 更新完成
 No release notes for this version	此版本暂无更新记录
 Could not load release notes. Check your internet connection or view them on GitHub.	无法加载更新记录。请检查网络连接或在 GitHub 上查看。
+Account chosen in T3	由 T3 指定的账号
+{0} open sessions	{0} 个活动会话
+{0:0}% left	剩余 {0:0}%
+{0:0}% used	已用 {0:0}%
+Switch account (Ctrl+Shift+M)	切换账号 (Ctrl+Shift+M)
+omp · API keys	omp · API 密钥
+Using {0}	正在使用 {0}
+No open sessions	没有打开的会话
+End all	全部结束
+Unloads memory for all active chats. Chat history is kept.	释放所有对话占用的内存。聊天记录会保留。
+Attach files or images (Ctrl+O)	添加文件或图片 (Ctrl+O)
+Model (Ctrl+M)	模型 (Ctrl+M)
+Thinking effort (Ctrl+E)	思考深度 (Ctrl+E)
+Stop (Esc)	停止 (Esc)
+Message · Shift+Enter for a new line	输入消息 · Shift+Enter 换行
+Answer the question or send a follow-up	回答问题或继续发送消息
+Steer or add to the current turn	补充说明 · 将加入当前轮次
+Follow up in T3 thread	在 T3 线程中继续发送
 Context used: {0:0.#}% · omp automatically compacts the chat when it gets long	模型上下文占用 {0}% · 对话较长时 omp 会自动摘要压缩
 Context usage — shown after the next reply finishes · omp automatically compacts long chats	模型记忆的对话量 — 将在下次回复完成后显示 · 对话较长时 omp 会自动摘要压缩
 Compacting…	正在整理…
 Compact	整理
 Cannot compact right now	当前无法整理
 Summarizes earlier messages to free up model context — on-screen chat history stays intact (unavailable while replying)	摘要早期对话以减少模型上下文占用 — 屏幕上的聊天记录保持不变（回复进行中不可用）
-Groups	分组
+Chats	对话
 New chat in this group	在此分组中新建对话
 Group menu	分组菜单
 Click to expand	点击展开
@@ -1847,6 +1896,16 @@ Move to new group	新建分组并移入
 Remove from group	从分组中移出
 End session — keeps chat history	结束会话 — 保留对话记录
 Delete ‘{0}’	删除“{0}”
+Continue in T3	在 T3 中继续
+Starts a new T3 thread with this whole chat, in full access.	将本次对话的全部内容带入 T3 创建新线程，并以完全访问模式开始。
+No models available in T3	T3 中没有可用的模型
+Empty scratch workspace	空白工作区 (scratch)
+Project	项目
+Model	模型
+What to do next (optional)	接下来要做的事（可选）
+Add a note	补充说明
+Start thread	创建新线程
+Starting…	创建中…
 Click again to permanently delete.	再次点击将永久删除。
 Deleted {0} chats · {1} groups	已删除 {0} 个对话 · {1} 个分组
 {0} chats · {1} groups selected	已选 {0} 个对话 · {1} 个分组
@@ -1858,53 +1917,55 @@ No items selected	未选择任何项
 Select all visible chats · Click again to deselect all (Ctrl+A)	全选当前可见对话 · 再次点击取消全选 (Ctrl+A)
 Confirm delete	确认删除
 Delete	删除
-Search chats	搜索对话
+Search (Ctrl+F)	搜索 (Ctrl+F)
+New chat (Ctrl+N)	新建对话 (Ctrl+N)
+Search chats and threads	搜索对话和线程
 Select multiple to delete (Ctrl+Click)	多选删除 (Ctrl+点击)
 No matching chats	未找到相关对话
 Chats started with Tab are also saved here	按 Tab 提问的对话也会保存在此处
-Previous 7 days	过去 7 天
+Replying	回复中
 Session active · Ready to reply immediately	会话运行中 · 可立即回复
-Replying…	正在回复…
 Move to group · More	移入分组 · 更多
 Click again to delete.	再次点击即可删除。
 Click again to delete this chat.	再次点击即可删除此对话。
-{0} open sessions	{0} 个活动会话
-End all	全部结束
-Unloads memory for all active chats. Chat history is kept.	释放所有对话占用的内存。聊天记录会保留。
-Search threads	搜索线程
-Show more ({0})	显示更多 ({0})
+Show {0} more	再显示 {0} 项
 Load more threads	加载更多线程
 Loading T3 threads…	正在读取 T3 线程…
 Could not connect to T3. Make sure T3 Code is running.	无法连接到 T3。请确认 T3 Code 是否已启动。
 Could not load threads from T3.	无法读取 T3 线程。
-No matching threads	未找到相关线程
-No threads in T3. Start a new chat to create one.	T3 中暂无线程。请通过“新对话”创建一个。
+No threads in T3. Use + to start one.	T3 中还没有线程。点击 + 新建一个。
+T3 Projects	T3 项目
+New T3 thread (Ctrl+Shift+N)	新建 T3 线程 (Ctrl+Shift+N)
+New thread in this project	在此项目中新建线程
+Needs reply	等待回复
+Thread menu	线程菜单
 Settled thread in T3	在 T3 中已完成的线程
-Model (Ctrl+M)	模型 (Ctrl+M)
 Could not open T3	无法打开 T3
+Full access	完全访问
+T3 permission mode · Change it in T3	T3 权限模式 · 在 T3 中更改
+Applies from the next turn	下次回复起生效
+Changed	已更改
 T3 account · {0}	T3 账号 · {0}
 Which folder would you like to work in?	要在哪个文件夹中工作？
 Projects registered in T3 · Sending a message creates a new thread in T3	已在 T3 中注册的项目 · 发送消息后将在 T3 中创建新线程
 Loading folders from T3…	正在读取 T3 中的文件夹…
  · 1 thread	 · 1 个线程
  · {0} threads	 · {0} 个线程
-Empty scratch workspace	空白工作区 (scratch)
-Stop (Esc)	停止 (Esc)
-Type a message — Enter to send, Shift+Enter for new line	输入消息 — 按 Enter 发送，Shift+Enter 换行
-Answer the question or send a follow-up	回答问题或继续发送消息
-Steer or add to the current turn	补充说明 · 将加入当前轮次
-Follow up in T3 thread	在 T3 线程中继续发送
 Describe what to do in the scratch workspace	输入要在新工作区中执行的任务
 Describe what to do in {0}	输入要在 {0} 中执行的任务
 Describe a task for T3	输入要交给 T3 的任务
+Unsettle	取消完成
+Settle	标为完成
+Archive	归档
+Settles when the current turn ends	当前回复结束后将标为完成
+Archived · You can restore it in T3	已归档 · 可在 T3 中恢复
 Bloom AI Chat	Bloom AI 聊天
-Attach files or images (Ctrl+O)	添加文件或图片 (Ctrl+O)
-Attach	附件
 Thinking effort: {0}	思考深度：{0}
-Thinking effort (Ctrl+E)	思考深度 (Ctrl+E)
+Starts a new T3 thread with this chat	将此对话带入新的 T3 线程
 End session	结束会话
 Unloads chat memory and opens a new chat. Chat history is kept.	释放对话内存并打开新对话。聊天记录会保留。
-Files cannot be attached to T3 threads from here	无法在此处向 T3 线程添加附件
+More	更多
+{0} files were not sent	有 {0} 个文件未能发送
 Saturation and brightness	饱和度与亮度
 Hue	色相
 Pick from screen	从屏幕取色
@@ -1975,7 +2036,6 @@ Stop generating (Ctrl+.) · Esc returns to Home while reply continues.	停止生
 Model · Thinking Level (Ctrl+M · Ctrl+E · Ctrl+Shift+M Switch AI)	模型 · 思考深度 (Ctrl+M · Ctrl+E · Ctrl+Shift+M 切换 AI)
 Session ended · New chat started · Chat history saved	会话已结束 · 已开启新对话 · 历史记录已保留
 Home	主页
-More	更多
 Quick AI replying · Tab	快速 AI 正在回答 · Tab
 Quick AI reply ready · Tab	快速 AI 回答完成 · Tab
 Edit Home	编辑主页
@@ -2168,7 +2228,6 @@ Sign out of this account and remove it from the list. To use it again, add the a
 AI Chat will revert to the default account.	AI 聊天将切回默认账户。
 Use for AI Chat	用于 AI 聊天
 Show on Home	在主页显示
-Default account	默认账户
 Could not save the refreshed sign-in for this account yet. Try again shortly.	此账户更新后的登录信息尚未保存成功，请稍后再试。
 Checking for {0} updates	正在检查 {0} 的新版本
 GitHub Releases	GitHub Releases
@@ -2386,7 +2445,6 @@ Enter an unlisted model as provider/model	按“提供商/模型”格式输入�
 Custom Model	手动输入模型
 Model not in the omp model list: provider/model · Leave blank for omp default model	不在 omp 模型列表中的模型：提供商/模型 · 留空则使用 omp 默认模型
 Must be in provider/model format	格式必须为“提供商/模型”
-Model	模型
 omp Chat Model	omp 聊天模型
 Default for new chats · Leave blank for omp default model · Ctrl+M during chat	新对话的默认值 · 留空则使用 omp 默认模型 · 对话中按 Ctrl+M 切换
 Thinking Level	思考程度

@@ -46,6 +46,9 @@ internal sealed class ChatView : Grid, IComposerHost
 
     public void ShowToast(string text) => owner.ShowToast(text);
 
+    /// The AI chat window opens the T3 thread a conversation went on in (T3에서 이어 하기); null: its line isn't drawn.
+    public Action<ChatHandoff>? OpenHandoff { get; set; }
+
     /// The AI chat window's conversation keeps a readable line length however wide the window gets (centered).
     public double ReadWidth
     {
@@ -56,10 +59,13 @@ internal sealed class ChatView : Grid, IComposerHost
         }
     }
 
+    /// The AI chat window's question bubbles are the neutral key colour, not the accent tint (the rest of Bloom keeps it).
+    public bool NeutralBubbles { get; set; }
+
     /// The files waiting for the next message, under the conversation (✕ takes one out).
     private readonly WrapPanel pending = new() { Margin = new Thickness(22, 0, 22, 8), Visibility = Visibility.Collapsed };
 
-    public void ShowPending(IReadOnlyList<string> files, Action<string> remove)
+    public void ShowPending(IReadOnlyList<string> files, Action<string> remove, IReadOnlyDictionary<string, string>? notes = null)
     {
         pending.Children.Clear();
         pending.Visibility = files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -76,6 +82,16 @@ internal sealed class ChatView : Grid, IComposerHost
                 remove(file);
                 e.Handled = true;
             };
+            if (notes is not null && notes.TryGetValue(f, out string? note))
+            {
+                // a file that can't go where the message goes (a T3 thread's limits): why, on its chip
+                var why = Theme.T(note, 11, Theme.P.Warn, Theme.Regular, false);
+                why.Margin = new Thickness(8, 0, 0, 0);
+                why.VerticalAlignment = VerticalAlignment.Center;
+                ((StackPanel)chip.Child).Children.Add(why);
+                chip.BorderBrush = Theme.P.Warn;
+                chip.ToolTip = note;
+            }
             ((StackPanel)chip.Child).Children.Add(x);
             chip.Margin = new Thickness(0, 6, 6, 0);
             pending.Children.Add(chip);
@@ -272,12 +288,40 @@ internal sealed class ChatView : Grid, IComposerHost
             builtText[m] = Key(m);
             stack.Children.Add(el);
             if (i >= fresh) Rise(el, (i - fresh) * 60);
+            if (t.Handoff is { } h && OpenHandoff is not null && i == Math.Min(h.At, t.Messages.Count) - 1) stack.Children.Add(HandoffLine(h));
         }
         builtCount = t.Messages.Count;
         Dispatcher.BeginInvoke(() => scroll.ScrollToEnd(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private int builtCount;
+
+    /// Where a conversation went on in T3: T3로 넘김, the thread's name, 스레드 열기.
+    private FrameworkElement HandoffLine(ChatHandoff h)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 20) };
+        var g = Theme.Glyph(G.NewWindow, 11, Theme.P.TextFaint);
+        g.VerticalAlignment = VerticalAlignment.Center;
+        g.Margin = new Thickness(0, 1, 8, 0);
+        sp.Children.Add(g);
+        var said = Theme.T(Tr($"T3로 넘김 · {h.Title}", $"Continued in T3 · {h.Title}"), 12, Theme.P.TextFaint, Theme.Regular, false);
+        said.VerticalAlignment = VerticalAlignment.Center;
+        said.MaxWidth = 420;
+        sp.Children.Add(said);
+        var open = Theme.T(Tr("스레드 열기", "Open thread"), 12, Theme.P.TextDim, Theme.Semi, false);
+        open.VerticalAlignment = VerticalAlignment.Center;
+        open.Margin = new Thickness(12, 0, 0, 0);
+        open.Cursor = System.Windows.Input.Cursors.Hand;
+        open.MouseEnter += (_, _) => open.TextDecorations = TextDecorations.Underline;
+        open.MouseLeave += (_, _) => open.TextDecorations = null;
+        open.MouseLeftButtonUp += (_, e) =>
+        {
+            OpenHandoff?.Invoke(h);
+            e.Handled = true;
+        };
+        sp.Children.Add(open);
+        return sp;
+    }
 
     /// One message that fails to draw stands as an empty slot (logged), so the messages after it are still drawn and
     /// the thread stays in step with what was built instead of being redrawn, and failing again, on every update.
@@ -499,7 +543,7 @@ internal sealed class ChatView : Grid, IComposerHost
             var tb = ReadText.Plain(m.Text, 14, Theme.Regular, fit: true);
             col.Children.Add(new SmoothBorder
             {
-                Background = Theme.P.UserBubble,
+                Background = NeutralBubbles ? Theme.P.Key : Theme.P.UserBubble,
                 CornerRadius = new CornerRadius(14, 14, 4, 14),
                 Padding = new Thickness(14, 12, 14, 7), // the font's line box sits low: this centres the ink (a Hangul line measured 23 px over, 35 under at 2×)
                 HorizontalAlignment = HorizontalAlignment.Right,

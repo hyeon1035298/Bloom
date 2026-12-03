@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -13,22 +13,19 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// AI 채팅 in a window of its own (taskbar, Alt+Tab, resizable), laid out like the settings window: the conversations on
-/// the left (ChatWindow.Sessions), the open one on the right with its model and level, the composer under it. The same
-/// conversations as the launcher's quick chat (Tab): what is asked there shows here, and either side goes on with it.
-/// Files and pictures: the 📎 button or Ctrl+O, dropping them on the window, Ctrl+V.
+/// AI 채팅 in a window of its own (taskbar, Alt+Tab, resizable): the list on the left (ChatWindow.Sessions: Bloom's
+/// chats and T3's threads in one list, the account chip at its foot, ChatWindow.Account), the open conversation on the
+/// right under a bar with its name and actions, the composer under it with the model and level chips
+/// (ChatWindow.Composer). The same conversations as the launcher's quick chat (Tab): what is asked there shows here, and
+/// either side goes on with it. Files and pictures: the 📎 button or Ctrl+O, dropping them on the window, Ctrl+V.
 internal sealed partial class ChatWindow : Window, IChatHost
 {
     private readonly Host host;
     private readonly Grid root = new() { Background = Theme.P.Solid };
     private readonly ChatView chat;
-    private readonly TextBox input;
-    private readonly TextBlock inputHint;
-    private readonly SmoothBorder sendKey, attachKey;
-    private FrameworkElement? attachFoot;
-    private TextBlock? findFoot;
-    private readonly TextBlock sendIcon;
-    private readonly TextBlock title = Theme.T("", 15, Theme.P.Text, Theme.Semi);
+    private readonly TextBlock title = Theme.T("", 13, Theme.P.Text, Theme.Semi);
+    private readonly TextBlock where = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular);
+    private readonly ContentControl titleBadge = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock toast = Theme.T("", 12.5, Theme.P.Text, Theme.Medium, false);
     private readonly Border toastCard;
@@ -36,8 +33,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
     private ChatThread thread;
     private string shownTitle = "";
 
-    /// How wide the conversation and the composer get in a wide window.
-    private const double ReadWidth = 760;
+    /// How wide the conversation and the composer get in a wide window (a line short enough to read).
+    private const double ReadWidth = 640;
+
+    /// The width of the list column.
+    private const double SideWidth = 272;
 
     public ChatWindow(Host host, ChatThread first)
     {
@@ -54,7 +54,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Background = Theme.P.Solid;
         Shots.TrackIcon(this);
 
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(264) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideWidth) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(BuildSide());
@@ -62,94 +62,35 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Grid.SetColumn(line, 1);
         root.Children.Add(line);
 
-        // right: the conversation's bar, the conversation, the composer, the keys
+        // right: the conversation's bar, the conversation, the composer
         var main = new Grid();
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(56) });
+        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
-        var bar = new Grid { Margin = new Thickness(26, 0, 18, 0) };
+        var bar = new Grid { Margin = new Thickness(24, 0, 12, 0) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        title.VerticalAlignment = VerticalAlignment.Center;
-        bar.Children.Add(title);
+        var names = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        title.VerticalAlignment = where.VerticalAlignment = VerticalAlignment.Center;
+        where.Margin = new Thickness(10, 1, 0, 0);
+        titleBadge.Margin = new Thickness(8, 0, 0, 0);
+        names.Children.Add(title);
+        names.Children.Add(where);
+        names.Children.Add(titleBadge);
+        bar.Children.Add(names);
         Grid.SetColumn(tools, 1);
         bar.Children.Add(tools);
         main.Children.Add(bar);
         main.Children.Add(Rule(1));
 
-        chat = new ChatView(host, this) { ReadWidth = ReadWidth };
+        chat = new ChatView(host, this) { ReadWidth = ReadWidth, NeutralBubbles = true };
         Grid.SetRow(chat, 2);
         main.Children.Add(chat);
 
-        input = new TextBox
-        {
-            FontFamily = Theme.Sans,
-            FontSize = 14,
-            Foreground = Theme.P.Text,
-            CaretBrush = Theme.P.Accent,
-            SelectionBrush = Theme.P.Selection,
-            SelectionOpacity = 1,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 168,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(0, 2, 0, 2),
-            Template = Launcher.BareTextBox(),
-        };
-        inputHint = Theme.T(Tr("메시지 입력 — Enter로 보내고 Shift+Enter로 줄을 변경합니다", "Type a message — Enter to send, Shift+Enter for new line"), 14, Theme.P.TextFaint);
-        inputHint.IsHitTestVisible = false;
-        inputHint.VerticalAlignment = VerticalAlignment.Center;
-        var field = new Grid();
-        field.Children.Add(inputHint);
-        field.Children.Add(input);
-        var composer = new Grid();
-        composer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        composer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        composer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var attach = attachKey = IconButton('', Tr("파일 · 사진 첨부 (Ctrl+O)", "Attach files or images (Ctrl+O)"), PickFiles, false);
-        attach.VerticalAlignment = VerticalAlignment.Bottom;
-        composer.Children.Add(attach);
-        field.Margin = new Thickness(6, 0, 10, 0);
-        Grid.SetColumn(field, 1);
-        composer.Children.Add(field);
-        // a T3 thread T3 works on, nothing typed: ■, which stops its turn (PaintComposer)
-        var send = sendKey = IconButton(G.Send, Tr("보내기 (Enter)", "Send (Enter)"), () =>
-        {
-            if (T3Stops) host.Chats.Stop(thread);
-            else SendChat();
-        }, true);
-        sendIcon = (TextBlock)send.Child;
-        send.VerticalAlignment = VerticalAlignment.Bottom;
-        Grid.SetColumn(send, 2);
-        composer.Children.Add(send);
-        var composerCard = new SmoothBorder
-        {
-            Background = Theme.P.Card,
-            BorderBrush = Theme.P.CardLine,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(8, 8, 8, 8),
-            Margin = new Thickness(22, 4, 22, 14),
-            MaxWidth = ReadWidth,
-            Child = composer,
-            Cursor = Cursors.IBeam,
-        };
-        composerCard.MouseLeftButtonDown += (_, _) => input.Focus();
+        var composerCard = BuildComposer();
         Grid.SetRow(composerCard, 3);
         main.Children.Add(composerCard);
-        main.Children.Add(Rule(4));
-        var foot = Hints((Tr("첨부", "Attach"), "Ctrl+O"), (Tr("새 대화", "New chat"), "Ctrl+N"), (Tr("대화 찾기", "Search chats"), "Ctrl+F"), (Tr("중지", "Stop"), "Esc"));
-        attachFoot = (FrameworkElement)foot.Children[0]; // goes with the 📎 button (PaintComposer)
-        findFoot = (TextBlock)((Panel)foot.Children[2]).Children[0]; // the list's side names it (Hints)
-        Hints();
-        Grid.SetRow(foot, 5);
-        main.Children.Add(foot);
 
         toastCard = new SmoothBorder
         {
@@ -172,13 +113,6 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Content = root;
         Theme.Scaled(this, root); // 설정 > 일반 > 크기
 
-        input.TextChanged += (_, _) =>
-        {
-            inputHint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (input.Text.Length > 0) host.Chats.PreStart(thread); // typing: the process starts before Enter
-            if (thread.T3 is not null) PaintComposer(); // ■ while empty, the send key once something is typed
-        };
-        input.PreviewKeyDown += OnInputKey;
         PreviewKeyDown += OnKey;
         AllowDrop = true;
         DragOver += (_, e) =>
@@ -200,11 +134,13 @@ internal sealed partial class ChatWindow : Window, IChatHost
         host.Chats.T3.ListChanged += OnT3List;
         host.Chats.T3.Noted += OnT3Note;
         Notices.TurnsChanged += OnTurns;
+        AiUsage.Updated += OnAccounts;
         chat.EmptyFor = T3Empty;
+        chat.OpenHandoff = OpenHandoff;
         Activated += (_, _) =>
         {
             WatchT3();
-            if (OnT3) T3.Forward();
+            if (T3.Present) T3.Forward();
         };
         Deactivated += (_, _) => WatchT3();
         StateChanged += (_, _) => WatchT3();
@@ -224,6 +160,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             host.Chats.T3.Noted -= OnT3Note;
             host.Chats.T3.Watch(null, false, false);
             Notices.TurnsChanged -= OnTurns;
+            AiUsage.Updated -= OnAccounts;
             GptCatalog.Updated -= OnCatalog;
             ApiCatalog.Updated -= OnCatalog;
             OmpCatalog.Updated -= OnCatalog;
@@ -231,7 +168,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         };
         SourceInitialized += (_, _) => Shots.SolidCaption(this);
         Loaded += (_, _) => input.Focus();
-        if (OnT3) _ = T3.Refresh(projects: true);
+        if (T3.Present) _ = T3.Refresh(projects: true);
         Open(first);
     }
 
@@ -242,15 +179,16 @@ internal sealed partial class ChatWindow : Window, IChatHost
         thread = t;
         host.Chats.PreStart(t); // likely to send: its process starts now, unsent
         host.Chats.RefreshUsage(t); // a chat whose omp is running shows its numbers now, not after its next answer
-        if (t.T3 is not null && files.Count > 0)
+        if (files.Count > 0)
         {
-            files.Clear(); // T3 takes no files from here
-            chat.ShowPending(files, Unattach);
+            if (t.T3 is { ViewOnly: true }) files.Clear(); // an Antigravity thread takes nothing
+            ShowFiles(); // a T3 thread's limits on the chips
         }
         WatchT3();
         chat.Show(t);
         Header();
         BuildList();
+        PaintAccount();
         input.Focus();
     }
 
@@ -274,24 +212,24 @@ internal sealed partial class ChatWindow : Window, IChatHost
 
     public void Capture(string file) => Shots.Save(root, file);
 
-    public void FindForQa(string text) => find.Text = text;
+    public void FindForQa(string text)
+    {
+        ShowFind(true);
+        find.Text = text;
+    }
 
     // ── IChatHost ───────────────────────────────────────────────────────────────────────────────
     public string? AttachedImage => null;
 
     public void ShowChat(ChatThread t) => Open(t);
 
-    public void ShowThreads()
-    {
-        find.Focus();
-        find.SelectAll();
-    }
+    public void ShowThreads() => ShowFind(true);
 
     public void SendChat()
     {
         // a T3 thread takes words while it works (they steer its turn); a new one being made doesn't
         if (thread.Busy && thread.T3 is not { ThreadId: not null }) return;
-        if (thread.T3 is not null && input.Text.Trim().Length == 0) return;
+        if (thread.T3 is not null && input.Text.Trim().Length == 0 && files.Count == 0) return;
         if (thread.T3 is { ViewOnly: true })
         {
             ShowToast(T3Threads.ViewOnlyNote); // an Antigravity thread: what was typed stays
@@ -302,8 +240,13 @@ internal sealed partial class ChatWindow : Window, IChatHost
         if (text.Length == 0) return;
         var sending = files.ToList();
         files.Clear();
-        chat.ShowPending(files, Unattach);
+        ShowFiles();
         input.Clear();
+        if (thread.T3 is not null && sending.Count > 0)
+        {
+            _ = SendT3Files(thread, text, sending);
+            return;
+        }
         host.Chats.Send(thread, text, files: sending);
         chat.Show(thread);
         Header();
@@ -312,30 +255,17 @@ internal sealed partial class ChatWindow : Window, IChatHost
 
     public void PickFiles()
     {
-        if (thread.T3 is not null)
+        if (thread.T3 is { ViewOnly: true })
         {
-            ShowToast(T3NoFiles);
+            ShowToast(T3Threads.ViewOnlyNote);
             return;
         }
         if (ChatAttach.Pick(this) is { } picked) Attach(picked);
         input.Focus();
     }
 
-    /// Ctrl+M: the model list under its chip.
-    public void PickModel()
-    {
-        if (tools.Children.OfType<Dropdown>().FirstOrDefault() is { } models) models.Open();
-    }
-
-    /// Ctrl+Shift+M: Claude → ChatGPT → omp (when it is on this PC), each side with the model last used there.
-    public void SwitchProvider()
-    {
-        if (thread.T3 is not null) return; // T3 runs the thread on its own model
-        Chats.SetModel(thread, AiModels.NextSide(AiModels.Normalize(thread.Model)));
-        ShowToast(AiModels.Who(thread.Model));
-        host.Chats.PreStart(thread);
-        Header();
-    }
+    /// Ctrl+Shift+M: the account and provider list at the foot of the list.
+    public void SwitchProvider() => OpenAccounts();
 
     /// Ctrl+E: the model's levels in turn.
     public void CycleEffort()
@@ -369,57 +299,38 @@ internal sealed partial class ChatWindow : Window, IChatHost
         toastCard.BeginAnimation(OpacityProperty, fade);
     }
 
-    // ── the conversation's bar: its name, the model and level, 세션 종료 ──────────────────────
+    // ── the conversation's bar: its name, its group, T3에서 이어 하기, 세션 종료, ⋯ ─────────────────
     private void Header()
     {
+        PaintComposer();
+        PaintAccount();
         if (thread.T3 is not null)
         {
             T3Header();
-            PaintComposer();
             return;
         }
-        PaintComposer();
-        // the group in front, faint: 업무 / 3분기 매출 정리
-        shownTitle = (host.Chats.GroupOf(thread)?.Name ?? "") + "\n" + NameOf(thread);
-        title.Inlines.Clear();
-        if (host.Chats.GroupOf(thread) is { } group)
-        {
-            title.Inlines.Add(new Run(group.Name) { Foreground = Theme.P.TextFaint, FontWeight = Theme.Medium });
-            title.Inlines.Add(new Run("  /  ") { Foreground = Theme.P.TextFaint, FontWeight = Theme.Regular });
-        }
-        title.Inlines.Add(new Run(NameOf(thread)));
+        string group = host.Chats.GroupOf(thread)?.Name ?? "";
+        shownTitle = group + "\n" + NameOf(thread);
+        title.Text = NameOf(thread);
+        where.Text = group;
+        titleBadge.Content = null;
         tools.Children.Clear();
-        string model = AiModels.Normalize(thread.Model);
-        var ids = AiModels.All(); // grouped by side and provider; each label starts with it ("OpenAI · …")
-        if (!ids.Contains(model)) ids.Add(model);
-        var models = new Dropdown(ids.Select(m => (m, AiModels.Who(m), (string?)null)).ToArray(), model) { ToolTip = Tr("모델 (Ctrl+M)", "Model (Ctrl+M)") };
-        models.Picked += m =>
+        if (thread.Messages.Count > 0 && T3.Present)
         {
-            Chats.SetModel(thread, m);
-            host.Chats.PreStart(thread);
-            Header();
-        };
-        tools.Children.Add(models);
-        if (AiModels.HasEffort(model))
-        {
-            var levels = new Dropdown(AiModels.Efforts(model).Select(e => (e, AiModels.EffortName(e), (string?)null)).ToArray(), Chats.EffortOf(thread)) { ToolTip = Tr("생각 수준 (Ctrl+E)", "Thinking effort (Ctrl+E)"), Margin = new Thickness(8, 0, 0, 0) };
-            levels.Picked += e =>
-            {
-                Chats.SetEffort(thread, e);
-                host.Chats.PreStart(thread);
-                Header();
-            };
-            tools.Children.Add(levels);
+            var hand = GhostButton(G.NewWindow, Tr("T3에서 이어 하기", "Continue in T3"), () => StartHandoff());
+            hand.ToolTip = Tr("이 대화를 담아 새 T3 스레드를 만듭니다", "Starts a new T3 thread with this chat");
+            tools.Children.Add(hand);
         }
         if (host.Chats.IsLive(thread))
         {
-            var end = TextButton(G.Stop, Tr("세션 종료", "End session"), () => EndSession(thread));
+            var end = GhostButton(G.Stop, Tr("세션 종료", "End session"), () => EndSession(thread));
             end.ToolTip = Tr("대화 메모리를 해제하고 새 대화를 엽니다. 대화 기록은 유지됩니다.", "Unloads chat memory and opens a new chat. Chat history is kept.");
-            end.Margin = new Thickness(8, 0, 0, 0);
             tools.Children.Add(end);
         }
         tools.Children.Add(gaugeBox);
         Gauge();
+        if (thread.Messages.Count > 0)
+            tools.Children.Add(SmallButton(More, Tr("더보기", "More"), b => menu.Open(ThreadActions(thread, b), b)));
     }
 
     /// 세션 종료 on a conversation: its CLI closes; when it is the open one, a new chat takes its place (it stays in the
@@ -431,28 +342,13 @@ internal sealed partial class ChatWindow : Window, IChatHost
     }
 
     // ── keys ────────────────────────────────────────────────────────────────────────────────────
-    private void OnInputKey(object sender, KeyEventArgs e)
-    {
-        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0, ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-        if (e.Key == Key.Enter && !shift && !ctrl)
-        {
-            SendChat();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.V && ctrl && !shift && ChatAttach.FromClipboard() is { } pasted)
-        {
-            Attach(pasted);
-            e.Handled = true;
-        }
-    }
-
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (renaming is { IsKeyboardFocused: true }) return; // its own Enter and Esc
+        if (renaming is { IsKeyboardFocused: true } || handoff is not null) return; // their own Enter and Esc
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0, shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        // an open menu or model list takes the keys
-        if (menu.HandleKey(key) || tools.Children.OfType<Dropdown>().FirstOrDefault(d => d.IsOpen) is { } open && open.HandleKey(key))
+        // an open menu or list takes the keys
+        if (menu.HandleKey(key) || picker.HandleKey(key) || accounts.HandleKey(key))
         {
             e.Handled = true;
             return;
@@ -465,10 +361,16 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Action? run = key switch
         {
             Key.Escape when find.IsKeyboardFocused && find.Text.Length > 0 => () => find.Clear(),
-            Key.Escape when find.IsKeyboardFocused => () => input.Focus(),
+            Key.Escape when find.IsKeyboardFocused => () =>
+            {
+                ShowFind(false);
+                input.Focus();
+            }
+            ,
             // a T3 thread's turn is stopped only when the send key would stop it: not while it asks, nor with words typed
             Key.Escape when (thread.T3 is not null ? T3Stops : thread.Busy) => () => host.Chats.Stop(thread),
-            Key.N when ctrl => () => Open(NewChat()),
+            Key.N when ctrl && shift && T3.Present => () => Open(T3.Draft()),
+            Key.N when ctrl => () => Open(host.Chats.New()),
             Key.O when ctrl => PickFiles,
             Key.F when ctrl => ShowThreads,
             Key.L when ctrl => ShowThreads,
@@ -486,24 +388,55 @@ internal sealed partial class ChatWindow : Window, IChatHost
     // ── attachments ─────────────────────────────────────────────────────────────────────────────
     private void Attach(IEnumerable<string> paths)
     {
-        if (thread.T3 is not null)
+        if (thread.T3 is { ViewOnly: true })
         {
-            ShowToast(T3NoFiles);
+            ShowToast(T3Threads.ViewOnlyNote);
             return;
         }
         int skipped = ChatAttach.Add(files, paths);
         if (skipped > 0) ShowToast(ChatAttach.Skipped(skipped));
-        chat.ShowPending(files, Unattach);
+        ShowFiles();
         input.Focus();
     }
 
     private void Unattach(string path)
     {
         files.Remove(path);
-        chat.ShowPending(files, Unattach);
+        ShowFiles();
     }
 
-    private static string T3NoFiles => Tr("T3 스레드에는 여기서 파일을 붙일 수 없어요", "Files cannot be attached to T3 threads from here");
+    /// The files waiting under the line; on a T3 thread each one it won't take says why on its chip (T3Chats' limits).
+    private void ShowFiles()
+    {
+        Dictionary<string, string>? notes = null;
+        if (thread.T3 is not null && files.Count > 0)
+        {
+            notes = new();
+            foreach (var (path, why) in T3Chats.Rejects(files)) notes[path] = T3Chats.RejectNote(why);
+        }
+        chat.ShowPending(files, Unattach, notes);
+    }
+
+    /// Words and files into a T3 thread: those T3 doesn't take wait under the line again with why; when none went, the
+    /// words wait too.
+    private async Task SendT3Files(ChatThread t, string text, List<string> sending)
+    {
+        chat.Show(t);
+        var got = await T3.SendFiles(t, text, sending);
+        foreach (var (path, _) in got.Rejected)
+            if (!files.Contains(path)) files.Add(path);
+        if (got.Sent.How == "no-files")
+        {
+            if (ReferenceEquals(t, thread) && input.Text.Length == 0) input.Text = text;
+            if (got.Rejected.Count > 0) ShowToast(T3Chats.RejectNote(got.Rejected[0].Why));
+        }
+        else if (got.Rejected.Count > 0) ShowToast(Tr($"파일 {got.Rejected.Count}개는 보내지 못했습니다", $"{got.Rejected.Count} files were not sent"));
+        if (!ReferenceEquals(t, thread)) return;
+        ShowFiles();
+        chat.Show(t);
+        Header();
+        BuildList();
+    }
 
     // ── what the conversations do ───────────────────────────────────────────────────────────────
     private void OnUpdated(ChatThread t)
@@ -522,7 +455,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             Gauge(); // 정리 is off while it answers
             PaintComposer();
         }
-        if (ListChanged() && !OnT3) BuildList();
+        if (ListChanged()) BuildList();
         if (ReferenceEquals(t, thread) && shownTitle != (host.Chats.GroupOf(t)?.Name ?? "") + "\n" + NameOf(t)) Header();
     }
 
@@ -532,16 +465,20 @@ internal sealed partial class ChatWindow : Window, IChatHost
         BuildList();
     }
 
+    private void OnAccounts()
+    {
+        if (Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(PaintAccount, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
     private void OnCatalog()
     {
         if (Dispatcher.HasShutdownStarted) return;
         Dispatcher.BeginInvoke(() =>
         {
             if (!IsVisible) return;
-            bool reopen = tools.Children.OfType<Dropdown>().FirstOrDefault()?.IsOpen == true;
-            foreach (var menu in tools.Children.OfType<Dropdown>()) menu.Close();
+            picker.Close();
             Header();
-            if (reopen) PickModel();
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
@@ -562,76 +499,32 @@ internal sealed partial class ChatWindow : Window, IChatHost
         return line;
     }
 
-    /// The keys under the conversation, as in the settings window: one group a hint (its words, its keys, and a rule
-    /// after all but the last), so one can be hidden whole.
-    private static StackPanel Hints(params (string label, string keys)[] hints)
-    {
-        var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-        for (int i = 0; i < hints.Length; i++)
-        {
-            var group = new StackPanel { Orientation = Orientation.Horizontal };
-            var t = Theme.T(hints[i].label, 12, Theme.P.TextDim, Theme.Medium, false);
-            t.Margin = new Thickness(0, 0, 3, 0);
-            group.Children.Add(t);
-            group.Children.Add(Keys.Caps(hints[i].keys));
-            if (i < hints.Length - 1) group.Children.Add(new SmoothBorder { Width = 1, Height = 14, Background = Theme.P.Line, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
-            foot.Children.Add(group);
-        }
-        return foot;
-    }
-
-    /// A round glyph button (📎, send); the accent one is the main action.
-    private static SmoothBorder IconButton(char glyph, string tip, Action click, bool accent)
-    {
-        var icon = Theme.Glyph(glyph, 15, accent ? Theme.P.AccentInk : Theme.P.TextDim);
-        icon.HorizontalAlignment = HorizontalAlignment.Center;
-        icon.VerticalAlignment = VerticalAlignment.Center;
-        var b = new SmoothBorder
-        {
-            Width = 34,
-            Height = 34,
-            CornerRadius = new CornerRadius(10),
-            Background = accent ? Theme.P.Accent : Brushes.Transparent,
-            Child = icon,
-            Cursor = Cursors.Hand,
-            ToolTip = tip,
-        };
-        if (!accent)
-        {
-            b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-            b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-        }
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        return b;
-    }
-
-    /// A small labelled button (세션 종료, 모두 종료); `tint` colours its words and glyph (삭제 in rose-red).
-    private static SmoothBorder TextButton(char? glyph, string label, Action click, Brush? tint = null)
+    /// A button with no fill until hovered (T3에서 이어 하기, 세션 종료, 모두 종료): a glyph and its words, faint.
+    private static SmoothBorder GhostButton(char? glyph, string label, Action click)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         if (glyph is { } c)
         {
-            var g = Theme.Glyph(c, 11, tint ?? Theme.P.TextDim);
+            var g = Theme.Glyph(c, 12, Theme.P.TextDim);
             g.VerticalAlignment = VerticalAlignment.Center;
-            g.Margin = new Thickness(0, 1, 6, 0);
+            g.Margin = new Thickness(0, 1, 7, 0);
             sp.Children.Add(g);
         }
-        sp.Children.Add(Theme.T(label, 12, tint ?? Theme.P.Text, Theme.Medium, false));
+        sp.Children.Add(Theme.T(label, 12, Theme.P.TextDim, Theme.Regular, false));
         var b = new SmoothBorder
         {
-            Background = Theme.P.Key,
-            CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(10, 5, 11, 6),
+            Height = 28,
+            Background = Brushes.Transparent,
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 0, 10, 0),
+            Margin = new Thickness(2, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
             Child = sp,
         };
+        sp.VerticalAlignment = VerticalAlignment.Center;
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-        b.MouseLeave += (_, _) => b.Background = Theme.P.Key;
+        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonUp += (_, e) =>
         {
             click();

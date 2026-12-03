@@ -35,9 +35,8 @@ internal static partial class Captures
         var t3 = host.Chats.T3;
         var link = t3.Link;
         var s = Settings.Current;
-        var (side, pick, project) = (s.ChatSide, s.T3Pick, s.T3Project);
+        var (pick, project) = (s.T3Pick, s.T3Project);
         t3.Link = new QuietT3();
-        s.ChatSide = "t3";
         DateTime now = DateTime.UtcNow;
         T3Row Row(string id, string? projectId, string ko, string en, string status, string model, double minutesAgo, bool settled = false, int pending = 0) =>
             new(id, projectId, Tr(ko, en), status, "claudeAgent", model, now.AddMinutes(-minutesAgo), settled, pending);
@@ -127,7 +126,7 @@ internal static partial class Captures
         {
             cw?.Close();
             t3.Link = link;
-            (s.ChatSide, s.T3Pick, s.T3Project) = (side, pick, project);
+            (s.T3Pick, s.T3Project) = (pick, project);
             t3.SetForQa(new List<T3Row>(), new List<T3Project>());
         }
     }

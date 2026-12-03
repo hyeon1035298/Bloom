@@ -25,14 +25,15 @@ internal sealed partial class ChatWindow
     /// "그룹" over the groups, with + 새 그룹.
     private Grid GroupsLabel()
     {
-        var g = new Grid { Margin = new Thickness(22, 10, 12, 3) };
+        var g = new Grid { Margin = new Thickness(16, 2, 12, 2), Height = 30 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var t = Theme.T(Tr("그룹", "Groups"), 11.5, Theme.P.TextFaint, Theme.Semi, false);
+        var t = Theme.T(Tr("대화", "Chats"), 11, Theme.P.TextFaint, Theme.Regular, false);
         t.VerticalAlignment = VerticalAlignment.Center;
         g.Children.Add(t);
         var add = SmallButton(G.Add, Tr("새 그룹", "New group"), _ => NewGroup());
         add.Width = add.Height = 24;
+        add.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(add, 1);
         g.Children.Add(add);
         return g;
@@ -42,7 +43,7 @@ internal sealed partial class ChatWindow
     {
         bool open = !group.Folded || filtering;
         var g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = selecting ? GridLength.Auto : new GridLength(20) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = selecting ? GridLength.Auto : new GridLength(18) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -94,10 +95,10 @@ internal sealed partial class ChatWindow
                 VerticalAlignment = VerticalAlignment.Center,
             };
         }
-        else name = Theme.T(group.Name, 13.5, Theme.P.Text, Theme.Semi);
+        else name = Theme.T(group.Name, 13, Theme.P.TextDim, Theme.Regular);
         Grid.SetColumn(name, 1);
         g.Children.Add(name);
-        var n = Theme.T(count.ToString(), 11.5, Theme.P.TextFaint, Theme.Medium, false);
+        var n = Theme.T(count.ToString(), 11, Theme.P.TextFaint, Theme.Regular, false);
         n.VerticalAlignment = VerticalAlignment.Center;
         n.Margin = new Thickness(8, 0, 4, 0);
         Grid.SetColumn(n, 2);
@@ -110,10 +111,10 @@ internal sealed partial class ChatWindow
 
         var header = new SmoothBorder
         {
-            Height = 36,
+            Height = 30,
             CornerRadius = new CornerRadius(8),
-            Margin = new Thickness(10, 1, 10, 1),
-            Padding = new Thickness(10, 0, 6, 0),
+            Margin = new Thickness(8, 0, 8, 0),
+            Padding = new Thickness(8, 0, 4, 0),
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
             Child = g,
@@ -150,9 +151,9 @@ internal sealed partial class ChatWindow
     /// Under a group without conversations: how one gets in.
     private static Border EmptyGroup(ChatGroup group)
     {
-        var t = Theme.T(Core.Hangul.KeepAll(Tr("대화를 끌어다 놓거나 ⋯에서 추가합니다", "Drag chats here or add them via ⋯")), 11.5, Theme.P.TextFaint, null, false);
+        var t = Theme.T(Core.Hangul.KeepAll(Tr("대화를 끌어다 놓거나 ⋯에서 추가합니다", "Drag chats here or add them via ⋯")), 11, Theme.P.TextFaint, null, false);
         t.TextWrapping = TextWrapping.Wrap;
-        return new Border { Child = t, Padding = new Thickness(46, 4, 14, 8), Background = Brushes.Transparent, Tag = group };
+        return new Border { Child = t, Padding = new Thickness(34, 4, 14, 8), Background = Brushes.Transparent, Tag = group };
     }
 
     private ChatThread NewIn(ChatGroup group)
