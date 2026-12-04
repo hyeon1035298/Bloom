@@ -44,10 +44,13 @@ internal static class T3Agent
     private static readonly string[] SignInScopes = { "access:write", "orchestration:read", "orchestration:operate", "settings:write", "source-control:write" };
 
     private static readonly SemaphoreSlim signing = new(1, 1);
-    private static readonly HttpClient http = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+    /// The connections to T3, one pool for both clients below (each kept its own before).
+    private static readonly SocketsHttpHandler connections = new() { UseProxy = false, AllowAutoRedirect = false };
+
+    private static readonly HttpClient http = new(connections, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(20) };
 
     /// Attachments' bytes: a client's timeout covers the body sent too, and a 50 MB file read off a slow disk needs longer.
-    private static readonly HttpClient uploads = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
+    private static readonly HttpClient uploads = new(connections, disposeHandler: false) { Timeout = TimeSpan.FromMinutes(3) };
 
     /// This run's mark in its sessions' user agent: the cleanup keeps the session that carries it.
     private static readonly string Agent = "Bloom/" + (typeof(T3Agent).Assembly.GetName().Version?.ToString(3) ?? "0") + " run-" + Guid.NewGuid().ToString("N")[..12];

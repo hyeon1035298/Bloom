@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -435,15 +436,15 @@ internal static class Program
         return true;
     }
 
-    /// A named event another start of the app sets (second instance → show / settings / quit).
+    /// The signals' events and their waits, held for the life of the process.
+    private static readonly List<(EventWaitHandle Event, RegisteredWaitHandle Wait)> signals = [];
+
+    /// A named event another start of the app sets (second instance → show / settings / quit). Waited on by the thread
+    /// pool's wait thread, which serves many handles, not by a thread of its own.
     private static void Listen(string name, Action act)
     {
         var ev = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name);
-        var t = new Thread(() =>
-        {
-            while (ev.WaitOne()) Application.Current?.Dispatcher.BeginInvoke(act);
-        })
-        { IsBackground = true, Name = "signal " + name };
-        t.Start();
+        var wait = ThreadPool.RegisterWaitForSingleObject(ev, (_, _) => Application.Current?.Dispatcher.BeginInvoke(act), null, Timeout.Infinite, executeOnlyOnce: false);
+        signals.Add((ev, wait));
     }
 }

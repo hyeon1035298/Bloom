@@ -32,12 +32,21 @@ internal static partial class ClaudeUsage
 
     private static readonly string[] Months = { "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec" };
 
+    /// Claude Code's switches for the work a one-off `/usage` run has no need of.
+    internal static readonly string[] QuietStart =
+    [
+        "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING",
+        "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY",
+    ];
+
     /// One look at one account (no MCP servers, hooks or saved session: /usage needs none of them); null when it gave
     /// no numbers. An added account's folder goes in as CLAUDE_CONFIG_DIR.
     public static async Task<UsageAccount?> Ask(string cli, AiAccount account)
     {
         var psi = OneShot.Psi(cli);
         AiAccounts.UseHome(psi, "claude", account.Home);
+        // a look every few minutes: the CLI's own update check, telemetry, error reports and surveys stay out of it
+        foreach (string name in QuietStart) psi.Environment[name] = "1";
         foreach (string a in new[] { "-p", "/usage", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--name", "Bloom", "--settings", "{\"disableAllHooks\":true}" })
             psi.ArgumentList.Add(a);
         var (_, output, error) = await OneShot.RunCli(psi, "", CancellationToken.None);

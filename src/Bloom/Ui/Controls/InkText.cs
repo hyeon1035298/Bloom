@@ -52,15 +52,34 @@ internal sealed class InkText : TextBlock
         {
             Theme.ScaleChanged -= Rescaled;
             Theme.ScaleChanged += Rescaled;
-            LayoutUpdated -= Moved;
-            LayoutUpdated += Moved;
+            loaded = true;
             Place();
         };
         Unloaded += (_, _) =>
         {
             Theme.ScaleChanged -= Rescaled;
-            LayoutUpdated -= Moved;
+            loaded = false;
+            Watch();
         };
+        IsVisibleChanged += (_, _) =>
+        {
+            Watch();
+            if (watching) Moved(null, EventArgs.Empty); // what it missed while it was off screen
+        };
+    }
+
+    private bool loaded, watching;
+
+    /// LayoutUpdated is raised for every label that listens, on every layout pass of any window. A label listens only
+    /// while a move can change what it draws: loaded, on screen (not in a hidden window or a collapsed panel) and under
+    /// a scale other than 1.
+    private void Watch()
+    {
+        bool on = loaded && zoomed && IsVisible;
+        if (on == watching) return;
+        watching = on;
+        if (on) LayoutUpdated += Moved;
+        else LayoutUpdated -= Moved;
     }
 
     private void Rescaled(double from, double to) => Dispatcher.BeginInvoke(Place, DispatcherPriority.Loaded);
@@ -105,6 +124,7 @@ internal sealed class InkText : TextBlock
             }
         }
         if (shift.Y != dy) shift.Y = dy;
+        Watch(); // the scale it is under may have changed
     }
 
     /// The nearest Border's box inside its border lines: its top from the label's top (above it: less than 0) and its

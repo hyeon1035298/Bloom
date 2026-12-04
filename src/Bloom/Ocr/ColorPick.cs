@@ -105,7 +105,8 @@ internal static class ColorPick
         lens.Children.Add(zoomed);
         lens.Children.Add(new Rectangle { Width = Zoom + 2, Height = Zoom + 2, Stroke = Palette.OffWhiteBrush, StrokeThickness = 1.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         lens.Children.Add(new Rectangle { Width = Zoom + 4, Height = Zoom + 4, Stroke = Brushes.Black, StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.6 });
-        var swatch = new SmoothBorder { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 7, 0) };
+        var picked = new SolidColorBrush(); // the colour under the tip: one brush recoloured, not one made per move
+        var swatch = new SmoothBorder { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), Background = picked, BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 7, 0) };
         var hex = Theme.T("", 12.5, Palette.OffWhiteBrush, Theme.Semi, false);
         var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 7) };
         line.Children.Add(swatch);
@@ -148,7 +149,7 @@ internal static class ColorPick
             int sx = Math.Clamp(px - vx - Span / 2, 0, desktop.PixelWidth - Span), sy = Math.Clamp(py - vy - Span / 2, 0, desktop.PixelHeight - Span);
             zoom.Viewbox = new Rect(sx, sy, Span, Span);
             var c = at(px, py);
-            swatch.Background = new SolidColorBrush(c);
+            picked.Color = c;
             hex.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
             // the magnifier under the arrow, centred on its tip; above it near the bottom edge
             double scale = Scale(), lx = (px - mon.X) / scale, ly = (py - mon.Y) / scale;

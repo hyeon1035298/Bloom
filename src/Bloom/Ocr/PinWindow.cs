@@ -21,7 +21,7 @@ internal sealed class PinWindow : Window
     private readonly Host host;
     private readonly ScreenRect area; // where it was taken (physical pixels)
     private readonly LensShot shot; // its Lens copy on disk (Local\lens) is what 복사 and 저장 hand on
-    private readonly BitmapSource picture; // the only copy of the pixels this window keeps
+    private readonly WriteableBitmap picture; // the only copy of the pixels this window keeps
     private readonly PopupMenu menu = new();
     private double scale = 1;
 
@@ -30,8 +30,10 @@ internal sealed class PinWindow : Window
         this.host = host;
         area = shot.Rect;
         this.shot = shot with { Bgra = [] }; // the pixels live in `picture` only
-        picture = BitmapSource.Create(shot.Rect.Width, shot.Rect.Height, 96, 96, PixelFormats.Bgra32, null, shot.Pixels(), shot.Rect.Width * 4);
-        picture.Freeze();
+        // WPF's own copy, written once and never frozen (ScreenGrab.DesktopPicture says why): Pbgra32 is the same bytes
+        // for opaque screen pixels and is drawn as it is, where Bgra32 kept a converted copy of the picture beside it
+        picture = new WriteableBitmap(shot.Rect.Width, shot.Rect.Height, 96, 96, PixelFormats.Pbgra32, null);
+        picture.WritePixels(new Int32Rect(0, 0, shot.Rect.Width, shot.Rect.Height), shot.Pixels(), shot.Rect.Width * 4, 0);
         Title = Tr("Bloom 화면 고정", "Bloom Screen Pin");
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true; // Ctrl+wheel fades it
@@ -56,6 +58,12 @@ internal sealed class PinWindow : Window
         {
             Glass.ToolWindow(this);
             Place(area.X, area.Y);
+        };
+        // the closed window's last frame goes first, then the picture's native buffers now rather than at some GC
+        Closed += (_, _) =>
+        {
+            image.Source = null;
+            Dispatcher.BeginInvoke(() => ScreenGrab.LetGo(picture), System.Windows.Threading.DispatcherPriority.ContextIdle);
         };
         MouseLeftButtonDown += (_, e) =>
         {

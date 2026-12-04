@@ -50,6 +50,22 @@ internal sealed class ChatThread
     [System.Text.Json.Serialization.JsonIgnore] public readonly HashSet<string> AlwaysAllowed = new(); // 이 대화에서 항상 허용
     [System.Text.Json.Serialization.JsonIgnore] public T3Ref? T3 { get; set; } // a chat of the window's T3 side (T3Chats): never saved, never in Chats.Threads
     public ChatHandoff? Handoff { get; set; } // T3에서 이어 하기: the T3 thread this conversation went on in
+
+    private (string Title, MatchTarget Match)? titleMatch;
+
+    /// The title as the chats list matches it, made again only once the title is another (not for each keystroke).
+    [System.Text.Json.Serialization.JsonIgnore]
+    public MatchTarget TitleMatch
+    {
+        get
+        {
+            string title = Title;
+            if (titleMatch is { } had && had.Title == title) return had.Match;
+            var made = new MatchTarget(title);
+            titleMatch = (title, made);
+            return made;
+        }
+    }
 }
 
 /// Where a conversation went on in T3 (T3에서 이어 하기): the thread, and after how many messages, where its line shows.

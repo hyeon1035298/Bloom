@@ -77,11 +77,17 @@ internal sealed class AppIndex : IDisposable
         try
         {
             var w = new FileSystemWatcher(dir) { IncludeSubdirectories = sub, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
-            FileSystemEventHandler h = (_, _) => debounce.Change(2500, Timeout.Infinite);
+            FileSystemEventHandler h = (_, e) =>
+            {
+                if (Matters(e.ChangeType, e.Name, e.FullPath, sub)) debounce.Change(2500, Timeout.Infinite);
+            };
             w.Created += h;
             w.Deleted += h;
             w.Changed += h;
-            w.Renamed += (_, _) => debounce.Change(2500, Timeout.Infinite);
+            w.Renamed += (_, e) =>
+            {
+                if (IsShortcut(e.OldName) || Matters(e.ChangeType, e.Name, e.FullPath, sub)) debounce.Change(2500, Timeout.Infinite);
+            };
             w.EnableRaisingEvents = true;
             watchers.Add(w);
         }
@@ -90,6 +96,25 @@ internal sealed class AppIndex : IDisposable
             Log.Error("watch " + dir, e);
         }
     }
+
+    /// An event that can change the list: a shortcut, and in a Start menu (`sub`) a folder, whose shortcuts come and go
+    /// with it. A download, a document saved or a file edited on the desktop is none of those, and starts no scan.
+    internal static bool Matters(WatcherChangeTypes change, string? name, string fullPath, bool sub)
+    {
+        if (IsShortcut(name)) return true;
+        if (!sub) return false;
+        return change switch
+        {
+            WatcherChangeTypes.Deleted => true, // a folder or a file: no longer there to tell
+            WatcherChangeTypes.Created or WatcherChangeTypes.Renamed => Directory.Exists(fullPath),
+            _ => false, // a folder's own write time moves with the files in it, which come as their own events
+        };
+    }
+
+    /// What the list is made of: .lnk, .url and .appref-ms files.
+    internal static bool IsShortcut(string? name) =>
+        System.IO.Path.GetExtension(name) is { } ext && (ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) ||
+            ext.Equals(".url", StringComparison.OrdinalIgnoreCase) || ext.Equals(".appref-ms", StringComparison.OrdinalIgnoreCase));
 
     /// Re-reads everything on a background STA thread (the shell objects want one).
     public void Rescan()
@@ -196,10 +221,7 @@ internal sealed class AppIndex : IDisposable
             yield break;
         }
         foreach (string f in files)
-        {
-            string ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
-            if (ext is ".lnk" or ".url" or ".appref-ms") yield return f;
-        }
+            if (IsShortcut(f)) yield return f;
     }
 
     private static void AddFile(Dictionary<string, AppEntry> byName, LinkResolver resolver, string file, string? root)

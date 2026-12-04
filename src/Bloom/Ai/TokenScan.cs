@@ -57,6 +57,12 @@ internal sealed class TokenScan
     public int FilesRead { get; private set; }
     public long BytesRead { get; private set; }
 
+    /// The listing this pass started from (Look's print); null when a folder couldn't be listed whole.
+    public TokenPrint? Print { get; private set; }
+
+    /// A file or a name file couldn't be read: the next pass tries it again, whatever the listing says.
+    public bool Missed { get; private set; }
+
     /// A file as the folder listing tells it (Mtime: UTC ticks).
     private readonly record struct Found(string Path, long Size, long Mtime, bool Codex, bool Zst);
 
@@ -90,15 +96,51 @@ internal sealed class TokenScan
         return "x|" + (name.Length >= 36 ? name[^36..] : name);
     }
 
+    /// The print of the logs as they are now (TokenPrint), the way Run lists them; null when a folder couldn't be listed.
+    public static TokenPrint? Look(IReadOnlyList<(bool Codex, string Folder)> roots)
+    {
+        var print = new TokenPrint();
+        try
+        {
+            foreach (var root in roots)
+                foreach (var f in Files(root)) print.Add(f.Path, f.Size, f.Mtime);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        AddNames(ref print, roots);
+        return print;
+    }
+
+    /// The Codex name files as they are (ReadNames reads them again when they change).
+    private static void AddNames(ref TokenPrint print, IReadOnlyList<(bool Codex, string Folder)> roots)
+    {
+        foreach (string path in NameFiles(roots))
+        {
+            var info = new FileInfo(path);
+            bool there = info.Exists;
+            print.Add(path, there ? info.Length : -1, there ? info.LastWriteTimeUtc.Ticks : 0);
+        }
+    }
+
+    /// Each Codex home's session_index.jsonl, beside its sessions folders.
+    private static IEnumerable<string> NameFiles(IReadOnlyList<(bool Codex, string Folder)> roots) =>
+        roots.Where(r => r.Codex).Select(r => Path.GetDirectoryName(r.Folder)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(home => Path.Combine(home, "session_index.jsonl"));
+
     public void Run()
     {
         var clock = Stopwatch.StartNew();
         var present = new Dictionary<string, Found>(StringComparer.OrdinalIgnoreCase);
+        var print = new TokenPrint();
+        bool listed = true;
         foreach (var root in roots)
             try
             {
                 foreach (var f in Files(root))
                 {
+                    print.Add(f.Path, f.Size, f.Mtime);
                     string id = Id(f.Codex, f.Path);
                     // the same thread twice (being compressed or moved): the plain file, else the newer one
                     if (present.TryGetValue(id, out var had) && (had.Zst == f.Zst ? had.Mtime >= f.Mtime : f.Zst)) continue;
@@ -107,8 +149,11 @@ internal sealed class TokenScan
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                listed = false;
                 Log.Error("token count: " + root.Folder, e); // gone while listed: its files are met next pass
             }
+        AddNames(ref print, roots); // before reading: a name file written meanwhile changes the next print
+        Print = listed ? print : null;
 
         foreach (string gone in index.Files.Keys.Where(id => !present.ContainsKey(id)).ToList())
         {
@@ -238,6 +283,7 @@ internal sealed class TokenScan
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            Missed = true;
             Log.Error("token count: " + Path.GetFileName(f.Path), e);
         }
         finally
@@ -264,9 +310,8 @@ internal sealed class TokenScan
     /// reads the names again).
     private void ReadNames()
     {
-        foreach (string home in roots.Where(r => r.Codex).Select(r => Path.GetDirectoryName(r.Folder)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string path in NameFiles(roots))
         {
-            string path = Path.Combine(home, "session_index.jsonl");
             try
             {
                 var info = new FileInfo(path);
@@ -278,9 +323,10 @@ internal sealed class TokenScan
                 {
                     long from = Math.Max(0, file.Length - NamesMost);
                     file.Position = from;
-                    var bytes = new byte[file.Length - from];
-                    file.ReadExactly(bytes);
-                    var rest = bytes.AsSpan();
+                    int length = (int)(file.Length - from);
+                    using var bytes = PooledBytes.Read(file, length);
+                    if (bytes.Got.Length < length) throw new EndOfStreamException(); // cut short while read: the next pass
+                    var rest = bytes.Got;
                     if (from > 0) rest = rest[(rest.IndexOf((byte)'\n') + 1)..]; // a line cut by the start: none
                     while (rest.Length > 0)
                     {
@@ -296,6 +342,7 @@ internal sealed class TokenScan
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                Missed = true;
                 namesRead.Remove(path); // read by the next pass, whatever it reads
                 Log.Error("token count: " + path, e);
             }

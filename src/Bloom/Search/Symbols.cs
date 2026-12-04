@@ -15,13 +15,14 @@ internal sealed class SymbolEntry
     public int Rank; // the place in the starter list, 0 = not in it
     public string English = "", Korean = "";
     public string[] KoWords = Array.Empty<string>(), EnWords = Array.Empty<string>(); // split once
-    public MatchTarget Match = null!;
+    public string Chosung = ""; // the first name's 초성 (Korean words first in Korean), for a 초성 query; "" without Hangul
+    private string? enName, koName; // Name in each language, made on first show
 
     /// "U+1F600" (each code point of a sequence).
     public string Code => string.Join(' ', Char.EnumerateRunes().Where(r => r.Value is not 0xFE0F and not 0x200D).Select(r => "U+" + r.Value.ToString("X4", CultureInfo.InvariantCulture)));
 
     /// The name shown under it: the Korean words' first ones, or the English name.
-    public string Name => En || Korean.Length == 0 ? string.Join(' ', English.Split(' ').Take(5)) : string.Join(' ', Korean.Split(' ').Take(3));
+    public string Name => En || Korean.Length == 0 ? enName ??= string.Join(' ', English.Split(' ').Take(5)) : koName ??= string.Join(' ', Korean.Split(' ').Take(3));
 }
 
 /// The emoji and symbols Bloom offers (Assets\symbols.tsv, made by tools\make_symbols.py and embedded in the dll):
@@ -35,7 +36,7 @@ internal static class Symbols
     private static List<SymbolEntry> Load()
     {
         var list = new List<SymbolEntry>(1700);
-        using var stream = typeof(Symbols).Assembly.GetManifestResourceStream("Bloom.Assets.symbols.tsv");
+        using var stream = EmbeddedFile.Open("Bloom.Assets.symbols.tsv");
         if (stream is null) return list;
         using var reader = new StreamReader(stream);
         while (reader.ReadLine() is { } line)
@@ -53,8 +54,9 @@ internal static class Symbols
             };
             // matched on the Korean words first in Korean, the English ones first in English; both always count
             string first = En || e.Korean.Length == 0 ? e.English : e.Korean;
-            string second = first == e.English ? e.Korean : e.English;
-            e.Match = new MatchTarget(first, second.Length > 0 ? new[] { second } : null);
+            // only the 초성 was ever matched on (the words below are): a whole MatchTarget per entry was 1,700 of them
+            string lower = first.ToLowerInvariant().Trim();
+            e.Chosung = Hangul.HasHangul(lower) ? Hangul.Chosung(lower) : "";
             e.KoWords = e.Korean.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             e.EnWords = e.English.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             list.Add(e);
@@ -96,7 +98,7 @@ internal static class Symbols
     private static int WordScore(Query q, SymbolEntry e)
     {
         int best = Math.Max(WordsScore(q, e.KoWords), WordsScore(q, e.EnWords));
-        if (best == 0 && q.Chosung && e.Match.Chosung.StartsWith(q.Compact, StringComparison.Ordinal)) best = 500;
+        if (best == 0 && q.Chosung && e.Chosung.StartsWith(q.Compact, StringComparison.Ordinal)) best = 500;
         if (best == 0 && e.Char == q.Raw.Trim()) best = 1000; // the symbol itself pasted in
         return best;
     }

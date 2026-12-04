@@ -15,7 +15,7 @@ internal sealed class BoundedLineReader
     private readonly int maxLine;
     private readonly long maxTotal;
     private readonly byte[] buffer = new byte[16 * 1024];
-    private readonly MemoryStream line = new();
+    private MemoryStream? line; // a line that runs past the buffer's end, gathered (made the first time one does)
     private int start, end;
     private long total;
     private bool first = true;
@@ -55,8 +55,16 @@ internal sealed class BoundedLineReader
         if (start == end) return false;
         int at = Array.IndexOf(buffer, (byte)'\n', start, end - start);
         int count = at < 0 ? end - start : at - start;
-        if (line.Length + count > maxLine) throw new ResponseTooLargeException();
-        line.Write(buffer, start, count);
+        long held = line?.Length ?? 0;
+        if (held + count > maxLine) throw new ResponseTooLargeException();
+        if (at >= 0 && held == 0)
+        {
+            // the whole line is in the buffer: read where it is, not copied out first
+            text = Text(buffer.AsSpan(start, count));
+            start = at + 1;
+            return true;
+        }
+        (line ??= new()).Write(buffer, start, count);
         if (at < 0)
         {
             start = end;
@@ -73,7 +81,7 @@ internal sealed class BoundedLineReader
         text = null;
         if (n == 0)
         {
-            text = line.Length > 0 ? Flush() : null;
+            text = line is { Length: > 0 } ? Flush() : null;
             return true;
         }
         total += n;
@@ -85,10 +93,16 @@ internal sealed class BoundedLineReader
 
     private string Flush()
     {
-        int length = (int)line.Length;
-        if (length > 0 && line.GetBuffer()[length - 1] == '\r') length--;
-        string text = Encoding.UTF8.GetString(line.GetBuffer(), 0, length);
+        string text = Text(line!.GetBuffer().AsSpan(0, (int)line.Length));
         line.SetLength(0);
+        return text;
+    }
+
+    /// A line's bytes as text: a \r at its end dropped, and a byte-order mark at the start of the stream.
+    private string Text(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length > 0 && bytes[^1] == '\r') bytes = bytes[..^1];
+        string text = Encoding.UTF8.GetString(bytes);
         if (!first) return text;
         first = false;
         return text.TrimStart('\uFEFF'); // a byte-order mark at the start of the stream

@@ -369,8 +369,20 @@ internal sealed class MdBox
     {
         double half = MdMetrics.BoxStroke / 2, radius = env.M.BoxRadius;
         var square = new Rect(env.Snap(box.X) + half, env.Snap(box.Y) + half, box.Width - MdMetrics.BoxStroke, box.Height - MdMetrics.BoxStroke);
-        dc.DrawGeometry(fill, new Pen(ring, MdMetrics.BoxStroke), SmoothBorder.Shape(square, new CornerRadius(radius)));
+        dc.DrawGeometry(fill, RingPen(ring), SmoothBorder.Shape(square, new CornerRadius(radius)));
     }
+
+    // one pen per ring brush (the accent, the faint ink), kept: BoxShape runs for every checklist box on every render
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Brush, Pen> RingPens = new();
+
+    private static Pen RingPen(Brush ring) => RingPens.GetValue(ring, static brush =>
+    {
+        var pen = new Pen(brush, MdMetrics.BoxStroke);
+        // never frozen over a brush that is not: freezing a pen freezes its brush with it, and the palette's brushes are
+        // recoloured in place (a new accent, the other theme)
+        if (brush.IsFrozen) pen.Freeze();
+        return pen;
+    });
 
     /// Fenced code: its tint (round 8), the language top left, 복사 top right, the code below.
     private void ArrangeCode(MdEnv env, double width)

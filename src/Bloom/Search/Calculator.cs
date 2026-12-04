@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Bloom.Core;
 
 namespace Bloom.Search;
 
@@ -60,6 +61,9 @@ internal static partial class Calculator
 
     public static CalcAnswer? Evaluate(string input)
     {
+        // no digit now, none after Normalize (it only turns full-width digits, already digits, into ASCII ones): a
+        // line of words skips the rewriting below
+        if (!QuickReject.HasDigit(input)) return null;
         string text = Normalize(input);
         if (text.Length == 0 || text.Length > 200) return null;
         if (!AnyDigit().IsMatch(text)) return null;

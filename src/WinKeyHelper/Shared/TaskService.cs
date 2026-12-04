@@ -147,6 +147,27 @@ internal sealed unsafe class TaskService : IDisposable
         return true;
     }
 
+    /// The user's own task `name` in the root folder: null when it isn't there, else whether it is enabled.
+    public bool? EnabledOwn(string name)
+    {
+        IntPtr folder = GetFolder(@"\"), path = Marshal.StringToBSTR(name), task;
+        int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr*, int>)Slot(folder, 13))(folder, path, &task);
+        Marshal.FreeBSTR(path);
+        Release(folder);
+        if (hr < 0 && !Missing(hr)) Check(hr);
+        if (hr < 0) return null;
+        try
+        {
+            short enabled; // IRegisteredTask::get_Enabled, a VARIANT_BOOL
+            Check(((delegate* unmanaged[Stdcall]<IntPtr, short*, int>)Slot(task, 10))(task, &enabled));
+            return enabled != 0;
+        }
+        finally
+        {
+            Release(task);
+        }
+    }
+
     /// The user's own task `name` in the root folder gone (a missing one is fine).
     public void DeleteOwn(string name)
     {

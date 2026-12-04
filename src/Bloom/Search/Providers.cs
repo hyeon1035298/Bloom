@@ -41,12 +41,19 @@ internal static class Providers
     private static List<Provider> current = new();
     private static DateTime stamp = DateTime.MinValue;
     private static bool seen;
+    private static long lookedAt; // Environment.TickCount64 of the last stat
 
-    /// The configured providers; providers.json is read again whenever its time changes (a stat per call).
+    /// The file's time is asked at most this often (a keystroke in the root asks for the providers two or three times).
+    private const long Relook = 5000;
+
+    /// The configured providers; providers.json is read again whenever its time changes (looked at once in Relook).
     public static IReadOnlyList<Provider> Current
     {
         get
         {
+            long now = Environment.TickCount64;
+            if (seen && now - lookedAt < Relook) return current;
+            lookedAt = now;
             string file = Paths.In("providers.json");
             DateTime t = File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MinValue;
             if (!seen || t != stamp)
@@ -58,6 +65,9 @@ internal static class Providers
             return current;
         }
     }
+
+    /// The file is looked at on the next ask (one just written: the QA pictures).
+    public static void Forget() => seen = false;
 
     private static string ReadAll(string file)
     {

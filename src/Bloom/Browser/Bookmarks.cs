@@ -33,10 +33,18 @@ internal static class Bookmarks
     private const string FileName = "Bookmarks";
 
     /// The files are looked at again at most this often (each look is one stat per file).
-    private static readonly TimeSpan Recheck = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Recheck = TimeSpan.FromSeconds(30);
+
+    /// Which files there are (each browser's profiles, the user's folders) is found again at most this often; in between
+    /// a look only asks the known files' times.
+    private static readonly TimeSpan Rediscover = TimeSpan.FromMinutes(5);
 
     private static IReadOnlyList<Bookmark> all = Array.Empty<Bookmark>();
     private static string stamp = ""; // the files and their times the list was read from (the worker's)
+    private static Found? found; // the files found last (the worker's; Forget drops it)
+
+    /// The files found for a list of folders, and when (UTC).
+    private sealed record Found(string Folders, DateTime At, List<(string path, string from)> Files);
     private static DateTime checkedAt = DateTime.MinValue; // the UI thread's
     private static int loading; // 1 while a worker reads
 
@@ -75,12 +83,13 @@ internal static class Bookmarks
     public static void Forget()
     {
         checkedAt = DateTime.MinValue;
+        Volatile.Write(ref found, null);
         Volatile.Write(ref stamp, "");
     }
 
     private static void Load(string[] folders)
     {
-        var files = Files(folders);
+        var files = Known(folders);
         string now = string.Join('|', files.Select(f => f.path + "@" + File.GetLastWriteTimeUtc(f.path).Ticks));
         if (now == Volatile.Read(ref stamp)) return;
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -90,6 +99,16 @@ internal static class Bookmarks
                 if (seen.Add(b.Url)) list.Add(b);
         Volatile.Write(ref all, list);
         Volatile.Write(ref stamp, now); // only once read: a failed read is tried again at the next look
+    }
+
+    /// The files found within Rediscover for the same folders, else found now.
+    private static List<(string path, string from)> Known(string[] folders)
+    {
+        string key = string.Join('|', folders);
+        if (Volatile.Read(ref found) is { } had && had.Folders == key && DateTime.UtcNow - had.At < Rediscover) return had.Files;
+        var files = Files(folders);
+        Volatile.Write(ref found, new Found(key, DateTime.UtcNow, files));
+        return files;
     }
 
     /// The Bookmarks files found: each known browser's profiles, then the user's folders.

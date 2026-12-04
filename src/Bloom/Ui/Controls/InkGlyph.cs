@@ -35,11 +35,33 @@ internal sealed class InkGlyph : TextBlock
         // the slot or the rounded place in it can change with the glyph's size the same (a parent resized)
         Loaded += (_, _) =>
         {
-            LayoutUpdated -= Moved;
-            LayoutUpdated += Moved;
+            loaded = true;
+            Watch();
             Place();
         };
-        Unloaded += (_, _) => LayoutUpdated -= Moved;
+        Unloaded += (_, _) =>
+        {
+            loaded = false;
+            Watch();
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            Watch();
+            if (watching) Moved(null, EventArgs.Empty); // what it missed while it was off screen
+        };
+    }
+
+    private bool loaded, watching;
+
+    /// LayoutUpdated is raised for every glyph that listens, on every layout pass of any window: a glyph listens only
+    /// while it is loaded and on screen (not in a hidden window or a collapsed panel).
+    private void Watch()
+    {
+        bool on = loaded && IsVisible;
+        if (on == watching) return;
+        watching = on;
+        if (on) LayoutUpdated += Moved;
+        else LayoutUpdated -= Moved;
     }
 
     private void Moved(object? sender, EventArgs e)

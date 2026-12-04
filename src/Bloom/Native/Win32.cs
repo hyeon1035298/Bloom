@@ -545,6 +545,37 @@ internal static class Win32
     public static void AboveNormal(bool on) => SetPriorityClass(GetCurrentProcess(), on ? 0x8000u : 0x20u);
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct POWER_THROTTLING_STATE { public uint Version, ControlMask, StateMask; }
+
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetProcessInformation(IntPtr process, int infoClass, ref POWER_THROTTLING_STATE info, uint size);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetThreadInformation(IntPtr thread, int infoClass, ref POWER_THROTTLING_STATE info, uint size);
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentThread();
+
+    private const int ProcessPowerThrottling = 4, ThreadPowerThrottling = 3; // PROCESS_ / THREAD_INFORMATION_CLASS
+    private const uint ThrottleExecutionSpeed = 0x1, ThrottleIgnoreTimerResolution = 0x4; // PROCESS_POWER_THROTTLING_*
+
+    /// Windows' efficiency mode (EcoQoS) for the whole process, or explicitly out of it: on, its threads run on the
+    /// efficient cores at a low clock and its timers no longer raise the PC's timer resolution. Not passed on to the
+    /// programs Bloom starts. Windows 10 doesn't know the timer part: there it is the speed alone. False: refused.
+    public static bool SetEcoQoS(bool on)
+    {
+        uint size = (uint)Marshal.SizeOf<POWER_THROTTLING_STATE>();
+        const uint both = ThrottleExecutionSpeed | ThrottleIgnoreTimerResolution;
+        var state = new POWER_THROTTLING_STATE { Version = 1, ControlMask = both, StateMask = on ? both : 0 };
+        if (SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, ref state, size)) return true;
+        state = new POWER_THROTTLING_STATE { Version = 1, ControlMask = ThrottleExecutionSpeed, StateMask = on ? ThrottleExecutionSpeed : 0 };
+        return SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, ref state, size);
+    }
+
+    /// The calling thread never runs throttled, whatever SetEcoQoS says for the process (the Win-key hook's thread: a
+    /// hook that answers late is removed by Windows).
+    public static void NeverThrottleThisThread()
+    {
+        var state = new POWER_THROTTLING_STATE { Version = 1, ControlMask = ThrottleExecutionSpeed, StateMask = 0 };
+        _ = SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, ref state, (uint)Marshal.SizeOf<POWER_THROTTLING_STATE>());
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct PROCESS_MEMORY_COUNTERS
     {
         public uint cb, PageFaultCount;

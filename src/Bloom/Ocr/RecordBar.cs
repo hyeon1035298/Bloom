@@ -187,10 +187,19 @@ internal sealed class RecordBar : Window
         time.Opacity = 1;
         ShowTime();
         tick.Start();
-        foreach (var dot in dots)
-            dot.BeginAnimation(OpacityProperty, Motion.Moves
-                ? new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(1200)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Ease }
-                : null);
+        foreach (var dot in dots) dot.BeginAnimation(OpacityProperty, Motion.Moves ? Beat() : null);
+    }
+
+    /// The dot's beat is a slow fade that runs for as long as the recording does: this many frames a second look the
+    /// same on a dot this small and leave the compositor idle between them (설정 > 성능's rate when that is lower).
+    private const int BeatFps = 15;
+
+    private static DoubleAnimation Beat()
+    {
+        var beat = new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(1200)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = Ease };
+        int picked = Core.Settings.Current.AnimationFps;
+        Timeline.SetDesiredFrameRate(beat, picked > 0 ? Math.Min(picked, BeatFps) : BeatFps);
+        return beat;
     }
 
     /// The recording is being finished: the time stops, 멈춤 can't be pressed twice.

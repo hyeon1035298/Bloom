@@ -41,8 +41,21 @@ internal sealed class QueryMemory
     /// The form a typed line is kept under: trimmed, lower case, single spaces, at most 24 characters.
     public static string Key(string typed)
     {
-        string k = string.Join(' ', typed.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        return k.Length > MaxKey ? k[..MaxKey] : k;
+        var t = typed.AsSpan().Trim();
+        Span<char> k = t.Length <= 256 ? stackalloc char[256] : new char[t.Length];
+        k = k[..t.Length];
+        t.ToLowerInvariant(k);
+        // runs of spaces made one, in place (Trim left none at the ends), up to MaxKey characters
+        int n = 0;
+        bool space = false;
+        foreach (char c in k)
+        {
+            if (n == MaxKey) break;
+            if (c == ' ' && space) continue;
+            space = c == ' ';
+            k[n++] = c;
+        }
+        return k[..n].SequenceEqual(typed) ? typed : new string(k[..n]);
     }
 
     /// Items worth remembering: things that stay (apps, commands, settings, files, links), not answers or one-offs.
@@ -87,7 +100,7 @@ internal sealed class QueryMemory
     public Dictionary<string, int> BoostsFor(string key)
     {
         if (key.Length == 0) return None;
-        var map = new Dictionary<string, int>();
+        Dictionary<string, int>? map = null; // made when a line matches (most keystrokes: none)
         lock (gate)
         {
             foreach (var (k, line) in Lines)
@@ -97,11 +110,11 @@ internal sealed class QueryMemory
                 foreach (var (id, picks) in line.Picks)
                 {
                     int w = (int)Math.Round(exact ? Weight(picks) : Weight(picks) / 2);
-                    if (w > map.GetValueOrDefault(id)) map[id] = w;
+                    if (w > (map ??= new()).GetValueOrDefault(id)) map[id] = w;
                 }
             }
         }
-        return map;
+        return map ?? None;
     }
 
     // one pick ≈ 130, three ≈ 230, eight and more ≈ 320; a pick that faded (another one won since) less

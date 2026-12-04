@@ -135,7 +135,15 @@ internal static class ScreenGrab
         var root = new Grid();
         root.Children.Add(Frozen(desktop, new Int32Rect(mon.X - vx, mon.Y - vy, mon.Width, mon.Height)));
         var canvas = new Canvas();
-        var dim = new Path { Fill = new SolidColorBrush(Color.FromArgb(0x70, 0, 0, 0)) };
+        // the dimmed screen around the area: four bands sized in place as the area changes (DimBands), not a path made
+        // anew for every move of the mouse. On whole pixels, so no seam shows where two bands meet; the area's own edge
+        // is under the frame's line
+        var dim = new Canvas();
+        RenderOptions.SetEdgeMode(dim, EdgeMode.Aliased);
+        var shade = new SolidColorBrush(Color.FromArgb(0x70, 0, 0, 0));
+        shade.Freeze();
+        var bands = new Rectangle[4];
+        for (int i = 0; i < bands.Length; i++) dim.Children.Add(bands[i] = new Rectangle { Fill = shade });
         var frame = new Rectangle { Stroke = accent, StrokeThickness = 1.5, Visibility = Visibility.Collapsed };
         var size = new SmoothBorder
         {
@@ -171,10 +179,20 @@ internal static class ScreenGrab
         double Scale() => VisualTreeHelper.GetDpi(w).DpiScaleX;
         void Paint(ScreenRect? picked, bool label)
         {
-            shown = picked;
-            labelled = label;
             if (picked is { Width: > 0 }) tip.Visibility = Visibility.Collapsed; // a drag began, on any monitor
+            // an area that keeps off this monitor is none here: only the overlays it reaches are drawn again as it moves
+            var here = picked is { } area && (label || Reaches(area, mon)) ? picked : null;
+            if (here == shown && label == labelled) return;
+            shown = here;
+            labelled = label;
             Draw();
+        }
+        static void Band(Rectangle band, Rect at)
+        {
+            Canvas.SetLeft(band, at.X);
+            Canvas.SetTop(band, at.Y);
+            band.Width = at.Width;
+            band.Height = at.Height;
         }
         Rect? Local(Rect? r) => r is { } x ? new Rect((x.X - mon.X) / Scale(), (x.Y - mon.Y) / Scale(), x.Width / Scale(), x.Height / Scale()) : null;
         // the hint where it covers neither the island nor the area (null: none yet), inside the work area; its box
@@ -191,10 +209,11 @@ internal static class ScreenGrab
         {
             var picked = shown;
             var sel = picked is { Width: > 0 } p ? ToLocal(p, mon, Scale()) : Rect.Empty;
-            var g = new GeometryGroup { FillRule = FillRule.EvenOdd };
-            g.Children.Add(new RectangleGeometry(new Rect(0, 0, w.ActualWidth, w.ActualHeight)));
-            if (!sel.IsEmpty) g.Children.Add(new RectangleGeometry(sel));
-            dim.Data = g;
+            var (above, below, left, right) = DimBands(new Size(w.ActualWidth, w.ActualHeight), sel);
+            Band(bands[0], above);
+            Band(bands[1], below);
+            Band(bands[2], left);
+            Band(bands[3], right);
             frame.Visibility = sel.IsEmpty ? Visibility.Collapsed : Visibility.Visible;
             size.Visibility = sel.IsEmpty || !labelled ? Visibility.Collapsed : Visibility.Visible;
             if (sel.IsEmpty) return;
@@ -287,6 +306,27 @@ internal static class ScreenGrab
         return w;
     }
 
+    /// The dimmed screen around `area` in a `room` overlay (DIPs): the bands above it, below it, left and right of it.
+    /// Together they cover the room but for the part of the area inside it, and none lies over another. With no area
+    /// (empty, or all of it off the room) the bands that are left cover the whole room.
+    internal static (Rect above, Rect below, Rect left, Rect right) DimBands(Size room, Rect area)
+    {
+        if (area.IsEmpty) return (new Rect(room), default, default, default);
+        double left = Math.Clamp(area.Left, 0, room.Width), right = Math.Clamp(area.Right, left, room.Width);
+        double top = Math.Clamp(area.Top, 0, room.Height), bottom = Math.Clamp(area.Bottom, top, room.Height);
+        return (new Rect(0, 0, room.Width, top), new Rect(0, bottom, room.Width, room.Height - bottom),
+            new Rect(0, top, left, bottom - top), new Rect(right, top, room.Width - right, bottom - top));
+    }
+
+    /// How near a monitor an area counts as on it (physical pixels): one that ends at the monitor's edge, or has no
+    /// height yet, is still drawn there.
+    private const int FrameReach = 4;
+
+    /// Whether `area` shows on `mon`: it overlaps it, or comes within `FrameReach` of it.
+    internal static bool Reaches(ScreenRect area, ScreenRect mon) =>
+        area.X - FrameReach < mon.X + mon.Width && area.X + area.Width + FrameReach > mon.X
+        && area.Y - FrameReach < mon.Y + mon.Height && area.Y + area.Height + FrameReach > mon.Y;
+
     private const double TipGap = 28;
 
     /// The hint's top (DIPs) in a `room` overlay: `TipGap` under the work area's top, or under the island when it would
@@ -327,6 +367,22 @@ internal static class ScreenGrab
         Marshal.Copy(bits, px, 0, px.Length);
         return px;
     });
+
+    /// The same into `buffer`, its first Width × Height × 4 bytes: the array is made only when there is none or it is too
+    /// small, so a reader of one area again and again (실시간 번역, every second or two) makes it once. False when the
+    /// screen can't be read.
+    public static bool Grab(ScreenRect r, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] ref byte[]? buffer)
+    {
+        int length = r.Width * r.Height * 4;
+        byte[] into = buffer is { } had && had.Length >= length ? had : new byte[length];
+        if (Capture(r, bits =>
+            {
+                Marshal.Copy(bits, into, 0, length);
+                return into;
+            }) is null) return false;
+        buffer = into;
+        return true;
+    }
 
     /// The whole desktop for the picker, from the screen's bitmap straight into WPF's own copy: no desktop-sized array
     /// on the managed heap, whose room the GC kept long after Lens closed (28 MB for two 2560x1440 monitors).

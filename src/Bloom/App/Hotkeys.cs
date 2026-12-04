@@ -23,6 +23,7 @@ internal sealed class Hotkeys : IDisposable
         {
             if (msg == (int)Win32.WM_HOTKEY && actions.TryGetValue((int)w.ToInt64(), out var a))
             {
+                EcoMode.Off(); // whatever the shortcut opens is made at full speed; Host turns it on again once all hides
                 a();
                 handled = true;
             }

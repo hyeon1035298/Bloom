@@ -23,6 +23,10 @@ internal static unsafe class ColorEmoji
     private static IntPtr d2d, dwrite, wic;
     private static bool broken;
     private static readonly ConcurrentDictionary<(string, int, bool), BitmapSource?> Cache = new(); // read without Gate: a lookup on the UI thread never waits for a drawing
+    /// The emoji view's pages and the lists' icons of a long session; past it the ones not shown again since they were
+    /// drawn go first (emptying it all at once had every emoji on screen drawn again, ~3 ms each).
+    internal const int MaxCached = 600;
+    private static readonly CacheAges<(string, int, bool)> Ages = new(MaxCached);
     private static readonly object Gate = new();
 
     [StructLayout(LayoutKind.Sequential)]
@@ -51,7 +55,12 @@ internal static unsafe class ColorEmoji
     public static bool Broken => broken;
 
     /// A bitmap already drawn for this text, size and theme (null inside: drawing it failed).
-    public static bool TryCached(string text, int px, bool dark, out BitmapSource? bmp) => Cache.TryGetValue((text, px, dark), out bmp);
+    public static bool TryCached(string text, int px, bool dark, out BitmapSource? bmp)
+    {
+        if (!Cache.TryGetValue((text, px, dark), out bmp)) return false;
+        Ages.Seen((text, px, dark));
+        return true;
+    }
 
     /// The text drawn in colour, `px` pixels square (physical pixels; WPF shows it at the size it is given), with the
     /// ink of the dark or light theme for symbols that have no colour of their own. Any thread: the icons worker draws
@@ -61,7 +70,7 @@ internal static unsafe class ColorEmoji
         lock (Gate)
         {
             if (broken || text.Length == 0) return null;
-            if (Cache.TryGetValue((text, px, dark), out var hit)) return hit;
+            if (TryCached(text, px, dark, out var hit)) return hit;
             BitmapSource? result = null;
             try
             {
@@ -72,8 +81,8 @@ internal static unsafe class ColorEmoji
                 Log.Error("color emoji", e);
                 broken = true; // plain text from now on
             }
-            if (Cache.Count > 600) Cache.Clear();
             Cache[(text, px, dark)] = result;
+            Ages.Add((text, px, dark), static old => Cache.TryRemove(old, out _));
             return result;
         }
     }

@@ -160,34 +160,65 @@ internal sealed class PreviewPane : Grid
         return braces > 12;
     }
 
+    /// The preview's picture is decoded this wide at most (the pane is about a third of that: sharp on any scaling) and
+    /// no taller than MaxDecodeSide: a long screenshot decoded 900 wide was tens of megabytes.
+    internal const int MaxDecodeWidth = 900, MaxDecodeSide = 1800;
+
+    /// The width to decode a `width` × `height` picture at: its own when that is less than MaxDecodeWidth (a small icon
+    /// is not blown up into a 900-pixel bitmap), less still when its height would pass MaxDecodeSide; MaxDecodeWidth
+    /// when its header gave no size.
+    internal static int DecodeWidth(int width, int height)
+    {
+        if (width <= 0 || height <= 0) return MaxDecodeWidth;
+        int w = Math.Min(width, MaxDecodeWidth);
+        if ((long)height * w > (long)MaxDecodeSide * width) w = (int)Math.Max(1, (long)MaxDecodeSide * width / height);
+        return w;
+    }
+
+    /// The picture at `path` decoded for the pane (DecodeWidth) and its own size in pixels; no picture and 0 × 0 for a
+    /// file that is none or is gone. The size is read first, from the header, through a stream closed again here: a
+    /// decoder made from the path keeps the file open until some GC.
+    internal static (BitmapSource? picture, int width, int height) Decode(string path)
+    {
+        try
+        {
+            int w, h;
+            using (var head = System.IO.File.OpenRead(path))
+            {
+                var frame = BitmapDecoder.Create(head, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+                (w, h) = (frame.PixelWidth, frame.PixelHeight);
+            }
+            var b = new BitmapImage();
+            b.BeginInit();
+            b.CacheOption = BitmapCacheOption.OnLoad;
+            b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            b.DecodePixelWidth = DecodeWidth(w, h);
+            b.UriSource = new Uri(path);
+            b.EndInit();
+            b.Freeze();
+            return (b, w, h);
+        }
+        catch
+        {
+            return (null, 0, 0);
+        }
+    }
+
     private async void LoadPicture(string path, Grid stage, int v)
     {
-        var (bmp, w, h) = await Task.Run(() =>
-        {
-            try
-            {
-                var b = new BitmapImage();
-                b.BeginInit();
-                b.CacheOption = BitmapCacheOption.OnLoad;
-                b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-                b.DecodePixelWidth = 900;
-                b.UriSource = new Uri(path);
-                b.EndInit();
-                b.Freeze();
-                var dec = BitmapDecoder.Create(new Uri(path), BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
-                var f = dec.Frames[0];
-                return ((BitmapSource?)b, f.PixelWidth, f.PixelHeight);
-            }
-            catch
-            {
-                return (null, 0, 0);
-            }
-        });
+        var (bmp, w, h) = await Task.Run(() => Decode(path));
         if (v != version || bmp is null) return;
-        // a small picture is not blown up: DecodePixelWidth made it 900 wide, so size it back
         var img = Fit(bmp);
-        if (w > 0 && w < 900) img.MaxWidth = w;
-        if (h > 0 && w < 900) img.MaxHeight = h;
+        if (w > 0 && h > 0)
+        {
+            // drawn as large as when every picture was decoded MaxDecodeWidth wide: that bitmap's own size at most, and a
+            // picture smaller than that no larger than its pixels (never blown up)
+            double dpiX = bmp.DpiX > 0 ? bmp.DpiX : 96, dpiY = bmp.DpiY > 0 ? bmp.DpiY : 96;
+            double wide = MaxDecodeWidth * 96 / dpiX, tall = (double)h * MaxDecodeWidth / w * 96 / dpiY;
+            img.StretchDirection = StretchDirection.Both;
+            img.MaxWidth = w < MaxDecodeWidth ? Math.Min(w, wide) : wide;
+            img.MaxHeight = w < MaxDecodeWidth ? Math.Min(h, tall) : tall;
+        }
         stage.Children.Clear();
         stage.Children.Add(img);
         if (w > 0) meta.Children.Insert(Math.Min(3, meta.Children.Count), MetaLine(Tr("해상도", "Dimensions"), $"{w} × {h}"));

@@ -46,7 +46,7 @@ internal static class AddonCatalog
     {
         try
         {
-            using var stream = typeof(AddonCatalog).Assembly.GetManifestResourceStream("Bloom.addons.catalog.json");
+            using var stream = EmbeddedFile.Open("Bloom.addons.catalog.json");
             if (stream is null) return Array.Empty<Entry>();
             using var reader = new StreamReader(stream);
             return Parse(reader.ReadToEnd());

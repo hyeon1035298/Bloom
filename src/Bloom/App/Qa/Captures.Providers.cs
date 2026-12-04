@@ -32,6 +32,7 @@ internal static partial class Captures
             new { keyword = "g", name = "에코 구글", command, cwd = tmp, minChars = 1, timeoutMs = 8000 },
         };
         File.WriteAllText(Paths.In("providers.json"), JsonSerializer.Serialize(config));
+        Search.Providers.Forget();
         foreach (string theme in new[] { "dark", "light" })
         {
             Theme.Apply(theme);
@@ -42,6 +43,7 @@ internal static partial class Captures
         }
         Theme.Apply("dark");
         File.Delete(Paths.In("providers.json"));
+        Search.Providers.Forget();
         Directory.Delete(tmp, true);
     }
 }

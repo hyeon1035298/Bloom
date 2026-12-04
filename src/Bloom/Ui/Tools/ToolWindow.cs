@@ -92,6 +92,7 @@ internal sealed class ToolWindow : Window
         {
             Theme.Changed -= Paint;
             Tool.Closed();
+            dock.Closed(this);
         };
     }
 

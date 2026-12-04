@@ -54,28 +54,15 @@ internal sealed class ElevatedWinKey : IDisposable
     }
 
     private readonly EventWaitHandle fire, stop;
-    private readonly ManualResetEvent quit = new(false);
+    private readonly RegisteredWaitHandle firing;
 
     private ElevatedWinKey(Action fired)
     {
         fire = new EventWaitHandle(false, EventResetMode.AutoReset, WinKeyProtocol.FireEvent);
         stop = new EventWaitHandle(false, EventResetMode.ManualReset, WinKeyProtocol.StopEvent);
         stop.Reset(); // still set when a helper of an earlier start held it open
-        var fireOn = fire;
-        var quitOn = quit;
-        new Thread(() =>
-        {
-            try
-            {
-                while (WaitHandle.WaitAny(new WaitHandle[] { fireOn, quitOn }) == 0) fired();
-            }
-            finally
-            {
-                fireOn.Dispose();
-                quitOn.Dispose();
-            }
-        })
-        { IsBackground = true, Name = "win-key admin" }.Start();
+        // each tap: the thread pool's wait thread, which serves many handles, not a thread of its own
+        firing = ThreadPool.RegisterWaitForSingleObject(fire, (_, _) => fired(), null, Timeout.Infinite, executeOnlyOnce: false);
     }
 
     /// The helper started for this Bloom, `fired` on each tap it takes (null: no task, or it couldn't start).
@@ -107,7 +94,8 @@ internal sealed class ElevatedWinKey : IDisposable
     {
         stop.Set();
         stop.Dispose();
-        quit.Set();
+        firing.Unregister(null);
+        fire.Dispose();
     }
 
     /// `WinKeyHelper.exe --install` / `--remove` from Bloom's folder with the UAC prompt, waited for to the end. On a

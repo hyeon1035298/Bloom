@@ -18,6 +18,7 @@ internal sealed partial class Host
             Log.Write("open: not a file " + path);
             return false;
         }
+        EcoMode.Off();
         Window.Dismiss();
         DocWindow.Show(path);
         Log.Write("open: " + path);

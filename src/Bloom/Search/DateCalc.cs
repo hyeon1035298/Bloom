@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -23,6 +24,13 @@ internal static partial class DateCalc
         @"|(?<mn>[A-Za-z]{3,9})\.?\s+(?<d>\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(?<y>\d{4}))?" +
         @"|(?<d>\d{1,2})(?:st|nd|rd|th)?\s+(?<mn>[A-Za-z]{3,9})\.?(?:,?\s*(?<y>\d{4}))?" +
         @"|(?<word>오늘|today|내일|tomorrow|모레|어제|yesterday|크리스마스|성탄절|christmas|새해|신정|new\s*year'?s?(?:\s*day)?|발렌타인\s*데이|밸런타인\s*데이|valentine'?s?(?:\s*day)?|화이트\s*데이|white\s*day|할로윈|halloween|빼빼로\s*데이|어린이날|삼일절|현충일|제헌절|광복절|개천절|한글날))";
+
+    /// The start of each DatePattern `word` (a date named without a digit); every other pattern needs a digit, so a line
+    /// with neither is no date question.
+    private static readonly SearchValues<string> DateWords = SearchValues.Create(
+        ["오늘", "today", "내일", "tomorrow", "모레", "어제", "yesterday", "크리스마스", "성탄절", "christmas", "새해", "신정", "new", "발렌타인", "밸런타인",
+         "valentine", "화이트", "white", "할로윈", "halloween", "빼빼로", "어린이날", "삼일절", "현충일", "제헌절", "광복절", "개천절", "한글날"],
+        StringComparison.OrdinalIgnoreCase);
 
     [GeneratedRegex(@"^\s*(?:오늘\s*(?:부터|에서)?\s*)?(?<n>\d{1,5})\s*(?<u>일|주|주일|개월|달|년|days?|weeks?|months?|years?)\s*(?<dir>뒤|후|전|이후|later|from\s+now|from\s+today|ago|before)\s*(?:은|는|이|가)?\s*(?:무슨|몇)?\s*(?:요일|날|며칠)?\s*\??\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex OffsetKo();
@@ -52,6 +60,7 @@ internal static partial class DateCalc
     {
         string t = input.Trim();
         if (t.Length is < 2 or > 60) return null;
+        if (!QuickReject.HasDigit(t) && !QuickReject.HasAny(t, DateWords)) return null;
         DateTime today = (now ?? DateTime.Now).Date;
         var m = OffsetKo().Match(t);
         if (!m.Success) m = OffsetIn().Match(t);

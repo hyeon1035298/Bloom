@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -39,6 +40,10 @@ internal static class WorldClock
         ("UTC", new[] { "utc", "gmt" }),
     };
 
+    /// Every city word: each pattern below needs one, so a line with none is no world-clock question (looked for
+    /// before the patterns are made or run).
+    private static readonly SearchValues<string> Cities = SearchValues.Create(Zones.SelectMany(z => z.names).ToArray(), StringComparison.OrdinalIgnoreCase);
+
     private const string Clock = @"(?:(?<ap>오전|오후|am|pm)\s*)?(?<h>\d{1,2})(?:(?::(?<mi>\d{2}))|\s*시(?:\s*(?<mi>\d{1,2})\s*분|\s*(?<half>반))?)?\s*(?<ap2>am|pm)?";
 
     private static Regex? now, there, here;
@@ -61,6 +66,7 @@ internal static class WorldClock
     {
         string t = input.Trim();
         if (t.Length is < 2 or > 48) return null;
+        if (!QuickReject.HasAny(t, Cities)) return null;
         Build();
         try
         {

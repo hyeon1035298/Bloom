@@ -296,6 +296,19 @@ internal sealed class ChatView : Grid, IComposerHost
 
     private int builtCount;
 
+    /// The launcher went to another view: the messages drawn for the chat go (a long answer's documents are most of what
+    /// the quick chat holds), and Show draws them again when it comes back. What Show compares against stays (the thread
+    /// shown and how many of its messages were drawn), so the messages that arrive meanwhile still rise in.
+    public void LetGo()
+    {
+        updateFor = null; // a change still waiting has nothing left to redraw
+        if (stream?.View is { Parent: Panel holder } view) holder.Children.Remove(view); // out of its message before both go
+        (streamed, stream) = (null, null);
+        built.Clear();
+        builtText.Clear();
+        stack.Children.Clear();
+    }
+
     /// Where a conversation went on in T3: T3로 넘김, the thread's name, 스레드 열기.
     private FrameworkElement HandoffLine(ChatHandoff h)
     {
@@ -439,8 +452,11 @@ internal sealed class ChatView : Grid, IComposerHost
     private ChatThread? updateFor;
     private bool updateQueued;
 
-    private void UpdateNow(ChatThread t)
+    /// The same at once, for a caller that must have it drawn before its next frame (the launcher opening again on a
+    /// chat that went on while it was hidden).
+    public void UpdateNow(ChatThread t)
     {
+        updateFor = null; // drawn now: the change still waiting is this one
         if (!ReferenceEquals(t, shown) || stack.Children.Count == 0 || t.Messages.Count != built.Count)
         {
             Show(t);

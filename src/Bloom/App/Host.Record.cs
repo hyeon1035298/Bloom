@@ -194,6 +194,7 @@ internal sealed partial class Host
             await bar.Leave();
             process?.Dispose();
             if (ReferenceEquals(host.recording, this)) host.recording = null;
+            host.SyncEco(); // its windows went before it ended
         }
 
         /// "Bloom <date> <time>.mp4" in Screen Recordings, " (2)" … when that name is taken.

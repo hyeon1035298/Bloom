@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.InteropServices;
 using System.Threading;
 using Bloom.Native;
 using Bloom.WinKey;
@@ -34,6 +33,7 @@ internal sealed class WinKeyHook : IDisposable
         thread = new Thread(() =>
         {
             threadId = Win32.GetCurrentThreadId();
+            Win32.NeverThrottleThisThread(); // the rest of Bloom may run in efficiency mode while hidden (EcoMode)
             proc = OnKey;
             hook = Win32.SetWindowsHookEx(Win32.WH_KEYBOARD_LL, proc, Win32.GetModuleHandle(null), 0);
             ready.Set();
@@ -48,11 +48,11 @@ internal sealed class WinKeyHook : IDisposable
         ready.Wait(2000);
     }
 
-    private IntPtr OnKey(int nCode, IntPtr wParam, IntPtr lParam)
+    private unsafe IntPtr OnKey(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0)
         {
-            var k = Marshal.PtrToStructure<Win32.KBDLLHOOKSTRUCT>(lParam);
+            var k = *(Win32.KBDLLHOOKSTRUCT*)lParam; // every key of the PC passes here: read in place, no marshalling
             int m = (int)wParam.ToInt64();
             bool down = m is Win32.WM_KEYDOWN or Win32.WM_SYSKEYDOWN;
             bool up = m is Win32.WM_KEYUP or Win32.WM_SYSKEYUP;

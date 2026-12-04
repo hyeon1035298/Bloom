@@ -34,9 +34,9 @@ internal sealed class ClipboardHistory : IDisposable
 
     private readonly Dispatcher ui;
     private readonly object gate = new();
-    private ClipFile data;
-    private readonly bool loadedWhole;
-    private readonly bool saveBlocked; // the history file is there but did not read or open: this run saves nothing over it
+    private ClipFile? data; // null until read: at start only while recording is on (Data reads it on first use)
+    private bool loadedWhole;
+    private bool saveBlocked; // the history file is there but did not read or open: this run saves nothing over it
     private HwndSource? window;
     private bool listening;
     private readonly DispatcherTimer settle, expiry;
@@ -55,7 +55,8 @@ internal sealed class ClipboardHistory : IDisposable
     public ClipboardHistory(Dispatcher ui)
     {
         this.ui = ui;
-        data = Load(out loadedWhole, out saveBlocked);
+        // recording off: the history (decrypting up to a few MB) waits until something asks for it
+        if (Settings.Current.ClipHistory) _ = Data;
         saver = new Saver(Save, 600);
         settle = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = SettleTime };
         settle.Tick += (_, _) =>
@@ -72,12 +73,28 @@ internal sealed class ClipboardHistory : IDisposable
         };
     }
 
-    public IReadOnlyList<ClipEntry> Items
+    public IReadOnlyList<ClipEntry> Items => Snapshot();
+
+    /// The history, read from its file on first use.
+    private ClipFile Data
     {
         get
         {
-            lock (gate) return data.Items.ToList();
+            lock (gate)
+            {
+                if (data is null)
+                {
+                    data = Load(out bool whole, out bool blocked);
+                    (loadedWhole, saveBlocked) = (whole, blocked);
+                }
+                return data;
+            }
         }
+    }
+
+    private List<ClipEntry> Snapshot()
+    {
+        lock (gate) return Data.Items.ToList();
     }
 
     private static string HistoryFile => Paths.InLocal(@"clipboard\history.dat");
@@ -101,6 +118,7 @@ internal sealed class ClipboardHistory : IDisposable
         _ = Win32.GetWindowThreadProcessId(fg, out uint pid);
         if (pid != Environment.ProcessId) lastForeground = fg;
         Apply();
+        if (data is null) return; // not read (recording off): nothing to prune or sweep before it is
         Prune();
         if (loadedWhole) Sweep();
     }
@@ -112,7 +130,7 @@ internal sealed class ClipboardHistory : IDisposable
     {
         var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         lock (gate)
-            foreach (var e in data.Items)
+            foreach (var e in Data.Items)
                 if (e.Image is { } file) named.Add(file);
         var started = DateTime.UtcNow;
         _ = Task.Run(() =>
@@ -371,14 +389,14 @@ internal sealed class ClipboardHistory : IDisposable
     {
         lock (gate)
         {
-            int at = data.Items.FindIndex(x => x.Id == e.Id);
+            int at = Data.Items.FindIndex(x => x.Id == e.Id);
             if (at >= 0)
             {
-                e.Pinned = data.Items[at].Pinned;
-                e.Source ??= data.Items[at].Source;
-                data.Items.RemoveAt(at);
+                e.Pinned = Data.Items[at].Pinned;
+                e.Source ??= Data.Items[at].Source;
+                Data.Items.RemoveAt(at);
             }
-            data.Items.Insert(0, e);
+            Data.Items.Insert(0, e);
         }
         Prune();
         saver.Touch();
@@ -391,7 +409,7 @@ internal sealed class ClipboardHistory : IDisposable
         {
             e.Pinned = pinned;
             // the one in the list (copied again, it is another object with the same id)
-            if (data.Items.Find(x => x.Id == e.Id) is { } kept) kept.Pinned = pinned;
+            if (Data.Items.Find(x => x.Id == e.Id) is { } kept) kept.Pinned = pinned;
         }
         saver.Touch();
         Changed?.Invoke();
@@ -399,7 +417,7 @@ internal sealed class ClipboardHistory : IDisposable
 
     public void Delete(ClipEntry e)
     {
-        lock (gate) data.Items.RemoveAll(x => x.Id == e.Id);
+        lock (gate) Data.Items.RemoveAll(x => x.Id == e.Id);
         DropImage(e);
         saver.Touch();
         Changed?.Invoke();
@@ -411,8 +429,8 @@ internal sealed class ClipboardHistory : IDisposable
         List<ClipEntry> gone;
         lock (gate)
         {
-            gone = data.Items.Where(x => !x.Pinned).ToList();
-            data.Items.RemoveAll(x => !x.Pinned);
+            gone = Data.Items.Where(x => !x.Pinned).ToList();
+            Data.Items.RemoveAll(x => !x.Pinned);
         }
         foreach (var e in gone) DropImage(e);
         saver.Touch();
@@ -440,7 +458,7 @@ internal sealed class ClipboardHistory : IDisposable
         {
             int kept = 0;
             long chars = 0;
-            foreach (var e in data.Items)
+            foreach (var e in Data.Items)
             {
                 if (e.Pinned) continue;
                 chars += e.Text?.Length ?? 0;
@@ -450,7 +468,7 @@ internal sealed class ClipboardHistory : IDisposable
             if (gone.Count > 0)
             {
                 var ids = gone.Select(x => x.Id).ToHashSet();
-                data.Items.RemoveAll(x => ids.Contains(x.Id));
+                Data.Items.RemoveAll(x => ids.Contains(x.Id));
             }
         }
         ui.BeginInvoke(() =>
@@ -470,7 +488,7 @@ internal sealed class ClipboardHistory : IDisposable
     {
         if (e.Image is null) return;
         lock (gate)
-            if (data.Items.Any(x => x.Image == e.Image)) return;
+            if (Data.Items.Any(x => x.Image == e.Image)) return;
         try
         {
             File.Delete(ImagePath(e));
@@ -484,9 +502,10 @@ internal sealed class ClipboardHistory : IDisposable
     /// Search: every word in the text, the file names or the app it came from.
     public List<ClipEntry> Find(string query)
     {
-        var all = Items;
+        var all = Snapshot();
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0) return all.ToList();
+        if (words.Length == 0) return all;
+        // the text and the app looked at apart (a word has no space, so none spans the two): no joined copy of each text
         return all.Where(e =>
         {
             string hay = e.Kind switch
@@ -494,8 +513,8 @@ internal sealed class ClipboardHistory : IDisposable
                 "files" => string.Join(" ", e.Files ?? new()),
                 "image" => $"이미지 image {e.Width}x{e.Height}",
                 _ => e.Text ?? "",
-            } + " " + e.Source;
-            return words.All(w => hay.Contains(w, StringComparison.OrdinalIgnoreCase));
+            };
+            return words.All(w => hay.Contains(w, StringComparison.OrdinalIgnoreCase) || (e.Source?.Contains(w, StringComparison.OrdinalIgnoreCase) ?? false));
         }).ToList();
     }
 
@@ -576,11 +595,40 @@ internal sealed class ClipboardHistory : IDisposable
                 string first = Path.GetFileName(f.FirstOrDefault()?.TrimEnd('\\') ?? "");
                 return f.Count > 1 ? Tr($"{first} 외 {f.Count - 1}개", $"{first} and {f.Count - 1} more") : first;
             default:
-                string t = e.Text ?? "";
-                string line = t.Split('\n').Select(x => x.Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
-                line = string.Join(' ', line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-                return line.Length > 90 ? line[..90] + "…" : line;
+                return FirstLine(e.Text ?? "", TitleMost);
         }
+    }
+
+    private const int TitleMost = 90;
+
+    /// The first line with anything in it, its runs of spaces made one, cut at `most` characters ("…" after): only as
+    /// much of the text is gone through as that takes (a copy can be 100,000 characters on one line).
+    internal static string FirstLine(string text, int most)
+    {
+        ReadOnlySpan<char> rest = text, line = default;
+        while (true)
+        {
+            int nl = rest.IndexOf('\n');
+            line = (nl < 0 ? rest : rest[..nl]).Trim();
+            if (line.Length > 0 || nl < 0) break;
+            rest = rest[(nl + 1)..];
+        }
+        Span<char> kept = most < 512 ? stackalloc char[most + 1] : new char[most + 1];
+        int n = 0;
+        bool space = false;
+        foreach (char c in line)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                space = n > 0;
+                continue;
+            }
+            if (space && n < kept.Length) kept[n++] = ' ';
+            space = false;
+            if (n == kept.Length) break;
+            kept[n++] = c;
+        }
+        return n > most ? new string(kept[..most]) + "…" : new string(kept[..n]);
     }
 
     public static string Detail(ClipEntry e)
@@ -594,7 +642,8 @@ internal sealed class ClipboardHistory : IDisposable
         return e.Source is { Length: > 0 } s ? $"{s} · {what}" : what;
     }
 
-    private static int Lines(string s) => s.TrimEnd('\r', '\n').Split('\n').Length;
+    /// How many lines, a line break at the end not counting one more.
+    internal static int Lines(string s) => s.AsSpan().TrimEnd("\r\n").Count('\n') + 1;
 
     /// A web address on its own, for the link icon and "open".
     public static string? Url(ClipEntry e)
@@ -673,9 +722,13 @@ internal sealed class ClipboardHistory : IDisposable
     /// would not seal counts as done (trying again would not change it).
     private bool Save()
     {
-        if (saveBlocked) return true;
         byte[] json;
-        lock (gate) json = JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
+        lock (gate)
+        {
+            // Never read or overwrite history.dat if it was never loaded this run (recording off) or could not be read.
+            if (data is null || saveBlocked) return true;
+            json = JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
+        }
         byte[]? sealedBytes = Dpapi(json, true);
         if (sealedBytes is null) return true;
         try
@@ -690,12 +743,13 @@ internal sealed class ClipboardHistory : IDisposable
         }
     }
 
-    private static byte[]? Dpapi(byte[] data, bool protect)
+    /// DPAPI on the bytes where they are (pinned, not copied to native memory first: the history can be MBs).
+    private static unsafe byte[]? Dpapi(byte[] data, bool protect)
     {
-        var input = new Win32.DATA_BLOB { cbData = data.Length, pbData = Marshal.AllocHGlobal(Math.Max(1, data.Length)) };
-        try
+        byte* none = stackalloc byte[1]; // an empty array pins to null; DPAPI is given a byte as before
+        fixed (byte* p = data)
         {
-            Marshal.Copy(data, 0, input.pbData, data.Length);
+            var input = new Win32.DATA_BLOB { cbData = data.Length, pbData = (IntPtr)(data.Length == 0 ? none : p) };
             bool ok = protect
                 ? Win32.CryptProtectData(ref input, "Bloom clipboard", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0x1, out var output)
                 : Win32.CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0x1, out output);
@@ -704,10 +758,6 @@ internal sealed class ClipboardHistory : IDisposable
             Marshal.Copy(output.pbData, bytes, 0, output.cbData);
             Win32.LocalFree(output.pbData);
             return bytes;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(input.pbData);
         }
     }
 

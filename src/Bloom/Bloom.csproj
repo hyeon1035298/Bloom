@@ -15,7 +15,7 @@
     <RootNamespace>Bloom</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
-    <Version>1.8.3</Version>
+    <Version>1.8.4</Version>
     <Product>Bloom</Product>
     <AssemblyTitle>Bloom</AssemblyTitle>
     <Company>Hyeon</Company>
@@ -33,15 +33,15 @@
 
   <ItemGroup>
     <!-- the emoji / symbol search (tools\make_symbols.py) -->
-    <EmbeddedResource Include="Assets\symbols.tsv" LogicalName="Bloom.Assets.symbols.tsv" />
+    <EmbeddedResource Include="Assets\symbols.tsv" LogicalName="Bloom.Assets.symbols.tsv" Gzip="true" />
     <!-- the taskbar folders' icon set (tools\folder-icons.py, Ui\FolderIconSet.cs) -->
     <EmbeddedResource Include="Assets\folder-icons.json" LogicalName="Bloom.Assets.folder-icons.json" />
     <!-- Japanese and Chinese, keyed by the English text (tools\lang.py) -->
-    <EmbeddedResource Include="Assets\Lang\*.tsv" LogicalName="Bloom.Assets.Lang.%(Filename).tsv" />
+    <EmbeddedResource Include="Assets\Lang\*.tsv" LogicalName="Bloom.Assets.Lang.%(Filename).tsv" Gzip="true" />
     <!-- the add-ons Settings > Add-ons can download, each pinned to its release zip's SHA-256 (Addons\AddonCatalog.cs) -->
-    <EmbeddedResource Include="..\..\addons\catalog.json" LogicalName="Bloom.addons.catalog.json" />
+    <EmbeddedResource Include="..\..\addons\catalog.json" LogicalName="Bloom.addons.catalog.json" Gzip="true" />
     <!-- the OpenAI and Anthropic marks for AI usage accounts (Ai\OfficialLogos.cs); trademarks of their owners, not MIT -->
-    <EmbeddedResource Include="Assets\Logos\*.svg" LogicalName="Bloom.Assets.Logos.%(Filename).svg" />
+    <EmbeddedResource Include="Assets\Logos\*.svg" LogicalName="Bloom.Assets.Logos.%(Filename).svg" Gzip="true" />
     <!-- the tutorial's first page shows these at once; the clip they are the first frame of is fetched (Ui\Tutorial\TutorialClip.cs) -->
     <EmbeddedResource Include="Assets\Tutorial\*.jpg" LogicalName="Bloom.Assets.Tutorial.%(Filename).jpg" />
     <!-- tests\Bloom.Tests checks the internal parsers and rankers directly -->
@@ -53,5 +53,46 @@
   <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
+
+  <!-- The text files marked Gzip="true" above go into the dll gzipped, under the same names (Core\EmbeddedFile.cs unpacks
+       them): the language tables are most of it. Packed again only when one is newer than its packed copy. -->
+  <UsingTask TaskName="BloomGzip" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+foreach (var file in Files)
+{
+    string to = file.GetMetadata("Packed");
+    Directory.CreateDirectory(Path.GetDirectoryName(to));
+    using (var input = File.OpenRead(file.ItemSpec))
+    using (var output = File.Create(to))
+    using (var gzip = new GZipStream(output, CompressionLevel.Optimal))
+        input.CopyTo(gzip);
+}
+]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="BloomListGzip">
+    <ItemGroup>
+      <_BloomGzip Include="@(EmbeddedResource->WithMetadataValue('Gzip', 'true'))" Packed="$(IntermediateOutputPath)gz\%(LogicalName).gz" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="BloomGzipFiles" DependsOnTargets="BloomListGzip" Inputs="@(_BloomGzip)" Outputs="@(_BloomGzip->'%(Packed)')">
+    <BloomGzip Files="@(_BloomGzip)" />
+  </Target>
+
+  <Target Name="BloomEmbedGzipped" BeforeTargets="AssignTargetPaths" DependsOnTargets="BloomGzipFiles">
+    <ItemGroup>
+      <EmbeddedResource Remove="@(_BloomGzip)" />
+      <EmbeddedResource Include="@(_BloomGzip->'%(Packed)')" LogicalName="%(_BloomGzip.LogicalName)" Gzip="" />
+      <FileWrites Include="@(_BloomGzip->'%(Packed)')" />
+    </ItemGroup>
+  </Target>
 
 </Project>

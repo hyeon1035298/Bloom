@@ -21,10 +21,12 @@ namespace Bloom.App;
 internal static partial class WindowsToasts
 {
     private const string Prop = "Bloom.ToastCards";
+    private const uint WsPopup = 0x80000000;
+    private const int WsExToolWindow = 0x80, WsExNoActivate = 0x08000000;
     private static readonly string Store = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Notifications\wpndatabase.db");
     private static HwndSource? window;
-    private static uint bannerMsg;
-    private static DispatcherTimer? keep, settle;
+    private static uint bannerMsg, taskbarCreated;
+    private static DispatcherTimer? settle;
     private static long seen = -1; // the newest notification already known; -1 until read once
     private static int reading;
     private static bool again;
@@ -37,28 +39,27 @@ internal static partial class WindowsToasts
         if (on == (window is not null)) return;
         if (!on)
         {
-            keep?.Stop();
             Unask();
             window?.Dispose();
             window = null;
             return;
         }
         bannerMsg = RegisterWindowMessage("PillTaskbar.ToastBanner");
-        window = new HwndSource(new HwndSourceParameters("Bloom.ToastCards") { ParentWindow = new IntPtr(-3), WindowStyle = 0 }); // message-only
+        taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+        // top-level and never shown, not message-only: a new explorer's TaskbarCreated is a broadcast, which a message-only
+        // window doesn't get
+        window = new HwndSource(new HwndSourceParameters("Bloom.ToastCards") { Width = 0, Height = 0, WindowStyle = unchecked((int)WsPopup), ExtendedWindowStyle = WsExToolWindow | WsExNoActivate });
         window.AddHook(OnMessage);
-        Native.Win32.ChangeWindowMessageFilterEx(window.Handle, bannerMsg, 1, IntPtr.Zero); // explorer may run below an elevated Bloom
+        // explorer may run below an elevated Bloom
+        Native.Win32.ChangeWindowMessageFilterEx(window.Handle, bannerMsg, 1, IntPtr.Zero);
+        Native.Win32.ChangeWindowMessageFilterEx(window.Handle, taskbarCreated, 1, IntPtr.Zero);
         settle = new DispatcherTimer(DispatcherPriority.Normal, ui) { Interval = TimeSpan.FromMilliseconds(60) };
         settle.Tick += (_, _) =>
         {
             settle!.Stop();
             _ = Read(retry: true);
         };
-        // A new explorer has a new taskbar window without the property: asked again every few seconds.
-        keep ??= new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(4) };
-        keep.Tick -= Ask;
-        keep.Tick += Ask;
-        keep.Start();
-        Ask(null, EventArgs.Empty);
+        Ask();
         seen = -1;
         _ = Read(retry: false); // the newest one now: older ones never come as cards
     }
@@ -66,7 +67,8 @@ internal static partial class WindowsToasts
     /// Bloom quits: PillTaskbar lets the banners show again.
     public static void Stop() => Unask();
 
-    private static void Ask(object? sender, EventArgs e)
+    /// Puts the property on the taskbar window. A new explorer (TaskbarCreated) has a new taskbar window without it.
+    private static void Ask()
     {
         if (window is null) return;
         IntPtr taskbar = Native.Win32.FindWindow("Shell_TrayWnd", null);
@@ -82,6 +84,11 @@ internal static partial class WindowsToasts
 
     private static IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg != 0 && (uint)msg == taskbarCreated)
+        {
+            Ask();
+            return IntPtr.Zero;
+        }
         if (msg != 0 && (uint)msg == bannerMsg)
         {
             handled = true;

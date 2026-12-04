@@ -179,9 +179,10 @@ internal sealed partial class Engine
         var q = new Query(text);
         var learned = QueryMemory.Boosts(text);
         var ranked = list
-            .Where(f => !HiddenResults.Has((f.IsFolder ? "folder:" : "file:") + f.FullPath.ToLowerInvariant()))
-            .Select((f, i) => (f, score: Matcher.Score(q, new MatchTarget(Path.GetFileNameWithoutExtension(f.Name))) - i * 2 + (f.IsFolder ? 4 : 0)
-                + learned.GetValueOrDefault((f.IsFolder ? "folder:" : "file:") + f.FullPath.ToLowerInvariant())))
+            .Select(f => (f, key: (f.IsFolder ? "folder:" : "file:") + f.FullPath.ToLowerInvariant())) // the key made once per file
+            .Where(x => !HiddenResults.Has(x.key))
+            .Select((x, i) => (x.f, score: Matcher.Score(q, new MatchTarget(Path.GetFileNameWithoutExtension(x.f.Name))) - i * 2 + (x.f.IsFolder ? 4 : 0)
+                + learned.GetValueOrDefault(x.key)))
             .Where(x => x.score > 0)
             .OrderByDescending(x => x.score)
             .Take(5)

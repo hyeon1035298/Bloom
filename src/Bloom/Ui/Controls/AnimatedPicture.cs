@@ -12,6 +12,8 @@ namespace Bloom.Ui;
 /// already put together on the whole picture but not how long each one shows, so the times are read from the file's
 /// ANMF chunks. One frame is decoded at a time into one bitmap: a long loop holds no more memory than a still. With
 /// animations off it shows one moment of the loop and plays while the pointer is on it (as AddonArt does).
+/// The bitmap stays Bgra32, the format the codec's frames come in (their round corners are part see-through): a
+/// premultiplied one would need a converter made for every frame or the pixels multiplied here, on the UI thread.
 internal sealed class AnimatedPicture : Image
 {
     /// The moment of the loop shown while it doesn't play (0–1): most pictures show their point a little before the middle.
@@ -20,7 +22,7 @@ internal sealed class AnimatedPicture : Image
     private readonly BitmapDecoder decoder;
     private readonly int[] times;
     private readonly WriteableBitmap canvas;
-    private readonly byte[] pixels;
+    private readonly MinimizedWatch window;
     private int frame = -1;
     private DispatcherTimer? timer;
     private bool pointed;
@@ -31,7 +33,7 @@ internal sealed class AnimatedPicture : Image
         times = FrameTimes(webp, decoder.Frames.Count);
         var first = decoder.Frames[0];
         canvas = new WriteableBitmap(first.PixelWidth, first.PixelHeight, 96, 96, PixelFormats.Bgra32, null);
-        pixels = new byte[first.PixelWidth * first.PixelHeight * 4];
+        window = new MinimizedWatch(this, Run);
         Show(StillFrame());
         Source = canvas;
         Stretch = Stretch.Uniform;
@@ -92,8 +94,17 @@ internal sealed class AnimatedPicture : Image
         if (f.Format != PixelFormats.Bgra32) f = new FormatConvertedBitmap(f, PixelFormats.Bgra32, null, 0);
         int w = Math.Min(f.PixelWidth, canvas.PixelWidth), h = Math.Min(f.PixelHeight, canvas.PixelHeight);
         var rect = new Int32Rect(0, 0, w, h);
-        f.CopyPixels(rect, pixels, canvas.PixelWidth * 4, 0);
-        canvas.WritePixels(rect, pixels, canvas.PixelWidth * 4, 0);
+        // decoded straight into the picture's own pixels: no array the size of a frame beside it
+        canvas.Lock();
+        try
+        {
+            f.CopyPixels(rect, canvas.BackBuffer, canvas.BackBufferStride * canvas.PixelHeight, canvas.BackBufferStride);
+            canvas.AddDirtyRect(rect);
+        }
+        finally
+        {
+            canvas.Unlock();
+        }
     }
 
     private void Point(bool on)
@@ -103,10 +114,11 @@ internal sealed class AnimatedPicture : Image
         Run();
     }
 
-    /// Plays while on screen and things may move (or it is pointed at); otherwise stops on its still moment.
+    /// Plays while on screen (its window not minimized) and things may move (or it is pointed at); otherwise stops on
+    /// its still moment.
     private void Run()
     {
-        bool moves = Motion.Moves, go = IsLoaded && IsVisible && times.Length > 1 && (moves || pointed);
+        bool moves = Motion.Moves, go = IsLoaded && IsVisible && !window.Minimized && times.Length > 1 && (moves || pointed);
         if (go && timer is null)
         {
             if (!moves) Show(0); // pointed at with animations off: from the start each time

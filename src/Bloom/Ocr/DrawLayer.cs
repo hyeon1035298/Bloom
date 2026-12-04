@@ -150,7 +150,8 @@ internal sealed class DrawLayer
     public byte[] Merge(byte[] bgra, int width, int height)
     {
         if (ink.Strokes.Count == 0) return bgra; // a plain capture costs nothing extra
-        var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, bgra, width * 4);
+        // opaque screen pixels are the same bytes premultiplied, and WPF draws Pbgra32 as it is (no converted copy)
+        var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, bgra, width * 4);
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bloom.Core;
@@ -21,6 +20,7 @@ internal sealed partial class ClaudeWatch
         public string Home { get; init; } = "";
     }
 
+    private static readonly TimeSpan HomesEvery = TimeSpan.FromMinutes(2);
     private string[] homes = [];
     private DateTime homesAt;
     private readonly Dictionary<string, (DateTime write, Info? info)> files = new(StringComparer.OrdinalIgnoreCase);
@@ -150,28 +150,34 @@ internal sealed partial class ClaudeWatch
     {
         var now = new Dictionary<string, AgentTask>();
         var infos = new Dictionary<string, Info>();
-        // the folders looked for again each half minute (a new account, T3 Code's first thread)
-        if (DateTime.UtcNow - homesAt > TimeSpan.FromSeconds(30))
+        // the folders looked for again every two minutes (a new account, T3 Code's first thread): each look lists the
+        // user's folder
+        if (DateTime.UtcNow - homesAt > HomesEvery)
         {
             homes = Homes().ToArray();
             homesAt = DateTime.UtcNow;
         }
-        var all = new List<string>();
+        // with their times from the listing itself (no second look per file)
+        var all = new List<(string file, DateTime write)>();
         foreach (string home in homes)
         {
             try
             {
-                string dir = Path.Combine(home, "sessions");
-                if (Directory.Exists(dir)) all.AddRange(Directory.GetFiles(dir, "*.json"));
+                var dir = new DirectoryInfo(Path.Combine(home, "sessions"));
+                if (dir.Exists)
+                    foreach (var f in dir.EnumerateFiles("*.json")) all.Add((f.FullName, f.LastWriteTimeUtc));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 /* this folder on the next look */
             }
         }
-        foreach (string f in all)
+        int cached = 0; // the files listed that the cache holds after this look
+        foreach (var (f, write) in all)
         {
-            if (Read(f) is not { } info || AgentText.IsBloomRun(info.Cwd)) continue;
+            var read = Read(f, write);
+            if (files.ContainsKey(f)) cached++;
+            if (read is not { } info || AgentText.IsBloomRun(info.Cwd)) continue;
             infos[info.SessionId] = info;
             bool working = info.Status is "busy" or "running" or "working" or "streaming" or "thinking";
             bool waiting = !working && WaitingStatus().IsMatch(info.Status);
@@ -187,24 +193,19 @@ internal sealed partial class ClaudeWatch
             if (!now.ContainsKey(id) && infos.TryGetValue(id, out var info) && info.Status == "idle" && Alive(info.Pid, info.ProcStart))
                 Finished?.Invoke(task, DateTime.Now - task.Since);
         active = now;
-        foreach (string gone in files.Keys.Except(all, StringComparer.OrdinalIgnoreCase).ToList()) files.Remove(gone);
+        if (files.Count > cached) // a file that went (only then is the cache gone through)
+        {
+            var listed = new HashSet<string>(all.Select(x => x.file), StringComparer.OrdinalIgnoreCase);
+            foreach (string gone in files.Keys.Where(k => !listed.Contains(k)).ToList()) files.Remove(gone);
+        }
         if (prompts.Count > 200) prompts.Clear();
         if (alive.Count > 200) alive.Clear();
         return now.Values.ToList();
     }
 
-    /// A session file, read again only when it changed.
-    private Info? Read(string file)
+    /// A session file (last written at `write`), read again only when it changed.
+    private Info? Read(string file, DateTime write)
     {
-        DateTime write;
-        try
-        {
-            write = File.GetLastWriteTimeUtc(file);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
         if (files.TryGetValue(file, out var known) && known.write == write) return known.info;
         Info? info = null;
         try
@@ -308,9 +309,7 @@ internal sealed partial class ClaudeWatch
         using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         long start = Math.Max(0, fs.Length - bytes);
         fs.Seek(start, SeekOrigin.Begin);
-        var buf = new byte[fs.Length - start];
-        fs.ReadExactly(buf);
-        return Encoding.UTF8.GetString(buf);
+        return PooledBytes.Utf8(fs, (int)(fs.Length - start));
     }
 
     private static string? Str(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

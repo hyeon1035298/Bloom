@@ -194,11 +194,36 @@ internal sealed class PlayerTool : ITool
             TogglePlay();
         };
         view.MouseDown += (_, _) => view.Focus();
-        MusicPlayer.Changed += Refresh;
+        view.IsVisibleChanged += (_, _) => Watch(view.IsVisible);
         NowPlaying.ArtCame += OwnArtCame;
+        Refresh();
+    }
+
+    private bool watching;
+    private DateTime watchedAt;
+
+    /// The player is asked how it stands only while the tool is on screen (an attached tool hides with the launcher):
+    /// MusicPlayer's half-second changes, and its questions to the other apps, stop with the last view that watches.
+    private void Watch(bool on)
+    {
+        if (on == watching) return;
+        watching = on;
+        if (!on)
+        {
+            MusicPlayer.Changed -= Refresh;
+            MusicPlayer.Watch(false);
+            return;
+        }
+        watchedAt = App.HomePlayer.WatchStart(MusicPlayer.Watched, DateTime.UtcNow);
+        MusicPlayer.Changed += Refresh;
         MusicPlayer.Watch(true);
         Refresh();
     }
+
+    /// Windows' sessions and their pictures were let go when the last view stopped watching, and come back a moment after
+    /// this one watches again: for that long (the home's rule and time, HomePlayer.StandsIn) what was drawn of the other
+    /// apps stands, so a tool that shows again does not flash "nothing playing" and empty covers.
+    private bool Settling => App.HomePlayer.StandsIn(false, MusicPlayer.External, true, watching, DateTime.UtcNow - watchedAt);
 
     private void ShowVolume()
     {
@@ -211,7 +236,10 @@ internal sealed class PlayerTool : ITool
     private void Refresh()
     {
         bool direct = !MusicPlayer.External;
-        shown = NowPlaying.Shown;
+        var now = NowPlaying.Shown;
+        // another app's song was on top and the sessions are not back yet: it stays as drawn (Settling)
+        if (now is null && shown is not null && OtherApps.Sessions.Count == 0 && !MusicPlayer.IsPlaying && !MusicPlayer.IsPaused && Settling) return;
+        shown = now;
         if (shown is { } other) ShowOther(other);
         else ShowOwn();
         ShowArt();
@@ -333,7 +361,17 @@ internal sealed class PlayerTool : ITool
 
     /// The cover: Bloom's song's (asked for when the song changes: NowPlaying), or the app's on top; a music note on a
     /// tile until it comes or without one.
-    private void ShowArt() => Cover(NowPlaying.ArtOf(shown));
+    private void ShowArt()
+    {
+        var img = NowPlaying.ArtOf(shown);
+        // the same app's same song whose picture is still on its way back (Settling): the cover drawn stays
+        if (img is null && cover is not null && shown is { } o && covered is { } was && was.App == o.App && was.Title == o.Title && was.Artist == o.Artist) return;
+        covered = shown;
+        Cover(img);
+    }
+
+    /// The other app's song the cover square was last drawn for (null: Bloom's own).
+    private MediaNow? covered;
 
     private void OwnArtCame()
     {
@@ -355,6 +393,8 @@ internal sealed class PlayerTool : ITool
         var all = OtherApps.Sessions;
         string key = string.Join("\n", all.Select(s => $"{s.App}|{s.Title}|{s.Artist}|{s.Status}|{s.CanPrevious}{s.CanToggle}{s.CanNext}|{OtherApps.ArtOf(s) is not null}"));
         if (key == othersKey) return;
+        // the rows drawn before stay until the pictures are back (Settling): the same list then needs no new rows at all
+        if (othersKey.Length > 0 && Settling && all.Any(s => OtherApps.ArtOf(s) is null)) return;
         othersKey = key;
         others.Children.Clear();
         if (all.Count == 0)
@@ -558,8 +598,7 @@ internal sealed class PlayerTool : ITool
 
     public void Closed()
     {
-        MusicPlayer.Changed -= Refresh;
+        Watch(false);
         NowPlaying.ArtCame -= OwnArtCame;
-        MusicPlayer.Watch(false);
     }
 }

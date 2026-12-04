@@ -141,6 +141,11 @@ internal sealed class ToolDock
         if (L.IsVisible) L.Activate();
     }
 
+    /// A tool window that closed without the dock closing it (Alt+F4, Windows ending the session): off the list, so
+    /// nothing lays it out, asks its handle or keeps its tool alive. Settings.Tools is left as it is: when the session
+    /// ends every window closes after the places were written, and those tools open again with the next run.
+    public void Closed(ToolWindow w) => windows.Remove(w);
+
     /// The attach button on a tool's head: attached → floating beside where it was; floating → beside the launcher.
     public void ToggleAttach(ToolWindow w)
     {

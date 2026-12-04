@@ -38,6 +38,7 @@ internal static class TokenStats
     private static int generation; // Reset: whatever an older pass still does is dropped
     private static DateTime? ended; // UTC
     private static int percent = -1;
+    private static TokenPrint? lastPrint; // the counting thread's: the listing of the last whole pass that read everything
 
     /// On the UI thread: a pass ended having changed the numbers; the first count moved on (at most every 2 s); Reset; SetForQa.
     public static event Action? Updated;
@@ -130,7 +131,7 @@ internal static class TokenStats
         Interlocked.Increment(ref generation);
         (ui, TokenStats.post, blocks, spawn, madeUp) = (null, post, wanted ?? BlocksWant, start ?? Spawn, null);
         running = again = forget = resume = shown = false;
-        (Indexing, Counted, ended, percent, NoLogs) = (null, null, null, -1, false);
+        (Indexing, Counted, ended, percent, NoLogs, lastPrint) = (null, null, null, -1, false, null);
         Use([]);
     }
 
@@ -197,6 +198,15 @@ internal static class TokenStats
             if (job.Forget) Delete(path);
             if (!job.Wanted) return false;
             bool prices = TokenPrices.Reload();
+            var roots = TokenScan.Roots(job.Homes);
+            // no log written, moved or gone since the last whole pass, and the prices as they were: nothing to read, so the
+            // index isn't loaded at all (a pass ends as one that found nothing new)
+            if (!job.Forget && !prices && lastPrint is { } last && TokenScan.Look(roots) == last)
+            {
+                Publish(job, [], null, roots.Count == 0, changed: false, done: true);
+                return false;
+            }
+            lastPrint = null;
             var index = job.Forget ? new TokenIndex() : TokenIndex.Load(path);
             index.Now = DateTime.UtcNow;
             bool first = !index.Complete;
@@ -208,7 +218,6 @@ internal static class TokenStats
                 Log.Write($"token count: started, {kept.Length} sums and {index.Files.Count} files known{(first ? ", first count" : "")}");
                 Publish(job, kept, left, null, changed: true, done: false);
             }
-            var roots = TokenScan.Roots(job.Homes);
             var scan = new TokenScan(index, roots)
             {
                 Wanted = () => Current(job) && OnUi(() => madeUp is null && Wanted),
@@ -226,7 +235,10 @@ internal static class TokenStats
             if (!Current(job)) return false;
             if (scan.Dirty) Save(index, path);
             if (first) Log.Write($"token count: {scan.FilesRead} files, {scan.BytesRead >> 20} MB read, {(index.Complete ? "the first count is done" : "stopped (no block wants it)")}");
-            Publish(job, index.Snapshot(), index.Complete ? null : left, scan.NoLogs, changed: scan.Changed || prices || first, done: true, stopped: scan.Stopped);
+            bool changed = scan.Changed || prices || first;
+            Publish(job, changed ? index.Snapshot() : [], index.Complete ? null : left, scan.NoLogs, changed, done: true, stopped: scan.Stopped);
+            if (index.Complete && !scan.Stopped && !scan.Missed) lastPrint = scan.Print;
+            if (!first) MemoryTrim.AfterBigWork("token count"); // the index loaded for this pass waits for a GC (the first count trims itself, Passes)
             return first && index.Complete;
         }
         catch (Exception e)

@@ -127,6 +127,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             else if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) Attach(paths);
             e.Handled = true;
         };
+        flush.Tick += (_, _) => Flush();
         host.Chats.Updated += OnUpdated;
         host.Chats.SessionsChanged += OnSessions;
         host.Chats.GroupsChanged += OnSessions;
@@ -152,6 +153,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Closed += (_, _) =>
         {
             host.Chats.CancelPreStart(thread);
+            flush.Stop();
             host.Chats.Updated -= OnUpdated;
             host.Chats.SessionsChanged -= OnSessions;
             host.Chats.GroupsChanged -= OnSessions;
@@ -206,6 +208,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
     /// Conversations were deleted (here or in the launcher): off the list, and if the open one went, the last one opens.
     public void Removed(IReadOnlyList<ChatThread> gone)
     {
+        foreach (var t in gone) marks.Remove(t);
         if (gone.Contains(thread)) Open(host.Chats.Latest ?? host.Chats.New());
         else BuildList();
     }
@@ -439,24 +442,61 @@ internal sealed partial class ChatWindow : Window, IChatHost
     }
 
     // ── what the conversations do ───────────────────────────────────────────────────────────────
+    /// An answer being streamed tells of every piece it gets: the conversations that changed are followed once per this
+    /// many milliseconds (a frame or two), not once per piece.
+    private const int FlushEveryMs = 33;
+
+    /// How many marks may outlast their conversations before all are dropped (they are made again as chats change).
+    private const int MarksSpare = 16;
+
+    private readonly System.Windows.Threading.DispatcherTimer flush = new(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(FlushEveryMs) };
+    private readonly List<ChatThread> updated = new();
+    private readonly Dictionary<ChatThread, ThreadMark> marks = new();
+
+    /// What the gauge, the composer's chips, the list and the bar show of a conversation, as far as an update can change
+    /// it. A streamed piece changes none of it, only the text drawn in the conversation.
+    private readonly record struct ThreadMark(int Messages, bool Busy, string Title, string? Group, string Model, string? Effort, bool Tidying);
+
     private void OnUpdated(ChatThread t)
     {
+        if (t.T3 is not null && !ReferenceEquals(t, thread)) return;
+        if (!updated.Contains(t)) updated.Add(t);
+        if (!flush.IsEnabled) flush.Start();
+    }
+
+    private void Flush()
+    {
+        flush.Stop();
+        var changed = updated.ToArray();
+        updated.Clear();
+        foreach (var t in changed) Follow(t);
+        if (marks.Count > host.Chats.Threads.Count + MarksSpare) marks.Clear();
+    }
+
+    /// A conversation that changed: the open one's text is drawn again (ChatView redraws only the message that changed),
+    /// and what follows its state (ThreadMark) only when that state is another than last time.
+    private void Follow(ChatThread t)
+    {
+        bool open = ReferenceEquals(t, thread);
         if (t.T3 is not null)
         {
-            if (!ReferenceEquals(t, thread)) return;
+            if (!open) return; // another conversation was opened meanwhile
             chat.Update(t);
             PaintComposer();
             if (shownTitle != T3TitleKey(t)) Header();
             return;
         }
-        if (ReferenceEquals(t, thread))
+        if (open) chat.Update(t);
+        var mark = new ThreadMark(t.Messages.Count, t.Busy, t.Title, t.Group, t.Model, t.Effort, host.Chats.IsCompacting(t));
+        if (marks.TryGetValue(t, out var was) && was == mark) return;
+        marks[t] = mark;
+        if (open)
         {
-            chat.Update(t);
             Gauge(); // 정리 is off while it answers
             PaintComposer();
         }
         if (ListChanged()) BuildList();
-        if (ReferenceEquals(t, thread) && shownTitle != (host.Chats.GroupOf(t)?.Name ?? "") + "\n" + NameOf(t)) Header();
+        if (open && shownTitle != (host.Chats.GroupOf(t)?.Name ?? "") + "\n" + NameOf(t)) Header();
     }
 
     private void OnSessions()

@@ -1,7 +1,11 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 
 namespace Bloom.Core;
@@ -220,13 +224,57 @@ internal sealed class Settings
     /// built again once it moves.
     public static int Version => Volatile.Read(ref version);
 
+    /// A save was asked for (any thread): what follows a setting checks it again (AiUsage's timer).
+    public static event Action? Saved;
+
     public static void Save()
     {
         Interlocked.Increment(ref version);
         saver?.Touch();
+        Saved?.Invoke();
     }
 
     public static void Flush() => saver?.Flush();
+
+    /// Where windows were left, what the player is at and which version's notes opened: saved often (a drag, a volume
+    /// step) and on no settings line. Not the launcher's size: 런처 창 크기 shows it.
+    private static readonly string[] Unshown =
+    [
+        nameof(HomeSplit), nameof(DocSize), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
+        nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion),
+    ];
+
+    /// The settings as written, without Unshown.
+    private static readonly JsonSerializerOptions CatalogOptions = new(Json.Options)
+    {
+        WriteIndented = false,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                info =>
+                {
+                    if (info.Type != typeof(Settings)) return;
+                    foreach (var p in info.Properties)
+                        if (p.AttributeProvider is MemberInfo m && Unshown.Contains(m.Name)) p.ShouldSerialize = static (_, _) => false;
+                },
+            },
+        },
+    };
+
+    private static (int version, byte[] print)? printed;
+
+    /// What the settings pages read, as bytes (the settings as written, without Unshown): a cache of the
+    /// pages' lines (Ui\Settings\SettingsCatalog.cs) is built again when these move, not at each save. Worked out again
+    /// only once Version has moved. The UI thread's (where the settings change).
+    public static byte[] CatalogFingerprint()
+    {
+        int v = Version;
+        if (printed is { } p && p.version == v) return p.print;
+        byte[] print = JsonSerializer.SerializeToUtf8Bytes(Current, CatalogOptions);
+        printed = (v, print);
+        return print;
+    }
 
     /// 설정 > 데이터 > 설정 기본값으로: default settings that keep what is the user's data rather than a choice (the added
     /// accounts and the ones the chats use, item shortcuts, omp's model list, whether the Win-key helper is installed)

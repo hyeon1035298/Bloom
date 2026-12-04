@@ -20,14 +20,12 @@ namespace Bloom.Ui;
 internal static class Icons
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new();
-    // the worker's order of what it put in Cache, oldest first: past MaxCached the oldest go (only the worker writes Cache),
-    // except one shown again since it came in (Used), which goes to the back once instead, so the icons on screen all
-    // the time (apps, favorites, the home) stay and the ones seen once age out
-    private static readonly Queue<string> CacheOrder = new();
-    private static readonly ConcurrentDictionary<string, byte> Used = new();
     /// Enough for every row a long launcher session shows (apps, favorites, a few file searches) at ~10 KB each; the
     /// icons that fall out are extracted again when they come back on screen.
     private const int MaxCached = 2000;
+    // past MaxCached the oldest go (only the worker writes Cache), except one shown again since it came in, so the
+    // icons on screen all the time (apps, favorites, the home) stay and the ones seen once age out
+    private static readonly CacheAges<string> Ages = new(MaxCached);
     private static readonly ConcurrentDictionary<string, int> Tones = new(); // +1 white glyph, -1 black glyph
     private static readonly BlockingQueue Work = new();
     /// A row icon whose extraction threw (a locked or half-written file, or a shell handler that always throws): key → the
@@ -122,7 +120,7 @@ internal static class Icons
                     int px = int.Parse(job.Key.AsSpan(ArtPrefix.Length, 3));
                     img = Extract(job.Path, px, true, out tone) ?? (Music.AlbumArt.FolderImage(job.Path, File.Exists) is { } cover ? Extract(cover, px, true, out tone) : null);
                 }
-                else img = large ? Extract(job.Path, int.Parse(job.Key.AsSpan(LargePrefix.Length, 3)), job.Key[LargePrefix.Length + 4] == 'i' ? false : null, out tone) : Extract(job.Path, Pixels, thumb, out tone);
+                else img = large ? Extract(job.Path, int.Parse(job.Key.AsSpan(LargePrefix.Length, 3)), job.Key[LargePrefix.Length + 4] == 'i' ? false : null, out tone) : Extract(job.Path, Pixels, thumb, out tone, fit: true);
                 if (!large && tone != 0 && !thumb) Tones[job.Key] = tone;
             }
             catch (Exception e)
@@ -161,27 +159,17 @@ internal static class Icons
             Cache[key] = img;
             return;
         }
-        CacheOrder.Enqueue(key);
-        // each pass clears the marks it meets, so this ends within two rounds of the queue
-        for (int spared = 0; CacheOrder.Count > MaxCached;)
+        Ages.Add(key, static old =>
         {
-            string old = CacheOrder.Dequeue();
-            if (spared < 2 * MaxCached && Used.TryRemove(old, out _))
-            {
-                spared++;
-                CacheOrder.Enqueue(old);
-                continue;
-            }
             Cache.TryRemove(old, out _);
             Tones.TryRemove(old, out _);
-            Used.TryRemove(old, out _);
-        }
+        });
     }
 
     public static bool TryCached(string key, out ImageSource? img)
     {
         if (!Cache.TryGetValue(key, out img)) return false;
-        Used.TryAdd(key, 0);
+        Ages.Seen(key);
         return true;
     }
 
@@ -220,7 +208,8 @@ internal static class Icons
         Work.Add($"{ArtPrefix}{Math.Clamp(px, 100, 999)}:{path.ToLowerInvariant()}", path, done);
 
     /// thumb: true = thumbnail only (cropped square), false = icon only, null = thumbnail if any, else the icon.
-    private static ImageSource? Extract(string path, int px, bool? thumb, out int tone)
+    /// fit: a picture that comes larger than `px` is scaled down (Fit): the row icons, which are kept.
+    private static ImageSource? Extract(string path, int px, bool? thumb, out int tone, bool fit = false)
     {
         tone = 0;
         if (ShellCom.SHCreateItemFromParsingName(path, IntPtr.Zero, ShellCom.IID_IShellItemImageFactory, out IntPtr pf) != 0 || pf == IntPtr.Zero) return null;
@@ -238,7 +227,7 @@ internal static class Icons
                 if (factory.GetImage(new SIZE { cx = px, cy = px }, flags, out IntPtr hbm) != 0 || hbm == IntPtr.Zero) return null;
                 try
                 {
-                    return FromHBitmap(hbm, out tone);
+                    return FromHBitmap(hbm, fit ? px : 0, out tone);
                 }
                 finally
                 {
@@ -257,8 +246,9 @@ internal static class Icons
     }
 
     /// A 32-bit DIB from the shell (premultiplied alpha) → frozen BitmapSource. Icons without any
-    /// alpha (old 24-bit ones) are made opaque.
-    private static BitmapSource? FromHBitmap(IntPtr hbm, out int tone)
+    /// alpha (old 24-bit ones) are made opaque. `asked` > 0: the size it was asked for, which it is brought down to
+    /// when the shell handed over more.
+    private static BitmapSource? FromHBitmap(IntPtr hbm, int asked, out int tone)
     {
         tone = 0;
         var bmp = new Win32.BITMAP();
@@ -291,8 +281,35 @@ internal static class Icons
             tone = ToneOf(px);
         }
         var src = BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, px, w * 4);
+        if (asked > 0 && Math.Max(w, h) > asked) src = Fit(src, (int)Math.Ceiling(asked * SharpestScale()));
         src.Freeze();
         return src;
+    }
+
+    /// `src` with its longer side no more than `limit` pixels: itself when it already is, else scaled down into pixels
+    /// of its own, so the large picture goes with its array. The shell may hand over more than it was asked for
+    /// (SIIGBF_BIGGERSIZEOK: a thumbnail from its next size up, 96 px for 72, or whatever a file's own handler
+    /// makes), and each of the MaxCached row icons kept would hold that. Not frozen.
+    internal static BitmapSource Fit(BitmapSource src, int limit)
+    {
+        int longer = Math.Max(src.PixelWidth, src.PixelHeight);
+        if (limit <= 0 || longer <= limit) return src;
+        double k = (double)limit / longer;
+        var small = new TransformedBitmap(src, new ScaleTransform(k, k));
+        int w = small.PixelWidth, h = small.PixelHeight;
+        var px = new byte[w * h * 4];
+        small.CopyPixels(px, w * 4, 0);
+        return BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, px, w * 4);
+    }
+
+    /// The highest scaling among the monitors (1 = 100 %): where a row's icon is drawn with the most pixels, so a
+    /// larger picture is kept that much larger than the size asked for.
+    private static double SharpestScale()
+    {
+        double scale = 1;
+        foreach (IntPtr mon in Launcher.Monitors())
+            if (Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0) scale = Math.Max(scale, dpi / 96.0);
+        return scale;
     }
 
     /// The shell hands many icons over with straight alpha (seen as a colour channel above its pixel's alpha, which
@@ -338,7 +355,7 @@ internal static class Icons
         if (!Tones.TryGetValue(key, out int tone)) return;
         bool need = (tone > 0 && !Theme.P.Dark) || (tone < 0 && Theme.P.Dark);
         if (!need) return;
-        holder.Background = tone > 0 ? new SolidColorBrush(Color.FromRgb(0x27, 0x27, 0x2A)) : new SolidColorBrush(Color.FromRgb(0xE4, 0xE4, 0xE7));
+        holder.Background = tone > 0 ? PlateDark : PlateLight;
         image.Width = image.Height = size * 0.66;
     }
 
@@ -381,6 +398,8 @@ internal static class Icons
     }
 
     private static readonly SolidColorBrush MonoDark = Frozen(0xFF050404), MonoLight = Frozen(0xFF161214);
+    // the plate under a one-colour glyph that would vanish on the theme (Plate): dark under a white one, light under a black one
+    private static readonly SolidColorBrush PlateDark = Frozen(0xFF27272A), PlateLight = Frozen(0xFFE4E4E7);
 
     private static SolidColorBrush Frozen(uint argb)
     {

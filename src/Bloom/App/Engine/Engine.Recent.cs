@@ -14,7 +14,7 @@ internal sealed partial class Engine
     {
         var q = new Query(text);
         var all = RecentFiles.List();
-        var list = q.IsEmpty ? all : Score(all, f => new MatchTarget(Path.GetFileName(f.Path.TrimEnd('\\'))), q).ToList();
+        var list = q.IsEmpty ? all : Score(all, f => f.Match, q).ToList();
         var s = new Section(q.IsEmpty ? Tr("최근에 연 항목", "Recently Opened") : Tr("결과", "Results"), Tr($"{list.Count}개", $"{list.Count}"));
         foreach (var f in list.Take(100)) s.Items.Add(FromRecent(f));
         if (s.Items.Count == 0)
@@ -28,7 +28,7 @@ internal sealed partial class Engine
     {
         if (!Settings.Current.FilesInRoot || host.Everything.Running) return null;
         if (q.Lower.Length < 2) return null;
-        var found = Score(RecentFiles.List(), f => new MatchTarget(Path.GetFileName(f.Path.TrimEnd('\\'))), q).Take(4).ToList();
+        var found = Score(RecentFiles.List(), f => f.Match, q).Take(4).ToList();
         if (found.Count == 0) return null;
         var s = new Section(Tr("최근 파일", "Recent Files"));
         foreach (var f in found) s.Items.Add(FromRecent(f));

@@ -104,7 +104,7 @@ internal class SmoothBorder : Border
         if (fill is null || size != builtFor || CornerRadius != builtRadius || t != builtThickness)
         {
             fill = Shape(new Rect(size), CornerRadius, 0);
-            stroke = t > 0 ? Shape(new Rect(t / 2, t / 2, Math.Max(0, size.Width - t), Math.Max(0, size.Height - t)), CornerRadius, t / 2) : null;
+            stroke = t > 0 ? Stroke(size, CornerRadius, t) : null;
             builtFor = size;
             builtRadius = CornerRadius;
             builtThickness = t;
@@ -119,7 +119,25 @@ internal class SmoothBorder : Border
             if (BottomLine is { } bottom) dc.DrawRectangle(bottom, null, new Rect(0, size.Height - 1, size.Width, 1));
             dc.Pop();
         }
-        if (stroke is not null && BorderBrush is { } line) dc.DrawGeometry(null, new Pen(line, t), stroke);
+        if (stroke is not null && BorderBrush is { } line) dc.DrawGeometry(null, LinePen(line, t), stroke);
+    }
+
+    // the border's line, kept between renders (a row lit under the pointer, a card that grows): made again only for
+    // another brush or thickness
+    private Pen? pen;
+    private Brush? penBrush;
+    private double penThickness;
+
+    private Pen LinePen(Brush line, double t)
+    {
+        if (pen is not null && ReferenceEquals(penBrush, line) && penThickness == t) return pen;
+        pen = new Pen(line, t);
+        // never frozen over a brush that is not: freezing a pen freezes its brush with it, and the palette's brushes are
+        // recoloured in place (a new accent, the other theme), which the line follows through the pen
+        if (line.IsFrozen) pen.Freeze();
+        penBrush = line;
+        penThickness = t;
+        return pen;
     }
 
     /// RingCount copies of the shape, `depth` lower, from half the blur narrower to half the blur wider, laid over one
@@ -196,6 +214,25 @@ internal class SmoothBorder : Border
                 if (Cache.Count >= 1024) Cache.Clear(); // a window dragged to many sizes
                 Cache[key] = g;
             }
+        return g;
+    }
+
+    private static readonly Dictionary<(double w, double h, double tl, double tr, double br, double bl, double t), Geometry> Strokes = new();
+
+    /// The path of a border line `t` thick inside a `size` box (the outline moved in by half the line), shared by every
+    /// border of that size, radius and line: the rows, cards and key caps of one kind.
+    internal static Geometry Stroke(Size size, CornerRadius radius, double t)
+    {
+        var key = (size.Width, size.Height, radius.TopLeft, radius.TopRight, radius.BottomRight, radius.BottomLeft, t);
+        lock (Strokes)
+            if (Strokes.TryGetValue(key, out var hit)) return hit;
+        var g = Shape(new Rect(t / 2, t / 2, Math.Max(0, size.Width - t), Math.Max(0, size.Height - t)), radius, t / 2);
+        if (!g.IsFrozen) g.Freeze(); // a plain rectangle's: shared across borders (and the capture's own UI thread) as the others
+        lock (Strokes)
+        {
+            if (Strokes.Count >= 1024) Strokes.Clear(); // a window dragged to many sizes
+            Strokes[key] = g;
+        }
         return g;
     }
 

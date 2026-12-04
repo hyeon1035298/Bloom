@@ -43,6 +43,7 @@ internal static partial class TimeParse
     {
         string t = text.Trim();
         if (t.Length < 2) return null;
+        if (!QuickReject.HasDigit(t)) return null; // a length and a clock time both start with a digit
         bool timerWord = TimerWord().IsMatch(t), reminderWord = ReminderWord().IsMatch(t), afterWord = AfterWord().IsMatch(t);
 
         // a length: "1시간 30분", "90초", "5m"

@@ -347,6 +347,27 @@ body { font-family: "Wanted Sans Variable", "Wanted Sans", "Pretendard", "Malgun
 .rterm .doc__body > div { opacity: var(--in, 0); }
 .rterm .ok { color: #4ade80; }
 .rterm .said { color: #fafafa; }
+/* ---------- lighter: Bloom's own numbers, 1.8.3 then 1.8.4; picking 1.8.4 brings each one down ---------- */
+.lt { position: absolute; inset: calc(12 * var(--u)) calc(14 * var(--u)); border-radius: calc(16 * var(--u)); padding: calc(14 * var(--u)); display: flex; flex-direction: column; gap: calc(12 * var(--u)); color: #e4e4e7; }
+.lt__head { display: flex; align-items: center; gap: calc(9 * var(--u)); }
+.lt__head .tile { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
+.lt__head .tile img { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+.lt__name { font-size: calc(12.5 * var(--u)); font-weight: 600; line-height: 1.2; color: #fafafa; }
+.lt__sub { margin-top: calc(1 * var(--u)); font-size: calc(9.5 * var(--u)); color: #a1a1aa; white-space: nowrap; }
+.lt__seg { position: relative; flex: none; margin-left: auto; display: flex; padding: calc(2 * var(--u)); border-radius: calc(8 * var(--u)); background: rgba(255, 255, 255, 0.06); }
+.lt__seg i { position: absolute; top: calc(2 * var(--u)); left: calc((2 + 46 * var(--k, 0)) * var(--u)); width: calc(46 * var(--u)); bottom: calc(2 * var(--u)); border-radius: calc(6 * var(--u)); background: rgba(255, 255, 255, 0.12); }
+.lt__seg span { position: relative; width: calc(46 * var(--u)); padding: calc(4 * var(--u)) 0; text-align: center; font-size: calc(10 * var(--u)); font-weight: 600; color: color-mix(in srgb, #f4f4f5 calc(var(--on, 0) * 100%), #a1a1aa); }
+.lt__grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: calc(8 * var(--u)); opacity: var(--show, 1); }
+.lt__tile { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: calc(9 * var(--u)) calc(11 * var(--u)) calc(10 * var(--u)); border-radius: calc(10 * var(--u)); background: rgba(255, 255, 255, 0.05); }
+.lt__top { display: flex; align-items: center; gap: calc(5 * var(--u)); height: calc(15 * var(--u)); font-size: calc(10 * var(--u)); color: #d4d4d8; white-space: nowrap; }
+.lt__top .ico { width: calc(11 * var(--u)); height: calc(11 * var(--u)); color: #a1a1aa; }
+.lt__top em { font-style: normal; color: #a1a1aa; }
+.lt__chip { margin-left: auto; height: calc(15 * var(--u)); padding: 0 calc(7 * var(--u)); display: grid; place-items: center; border-radius: calc(8 * var(--u)); background: rgba(255, 122, 158, 0.16); color: var(--pink); font-size: calc(9.5 * var(--u)); font-weight: 700; opacity: var(--chip, 0); transform: scale(calc(0.8 + 0.2 * var(--chip, 0))); }
+.lt__val { display: flex; align-items: baseline; gap: calc(7 * var(--u)); }
+.lt__val .big { font-size: calc(18 * var(--u)); }
+.lt__val .big small { margin-left: 0; font-size: calc(10 * var(--u)); }
+.lt__was { font-size: calc(10.5 * var(--u)); color: #a1a1aa; opacity: var(--chip, 0); }
+.lt__was b { margin-right: calc(4 * var(--u)); font-weight: 500; color: #71717a; }
 </style>
 </head>
 <body>
@@ -1105,6 +1126,73 @@ scenes.runcard = {
       const home = [560, 236];
       const cx = [[0, home[0]], [2.8, home[0]], [3.8, P.cx], [click + 0.3, P.cx], [6.0, home[0]], [9.0, home[0]]];
       const cy = [[0, home[1]], [2.8, home[1]], [3.8, P.cy], [click + 0.3, P.cy], [6.0, home[1]], [9.0, home[1]]];
+      point(cur, at(cx, t), at(cy, t), at([[0, 0], [click - 0.08, 0], [click, 1, 'none'], [click + 0.16, 0, 'out2']], t));
+    };
+  },
+};
+
+// Bloom's panel with four of its own numbers on 1.8.3; a click on 1.8.4 brings each one down to its new value, the old
+// one beside it and the saving in a chip. A fade, and it is back on 1.8.3.
+const LLT = {
+  ko: { sub: '백그라운드 메모리와 CPU 사용량이 줄고 더 빠르게 열립니다', sec: '초',
+    rows: [['memory', '메모리 사용량', ''], ['layers', '메모리 할당량', '(30초)'], ['cpu', 'CPU 사용량', '(30초)'], ['bolt', '열기 속도', '']] },
+  en: { sub: 'Uses less memory and CPU in the background and opens faster', sec: ' s',
+    rows: [['memory', 'Memory use', ''], ['layers', 'Memory allocated', '(30 s)'], ['cpu', 'CPU time', '(30 s)'], ['bolt', 'Time to open', '']] },
+}[LANG];
+scenes.lighter = {
+  dur: 8.0,
+  build(s) {
+    s.style.setProperty('--pink', '#FF7A9E');
+    s.style.setProperty('--u', '2px');
+    s.style.height = '440px';
+    Object.assign(ICON, {
+      memory: '<rect x="3" y="6.5" width="18" height="10" rx="1.5"/><path d="M7 16.5v3M11 16.5v3M15 16.5v3M7.5 10v3M12 10v3M16.5 10v3"/>',
+      layers: '<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16l8 4 8-4"/>',
+      cpu: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/><path d="M10 3v3.5M14 3v3.5M10 17.5V21M14 17.5V21M3 10h3.5M3 14h3.5M17.5 10H21M17.5 14H21"/>',
+      bolt: '<path d="M13 3L5.5 13.5h6L10.5 21 18 10.5h-6z"/>',
+    });
+    // [1.8.3, 1.8.4, decimals, unit, the saving]
+    const nums = [[134.1, 125.6, 1, ' MB', '−8.5 MB'], [31, 25, 0, ' MB', '−19%'], [12.44, 8.23, 2, LLT.sec, '−34%'], [24, 20, 0, ' ms', '−17%']];
+    const val = (v, d, unit) => `${v.toFixed(d)}<small>${unit}</small>`;
+    s.innerHTML = `
+      <div class="lt glass">
+        <div class="lt__head">
+          <i class="tile"><img src="assets/bloom.svg" alt=""></i>
+          <div><div class="lt__name">Bloom</div><div class="lt__sub">${LLT.sub}</div></div>
+          <div class="lt__seg"><i></i><span data-v>1.8.3</span><span data-v>1.8.4</span></div>
+        </div>
+        <div class="lt__grid">${LLT.rows.map(([icon, name, span], i) => `
+          <div class="lt__tile" data-tile>
+            <div class="lt__top">${ico(icon)}<span>${name}</span>${span ? `<em>${span}</em>` : ''}<span class="lt__chip">${nums[i][4]}</span></div>
+            <div class="lt__val"><span class="big" data-now></span><span class="lt__was"><b>1.8.3</b>${nums[i][0].toFixed(nums[i][2])}${nums[i][3]}</span></div>
+            <div class="bar" style="--bh:4"></div>
+          </div>`).join('')}
+        </div>
+      </div>${CURSOR}`;
+    const q = sel => s.querySelector(sel);
+    const cur = q('.cursor'), seg = q('.lt__seg'), grid = q('.lt__grid'), vers = [...s.querySelectorAll('[data-v]')];
+    const tiles = [...s.querySelectorAll('[data-tile]')].map(el => ({ el, now: el.querySelector('[data-now]'), bar: el.querySelector('.bar') }));
+    let P;
+    const click = 1.4, reset = 7.3; // the grid is out of sight at the reset, and comes back on 1.8.3
+    const k = [[0, 0], [click, 0], [click + 0.25, 1, 'out3'], [7.1, 1], [7.35, 0, 'io2']];
+    const show = [[0, 1], [7.0, 1], [reset, 0, 'in2'], [7.5, 0], [7.9, 1, 'out2']];
+    const fall = i => [[0, 0], [click + 0.1 + i * 0.12, 0], [click + 1.3 + i * 0.12, 1, 'out3']];
+    const chip = i => [[0, 0], [click + 0.9 + i * 0.12, 0], [click + 1.25 + i * 0.12, 1, 'outExpo']];
+    return t => {
+      P ??= unitsOf(vers[1], s);
+      const kk = at(k, t);
+      set(seg, { k: kk });
+      vers.forEach((el, i) => set(el, { on: i ? kk : 1 - kk }));
+      set(grid, { show: at(show, t) });
+      tiles.forEach((tl, i) => {
+        const [was, now, d, unit] = nums[i], p = t >= reset ? 0 : at(fall(i), t), v = was + (now - was) * p;
+        tl.now.innerHTML = val(v, d, unit);
+        set(tl.bar, { v: v / was });
+        set(tl.el, { chip: t >= reset ? 0 : at(chip(i), t) });
+      });
+      const home = [500, 236];
+      const cx = [[0, home[0]], [0.3, home[0]], [1.2, P.cx + 4], [click + 0.35, P.cx + 4], [2.8, home[0]], [8.0, home[0]]];
+      const cy = [[0, home[1]], [0.3, home[1]], [1.2, P.cy + 2], [click + 0.35, P.cy + 2], [2.8, home[1]], [8.0, home[1]]];
       point(cur, at(cx, t), at(cy, t), at([[0, 0], [click - 0.08, 0], [click, 1, 'none'], [click + 0.16, 0, 'out2']], t));
     };
   },

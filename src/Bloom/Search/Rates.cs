@@ -45,6 +45,14 @@ internal static class Rates
         return rates is { Count: > 0 };
     }
 
+    /// Made on the first fetch and kept (a fetch at most every 12 hours; one at a time, `fetching`).
+    private static readonly Lazy<HttpClient> Http = new(() =>
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = MaxBody };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Bloom");
+        return http;
+    });
+
     public static void EnsureFresh()
     {
         if (rates is { Count: > 0 } && DateTime.UtcNow - fetchedUtc < TimeSpan.FromHours(12)) return;
@@ -53,9 +61,7 @@ internal static class Rates
         {
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = MaxBody };
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("Bloom");
-                string json = await http.GetStringAsync(Url);
+                string json = await Http.Value.GetStringAsync(Url);
                 using var doc = JsonDocument.Parse(json);
                 var dict = new Dictionary<string, double>();
                 foreach (var p in doc.RootElement.GetProperty("rates").EnumerateObject()) dict[p.Name] = p.Value.GetDouble();

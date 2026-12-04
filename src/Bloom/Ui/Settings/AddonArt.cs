@@ -26,6 +26,7 @@ internal sealed class AddonArt : FrameworkElement
     private readonly double still;
     private readonly Stopwatch clock = new();
     private readonly ArtKit.Words words;
+    private readonly MinimizedWatch window;
     private DispatcherTimer? timer;
 
     /// In a tutorial tile (Tile): it plays only while pointed at, and draws in the tile's palette.
@@ -45,6 +46,7 @@ internal sealed class AddonArt : FrameworkElement
         var clip = new RectangleGeometry(new Rect(0, 0, W, H), corner, corner);
         clip.Freeze();
         Clip = clip;
+        window = new MinimizedWatch(this, Run);
         Loaded += (_, _) => Run();
         Unloaded += (_, _) => Run();
         IsVisibleChanged += (_, _) => Run();
@@ -136,11 +138,12 @@ internal sealed class AddonArt : FrameworkElement
         }
     }
 
-    /// Starts the loop while the picture is on screen and things may move (or it is pointed at), and stops it otherwise.
+    /// Starts the loop while the picture is on screen (its window not minimized) and things may move (or it is pointed
+    /// at), and stops it otherwise.
     /// In a tile only the pointer starts it: a page of tiles would run a loop each for as long as it shows.
     private void Run()
     {
-        bool moves = Motion.Moves && !inTile, go = IsLoaded && IsVisible && (moves || pointed);
+        bool moves = Motion.Moves && !inTile, go = IsLoaded && IsVisible && !window.Minimized && (moves || pointed);
         if (go && timer is null)
         {
             int fps = Settings.Current.AnimationFps > 0 ? Math.Min(Settings.Current.AnimationFps, 60) : 30;

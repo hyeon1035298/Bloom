@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -33,7 +34,7 @@ internal static class Json
     public static T Load<T>(string file) where T : new()
     {
         string path = Path.GetFullPath(file);
-        string text;
+        byte[] bytes;
         try
         {
             if (!File.Exists(path))
@@ -41,7 +42,7 @@ internal static class Json
                 Unblock(path);
                 return new T();
             }
-            text = ReadRetrying(() => File.ReadAllText(path));
+            bytes = ReadRetrying(() => File.ReadAllBytes(path));
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -56,7 +57,7 @@ internal static class Json
         Unblock(path);
         try
         {
-            return JsonSerializer.Deserialize<T>(text, Options) ?? new T();
+            return Deserialize<T>(bytes) ?? new T();
         }
         catch (Exception e)
         {
@@ -72,6 +73,24 @@ internal static class Json
         }
         return new T();
     }
+
+    /// The JSON read from the file's bytes as they are (no text made of them first). A file that isn't plain UTF-8 (a
+    /// UTF-16 or UTF-32 mark, broken bytes) is read as File.ReadAllText reads it: decoded by its mark, broken bytes
+    /// replaced.
+    internal static T? Deserialize<T>(byte[] bytes)
+    {
+        ReadOnlySpan<byte> json = bytes;
+        if (json.StartsWith(Utf8Mark)) json = json[Utf8Mark.Length..];
+        if (!json.StartsWith(Utf16LeMark) && !json.StartsWith(Utf16BeMark) && !json.StartsWith(Utf32BeMark) && System.Text.Unicode.Utf8.IsValid(json))
+            return JsonSerializer.Deserialize<T>(json, Options);
+        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return JsonSerializer.Deserialize<T>(reader.ReadToEnd(), Options);
+    }
+
+    private static ReadOnlySpan<byte> Utf8Mark => [0xEF, 0xBB, 0xBF];
+    private static ReadOnlySpan<byte> Utf16LeMark => [0xFF, 0xFE]; // UTF-32 LE's mark starts the same
+    private static ReadOnlySpan<byte> Utf16BeMark => [0xFE, 0xFF];
+    private static ReadOnlySpan<byte> Utf32BeMark => [0x00, 0x00, 0xFE, 0xFF];
 
     /// `read`, tried again a few times while the file is held by another program; the last failure is thrown.
     internal static T ReadRetrying<T>(Func<T> read)
@@ -125,7 +144,7 @@ internal static class Json
     {
         try
         {
-            return TrySaveText(file, JsonSerializer.Serialize(value, Options));
+            return TrySaveBytes(file, JsonSerializer.SerializeToUtf8Bytes(value, Options));
         }
         catch (Exception e)
         {
@@ -139,17 +158,17 @@ internal static class Json
     /// every time (logged once per change).
     internal static bool SaveSettled<T>(string file, T value)
     {
-        string text;
+        byte[] json;
         try
         {
-            text = JsonSerializer.Serialize(value, Options);
+            json = JsonSerializer.SerializeToUtf8Bytes(value, Options);
         }
         catch (Exception e)
         {
             Log.Error("json save " + Path.GetFileName(file), e);
             return true;
         }
-        return TrySaveText(file, text) || IsBlocked(file);
+        return TrySaveBytes(file, json) || IsBlocked(file);
     }
 
     /// Commit an already captured snapshot; callers may write it away from the owning UI thread.
@@ -163,13 +182,18 @@ internal static class Json
     }
 
     /// SaveText that tells whether the file was written: false when it was refused (see Load) or the write failed.
-    internal static bool TrySaveText(string file, string text)
+    internal static bool TrySaveText(string file, string text) => TryWrite(file, path => AtomicFile.WriteText(path, text, durable: true));
+
+    /// TrySaveText for JSON already made as UTF-8 (the same bytes WriteText writes for its text).
+    internal static bool TrySaveBytes(string file, byte[] utf8) => TryWrite(file, path => AtomicFile.WriteBytes(path, utf8, durable: true));
+
+    private static bool TryWrite(string file, Action<string> write)
     {
         string path = Path.GetFullPath(file);
         if (Refused(path)) return false;
         try
         {
-            AtomicFile.WriteText(path, text, durable: true);
+            write(path);
         }
         catch (Exception e)
         {

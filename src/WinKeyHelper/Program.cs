@@ -115,6 +115,8 @@ internal static unsafe class Program
         hook = SetWindowsHookEx(13 /* WH_KEYBOARD_LL */, &OnKey, GetModuleHandle(null), 0);
         if (hook == IntPtr.Zero) return 1;
         IntPtr* wait = stackalloc IntPtr[] { bloom, stop };
+        // what the start made is let go before the long wait (the heap is all but empty from here on)
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         // Bloom ended or said stop (0, 1), or a message: the hook's calls and the taps it posted
         while (MsgWaitForMultipleObjectsEx(2, wait, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == 2)
         {

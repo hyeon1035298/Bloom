@@ -114,19 +114,32 @@ internal sealed class TokenIndex
     public void Roll()
     {
         long fold = Now.AddDays(-HourDays).Ticks, noon = TimeSpan.TicksPerDay / 2;
-        foreach (var (cell, counts) in cells.Where(c => c.Key.Hour < fold && (c.Key.Hour % TimeSpan.TicksPerDay != noon || c.Key.Session >= 0)).ToList())
-        {
-            cells.Remove(cell);
-            Put(cell with { Hour = cell.Hour - cell.Hour % TimeSpan.TicksPerDay + noon, Session = -1 }, counts);
-        }
+        // each list made only when something is to go (most passes: nothing; the keys alone are hundreds of thousands)
+        List<(Cell Cell, TokenCounts Counts)>? folded = null;
+        foreach (var (cell, counts) in cells)
+            if (cell.Hour < fold && (cell.Hour % TimeSpan.TicksPerDay != noon || cell.Session >= 0)) (folded ??= []).Add((cell, counts));
+        if (folded is not null)
+            foreach (var (cell, counts) in folded)
+            {
+                cells.Remove(cell);
+                Put(cell with { Hour = cell.Hour - cell.Hour % TimeSpan.TicksPerDay + noon, Session = -1 }, counts);
+            }
         DropSessions(Hours(Now.AddDays(-HourDays)));
         if (Complete)
         {
             int old = Forgotten;
-            foreach (var key in seen.Where(s => s.Value < old).Select(s => s.Key).ToList()) seen.Remove(key);
+            List<ulong>? forgotten = null;
+            foreach (var (key, hour) in seen)
+                if (hour < old) (forgotten ??= []).Add(key);
+            if (forgotten is not null)
+                foreach (var key in forgotten) seen.Remove(key);
         }
         long recent = Floor(Now.AddHours(-OpenHours)).Ticks;
-        foreach (var key in open.Where(o => o.Value.Cell.Hour < recent).Select(o => o.Key).ToList()) open.Remove(key);
+        List<ulong>? closed = null;
+        foreach (var (key, applied) in open)
+            if (applied.Cell.Hour < recent) (closed ??= []).Add(key);
+        if (closed is not null)
+            foreach (var key in closed) open.Remove(key);
     }
 
     /// The sessions last seen before `hour` leave the table; the rest are numbered again, in the sums and the open keys
@@ -159,8 +172,12 @@ internal sealed class TokenIndex
     {
         var tops = new TokenSessionInfo?[sessions.Count];
         for (int i = 0; i < tops.Length; i++) tops[i] = Top(i);
-        return cells.Select(c => new TokenBucket(new DateTime(c.Key.Hour, DateTimeKind.Utc), models[c.Key.Model].Provider, models[c.Key.Model].Model, c.Key.Variant, c.Value,
-            c.Key.Session < 0 ? null : tops[c.Key.Session])).ToArray();
+        var sums = new TokenBucket[cells.Count];
+        int n = 0;
+        foreach (var (cell, counts) in cells)
+            sums[n++] = new TokenBucket(new DateTime(cell.Hour, DateTimeKind.Utc), models[cell.Model].Provider, models[cell.Model].Model, cell.Variant, counts,
+                cell.Session < 0 ? null : tops[cell.Session]);
+        return sums;
     }
 
     /// The session a thread shows under: its parent's, up to ParentsMost up, stopping at a parent not in the table or
@@ -308,19 +325,25 @@ internal sealed class TokenIndex
             var index = new TokenIndex { Complete = r.ReadBoolean() };
             for (int i = r.ReadInt32(); i > 0; i--) index.ModelId(r.ReadString(), r.ReadString());
             int count = r.ReadInt32();
-            if (count < 0 || count > stream.Length - stream.Position) throw new FormatException("more sessions than the file holds");
+            if (count < 0 || count > (stream.Length - stream.Position) / 8) throw new FormatException("more sessions than the file holds");
+            index.sessions.EnsureCapacity(count);
+            index.sessionIds.EnsureCapacity(count);
             for (int i = 0; i < count; i++)
             {
                 var s = ReadSession(r);
                 if (index.sessionIds.ContainsKey((s.Provider, s.Id))) throw new FormatException("a session twice");
                 index.AddSession(s);
             }
-            for (int i = r.ReadInt32(); i > 0; i--)
+            int cellCount = r.ReadInt32();
+            if (cellCount > 0 && cellCount <= (stream.Length - stream.Position) / 65) index.cells.EnsureCapacity(cellCount); // the counts below say if it lied
+            for (int i = cellCount; i > 0; i--)
             {
                 var cell = index.ReadCell(r);
                 index.cells[cell] = ReadCounts(r);
             }
-            for (int i = r.ReadInt32(); i > 0; i--)
+            int fileCount = r.ReadInt32();
+            if (fileCount > 0 && fileCount <= (stream.Length - stream.Position) / 27) index.Files.EnsureCapacity(fileCount);
+            for (int i = fileCount; i > 0; i--)
             {
                 string id = r.ReadString();
                 var f = new TokenFile { Path = r.ReadString(), Size = r.ReadInt64(), Mtime = r.ReadInt64(), Offset = r.ReadInt64() };
@@ -339,7 +362,9 @@ internal sealed class TokenIndex
             if (keys < 0 || keys > (stream.Length - stream.Position) / 12) throw new FormatException("more keys than the file holds");
             index.seen.EnsureCapacity(keys);
             for (int i = 0; i < keys; i++) index.seen[r.ReadUInt64()] = r.ReadInt32();
-            for (int i = r.ReadInt32(); i > 0; i--)
+            int openCount = r.ReadInt32();
+            if (openCount > 0 && openCount <= (stream.Length - stream.Position) / 73) index.open.EnsureCapacity(openCount);
+            for (int i = openCount; i > 0; i--)
             {
                 ulong key = r.ReadUInt64();
                 index.open[key] = new Applied(index.ReadCell(r), ReadCounts(r));

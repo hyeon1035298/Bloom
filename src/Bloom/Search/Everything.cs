@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -32,7 +33,7 @@ internal sealed class EverythingClient : IDisposable
     public const uint SortName = 1, SortDateModifiedDesc = 14, SortRunCountDesc = 20;
 
     private readonly HwndSource window;
-    private readonly Dictionary<uint, TaskCompletionSource<List<EvItem>?>> pending = new();
+    private readonly Dictionary<uint, (TaskCompletionSource<List<EvItem>?> Done, DispatcherTimer GiveUp)> pending = new();
     private uint nextId = 0x41530000;
 
     public EverythingClient()
@@ -66,20 +67,16 @@ internal sealed class EverythingClient : IDisposable
         if (ev == IntPtr.Zero) return Task.FromResult<List<EvItem>?>(null);
         uint id = ++nextId;
         var tcs = new TaskCompletionSource<List<EvItem>?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pending[id] = tcs;
+        // a reply normally arrives within milliseconds; never leave a caller hanging (stopped when it comes)
+        var timer = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) => Drop(id);
+        pending[id] = (tcs, timer);
         IntPtr reply = window.Handle;
         byte[] text = Encoding.Unicode.GetBytes(search + "\0");
         _ = Task.Run(() =>
         {
             if (!Send(ev, reply, id, text, max, sort)) ui.BeginInvoke(() => Drop(id));
         });
-        // a reply normally arrives within milliseconds; never leave a caller hanging
-        var timer = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(3) };
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
-            Drop(id);
-        };
         timer.Start();
         return tcs.Task;
     }
@@ -87,7 +84,9 @@ internal sealed class EverythingClient : IDisposable
     /// A query that will get no answer: its caller gets null (the UI thread).
     private void Drop(uint id)
     {
-        if (pending.Remove(id, out var tcs)) tcs.TrySetResult(null);
+        if (!pending.Remove(id, out var p)) return;
+        p.GiveUp.Stop();
+        p.Done.TrySetResult(null);
     }
 
     /// EVERYTHING_IPC_QUERY2W to Everything's window; false when it could not be delivered or was refused.
@@ -115,39 +114,39 @@ internal sealed class EverythingClient : IDisposable
         }
     }
 
-    private IntPtr Hook(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
+    private unsafe IntPtr Hook(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
         if (msg != (int)Win32.WM_COPYDATA) return IntPtr.Zero;
-        var cds = Marshal.PtrToStructure<Win32.COPYDATASTRUCT>(l);
+        var cds = *(Win32.COPYDATASTRUCT*)l;
         uint id = (uint)cds.dwData.ToUInt64();
-        if (!pending.Remove(id, out var tcs)) return IntPtr.Zero;
+        if (!pending.Remove(id, out var p)) return IntPtr.Zero;
+        p.GiveUp.Stop();
         try
         {
-            byte[] data = new byte[cds.cbData];
-            Marshal.Copy(cds.lpData, data, 0, cds.cbData);
-            tcs.TrySetResult(Parse(data));
+            // read where Everything's reply is (valid while this message is handled), not copied out first
+            p.Done.TrySetResult(Parse(new ReadOnlySpan<byte>((void*)cds.lpData, cds.cbData)));
         }
         catch (Exception e)
         {
             Log.Error("everything parse", e);
-            tcs.TrySetResult(null);
+            p.Done.TrySetResult(null);
         }
         handled = true;
         return new IntPtr(1);
     }
 
-    private static List<EvItem> Parse(byte[] d)
+    internal static List<EvItem> Parse(ReadOnlySpan<byte> d)
     {
         var list = new List<EvItem>();
         if (d.Length < 20) return list;
-        int num = BitConverter.ToInt32(d, 4);
-        uint flags = BitConverter.ToUInt32(d, 12);
+        int num = BinaryPrimitives.ReadInt32LittleEndian(d[4..]);
+        uint flags = BinaryPrimitives.ReadUInt32LittleEndian(d[12..]);
         for (int i = 0; i < num; i++)
         {
             int at = 20 + i * 8;
             if (at + 8 > d.Length) break;
-            uint itemFlags = BitConverter.ToUInt32(d, at);
-            int p = BitConverter.ToInt32(d, at + 4);
+            uint itemFlags = BinaryPrimitives.ReadUInt32LittleEndian(d[at..]);
+            int p = BinaryPrimitives.ReadInt32LittleEndian(d[(at + 4)..]);
             var item = new EvItem { IsFolder = (itemFlags & (ITEM_FOLDER | ITEM_DRIVE)) != 0 };
             if ((flags & REQ_NAME) != 0) item.Name = ReadStr(d, ref p);
             if ((flags & REQ_PATH) != 0) item.Dir = ReadStr(d, ref p);
@@ -155,13 +154,13 @@ internal sealed class EverythingClient : IDisposable
             if ((flags & 0x8) != 0) ReadStr(d, ref p); // extension (not requested)
             if ((flags & REQ_SIZE) != 0)
             {
-                item.Size = BitConverter.ToInt64(d, p);
+                item.Size = BinaryPrimitives.ReadInt64LittleEndian(d[p..]);
                 p += 8;
             }
             if ((flags & 0x20) != 0) p += 8; // date created (not requested)
             if ((flags & REQ_DATE_MODIFIED) != 0)
             {
-                long ft = BitConverter.ToInt64(d, p);
+                long ft = BinaryPrimitives.ReadInt64LittleEndian(d[p..]);
                 p += 8;
                 if (ft > 0 && ft < DateTime.MaxValue.ToFileTimeUtc()) item.Modified = DateTime.FromFileTime(ft);
             }
@@ -170,11 +169,11 @@ internal sealed class EverythingClient : IDisposable
         return list;
     }
 
-    private static string ReadStr(byte[] d, ref int p)
+    private static string ReadStr(ReadOnlySpan<byte> d, ref int p)
     {
-        int len = BitConverter.ToInt32(d, p);
+        int len = BinaryPrimitives.ReadInt32LittleEndian(d[p..]);
         p += 4;
-        string s = Encoding.Unicode.GetString(d, p, len * 2);
+        string s = Encoding.Unicode.GetString(d.Slice(p, len * 2));
         p += (len + 1) * 2;
         return s;
     }

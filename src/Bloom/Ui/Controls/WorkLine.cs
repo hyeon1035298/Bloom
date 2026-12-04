@@ -23,7 +23,14 @@ internal sealed class WorkLine : Canvas
         Children.Add(seg);
         SizeChanged += (_, _) =>
         {
-            if (on) Run();
+            if (on && IsVisible) Run();
+        };
+        // a hidden window draws nothing, but its animations still tick: the sweep runs only while the line is on screen
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!on) return;
+            if (IsVisible) Run();
+            else Rest();
         };
     }
 
@@ -34,13 +41,15 @@ internal sealed class WorkLine : Canvas
         {
             if (on == value) return;
             on = value;
-            if (on) Run();
-            else
-            {
-                move.BeginAnimation(TranslateTransform.XProperty, null);
-                seg.Visibility = Visibility.Collapsed;
-            }
+            if (on && IsVisible) Run();
+            else Rest();
         }
+    }
+
+    private void Rest()
+    {
+        move.BeginAnimation(TranslateTransform.XProperty, null);
+        seg.Visibility = Visibility.Collapsed;
     }
 
     private void Run()

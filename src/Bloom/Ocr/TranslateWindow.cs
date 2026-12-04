@@ -40,6 +40,7 @@ internal sealed class TranslateWindow : Window
     private string text = ""; // what is being shown translated
     private string seen = ""; // the last reading
     private string? lastPixels;
+    private byte[]? grabbed; // the area's pixels: one array, filled again by every reading
     private int calls;
     private bool paused, reading;
 
@@ -321,15 +322,17 @@ internal sealed class TranslateWindow : Window
             // keeps it to one at a time, and the fields are read and written here, back on the UI thread
             ScreenRect rect = area;
             string? before = lastPixels;
-            var grab = await Task.Run(() => Sample(rect, before));
-            if (grab is null) return;
-            var (sig, px, ocr) = grab.Value;
+            byte[]? pixels = grabbed;
+            var grab = await Task.Run(() => Sample(rect, before, ref pixels));
+            grabbed = pixels;
+            if (grab is null || pixels is null) return;
+            var (sig, ocr) = grab.Value;
             if (sig != lastPixels)
             {
                 // something moved: read it; it is translated once a later reading finds it unchanged
                 lastPixels = sig;
-                // no upscale yet when a resume cleared lastPixels while this grab was out
-                var (big, w, h, _) = ocr ?? await Task.Run(() => ScreenGrab.ForOcr(px, rect.Width, rect.Height));
+                // not made ready yet when a resume cleared lastPixels while this grab was out
+                var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
                 var r = await WinOcr.Recognize(big, w, h, host.OcrLanguage());
                 if (r is null) return;
                 bool settled = Normalize(r.Text) == Normalize(seen);
@@ -350,14 +353,22 @@ internal sealed class TranslateWindow : Window
         }
     }
 
-    /// The area's pixels and their hash, upscaled for the OCR only when they differ from `before`; null when the screen
-    /// can't be read. Runs on a worker: touches nothing of the window.
-    private static (string sig, byte[] px, (byte[] bgra, int width, int height, double scale)? ocr)? Sample(ScreenRect rect, string? before)
+    /// The area's pixels into `pixels` (the array every reading fills again) and their hash, made ready for the OCR only
+    /// when they differ from `before`; null when the screen can't be read. Runs on a worker: touches nothing of the
+    /// window.
+    private static (string sig, (byte[] bgra, int width, int height, double scale)? ocr)? Sample(ScreenRect rect, string? before, ref byte[]? pixels)
     {
-        byte[]? px = ScreenGrab.Grab(rect);
-        if (px is null) return null;
-        string sig = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(px));
-        return (sig, px, sig == before ? null : ScreenGrab.ForOcr(px, rect.Width, rect.Height));
+        if (!ScreenGrab.Grab(rect, ref pixels)) return null;
+        string sig = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels.AsSpan(0, rect.Width * rect.Height * 4)));
+        return (sig, sig == before ? null : ForOcr(pixels, rect));
+    }
+
+    /// The grabbed pixels as the OCR takes them: upscaled, or a copy of the area's own when they are read at their size
+    /// (the array they were grabbed into is filled again by the next reading, and may be longer than the area).
+    private static (byte[] bgra, int width, int height, double scale) ForOcr(byte[] pixels, ScreenRect rect)
+    {
+        var ocr = ScreenGrab.ForOcr(pixels, rect.Width, rect.Height);
+        return ReferenceEquals(ocr.bgra, pixels) ? (pixels.AsSpan(0, rect.Width * rect.Height * 4).ToArray(), ocr.width, ocr.height, ocr.scale) : ocr;
     }
 
     private static string Normalize(string s) => string.Join(" ", s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

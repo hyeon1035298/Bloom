@@ -61,5 +61,9 @@ case "$1" in
   for lang in ko en; do
     python "$here/pack.py" "$FIND_FRAMES/findclip-$lang" "$out/find-$lang.webp"
   done ;;
+1.8.4)
+  for lang in ko en; do
+    node "$here/capture.mjs" lighter "$out/lighter-$lang.webp" --lang $lang
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

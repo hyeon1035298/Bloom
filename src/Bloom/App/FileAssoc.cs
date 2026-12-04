@@ -53,10 +53,14 @@ internal static class FileAssoc
     /// removed. At the start, after the switch, after settings brought in.
     public static void Repair()
     {
-        if (Paths.IsDev || Environment.ProcessPath is not { } exe) return;
         bool on = Features.On("docs");
-        if (on ? !IsCurrent(Registry.CurrentUser, exe) : Owns(Registry.CurrentUser, exe)) Set(on);
+        if (Stale(on)) Set(on);
     }
+
+    /// The registry doesn't say what the switch (`on`) wants for this exe; never in a dev copy. Reads only (any thread:
+    /// the start asks on a worker, Host.RepairFileAssoc).
+    public static bool Stale(bool on) =>
+        !Paths.IsDev && Environment.ProcessPath is { } exe && (on ? !IsCurrent(Registry.CurrentUser, exe) : Owns(Registry.CurrentUser, exe));
 
     /// Written for this exe, or removed (the uninstall); never in a dev copy. Explorer hears of it either way.
     public static void Set(bool on)

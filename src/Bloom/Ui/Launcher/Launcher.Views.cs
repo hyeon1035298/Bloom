@@ -50,6 +50,7 @@ internal sealed partial class Launcher
         if (mode != Mode.Chat)
         {
             chatTick.Stop();
+            chat.LetGo(); // collapsed until ShowChat draws it again
             attachment = null;
             attachedImage = null;
             attachedFiles.Clear();
@@ -77,8 +78,21 @@ internal sealed partial class Launcher
         attachedImage = image;
         Go(Mode.Chat, draft ?? "");
         chat.Show(t);
-        chatTick.Start();
+        if (IsVisible) chatTick.Start(); // hidden, nothing is drawn: Summon starts it (ResumeChat)
         UpdateChrome();
+    }
+
+    /// The launcher opens again on the quick chat it was hidden with: what the answer wrote meanwhile is drawn before the
+    /// window shows (Dismiss stopped the updates; ChatChanged kept note of them), and the updates go on.
+    private void ResumeChat()
+    {
+        if (chatDirty && thread is not null)
+        {
+            chatDirty = false;
+            chat.UpdateNow(thread);
+        }
+        UpdateChrome(); // the chips, the footer and the working line as the conversation is now
+        chatTick.Start();
     }
 
     /// A CLI session started or ended: the quick chat's 세션 종료 chip follows.

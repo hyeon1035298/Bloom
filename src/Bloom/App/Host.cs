@@ -42,6 +42,8 @@ internal sealed partial class Host
     private Dispatcher ui = null!;
     private DispatcherTimer? dataTick;
     private DispatcherTimer? alarmTick;
+    private DispatcherTimer? ecoDelay;
+    private long ecoEpoch;
     private bool colorBusy;
     private bool dataDirty;
     private int dataQueued;
@@ -64,6 +66,7 @@ internal sealed partial class Host
         Theme.Apply(Settings.Current.Theme);
         Native.SystemEffects.Watch(Theme.SystemChanged); // 투명 효과, high contrast, a remote desktop, energy saver
         Theme.Changed += () => Addons.AddonHub.FollowTheme(Theme.P.Dark); // every add-on's light or dark
+        VisibleWindows.Start(); // before the first window: the stall watch and efficiency mode follow what shows
 
         Apps = new AppIndex();
         Everything = new EverythingClient();
@@ -81,7 +84,8 @@ internal sealed partial class Host
         {
             if (Window.IsVisible) Window.TakeSiteIcons();
         });
-        if (Features.On("bookmarks")) Browser.Bookmarks.All(); // read once on a worker, so the first search has them
+        // read once on a worker, so the first search has them; asked once the start has settled, not during it
+        if (Features.On("bookmarks")) ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Browser.Bookmarks.All());
         if (StartBench()) return;
         if (!Demo.On) _ = GptCatalog.RefreshAsync();
         if (!Demo.On && OmpCli.FindCli() is not null && (Settings.Current.AiProvider == "omp" || Settings.Current.TranslateProvider == "omp" || Settings.Current.OmpModels.Count > 0)) OmpCatalog.Ensure(); // `omp models`, once in 3 days
@@ -260,16 +264,14 @@ internal sealed partial class Host
             tray.OpenSettings += OpenSettings;
             tray.Quit += () => QuitForGood();
         }
-        if (Settings.Current.Autostart && !Paths.IsDev) Optional("autostart", () =>
-        {
-            if (!Autostart.IsCurrent()) Autostart.Set(true);
-        });
+        if (Settings.Current.Autostart && !Paths.IsDev) RepairAutostart();
         if (!Opt.Autostart) Optional("add-ons", () => Addons.AddonHub.Begin(autostart: false));
         Optional("logon task", LogonTask.SyncLater);
-        Optional("file association", FileAssoc.Repair); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
+        RepairFileAssoc(); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
         if (!Opt.Demo) Optional("updates", () => Updates.Start(ui));
-        // UI-thread stalls go to the log; watched once start-up has settled
-        ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => stalls = new StallWatch(ui, Log.Write));
+        // UI-thread stalls go to the log; watched once start-up has settled, while a window shows
+        ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => stalls = new StallWatch(ui, Log.Write, VisibleWindows.Any));
+        WireEco();
         _ = System.Threading.Tasks.Task.Run(() => StallWatch.RemoveOldDumps(System.IO.Path.Combine(Paths.Local, "stalls")));
         Optional("prewarm", Window.Prewarm);
         Optional("home player", () => HomePlayer.Start(Window, Later, Opt.Demo)); // after Prewarm: its moment shown off-screen is nothing to watch for
@@ -282,6 +284,79 @@ internal sealed partial class Host
         bool updated = !Opt.Demo && Opt.MeasureSeconds is null && Opt.SummonRounds is null && ReleaseNotes.JustUpdated();
         startQueue = new(StartQueue.Plan(Opt.Open is not null, startRun.Count > 0, updated, Opt.Settings, Opt.Show));
         Next();
+    }
+
+    /// What shows and what runs decide the stall watch and efficiency mode (EcoMode): checked again when the first
+    /// window shows or the last one hides, a chat changes, Bloom's own song starts or stops, and a recording ends.
+    private void WireEco()
+    {
+        VisibleWindows.Changed += shown =>
+        {
+            stalls?.Watching(shown);
+            SyncEco();
+        };
+        Chats.Updated += _ => SyncEco();
+        Music.MusicPlayer.Changed += SyncEco;
+        SyncEco();
+    }
+
+    private bool IsTimedBusy() => IsRecording || (Music.MusicPlayer.IsPlaying && !Music.MusicPlayer.External) || Chats.Threads.Exists(t => t.Busy);
+
+    /// Efficiency mode while no window shows, no recording is open, Bloom's own song isn't playing and no chat answers.
+    /// Turning off is immediate; turning on waits briefly so dismissing the launcher to open Settings/Chat/Lens never
+    /// starts the next view throttled.
+    private void SyncEco()
+    {
+        if (!ui.CheckAccess())
+        {
+            ui.BeginInvoke(SyncEco);
+            return;
+        }
+        if (Quitting || VisibleWindows.Any || IsTimedBusy())
+        {
+            ecoDelay?.Stop();
+            EcoMode.Off();
+            return;
+        }
+        if (EcoMode.IsOn) return;
+        ecoEpoch = EcoMode.Epoch;
+        if (ecoDelay is null)
+        {
+            ecoDelay = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(1500) };
+            ecoDelay.Tick += (_, _) =>
+            {
+                ecoDelay.Stop();
+                if (!Quitting && !VisibleWindows.Any && !IsTimedBusy() && EcoMode.Epoch == ecoEpoch) EcoMode.Set(true);
+            };
+        }
+        if (!ecoDelay.IsEnabled) ecoDelay.Start();
+    }
+
+    /// The Run entry read on a worker (the start's UI thread has enough to do); written, when it must be, back here.
+    private async void RepairAutostart()
+    {
+        try
+        {
+            if (!await Task.Run(Autostart.IsCurrent) && Settings.Current.Autostart) Autostart.Set(true);
+        }
+        catch (Exception e)
+        {
+            Log.Error("start autostart", e);
+        }
+    }
+
+    /// Explorer's 연결 프로그램 for .md read on a worker (a dozen registry keys); written, when it must be, back here with
+    /// the switch as it is then.
+    private async void RepairFileAssoc()
+    {
+        try
+        {
+            if (await Task.Run(() => FileAssoc.Stale(Features.On("docs")))) FileAssoc.Repair();
+        }
+        catch (Exception e)
+        {
+            Log.Error("start file association", e);
+        }
     }
 
     /// A start step Bloom works without: what it throws is logged and the start goes on, so the keys, the tray and what
@@ -434,16 +509,23 @@ internal sealed partial class Host
     public void Summon()
     {
         if (Window is null) return;
+        EcoMode.Off();
         Window.Summon(Opt.Display);
     }
 
     /// Opens the hidden launcher straight into a view (no home built first); Chat = the caller shows the conversation.
-    private void SummonInto(Mode mode, string text = "") => Window.Summon(Opt.Display, mode, text);
+    private void SummonInto(Mode mode, string text = "")
+    {
+        EcoMode.Off();
+        Window.Summon(Opt.Display, mode, text);
+    }
 
-    /// A key's own Summon (hook thread or hotkey): the key is marked for SummonTrace, the opening runs on the UI thread.
+    /// A key's own Summon (hook thread or hotkey): the key is marked for SummonTrace, efficiency mode ends on this
+    /// thread already, the opening runs on the UI thread.
     private void SummonByKey()
     {
         SummonTrace.Key();
+        EcoMode.Off();
         ui.BeginInvoke(Summon);
     }
 
@@ -574,6 +656,7 @@ internal sealed partial class Host
     /// Bloom Space Cleaner (one window; a folder given starts a scan of it there).
     public void OpenSpace(string? path)
     {
+        EcoMode.Off();
         Window.Dismiss();
         if (spaceWindow is null)
         {
@@ -671,6 +754,7 @@ internal sealed partial class Host
             Front(open);
             return;
         }
+        EcoMode.Off();
         var w = tour = new OnboardingWindow(this, only, env);
         w.Closed += (_, _) =>
         {
@@ -692,6 +776,7 @@ internal sealed partial class Host
     public void OpenSettings(string? page)
     {
         if (Window is null) return; // a start that failed before the launcher: 설정 needs it
+        EcoMode.Off();
         Window.Dismiss();
         if (settingsWindow is null)
         {
@@ -756,6 +841,7 @@ internal sealed partial class Host
     /// while 이어가기 is on and it was used in the last 30 minutes, else a new one. An open window comes forward.
     public void OpenChatWindow(ChatThread? t = null, string? draft = null, IReadOnlyList<string>? files = null)
     {
+        EcoMode.Off();
         Window.Dismiss();
         if (chatWindow is null)
         {
@@ -871,6 +957,7 @@ internal sealed partial class Host
     {
         Quitting = true;
         Log.Write("quit");
+        EcoMode.Off(); // the saving below runs at full speed
         Step("schedule", StopSchedule);
         stalls?.Dispose(); // the saving and shutting down below may hold the UI thread on purpose
         WriteAndLetGo(save);

@@ -8,13 +8,25 @@ using Bloom.Core;
 namespace Bloom.Search;
 
 /// One file or folder Windows remembers as recently opened.
-internal sealed record RecentFile(string Path, bool Folder, DateTime Opened);
+internal sealed record RecentFile(string Path, bool Folder, DateTime Opened)
+{
+    private MatchTarget? match;
+
+    /// Matched on its name; made on the first search that asks, then kept with the entry (a snapshot lives until the
+    /// folder changes), not again for each keystroke.
+    public MatchTarget Match => match ??= new MatchTarget(System.IO.Path.GetFileName(Path.TrimEnd('\\')));
+
+    /// The same file, folder and time (the name it is matched on comes from them).
+    public bool Equals(RecentFile? other) => other is not null && Path == other.Path && Folder == other.Folder && Opened == other.Opened;
+
+    public override int GetHashCode() => HashCode.Combine(Path, Folder, Opened);
+}
 
 /// Windows' own recent items (%APPDATA%\Microsoft\Windows\Recent\*.lnk, what Explorer's 홈 lists), newest first.
 /// Works without Everything. Shortcut IO stays on one background STA; UI reads the previous snapshot.
 internal static class RecentFiles
 {
-    private static readonly BackgroundSnapshot<List<RecentFile>> snapshot = new(new(), Scan, 5000, "recent files");
+    private static readonly BackgroundSnapshot<List<RecentFile>> snapshot = new(new(), Scan, 5000, "recent files", sta: true, unchanged: Unchanged);
     private static DateTime folderStamp;
     private static bool scanned;
     public static event Action? Updated { add => snapshot.Updated += value; remove => snapshot.Updated -= value; }
@@ -29,6 +41,19 @@ internal static class RecentFiles
     }
 
     public static Task<List<RecentFile>> Refresh() => Demo.On ? Task.FromResult(new List<RecentFile>()) : snapshot.Refresh();
+
+    /// The folder is as last read (or can't be read now): the snapshot stands, and no STA thread is made for it.
+    private static bool Unchanged()
+    {
+        try
+        {
+            return scanned && Directory.GetLastWriteTimeUtc(Folder) == folderStamp;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return true; // as Scan: what was read stays
+        }
+    }
 
     private static List<RecentFile> Scan()
     {

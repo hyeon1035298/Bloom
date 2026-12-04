@@ -214,7 +214,7 @@ internal sealed partial class Engine
     private static Search.Detail TextDetail(string text, string kind)
     {
         var d = new Search.Detail { Text = text };
-        int lines = text.TrimEnd('\r', '\n').Split('\n').Length;
+        int lines = ClipboardHistory.Lines(text);
         return d.Add(Tr("종류", "Type"), kind).Add(Tr("글자 수", "Characters"), Tr($"{text.Length:#,0}자", $"{text.Length:#,0} chars") + (lines > 1 ? Tr($" · {lines}줄", $" · {lines} lines") : ""));
     }
 }

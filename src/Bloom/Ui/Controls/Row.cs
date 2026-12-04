@@ -20,7 +20,8 @@ internal sealed class Row : SmoothBorder
     public Action<ActionItem>? SideClicked; // the item's side button (관리자로 실행) was pressed
     private static Row? pressed; // the row the left button last went down on: only a release on it clicks it
     private FrameworkElement? side;
-    private FrameworkElement? enter; // a result's ↵ key cap, on the selected row only
+    private FrameworkElement? enter; // a result's ↵ key cap, on the selected row only: made when the row is first selected
+    private int enterColumn = -1; // the column Result keeps for it; -1 on a row that has none
     private FrameworkElement? number; // while Alt is held: the digit that runs this row (Launcher.ShowNumbers)
     private FrameworkElement? icon; // a result's icon box, put in again by SetIcon (a site's icon that arrived later)
     public readonly Grid Cells;
@@ -175,6 +176,14 @@ internal sealed class Row : SmoothBorder
         // the chosen row by its fill alone (no mark in the accent: that is for what is on)
         Background = lifted ? Theme.P.Popup : selected ? Theme.P.Selected : hover && Selectable ? Theme.P.Hover : Brushes.Transparent;
         if (side is not null) side.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        if (selected && enter is null && enterColumn >= 0)
+        {
+            var cap = Keys.Cap("↵");
+            cap.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetColumn(cap, enterColumn);
+            Cells.Children.Add(cap);
+            enter = cap;
+        }
         if (enter is not null) enter.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -243,11 +252,9 @@ internal sealed class Row : SmoothBorder
         }
         r.AddSide(item);
         r.AddRemove();
-        var cap = Keys.Cap("↵");
-        cap.Margin = new Thickness(8, 0, 0, 0);
-        cap.Visibility = Visibility.Collapsed;
-        r.enter = cap;
-        r.Add(cap, GridLength.Auto);
+        // the ↵ key cap's column, empty and Auto (no width): a list builds two dozen rows and one of them is selected
+        r.Cells.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        r.enterColumn = r.Cells.ColumnDefinitions.Count - 1;
         return r;
     }
 

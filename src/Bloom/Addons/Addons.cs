@@ -500,8 +500,24 @@ internal sealed class Addon
         w.Changed += (_, e) => Seen(e);
         w.Created += (_, e) => Seen(e);
         w.Renamed += (_, e) => Seen(e);
-        w.EnableRaisingEvents = true;
+        // Publish watcher before reading Followed so a concurrent FollowAll cannot skip this add-on.
         watcher = w;
+        w.EnableRaisingEvents = AddonHub.Followed;
+    }
+
+    /// The settings page (or an install batch) follows the add-ons, or no longer does: the folder is watched only then
+    /// (no directory handle and no events while nobody listens).
+    internal void Following(bool on)
+    {
+        if (watcher is not { } w) return;
+        try
+        {
+            w.EnableRaisingEvents = on;
+        }
+        catch (Exception e) when (e is ObjectDisposedException or IOException or ArgumentException)
+        {
+            /* let go meanwhile (Detach, an uninstall), or its folder went: Watch makes a new one */
+        }
     }
 }
 
@@ -516,8 +532,40 @@ internal static class AddonHub
     /// Shift was held as Bloom started: no add-on starts this run (the way out of an add-on that breaks the taskbar).
     public static bool SkippedByShift { get; private set; }
 
-    /// A status may have changed (any thread; bursts arrive as one, a moment later).
-    public static event Action? Changed;
+    private static readonly Lock listening = new();
+    private static Action? changed;
+
+    /// A status may have changed (any thread; bursts arrive as one, a moment later). The add-ons' folders are watched
+    /// only while something listens (Addon.Following).
+    public static event Action? Changed
+    {
+        add
+        {
+            lock (listening)
+            {
+                changed += value;
+                FollowAll();
+            }
+        }
+        remove
+        {
+            lock (listening)
+            {
+                changed -= value;
+                FollowAll();
+            }
+        }
+    }
+
+    /// Something listens to Changed.
+    internal static bool Followed => Volatile.Read(ref changed) is not null;
+
+    private static void FollowAll()
+    {
+        if (Volatile.Read(ref all) is not { } addons) return; // none made yet: each one's Watch reads Followed
+        bool on = changed is not null;
+        foreach (var a in addons) a.Following(on);
+    }
 
     private static Addon[]? all;
 
@@ -726,11 +774,11 @@ internal static class AddonHub
 
     public static void Notify()
     {
-        if (Interlocked.Exchange(ref queued, 1) == 1) return;
+        if (!Followed || Interlocked.Exchange(ref queued, 1) == 1) return; // nobody listens: nothing to wait for
         _ = Task.Delay(250).ContinueWith(_ =>
         {
             Volatile.Write(ref queued, 0);
-            Changed?.Invoke();
+            Volatile.Read(ref changed)?.Invoke();
         }, TaskScheduler.Default);
     }
 

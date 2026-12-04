@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -159,10 +160,17 @@ internal static partial class Favicons
             var at = res.RequestMessage?.RequestUri ?? site;
             if (!res.IsSuccessStatusCode || res.Content.Headers.ContentType?.MediaType?.Contains("html", StringComparison.OrdinalIgnoreCase) != true) return (true, at, "");
             await using var stream = await res.Content.ReadAsStreamAsync(limit.Token);
-            var buf = new byte[MaxPage];
-            int n = 0, read;
-            while (n < buf.Length && (read = await stream.ReadAsync(buf.AsMemory(n), limit.Token)) > 0) n += read;
-            return (true, at, System.Text.Encoding.UTF8.GetString(buf, 0, n));
+            byte[] buf = ArrayPool<byte>.Shared.Rent(MaxPage); // lent, not made for each site (it was a large object each time)
+            try
+            {
+                int n = 0, read;
+                while (n < MaxPage && (read = await stream.ReadAsync(buf.AsMemory(n, MaxPage - n), limit.Token)) > 0) n += read;
+                return (true, at, System.Text.Encoding.UTF8.GetString(buf, 0, n));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buf);
+            }
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
@@ -223,10 +231,18 @@ internal static partial class Favicons
             using var res = await Http.GetAsync(icon, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (!res.IsSuccessStatusCode || res.Content.Headers.ContentLength > MaxIcon) return null;
             await using var stream = await res.Content.ReadAsStreamAsync(limit.Token);
-            var buf = new byte[MaxIcon + 1];
-            int n = 0, read;
-            while (n < buf.Length && (read = await stream.ReadAsync(buf.AsMemory(n), limit.Token)) > 0) n += read;
-            return n is > 0 and <= MaxIcon ? buf[..n] : null;
+            const int most = MaxIcon + 1; // one more than kept: a longer icon is told by filling it
+            byte[] buf = ArrayPool<byte>.Shared.Rent(most);
+            try
+            {
+                int n = 0, read;
+                while (n < most && (read = await stream.ReadAsync(buf.AsMemory(n, most - n), limit.Token)) > 0) n += read;
+                return n is > 0 and <= MaxIcon ? buf[..n] : null;
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buf);
+            }
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {

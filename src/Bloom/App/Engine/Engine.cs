@@ -135,7 +135,7 @@ internal sealed partial class Engine
         sections.Add(top);
         foreach (var t in host.Chats.Threads)
         {
-            if (!q.IsEmpty && Matcher.Score(q, new MatchTarget(t.Title)) <= 0) continue;
+            if (!q.IsEmpty && Matcher.Score(q, t.TitleMatch) <= 0) continue;
             string preview = t.Messages.LastOrDefault(m => m.Role == "assistant")?.Text ?? "";
             preview = preview.Replace('\n', ' ');
             if (preview.Length > 80) preview = preview[..80] + "…";

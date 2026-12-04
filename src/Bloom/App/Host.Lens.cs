@@ -33,6 +33,7 @@ internal sealed partial class Host
         ocrBusy = true;
         try
         {
+            EcoMode.Off();
             Window.Dismiss();
             await Task.Delay(150); // the launcher is off the screen before the picture is taken
             string hint = kind switch

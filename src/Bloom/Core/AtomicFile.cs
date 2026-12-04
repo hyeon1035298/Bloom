@@ -21,7 +21,10 @@ internal static class AtomicFile
     private static readonly ConcurrentDictionary<string, byte> Swept = new(StringComparer.OrdinalIgnoreCase);
     private const int MaxSwept = 1024; // content-named files (clipboard pictures, site icons) would grow it without end
 
-    public static void Write(string file, Action<Stream> write) => Stage(file, write);
+    /// A writer that writes in pieces (a serializer): its pieces gathered this much at a time.
+    private const int Gathered = 64 * 1024;
+
+    public static void Write(string file, Action<Stream> write) => Stage(file, write, Gathered);
 
     /// `durable` waits until the bytes are on the disk before the rename, so a power cut right after leaves the new
     /// file whole rather than empty: for the user's own data. Caches skip it.
@@ -29,22 +32,23 @@ internal static class AtomicFile
     {
         stream.Write(bytes);
         if (durable) stream.Flush(flushToDisk: true);
-    });
+    }, 0); // one write of the whole: nothing to gather, no buffer
 
     public static void WriteText(string file, string text, bool durable) => WriteBytes(file, Utf8.GetBytes(text), durable);
 
-    private static void Stage(string file, Action<FileStream> write)
+    private static void Stage(string file, Action<FileStream> write, int bufferSize)
     {
         string staging = file + "." + Guid.NewGuid().ToString("N") + StagingSuffix;
         bool owned = false;
         try
         {
-            using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize))
             {
                 owned = true;
                 write(stream);
             }
             File.Move(staging, file, true);
+            owned = false; // it is the file now: nothing left to clean up
         }
         finally
         {

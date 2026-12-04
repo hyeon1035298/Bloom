@@ -16,28 +16,37 @@ internal static unsafe class WinRt
 
     private static readonly Guid IID_IAsyncInfo = new("00000036-0000-0000-c000-000000000046");
 
-    /// Runs `work` on a multithreaded-apartment thread of its own (WinRT calls from WPF's STA thread would block).
+    private static readonly Lock mtaGate = new();
+    private static bool mta;
+
+    /// Runs `work` on a pool thread, in the process's multithreaded apartment (WinRT calls from WPF's STA thread would
+    /// block). That apartment is kept for the life of the process, once (as MediaSession does): the pool's threads are
+    /// in it without initialising each one.
     public static Task<T> OnMta<T>(Func<T> work, T failed, string what)
     {
-        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var t = new Thread(() =>
+        lock (mtaGate)
+        {
+            if (!mta)
+            {
+                _ = CoIncrementMTAUsage(out _);
+                mta = true;
+            }
+        }
+        return Task.Run(() =>
         {
             try
             {
-                _ = RoInitialize(1); // multithreaded
-                done.SetResult(work());
+                return work();
             }
             catch (Exception e)
             {
                 Core.Log.Error(what, e);
-                done.SetResult(failed);
+                return failed;
             }
-        })
-        { IsBackground = true, Name = what };
-        t.SetApartmentState(ApartmentState.MTA);
-        t.Start();
-        return done.Task;
+        });
     }
+
+    [DllImport("ole32.dll")] private static extern int CoIncrementMTAUsage(out IntPtr cookie);
 
     public static IntPtr Slot(IntPtr obj, int index) => (*(IntPtr**)obj)[index];
 
@@ -154,7 +163,6 @@ internal static unsafe class WinRt
 
     public static void FreeHString(IntPtr h) => _ = WindowsDeleteString(h);
 
-    [DllImport("combase.dll")] private static extern int RoInitialize(int type);
     [DllImport("combase.dll")] private static extern int RoGetActivationFactory(IntPtr classId, ref Guid iid, out IntPtr factory);
     [DllImport("combase.dll", CharSet = CharSet.Unicode)] private static extern int WindowsCreateString(string s, uint length, out IntPtr hstring);
     [DllImport("combase.dll")] private static extern int WindowsDeleteString(IntPtr hstring);

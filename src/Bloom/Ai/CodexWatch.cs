@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Bloom.Core;
 
 namespace Bloom.Ai;
 
@@ -18,6 +19,9 @@ internal sealed partial class CodexWatch
 {
     private const int FirstRead = 256 * 1024; // a log seen for the first time: only its end, without news
     private static readonly TimeSpan Stale = TimeSpan.FromMinutes(40), Recent = TimeSpan.FromHours(8), PidRecheck = TimeSpan.FromSeconds(15);
+    // the day folders are listed for new logs every 10 s; the Codex folders themselves (a listing of the user's folder)
+    // every two minutes
+    private static readonly TimeSpan ScanEvery = TimeSpan.FromSeconds(10), HomesEvery = TimeSpan.FromMinutes(2);
 
     /// One log's state.
     internal sealed class Thread
@@ -35,7 +39,7 @@ internal sealed partial class CodexWatch
     private readonly Dictionary<string, Thread> threads = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> names = new();
     private readonly Dictionary<string, long> indexOffsets = new(StringComparer.OrdinalIgnoreCase); // a folder → how far its session_index.jsonl is read
-    private DateTime lastScan;
+    private DateTime lastScan, homesAt;
 
     [GeneratedRegex(@"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$", RegexOptions.IgnoreCase)]
     private static partial Regex ThreadId();
@@ -74,7 +78,7 @@ internal sealed partial class CodexWatch
     /// The turns working or waiting now (subagents and Bloom's own runs left out).
     public List<AgentTask> Poll()
     {
-        if (DateTime.UtcNow - lastScan > TimeSpan.FromSeconds(10)) Scan();
+        if (DateTime.UtcNow - lastScan > ScanEvery) Scan();
         foreach (string home in homes) ReadNames(home);
         var now = DateTime.Now;
         var list = new List<AgentTask>();
@@ -90,7 +94,11 @@ internal sealed partial class CodexWatch
     private void Scan()
     {
         lastScan = DateTime.UtcNow;
-        homes = Homes().ToArray();
+        if (lastScan - homesAt > HomesEvery)
+        {
+            homes = Homes().ToArray();
+            homesAt = lastScan;
+        }
         var today = DateTime.Today;
         foreach (var (home, day) in homes.SelectMany(h => new[] { (h, today), (h, today.AddDays(-1)) }))
         {
@@ -107,7 +115,8 @@ internal sealed partial class CodexWatch
             }
         }
         foreach (var (file, t) in threads.ToList())
-            if (!t.TurnOpen && t.Offset >= 0 && (!File.Exists(file) || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > Recent)) threads.Remove(file);
+            // one look per file: a log that is gone reads as written in 1601
+            if (!t.TurnOpen && t.Offset >= 0 && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > Recent) threads.Remove(file);
     }
 
     /// What the log got since the last look (whole lines only).
@@ -132,13 +141,17 @@ internal sealed partial class CodexWatch
             if (length < t.Offset) t.Offset = 0; // started over
             using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             fs.Seek(t.Offset, SeekOrigin.Begin);
-            var buf = new byte[length - t.Offset];
-            int got = fs.ReadAtLeast(buf, buf.Length, false);
-            int end = got > 0 ? Array.LastIndexOf(buf, (byte)'\n', got - 1) : -1;
-            if (end < 0) return; // no whole line yet
-            int start = first && t.Offset > 0 ? Array.IndexOf(buf, (byte)'\n') + 1 : 0; // a log read from its middle: the cut line goes
-            t.Offset += end + 1;
-            foreach (string line in Encoding.UTF8.GetString(buf, start, Math.Max(0, end + 1 - start)).Split('\n'))
+            string text;
+            using (var bytes = PooledBytes.Read(fs, (int)(length - t.Offset)))
+            {
+                var got = bytes.Got;
+                int end = got.LastIndexOf((byte)'\n');
+                if (end < 0) return; // no whole line yet
+                int start = first && t.Offset > 0 ? got.IndexOf((byte)'\n') + 1 : 0; // a log read from its middle: the cut line goes
+                t.Offset += end + 1;
+                text = Encoding.UTF8.GetString(got[start..Math.Max(start, end + 1)]);
+            }
+            foreach (string line in text.Split('\n'))
             {
                 var (ev, took) = Step(t, line);
                 if (!first && ev == "done" && !t.Subagent && !AgentText.IsBloomRun(t.Cwd)) Finished?.Invoke(Task(file, t), took);
@@ -175,11 +188,11 @@ internal sealed partial class CodexWatch
     private static string Head(string file, int bytes, out bool whole)
     {
         using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var buf = new byte[Math.Min(fs.Length, bytes)];
-        int got = fs.ReadAtLeast(buf, buf.Length, false);
-        int nl = Array.IndexOf(buf, (byte)'\n', 0, got);
-        whole = nl >= 0 || got == fs.Length;
-        return Encoding.UTF8.GetString(buf, 0, nl >= 0 ? nl : got);
+        using var read = PooledBytes.Read(fs, (int)Math.Min(fs.Length, bytes));
+        var got = read.Got;
+        int nl = got.IndexOf((byte)'\n');
+        whole = nl >= 0 || got.Length == fs.Length;
+        return Encoding.UTF8.GetString(nl >= 0 ? got[..nl] : got);
     }
 
     /// One log line into the thread's state → "start" | "done" | "aborted" | null, and for "done" how long the turn took.
@@ -267,12 +280,15 @@ internal sealed partial class CodexWatch
             if (indexOffset < 0 || length < indexOffset) indexOffset = Math.Max(0, length - (1024 * 1024));
             using var fs = new FileStream(index, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             fs.Seek(indexOffset, SeekOrigin.Begin);
-            var buf = new byte[length - indexOffset];
-            int got = fs.ReadAtLeast(buf, buf.Length, false);
-            int end = got > 0 ? Array.LastIndexOf(buf, (byte)'\n', got - 1) : -1;
-            if (end < 0) return;
-            indexOffsets[home] = indexOffset + end + 1;
-            foreach (string line in Encoding.UTF8.GetString(buf, 0, end + 1).Split('\n'))
+            string text;
+            using (var bytes = PooledBytes.Read(fs, (int)(length - indexOffset)))
+            {
+                int end = bytes.Got.LastIndexOf((byte)'\n');
+                if (end < 0) return;
+                indexOffsets[home] = indexOffset + end + 1;
+                text = Encoding.UTF8.GetString(bytes.Got[..(end + 1)]);
+            }
+            foreach (string line in text.Split('\n'))
             {
                 if (!line.StartsWith('{')) continue;
                 try

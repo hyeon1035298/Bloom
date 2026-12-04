@@ -62,7 +62,8 @@ internal static class AiUsage
         }
     }
 
-    /// The timer (Host, once): the first look a little after start, then every Settings.UsageMinutes.
+    /// The timer (Host, once): the first look a little after start, then every Settings.UsageMinutes. It runs only
+    /// while someone needs the numbers (Wanted), checked again at each settings save.
     public static void Start(Dispatcher ui)
     {
         timer = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(20) };
@@ -70,8 +71,32 @@ internal static class AiUsage
         {
             Schedule();
             if (Wanted) _ = Refresh(all: false);
+            else timer.Stop();
         };
-        timer.Start();
+        timer.IsEnabled = Wanted;
+        Settings.Saved += () => ui.BeginInvoke(Follow);
+    }
+
+    /// The home block, the limit notices or the usage file switched on or off: the timer follows (switched on, it counts
+    /// a whole interval from now, as the ticks did).
+    private static void Follow()
+    {
+        if (timer is not null && timer.IsEnabled != Wanted) timer.IsEnabled = Wanted;
+    }
+
+    /// A look starts (the timer's, the home's first, ↻, a sign-in): the next timed one comes a whole interval after it,
+    /// so a look just made is never made again by the timer moments later.
+    private static void Restart()
+    {
+        if (timer is null) return;
+        if (!timer.Dispatcher.CheckAccess())
+        {
+            timer.Dispatcher.BeginInvoke(Restart);
+            return;
+        }
+        timer.Stop();
+        Schedule();
+        timer.IsEnabled = Wanted;
     }
 
     /// Someone needs the numbers: the home block, the limit notices (App\Notices) or the usage file (UsageExport).
@@ -144,6 +169,7 @@ internal static class AiUsage
     /// the asks start and in Done after each; the asks themselves run on pool threads, Claude and ChatGPT side by side.
     private static async Task Pass(bool all)
     {
+        Restart();
         var (claudeCli, codexCli) = Find();
         available = claudeCli is not null || codexCli is not null; // installed or removed since the last look
         var now = DateTime.Now;
@@ -209,7 +235,8 @@ internal static class AiUsage
                     Log.Error("ai usage " + a.Kind, e); // one account's failure leaves the others asked
                 }
             }
-            System.Windows.Application.Current?.Dispatcher.Invoke(() => Done(a, r));
+            // queued, not waited for, so the pool thread goes on; it still runs before the pass's end (queued after it)
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Done(a, r));
             any |= r is not null;
         }
         return any;

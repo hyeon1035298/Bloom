@@ -51,9 +51,15 @@ internal sealed partial class SettingsView : ScrollViewer
     /// Puts the keyboard back in the window's filter line (after a number field is done).
     public Action? FocusFilter;
 
-    public SettingsView(Host host)
+    public SettingsView(Host host) : this(host, collectOnly: false)
+    {
+    }
+
+    /// `collectOnly`: for Collect alone (SettingsCatalog), never shown: no scroll template, nothing followed.
+    internal SettingsView(Host host, bool collectOnly)
     {
         this.host = host;
+        if (collectOnly) return;
         Content = stack;
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;

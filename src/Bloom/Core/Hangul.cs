@@ -1,4 +1,6 @@
 using System;
+using System.Buffers;
+using System.Linq;
 using System.Text;
 
 namespace Bloom.Core;
@@ -58,30 +60,56 @@ internal static class Hangul
 
     public static string Chosung(string s)
     {
-        var sb = new StringBuilder(s.Length);
+        Span<char> made = s.Length <= Stacked ? stackalloc char[Stacked] : new char[s.Length];
+        int n = 0;
         foreach (char c in s)
         {
-            if (IsSyllable(c)) sb.Append(Cho[(c - 0xAC00) / 588]);
-            else if (c != ' ') sb.Append(char.ToLowerInvariant(c));
+            if (IsSyllable(c)) made[n++] = Cho[(c - 0xAC00) / 588];
+            else if (c != ' ') made[n++] = char.ToLowerInvariant(c);
         }
-        return sb.ToString();
+        return new string(made[..n]);
     }
+
+    /// Up to this many characters a key string is made on the stack (names and typed lines are shorter).
+    private const int Stacked = 256;
+
+    /// Printable ASCII but capitals and the space: a string of only these is its own key string (most app, file and
+    /// site names, and a query typed in the English mode), given back as it is.
+    private static readonly SearchValues<char> PlainKeys =
+        SearchValues.Create(Enumerable.Range('!', '~' - '!' + 1).Select(i => (char)i).Where(c => c is < 'A' or > 'Z').ToArray());
 
     /// Lower-cased 2-beolsik key string; spaces dropped.
     public static string Keys(string s)
     {
-        var sb = new StringBuilder(s.Length * 2);
+        if (!s.AsSpan().ContainsAnyExcept(PlainKeys)) return s;
+        int most = s.Length * 5; // a syllable is at most five keys
+        char[]? rented = most <= Stacked ? null : ArrayPool<char>.Shared.Rent(most * 2);
+        Span<char> both = rented is not null ? rented : stackalloc char[Stacked * 2];
+        Span<char> keys = both[..most], lower = both[most..(most * 2)];
+        int n = 0;
         foreach (char c in s)
         {
             if (IsSyllable(c))
             {
                 int i = c - 0xAC00;
-                sb.Append(ChoKeys[i / 588]).Append(JungKeys[i % 588 / 28]).Append(JongKeys[i % 28]);
+                Put(keys, ref n, ChoKeys[i / 588]);
+                Put(keys, ref n, JungKeys[i % 588 / 28]);
+                Put(keys, ref n, JongKeys[i % 28]);
             }
-            else if (IsCompatJamo(c)) sb.Append(CompatKeys[c - 0x3131]);
-            else if (c != ' ') sb.Append(c);
+            else if (IsCompatJamo(c)) Put(keys, ref n, CompatKeys[c - 0x3131]);
+            else if (c != ' ') keys[n++] = c;
         }
-        return sb.ToString().ToLowerInvariant();
+        // the whole string lower-cased as string.ToLowerInvariant does (the letters around the Hangul too)
+        int made = MemoryExtensions.ToLowerInvariant(keys[..n], lower);
+        string result = new(lower[..made]);
+        if (rented is not null) ArrayPool<char>.Shared.Return(rented);
+        return result;
+    }
+
+    private static void Put(Span<char> to, ref int n, string keys)
+    {
+        keys.CopyTo(to[n..]);
+        n += keys.Length;
     }
 
     private const char Joiner = '\u2060'; // WORD JOINER

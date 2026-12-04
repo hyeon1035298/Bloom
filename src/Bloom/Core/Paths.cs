@@ -74,9 +74,10 @@ internal static class Paths
         return p;
     }
 
-    public static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    public static string AppData => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-    public static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    // asked of Windows once: they stay where they are while a program runs (each ask was a shell call)
+    public static string Home { get; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    public static string AppData { get; } = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+    public static string LocalAppData { get; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     /// The user's Screenshots folder, where Windows' Snipping Tool saves: asked of Windows (FOLDERID_Screenshots), so a
     /// moved Pictures folder is followed; Pictures\Screenshots when Windows doesn't say.

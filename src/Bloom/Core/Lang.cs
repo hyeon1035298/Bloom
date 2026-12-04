@@ -99,7 +99,7 @@ internal static class Lang
     private static Dictionary<string, string> Load(string code)
     {
         var rows = new Dictionary<string, string>(4096, StringComparer.Ordinal);
-        using var stream = typeof(Lang).Assembly.GetManifestResourceStream($"Bloom.Assets.Lang.{code}.tsv");
+        using var stream = EmbeddedFile.Open($"Bloom.Assets.Lang.{code}.tsv");
         if (stream is null) return rows;
         using var reader = new StreamReader(stream, Encoding.UTF8);
         while (reader.ReadLine() is { } line)

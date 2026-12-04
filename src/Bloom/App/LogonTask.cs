@@ -79,6 +79,10 @@ internal static class LogonTask
     /// Gone whatever the settings say (reset, uninstall).
     public static void Remove() => Apply(false);
 
+    /// What was last registered (a hash of the task's XML, so no path or name is kept): a start finding the task there,
+    /// on, and of the same XML registers nothing again.
+    private static string StampFile => Paths.InLocal("logon-task.stamp");
+
     private static void Apply(bool want)
     {
         if (Paths.IsDev || Paths.InstanceId != "Bloom" || Environment.ProcessPath is not { } exe) return;
@@ -87,21 +91,55 @@ internal static class LogonTask
             using var me = WindowsIdentity.GetCurrent();
             string sid = me.User!.Value;
             using var ts = TaskService.Connect();
-            bool there = ts.ExistsOwn(Name(sid));
+            bool? enabled = ts.EnabledOwn(Name(sid));
+            bool there = enabled is not null;
             if (want)
             {
-                ts.RegisterOwn(Name(sid), Xml(sid, me.Name, exe)); // again each time: the exe may have moved
+                string xml = Xml(sid, me.Name, exe);
+                string stamp = Stamp(xml);
+                if (enabled == true && ReadStamp() == stamp) return; // as registered last time: the exe hasn't moved
+                ts.RegisterOwn(Name(sid), xml); // again when anything differs: the exe may have moved
+                WriteStamp(stamp);
                 if (!there) Log.Write("logon task registered");
             }
             else if (there)
             {
                 ts.DeleteOwn(Name(sid));
+                WriteStamp(null);
                 Log.Write("logon task removed");
             }
         }
         catch (Exception e) when (e is COMException or UnauthorizedAccessException or IOException)
         {
             Log.Error("logon task", e);
+        }
+    }
+
+    private static string Stamp(string xml) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(xml)));
+
+    private static string? ReadStamp()
+    {
+        try
+        {
+            return File.Exists(StampFile) ? File.ReadAllText(StampFile).Trim() : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null; // registered again
+        }
+    }
+
+    /// The stamp written, or removed (null); a stamp not written only means one more registering next time.
+    private static void WriteStamp(string? stamp)
+    {
+        try
+        {
+            if (stamp is null) File.Delete(StampFile);
+            else AtomicFile.WriteText(StampFile, stamp, durable: false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("logon task stamp", e);
         }
     }
 

@@ -35,6 +35,9 @@ internal static class Notices
     // 작업 완료 needs a turn that took a while
     private static readonly TimeSpan StartDelay = TimeSpan.FromSeconds(4), HeadlessStartDelay = TimeSpan.FromSeconds(15), ShortestDone = TimeSpan.FromSeconds(10);
     private const double LowLeft = 20; // 한도 임박 at this much (%) left
+    // a look every 2 s while a turn runs or one changed in the last 30 s, every 4 s when all is quiet (a new turn's 진행 중
+    // waits StartDelay anyway, and the turn is then a running one)
+    private static readonly TimeSpan Brisk = TimeSpan.FromSeconds(2), Calm = TimeSpan.FromSeconds(4), Settling = TimeSpan.FromSeconds(30);
 
     private static readonly ClaudeWatch claude = new();
     private static readonly CodexWatch codex = new();
@@ -45,6 +48,9 @@ internal static class Notices
     private static DispatcherTimer? tick;
     private static NoticeWindow? window;
     private static bool first = true, polling, holding;
+    private static DateTime lastChange; // a turn started, ended, or began or stopped waiting (UTC)
+    private static volatile bool limitsDirty = true; // new usage numbers: the limits are compared on the next look
+    private static DateTime nextReset = DateTime.MaxValue; // the soonest reset ahead: a passed one reads as 0 % from then
 
     /// QA measuring runs: cards stay off-screen and make no sound.
     public static bool Quiet;
@@ -54,7 +60,8 @@ internal static class Notices
     {
         claude.Finished += (t, took) => ui.BeginInvoke(() => Done(t, took));
         codex.Finished += (t, took) => ui.BeginInvoke(() => Done(t, took));
-        tick = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(2) };
+        AiUsage.Updated += () => limitsDirty = true;
+        tick = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = Brisk };
         tick.Tick += async (_, _) => await Look();
         Apply();
     }
@@ -68,6 +75,7 @@ internal static class Notices
         foreach (var t in starting.Values) t.Stop();
         starting.Clear();
         levels.Clear();
+        limitsDirty = true; // on again: what is true then is taken in silently
         last = new();
         first = true;
         window?.Clear();
@@ -136,7 +144,9 @@ internal static class Notices
                 return list;
             });
             Compare(now);
-            Limits();
+            // the numbers change only with a look at the usage or when a reset time passes
+            if (limitsDirty || DateTime.Now >= nextReset.AddMinutes(-1)) Limits();
+            Pace();
         }
         catch (Exception e)
         {
@@ -155,8 +165,10 @@ internal static class Notices
     /// 진행 중 for a turn that is new (after a moment), 승인 대기 for one that started waiting; a wait card goes when it ends.
     private static void Compare(List<AgentTask> tasks)
     {
+        if (!first && tasks.Count == 0 && last.Count == 0) return; // nothing ran and nothing runs: nothing to compare
         var now = tasks.ToDictionary(t => t.Key);
         bool changed = !first && (now.Count != last.Count || tasks.Any(t => !last.TryGetValue(t.Key, out var was) || was.Waiting != t.Waiting));
+        if (changed) lastChange = DateTime.UtcNow;
         foreach (var t in tasks)
         {
             last.TryGetValue(t.Key, out var before);
@@ -176,6 +188,14 @@ internal static class Notices
         last = now;
         first = false;
         if (changed) TurnsChanged?.Invoke();
+    }
+
+    /// The next look's distance: Brisk while a turn runs or settles, Calm otherwise.
+    private static void Pace()
+    {
+        if (tick is null) return;
+        var want = last.Count > 0 || DateTime.UtcNow - lastChange < Settling ? Brisk : Calm;
+        if (tick.Interval != want) tick.Interval = want;
     }
 
     /// A wait (or the turn) ended: its card goes, and 알림 센터's waiting line with it.
@@ -372,11 +392,14 @@ internal static class Notices
     /// passed reset as 0 % at once, so this needs no new look).
     private static void Limits()
     {
+        limitsDirty = false;
         var s = Settings.Current;
         var all = AiUsage.Accounts;
+        var soonest = DateTime.MaxValue;
         foreach (var a in all)
             foreach (var l in a.Shown)
             {
+                if (l.Resets is { } resets && resets < soonest) soonest = resets;
                 string key = a.Id + "|" + l.Title;
                 double left = Math.Max(0, 100 - l.Percent);
                 int level = l.Percent >= 99.5 ? 2 : left <= LowLeft ? 1 : 0;
@@ -395,6 +418,7 @@ internal static class Notices
                     ? new Notice("limit", Head(who, Tr("한도 소진", "Limit Reached")), Tr($"{l.Title} 한도 소진", $"{l.Title} limit reached"), ResetsIn(l))
                     : new Notice("limit", Head(who, Tr("한도 임박", "Limit almost reached")), Tr($"{l.Title} 한도 {Math.Round(left)}% 남음", $"{Math.Round(left)}% of {l.Title} limit remaining"), ResetsIn(l)), false);
             }
+        nextReset = soonest;
     }
 
     /// A card of a kind with its own switch in 설정 > 알림 (`on`); 알림 센터 keeps it either way (`ok`: how it reads there).

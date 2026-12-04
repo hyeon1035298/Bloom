@@ -412,7 +412,7 @@ internal sealed partial class Launcher : Window, IChatHost
         home = null; // drawn in the old colours
         if (Mode == Mode.Chat && thread is not null) chat.Show(thread);
         else Render(sections, Selected?.Id);
-        UpdateChrome();
+        RebuildChrome();
     }
 
     // ── show / hide ─────────────────────────────────────────────────────────────────────────────
@@ -453,6 +453,7 @@ internal sealed partial class Launcher : Window, IChatHost
                 if (view is not Mode.Chat) Go(view, text);
             }
             else if (Mode is not Mode.Chat) Go(Mode.Root, "");
+            else ResumeChat();
             SummonTrace.Mark("go");
             Place(display);
             revealed.Add(new WindowInteropHelper(this).EnsureHandle());
@@ -498,6 +499,10 @@ internal sealed partial class Launcher : Window, IChatHost
         actions.Close();
         SetPinned(false);
         Hide();
+        // nothing is drawn while hidden: a streamed answer's updates and the working line's sweep wait for the next
+        // opening (ResumeChat; any other view is built anew)
+        chatTick.Stop();
+        work.Working = false;
         if (thread is not null) host.Chats.CancelPreStart(thread); // an unsent process goes with the view
         if (opening)
         {

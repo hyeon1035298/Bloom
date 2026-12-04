@@ -46,7 +46,7 @@ internal static class OfficialLogos
 
     internal static byte[] Mark(string name)
     {
-        using var stream = typeof(OfficialLogos).Assembly.GetManifestResourceStream($"Bloom.Assets.Logos.{name}.svg")
+        using var stream = EmbeddedFile.Open($"Bloom.Assets.Logos.{name}.svg")
             ?? throw new InvalidOperationException($"no {name}.svg in the build");
         using var copy = new MemoryStream();
         stream.CopyTo(copy);

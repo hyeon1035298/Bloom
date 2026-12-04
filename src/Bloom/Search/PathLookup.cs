@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using Bloom.Core;
 
 namespace Bloom.Search;
@@ -49,7 +50,7 @@ internal sealed class PathLookup : IDisposable
         {
             try
             {
-                new Thread(Run) { IsBackground = true, Name = "typed-path", Priority = ThreadPriority.BelowNormal }.Start();
+                _ = Task.Run(Run); // file system only: a pool thread, not one of its own per typed path
             }
             catch (Exception e)
             {

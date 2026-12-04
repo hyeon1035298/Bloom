@@ -274,12 +274,15 @@ internal sealed class TutorialHero : Grid
         CompositionTarget.Rendering -= Present;
         reader?.Dispose();
         reader = null;
+        var played = frames;
         frames = null;
         at = 0;
         if (picture is null) return;
         picture.BeginAnimation(OpacityProperty, null);
         picture.Opacity = 0;
         picture.Source = null;
+        // the clip's two native buffers go now, not at some later GC: once the last frame drawn with them is off screen
+        if (played is not null) Dispatcher.BeginInvoke(() => Ocr.ScreenGrab.LetGo(played), DispatcherPriority.ContextIdle);
     }
 
     private void StopLimit()

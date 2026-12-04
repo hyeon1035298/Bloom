@@ -12,25 +12,129 @@ namespace Bloom.Ui;
 /// The search line's lead, chip and hints, and the footer, for each view.
 internal sealed partial class Launcher
 {
+    // What the lead, the chips at the search line's right and the footer were last built from. UpdateChrome runs on every
+    // selection move and every streamed piece: each of the three is built again only when its key changed, and each is
+    // built from its key alone, so what stays on screen is what the key says. null = build it whatever it shows.
+    private LeadKind? leadKey;
+    private HintKey? hintKey;
+    private FootKey? footKey;
+
+    private enum LeadKind { Sparkle, Search, Back }
+
+    /// The chips at the search line's right: the view and the language, then what that view's chips say. Chat: `Busy`
+    /// (■ 중지) or the model chip's `Label`, and `Thread` while its session runs (세션 종료). Files: the kind. Clipboard: the
+    /// tab. Home: `Thread` while the quick AI waits there, `Busy` while it answers, its title in `Label`.
+    private readonly record struct HintKey(Mode View, string Lang, bool Busy = false, string? Label = null, ChatThread? Thread = null);
+
+    /// The footer's hints: the view and the language, then what that view's footer says. Chat: `Busy`. A form: its last
+    /// field (`LastField`), past its first (`Stepped`). A list: the selected row's `Primary` action (null: none), and
+    /// on the empty home the layout button (`HomeEdit`), which reads 편집 완료 while `Editing`.
+    internal readonly record struct FootKey(Mode View, string Lang, bool Busy = false, bool LastField = false, bool Stepped = false, string? Primary = null, bool HomeEdit = false, bool Editing = false);
+
+    /// The chrome built anew whatever it shows: its colours are set as its parts are built (a new theme).
+    private void RebuildChrome()
+    {
+        leadKey = null;
+        hintKey = null;
+        footKey = null;
+        UpdateChrome();
+    }
+
     private void UpdateChrome()
     {
         string ph;
         string? chipLabel = null;
-        FrameworkElement leadEl;
-        hint.Children.Clear();
-        footRight.Children.Clear();
+        bool busy = false;
+        ResultItem? item = null;
         switch (Mode)
         {
             case Mode.Chat:
-                leadEl = Theme.Sparkle(17, Theme.P.Accent);
                 chipLabel = attachedImage is not null ? Tr("화면 · Bloom Lens", "Screen · Bloom Lens") : attachedFiles.Count > 0 ? Tr($"첨부 {attachedFiles.Count}개", $"{attachedFiles.Count} attached") : attachment is { } a ? (a.url.Length > 0 ? Tr($"페이지 · {ClipText(a.title, 16)}", $"Page · {ClipText(a.title, 16)}") : ClipText(a.title, 16)) : null;
-                bool busy = thread?.Busy == true;
+                busy = thread?.Busy == true;
                 ph = attachedImage is not null ? Tr("이 화면에 대해 물어보세요 (비우고 Enter = 설명해 줘)", "Ask about this screen (press Enter empty to describe)")
                     : attachedFiles.Count > 0 ? Tr("첨부한 파일에 대해 물어보세요", "Ask about the attached files")
                     : thread is { Messages.Count: > 0 } ? Tr("이어서 묻기…", "Ask a follow-up…") : Tr("무엇이든 물어보세요…", "Ask anything…");
+                quickUnseen = false;
+                footContext.Text = thread is { Messages.Count: > 0 } ? thread.Title : Tr("AI 채팅", "AI Chat"); // trimmed to the footer's room
+                work.Working = busy;
+                break;
+            case Mode.Form:
+                chipLabel = form?.Title;
+                ph = form?.Current.Hint ?? "";
+                footContext.Text = form is { } fs ? $"{fs.Title} · {fs.Current.Label}" : "";
+                break;
+            default:
+                var spec = View(Mode);
+                chipLabel = spec.Chip();
+                ph = spec.Placeholder();
+                item = Selected;
+                footContext.Text = spec.Context();
+                break;
+        }
+        var leadNow = Mode switch { Mode.Chat => LeadKind.Sparkle, Mode.Root => LeadKind.Search, _ => LeadKind.Back };
+        if (leadNow != leadKey)
+        {
+            leadKey = leadNow;
+            lead.Content = leadNow switch
+            {
+                LeadKind.Sparkle => Theme.Sparkle(17, Theme.P.Accent),
+                LeadKind.Search => Theme.Glyph(G.Search, 17, Theme.P.TextFaint),
+                _ => Back(),
+            };
+        }
+        var hintNow = HintNow(busy);
+        if (hintNow != hintKey)
+        {
+            hintKey = hintNow;
+            BuildHint(hintNow);
+        }
+        var footNow = FootOf(Mode, Core.Lang.Code, busy, form, item, box.Text.Length == 0, HomeEditing);
+        if (footNow != footKey)
+        {
+            footKey = footNow;
+            BuildFoot(footNow);
+        }
+        CornerButtons();
+        placeholder.Text = ph;
+        placeholder.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        chip.Visibility = chipLabel is null ? Visibility.Collapsed : Visibility.Visible;
+        chipText.Text = chipLabel ?? "";
+    }
+
+    private HintKey HintNow(bool busy)
+    {
+        string lang = Core.Lang.Code;
+        switch (Mode)
+        {
+            case Mode.Chat:
+                string? model = null;
+                if (!busy)
+                {
+                    string curModel = CurrentModel;
+                    string level = Ai.AiModels.HasEffort(curModel) ? " · " + Ai.AiModels.EffortName(thread is null ? Ai.AiModels.DefaultEffort(curModel) : Chats.EffortOf(thread)) : "";
+                    model = Engine.ModelName(curModel) + level;
+                }
+                return new(Mode.Chat, lang, busy, model, thread is not null && host.Chats.IsLive(thread) ? thread : null);
+            case Mode.Files:
+                return new(Mode.Files, lang, Label: Engine.FileKind(fileKind).name);
+            case Mode.Clipboard:
+                return new(Mode.Clipboard, lang, Label: clipTab);
+            case Mode.Root when QuickPending:
+                return new(Mode.Root, lang, thread!.Busy, thread.Title, thread);
+            default:
+                return new(Mode, lang);
+        }
+    }
+
+    private void BuildHint(HintKey k)
+    {
+        hint.Children.Clear();
+        switch (k.View)
+        {
+            case Mode.Chat:
                 // few chips, so what is typed keeps the room: [■ 정지] while it answers, else [model · level ▾] (PickModel),
                 // then [세션 종료] while its CLI runs; 새 대화 is in the footer, 📎 at the bar's end
-                if (busy)
+                if (k.Busy)
                 {
                     var stop = HeadChip("■  " + Tr("중지", "Stop"), StopChat, true);
                     stop.ToolTip = Tr("답변 중지 (Ctrl+.) · Esc는 홈으로 이동하며 답변은 계속됩니다.", "Stop generating (Ctrl+.) · Esc returns to Home while reply continues.");
@@ -38,18 +142,15 @@ internal sealed partial class Launcher
                 }
                 else
                 {
-                    string curModel = CurrentModel;
-                    string level = Ai.AiModels.HasEffort(curModel) ? " · " + Ai.AiModels.EffortName(thread is null ? Ai.AiModels.DefaultEffort(curModel) : Chats.EffortOf(thread)) : "";
-                    var modelChip = HeadChip(Engine.ModelName(curModel) + level + "  ▾", PickModel);
+                    var modelChip = HeadChip(k.Label + "  ▾", PickModel);
                     modelChip.ToolTip = Tr("모델 · 생각 수준 (Ctrl+M · Ctrl+E · Ctrl+Shift+M AI 전환)", "Model · Thinking Level (Ctrl+M · Ctrl+E · Ctrl+Shift+M Switch AI)");
                     hint.Children.Add(modelChip);
                 }
-                if (thread is not null && host.Chats.IsLive(thread))
+                if (k.Thread is { } live)
                 {
-                    var t = thread;
                     var endChip = HeadChip(Tr("세션 종료", "End session"), () =>
                     {
-                        host.Chats.EndSession(t);
+                        host.Chats.EndSession(live);
                         ShowChat(host.Chats.New());
                         ShowToast(Tr("세션 종료 · 새 대화 열림 · 지난 대화 기록 유지", "Session ended · New chat started · Chat history saved"));
                     });
@@ -57,8 +158,38 @@ internal sealed partial class Launcher
                     endChip.ToolTip = Tr("대화 메모리를 해제하고 새 대화를 엽니다. 대화 기록은 유지됩니다.", "Unloads chat memory and opens a new chat. Chat history is kept.");
                     hint.Children.Add(endChip);
                 }
-                quickUnseen = false;
-                if (busy) Foot(Tr("중지", "Stop"), "Ctrl+.", StopChat);
+                break;
+            case Mode.Files:
+                hint.Children.Add(HeadChip(k.Label + "  ▾", PickFileKind));
+                break;
+            case Mode.Clipboard:
+                hint.Children.Add(ClipTabs());
+                break;
+            case Mode.Root when k.Thread is { } pending:
+                var back = HeadChip("✦  " + (k.Busy ? Tr("빠른 AI 답변 작성 중 · Tab", "Quick AI replying · Tab") : Tr("빠른 AI 답변 완료 · Tab", "Quick AI reply ready · Tab")), () => ShowChat(pending), true);
+                back.ToolTip = ClipText(k.Label ?? "", 60);
+                hint.Children.Add(back);
+                break;
+        }
+    }
+
+    /// The footer's key for a view: `selected` is the list's row (its Enter action leads the footer), `emptyBox` the
+    /// search line with nothing typed.
+    internal static FootKey FootOf(Mode view, string lang, bool busy, FormSpec? form, ResultItem? selected, bool emptyBox, bool homeEditing) => view switch
+    {
+        Mode.Chat => new(view, lang, Busy: busy),
+        Mode.Form => new(view, lang, LastField: form is { } f && f.Step == f.Fields.Count - 1, Stepped: form is { Step: > 0 }),
+        _ => new(view, lang, Primary: selected is { Run: not null, PrimaryLabel.Length: > 0 } ? selected.PrimaryLabel : null,
+            HomeEdit: view == Mode.Root && emptyBox, Editing: view == Mode.Root && emptyBox && homeEditing),
+    };
+
+    private void BuildFoot(FootKey k)
+    {
+        footRight.Children.Clear();
+        switch (k.View)
+        {
+            case Mode.Chat:
+                if (k.Busy) Foot(Tr("중지", "Stop"), "Ctrl+.", StopChat);
                 else Foot(Tr("보내기", "Send"), "Enter");
                 Divider();
                 Foot(Tr("홈", "Home"), "Esc");
@@ -66,55 +197,26 @@ internal sealed partial class Launcher
                 Foot(Tr("새 대화", "New chat"), "Ctrl+N", () => ShowChat(host.Chats.New()));
                 Divider();
                 Foot(Tr("더보기", "More"), "Ctrl+K", OpenActions);
-                footContext.Text = thread is { Messages.Count: > 0 } ? thread.Title : Tr("AI 채팅", "AI Chat"); // trimmed to the footer's room
-                work.Working = busy;
                 break;
             case Mode.Form:
-                leadEl = Back();
-                chipLabel = form?.Title;
-                ph = form?.Current.Hint ?? "";
-                bool last = form is { } ff && ff.Step == ff.Fields.Count - 1;
-                Foot(last ? Tr("저장", "Save") : Tr("다음", "Next"), "Enter");
+                Foot(k.LastField ? Tr("저장", "Save") : Tr("다음", "Next"), "Enter");
                 Divider();
-                Foot(form is { Step: > 0 } ? Tr("이전", "Previous") : Tr("취소", "Cancel"), form is { Step: > 0 } ? "Backspace" : "Esc");
-                footContext.Text = form is { } fs ? $"{fs.Title} · {fs.Current.Label}" : "";
+                Foot(k.Stepped ? Tr("이전", "Previous") : Tr("취소", "Cancel"), k.Stepped ? "Backspace" : "Esc");
                 break;
             default:
-                leadEl = Mode == Mode.Root ? Theme.Glyph(G.Search, 17, Theme.P.TextFaint) : Back();
-                var spec = View(Mode);
-                chipLabel = spec.Chip();
-                ph = spec.Placeholder();
-                if (Mode == Mode.Files)
-                    hint.Children.Add(HeadChip(Engine.FileKind(fileKind).name + "  ▾", PickFileKind));
-                if (Mode == Mode.Clipboard) hint.Children.Add(ClipTabs());
-                if (Mode == Mode.Root && QuickPending)
+                if (k.Primary is { } primary)
                 {
-                    var t = thread!;
-                    var back = HeadChip("✦  " + (t.Busy ? Tr("빠른 AI 답변 작성 중 · Tab", "Quick AI replying · Tab") : Tr("빠른 AI 답변 완료 · Tab", "Quick AI reply ready · Tab")), () => ShowChat(t), true);
-                    back.ToolTip = ClipText(t.Title, 60);
-                    hint.Children.Add(back);
-                }
-                var item = Selected;
-                if (item?.Run is not null && item.PrimaryLabel.Length > 0)
-                {
-                    Foot(item.PrimaryLabel, "Enter");
+                    Foot(primary, "Enter");
                     Divider();
                 }
                 Foot(Tr("더보기", "More"), "Ctrl+K");
-                if (Mode == Mode.Root && box.Text.Length == 0)
+                if (k.HomeEdit)
                 {
                     Divider();
-                    footRight.Children.Add(HomeEditButton());
+                    footRight.Children.Add(HomeEditButton(k.Editing));
                 }
-                footContext.Text = spec.Context();
                 break;
         }
-        CornerButtons();
-        lead.Content = leadEl;
-        placeholder.Text = ph;
-        placeholder.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        chip.Visibility = chipLabel is null ? Visibility.Collapsed : Visibility.Visible;
-        chipText.Text = chipLabel ?? "";
     }
 
     /// A small clickable chip at the right of the search line (the chat's model and level); `accent` for one that
@@ -181,9 +283,8 @@ internal sealed partial class Launcher
     }
 
     /// The home's layout button (footer, right end): 홈 편집 ↔ 편집 끝 (Ctrl+E).
-    private FrameworkElement HomeEditButton()
+    private FrameworkElement HomeEditButton(bool on)
     {
-        bool on = HomeEditing;
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         var g = Theme.Glyph(on ? G.Check : '\uE70F', 11, on ? Theme.P.AccentInk : Theme.P.TextDim);
         g.VerticalAlignment = VerticalAlignment.Center;
