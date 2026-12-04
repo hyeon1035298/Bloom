@@ -2,6 +2,22 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.8.5
+
+[![Bloom uses less memory and CPU in the background and opens faster](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.8.5/lighter-en.webp)](bloom://settings/about)
+
+- Fixed: Secondary Claude accounts added in Bloom showed as needing sign-in even after signing in.
+- Performance: Bloom uses less memory and CPU in the background and opens faster.
+- Add-ons: All add-ons are smaller and lighter on memory and background activity.
+
+### 한국어
+
+[![대기 중 메모리와 CPU 사용량이 줄고 더 빠르게 열리는 Bloom 비교 그림](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.8.5/lighter-ko.webp)](bloom://settings/about)
+
+- 고침: Bloom에서 추가한 Claude 부계정이 로그인한 뒤에도 로그인 필요로 표시되던 문제를 고쳤습니다.
+- 성능: 백그라운드 메모리와 CPU 사용량이 줄고, 런처가 더 빠르게 열립니다.
+- 애드온: 모든 애드온의 용량과 메모리·백그라운드 동작 부담이 줄었습니다.
+
 ## 1.8.4
 
 [![Bloom uses less memory and CPU in the background and opens faster in 1.8.4](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.8.4/lighter-en.webp)](bloom://settings/about)

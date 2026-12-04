@@ -32,11 +32,11 @@ internal static partial class ClaudeUsage
 
     private static readonly string[] Months = { "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec" };
 
-    /// Claude Code's switches for the work a one-off `/usage` run has no need of.
+    /// Claude Code's switches for the work a one-off `/usage` run has no need of. CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+    /// stays out: with it set, Claude Code skips `/usage`'s live fetch and gives no limits on an uncached account.
     internal static readonly string[] QuietStart =
     [
-        "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING",
-        "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY",
+        "DISABLE_AUTOUPDATER", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY",
     ];
 
     /// One look at one account (no MCP servers, hooks or saved session: /usage needs none of them); null when it gave

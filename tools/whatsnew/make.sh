@@ -61,7 +61,7 @@ case "$1" in
   for lang in ko en; do
     python "$here/pack.py" "$FIND_FRAMES/findclip-$lang" "$out/find-$lang.webp"
   done ;;
-1.8.4)
+1.8.4|1.8.5)
   for lang in ko en; do
     node "$here/capture.mjs" lighter "$out/lighter-$lang.webp" --lang $lang
   done ;;
