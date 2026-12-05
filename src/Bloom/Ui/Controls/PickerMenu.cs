@@ -31,6 +31,7 @@ internal sealed class PickerMenu
     private readonly SmoothBorder card;
     private readonly StackPanel list = new();
     private readonly List<(Row row, PickerItem item)> rows = new();
+    private readonly PointerGate pointer = new();
     private int sel = -1;
 
     public bool IsOpen => popup.IsOpen;
@@ -94,6 +95,8 @@ internal sealed class PickerMenu
             }
             var run = item;
             r.Clicked = () => Pick(run);
+            int at = rows.Count;
+            r.MouseEnter += (_, _) => Point(at);
             rows.Add((r, item));
             list.Children.Add(r);
         }
@@ -104,6 +107,8 @@ internal sealed class PickerMenu
         }
         sel = rows.FindIndex(x => x.item.Checked);
         Paint();
+        MenuCard.Open(card);
+        pointer.Reset();
         popup.PlacementTarget = anchor;
         popup.Placement = above ? PlacementMode.Top : PlacementMode.Bottom;
         popup.HorizontalOffset = -card.Margin.Left;
@@ -123,6 +128,15 @@ internal sealed class PickerMenu
     {
         for (int i = 0; i < rows.Count; i++) rows[i].row.Selected = i == sel;
         if (sel >= 0 && sel < rows.Count) rows[sel].row.BringIntoView();
+    }
+
+    /// 이슬: the row under the pointer is the chosen one, filled (as ↑↓ choose); the default style lights it alone.
+    /// Not scrolled to: it is under the pointer already.
+    private void Point(int i)
+    {
+        if (!UiStyle.Dew || i == sel || !pointer.Moved) return;
+        sel = i;
+        for (int k = 0; k < rows.Count; k++) rows[k].row.Selected = k == sel;
     }
 
     /// Keys while it is open; everything else waits until it is closed.

@@ -11,10 +11,9 @@ internal static class MenuCard
     {
         var card = new SmoothBorder
         {
-            Background = Theme.P.Popup,
-            BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Menu(12),
+            Role = () => Radii.Menu(12),
+            Look = Paint,
             Padding = padding,
             MinWidth = minWidth,
             Width = width,
@@ -24,5 +23,19 @@ internal static class MenuCard
         card.LiftMenu();
         card.LayoutTransform = Theme.Zoom; // a popup is a window of its own: Bloom's scale reaches it this way
         return card;
+    }
+
+    /// The style a menu kept closed meanwhile has now, as it opens (a closed popup is in no window Restyles walks).
+    public static void Open(SmoothBorder card) => card.Restyle();
+
+    /// A menu's fill and edge. 이슬: a glass menu, its frost nearly opaque (a popup has no backdrop to blur), a line
+    /// just inside its edge bright along the top, and a dark line just outside it. Also the 더보기 panel's.
+    public static void Paint(SmoothBorder card)
+    {
+        var p = Theme.P;
+        bool dew = UiStyle.Dew;
+        card.Background = dew ? p.Dew.Menu : p.Popup;
+        card.BorderBrush = dew ? p.Dew.Rim : p.PopupLine;
+        card.OuterLine = dew ? p.Dew.Outer : null;
     }
 }

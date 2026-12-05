@@ -22,6 +22,7 @@ internal sealed class ActionPanel : SmoothBorder
     private readonly TextBlock filterHint;
     private List<ActionItem> all = new();
     private readonly List<(Row row, ActionItem act)> rows = new();
+    private readonly PointerGate pointer = new();
     private int sel;
     private readonly ScaleTransform scale = new(1, 1);
     private readonly ScrollViewer scroller;
@@ -38,10 +39,9 @@ internal sealed class ActionPanel : SmoothBorder
     {
         this.owner = owner;
         Width = 330;
-        Background = Theme.P.Popup;
-        BorderBrush = Theme.P.PopupLine;
         BorderThickness = new Thickness(1);
-        CornerRadius = Radii.Menu(12);
+        Role = () => Radii.Menu(12);
+        Look = MenuCard.Paint;
         Padding = new Thickness(0, 8, 0, 0);
         Lift(28, 6, 0.28);
         RenderTransformOrigin = new Point(1, 1);
@@ -95,6 +95,7 @@ internal sealed class ActionPanel : SmoothBorder
     public void Open(string title, List<ActionItem> actions, int select = 0, Rect? anchor = null)
     {
         all = actions;
+        pointer.Reset();
         heading.Text = title;
         filter.Text = "";
         Build();
@@ -193,6 +194,8 @@ internal sealed class ActionPanel : SmoothBorder
             if (a.Keys is { } k) r.Add(Keys.Caps(k), GridLength.Auto);
             var act = a;
             r.Clicked = () => owner.RunAction(act);
+            int at = rows.Count;
+            r.MouseEnter += (_, _) => Point(at);
             rows.Add((r, a));
             listPanel.Children.Add(r);
         }
@@ -204,6 +207,14 @@ internal sealed class ActionPanel : SmoothBorder
     {
         for (int i = 0; i < rows.Count; i++) rows[i].row.Selected = i == sel;
         if (sel >= 0 && sel < rows.Count) rows[sel].row.BringIntoView();
+    }
+
+    /// 이슬: the row under the pointer is the chosen one, filled (as ↑↓ choose); the default style lights it alone.
+    private void Point(int i)
+    {
+        if (!UiStyle.Dew || i == sel || !pointer.Moved) return;
+        sel = i;
+        for (int k = 0; k < rows.Count; k++) rows[k].row.Selected = k == sel;
     }
 
     public bool HandleKey(Key key)

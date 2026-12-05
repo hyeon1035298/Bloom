@@ -125,7 +125,7 @@ internal sealed class DocWindow : Window
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Card(9),
+            Role = () => Radii.Card(9),
             Padding = new Thickness(12, 7, 8, 7),
             Margin = new Thickness(10, 8, 10, 2),
             Visibility = Visibility.Collapsed,

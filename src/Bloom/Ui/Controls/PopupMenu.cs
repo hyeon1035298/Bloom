@@ -16,6 +16,7 @@ internal sealed class PopupMenu
     private readonly SmoothBorder card;
     private readonly StackPanel list = new();
     private readonly List<(Row row, ActionItem item)> rows = new();
+    private readonly PointerGate pointer = new();
     private int sel = -1;
 
     public bool IsOpen => popup.IsOpen;
@@ -28,6 +29,33 @@ internal sealed class PopupMenu
 
     /// `under`: below that element, its right edges meeting; null: at the mouse.
     public void Open(IReadOnlyList<ActionItem> items, FrameworkElement? under = null)
+    {
+        Fill(items);
+        sel = -1;
+        Paint();
+        MenuCard.Open(card);
+        pointer.Reset();
+        popup.PlacementTarget = under;
+        popup.Placement = under is null ? PlacementMode.MousePoint : PlacementMode.Bottom;
+        card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        popup.HorizontalOffset = under is null ? -card.Margin.Left : under.ActualWidth - card.DesiredSize.Width + card.Margin.Right;
+        popup.VerticalOffset = under is null ? -card.Margin.Top : 0;
+        popup.IsOpen = true;
+    }
+
+    /// QA: the card with `items`, row `select` chosen, taken out of its popup (never opened on a screen) to be drawn
+    /// where the caller puts it. The menu is used up by it.
+    public SmoothBorder Sample(IReadOnlyList<ActionItem> items, int select)
+    {
+        Fill(items);
+        sel = select;
+        Paint();
+        MenuCard.Open(card);
+        popup.Child = null;
+        return card;
+    }
+
+    private void Fill(IReadOnlyList<ActionItem> items)
     {
         list.Children.Clear();
         rows.Clear();
@@ -48,17 +76,11 @@ internal sealed class PopupMenu
             r.Add(t, new GridLength(1, GridUnitType.Star));
             var run = item;
             r.Clicked = () => Run(run);
+            int at = rows.Count;
+            r.MouseEnter += (_, _) => Point(at);
             rows.Add((r, item));
             list.Children.Add(r);
         }
-        sel = -1;
-        Paint();
-        popup.PlacementTarget = under;
-        popup.Placement = under is null ? PlacementMode.MousePoint : PlacementMode.Bottom;
-        card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        popup.HorizontalOffset = under is null ? -card.Margin.Left : under.ActualWidth - card.DesiredSize.Width + card.Margin.Right;
-        popup.VerticalOffset = under is null ? -card.Margin.Top : 0;
-        popup.IsOpen = true;
     }
 
     public void Close() => popup.IsOpen = false;
@@ -72,6 +94,14 @@ internal sealed class PopupMenu
     private void Paint()
     {
         for (int i = 0; i < rows.Count; i++) rows[i].row.Selected = i == sel;
+    }
+
+    /// 이슬: the row under the pointer is the chosen one, filled (as ↑↓ choose); the default style lights it alone.
+    private void Point(int i)
+    {
+        if (!UiStyle.Dew || i == sel || !pointer.Moved) return;
+        sel = i;
+        Paint();
     }
 
     /// Keys while the menu is open; everything else waits until it is closed.

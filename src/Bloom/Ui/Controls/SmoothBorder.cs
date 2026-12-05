@@ -10,7 +10,7 @@ namespace Bloom.Ui;
 /// with no curvature at all and bends without a step, instead of a circular arc meeting the edge at a kink. Layout,
 /// padding and hit-testing are Border's own; only the drawing differs. CornerRadius keeps its meaning (the radius a
 /// circular corner of the same look would have); a radius of half the short side or more is a pill, its ends round.
-internal class SmoothBorder : Border
+internal class SmoothBorder : Border, IStyled
 {
     /// A line drawn just inside the top edge (a button's light, a chosen segment's), clipped to the shape.
     public static readonly DependencyProperty TopLineProperty = DependencyProperty.Register(nameof(TopLine), typeof(Brush), typeof(SmoothBorder),
@@ -19,6 +19,52 @@ internal class SmoothBorder : Border
     /// A line drawn just inside the bottom edge (a key cap's shade), clipped to the shape.
     public static readonly DependencyProperty BottomLineProperty = DependencyProperty.Register(nameof(BottomLine), typeof(Brush), typeof(SmoothBorder),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// A line drawn just outside the edge, 1 px wide, round the same corners (이슬's dark outer line round a menu).
+    /// Not part of the card: layout and hit-testing stay inside it.
+    public static readonly DependencyProperty OuterLineProperty = DependencyProperty.Register(nameof(OuterLine), typeof(Brush), typeof(SmoothBorder),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Brush? OuterLine
+    {
+        get => (Brush?)GetValue(OuterLineProperty);
+        set => SetValue(OuterLineProperty, value);
+    }
+
+    private Func<CornerRadius>? role;
+
+    /// The corner a Radii role gives it, worked out now and again when the style changes while it is shown
+    /// (Restyle): for what is built once and kept (a window's chrome, a tool, a notice). What is built anew on each
+    /// theme change sets CornerRadius alone.
+    public Func<CornerRadius>? Role
+    {
+        get => role;
+        set
+        {
+            role = value;
+            if (value is not null) CornerRadius = value();
+        }
+    }
+
+    private Action<SmoothBorder>? look;
+
+    /// Paints its style-dependent look (fill, lines) now and again on a style change (Restyle).
+    public Action<SmoothBorder>? Look
+    {
+        get => look;
+        set
+        {
+            look = value;
+            value?.Invoke(this);
+        }
+    }
+
+    /// The style changed: the corner and look it was given are worked out again.
+    public virtual void Restyle()
+    {
+        if (role is not null) CornerRadius = role();
+        look?.Invoke(this);
+    }
 
     public Brush? TopLine
     {
@@ -95,7 +141,7 @@ internal class SmoothBorder : Border
         var size = new Size(ActualWidth, ActualHeight);
         if (size.Width <= 0 || size.Height <= 0) return;
         var cr = CornerRadius;
-        if (cr.TopLeft + cr.TopRight + cr.BottomRight + cr.BottomLeft <= 0 && TopLine is null && BottomLine is null && soft is null)
+        if (cr.TopLeft + cr.TopRight + cr.BottomRight + cr.BottomLeft <= 0 && TopLine is null && BottomLine is null && soft is null && OuterLine is null)
         {
             base.OnRender(dc);
             return;
@@ -111,6 +157,7 @@ internal class SmoothBorder : Border
             rings = null;
         }
         if (soft is { } s) DrawSoftShadow(dc, size, s);
+        if (OuterLine is { } outer) dc.DrawGeometry(null, OuterPen(outer), OuterPath(size, CornerRadius));
         if (Background is { } bg) dc.DrawGeometry(bg, null, fill);
         if (TopLine is not null || BottomLine is not null)
         {
@@ -138,6 +185,27 @@ internal class SmoothBorder : Border
         penBrush = line;
         penThickness = t;
         return pen;
+    }
+
+    private Pen? outerPen;
+    private Geometry? outerPath;
+    private (Size size, CornerRadius radius) outerFor;
+
+    private Pen OuterPen(Brush line)
+    {
+        if (outerPen is not null && ReferenceEquals(outerPen.Brush, line)) return outerPen;
+        outerPen = new Pen(line, 1);
+        if (line.IsFrozen) outerPen.Freeze(); // see LinePen: the palette's brushes are recoloured in place
+        return outerPen;
+    }
+
+    /// The outline grown by half a pixel, so a 1 px line on it lies wholly outside the shape.
+    private Geometry OuterPath(Size size, CornerRadius r)
+    {
+        if (outerPath is not null && outerFor == (size, r)) return outerPath;
+        outerPath = Shape(new Rect(-0.5, -0.5, size.Width + 1, size.Height + 1), Radii.Grown(r, 0.5));
+        outerFor = (size, r);
+        return outerPath;
     }
 
     /// RingCount copies of the shape, `depth` lower, from half the blur narrower to half the blur wider, laid over one

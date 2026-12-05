@@ -116,6 +116,7 @@ internal sealed class Row : SmoothBorder
         }
         if (digit is not { } d) return;
         var cap = Keys.Cap(d.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (inked) SelectedInk.Set(cap, true); // put on a row already lit
         cap.Margin = new Thickness(8, 0, 0, 0);
         number = cap;
         if (numberColumn < 0)
@@ -173,8 +174,10 @@ internal sealed class Row : SmoothBorder
             Background = Brushes.Transparent;
             return;
         }
-        // the chosen row by its fill alone (no mark in the accent: that is for what is on)
-        Background = lifted ? Theme.P.Popup : selected ? Theme.P.Selected : hover && Selectable ? Theme.P.Hover : Brushes.Transparent;
+        // the chosen row by its fill alone (no mark in the accent: that is for what is on); 이슬 fills a list's chosen
+        // row with the accent instead (Filled)
+        bool filled = Filled;
+        Background = lifted ? Theme.P.Popup : filled ? Theme.P.Dew.Sel : selected ? Theme.P.Selected : hover && Selectable ? Theme.P.Hover : Brushes.Transparent;
         if (side is not null) side.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         if (selected && enter is null && enterColumn >= 0)
         {
@@ -185,7 +188,20 @@ internal sealed class Row : SmoothBorder
             enter = cap;
         }
         if (enter is not null) enter.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        if (filled == inked) return;
+        // the light and shade lines of the fill, and its OffWhite words; only a row that was filled gives them back,
+        // so the default style never reaches here
+        TopLine = filled ? Theme.P.Dew.SelTop : null;
+        BottomLine = filled ? Theme.P.Dew.SelBottom : null;
+        SelectedInk.Set(Cells, filled);
+        inked = filled;
     }
+
+    private bool inked; // its words are OffWhite on the accent (SelectedInk)
+
+    /// 이슬: the chosen row of a list (Selectable: launcher results, the actions panel, menus and pickers) filled with
+    /// the accent. A settings line (not Selectable) keeps the plain fill under its controls.
+    private bool Filled => selected && !lifted && Selectable && UiStyle.Dew && ShowsCells;
 
     /// The item's side action as a small button at the row's end, shown only on the selected row (not on hover).
     private void AddSide(ResultItem item)

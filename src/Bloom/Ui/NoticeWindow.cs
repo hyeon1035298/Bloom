@@ -340,7 +340,7 @@ internal sealed class NoticeWindow : Window
                     new SmoothBorder
                     {
                         Background = Theme.P.Hover,
-                        CornerRadius = Radii.Control(4),
+                        Role = () => Radii.Control(4),
                         Padding = new Thickness(4, 0, 4, 1),
                         Margin = new Thickness(6, 0, 0, 0),
                         VerticalAlignment = VerticalAlignment.Center,
@@ -357,7 +357,7 @@ internal sealed class NoticeWindow : Window
             text.Children.Add(new SmoothBorder
             {
                 Background = Theme.P.Well,
-                CornerRadius = Radii.Card(7),
+                Role = () => Radii.Card(7),
                 Padding = new Thickness(8, 5, 8, 6),
                 Margin = new Thickness(0, 6, 0, 0),
                 Child = new ScrollViewer
@@ -407,7 +407,7 @@ internal sealed class NoticeWindow : Window
             Background = Theme.P.Solid,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Window(14),
+            Role = () => Radii.Window(14),
             Padding = new Thickness(14, 12, 16, 12),
             Width = 330,
             Margin = new Thickness(10, 4, 10, 4),
