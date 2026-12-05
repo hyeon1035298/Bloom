@@ -12,7 +12,7 @@ namespace Bloom.Ui;
 internal sealed partial class SettingsView
 {
     /// 이슬: how far the lines sit in from the sidebar's edges, and their words from the line's.
-    private const double DewNavInset = 10, DewNavPad = 8;
+    private const double DewNavInset = DewTones.SideInset, DewNavPad = 8;
 
     /// 이슬: the gap between a tile and its name; a sub-page's name lines up with its parent's.
     private const double DewTileGap = 9, DewSubIndent = DewNavPad + NavTiles.Size + DewTileGap;
@@ -87,19 +87,16 @@ internal sealed partial class SettingsView
     /// its bottom), another lit under the mouse; a click opens its category.
     private SmoothBorder DewLine(string key, bool on, double height, Thickness padding, FrameworkElement content)
     {
-        var tones = DewTones.Now;
         var item = new SmoothBorder
         {
             Height = height,
             CornerRadius = Radii.Row(8),
             Margin = new Thickness(DewNavInset, 0, DewNavInset, 0),
             Padding = padding,
-            Background = on ? DewTones.Selected() : Brushes.Transparent,
-            TopLine = on ? tones.SelectedTop : null,
-            BottomLine = on ? tones.SelectedBottom : null,
             Cursor = Cursors.Hand,
             Child = content,
         };
+        DewTones.Select(item, on);
         if (!on)
         {
             item.MouseEnter += (_, _) => item.Background = Theme.P.Hover;

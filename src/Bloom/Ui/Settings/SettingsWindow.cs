@@ -125,11 +125,13 @@ internal sealed class SettingsWindow : Window
         var footLine = new SmoothBorder { Background = Theme.P.Line };
         Grid.SetRow(footLine, 2);
         main.Children.Add(footLine);
-        // the left of the foot: a change needs no saving
-        var saved = Theme.T(Tr("바꾼 값은 바로 들어갑니다", "Changes apply immediately"), 12, Theme.P.TextFaint, Theme.Regular, false);
-        saved.Margin = new Thickness(16, 0, 0, 0);
-        Grid.SetRow(saved, 3);
-        main.Children.Add(saved);
+        // the left of the foot: a change needs no saving, cut short before the keys in a narrow window
+        var footRow = new Grid();
+        footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var saved = Theme.T(Tr("바꾼 값은 바로 들어갑니다", "Changes apply immediately"), 12, Theme.P.TextFaint, Theme.Regular);
+        saved.Margin = new Thickness(16, 0, 12, 0);
+        footRow.Children.Add(saved);
         var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         void Hint(string label, string keys, bool divider)
         {
@@ -143,8 +145,10 @@ internal sealed class SettingsWindow : Window
         Hint(Tr("바꾸기", "Change"), "Enter", true);
         Hint(Tr("고르기", "Select"), "←→", true);
         Hint(Tr("닫기", "Close"), "Esc", false);
-        Grid.SetRow(foot, 3);
-        main.Children.Add(foot);
+        Grid.SetColumn(foot, 1);
+        footRow.Children.Add(foot);
+        Grid.SetRow(footRow, 3);
+        main.Children.Add(footRow);
         Grid.SetColumn(main, 2);
         root.Children.Add(main);
         Content = root;

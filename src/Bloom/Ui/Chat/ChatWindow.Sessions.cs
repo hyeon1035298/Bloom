@@ -35,8 +35,8 @@ internal sealed partial class ChatWindow
     private readonly Grid sideHead = new() { Margin = new Thickness(16, 0, 8, 0) };
 
     /// 이슬: the window buttons' squares in from the window's edge (their circles 16 in, as in the settings window),
-    /// and the gap after them.
-    private const double DewHeadInset = 12, DewLightsGap = 8;
+    /// and the gap after them, wide enough that the app's mark after the green one does not read as a fourth button.
+    private const double DewHeadInset = 12, DewLightsGap = 22;
 
     private FrameworkElement BuildSide()
     {
@@ -255,6 +255,8 @@ internal sealed partial class ChatWindow
     private SmoothBorder Item(ChatThread t, ChatGroup? group)
     {
         bool on = ReferenceEquals(t, thread), live = host.Chats.IsLive(t);
+        bool filled = on && UiStyle.Dew; // 이슬: the open one filled with the selection shade, its words and marks OffWhite
+        Brush ink = filled ? Palette.OffWhiteBrush : Theme.P.Text, faint = filled ? Palette.OffWhiteBrush : Theme.P.TextFaint, mark = filled ? Palette.OffWhiteBrush : Theme.P.Accent;
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -265,23 +267,23 @@ internal sealed partial class ChatWindow
             var dot = new Ellipse { Width = 7, Height = 7, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
             if (t.Busy)
             {
-                dot.Stroke = Theme.P.Accent;
+                dot.Stroke = mark;
                 dot.StrokeThickness = 1.6;
                 dot.ToolTip = Tr("답하는 중", "Replying");
             }
             else
             {
-                dot.Fill = Theme.P.Accent;
+                dot.Fill = mark;
                 dot.ToolTip = Tr("세션 실행 중 · 바로 답변 가능", "Session active · Ready to reply immediately");
             }
             g.Children.Add(dot);
         }
-        var title = Theme.T(NameOf(t), 13, Theme.P.Text, on ? Theme.Semi : Theme.Regular);
+        var title = Theme.T(NameOf(t), 13, ink, on ? Theme.Semi : Theme.Regular);
         title.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(title, 1);
         g.Children.Add(title);
         string sub = t.Busy ? Tr("답하는 중", "Replying") : ShortWho(t.Model) + " · " + Engine.Ago(DateTimeOffset.FromUnixTimeMilliseconds(t.Updated).LocalDateTime);
-        var meta = Theme.T(sub, 11, Theme.P.TextFaint, Theme.Regular, false);
+        var meta = Theme.T(sub, 11, faint, Theme.Regular, false);
         meta.VerticalAlignment = VerticalAlignment.Center;
         meta.Margin = new Thickness(8, 1, 0, 0);
         Grid.SetColumn(meta, 2);
@@ -306,6 +308,9 @@ internal sealed partial class ChatWindow
                 host.DeleteThread(t);
             }));
         }
+        if (filled)
+            foreach (var b in buttons.Children.OfType<SmoothBorder>())
+                if (b.Child is TextBlock glyph) glyph.Foreground = Palette.OffWhiteBrush;
         Grid.SetColumn(buttons, 3);
         g.Children.Add(buttons);
         FrameworkElement content = g;
@@ -319,11 +324,12 @@ internal sealed partial class ChatWindow
             content = row;
         }
 
+        double inset = UiStyle.Dew ? DewTones.SideInset : 8;
         var item = new SmoothBorder
         {
             Height = 32,
             CornerRadius = Radii.Row(8),
-            Margin = new Thickness(8, 0, 8, 0),
+            Margin = new Thickness(inset, 0, inset, 0),
             Padding = new Thickness(group is null ? 10 : 26, 0, 6, 0),
             Background = on ? Theme.P.Selected : Brushes.Transparent,
             Cursor = Cursors.Hand,
@@ -331,6 +337,7 @@ internal sealed partial class ChatWindow
             Tag = group,
             ToolTip = NameOf(t),
         };
+        if (filled) DewTones.Select(item, true);
         item.MouseEnter += (_, _) =>
         {
             if (!on) item.Background = Theme.P.Hover;

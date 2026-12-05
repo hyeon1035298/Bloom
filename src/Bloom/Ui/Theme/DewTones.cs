@@ -79,6 +79,19 @@ internal sealed class DewTones
     /// 이슬's selected line: the same shade as every selected row (DewInk.Sel), which follows the accent as it changes.
     public static SolidColorBrush Selected() => Theme.P.Dew.Sel;
 
+    /// A sidebar's line (the settings categories, AI 채팅's conversations) filled as the open one when `on`: the
+    /// selection shade, a light along its top and a shade along its bottom; its words go OffWhite (the caller's).
+    public static void Select(SmoothBorder line, bool on)
+    {
+        var tones = Now;
+        line.Background = on ? Selected() : Brushes.Transparent;
+        line.TopLine = on ? tones.SelectedTop : null;
+        line.BottomLine = on ? tones.SelectedBottom : null;
+    }
+
+    /// How far a sidebar's line sits in from the sidebar's edge in 이슬, and its corner (Radii.Row).
+    public const double SideInset = 10;
+
     private static SolidColorBrush Frozen(uint argb) => Frozen(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
 
     private static SolidColorBrush Frozen(Color c)
