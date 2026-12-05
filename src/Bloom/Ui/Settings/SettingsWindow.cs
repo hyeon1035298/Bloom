@@ -267,6 +267,8 @@ internal sealed class SettingsWindow : Window
 
     public void DragHomeForQa(string key, int before) => view.DragHomeForQa(key, before);
 
+    public void GroupForQa(string title) => view.GroupForQa(title);
+
     public void Capture(string file) => Shots.Save(root, file);
 
     /// QA: the window's caption (its buttons, the green one's hit test).

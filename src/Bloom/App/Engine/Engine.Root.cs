@@ -54,7 +54,7 @@ internal sealed partial class Engine
         else if (Features.On("dates") && (DateCalc.Evaluate(text) ?? WorldClock.Evaluate(text)) is { } date)
             sections.Add(new Section(Tr("날짜 · 시간", "Date · Time")) { Items = { CalcItem("date", date) } });
 
-        var results = new Section(Tr("결과", "Results"));
+        var results = new Section(Tr("결과", "Results")) { OrderKey = ResultOrder.Results };
         if (Web.AsUrl(text) is { } url) results.Items.Add(FromUrl(url, text.Trim(), Tr("브라우저에서 열기", "Open in browser"), ItemKind.Url, Tr("링크", "Link")));
         var scored = new List<RootCandidate>();
         var learned = QueryMemory.Boosts(text); // what was picked for this line before
@@ -105,12 +105,17 @@ internal sealed partial class Engine
         RootRanking.AppendTop(scored, results.Items, MaterializeRoot);
         if (results.Items.Count > 0) sections.Add(results);
         int below = sections.Count; // what the line typed out above stays (a quicklink's "yt 고양이"); the lists below lose their hidden rows
-        if (notes is not null && !sections.Contains(notes)) sections.Add(notes);
+        if (notes is not null && !sections.Contains(notes))
+        {
+            notes.OrderKey = ResultOrder.Notes; // "메모 …" answers the line and stays on top
+            sections.Add(notes);
+        }
         if (Features.On("windows") && RootWindows(q) is { } windows) sections.Add(windows);
         if (Features.On("bookmarks") && RootBookmarks(q) is { } marks) sections.Add(marks);
         if (RootRecent(q) is { } recent) sections.Add(recent);
-        if (RootSettings(q) is { } settings) sections.Add(settings); // below apps and commands
+        if (RootSettings(q) is { } settings) sections.Add(settings);
         HiddenResults.Strip(sections, below); // the results passed over theirs already (RootRanking)
+        ResultOrder.Arrange(sections, ResultOrder.Current()); // 검색 결과 순서, below what answers the typed line
         bool strong = sections.Count > 0; // anything answered the line: the fallbacks go last
 
         var fall = new Section(strong ? Tr("다른 곳에서 찾기", "Search elsewhere") : Tr("결과 없음 · 다른 곳에서 찾기", "No results · Search elsewhere")) { Fallback = true };
@@ -188,7 +193,7 @@ internal sealed partial class Engine
             .Take(5)
             .ToList();
         if (ranked.Count == 0) return null;
-        var s = new Section(Tr("파일", "File"), "Everything");
+        var s = new Section(Tr("파일", "File"), "Everything") { OrderKey = ResultOrder.Files };
         foreach (var (f, _) in ranked) s.Items.Add(FromFile(f, false));
         return s;
     }

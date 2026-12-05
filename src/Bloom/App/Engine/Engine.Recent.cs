@@ -30,7 +30,7 @@ internal sealed partial class Engine
         if (q.Lower.Length < 2) return null;
         var found = Score(RecentFiles.List(), f => f.Match, q).Take(4).ToList();
         if (found.Count == 0) return null;
-        var s = new Section(Tr("최근 파일", "Recent Files"));
+        var s = new Section(Tr("최근 파일", "Recent Files")) { OrderKey = ResultOrder.Files }; // in the files' place
         foreach (var f in found) s.Items.Add(FromRecent(f));
         return s;
     }

@@ -21,13 +21,13 @@ internal sealed partial class Engine
         return new List<Section> { s };
     }
 
-    /// The root search: windows whose title or app matches well (at most 3), under the results.
+    /// The root search: windows whose title or app matches well (at most 3), where 검색 결과 순서 puts them.
     private Section? RootWindows(Query q)
     {
         if (!Settings.Current.WindowsInRoot || q.Lower.Length < 2) return null;
         var found = Score(OpenWindows.List(), w => w.Match, q).Take(3).ToList();
         if (found.Count == 0) return null;
-        var s = new Section(Tr("열린 창", "Open Windows"));
+        var s = new Section(Tr("열린 창", "Open Windows")) { OrderKey = ResultOrder.Windows };
         foreach (var w in found) s.Items.Add(FromWindow(w));
         return s;
     }

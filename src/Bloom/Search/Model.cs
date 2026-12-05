@@ -126,7 +126,8 @@ internal sealed class Section
     public int HomeCount; // … a list block's rows as set (Home.Count; 0: not a list), its tools' − n +
     public bool HomeFoot; // 홈 편집: a column's "+ 블록 추가" and its cards, at the end of its column (HomeRight)
     public System.Action? Reload; // a ↻ on the header (the AI usage block)
-    public bool Fallback; // the root's "다른 곳에서 찾기": late results (files) go in before it
+    public bool Fallback; // the root's "다른 곳에서 찾기": late results (files) with no section to follow go in before it
+    public string? OrderKey; // a typed search's section the user orders (Core\ResultOrder.cs); null: it keeps its place
     public readonly List<ResultItem> Items = new();
 
     public Section(string? title, string? note = null)
