@@ -303,7 +303,7 @@ internal static unsafe class OwnGlass
         uint ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP | (dew ? WS_EX_LAYERED | WS_EX_TRANSPARENT : 0);
         IntPtr under = CreateWindowEx(ex, UnderClass(), null, WS_POPUP | WS_DISABLED,
             0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero);
-        if (under == IntPtr.Zero) throw new COMException("glass window", Marshal.GetHRForLastWin32Error());
+        if (under == IntPtr.Zero) throw new InteropFailure("glass window", Marshal.GetHRForLastWin32Error());
         try
         {
             if (dew && !SetLayeredWindowAttributes(under, 0, 255, LWA_ALPHA)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError(), "dew glass window");
@@ -464,7 +464,7 @@ internal static unsafe class OwnGlass
         {
             int why = WinRt.GetInt(factory, WinRt.First + 1); // ExtendedError
             Close(ref factory);
-            throw new COMException("luminosity layer " + status, why < 0 ? why : unchecked((int)0x80004005));
+            throw new InteropFailure("luminosity layer " + status, why < 0 ? why : unchecked((int)0x80004005));
         }
         IntPtr old = made.Factory;
         Close(ref old);
@@ -592,11 +592,11 @@ internal static unsafe class OwnGlass
         var wc = new WNDCLASSEX
         {
             cbSize = Marshal.SizeOf<WNDCLASSEX>(),
-            lpfnWndProc = GetProcAddress(GetModuleHandle("user32.dll"), "DefWindowProcW"),
+            lpfnWndProc = NativeLibrary.GetExport(GetModuleHandle("user32.dll"), "DefWindowProcW"),
             hInstance = GetModuleHandle(null),
             lpszClassName = ClassName,
         };
-        if (RegisterClassEx(ref wc) == 0) throw new COMException("glass window class", Marshal.GetHRForLastWin32Error());
+        if (RegisterClassEx(ref wc) == 0) throw new InteropFailure("glass window class", Marshal.GetHRForLastWin32Error());
         registered = true;
         return ClassName;
     }
@@ -650,5 +650,4 @@ internal static unsafe class OwnGlass
     [DllImport("dwmapi.dll")] private static extern int DwmEnableBlurBehindWindow(IntPtr hwnd, ref DWM_BLURBEHIND bb);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? name);
-    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
 }

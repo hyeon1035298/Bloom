@@ -46,7 +46,7 @@ internal sealed class ElevatedWinKey : IDisposable
                 if (!ts.Exists(Sid())) return Copy.None;
             return FileVersionInfo.GetVersionInfo(Installed).FileMajorPart.ToString(CultureInfo.InvariantCulture) == WinKeyProtocol.Version ? Copy.Ready : Copy.Other;
         }
-        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is InteropFailure or COMException or IOException or UnauthorizedAccessException)
         {
             Log.Error("win-key helper", e);
             return Copy.Unknown;
@@ -81,7 +81,7 @@ internal sealed class ElevatedWinKey : IDisposable
             }
             Log.Write("win-key helper: no task");
         }
-        catch (Exception e) when (e is COMException or WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException)
+        catch (Exception e) when (e is InteropFailure or COMException or WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException)
         {
             Log.Error("win-key helper", e);
         }
@@ -128,7 +128,7 @@ internal sealed class ElevatedWinKey : IDisposable
         }
         try
         {
-            Win32.WaitForSingleObject(info.hProcess, 60_000);
+            _ = Win32.WaitForSingleObject(info.hProcess, 60_000);
             bool ok = Win32.GetExitCodeProcess(info.hProcess, out uint code) && code == 0;
             Log.Write($"win-key helper {arg}: exit {code}");
             return ok ? Elevated.Done : Elevated.Failed;

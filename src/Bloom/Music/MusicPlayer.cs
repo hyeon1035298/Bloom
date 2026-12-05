@@ -441,12 +441,11 @@ internal static class PlayerWindow
         string found = "";
         Native.Win32.EnumWindows((h, _) =>
         {
-            Native.Win32.GetWindowThreadProcessId(h, out uint pid);
-            if (!ids.Contains(pid)) return true;
+            if (Native.Win32.GetWindowThreadProcessId(h, out uint pid) == 0 || !ids.Contains(pid)) return true;
             int n = Native.Win32.GetWindowTextLength(h);
             if (n <= 0) return true;
             var sb = new StringBuilder(n + 1);
-            Native.Win32.GetWindowText(h, sb, sb.Capacity);
+            if (Native.Win32.GetWindowText(h, sb, sb.Capacity) == 0) return true;
             string song = SongOf(sb.ToString());
             if (song.Length == 0) return true;
             found = song;

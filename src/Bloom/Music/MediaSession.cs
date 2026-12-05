@@ -311,7 +311,7 @@ internal static class MediaSession
         }
         finally
         {
-            WindowsDeleteString(hstring);
+            _ = WindowsDeleteString(hstring);
         }
     }
 
@@ -335,7 +335,7 @@ internal static class MediaSession
             if (manager is not null) return manager;
             if (!mta)
             {
-                CoIncrementMTAUsage(out _); // these threads are the thread pool's: the process's multithreaded apartment
+                _ = CoIncrementMTAUsage(out _); // these threads are the thread pool's: the process's multithreaded apartment
                 mta = true;
             }
             string name = "Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager";
@@ -351,7 +351,7 @@ internal static class MediaSession
             }
             finally
             {
-                WindowsDeleteString(id);
+                _ = WindowsDeleteString(id);
             }
         }
     }

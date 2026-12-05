@@ -367,7 +367,7 @@ internal sealed class AddonArt : FrameworkElement
             double left = Math.Max(0, 3600 - Math.Floor((p - .58) * Loop));
             string big = p < .32 ? Lang.Tr("잠들 수 있음", "Can sleep")
                 : p < .58 ? Lang.Tr("끌 때까지 깨어 있음", "Awake until turned off")
-                : string.Format(Lang.Tr("{0} 남음", "{0} left"), left >= 3600 ? "1:00:00" : $"{left / 60 % 60:0}:{left % 60:00}");
+                : Lang.Tr("{0} 남음", "{0} left").Replace("{0}", left >= 3600 ? "1:00:00" : $"{left / 60 % 60:0}:{left % 60:00}", StringComparison.Ordinal);
             dc.DrawText(Text(big, 9, FontWeights.SemiBold, ink.Text), new Point(103, top + 12));
 
             var row = new Rect(103, top + 26, 114, 11);

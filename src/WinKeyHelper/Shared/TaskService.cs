@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using Bloom.Native;
 
 namespace Bloom.WinKey;
 
@@ -241,7 +242,7 @@ internal sealed unsafe class TaskService : IDisposable
     private IntPtr GetFolder(string path)
     {
         IntPtr folder = TryGetFolder(path);
-        return folder != IntPtr.Zero ? folder : throw new COMException("task folder missing", unchecked((int)0x80070003));
+        return folder != IntPtr.Zero ? folder : throw new InteropFailure("task folder missing", unchecked((int)0x80070003));
     }
 
     private IntPtr TryGetFolder(string path)
@@ -264,7 +265,7 @@ internal sealed unsafe class TaskService : IDisposable
 
     private static void Check(int hr)
     {
-        if (hr < 0) throw new COMException("Task Scheduler", hr);
+        if (hr < 0) throw new InteropFailure("Task Scheduler", hr);
     }
 
     public void Dispose()

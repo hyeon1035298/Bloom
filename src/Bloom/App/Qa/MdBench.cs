@@ -26,6 +26,7 @@ namespace Bloom.App;
 internal static class MdBench
 {
     private const int Step = 120, MaxSteps = 400, StallMs = 50;
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, IncludeFields = true };
 
     private sealed class Round
     {
@@ -123,7 +124,7 @@ internal static class MdBench
         finally
         {
             File.WriteAllText(outFile, text.ToString());
-            File.WriteAllText(Path.ChangeExtension(outFile, ".json"), JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true, IncludeFields = true }));
+            File.WriteAllText(Path.ChangeExtension(outFile, ".json"), JsonSerializer.Serialize(all, Json));
             host.Quit(save: false);
         }
     }

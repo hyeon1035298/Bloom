@@ -150,7 +150,7 @@ internal static unsafe class GlassEffect
 
     private static IntPtr QueryAndRelease(IntPtr p, Guid iid)
     {
-        if (p == IntPtr.Zero) throw new COMException("no object", unchecked((int)0x80004003));
+        if (p == IntPtr.Zero) throw new InteropFailure("no object", unchecked((int)0x80004003));
         try
         {
             WinRt.Check(Marshal.QueryInterface(p, in iid, out IntPtr q));

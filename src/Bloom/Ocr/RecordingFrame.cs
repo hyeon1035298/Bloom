@@ -63,7 +63,7 @@ internal sealed class RecordingFrame
     private static IntPtr Hole(int w, int h, int x, int y, int hw, int hh)
     {
         IntPtr all = CreateRectRgn(0, 0, w, h), hole = CreateRectRgn(x, y, x + hw, y + hh);
-        CombineRgn(all, all, hole, 4 /* RGN_DIFF */);
+        _ = CombineRgn(all, all, hole, 4 /* RGN_DIFF */);
         Win32.DeleteObject(hole);
         return all;
     }
@@ -101,7 +101,7 @@ internal sealed class RecordingFrame
         var wc = new WNDCLASSEX
         {
             cbSize = Marshal.SizeOf<WNDCLASSEX>(),
-            lpfnWndProc = GetProcAddress(GetModuleHandle("user32.dll"), "DefWindowProcW"),
+            lpfnWndProc = NativeLibrary.GetExport(GetModuleHandle("user32.dll"), "DefWindowProcW"),
             hInstance = GetModuleHandle(null),
             hCursor = LoadCursor(IntPtr.Zero, 32512 /* IDC_ARROW */),
             hbrBackground = CreateSolidBrush(rgb),
@@ -137,5 +137,4 @@ internal sealed class RecordingFrame
     [DllImport("gdi32.dll")] private static extern int CombineRgn(IntPtr dst, IntPtr a, IntPtr b, int mode);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateSolidBrush(uint rgb);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? name);
-    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
 }

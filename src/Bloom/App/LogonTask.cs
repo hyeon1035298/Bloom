@@ -5,6 +5,7 @@ using System.Security;
 using System.Security.Principal;
 using System.Threading.Tasks;
 using Bloom.Core;
+using Bloom.Native;
 using Bloom.WinKey;
 
 namespace Bloom.App;
@@ -109,7 +110,7 @@ internal static class LogonTask
                 Log.Write("logon task removed");
             }
         }
-        catch (Exception e) when (e is COMException or UnauthorizedAccessException or IOException)
+        catch (Exception e) when (e is InteropFailure or COMException or UnauthorizedAccessException or IOException)
         {
             Log.Error("logon task", e);
         }
