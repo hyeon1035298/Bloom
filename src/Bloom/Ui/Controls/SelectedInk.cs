@@ -7,8 +7,9 @@ using System.Windows.Shapes;
 namespace Bloom.Ui;
 
 /// 이슬's selected row is filled with the accent (DewInk.Sel), so what is written on it turns OffWhite: every word and
-/// glyph, a mark drawn in the accent, and the key caps, which sink into the fill (DewInk.KeySel). Each element's own
-/// colours are kept while it is lit and given back when the row is let go; pictures (app icons) stay as they are.
+/// glyph, a mark drawn in the accent, the key caps, which sink into the fill (DewInk.KeySel), and an icon's tile, a
+/// light one in either theme (DewInk.TileSel). Each element's own colours are kept while it is lit and given back when
+/// the row is let go; pictures (app icons) stay as they are.
 internal static class SelectedInk
 {
     private sealed class Kept
@@ -43,6 +44,10 @@ internal static class SelectedInk
                 Lit.Add(b, new Kept { Brush = b.Background, Bottom = b.BottomLine });
                 b.Background = p.Dew.KeySel;
                 b.BottomLine = null;
+                break;
+            case SmoothBorder b when (ReferenceEquals(b.Background, p.Tile) || ReferenceEquals(b.Background, p.AccentSoft)) && !Lit.TryGetValue(b, out _):
+                Lit.Add(b, new Kept { Brush = b.Background, Bottom = b.BottomLine });
+                b.Background = p.Dew.TileSel;
                 break;
             case Image:
                 return;

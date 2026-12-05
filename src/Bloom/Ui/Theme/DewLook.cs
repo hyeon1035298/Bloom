@@ -32,7 +32,7 @@ internal sealed record DewLook(Color Tint, Color Field, Color Edge, Color RimTop
 
     public static readonly DewLook Light = new(
         Tint: Color.FromArgb(189, 242, 242, 246), // .74
-        Field: Color.FromArgb(235, 250, 250, 250), // .92
+        Field: Color.FromArgb(219, 250, 250, 250), // .86
         Edge: Color.FromArgb(33, 17, 17, 17), // .13
         RimTop: Color.FromArgb(240, 248, 248, 248), // .94
         RimMid: Color.FromArgb(128, 248, 248, 248), // .50

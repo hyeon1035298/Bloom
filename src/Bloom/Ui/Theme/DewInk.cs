@@ -14,7 +14,9 @@ internal sealed class DewInk
     /// light-theme colour in both themes, so a row is the same in each (rose: #CB3967) and the dark theme's paler
     /// accent does not make it pinker; Apply and Recolor are given that colour. In the dark theme a shade that would
     /// melt into the glass (gray, a dark colour of one's own) is lifted until it stands out (Accents.SelectionShade).
-    public readonly SolidColorBrush Sel = new(), SelTop = new(), SelBottom = new(), KeySel = new();
+    /// An icon's tile on it is one light fill in both themes (TileSel): the themes' own tiles are a light one and a
+    /// dark one, which made the same row two different ones.
+    public readonly SolidColorBrush Sel = new(), SelTop = new(), SelBottom = new(), KeySel = new(), TileSel = new();
 
     /// A menu or popup list: its fill, the line just inside its edge (bright along the top, fading down) and the dark
     /// line just outside it. A popup is a window of its own with no backdrop to blur, so the fill is opaque: see-through,
@@ -89,6 +91,7 @@ internal sealed class DewInk
             Set(WellTop, 0x17040408);
         }
         Set(KeySel, 0x33040408);
+        Set(TileSel, 0x24FFFFFF);
         Set(KnobShade, 0x4D040408);
         Set(SegOnShade, 0x2E040408);
         Recolor(accent);
