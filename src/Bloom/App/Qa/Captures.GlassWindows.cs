@@ -131,31 +131,40 @@ internal static partial class Captures
         win.Close();
     }
 
-    /// The style switched while the windows are open, and back: the default style's grabs before and after.
+    /// The style switched while the windows are open, and back: the default style's grabs before and after. In 이슬
+    /// the window buttons' hit test on the glass (the green one HTMAXBUTTON, beside them the drag band's HTCAPTION).
     private static async Task Switches(Host host, StringBuilder log, Window backdrop, Win32.RECT monitor, int display, Func<string, string> named)
     {
         SettingEffects.UiStyle(UiStyle.DefaultKey);
         SettingEffects.Theme("dark");
-        var sw = await Open(() => new SettingsWindow(host), backdrop, monitor);
+        var sw = (SettingsWindow)await Open(() => new SettingsWindow(host), backdrop, monitor);
         IntPtr h = new WindowInteropHelper(sw).Handle;
-        ((SettingsWindow)sw).Page("general");
+        sw.Page("general");
+        var cw = (ChatWindow)await Open(() => new ChatWindow(host, host.Chats.Threads[0]), backdrop, monitor);
+        cw.Left = backdrop.Left + 1400;
+        IntPtr c = new WindowInteropHelper(cw).Handle;
         var l = host.Window;
         l.Go(Mode.Root, "메모");
         l.Place(display);
         l.Show();
         await Task.Delay(900);
-        var before = (Grab(h, named("switch-settings-before"), monitor), Grab(l.Handle, named("switch-launcher-before"), monitor));
+        (byte[]? Settings, byte[]? Chat, byte[]? Launcher) Grabs(string step) =>
+            (Grab(h, named($"switch-settings-{step}"), monitor), Grab(c, named($"switch-chat-{step}"), monitor), Grab(l.Handle, named($"switch-launcher-{step}"), monitor));
+        var before = Grabs("before");
         SettingEffects.UiStyle(UiStyle.DewKey);
         await Task.Delay(900);
-        Grab(h, named("switch-settings-dew"), monitor);
-        Grab(l.Handle, named("switch-launcher-dew"), monitor);
+        Grabs("dew");
         int unders = UnderWindows();
-        var dewRegion = GetWindowRgnBox(h, out _) != 0;
+        var dewRegion = (GetWindowRgnBox(h, out _) != 0, GetWindowRgnBox(c, out _) != 0);
+        Probe(log, "switch dew settings", sw.ChromeForQa, h);
+        Probe(log, "switch dew chat", cw.ChromeForQa, c);
         SettingEffects.UiStyle(UiStyle.DefaultKey);
         await Task.Delay(900);
-        var after = (Grab(h, named("switch-settings-after"), monitor), Grab(l.Handle, named("switch-launcher-after"), monitor));
-        log.AppendLine($"switch: in 이슬 {unders} glass windows of Bloom's, settings cut {dewRegion}; back in the default style the settings grab differs in {Differ(before.Item1, after.Item1)} px ({Differ(before.Item1, after.Item1, Faint)} by more than {Faint} levels), the launcher's in {Differ(before.Item2, after.Item2)} px ({Differ(before.Item2, after.Item2, Faint)}), settings cut {GetWindowRgnBox(h, out _) != 0}");
+        var after = Grabs("after");
+        string Diff(byte[]? a, byte[]? b) => $"{Differ(a, b)} px ({Differ(a, b, Faint)} by more than {Faint} levels)";
+        log.AppendLine($"switch: in 이슬 {unders} glass windows of Bloom's, settings cut {dewRegion.Item1}, chat cut {dewRegion.Item2}; back in the default style the settings grab differs in {Diff(before.Settings, after.Settings)}, the chat's in {Diff(before.Chat, after.Chat)}, the launcher's in {Diff(before.Launcher, after.Launcher)}; cut after: settings {GetWindowRgnBox(h, out _) != 0}, chat {GetWindowRgnBox(c, out _) != 0}");
         l.Hide();
+        cw.Close();
         sw.Close();
     }
 
