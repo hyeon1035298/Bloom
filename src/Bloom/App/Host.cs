@@ -79,11 +79,14 @@ internal sealed partial class Host
         Icons.Start(ui);
         Window = new Launcher(this) { Capturing = Opt.CaptureDir is not null };
         Tools = new ToolDock(this);
-        // a site's icon arrived: the rows showing that site take it in place (a hidden launcher builds anew when it opens)
-        Browser.Favicons.Fetched += () => ui.BeginInvoke(() =>
+        // a site's icon arrived, or the bookmarks' icons were read: the rows showing them take them in place (a hidden
+        // launcher builds anew when it opens)
+        void TakeSiteIcons() => ui.BeginInvoke(() =>
         {
             if (Window.IsVisible) Window.TakeSiteIcons();
         });
+        Browser.Favicons.Fetched += TakeSiteIcons;
+        Browser.BookmarkIcons.Changed += TakeSiteIcons;
         // read once on a worker, so the first search has them; asked once the start has settled, not during it
         if (Features.On("bookmarks")) ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Browser.Bookmarks.All());
         if (StartBench()) return;

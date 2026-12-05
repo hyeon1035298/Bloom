@@ -13,7 +13,8 @@ namespace Bloom.Browser;
 /// 브라우저 북마크 (설정 > 기능): the bookmarks of the Chromium browsers on this PC (Chrome, Edge, Whale, Brave,
 /// Vivaldi, Opera …, every profile) and of the folders added in 설정 > 런처 › 웹 검색 › 북마크 폴더, read from their
 /// `Bookmarks` files, which the browsers keep as JSON. Read only, never written; read again on a worker when a file
-/// changes, so a keystroke never waits for it (the search uses the list read last).
+/// changes, so a keystroke never waits for it (the search uses the list read last). Their icons come from the same
+/// profile folders (BookmarkIcons), read right after.
 internal static class Bookmarks
 {
     /// Where each browser keeps its profiles (under %LOCALAPPDATA%, Opera under %APPDATA%).
@@ -94,11 +95,17 @@ internal static class Bookmarks
         if (now == Volatile.Read(ref stamp)) return;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var list = new List<Bookmark>();
+        var profiles = new List<(string profile, List<string> urls)>(); // each file's folder holds its browser's Favicons
         foreach (var (path, from) in files)
-            foreach (var b in Read(path, from))
+        {
+            var read = Read(path, from);
+            profiles.Add((Path.GetDirectoryName(path) ?? "", read.Select(b => b.Url).ToList()));
+            foreach (var b in read)
                 if (seen.Add(b.Url)) list.Add(b);
+        }
         Volatile.Write(ref all, list);
         Volatile.Write(ref stamp, now); // only once read: a failed read is tried again at the next look
+        BookmarkIcons.Read(profiles); // after the list is out: the search has the bookmarks while their icons are read
     }
 
     /// The files found within Rediscover for the same folders, else found now.
@@ -154,7 +161,7 @@ internal static class Bookmarks
         }
     }
 
-    private static IEnumerable<Bookmark> Read(string path, string from)
+    private static List<Bookmark> Read(string path, string from)
     {
         try
         {
@@ -165,7 +172,7 @@ internal static class Bookmarks
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             Log.Write("bookmarks " + from + ": " + e.Message);
-            return Array.Empty<Bookmark>();
+            return new List<Bookmark>();
         }
     }
 

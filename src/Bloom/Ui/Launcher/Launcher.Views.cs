@@ -140,6 +140,9 @@ internal sealed partial class Launcher
     /// The ids of the rows shown, top to bottom (QA).
     public List<string> ResultIdsForQa() => rows.ConvertAll(r => r.Item?.Id ?? "");
 
+    /// Each row's icon as QA lists it: the picture file's name, or "glyph".
+    public List<string> RowIconsForQa() => rows.ConvertAll(r => r.Item?.Icon.ShellPath is { } p ? System.IO.Path.GetFileName(p) : "glyph");
+
     /// The home's week strip: the calendar on that day.
     public void OpenCalendar(DateTime day)
     {

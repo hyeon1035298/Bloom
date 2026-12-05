@@ -63,6 +63,7 @@ internal static partial class Captures
         ["edgeclip"] = EdgeClipScreens,
         ["issues"] = IssueScreens,
         ["findclip"] = FindClipScreens,
+        ["bookmarkicons"] = BookmarkIconScreens,
         ["guide"] = GuideScreens,
         ["home"] = HomeScreens,
         ["homecmd"] = HomeCommandScreens,
