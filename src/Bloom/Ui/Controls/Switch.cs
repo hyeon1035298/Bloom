@@ -11,7 +11,8 @@ namespace Bloom.Ui;
 /// right, and a short lit line in the accent shows where it came from. A change after the first draw eases over 160 ms
 /// (when Motion.Moves allows it); the first draw and a change while the switch is off screen snap.
 /// 이슬 draws the other common switch: a filled capsule (faint off, the accent on) with a light round knob on a soft
-/// shade riding from end to end; no ring, glow or lit line. Its size and the click it takes stay.
+/// shade riding from end to end (on an accent too light for it, the knob takes the accent's ink: DewInk.KnobOn); no
+/// ring, glow or lit line. Its size and the click it takes stay.
 internal sealed class Switch : SmoothBorder
 {
     private const double KnobSize = 14, Travel = 18, GlowShift = 5;
@@ -92,7 +93,7 @@ internal sealed class Switch : SmoothBorder
         {
             Background = on ? Theme.P.Accent : Theme.P.Dew.Off;
             BorderBrush = null; // the edge's room stays, undrawn
-            knob.Fill = Theme.P.Dew.Knob;
+            knob.Fill = on ? Theme.P.Dew.KnobOn : Theme.P.Dew.Knob;
             knob.Stroke = null;
             return;
         }

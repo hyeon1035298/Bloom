@@ -177,7 +177,7 @@ internal sealed class Row : SmoothBorder
         // the chosen row by its fill alone (no mark in the accent: that is for what is on); 이슬 fills a list's chosen
         // row with the accent instead (Filled)
         bool filled = Filled;
-        Background = lifted ? Theme.P.Popup : filled ? Theme.P.Dew.Sel : selected ? Theme.P.Selected : hover && Selectable ? Theme.P.Hover : Brushes.Transparent;
+        Background = lifted ? Theme.P.Popup : filled ? Theme.P.Dew.Sel : selected ? Current : hover && Selectable ? Theme.P.Hover : Brushes.Transparent;
         if (side is not null) side.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         if (selected && enter is null && enterColumn >= 0)
         {
@@ -198,6 +198,9 @@ internal sealed class Row : SmoothBorder
     }
 
     private bool inked; // its words are OffWhite on the accent (SelectedInk)
+
+    /// The chosen row's plain fill: 이슬's lighter step on a settings line (DewInk.Current), the theme's own elsewhere.
+    private Brush Current => UiStyle.Dew && !Selectable ? Theme.P.Dew.Current : Theme.P.Selected;
 
     /// 이슬: the chosen row of a list (Selectable: launcher results, the actions panel, menus and pickers) filled with
     /// the accent. A settings line (not Selectable) keeps the plain fill under its controls.

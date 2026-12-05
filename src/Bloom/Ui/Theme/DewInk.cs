@@ -18,6 +18,14 @@ internal sealed class DewInk
     /// dark one, which made the same row two different ones.
     public readonly SolidColorBrush Sel = new(), SelTop = new(), SelBottom = new(), KeySel = new(), TileSel = new();
 
+    /// A coloured tile on the selected row (the settings sidebar's): a light ring just outside it and a light along
+    /// its top (the frame's `.row.sel .app`), so a tile near the row's own shade (gray on gray) keeps its shape.
+    public readonly SolidColorBrush TileRing = new(), TileRingTop = new();
+
+    /// A settings line the keys are on (not Selectable, so not filled with Sel): one light step over its card, which
+    /// a darker one would leave as a ring round it.
+    public readonly SolidColorBrush Current = new();
+
     /// A menu or popup list: its fill, the line just inside its edge (bright along the top, fading down) and the dark
     /// line just outside it. A popup is a window of its own with no backdrop to blur, so the fill is opaque: see-through,
     /// the words under it would show as ghost letters.
@@ -26,6 +34,11 @@ internal sealed class DewInk
 
     /// A switch: its track while off, its knob and the shade under the knob.
     public readonly SolidColorBrush Off = new(), Knob = new(), KnobShade = new();
+
+    /// A switch that is on: its knob over the accent. Knob, or where the accent is too close to it for the knob to
+    /// show (gray, a pale colour of one's own) the ink written on the accent (Palette.AccentInk), so on reads at a
+    /// glance whatever the colour. Kept by Palette whenever the accent or the theme changes (OnAccent).
+    public readonly SolidColorBrush KnobOn = new();
 
     /// A segmented choice: the well, the chosen option and the shade under it; the well's inner top shadow.
     public readonly SolidColorBrush Seg = new(), SegOn = new(), SegOnShade = new(), WellTop = new();
@@ -69,6 +82,7 @@ internal sealed class DewInk
             Set(Kbd, 0x1AFFFFFF);
             Set(Thin, 0x2BFFFFFF);
             Set(WellTop, 0x3D040408);
+            Set(Current, 0x0FFFFFFF);
         }
         else
         {
@@ -89,9 +103,12 @@ internal sealed class DewInk
             Set(Kbd, 0x12111111);
             Set(Thin, 0x1C111111);
             Set(WellTop, 0x17040408);
+            Set(Current, 0x0F111111);
         }
         Set(KeySel, 0x33040408);
         Set(TileSel, 0x24FFFFFF);
+        Set(TileRing, 0x59FAFAFA);
+        Set(TileRingTop, 0x59FFFFFF);
         Set(KnobShade, 0x4D040408);
         Set(SegOnShade, 0x2E040408);
         Recolor(accent);
@@ -99,6 +116,12 @@ internal sealed class DewInk
 
     /// The accent alone changed (설정 > 일반 > 직접 고른 색 while it is dragged).
     public void Recolor(Color accent) => Sel.Color = Accents.SelectionShade(accent, dark);
+
+    /// What lies on the accent as the theme shows it (`shown`, Palette.Accent), with `ink` the words written on it
+    /// (Palette.AccentInk): an on switch's knob that stands out from it at least as a selected row from the glass
+    /// (Accents.SelectionStandOut).
+    public void OnAccent(Color shown, Color ink) =>
+        KnobOn.Color = Accents.Contrast(Knob.Color, shown) >= Accents.SelectionStandOut ? Knob.Color : ink;
 
     private static Color C(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 

@@ -51,6 +51,7 @@ internal sealed class Palette
         if (accent is { Key: not "rose" } a) Recolor(dark, a);
         Glass(glassTransparency);
         Dew.Apply(dark, Accents.Swatch(accent ?? Accents.All[0], false));
+        Dew.OnAccent(Accent.Color, AccentInk.Color);
     }
 
     /// 이슬's dark theme: the frame's dim and faint words (--muted, --faint). Its raised fields and cards are lighter than
@@ -76,6 +77,7 @@ internal sealed class Palette
     {
         Recolor(Dark, a);
         Dew.Recolor(Accents.Swatch(a, false));
+        Dew.OnAccent(Accent.Color, AccentInk.Color);
     }
 
     /// Another colour from the settings: the accent and its soft / text / selection shades. The grays stay as they are.
