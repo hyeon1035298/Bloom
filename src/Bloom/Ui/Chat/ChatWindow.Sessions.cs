@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shell;
 using System.Windows.Shapes;
 using Bloom.Ai;
 using Bloom.App;
@@ -30,6 +31,13 @@ internal sealed partial class ChatWindow
     /// Segoe Fluent's "Edit" pen: the 새 대화 key at the top of the list.
     private const char NewGlyph = '';
 
+    /// The list's bar: the window buttons (이슬), the list's name, 찾기 and 새 대화.
+    private readonly Grid sideHead = new() { Margin = new Thickness(16, 0, 8, 0) };
+
+    /// 이슬: the window buttons' squares in from the window's edge (their circles 16 in, as in the settings window),
+    /// and the gap after them.
+    private const double DewHeadInset = 12, DewLightsGap = 8;
+
     private FrameworkElement BuildSide()
     {
         var side = new Grid();
@@ -39,27 +47,35 @@ internal sealed partial class ChatWindow
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // AI 채팅, with 찾기 and 새 대화
-        var head = new Grid { Margin = new Thickness(16, 0, 8, 0) };
+        // (이슬: the window buttons,) AI 채팅, with 찾기 and 새 대화
+        var head = sideHead;
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var lights = chrome.Lights;
+        lights.VerticalAlignment = VerticalAlignment.Center;
+        lights.Margin = new Thickness(0, 0, DewLightsGap, 0);
+        head.Children.Add(lights);
         var spark = Theme.Sparkle(13, Theme.P.Accent);
         spark.VerticalAlignment = VerticalAlignment.Center;
         spark.Margin = new Thickness(0, 0, 9, 0);
+        Grid.SetColumn(spark, 1);
         head.Children.Add(spark);
         var name = Theme.T(Tr("AI 채팅", "AI Chat"), 13, Theme.P.Text, Theme.Semi);
         name.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(name, 1);
+        Grid.SetColumn(name, 2);
         head.Children.Add(name);
         var search = SmallButton(G.Search, Tr("찾기 (Ctrl+F)", "Search (Ctrl+F)"), _ => ShowFind(findCard.Visibility != Visibility.Visible));
         search.Width = search.Height = 30;
-        Grid.SetColumn(search, 2);
+        WindowChrome.SetIsHitTestVisibleInChrome(search, true); // 이슬: the bar is the window's caption
+        Grid.SetColumn(search, 3);
         head.Children.Add(search);
         var fresh = SmallButton(NewGlyph, Tr("새 대화 (Ctrl+N)", "New chat (Ctrl+N)"), _ => Open(host.Chats.New()));
         fresh.Width = fresh.Height = 30;
-        Grid.SetColumn(fresh, 3);
+        WindowChrome.SetIsHitTestVisibleInChrome(fresh, true);
+        Grid.SetColumn(fresh, 4);
         head.Children.Add(fresh);
         side.Children.Add(head);
 

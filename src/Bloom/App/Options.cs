@@ -16,6 +16,7 @@ internal sealed class Options
     public int? Display;
     public string? CaptureDir;
     public string? GlassFile;
+    public string? ChromeDir; // --qa-chrome <dir>: the settings and AI chat windows' captions on a monitor (Captures.Chrome)
     public string? ChatFile;
     public string? WarmFile; // --qa-warm: time to the first text of an answer, cold vs pre-started (WarmBench)
     public string? QaModel, QaEffort, QaAsk;
