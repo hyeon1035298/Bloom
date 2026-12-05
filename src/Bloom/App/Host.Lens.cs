@@ -307,6 +307,7 @@ internal sealed partial class Host
             {
                 Log.Error("lens clear", e);
             }
+        Browser.ImageSearch.Sweep(LensDir, TimeSpan.Zero); // a Google search page still waiting to go holds a copy too
         LastLens = null; // its file is gone; the Lens menu needs a new area
         return n;
     }

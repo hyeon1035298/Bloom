@@ -69,7 +69,9 @@ internal static partial class ImageSearch
                 }
                 return page;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
+            // the decoder and encoder that shrink a large picture refuse odd or huge ones in several ways (COMException among them)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException
+                                          or InvalidOperationException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
             {
                 Log.Write("image search: " + e.Message);
                 Remove(page); // half-written
@@ -143,6 +145,12 @@ internal static partial class ImageSearch
                 }
               }
             } catch (e) {}
+            window.addEventListener('pageshow', function (e) {
+              if (e.persisted) {
+                document.getElementById('w').hidden = true;
+                document.getElementById('m').hidden = false;
+              }
+            });
             </script>
             </body>
             </html>
