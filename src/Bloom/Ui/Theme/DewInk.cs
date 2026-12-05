@@ -12,11 +12,13 @@ internal sealed class DewInk
     /// The selected row: the accent darkened until OffWhite words read on it (Accents.SelectionShade), a light line
     /// along its top and a shade along its bottom. The key caps on it sink (KeySel). The shade comes from the accent's
     /// light-theme colour in both themes, so a row is the same in each (rose: #CB3967) and the dark theme's paler
-    /// accent does not make it pinker; Apply and Recolor are given that colour.
+    /// accent does not make it pinker; Apply and Recolor are given that colour. In the dark theme a shade that would
+    /// melt into the glass (gray, a dark colour of one's own) is lifted until it stands out (Accents.SelectionShade).
     public readonly SolidColorBrush Sel = new(), SelTop = new(), SelBottom = new(), KeySel = new();
 
     /// A menu or popup list: its fill, the line just inside its edge (bright along the top, fading down) and the dark
-    /// line just outside it. A popup is a window of its own with no backdrop to blur, so the fill is nearly opaque.
+    /// line just outside it. A popup is a window of its own with no backdrop to blur, so the fill is opaque: see-through,
+    /// the words under it would show as ghost letters.
     public readonly SolidColorBrush Menu = new(), Outer = new();
     public readonly LinearGradientBrush Rim = new() { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
 
@@ -41,13 +43,16 @@ internal sealed class DewInk
         Rim.GradientStops.Add(rimEnd);
     }
 
+    private bool dark;
+
     public void Apply(bool dark, Color accent)
     {
+        this.dark = dark;
         if (dark)
         {
             Set(SelTop, 0x2EFFFFFF);
             Set(SelBottom, 0x1F040408);
-            Set(Menu, 0xF2222227);
+            Set(Menu, 0xFF222227);
             Set(Outer, 0x8C040408);
             rimTop.Color = C(0x3DFFFFFF);
             rimMid.Color = C(0x12FFFFFF);
@@ -67,7 +72,7 @@ internal sealed class DewInk
         {
             Set(SelTop, 0x33FAFAFA);
             Set(SelBottom, 0x1A040408);
-            Set(Menu, 0xF5F6F6F9);
+            Set(Menu, 0xFFF6F6F9);
             Set(Outer, 0x21111111);
             rimTop.Color = C(0xF0F8F8F8);
             rimMid.Color = C(0x80F8F8F8);
@@ -90,7 +95,7 @@ internal sealed class DewInk
     }
 
     /// The accent alone changed (설정 > 일반 > 직접 고른 색 while it is dragged).
-    public void Recolor(Color accent) => Sel.Color = Accents.SelectionShade(accent);
+    public void Recolor(Color accent) => Sel.Color = Accents.SelectionShade(accent, dark);
 
     private static Color C(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 

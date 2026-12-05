@@ -110,7 +110,7 @@ internal static class Theme
     {
         bool dark = Core.SystemTheme.Dark(setting);
         Acrylic = WantsAcrylic();
-        P.Apply(dark, Accents.Current, Core.Settings.Current.GlassTransparency);
+        P.Apply(dark, Accents.Current, Core.Settings.Current.GlassTransparency, UiStyle.Dew);
         // a ResourceDictionary freezes what it holds, so the scroll thumb gets a fresh copy each time
         if (Application.Current is { } app) app.Resources["AL.Thumb"] = P.Thumb.CloneCurrentValue();
         Changed?.Invoke();

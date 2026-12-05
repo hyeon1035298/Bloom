@@ -43,12 +43,23 @@ internal sealed class Palette
     private static Color C(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
     /// `glassTransparency`: 설정 > 성능 > 유리 투명도, the share (%) of the screen behind that shows through the glass.
-    public void Apply(bool dark, AccentPreset? accent, int glassTransparency)
+    /// `dew`: 이슬 is the style (UiStyle.Dew), whose dark theme has lighter dim and faint words.
+    public void Apply(bool dark, AccentPreset? accent, int glassTransparency, bool dew = false)
     {
         Base(dark);
+        if (dew && dark) DewDarkText();
         if (accent is { Key: not "rose" } a) Recolor(dark, a);
         Glass(glassTransparency);
         Dew.Apply(dark, Accents.Swatch(accent ?? Accents.All[0], false));
+    }
+
+    /// 이슬's dark theme: the frame's dim and faint words (--muted, --faint). Its raised fields and cards are lighter than
+    /// the default style's, where the default's faint (#97989A) falls under 4.5:1 (a placeholder in the search capsule,
+    /// a field's icon, a focused card's sub text); these keep it, and the dim words stay brighter than the faint.
+    private void DewDarkText()
+    {
+        Set(TextDim, 0xFFCDCDD5);
+        Set(TextFaint, 0xFFBDBDC7);
     }
 
     /// The glass windows' fill over the acrylic: the solid background, see-through by the setting. Every glass window
@@ -321,8 +332,32 @@ internal static class Accents
     /// The least contrast of OffWhite words on 이슬's selected row (WCAG's 4.5:1 for text).
     public const double SelectionContrast = 4.5;
 
-    /// How much OKLCH lightness SelectionShade takes off at a time.
+    /// How far one step of SelectionShade moves the OKLCH lightness.
     private const double ShadeStep = 0.01;
+
+    /// The least contrast 이슬's selected row keeps with the dark theme's glass, to read as a row at all.
+    public const double SelectionStandOut = 1.4;
+
+    /// The dark theme's glass a selected row lies on (DewLook.Dark's frost, opaque).
+    private static readonly Color DarkGlass = Color.FromRgb(DewLook.Dark.Tint.R, DewLook.Dark.Tint.G, DewLook.Dark.Tint.B);
+
+    /// SelectionShade in the theme shown. In the dark theme a shade that barely differs from the glass (under
+    /// SelectionStandOut: gray's #2E2E2E, a dark colour of one's own) is lifted along its own hue to the lightest colour
+    /// OffWhite words still read on (SelectionContrast), so the row and the menu line under the mouse stand out.
+    public static Color SelectionShade(Color accent, bool dark)
+    {
+        var c = SelectionShade(accent);
+        if (!dark || Contrast(c, DarkGlass) >= SelectionStandOut) return c;
+        var (l, chroma, h) = Oklch.From(c);
+        var best = c;
+        for (int k = 1; l + k * ShadeStep < 1; k++)
+        {
+            var lighter = Oklch.To(l + k * ShadeStep, chroma, h);
+            if (Contrast(lighter, Palette.OffWhite) < SelectionContrast) break;
+            best = lighter;
+        }
+        return best;
+    }
 
     /// 이슬's selected row: the accent filled under OffWhite words. A colour too light for them is darkened a step at a
     /// time along its own hue (OKLCH lightness, chroma and hue kept where sRGB allows) until the words reach
