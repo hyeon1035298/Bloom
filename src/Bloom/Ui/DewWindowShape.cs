@@ -91,6 +91,11 @@ internal sealed class DewWindowShape
         // what it was on entering (a window entering at SourceInitialized was not shown yet)
         long now = Win32.GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
         SetStyle(hwnd, sysMenuWas ? now | WS_SYSMENU : now);
+        // the title bar's icon given again: a window first shown in 이슬, with no system menu, has an inactive caption
+        // without it otherwise until its icon changes (giving it the same icon again is not a change)
+        IntPtr icon = Win32.SendMessage(hwnd, WM_GETICON, new IntPtr(ICON_SMALL), IntPtr.Zero);
+        Win32.SendMessage(hwnd, WM_SETICON, new IntPtr(ICON_SMALL), IntPtr.Zero);
+        Win32.SendMessage(hwnd, WM_SETICON, new IntPtr(ICON_SMALL), icon);
         // DWM as it draws a window it was never asked about
         int def = 0, colour = DWMWA_COLOR_DEFAULT;
         _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, ref def, 4);
@@ -104,7 +109,8 @@ internal sealed class DewWindowShape
         // the title bar told whether the window is in front: WindowChrome's own handling of WM_NCACTIVATE leaves it
         // drawn as in front otherwise, a window in the background showing a lit caption
         Win32.SendMessage(hwnd, (uint)Win32.WM_NCACTIVATE, new IntPtr(w.IsActive ? 1 : 0), IntPtr.Zero);
-        ClearTypeBack.Restore(w);
+        // WPF's surface as a window opened opaque has it; ClearType asked of every element where it can't be made anew
+        if (!FreshSurface.Renew(w)) ClearTypeBack.Restore(w);
     }
 
     private static void SetStyle(IntPtr hwnd, long style)
@@ -160,6 +166,8 @@ internal sealed class DewWindowShape
     }
 
     private const int GWL_STYLE = -16, WM_NCHITTEST = 0x0084, HTCAPTION = 2;
+    private const uint WM_GETICON = 0x007F, WM_SETICON = 0x0080;
+    private const int ICON_SMALL = 0;
     private const long WS_SYSMENU = 0x80000;
     private const int DWMWA_COLOR_DEFAULT = unchecked((int)0xFFFFFFFF);
 }

@@ -10,6 +10,8 @@ namespace Bloom.Ui;
 /// it and after a render mode change). Back in the default style, whose surfaces are opaque, every element of such a
 /// window asks for ClearType again (RenderOptions.ClearTypeHint), the ones it loads later too (a page, a list row);
 /// each layer (a fade, a scrolled clip) goes by its own element's hint. Entering 이슬 again takes the hints off.
+/// The fallback for where FreshSurface can't make the surface anew: ClearType over a surface with alpha still lands a
+/// few levels off the words of a window opened opaque.
 internal static class ClearTypeBack
 {
     private static readonly HashSet<Window> windows = [];
