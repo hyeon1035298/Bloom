@@ -22,6 +22,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
 {
     private readonly Host host;
     private readonly Grid root = new() { Background = Theme.P.Solid };
+    private readonly DewWindowShape shape;
     private readonly ChatView chat;
     private readonly TextBlock title = Theme.T("", 13, Theme.P.Text, Theme.Semi);
     private readonly TextBlock where = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular);
@@ -111,6 +112,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Grid.SetColumn(main, 2);
         root.Children.Add(main);
         Content = root;
+        shape = new DewWindowShape(this, root);
         Theme.Scaled(this, root); // 설정 > 일반 > 크기
 
         PreviewKeyDown += OnKey;
@@ -168,7 +170,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             OmpCatalog.Updated -= OnCatalog;
             Theme.Changed -= OnTheme;
         };
-        SourceInitialized += (_, _) => Shots.SolidCaption(this);
+        SourceInitialized += (_, _) => shape.Apply();
         Loaded += (_, _) => input.Focus();
         if (T3.Present) _ = T3.Refresh(projects: true);
         Open(first);
@@ -524,8 +526,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
 
     private void OnTheme()
     {
-        Shots.SolidCaption(this);
-        root.Background = Background = Theme.P.Solid;
+        if (!shape.Apply()) root.Background = Background = Theme.P.Solid; // 이슬: the glass's
         chat.Show(thread);
         Header();
         BuildList();

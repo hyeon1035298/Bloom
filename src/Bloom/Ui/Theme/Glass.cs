@@ -28,6 +28,7 @@ internal static class Glass
     {
         IntPtr hwnd = new WindowInteropHelper(w).Handle;
         if (hwnd == IntPtr.Zero) return;
+        DewGlass.Leave(hwnd); // back from 이슬 (nothing for a window that never was)
         int v = dark ? 1 : 0;
         _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_USE_IMMERSIVE_DARK_MODE, ref v, 4);
         int corner = Win32.DWMWCP_ROUND;

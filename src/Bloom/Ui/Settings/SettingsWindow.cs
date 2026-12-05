@@ -16,6 +16,7 @@ internal sealed class SettingsWindow : Window
     private readonly TextBox box;
     private readonly TextBlock placeholder;
     private readonly Grid root;
+    private readonly DewWindowShape shape;
 
     public SettingsWindow(Host host)
     {
@@ -125,6 +126,7 @@ internal sealed class SettingsWindow : Window
         Grid.SetColumn(main, 2);
         root.Children.Add(main);
         Content = root;
+        shape = new DewWindowShape(this, root);
         Theme.Scaled(this, root); // 설정 > 일반 > 크기
         // a small screen, or a large 크기, still shows the whole window
         Width = System.Math.Min(Width, SystemParameters.WorkArea.Width);
@@ -171,7 +173,8 @@ internal sealed class SettingsWindow : Window
         view.Build(box.Text);
     }
 
-    private void Frame() => Shots.SolidCaption(this);
+    /// The title bar coloured as the window (default style), or 이슬's glass window (DewWindowShape).
+    private void Frame() => shape.Apply();
 
 
     /// The list again (a connection or the Tool changed state).

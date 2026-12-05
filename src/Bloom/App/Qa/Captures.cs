@@ -221,7 +221,8 @@ internal static partial class Captures
             backdrop.Show();
             Native.Win32.SetWindowPos(new WindowInteropHelper(backdrop).Handle, Native.Win32.HWND_TOPMOST, mr.Left, mr.Top, mr.Right - mr.Left, mr.Bottom - mr.Top, Native.Win32.SWP_NOACTIVATE);
             for (int i = 0; i < 40 && !host.Apps.Ready; i++) await Task.Delay(100);
-            foreach (string theme in new[] { "dark", "light" })
+            if (Environment.GetEnvironmentVariable("BLOOM_QA_GLASS_WINDOWS") == "1") await GlassWindows(host, file, display, backdrop, mr, info.rcWork);
+            else foreach (string theme in new[] { "dark", "light" })
             {
                 Theme.Apply(theme);
                 w.Go(Mode.Root, "메모");

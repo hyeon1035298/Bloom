@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -16,6 +17,8 @@ namespace Bloom.Ui;
 /// never hit (the glass window covers it). The glass window shows it through its Tint
 /// as it showed DWM's acrylic. One compositor on the UI thread serves every window; when composition fails, the
 /// windows keep DWM's acrylic (Glass.Apply).
+/// 이슬 (ShowDew) puts a DewChrome in that window instead of the one glass sprite: the window is then larger than the
+/// glass window by the pieces' shadows and lets every click through. A failure there ends 이슬's glass only (DewFailed).
 internal static unsafe class OwnGlass
 {
     private sealed class Layer(IntPtr glass, IntPtr under, IntPtr target, IntPtr visual)
@@ -28,12 +31,16 @@ internal static unsafe class OwnGlass
         public bool On, Topmost, Zoomed;
         public uint Affinity; // the glass window's display affinity, as last given to the glass
         public HwndSourceHook? Hook;
+        public DewChrome? Dew; // 이슬's pieces (Visual is then the chrome's root); null: the default style's one sprite
+        public Func<int, int, bool, DewShape>? Shape; // 이슬: the pieces at the window's size (maximized: square, no shadow)
+        public bool Solid; // 이슬 without transparency effects: the pieces in their solid colour instead of the glass
     }
 
     private static IntPtr compositor; // ICompositor
     private static IntPtr queue; // the UI thread's DispatcherQueueController, which the compositor needs; kept for good
     private static int thread;
     private static bool broken; // composition failed: DWM's acrylic from then on
+    private static bool dewBroken; // 이슬's glass failed: 이슬 windows draw their pieces themselves from then on; the default glass goes on
     private static readonly Dictionary<IntPtr, Layer> layers = [];
     private static readonly Dictionary<bool, (float Amount, IntPtr Factory)> factories = []; // ICompositionEffectFactory
     private static WinEventProc? onCloak; // held: Windows calls it for as long as Bloom runs
@@ -46,20 +53,13 @@ internal static unsafe class OwnGlass
         if (broken) return false;
         try
         {
+            if (layers.TryGetValue(hwnd, out var was) && was.Dew is not null) Remove(hwnd); // back from 이슬: its glass is another window
             if (!layers.TryGetValue(hwnd, out var layer))
             {
                 IntPtr c = Compositor();
                 if (c == IntPtr.Zero || HwndSource.FromHwnd(hwnd) is not { } source) return false;
-                layer = Make(c, hwnd);
-                layers[hwnd] = layer;
-                WatchCloaks();
-                layer.Hook = (IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) =>
-                {
-                    if (msg == WM_WINDOWPOSCHANGED) Follow(layer);
-                    return IntPtr.Zero;
-                };
-                source.AddHook(layer.Hook);
-                w.Closed += (_, _) => Remove(hwnd);
+                layer = Make(c, hwnd, dew: false);
+                Attach(w, hwnd, layer, source);
             }
             Paint(layer, dark);
             if (!layer.On) SeeThrough(hwnd, true);
@@ -76,6 +76,95 @@ internal static unsafe class OwnGlass
         }
     }
 
+    /// 이슬's glass under `hwnd`: the pieces `shape` gives at the window's size, each with its rim, outer line and shadow
+    /// (DewChrome), in a window reaching past the glass window by the shadows that lets clicks through. `solid`:
+    /// transparency effects off, the pieces in their solid colour. False when the chrome can't be made: the caller
+    /// draws the pieces itself. A failure here leaves the default style's glass (`broken`) alone.
+    public static bool ShowDew(Window w, IntPtr hwnd, bool dark, Func<int, int, bool, DewShape> shape, bool solid)
+    {
+        if (dewBroken) return false;
+        try
+        {
+            if (layers.TryGetValue(hwnd, out var was) && was.Dew is null) Remove(hwnd); // the default style's glass: 이슬's is another window
+            if (!layers.TryGetValue(hwnd, out var layer))
+            {
+                IntPtr c = Compositor();
+                if (c == IntPtr.Zero || HwndSource.FromHwnd(hwnd) is not { } source) return false;
+                layer = Make(c, hwnd, dew: true);
+                Attach(w, hwnd, layer, source);
+                layer.Dew!.SetActive(Win32.GetForegroundWindow() == hwnd);
+            }
+            layer.Shape = shape;
+            layer.Solid = solid;
+            Paint(layer, dark);
+            if (!layer.On) SeeThrough(hwnd, true);
+            layer.On = true;
+            Follow(layer);
+            return !dewBroken;
+        }
+        catch (Exception e)
+        {
+            DewFailed(e);
+            return false;
+        }
+    }
+
+    /// The window leaves 이슬: its glass's window goes, and its clear pixels show the frame colour again until the
+    /// default glass (Show) is put under it.
+    public static void RemoveDew(IntPtr hwnd)
+    {
+        if (!layers.TryGetValue(hwnd, out var layer) || layer.Dew is null) return;
+        Remove(hwnd);
+        SeeThrough(hwnd, false);
+    }
+
+    /// Whether 이슬's glass has failed in this run (its windows draw their own fill).
+    public static bool DewBroken => dewBroken;
+
+    /// 이슬's glass failed (a composition call refused): logged once, every 이슬 glass taken away, and the windows
+    /// repainted after this message, when they find it broken and draw their pieces themselves. Never thrown on into a
+    /// window message.
+    private static void DewFailed(Exception e)
+    {
+        Log.Error("dew glass", e);
+        if (dewBroken) return;
+        dewBroken = true;
+        foreach (var h in layers.Where(l => l.Value.Dew is not null).Select(l => l.Key).ToList())
+        {
+            Remove(h);
+            SeeThrough(h, false);
+        }
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() => Theme.Apply(Settings.Current.Theme));
+    }
+
+    /// A new layer kept for `hwnd`: it follows the window (and 이슬's, whether it is in use) and goes with it.
+    private static void Attach(Window w, IntPtr hwnd, Layer layer, HwndSource source)
+    {
+        layers[hwnd] = layer;
+        WatchCloaks();
+        layer.Hook = (IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) =>
+        {
+            if (msg == WM_WINDOWPOSCHANGED) Follow(layer);
+            else if (msg == WM_ACTIVATE && layer.Dew is { } chrome) Guard(() => chrome.SetActive((wp.ToInt64() & 0xFFFF) != 0));
+            return IntPtr.Zero;
+        };
+        source.AddHook(layer.Hook);
+        w.Closed += (_, _) => Remove(hwnd);
+    }
+
+    /// 이슬's chrome asked for something inside a window message: a failure ends 이슬's glass, never the message.
+    private static void Guard(Action work)
+    {
+        try
+        {
+            work();
+        }
+        catch (Exception e)
+        {
+            DewFailed(e);
+        }
+    }
+
     /// No glass under the window (transparency effects off, or DWM's acrylic instead).
     public static void Hide(IntPtr hwnd)
     {
@@ -88,7 +177,7 @@ internal static unsafe class OwnGlass
     /// A captioned window with no system backdrop fills its extended frame with DWM's frame colour where its drawing is
     /// clear; blur-behind with an empty region (no blur is drawn since Windows 8) makes the clear pixels show what is
     /// under the window instead: the glass.
-    private static void SeeThrough(IntPtr hwnd, bool on)
+    internal static void SeeThrough(IntPtr hwnd, bool on)
     {
         IntPtr none = on ? CreateRectRgn(0, 0, -1, -1) : IntPtr.Zero;
         var bb = new DWM_BLURBEHIND { dwFlags = 1 | 2 /* DWM_BB_ENABLE | DWM_BB_BLURREGION */, fEnable = on, hRgnBlur = none };
@@ -111,13 +200,14 @@ internal static unsafe class OwnGlass
         if (broken) return;
         try
         {
-            foreach (var layer in layers.Values)
-                if (layer.On) Paint(layer, layer.PaintedFor.Dark);
+            foreach (var layer in layers.Values.ToList())
+                if (layer.On && layer.Dew is null) Paint(layer, layer.PaintedFor.Dark);
         }
         catch (Exception e)
         {
             Log.Error("own glass", e);
         }
+        foreach (var layer in layers.Values.Where(l => l.On && l.Dew is not null).ToList()) Guard(() => Paint(layer, layer.PaintedFor.Dark));
     }
 
     /// Windows cloaks a window it moves to another virtual desktop (and every window of a desktop the user leaves) and
@@ -157,7 +247,7 @@ internal static unsafe class OwnGlass
         bool zoomed = IsZoomed(layer.Glass);
         if (zoomed != layer.Zoomed)
         {
-            int corner = zoomed ? DWMWCP_DONOTROUND : Win32.DWMWCP_ROUND;
+            int corner = zoomed || layer.Dew is not null ? DWMWCP_DONOTROUND : Win32.DWMWCP_ROUND;
             _ = Win32.DwmSetWindowAttribute(layer.Under, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, 4);
             layer.Zoomed = zoomed;
         }
@@ -170,26 +260,61 @@ internal static unsafe class OwnGlass
             var w = info.rcWork;
             r = new Win32.RECT { Left = Math.Max(r.Left, w.Left), Top = Math.Max(r.Top, w.Top), Right = Math.Min(r.Right, w.Right), Bottom = Math.Min(r.Bottom, w.Bottom) };
         }
+        if (layer.Dew is { } chrome && layer.Shape is { } shape && !FollowDew(layer, chrome, shape, zoomed, ref r)) return;
         Win32.SetWindowPos(layer.Under, layer.Glass, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, Win32.SWP_NOACTIVATE | SWP_NOOWNERZORDER | Win32.SWP_SHOWWINDOW);
     }
 
-    private static Layer Make(IntPtr c, IntPtr glass)
+    /// 이슬: the pieces laid out where the window `r` is, and `r` grown to the glass's window round it, by the shadows'
+    /// reach held inside the monitor's work area (DewReach; none maximized). False when the chrome failed (DewFailed
+    /// has taken the layer away).
+    private static bool FollowDew(Layer layer, DewChrome chrome, Func<int, int, bool, DewShape> shape, bool zoomed, ref Win32.RECT r)
     {
-        IntPtr under = CreateWindowEx(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP, UnderClass(), null, WS_POPUP | WS_DISABLED,
+        try
+        {
+            var pieces = shape(r.Right - r.Left, r.Bottom - r.Top, zoomed);
+            var around = r;
+            var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
+            if (!zoomed && Win32.GetMonitorInfo(Win32.MonitorFromWindow(layer.Glass, 2 /* nearest */), ref info))
+                around = DewReach.Around(r, DewReach.Of(pieces.Scale), info.rcWork);
+            chrome.Layout(pieces, new Vector2(r.Left - around.Left, r.Top - around.Top));
+            r = around;
+            return true;
+        }
+        catch (Exception e)
+        {
+            DewFailed(e);
+            return false;
+        }
+    }
+
+    /// `dew`: the window reaches past the glass window by 이슬's shadows, so it is layered and transparent to the mouse
+    /// (a click on the shadow or between pieces goes to the window behind), and holds 이슬's chrome.
+    private static Layer Make(IntPtr c, IntPtr glass, bool dew)
+    {
+        uint ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP | (dew ? WS_EX_LAYERED | WS_EX_TRANSPARENT : 0);
+        IntPtr under = CreateWindowEx(ex, UnderClass(), null, WS_POPUP | WS_DISABLED,
             0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero);
         if (under == IntPtr.Zero) throw new COMException("glass window", Marshal.GetHRForLastWin32Error());
         try
         {
-            int on = 1, corner = Win32.DWMWCP_ROUND, none = Win32.DWMWA_COLOR_NONE;
+            if (dew && !SetLayeredWindowAttributes(under, 0, 255, LWA_ALPHA)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError(), "dew glass window");
+            int on = 1, corner = dew ? DWMWCP_DONOTROUND : Win32.DWMWCP_ROUND, none = Win32.DWMWA_COLOR_NONE;
             _ = Win32.DwmSetWindowAttribute(under, Win32.DWMWA_TRANSITIONS_FORCEDISABLED, ref on, 4);
             _ = Win32.DwmSetWindowAttribute(under, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, 4);
             _ = Win32.DwmSetWindowAttribute(under, Win32.DWMWA_BORDER_COLOR, ref none, 4);
             // the host backdrop draws what is behind the window only once the window allows it
             _ = Win32.DwmSetWindowAttribute(under, Win32.DWMWA_USE_HOSTBACKDROPBRUSH, ref on, 4);
             IntPtr target = IntPtr.Zero, visual = IntPtr.Zero;
+            DewChrome? chrome = null;
             try
             {
                 target = Query(Target(c, under), IID_ICompositionTarget);
+                if (dew)
+                {
+                    chrome = new DewChrome(c);
+                    SetRoot(target, chrome.Root);
+                    return new Layer(glass, under, target, chrome.Root) { Dew = chrome };
+                }
                 visual = WinRt.Call(c, 22); // ICompositor.CreateSpriteVisual
                 IntPtr v2 = Query(visual, IID_IVisual2, release: false);
                 try
@@ -205,6 +330,7 @@ internal static unsafe class OwnGlass
             }
             catch
             {
+                chrome?.Dispose();
                 Close(ref visual);
                 Close(ref target);
                 throw;
@@ -217,10 +343,69 @@ internal static unsafe class OwnGlass
         }
     }
 
+    /// The painted-for amount of a 이슬 layer in its solid colour (no glass amount applies).
+    private const float SolidPaint = -2;
+
     private static void Paint(Layer layer, bool dark)
     {
+        if (layer.Dew is { } chrome)
+        {
+            PaintDew(layer, chrome, dark);
+            return;
+        }
         float amount = Amount;
         if (layer.PaintedFor == (dark, amount)) return;
+        IntPtr brush = EffectBrush(dark, amount);
+        try
+        {
+            IntPtr asBrush = Query(brush, IID_ICompositionBrush, release: false);
+            try
+            {
+                WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)WinRt.Slot(layer.Visual, 7))(layer.Visual, asBrush)); // ISpriteVisual.put_Brush
+            }
+            finally
+            {
+                Marshal.Release(asBrush);
+            }
+        }
+        catch
+        {
+            Close(ref brush);
+            throw;
+        }
+        Close(ref layer.Brush);
+        layer.Brush = brush;
+        layer.PaintedFor = (dark, amount);
+    }
+
+    /// 이슬's pieces in the glass (or the theme's solid colour without transparency effects) and the theme's look.
+    /// The theme's colours are asked for each time: the solid colour changes with the accent too.
+    private static void PaintDew(Layer layer, DewChrome chrome, bool dark)
+    {
+        float amount = layer.Solid ? SolidPaint : Amount;
+        IntPtr brush = layer.Solid ? DewComposition.SolidBrush(compositor, Theme.P.Solid.Color) : layer.PaintedFor == (dark, amount) ? IntPtr.Zero : EffectBrush(dark, amount);
+        if (brush == IntPtr.Zero)
+        {
+            chrome.Paint(layer.Brush, DewLook.For(dark));
+            return;
+        }
+        try
+        {
+            chrome.Paint(brush, DewLook.For(dark));
+        }
+        catch
+        {
+            Close(ref brush);
+            throw;
+        }
+        Close(ref layer.Brush);
+        layer.Brush = brush;
+        layer.PaintedFor = (dark, amount);
+    }
+
+    /// The glass's brush (an ICompositionEffectBrush, the caller's): the luminosity layer over the host backdrop.
+    private static IntPtr EffectBrush(bool dark, float amount)
+    {
         IntPtr brush = WinRt.Call(Factory(dark, amount), WinRt.First); // ICompositionEffectFactory.CreateBrush
         try
         {
@@ -243,24 +428,13 @@ internal static unsafe class OwnGlass
                 Marshal.Release(c3);
                 if (backdrop != IntPtr.Zero) Marshal.Release(backdrop);
             }
-            IntPtr asBrush = Query(brush, IID_ICompositionBrush, release: false);
-            try
-            {
-                WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)WinRt.Slot(layer.Visual, 7))(layer.Visual, asBrush)); // ISpriteVisual.put_Brush
-            }
-            finally
-            {
-                Marshal.Release(asBrush);
-            }
+            return brush;
         }
         catch
         {
             Close(ref brush);
             throw;
         }
-        Close(ref layer.Brush);
-        layer.Brush = brush;
-        layer.PaintedFor = (dark, amount);
     }
 
     private static IntPtr Factory(bool dark, float amount)
@@ -295,8 +469,9 @@ internal static unsafe class OwnGlass
         {
             if (layer.Hook is not null) HwndSource.FromHwnd(hwnd)?.RemoveHook(layer.Hook);
             SetRoot(layer.Target, IntPtr.Zero);
+            IntPtr visual = layer.Dew is null ? layer.Visual : IntPtr.Zero, target = layer.Target; // 이슬's root is its chrome's
+            layer.Dew?.Dispose();
             Close(ref layer.Brush);
-            IntPtr visual = layer.Visual, target = layer.Target;
             Close(ref visual);
             Close(ref target);
         }
@@ -365,7 +540,7 @@ internal static unsafe class OwnGlass
     }
 
     /// A composition object closed (IClosable.Close: its resources go now, not with the last reference) and released.
-    private static void Close(ref IntPtr p)
+    internal static void Close(ref IntPtr p)
     {
         if (p == IntPtr.Zero) return;
         if (Marshal.QueryInterface(p, in IID_IClosable, out IntPtr closable) >= 0)
@@ -416,11 +591,12 @@ internal static unsafe class OwnGlass
         return ClassName;
     }
 
-    private const int WM_WINDOWPOSCHANGED = 0x0047;
+    private const int WM_WINDOWPOSCHANGED = 0x0047, WM_ACTIVATE = 0x0006;
     private const uint EVENT_OBJECT_CLOAKED = 0x8017, EVENT_OBJECT_UNCLOAKED = 0x8018;
     private const int DWMWCP_DONOTROUND = 1;
     private const uint WS_POPUP = 0x80000000, WS_DISABLED = 0x08000000;
     private const uint WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
+    private const uint WS_EX_LAYERED = 0x80000, WS_EX_TRANSPARENT = 0x20, LWA_ALPHA = 0x2;
     private const uint SWP_HIDEWINDOW = 0x0080, SWP_NOOWNERZORDER = 0x0200;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -455,6 +631,7 @@ internal static unsafe class OwnGlass
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern ushort RegisterClassEx(ref WNDCLASSEX wc);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CreateWindowEx(uint ex, string cls, string? name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
     private delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
     [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, WinEventProc proc, uint process, uint thread, uint flags);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
