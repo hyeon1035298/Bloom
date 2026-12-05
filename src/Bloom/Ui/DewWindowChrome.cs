@@ -28,6 +28,12 @@ internal sealed class DewWindowChrome
     /// The page beside the sidebar: 이슬's plate.
     public required Panel Page { get; init; }
 
+    /// 이슬 over the glass: the page's plate, an element of its own under the page so that it stops one pixel short of
+    /// the window's top, right and bottom edges. The glass's window underneath draws the rim there, and a plate to the
+    /// edge covered it (the dark theme's top light at about .14 over the page, .24 over the sidebar). A plain Border:
+    /// its corners are circular, as the glass's are. Put in beside the page the first time 이슬's glass shows.
+    private readonly Border plate = new() { IsHitTestVisible = false, UseLayoutRounding = false, Visibility = Visibility.Collapsed };
+
     /// `caption`: the band at the window's top (dips, at Bloom's scale 1) that drags it in 이슬.
     public DewWindowChrome(Window window, Panel root, double caption)
     {
@@ -41,6 +47,11 @@ internal sealed class DewWindowChrome
             Frame();
             Paint();
         };
+        window.StateChanged += (_, _) => FitPlate();
+        window.DpiChanged += (_, _) => FitPlate();
+        Action<double, double> scaled = (_, _) => FitPlate();
+        Theme.ScaleChanged += scaled;
+        window.Closed += (_, _) => Theme.ScaleChanged -= scaled;
     }
 
     /// The style and theme now: the window buttons, the caption and glass, the surfaces.
@@ -59,12 +70,51 @@ internal sealed class DewWindowChrome
         {
             Root.Background = window.Background = Theme.P.Solid;
             Page.Background = null;
+            LayPlate(null);
             return;
         }
         var tones = DewTones.Now;
         bool glass = shape.Fill == DewFill.None;
         Root.Background = window.Background = glass ? Brushes.Transparent : tones.Ground;
-        Page.Background = glass ? tones.PlateOver : tones.Plate;
+        bool under = LayPlate(glass ? tones.PlateOver : null);
+        // still something to hit where the plate draws for it (the page's empty places take the mouse as before)
+        Page.Background = under ? Brushes.Transparent : glass ? tones.PlateOver : tones.Plate;
+    }
+
+    /// The plate under the page in `fill`, or none (null: the page paints itself); whether it is shown.
+    private bool LayPlate(Brush? fill)
+    {
+        if (fill is null)
+        {
+            plate.Visibility = Visibility.Collapsed;
+            return false;
+        }
+        if (plate.Parent is null)
+        {
+            if (Page.Parent is not Panel host) return false;
+            Grid.SetColumn(plate, Grid.GetColumn(Page));
+            Grid.SetRow(plate, Grid.GetRow(Page));
+            Grid.SetColumnSpan(plate, Grid.GetColumnSpan(Page));
+            Grid.SetRowSpan(plate, Grid.GetRowSpan(Page));
+            host.Children.Insert(host.Children.IndexOf(Page), plate);
+        }
+        plate.Background = fill;
+        plate.Visibility = Visibility.Visible;
+        FitPlate();
+        return true;
+    }
+
+    /// The plate one physical pixel inside the window's top, right and bottom edges, its right corners the window's
+    /// less that pixel; to the edges and square while the window is maximized (the rim is off the screen then).
+    private void FitPlate()
+    {
+        if (plate.Visibility != Visibility.Visible) return;
+        IntPtr hwnd = new WindowInteropHelper(window).Handle;
+        bool whole = hwnd == IntPtr.Zero || window.WindowState == WindowState.Maximized;
+        double px = whole ? 0 : 1 / DewGlass.Scale(hwnd);
+        double corner = whole ? 0 : Radii.DewWindow - px;
+        plate.Margin = new Thickness(0, px, px, px);
+        plate.CornerRadius = new CornerRadius(0, corner, corner, 0);
     }
 
     /// Windows' title bar in the window's colour, or 이슬's shape and glass, and the green button's hit test hooked
