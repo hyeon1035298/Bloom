@@ -46,6 +46,10 @@ internal sealed class DewInk
     /// A button: its fill, the fill under the pointer and the light along its top.
     public readonly SolidColorBrush Ctl = new(), CtlHover = new(), In = new();
 
+    /// A button's hairline round it: none in the dark theme; in the light theme the default style's edge, as a white
+    /// face on a settings card (one opaque light step away) would leave only its words.
+    public readonly SolidColorBrush CtlEdge = new();
+
     /// A key cap's fill, a thin slider's track.
     public readonly SolidColorBrush Kbd = new(), Thin = new();
 
@@ -79,6 +83,7 @@ internal sealed class DewInk
             Set(Ctl, 0x1FFFFFFF);
             Set(CtlHover, 0x2BFFFFFF);
             Set(In, 0x1CFFFFFF);
+            Set(CtlEdge, 0x00FFFFFF);
             Set(Kbd, 0x1AFFFFFF);
             Set(Thin, 0x2BFFFFFF);
             Set(WellTop, 0x3D040408);
@@ -100,6 +105,7 @@ internal sealed class DewInk
             Set(Ctl, 0xD1FAFAFA);
             Set(CtlHover, 0xF2FAFAFA);
             Set(In, 0xE6FAFAFA);
+            Set(CtlEdge, 0x1A111111);
             Set(Kbd, 0x12111111);
             Set(Thin, 0x1C111111);
             Set(WellTop, 0x17040408);
