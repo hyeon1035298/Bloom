@@ -98,11 +98,10 @@ internal sealed partial class Launcher
         string text = box.Text;
         if (Mode == Mode.Root)
         {
+            // where 검색 결과 순서 puts it; the selection stays on the row it was on
             void Insert(Section s)
             {
-                int at = sections.FindIndex(x => x.Fallback);
-                if (at < 0) at = sections.Count;
-                sections.Insert(at, s);
+                sections.Insert(ResultOrder.InsertAt(sections, s.OrderKey ?? ResultOrder.Files, ResultOrder.Current()), s);
                 Render(sections, Selected?.Id, keepScroll: true);
             }
             var files = await Engine.RootFiles(text);

@@ -2550,6 +2550,13 @@ Launcher	ランチャー
 Home view when the search bar is empty, and search results	検索バーが空のときのホーム画面と検索結果
 Home Blocks	ホームブロック
 Reorder by dragging, ▲▼, or Ctrl+↑↓	ドラッグ、▲▼、Ctrl+↑↓ で並び替え
+Search Result Order	検索結果の並び順
+Top 9 matches from apps, commands, Windows settings, folders, site shortcuts and custom commands	アプリ、コマンド、Windows の設定、フォルダ、サイトショートカット、ユーザーコマンドから一致する上位9件
+Up to 3 notes with matching text	内容が一致するメモを最大3件表示
+Up to 3 open windows with matching titles	開いているウィンドウからタイトルが一致する最大3件を表示
+Up to 5 browser bookmarks	ブラウザのブックマークを最大5件表示
+Up to 3 matching settings	名前が一致する設定を最大3件表示
+Up to 5 from Everything, or recent files when it's not running	Everything から最大5件、起動していないときは最近のファイルから表示
 Drag to reorder	ドラッグして順序を変更
 Move Up (Ctrl+↑)	上へ (Ctrl+↑)
 Move Down (Ctrl+↓)	下へ (Ctrl+↓)
@@ -2562,7 +2569,7 @@ Include Files in Search	ファイルも一緒に検索
 Everything is running · Up to top 5 results	Everything 実行中 · 上位5件まで
 Everything is not running · Searches recent files	Everything オフ · 最近のファイルから検索
 Include Open Windows in Search	開いているウィンドウも一緒に検索
-Up to 3 matching windows below results · Press Enter to switch to window	タイトルが一致するウィンドウを結果の下に3件まで表示 · Enter でそのウィンドウへ移動
+Up to 3 matching windows, press Enter to switch	タイトルが一致するウィンドウを最大3件表示、Enter で切り替え
 Prioritize Previously Selected Results	選択した結果を優先表示
 Moves your last pick to the top when you type the same query again (“c” → Chrome) · Stored on this PC only	同じ語をもう一度入力したとき、前回選んだ項目を最上位に表示 (“c” → Chrome) · この PC にのみ保存
 Web Search	ウェブ検索

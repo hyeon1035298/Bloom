@@ -2550,6 +2550,13 @@ Launcher	启动器
 Home view when the search bar is empty, and search results	搜索栏为空时的主页与搜索结果
 Home Blocks	主页模块
 Reorder by dragging, ▲▼, or Ctrl+↑↓	通过拖动、▲▼ 或 Ctrl+↑↓ 调整顺序
+Search Result Order	搜索结果顺序
+Top 9 matches from apps, commands, Windows settings, folders, site shortcuts and custom commands	应用、命令、Windows 设置、文件夹、网站快捷方式和自定义命令中最匹配的 9 项
+Up to 3 notes with matching text	最多显示 3 条内容匹配的笔记
+Up to 3 open windows with matching titles	最多显示 3 个标题匹配的已打开窗口
+Up to 5 browser bookmarks	最多显示 5 个浏览器书签
+Up to 3 matching settings	最多显示 3 项名称匹配的设置
+Up to 5 from Everything, or recent files when it's not running	从 Everything 最多显示 5 项，未运行时从最近文件查找
 Drag to reorder	拖动以调整顺序
 Move Up (Ctrl+↑)	上移 (Ctrl+↑)
 Move Down (Ctrl+↓)	下移 (Ctrl+↓)
@@ -2562,7 +2569,7 @@ Include Files in Search	同时搜索文件
 Everything is running · Up to top 5 results	Everything 运行中 · 最多显示前 5 项
 Everything is not running · Searches recent files	Everything 未运行 · 从最近文件中查找
 Include Open Windows in Search	同时搜索已打开的窗口
-Up to 3 matching windows below results · Press Enter to switch to window	在结果下方最多显示 3 个标题匹配的窗口 · 按 Enter 切换到该窗口
+Up to 3 matching windows, press Enter to switch	最多显示 3 个标题匹配的窗口，按 Enter 切换
 Prioritize Previously Selected Results	优先显示曾选中的结果
 Moves your last pick to the top when you type the same query again (“c” → Chrome) · Stored on this PC only	再次输入相同内容时将上次选择的结果置顶（“c” → Chrome） · 仅保存在此电脑
 Web Search	网页搜索

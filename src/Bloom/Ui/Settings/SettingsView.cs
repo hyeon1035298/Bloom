@@ -26,7 +26,7 @@ internal sealed partial class SettingsView : ScrollViewer
     private readonly Dictionary<string, int> hits = new();
     /// The open page's group titles as drawn, for the keys that jump to them (an add-on's page).
     private readonly List<(string title, FrameworkElement head)> heads = new();
-    private readonly Dictionary<int, string> homeKeys = new(); // row index → home block (Ctrl+↑↓ moves it)
+    private readonly Dictionary<int, (OrderedRows list, string key)> orderKeys = new(); // row index → a line of an ordered list (Ctrl+↑↓ moves it)
     private int sel;
     private static string? drawing; // "AI로 전부 그리기" while it runs
     private string lastFilter = "";
@@ -662,8 +662,7 @@ internal sealed partial class SettingsView : ScrollViewer
         dropdowns.Clear();
         stack.Children.Clear();
         rows.Clear();
-        homeKeys.Clear();
-        homeRows.Clear();
+        orderKeys.Clear();
         pages.Clear();
         hits.Clear();
         heads.Clear();
@@ -909,21 +908,44 @@ internal sealed partial class SettingsView : ScrollViewer
         Go(pages[((i < 0 ? 0 : i) + d + pages.Count) % pages.Count].key);
     }
 
-    // ── dragging a home block in the list ──
-    private readonly List<(Row row, string key)> homeRows = new();
+    // ── dragging a line of an ordered list (홈 블록, 검색 결과 순서) ──
+    private OrderedRows? dragList;
     private Row? dragRow;
     private string? dragKey;
     private Point dragFrom;
     private bool dragging, justDragged;
     private int dropAt = -1;
 
-    private void WireDrag(Row r, string key)
+    /// The grip and ▲ ▼ at the end of an ordered list's line (a home block's switch goes after them).
+    private StackPanel OrderControls(OrderedRows list, string key)
     {
-        homeRows.Add((r, key));
+        var ctl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var grip = Theme.Glyph('\uE700', 12, Theme.P.TextFaint);
+        grip.VerticalAlignment = VerticalAlignment.Center;
+        grip.Margin = new Thickness(0, 0, 8, 0);
+        grip.ToolTip = Tr("끌어서 순서 바꾸기", "Drag to reorder");
+        ctl.Children.Add(grip);
+        ctl.Children.Add(ToolUi.Button('\uE70E', Tr("위로 (Ctrl+↑)", "Move Up (Ctrl+↑)"), () => MoveOrdered(list, key, -1)));
+        ctl.Children.Add(ToolUi.Button('\uE70D', Tr("아래로 (Ctrl+↓)", "Move Down (Ctrl+↓)"), () => MoveOrdered(list, key, 1)));
+        return ctl;
+    }
+
+    /// An ordered list's line as placed (null: not shown): Ctrl+↑↓ moves it, and on the open page it drags.
+    private void Ordered(Row? row, OrderedRows list, string key, string filter)
+    {
+        if (row is null) return;
+        orderKeys[rows.Count - 1] = (list, key);
+        if (filter.Length == 0) WireDrag(row, list, key);
+    }
+
+    private void WireDrag(Row r, OrderedRows list, string key)
+    {
+        list.Rows.Add((r, key));
         r.Cursor = Cursors.SizeNS;
         r.PreviewMouseLeftButtonDown += (_, e) =>
         {
             if (e.OriginalSource is DependencyObject d && IsInside<Switch>(d)) return; // the switch stays a switch
+            dragList = list;
             dragRow = r;
             dragKey = key;
             dragFrom = e.GetPosition(this);
@@ -955,25 +977,28 @@ internal sealed partial class SettingsView : ScrollViewer
             dragging = false;
             if (!moved || k is null || at < 0) return;
             justDragged = true;
-            Home.MoveTo(k, at);
+            list.MoveTo(k, at);
             Dispatcher.BeginInvoke(() =>
             {
                 Build(lastFilter);
-                if (homeKeys.FirstOrDefault(kv => kv.Value == k) is { Value: not null } now) Select(now.Key);
+                SelectOrdered(list.Id, k);
                 host.Window.Refresh(true);
                 justDragged = false;
             });
         };
     }
 
-    /// The gap the block would land in: a rose line on the top of the row it goes before (bottom of the last).
+    /// The gap the line would land in, within its own list: a rose line on the top of the row it goes before (bottom of
+    /// the last).
     private void ShowDrop(Point p)
     {
         ClearDrop();
-        dropAt = homeRows.Count;
-        for (int i = 0; i < homeRows.Count; i++)
+        if (dragList is not { Rows.Count: > 0 } list) return;
+        var lines = list.Rows;
+        dropAt = lines.Count;
+        for (int i = 0; i < lines.Count; i++)
         {
-            var row = homeRows[i].row;
+            var row = lines[i].row;
             double mid = row.TranslatePoint(new Point(0, row.ActualHeight / 2), this).Y;
             if (p.Y < mid)
             {
@@ -981,14 +1006,15 @@ internal sealed partial class SettingsView : ScrollViewer
                 break;
             }
         }
-        var target = dropAt < homeRows.Count ? homeRows[dropAt].row : homeRows[^1].row;
+        var target = dropAt < lines.Count ? lines[dropAt].row : lines[^1].row;
         target.BorderBrush = Theme.P.Accent;
-        target.BorderThickness = dropAt < homeRows.Count ? new Thickness(0, 2, 0, 0) : new Thickness(0, 0, 0, 2);
+        target.BorderThickness = dropAt < lines.Count ? new Thickness(0, 2, 0, 0) : new Thickness(0, 0, 0, 2);
     }
 
     private void ClearDrop()
     {
-        foreach (var (row, _) in homeRows) row.BorderThickness = new Thickness(0);
+        if (dragList is null) return;
+        foreach (var (row, _) in dragList.Rows) row.BorderThickness = new Thickness(0);
     }
 
     private static bool IsInside<T>(DependencyObject d) where T : DependencyObject
@@ -1005,12 +1031,26 @@ internal sealed partial class SettingsView : ScrollViewer
         Build(lastFilter);
     }
 
-    private void MoveHome(string key, int d)
+    /// QA: the page scrolled so a group's title is near the top, the end of the group above it showing.
+    public void GroupForQa(string title)
     {
-        Home.Move(key, d);
+        if (heads.Find(h => h.title == title).head is not { } head) return;
+        UpdateLayout();
+        ScrollToVerticalOffset(VerticalOffset + head.TranslatePoint(new Point(0, 0), this).Y - 96);
+    }
+
+    private void MoveOrdered(OrderedRows list, string key, int d)
+    {
+        list.Step(key, d);
         Build(lastFilter);
-        if (homeKeys.FirstOrDefault(kv => kv.Value == key) is { Value: not null } at) Select(at.Key);
+        SelectOrdered(list.Id, key);
         host.Window.Refresh(true);
+    }
+
+    /// The line of `key` in the list `id` selected again, once the page is built anew.
+    private void SelectOrdered(string id, string key)
+    {
+        if (orderKeys.FirstOrDefault(kv => kv.Value.list.Id == id && kv.Value.key == key) is { Value.list: not null } at) Select(at.Key);
     }
 
     private static string LangName(string tag) => tag.Split('-')[0] switch
@@ -1058,7 +1098,7 @@ internal sealed partial class SettingsView : ScrollViewer
                 return true;
             case Key.Up when ctrl:
             case Key.Down when ctrl:
-                if (homeKeys.TryGetValue(sel, out var hk)) MoveHome(hk, key == Key.Up ? -1 : 1);
+                if (orderKeys.TryGetValue(sel, out var line)) MoveOrdered(line.list, line.key, key == Key.Up ? -1 : 1);
                 return true;
             case Key.Down:
                 Select(sel + 1 >= rows.Count ? 0 : sel + 1);

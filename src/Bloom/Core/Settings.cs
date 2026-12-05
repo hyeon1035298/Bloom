@@ -29,7 +29,8 @@ internal sealed class Settings
     public bool Autostart { get; set; } = true;
     public bool UpdateCheck { get; set; } = true; // one look at GitHub Releases a little after each start (App\Updates.cs)
     public bool FilesInRoot { get; set; } = true;
-    public bool WindowsInRoot { get; set; } = true; // open windows whose title matches show under the results
+    public bool WindowsInRoot { get; set; } = true; // open windows whose title matches show among the search results
+    public List<string>? ResultOrder { get; set; } // 검색 결과 순서: the typed search's sections by key (Core\ResultOrder.cs); null = the default order
     public bool LearnQueries { get; set; } = true; // what was picked for what was typed ranks first next time (Core\QueryMemory.cs)
     public string WindowsHotkey { get; set; } = "off"; // 창 전환 straight from anywhere
     public string EmojiHotkey { get; set; } = "off"; // 이모지 · 기호

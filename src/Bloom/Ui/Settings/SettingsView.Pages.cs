@@ -121,20 +121,15 @@ internal sealed partial class SettingsView
     private void PageLauncher(Settings s, string filter)
     {
         if (!Page("launcher", Tr("런처", "Launcher"), G.Search, Tr("검색줄이 비었을 때의 홈과 검색 결과", "Home view when the search bar is empty, and search results"), filter)) return;
-        Header(Tr("홈 블록", "Home Blocks"), Tr("끌기, ▲▼, Ctrl+↑↓로 순서", "Reorder by dragging, ▲▼, or Ctrl+↑↓"));
+        string reorder = Tr("끌기, ▲▼, Ctrl+↑↓로 순서", "Reorder by dragging, ▲▼, or Ctrl+↑↓");
+        Header(Tr("홈 블록", "Home Blocks"), reorder);
+        var homeList = new OrderedRows("home", Home.MoveTo, Home.Move);
         foreach (var w in Home.Order().ToList())
         {
             var kind = Home.Kinds.First(k => k.key == w.Key);
             string key = w.Key;
             var hsw = Toggle(w.On, v => Home.Set(key, v), out var hToggle);
-            var ctl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var grip = Theme.Glyph('\uE700', 12, Theme.P.TextFaint);
-            grip.VerticalAlignment = VerticalAlignment.Center;
-            grip.Margin = new Thickness(0, 0, 8, 0);
-            grip.ToolTip = Tr("끌어서 순서 바꾸기", "Drag to reorder");
-            ctl.Children.Add(grip);
-            ctl.Children.Add(ToolUi.Button('\uE70E', Tr("위로 (Ctrl+↑)", "Move Up (Ctrl+↑)"), () => MoveHome(key, -1)));
-            ctl.Children.Add(ToolUi.Button('\uE70D', Tr("아래로 (Ctrl+↓)", "Move Down (Ctrl+↓)"), () => MoveHome(key, 1)));
+            var ctl = OrderControls(homeList, key);
             hsw.Margin = new Thickness(10, 0, 0, 0);
             ctl.Children.Add(hsw);
             // the token blocks: the one thing to know on the line, the rest of what they show in its tooltip
@@ -145,13 +140,20 @@ internal sealed partial class SettingsView
                 : kind.about + Tr(" — Claude Code · Codex가 없습니다", " — Claude Code · Codex not found");
             if (tokens) Tip(kind.about);
             // only a row that shows gets its key and the drag (other categories add nothing)
-            if (Add(kind.name, about, ctl, () =>
+            Ordered(Add(kind.name, about, ctl, () =>
             {
                 if (justDragged) justDragged = false; // the release that ends a drag is not a click
                 else hToggle();
-            }, null, filter) is not { } homeRow) continue;
-            homeKeys[rows.Count - 1] = key;
-            if (filter.Length == 0) WireDrag(homeRow, key);
+            }, null, filter), homeList, key, filter);
+        }
+
+        // the typed search's sections in order; each is switched on where it always was (기능, the lines below)
+        Header(Tr("검색 결과 순서", "Search Result Order"), reorder);
+        var resultList = new OrderedRows("results", ResultOrder.MoveTo, ResultOrder.Move);
+        foreach (string key in ResultOrder.Current())
+        {
+            var (name, about) = ResultOrder.Describe(key);
+            Ordered(Add(name, about, OrderControls(resultList, key), null, null, filter), resultList, key, filter);
         }
 
         Header(Tr("검색 결과", "Search Results"));
@@ -170,7 +172,7 @@ internal sealed partial class SettingsView
         Add(Tr("파일도 함께 찾기", "Include Files in Search"), ev ? Tr("Everything 실행 중 · 위에서 5개까지", "Everything is running · Up to top 5 results") : Tr("Everything 꺼짐 · 최근 파일에서 찾음", "Everything is not running · Searches recent files"), files, filesT, null, filter);
         if (!FeatureOff(filter, "windows"))
         {
-            SwitchRow(Tr("열린 창도 함께 찾기", "Include Open Windows in Search"), Tr("제목이 맞는 창을 결과 아래에 3개까지 · Enter로 그 창으로", "Up to 3 matching windows below results · Press Enter to switch to window"), s.WindowsInRoot, v => s.WindowsInRoot = v, filter);
+            SwitchRow(Tr("열린 창도 함께 찾기", "Include Open Windows in Search"), Tr("제목이 일치하는 창 3개까지, Enter로 바로 전환", "Up to 3 matching windows, press Enter to switch"), s.WindowsInRoot, v => s.WindowsInRoot = v, filter);
         }
         SwitchRow(Tr("선택한 결과 우선 표시", "Prioritize Previously Selected Results"), Tr("같은 말을 다시 적으면 지난번에 고른 걸 맨 위로 (“c” → Chrome) · 이 PC에만 저장", "Moves your last pick to the top when you type the same query again (“c” → Chrome) · Stored on this PC only"), s.LearnQueries, v => s.LearnQueries = v, filter);
         PageHidden(filter);

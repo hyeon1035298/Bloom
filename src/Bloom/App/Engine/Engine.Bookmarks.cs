@@ -6,7 +6,7 @@ using Bloom.Search;
 
 namespace Bloom.App;
 
-/// 브라우저 북마크 in the root list: the best few for the typed line, below the results.
+/// 브라우저 북마크 in the root list: the best few for the typed line, where 검색 결과 순서 puts them.
 internal sealed partial class Engine
 {
     private const int BookmarksShown = 5;
@@ -16,7 +16,7 @@ internal sealed partial class Engine
         if (q.Lower.Length < 2) return null; // one letter matches half of anyone's bookmarks
         var found = Score(Bookmarks.All(), b => b.Match, q, b => Usage.Boost("bm:" + b.Url)).Take(BookmarksShown).ToList();
         if (found.Count == 0) return null;
-        var s = new Section(Tr("북마크", "Bookmarks"));
+        var s = new Section(Tr("북마크", "Bookmarks")) { OrderKey = ResultOrder.Bookmarks };
         foreach (var b in found) s.Items.Add(FromBookmark(b));
         return s;
     }
