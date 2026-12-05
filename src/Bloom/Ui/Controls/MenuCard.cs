@@ -13,7 +13,6 @@ internal static class MenuCard
         {
             BorderThickness = new Thickness(1),
             Role = () => Radii.Menu(12),
-            Look = Paint,
             Padding = padding,
             MinWidth = minWidth,
             Width = width,
@@ -30,7 +29,16 @@ internal static class MenuCard
 
     /// The room a popup leaves round its card for the shadow (the shadow has to fit inside the popup's window): the
     /// default style's short one, 이슬's longer one (DewLook.Menu: its blur to the sides, its blur and offset below).
-    private static readonly Thickness Room = new(14, 4, 14, 20), DewRoom = new(44, 26, 44, 62);
+    private static readonly Thickness DefaultRoom = new(14, 4, 14, 20), DewRoom = new(44, 26, 44, 62);
+
+    /// The room a popup's offsets are worked out with, in every style: the default style's. Windows places a popup by
+    /// its card's own box, whatever room is round it, so 이슬's wider room moves no card by itself; an offset taken
+    /// from the card's margin would (a menu at the mouse opened 44 px left of it and 26 px above). With this one a
+    /// menu opens where it always has.
+    public static Thickness Room => DefaultRoom;
+
+    /// `card`'s measured width as those offsets count it: its own and Room's on either side.
+    public static double Wide(SmoothBorder card) => card.DesiredSize.Width - card.Margin.Left - card.Margin.Right + Room.Left + Room.Right;
 
     /// A popup card's shadow and the room for it, in the style shown.
     private static void Lift(SmoothBorder card)
@@ -41,7 +49,7 @@ internal static class MenuCard
             card.LiftDew(DewLook.For(Theme.P.Dark).Menu);
             return;
         }
-        card.Margin = Room;
+        card.Margin = DefaultRoom;
         card.LiftMenu();
     }
 

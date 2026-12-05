@@ -111,8 +111,8 @@ internal sealed class PickerMenu
         pointer.Reset();
         popup.PlacementTarget = anchor;
         popup.Placement = above ? PlacementMode.Top : PlacementMode.Bottom;
-        popup.HorizontalOffset = -card.Margin.Left;
-        popup.VerticalOffset = above ? card.Margin.Bottom - 4 : -card.Margin.Top + 4;
+        popup.HorizontalOffset = -MenuCard.Room.Left;
+        popup.VerticalOffset = above ? MenuCard.Room.Bottom - 4 : -MenuCard.Room.Top + 4;
         popup.IsOpen = true;
     }
 

@@ -38,8 +38,8 @@ internal sealed class PopupMenu
         popup.PlacementTarget = under;
         popup.Placement = under is null ? PlacementMode.MousePoint : PlacementMode.Bottom;
         card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        popup.HorizontalOffset = under is null ? -card.Margin.Left : under.ActualWidth - card.DesiredSize.Width + card.Margin.Right;
-        popup.VerticalOffset = under is null ? -card.Margin.Top : 0;
+        popup.HorizontalOffset = under is null ? -MenuCard.Room.Left : under.ActualWidth - MenuCard.Wide(card) + MenuCard.Room.Right;
+        popup.VerticalOffset = under is null ? -MenuCard.Room.Top : 0;
         popup.IsOpen = true;
     }
 
