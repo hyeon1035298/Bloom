@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace Bloom.Ui;
 
@@ -95,6 +96,8 @@ internal class SmoothBorder : Border, IStyled
     /// draws a soft shadow itself instead, rings around its shape fading out, which only a changed part redraws.
     public void Lift(double blur, double depth, double opacity)
     {
+        dew = null;
+        dewPicture = null;
         bool software = RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly || RenderCapability.Tier >> 16 == 0;
         if (software)
         {
@@ -105,9 +108,29 @@ internal class SmoothBorder : Border, IStyled
         else Effect = GpuShadow(blur, depth, opacity);
     }
 
+    // 이슬's shadow (LiftDew): its layers and the picture made for the size and corner built
+    private DewShadow[]? dew;
+    private (BitmapSource Picture, double Reach)? dewPicture;
+    private (Size Size, double Radius) dewFor;
+
+    /// 이슬's long, soft, tinted shadow under a floating card (DewLook.Menu: a menu, the 더보기 panel), drawn from one
+    /// picture made for the card's size (ShadowPicture), with the GPU or without: the frame's shadow is longer than
+    /// Lift's rings can draw without bands, and coloured.
+    public void LiftDew(DewShadow[] shadows)
+    {
+        Effect = null;
+        soft = null;
+        rings = null;
+        if (!ReferenceEquals(dew, shadows)) dewPicture = null;
+        dew = shadows;
+        InvalidateVisual();
+    }
+
     /// Takes off the shadow Lift gave (a card set down after a drag).
     public void Unlift()
     {
+        dew = null;
+        dewPicture = null;
         soft = null;
         rings = null;
         Effect = null;
@@ -134,14 +157,14 @@ internal class SmoothBorder : Border, IStyled
 
     /// The drawn shadow is not part of the card: a click on it goes to whatever is under it (outside a popup: closes it).
     protected override HitTestResult? HitTestCore(PointHitTestParameters hit) =>
-        soft is not null && !new Rect(RenderSize).Contains(hit.HitPoint) ? null : base.HitTestCore(hit);
+        (soft is not null || dew is not null) && !new Rect(RenderSize).Contains(hit.HitPoint) ? null : base.HitTestCore(hit);
 
     protected override void OnRender(DrawingContext dc)
     {
         var size = new Size(ActualWidth, ActualHeight);
         if (size.Width <= 0 || size.Height <= 0) return;
         var cr = CornerRadius;
-        if (cr.TopLeft + cr.TopRight + cr.BottomRight + cr.BottomLeft <= 0 && TopLine is null && BottomLine is null && soft is null && OuterLine is null)
+        if (cr.TopLeft + cr.TopRight + cr.BottomRight + cr.BottomLeft <= 0 && TopLine is null && BottomLine is null && soft is null && dew is null && OuterLine is null)
         {
             base.OnRender(dc);
             return;
@@ -157,6 +180,16 @@ internal class SmoothBorder : Border, IStyled
             rings = null;
         }
         if (soft is { } s) DrawSoftShadow(dc, size, s);
+        if (dew is { } layers)
+        {
+            if (dewPicture is null || dewFor != (size, CornerRadius.TopLeft))
+            {
+                dewPicture = ShadowPicture.Make(size, CornerRadius.TopLeft, layers);
+                dewFor = (size, CornerRadius.TopLeft);
+            }
+            var (picture, reach) = dewPicture.Value;
+            dc.DrawImage(picture, new Rect(-reach, -reach, picture.PixelWidth, picture.PixelHeight));
+        }
         if (OuterLine is { } outer) dc.DrawGeometry(null, OuterPen(outer), OuterPath(size, CornerRadius));
         if (Background is { } bg) dc.DrawGeometry(bg, null, fill);
         if (TopLine is not null || BottomLine is not null)

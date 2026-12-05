@@ -5,9 +5,10 @@ namespace Bloom.Ui;
 /// 이슬's glass for one theme, from the approved frame (docs/drafts/dew-style-frames/v3, direction B, tokens under
 /// [data-dir="b"]): the frosted fill over the glass (--gl), the capsule's raised field (--field), the dark outer line
 /// (--edge), the rim (--rim: bright at the top, three stops down the piece) and the shadows: a window in use
-/// (--shadow), one not in use (--shadow-in) and the floating search capsule (--shadow-cap). No value is brighter than
+/// (--shadow), one not in use (--shadow-in), the floating search capsule (--shadow-cap) and a menu (the window's at its
+/// darkness, shorter: a popup holds its shadow inside it, so the room round it stays small). No value is brighter than
 /// #FAFAFA except the dark theme's rim, whose white is at a quarter or less.
-internal sealed record DewLook(Color Tint, Color Field, Color Edge, Color RimTop, Color RimMid, Color RimBottom, DewShadow[] Active, DewShadow[] Idle, DewShadow[] Capsule)
+internal sealed record DewLook(Color Tint, Color Field, Color Edge, Color RimTop, Color RimMid, Color RimBottom, DewShadow[] Active, DewShadow[] Idle, DewShadow[] Capsule, DewShadow[] Menu)
 {
     /// Where the rim's middle stop sits down the piece (0 top, 1 bottom).
     public const float RimMidAt = 0.35f;
@@ -26,7 +27,8 @@ internal sealed record DewLook(Color Tint, Color Field, Color Edge, Color RimTop
         RimBottom: Color.FromArgb(10, 255, 255, 255), // .04
         Active: [new(DarkShade, 0.50f, 28, 70), new(DarkShade, 0.30f, 2, 8)],
         Idle: [new(DarkShade, 0.30f, 14, 34)],
-        Capsule: [new(DarkShade, 0.28f, 6, 18)]);
+        Capsule: [new(DarkShade, 0.28f, 6, 18)],
+        Menu: [new(DarkShade, 0.50f, 18, 44), new(DarkShade, 0.30f, 2, 8)]);
 
     public static readonly DewLook Light = new(
         Tint: Color.FromArgb(189, 242, 242, 246), // .74
@@ -37,7 +39,8 @@ internal sealed record DewLook(Color Tint, Color Field, Color Edge, Color RimTop
         RimBottom: Color.FromArgb(77, 248, 248, 248), // .30
         Active: [new(LightShade, 0.22f, 28, 70), new(LightShade, 0.12f, 2, 8)],
         Idle: [new(LightShade, 0.12f, 14, 34)],
-        Capsule: [new(LightShade, 0.10f, 6, 18)]);
+        Capsule: [new(LightShade, 0.10f, 6, 18)],
+        Menu: [new(LightShade, 0.22f, 18, 44), new(LightShade, 0.12f, 2, 8)]);
 
     public static DewLook For(bool dark) => dark ? Dark : Light;
 

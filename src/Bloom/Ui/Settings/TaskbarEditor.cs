@@ -624,7 +624,7 @@ internal sealed class TaskbarEditor : Border
     {
         var body = new StackPanel();
         var card = MenuCard.Make(body, new Thickness(12), width: width);
-        var popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PlacementTarget = under, Placement = PlacementMode.Bottom, HorizontalOffset = -14 };
+        var popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PlacementTarget = under, Placement = PlacementMode.Bottom, HorizontalOffset = -card.Margin.Left };
         return (popup, body);
     }
 

@@ -41,9 +41,13 @@ internal sealed class ActionPanel : SmoothBorder
         Width = 330;
         BorderThickness = new Thickness(1);
         Role = () => Radii.Menu(12);
-        Look = MenuCard.Paint;
+        Look = c =>
+        {
+            MenuCard.Paint(c);
+            if (UiStyle.Dew) c.LiftDew(DewLook.For(Theme.P.Dark).Menu); // 이슬's menu shadow, as its popup menus'
+            else c.Lift(28, 6, 0.28);
+        };
         Padding = new Thickness(0, 8, 0, 0);
-        Lift(28, 6, 0.28);
         RenderTransformOrigin = new Point(1, 1);
         RenderTransform = scale;
         Padding = new Thickness(0);

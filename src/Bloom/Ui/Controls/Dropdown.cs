@@ -95,10 +95,10 @@ internal sealed class Dropdown : SmoothBorder
             list.Children.Add(r);
         }
         sel = Math.Max(0, Array.FindIndex(options, o => o.value == Value));
-        // the list's right edge under the control's right edge
+        // the list's right edge under the control's right edge (in the style now: the room round the card goes by it)
+        MenuCard.Open(card);
         card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         popup.HorizontalOffset = ActualWidth - card.DesiredSize.Width + card.Margin.Right;
-        MenuCard.Open(card);
         pointer.Reset();
         popup.IsOpen = true;
         Paint();
