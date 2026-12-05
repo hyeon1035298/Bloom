@@ -29,7 +29,7 @@ internal sealed class TranslateWindow : Window
     private readonly Host host;
     private readonly ScreenRect area;
     private readonly bool live;
-    private readonly Border frame;
+    private readonly SmoothBorder frame;
     private readonly TextBox output;
     private readonly TextBlock source, status;
     private readonly StackPanel chips = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -171,11 +171,7 @@ internal sealed class TranslateWindow : Window
         }
     }
 
-    private void Paint()
-    {
-        frame.Background = Theme.Acrylic ? Theme.P.Tint : Theme.P.Solid;
-        Glass.Apply(this, Theme.P.Dark, Theme.Acrylic);
-    }
+    private void Paint() => GlassFrame.Paint(this, frame);
 
     /// Under the area when there is room on its monitor, else above it, else inside its bottom edge.
     private void Place(IntPtr h)

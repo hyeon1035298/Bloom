@@ -469,19 +469,7 @@ internal sealed class DocWindow : Window
         bool max = WindowState == WindowState.Maximized;
         ((TextBlock)maxButton.Child).Text = (max ? Restore : Maximize).ToString();
         maxButton.ToolTip = max ? Tr("이전 크기로", "Restore") : Tr("최대화", "Maximize");
-        var spill = new Thickness();
-        IntPtr h = Handle;
-        if (max && h != IntPtr.Zero && Win32.GetWindowRect(h, out var r))
-        {
-            var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
-            if (Win32.GetMonitorInfo(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST), ref info))
-            {
-                var dpi = VisualTreeHelper.GetDpi(this);
-                var work = info.rcWork;
-                spill = new Thickness(Math.Max(0, work.Left - r.Left) / dpi.DpiScaleX, Math.Max(0, work.Top - r.Top) / dpi.DpiScaleY,
-                    Math.Max(0, r.Right - work.Right) / dpi.DpiScaleX, Math.Max(0, r.Bottom - work.Bottom) / dpi.DpiScaleY);
-            }
-        }
+        var spill = MaxSpill.Of(this);
         if (frame.Margin != spill) frame.Margin = spill;
     }
 

@@ -31,6 +31,9 @@ internal sealed class NoticeWindow : Window
     /// QA: laid out off-screen, never shown on the user's screens.
     public bool Offscreen;
 
+    /// QA (`--qa-glass` windows): the window's top-left corner held at this point (dip), on the monitor the check uses.
+    public Point? PinnedForQa;
+
     public NoticeWindow()
     {
         Title = "Bloom";
@@ -194,6 +197,12 @@ internal sealed class NoticeWindow : Window
 
     private void Place()
     {
+        if (PinnedForQa is { } pin)
+        {
+            Left = pin.X;
+            Top = pin.Y;
+            return;
+        }
         if (Offscreen)
         {
             Left = Top = -32000;
@@ -219,7 +228,7 @@ internal sealed class NoticeWindow : Window
     /// window moves, read for its taskbar window only) and the work area's changes (a taskbar docked or let go).
     private void Watch(bool on)
     {
-        on &= !Offscreen;
+        on &= !Offscreen && PinnedForQa is null;
         islandWatch.IsEnabled = on;
         if (on == watching) return;
         watching = on;
@@ -418,7 +427,7 @@ internal sealed class NoticeWindow : Window
             ToolTip = n.Questions is not null || n.Reply is not null ? null : (n.Detail is { Length: > 0 } ? $"{n.Title}\n{n.Detail}" : n.Title) + (n.Body is { Length: > 0 } ? "\n" + n.Body : "") + (n.Click is null ? "" : "\n" + (n.Kind == "windows" ? Tr("클릭하면 Windows 알림 센터를 엽니다", "Click to open Windows Notification Center") : Tr("클릭하면 세션 창으로 이동합니다", "Click to go to session window"))),
         };
         replyView?.Follow(card);
-        card.Lift(16, 2, 0.3);
+        if (!DewCard.Dress(card)) card.Lift(16, 2, 0.3);
         return card;
     }
 

@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Bloom.Core;
+using Bloom.Native;
+using Bloom.Ocr;
+using Bloom.Ui;
+
+namespace Bloom.App;
+
+/// `--qa-glass <png>` with BLOOM_QA_GLASS_WINDOWS=1: the real glass windows over the busy backdrop on the given
+/// monitor, never activated (each is made unactivatable first), in each style and theme: the launcher, 설정, AI 채팅
+/// and a notice, screen-grabbed with room for 이슬's shadow, and what a click at their gap, corners and shadow
+/// reaches (WindowFromPoint). Then in 이슬: the glass's window following moves and sizes (its rectangle against the one
+/// expected, at once), held inside the work area when the window fills the left half, square without a reach when
+/// maximized; the style switched while the windows are open and back (the default style's grab before and after);
+/// and the launcher at 크기 125 % and 150 %. Everything goes to <png>-windows.txt beside the grabs.
+internal static partial class Captures
+{
+    private const int GrabRoom = 140; // px round a window in its grab: 이슬's shadow reaches about 105 px down
+
+    private static async Task GlassWindows(Host host, string file, int display, Window backdrop, Win32.RECT monitor, Win32.RECT work)
+    {
+        var log = new StringBuilder();
+        var s = Settings.Current;
+        IntPtr back = new WindowInteropHelper(backdrop).Handle;
+        IntPtr was = Win32.GetForegroundWindow();
+        var w = host.Window;
+        w.ShowActivated = false;
+        Launcher.NoActivateForQa = true;
+        var t = LogThread("qa-glass");
+        host.Chats.Threads.Insert(0, t);
+        var link = MadeUpT3(host);
+        string Out(string name) => file.Replace(".png", $"-{name}.png");
+        try
+        {
+            foreach (string style in new[] { UiStyle.DefaultKey, UiStyle.DewKey })
+                foreach (string theme in new[] { "dark", "light" })
+                {
+                    SettingEffects.UiStyle(style);
+                    Theme.Apply(theme);
+                    string p = $"{style}-{theme}";
+                    Log.Write($"qa-glass windows: {p}");
+                    // the launcher
+                    w.Go(Mode.Root, "메모");
+                    w.Place(display);
+                    w.Show();
+                    Quiet(w.Handle);
+                    await Task.Delay(900);
+                    Grab(w.Handle, Out($"launcher-{p}"), monitor);
+                    Probe(log, p, "launcher", w.Handle, back, style == UiStyle.DewKey ? w.DewProbesForQa() : WindowProbes(w.Handle));
+                    w.Hide();
+                    // 설정, AI 채팅
+                    foreach (var (name, make) in new (string, Func<Window>)[] { ("settings", () => new SettingsWindow(host)), ("chat", () => new ChatWindow(host, t)) })
+                    {
+                        Log.Write($"qa-glass windows: {p} {name}");
+                        var win = await Open(make, backdrop, monitor);
+                        if (win is SettingsWindow sw) sw.Page("general");
+                        await Task.Delay(700);
+                        IntPtr h = new WindowInteropHelper(win).Handle;
+                        Grab(h, Out($"{name}-{p}"), monitor);
+                        Probe(log, p, name, h, back, WindowProbes(h));
+                        Under(log, $"{p} {name}", h);
+                        win.Close();
+                    }
+                    // a notice
+                    var nw = new NoticeWindow { PinnedForQa = new Point(backdrop.Left + 900, backdrop.Top + 400), Topmost = true };
+                    nw.Add(SampleDone("Codex", Tr("결제 모듈 테스트 추가", "Add payment module tests"), 12));
+                    await Task.Delay(800);
+                    Grab(new WindowInteropHelper(nw).Handle, Out($"notice-{p}"), monitor);
+                    nw.Close();
+                }
+            Log.Write("qa-glass windows: follow");
+            await Follows(host, log, backdrop, monitor, work);
+            Log.Write("qa-glass windows: switch");
+            await Switches(host, log, backdrop, monitor, display, Out);
+            Log.Write("qa-glass windows: scales");
+            await Scales(host, log, back, monitor, display, Out);
+        }
+        catch (Exception e)
+        {
+            log.AppendLine("error: " + e);
+        }
+        finally
+        {
+            SettingEffects.UiStyle(UiStyle.DefaultKey);
+            host.Chats.Threads.Remove(t);
+            RealT3(host, link);
+            log.AppendLine($"foreground kept: {Win32.GetForegroundWindow() == was}");
+            await File.WriteAllTextAsync(file.Replace(".png", "-windows.txt"), log.ToString());
+        }
+    }
+
+    /// 이슬: the glass's window against the rectangle it should have, right after each move and size, then snapped to
+    /// the left half and maximized.
+    private static async Task Follows(Host host, StringBuilder log, Window backdrop, Win32.RECT monitor, Win32.RECT work)
+    {
+        SettingEffects.UiStyle(UiStyle.DewKey);
+        Theme.Apply("dark");
+        var win = await Open(() => new SettingsWindow(host), backdrop, monitor);
+        IntPtr h = new WindowInteropHelper(win).Handle;
+        await Task.Delay(500);
+        int bad = 0, steps = 0;
+        Win32.GetWindowRect(h, out var r0);
+        for (int i = 1; i <= 12; i++)
+        {
+            int dx = i * 23, grow = i % 3 * 17;
+            Win32.SetWindowPos(h, IntPtr.Zero, r0.Left + dx, r0.Top + dx / 2, r0.Right - r0.Left + grow, r0.Bottom - r0.Top + grow, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+            steps++;
+            if (!Matches(h, work)) bad++;
+            await Task.Delay(16);
+        }
+        log.AppendLine($"follow: {steps} moves and sizes, the glass's window off the expected rectangle after {bad}");
+        Grab(h, file: null, monitor);
+        // the left half, as snapping leaves it: nothing past the work area
+        Win32.SetWindowPos(h, IntPtr.Zero, work.Left, work.Top, (work.Right - work.Left) / 2, work.Bottom - work.Top, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+        await Task.Delay(400);
+        var u = Under(log, "dew dark settings left-half", h);
+        log.AppendLine($"left half: glass's window inside the work area {u is { } a && a.Left >= work.Left && a.Top >= work.Top && a.Bottom <= work.Bottom}");
+        Win32.ShowWindow(h, 3 /* SW_MAXIMIZE */);
+        await Task.Delay(600);
+        u = Under(log, "dew dark settings maximized", h);
+        log.AppendLine($"maximized: glass's window = work area {u is { } m && m.Left == work.Left && m.Top == work.Top && m.Right == work.Right && m.Bottom == work.Bottom}, region {(GetWindowRgnBox(h, out _) == 0 ? "none" : "set")}");
+        win.Close();
+    }
+
+    /// The style switched while the windows are open, and back: the default style's grabs before and after.
+    private static async Task Switches(Host host, StringBuilder log, Window backdrop, Win32.RECT monitor, int display, Func<string, string> named)
+    {
+        SettingEffects.UiStyle(UiStyle.DefaultKey);
+        SettingEffects.Theme("dark");
+        var sw = await Open(() => new SettingsWindow(host), backdrop, monitor);
+        IntPtr h = new WindowInteropHelper(sw).Handle;
+        ((SettingsWindow)sw).Page("general");
+        var l = host.Window;
+        l.Go(Mode.Root, "메모");
+        l.Place(display);
+        l.Show();
+        await Task.Delay(900);
+        var before = (Grab(h, named("switch-settings-before"), monitor), Grab(l.Handle, named("switch-launcher-before"), monitor));
+        SettingEffects.UiStyle(UiStyle.DewKey);
+        await Task.Delay(900);
+        Grab(h, named("switch-settings-dew"), monitor);
+        Grab(l.Handle, named("switch-launcher-dew"), monitor);
+        int unders = UnderWindows();
+        var dewRegion = GetWindowRgnBox(h, out _) != 0;
+        SettingEffects.UiStyle(UiStyle.DefaultKey);
+        await Task.Delay(900);
+        var after = (Grab(h, named("switch-settings-after"), monitor), Grab(l.Handle, named("switch-launcher-after"), monitor));
+        log.AppendLine($"switch: in 이슬 {unders} glass windows of Bloom's, settings cut {dewRegion}; back in the default style the settings grab differs in {Differ(before.Item1, after.Item1)} px ({Differ(before.Item1, after.Item1, Faint)} by more than {Faint} levels), the launcher's in {Differ(before.Item2, after.Item2)} px ({Differ(before.Item2, after.Item2, Faint)}), settings cut {GetWindowRgnBox(h, out _) != 0}");
+        l.Hide();
+        sw.Close();
+    }
+
+    /// The launcher in 이슬 at 크기 125 % and 150 %: grabs and the click test at its gap and corners.
+    private static async Task Scales(Host host, StringBuilder log, IntPtr back, Win32.RECT monitor, int display, Func<string, string> named)
+    {
+        SettingEffects.UiStyle(UiStyle.DewKey);
+        Theme.Apply("dark");
+        var l = host.Window;
+        double was = Theme.Scale;
+        foreach (double scale in new[] { 1.25, 1.5 })
+        {
+            Theme.SetScale(scale);
+            l.Go(Mode.Root, "메모");
+            l.Place(display);
+            l.Show();
+            await Task.Delay(900);
+            Grab(l.Handle, named($"launcher-scale{scale * 100:0}"), monitor);
+            Probe(log, $"scale {scale * 100:0}%", "launcher", l.Handle, back, l.DewProbesForQa());
+            l.Hide();
+        }
+        Theme.SetScale(was);
+    }
+
+    /// A window shown over the backdrop, never activated, at the backdrop's top-left plus a step.
+    private static async Task<Window> Open(Func<Window> make, Window backdrop, Win32.RECT monitor)
+    {
+        var win = make();
+        win.WindowStartupLocation = WindowStartupLocation.Manual;
+        win.Left = backdrop.Left + 360;
+        win.Top = backdrop.Top + 200;
+        win.ShowActivated = false;
+        win.Topmost = true;
+        win.SourceInitialized += (_, _) => Quiet(new WindowInteropHelper(win).Handle);
+        win.Show();
+        await Task.Delay(300);
+        return win;
+    }
+
+    /// The window can't be activated, by a click or by being shown or maximized.
+    private static void Quiet(IntPtr h)
+    {
+        long ex = Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE).ToInt64();
+        Win32.SetWindowLongPtr(h, Win32.GWL_EXSTYLE, new IntPtr(ex | Win32.WS_EX_NOACTIVATE));
+    }
+
+    /// The window's grab with room round it (inside the monitor), saved as `file` when given; its pixels.
+    private static byte[]? Grab(IntPtr h, string? file, Win32.RECT monitor)
+    {
+        if (!Win32.GetWindowRect(h, out var r)) return null;
+        int l = Math.Max(monitor.Left, r.Left - GrabRoom), t = Math.Max(monitor.Top, r.Top - GrabRoom);
+        int rr = Math.Min(monitor.Right, r.Right + GrabRoom), b = Math.Min(monitor.Bottom, r.Bottom + GrabRoom);
+        var rect = new ScreenRect(l, t, rr - l, b - t);
+        _ = Win32.DwmFlush();
+        if (ScreenGrab.Grab(rect) is not { } px) return null;
+        if (file is null) return px;
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(BitmapSource.Create(rect.Width, rect.Height, 96, 96, PixelFormats.Bgra32, null, px, rect.Width * 4)));
+        using var fs = File.Create(file);
+        enc.Save(fs);
+        return px;
+    }
+
+    /// The levels a channel may move by and still count as the same pixel in the switch's before and after: text
+    /// drawn again with ClearType (ClearTypeBack) lands up to 16 off on the glyphs' edges.
+    private const int Faint = 16;
+
+    /// Pixels where `a` and `b` differ by more than `over` levels in a channel.
+    private static int Differ(byte[]? a, byte[]? b, int over = 0)
+    {
+        if (a is null || b is null || a.Length != b.Length) return -1;
+        int n = 0;
+        for (int i = 0; i < a.Length; i += 4)
+            if (Math.Abs(a[i] - b[i]) > over || Math.Abs(a[i + 1] - b[i + 1]) > over || Math.Abs(a[i + 2] - b[i + 2]) > over) n++;
+        return n;
+    }
+
+    /// A one-piece window's probes: 2 px inside its top-left corner, 30 px under it (its shadow), its middle.
+    private static (string, int, int)[] WindowProbes(IntPtr h)
+    {
+        if (!Win32.GetWindowRect(h, out var r)) return [];
+        int cx = (r.Left + r.Right) / 2;
+        return [("corner", r.Left + 2, r.Top + 2), ("shadow", cx, r.Bottom + 30), ("middle", cx, (r.Top + r.Bottom) / 2)];
+    }
+
+    private static void Probe(StringBuilder log, string p, string name, IntPtr h, IntPtr back, (string, int, int)[] probes)
+    {
+        foreach (var (at, x, y) in probes)
+        {
+            IntPtr hit = WindowFromPoint(new Win32.POINT { X = x, Y = y });
+            var cls = new StringBuilder(64);
+            _ = Win32.GetClassName(hit, cls, 64);
+            string who = hit == h ? "the window" : hit == back ? "backdrop" : cls.ToString();
+            log.AppendLine($"{p} {name} {at} ({x},{y}): {who}");
+        }
+    }
+
+    /// The glass's window right under `h` (OwnGlass places it there), written down; its rectangle.
+    private static Win32.RECT? Under(StringBuilder log, string what, IntPtr h)
+    {
+        Win32.GetWindowRect(h, out var r);
+        IntPtr below = Win32.GetWindow(h, 2 /* GW_HWNDNEXT */);
+        var cls = new StringBuilder(64);
+        _ = Win32.GetClassName(below, cls, 64);
+        bool glass = cls.ToString() == "Bloom.GlassUnder" && Win32.IsWindowVisible(below);
+        Win32.RECT? u = glass && Win32.GetWindowRect(below, out var ur) ? ur : null;
+        log.AppendLine($"{what}: window {r.Left},{r.Top},{r.Right},{r.Bottom} · glass's window {(u is { } a ? $"{a.Left},{a.Top},{a.Right},{a.Bottom}" : "none")}");
+        return u;
+    }
+
+    /// The glass's window is where 이슬 puts it for the window `h` now (DewReach.Around its rectangle).
+    private static bool Matches(IntPtr h, Win32.RECT work)
+    {
+        Win32.GetWindowRect(h, out var r);
+        IntPtr below = Win32.GetWindow(h, 2 /* GW_HWNDNEXT */);
+        if (!Win32.GetWindowRect(below, out var u)) return false;
+        var want = DewReach.Around(r, DewReach.Of(DewGlass.Scale(h)), work);
+        return u.Left == want.Left && u.Top == want.Top && u.Right == want.Right && u.Bottom == want.Bottom;
+    }
+
+    /// Bloom's glass windows on screen.
+    private static int UnderWindows()
+    {
+        int n = 0;
+        uint me = (uint)Environment.ProcessId;
+        Win32.EnumWindows((hwnd, _) =>
+        {
+            var cls = new StringBuilder(64);
+            _ = Win32.GetClassName(hwnd, cls, 64);
+            if (cls.ToString() == "Bloom.GlassUnder" && Win32.IsWindowVisible(hwnd) && Win32.GetWindowThreadProcessId(hwnd, out uint pid) != 0 && pid == me) n++;
+            return true;
+        }, IntPtr.Zero);
+        return n;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Win32.POINT p);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowRgnBox(IntPtr hwnd, out Win32.RECT rect);
+}

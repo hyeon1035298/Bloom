@@ -100,8 +100,8 @@ internal sealed partial class Launcher : Window, IChatHost
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
 
         layout = new Grid();
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(60) });
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(BarHeight) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RuleHeight) });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(42) });
@@ -183,11 +183,10 @@ internal sealed partial class Launcher : Window, IChatHost
         bar.Children.Add(corner);
         layout.Children.Add(bar);
 
-        var line = new Grid();
-        line.Children.Add(new SmoothBorder { Background = Theme.P.Line });
-        line.Children.Add(work);
-        Grid.SetRow(line, 1);
-        layout.Children.Add(line);
+        searchLine.Children.Add(searchRule);
+        searchLine.Children.Add(work);
+        Grid.SetRow(searchLine, 1);
+        layout.Children.Add(searchLine);
 
         // ── body ──
         scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = list, Focusable = false, CanContentScroll = false };
@@ -406,9 +405,14 @@ internal sealed partial class Launcher : Window, IChatHost
 
     private void ApplyTheme()
     {
-        frame.Background = Theme.Acrylic && !Capturing ? Theme.P.Tint : Theme.P.Solid;
-        if (IsLoaded || new WindowInteropHelper(this).Handle != IntPtr.Zero)
-            Glass.Apply(this, Theme.P.Dark, Theme.Acrylic && !Capturing);
+        if (dewLaid != UiStyle.Dew) LayDew(UiStyle.Dew); // the style changed (Theme.Changed comes with it)
+        if (dewLaid) PaintDew();
+        else
+        {
+            frame.Background = Theme.Acrylic && !Capturing ? Theme.P.Tint : Theme.P.Solid;
+            if (IsLoaded || new WindowInteropHelper(this).Handle != IntPtr.Zero)
+                Glass.Apply(this, Theme.P.Dark, Theme.Acrylic && !Capturing);
+        }
         home = null; // drawn in the old colours
         if (Mode == Mode.Chat && thread is not null) chat.Show(thread);
         else Render(sections, Selected?.Id);
