@@ -73,6 +73,8 @@ internal static class Theme
         if (w.MinHeight > 0) w.MinHeight *= k;
         if (!double.IsNaN(w.Width)) w.Width *= k;
         if (!double.IsNaN(w.Height)) w.Height *= k;
+        // grown from its top-left corner, it may now reach past its monitor (onto the next one): back inside once laid out
+        if (k > 1) w.Dispatcher.BeginInvoke(() => OnMonitor.Keep(w), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     /// Transparency effects on → glass under our tint; off → a solid background. Off too where Windows keeps its own

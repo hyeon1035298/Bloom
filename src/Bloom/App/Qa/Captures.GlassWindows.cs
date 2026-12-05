@@ -82,7 +82,7 @@ internal static partial class Captures
             Log.Write("qa-glass windows: switch");
             await Switches(host, log, backdrop, monitor, display, Out);
             Log.Write("qa-glass windows: scales");
-            await Scales(host, log, back, monitor, display, Out);
+            await Scales(host, log, back, monitor, work, display, Out);
         }
         catch (Exception e)
         {
@@ -127,7 +127,9 @@ internal static partial class Captures
         Win32.ShowWindow(h, 3 /* SW_MAXIMIZE */);
         await Task.Delay(600);
         u = Under(log, "dew dark settings maximized", h);
-        log.AppendLine($"maximized: glass's window = work area {u is { } m && m.Left == work.Left && m.Top == work.Top && m.Right == work.Right && m.Bottom == work.Bottom}, region {(GetWindowRgnBox(h, out _) == 0 ? "none" : "set")}");
+        Win32.GetWindowRect(h, out var mr);
+        bool cut = GetWindowRgnBox(h, out var box) != 0 && box.Left + mr.Left == work.Left && box.Top + mr.Top == work.Top && box.Right + mr.Left == work.Right && box.Bottom + mr.Top == work.Bottom;
+        log.AppendLine($"maximized: glass's window = work area {u is { } m && m.Left == work.Left && m.Top == work.Top && m.Right == work.Right && m.Bottom == work.Bottom}, region = work area {cut}");
         win.Close();
     }
 
@@ -168,8 +170,9 @@ internal static partial class Captures
         sw.Close();
     }
 
-    /// The launcher in 이슬 at 크기 125 % and 150 %: grabs and the click test at its gap and corners.
-    private static async Task Scales(Host host, StringBuilder log, IntPtr back, Win32.RECT monitor, int display, Func<string, string> named)
+    /// The launcher in 이슬 at 크기 125 % and 150 %: grabs and the click test at its gap and corners. With 설정 open in
+    /// the work area's bottom-right corner first: grown with the scale, still inside the work area.
+    private static async Task Scales(Host host, StringBuilder log, IntPtr back, Win32.RECT monitor, Win32.RECT work, int display, Func<string, string> named)
     {
         SettingEffects.UiStyle(UiStyle.DewKey);
         Theme.Apply("dark");
@@ -186,6 +189,17 @@ internal static partial class Captures
             Probe(log, $"scale {scale * 100:0}%", "launcher", l.Handle, back, l.DewProbesForQa());
             l.Hide();
         }
+        Theme.SetScale(was);
+        var corner = await Open(() => new SettingsWindow(host), host.Window, monitor);
+        IntPtr ch = new WindowInteropHelper(corner).Handle;
+        Win32.GetWindowRect(ch, out var c0);
+        Win32.SetWindowPos(ch, IntPtr.Zero, work.Right - (c0.Right - c0.Left) - 8, work.Bottom - (c0.Bottom - c0.Top) - 8, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+        await Task.Delay(300);
+        Theme.SetScale(1.5);
+        await Task.Delay(500);
+        Win32.GetWindowRect(ch, out var c);
+        log.AppendLine($"scale 150% settings from the bottom-right corner: {c.Left},{c.Top},{c.Right},{c.Bottom} inside the work area {c.Left >= work.Left && c.Top >= work.Top && c.Right <= work.Right && c.Bottom <= work.Bottom}");
+        corner.Close();
         Theme.SetScale(was);
     }
 
