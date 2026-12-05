@@ -136,7 +136,8 @@ internal sealed partial class Host
         });
     }
 
-    /// A chain: each line as if typed in the search line and Enter pressed on its first answer; "기다리기 2초" waits.
+    /// A chain: each line as if typed in the search line and Enter pressed on its first answer in the default section
+    /// order (Engine.StepAction); "기다리기 2초" waits.
     /// Lines that find nothing are skipped, and a notice says which.
     private async Task RunChain(UserCommand c, string input, int depth)
     {

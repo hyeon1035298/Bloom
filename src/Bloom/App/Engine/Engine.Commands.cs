@@ -161,7 +161,8 @@ internal sealed partial class Engine
     }
 
     /// What a chain step runs: a command typed with its input, else the first answer the root search gives the line
-    /// (not the AI / web / file fallbacks, not a view that waits for more). `depth` stops chains inside chains.
+    /// in the default section order, whatever order 설정 sets for the launcher (not the AI / web / file fallbacks, not a
+    /// view that waits for more). `depth` stops chains inside chains.
     public Action? StepAction(string step, int depth) => Step(step, depth).run;
 
     /// What the step would run, by its result's title ("메모장", "볼륨 30%").
@@ -170,7 +171,7 @@ internal sealed partial class Engine
     private (Action? run, string? title) Step(string step, int depth)
     {
         if (UserCommands.Typed(step) is { } typed) return (() => host.RunMine(typed.command, typed.input, depth: depth + 1), typed.command.Name);
-        foreach (var s in Root(step))
+        foreach (var s in Root(step, ordered: false))
         {
             if (s.Fallback) continue;
             foreach (var item in s.Items)

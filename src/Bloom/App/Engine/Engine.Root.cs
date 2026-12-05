@@ -13,7 +13,9 @@ namespace Bloom.App;
 internal sealed partial class Engine
 {
     // ── root ────────────────────────────────────────────────────────────────────────────────────
-    public List<Section> Root(string text)
+    /// What the launcher lists for a typed line. `ordered: false` keeps the default 검색 결과 순서: what runs a saved line
+    /// (a chain's step, the AI's run_line) must not change when the user moves a section in 설정.
+    public List<Section> Root(string text, bool ordered = true)
     {
         var sections = new List<Section>();
         var q = new Query(text);
@@ -115,7 +117,7 @@ internal sealed partial class Engine
         if (RootRecent(q) is { } recent) sections.Add(recent);
         if (RootSettings(q) is { } settings) sections.Add(settings);
         HiddenResults.Strip(sections, below); // the results passed over theirs already (RootRanking)
-        ResultOrder.Arrange(sections, ResultOrder.Current()); // 검색 결과 순서, below what answers the typed line
+        ResultOrder.Arrange(sections, ordered ? ResultOrder.Current() : ResultOrder.Default); // 검색 결과 순서, below what answers the typed line
         bool strong = sections.Count > 0; // anything answered the line: the fallbacks go last
 
         var fall = new Section(strong ? Tr("다른 곳에서 찾기", "Search elsewhere") : Tr("결과 없음 · 다른 곳에서 찾기", "No results · Search elsewhere")) { Fallback = true };

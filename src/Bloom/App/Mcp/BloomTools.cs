@@ -174,7 +174,7 @@ internal sealed class BloomTools : IPcTools
                 if (Runs(target)) sb.Append('\n').Append(Tr("이 파일은 열면 실행됩니다(프로그램·스크립트·바로 가기).", "Opening this file will execute it (program · script · shortcut)."));
                 break;
             case "run_line":
-                // what the line will actually run: the launcher's first answer to it (a saved command shows its name)
+                // what the line will actually run: its first answer in the default section order (a saved command shows its name)
                 string? title = host is null ? null : host.Engine.StepTitle(q); // no host: the card tests' tools
                 string runs = title ?? Tr("(Bloom에 맞는 항목 없음)", "(No matching item in Bloom)");
                 sb.Append('\n').Append(Tr("실행할 항목", "Item to run")).Append(": ").Append(ToolText.Visible(runs));
