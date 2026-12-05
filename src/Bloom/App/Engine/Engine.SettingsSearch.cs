@@ -18,7 +18,7 @@ internal sealed partial class Engine
     private Section? RootSettings(Query q)
     {
         if (q.Lower.Length < SettingsMinChars) return null;
-        // a title twice on a page (메모 in 홈 블록 and in 검색 결과 순서) opens the same page filtered by it: one row
+        // a title twice on a page (AI 채팅's two 모델 lines) opens the same page filtered by it: one row
         var found = Score(SettingsCatalog.All(host), l => l.Match, q).DistinctBy(l => (l.PageKey, l.Title)).Take(SettingsRows).ToList();
         if (found.Count == 0) return null;
         var s = new Section(Tr("Bloom 설정", "Bloom Settings")) { OrderKey = ResultOrder.BloomSettings };

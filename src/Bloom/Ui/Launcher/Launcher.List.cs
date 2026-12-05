@@ -98,15 +98,9 @@ internal sealed partial class Launcher
         string text = box.Text;
         if (Mode == Mode.Root)
         {
-            // where 검색 결과 순서 puts it; the selection stays on the row it was on
-            void Insert(Section s)
-            {
-                sections.Insert(ResultOrder.InsertAt(sections, s.OrderKey ?? ResultOrder.Files, ResultOrder.Current()), s);
-                Render(sections, Selected?.Id, keepScroll: true);
-            }
             var files = await Engine.RootFiles(text);
             if (v != version || Mode != Mode.Root) return;
-            if (files is not null) Insert(files);
+            if (files is not null) InsertLate(files);
         }
         else if (Mode == Mode.Files)
         {
@@ -117,6 +111,14 @@ internal sealed partial class Launcher
             sections = result;
             Render(sections, null);
         }
+    }
+
+    /// A section that comes late (the files) put where 검색 결과 순서 puts it. The selection stays on the row it was on
+    /// and the view where it was, moved only as far as that row needs to stay in sight when the section lands above it.
+    private void InsertLate(Section s)
+    {
+        sections.Insert(ResultOrder.InsertAt(sections, s.OrderKey ?? ResultOrder.Files, ResultOrder.Current()), s);
+        Render(sections, Selected?.Id, keepScroll: true, followKept: true);
     }
 
     /// Rows built at once; a longer list gets the rest in bounded Background slices, so input can run between them
@@ -131,10 +133,21 @@ internal sealed partial class Launcher
 
     private int renderVersion;
 
-    private void Render(List<Section> secs, string? keepId, bool keepScroll = false)
+    /// `keepScroll`: the view stays where it was; `followKept` with it: then moves just enough to show the kept row.
+    private void Render(List<Section> secs, string? keepId, bool keepScroll = false, bool followKept = false)
     {
         double offset = scroll.VerticalOffset;
         int v = ++renderVersion;
+        void HoldView()
+        {
+            scroll.ScrollToVerticalOffset(offset);
+            if (!followKept) return;
+            // once laid out (the new rows have no size before): the row the selection is on, brought into sight
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (v == renderVersion && sel >= 0 && sel < rows.Count) Bring(rows[sel]);
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
         int keep = -1, keepStrip = -1;
         inStrip = false;
         var shown = secs.Where(s => s.Widget is not null || s.Items.Count > 0 || s.Collapsed).ToList();
@@ -240,7 +253,7 @@ internal sealed partial class Launcher
                     RenderSlices.Run(Dispatcher, from, steps.Count, i => steps[i].run(), () => v == renderVersion,
                         () =>
                         {
-                            if (keepScroll) scroll.ScrollToVerticalOffset(offset);
+                            if (keepScroll) HoldView();
                         });
                 }
                 if (opening) afterReveal = Rest;
@@ -262,7 +275,7 @@ internal sealed partial class Launcher
         // the empty view starts on the first favorite (Enter opens it, as before the row of icons)
         if (strip is not null && (keepStrip >= 0 || keep < 0)) SelectStrip(Math.Max(0, keepStrip), false);
         else Select(keep >= 0 ? keep : 0, false);
-        if (keepScroll) scroll.ScrollToVerticalOffset(offset);
+        if (keepScroll) HoldView();
         else if (keep < 0 && keepStrip < 0) scroll.ScrollToTop(); // a kept favorite, as a kept row, keeps the view on it
         UpdateChrome();
         QueueRenumber(); // a home kept in place reorders `rows` without adding any
@@ -381,10 +394,13 @@ internal sealed partial class Launcher
         if (sel >= 0 && sel < rows.Count) rows[sel].Selected = false;
         sel = index;
         rows[sel].Selected = true;
-        if (bring) rows[sel].BringIntoView(new Rect(0, -30, rows[sel].ActualWidth, rows[sel].ActualHeight + 60));
+        if (bring) Bring(rows[sel]);
         if (Split) ShowPreview(rows[sel].Item);
         UpdateChrome();
     }
+
+    /// A row scrolled into sight with a little of what is above and below it.
+    private static void Bring(Row r) => r.BringIntoView(new Rect(0, -30, r.ActualWidth, r.ActualHeight + 60));
 
     private void SelectStrip(int i, bool bring = true)
     {

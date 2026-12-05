@@ -61,7 +61,7 @@ internal static partial class Captures
                 sw.Show();
                 sw.Page("launcher");
                 await Task.Delay(350);
-                sw.GroupForQa(Tr("검색 결과 순서", "Search Result Order"));
+                sw.GroupForQa(ResultOrder.GroupTitle);
                 await Task.Delay(250);
                 await SaveSettings(sw, Path.Combine(dir, p + "-2-settings.png"));
                 sw.Close();

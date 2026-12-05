@@ -83,6 +83,10 @@ internal sealed class Query
 
 internal static class Matcher
 {
+    /// Scores from here up matched at a start: of the text, of one of its words, its initials or chosung, or its keys
+    /// typed in the other input mode. Below: inside a word, or loosely (fuzzy).
+    public const int AtStart = 700;
+
     /// 0 = no match; otherwise roughly 300…1000 (higher is better).
     public static int Score(Query q, MatchTarget t)
     {

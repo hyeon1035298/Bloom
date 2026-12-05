@@ -128,10 +128,7 @@ internal sealed partial class SettingsView
         {
             var kind = Home.Kinds.First(k => k.key == w.Key);
             string key = w.Key;
-            var hsw = Toggle(w.On, v => Home.Set(key, v), out var hToggle);
-            var ctl = OrderControls(homeList, key);
-            hsw.Margin = new Thickness(10, 0, 0, 0);
-            ctl.Children.Add(hsw);
+            var ctl = OrderControls(homeList, key, Toggle(w.On, v => Home.Set(key, v), out var hToggle));
             // the token blocks: the one thing to know on the line, the rest of what they show in its tooltip
             bool tokens = key.StartsWith("token", StringComparison.Ordinal);
             string about = tokens ? Tr("처음 켜면 기록을 한 번 읽습니다", "Reads history once when first turned on")
@@ -147,14 +144,17 @@ internal sealed partial class SettingsView
             }, null, filter), homeList, key, filter);
         }
 
-        // the typed search's sections in order; each is switched on where it always was (기능, the lines below)
-        Header(Tr("검색 결과 순서", "Search Result Order"), reorder);
+        // the typed search's sections in order; each is switched on where it always was (기능, the lines below). The lines
+        // set nothing but the order: the launcher's search knows the group as one line, and a filter finds them by the
+        // group's name only (ResultOrder.FoundBy), so "파일" or "북마크" don't bring them up
+        Header(ResultOrder.GroupTitle, reorder);
         var resultList = new OrderedRows("results", ResultOrder.MoveTo, ResultOrder.Move);
-        foreach (string key in ResultOrder.Current())
-        {
-            var (name, about) = ResultOrder.Describe(key);
-            Ordered(Add(name, about, OrderControls(resultList, key), null, null, filter), resultList, key, filter);
-        }
+        if (!Record(ResultOrder.GroupTitle, reorder, filter) && (filter.Length == 0 || ResultOrder.FoundBy(filter)))
+            foreach (string key in ResultOrder.Current())
+            {
+                var (name, about) = ResultOrder.Describe(key);
+                Ordered(Add(name, about, OrderControls(resultList, key, null), null, null, filter), resultList, key, filter);
+            }
 
         Header(Tr("검색 결과", "Search Results"));
         bool ev = collected is null && host.Everything.Running; // collecting asks no program

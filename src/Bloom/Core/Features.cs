@@ -27,7 +27,7 @@ internal static class Features
         ("tools", "notes", Tr("메모장 · 도구 창", "Notes · Tool Windows"), Tr("메모 · 타이머 · 계산기 · 클립보드를 런처 옆 창으로 · 검색줄에서 메모 찾기", "Dock Notes, Timer, Calculator, and Clipboard beside the launcher · Search notes from the search bar"), G.Document),
         ("tools", "player", Tr("미니 플레이어", "Mini Player"), Tr("오디오 파일을 직접 재생하거나 JRiver · foobar2000 · MusicBee로 · 런처 옆 작은 창 · 대기열 · 파일 검색 결과의 ‘미니 플레이어로 재생’", "Play audio directly or via JRiver, foobar2000, or MusicBee · Side mini window · Queue · ‘Play in Mini Player’ in file search"), '\uE8D6'),
         ("tools", "docs", Tr("마크다운 문서 (.md)", "Markdown Documents (.md)"), Tr("탐색기의 ‘연결 프로그램’에 Bloom · 검색한 .md 파일의 ‘Bloom으로 보기’", "Adds Bloom to File Explorer ‘Open with’ · ‘View in Bloom’ for .md files in search"), G.Page),
-        ("tools", "windows", Tr("창 전환", "Window Switcher"), Tr("열린 창 목록 · 검색 결과 아래의 창과 그 단축키", "Open windows list · Matching windows in search results and shortcut"), G.NewWindow),
+        ("tools", "windows", Tr("창 전환", "Window Switcher"), Tr("열린 창 목록 · 검색 결과의 열린 창과 단축키", "Open windows list · Matching windows in search results and shortcut"), G.NewWindow),
         ("tools", "layout", Tr("창 배치", "Window Layout"), Tr("‘왼쪽 절반’ ‘최대화’ ‘다음 화면으로’처럼 앞의 창 옮기기", "Snap or move the active window like ‘Left Half’, ‘Maximize’, ‘Next Display’"), ''),
         ("tools", "winget", Tr("앱 설치 (winget)", "Install Apps (winget)"), Tr("‘설치 vlc’처럼 찾아서 Enter로 설치 — Windows의 winget으로, 할 때마다 확인 창이 표시됩니다", "Search like ‘install vlc’ and press Enter — installs via Windows winget with a confirmation prompt each time"), G.Download),
         ("tools", "processes", Tr("프로세스 종료", "End Processes"), Tr("멈춘 프로그램 찾아서 끄기", "Find and force quit unresponsive apps"), G.Gears),

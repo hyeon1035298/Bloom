@@ -24,9 +24,12 @@ internal sealed class Switch : SmoothBorder
     private readonly ScaleTransform litScale = new(1, 1), litGlowScale = new(1, 1);
     private bool on;
 
+    /// Its width in both styles (a line with no switch keeps this much room to line up with one that has, OrderControls).
+    public const double Wide = 40;
+
     public Switch(bool value)
     {
-        Width = 40;
+        Width = Wide;
         Height = 22;
         Role = () => Radii.Control(11, 22); // half the height: a pill, its ends round
         BorderThickness = new Thickness(1);

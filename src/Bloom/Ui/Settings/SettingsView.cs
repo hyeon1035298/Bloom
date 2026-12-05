@@ -916,8 +916,9 @@ internal sealed partial class SettingsView : ScrollViewer
     private bool dragging, justDragged;
     private int dropAt = -1;
 
-    /// The grip and ▲ ▼ at the end of an ordered list's line (a home block's switch goes after them).
-    private StackPanel OrderControls(OrderedRows list, string key)
+    /// The grip and ▲ ▼ at the end of an ordered list's line, then its switch (a home block's) or the room of one, so
+    /// the controls of every ordered list stand in one column.
+    private StackPanel OrderControls(OrderedRows list, string key, Switch? toggle)
     {
         var ctl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var grip = Theme.Glyph('\uE700', 12, Theme.P.TextFaint);
@@ -927,6 +928,9 @@ internal sealed partial class SettingsView : ScrollViewer
         ctl.Children.Add(grip);
         ctl.Children.Add(ToolUi.Button('\uE70E', Tr("위로 (Ctrl+↑)", "Move Up (Ctrl+↑)"), () => MoveOrdered(list, key, -1)));
         ctl.Children.Add(ToolUi.Button('\uE70D', Tr("아래로 (Ctrl+↓)", "Move Down (Ctrl+↓)"), () => MoveOrdered(list, key, 1)));
+        FrameworkElement end = toggle ?? new Border { Width = Switch.Wide };
+        end.Margin = new Thickness(10, 0, 0, 0);
+        ctl.Children.Add(end);
         return ctl;
     }
 

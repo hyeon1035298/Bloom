@@ -16,6 +16,19 @@ internal static class ResultOrder
     /// Every key in the default order: the results first, the files last.
     public static readonly IReadOnlyList<string> Default = [Results, Notes, Windows, Bookmarks, BloomSettings, Files];
 
+    /// The group of 설정 › 런처 that sets the order, and the one name its lines are found by.
+    public static string GroupTitle => Tr("검색 결과 순서", "Search Result Order");
+
+    /// Whether a filter of 설정 finds the group's lines: by the group's name only, never by a section's own name ("파일",
+    /// "북마크": those find the settings that switch them). Matched from its start or a word's start, or anywhere from two
+    /// letters on, as the launcher's settings search starts at two: one letter inside a word is chance ("색" is in 검색).
+    public static bool FoundBy(string filter)
+    {
+        var q = new Query(filter);
+        int score = Matcher.Score(q, new MatchTarget(GroupTitle));
+        return score >= Matcher.AtStart || score > 0 && q.Compact.Length >= 2;
+    }
+
     /// A section's name as the list shows it and what it holds (설정's line).
     public static (string name, string about) Describe(string key) => key switch
     {
