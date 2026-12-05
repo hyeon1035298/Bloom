@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Bloom.App;
 using Bloom.Core;
 using Bloom.Native;
@@ -120,6 +121,25 @@ internal static class Web
         if (!defaultBrowser && Picked is { } b && !address.StartsWith("mailto:", StringComparison.Ordinal)) Launch.Open(b.Exe, "\"" + address + "\"");
         else Launch.Open(address);
     }
+
+    /// A page Bloom wrote (a file in its own folder) in the browser links open in: the picked one, else the program
+    /// Windows opens http links with, not whatever opens .html files. False when there is no such browser or it didn't
+    /// start.
+    public static Task<bool> OpenPage(string file)
+    {
+        string? exe = Picked?.Exe ?? Win32.AssocExecutable("http");
+        if (exe is null || !File.Exists(exe))
+        {
+            Log.Write("web: no browser for a page");
+            return Task.FromResult(false);
+        }
+        Win32.AllowSetForegroundWindow(-1);
+        // an escaped file: address starts with its scheme, never "-", and holds no quote: one argument to the browser
+        return StartBrowser(exe, "\"" + new Uri(file).AbsoluteUri + "\"");
+    }
+
+    /// What starts a browser with its arguments (a QA run gives it a profile of its own).
+    internal static Func<string, string, Task<bool>> StartBrowser { get; set; } = (exe, args) => Launch.Start(exe, args);
 
     public static string? HostOf(string url)
     {

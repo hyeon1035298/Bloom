@@ -90,6 +90,7 @@ internal sealed partial class Host
         if (!Demo.On) _ = GptCatalog.RefreshAsync();
         if (!Demo.On && OmpCli.FindCli() is not null && (Settings.Current.AiProvider == "omp" || Settings.Current.TranslateProvider == "omp" || Settings.Current.OmpModels.Count > 0)) OmpCatalog.Ensure(); // `omp models`, once in 3 days
         _ = CodexAppHome.Sweep(); // a sign-in link a crash left in Bloom's Codex folders
+        _ = Task.Run(() => Browser.ImageSearch.Sweep(LensDir, TimeSpan.Zero)); // 구글 이미지 검색 pages a quit left
         if (StartQaRun()) return;
 
         if (Opt.Demo) BeginDemo();

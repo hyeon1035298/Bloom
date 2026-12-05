@@ -71,6 +71,7 @@ internal static partial class Captures
         ["omp-missing"] = OmpMissingScreens,
         ["palette"] = PaletteScreens,
         ["palette-perf"] = PalettePerf,
+        ["lens-google"] = LensGoogleScreens,
         ["popup-perf"] = PopupPerf,
         ["ram-copies"] = RamCopies,
         ["providers"] = ProviderScreens,
