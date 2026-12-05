@@ -9,18 +9,22 @@ using static Bloom.Ui.DewComposition;
 namespace Bloom.Ui;
 
 /// 이슬's glass pieces, drawn in the glass's own window (OwnGlass) with Windows.UI.Composition (DewComposition):
-/// under every piece its soft shadows (LayerVisuals casting the piece's rounded shape), then the glass clipped to the
-/// piece's rounded rectangle (a geometric clip: antialiased, any radius), then over it the frosted fill (and the
-/// capsule's raised field), a rim inside (bright at the top) and a dark line outside. Shadows, glass and lines are
-/// three layers, so no piece's shadow falls on another piece's glass. The window holding them reaches past the glass
-/// window by the shadows' reach (DewReach) and lets every click through (OwnGlass), so the shadow ring and the gaps
-/// between pieces never take a click. Any call that fails throws; OwnGlass then ends 이슬's glass for every window.
+/// under every piece its soft shadows, then the glass clipped to the piece's rounded rectangle (a geometric clip:
+/// antialiased, any radius), then over it the frosted fill (and the capsule's raised field), a rim inside (bright at
+/// the top) and a dark line outside. Shadows, glass and lines are three layers, so no piece's shadow falls on another
+/// piece's glass. The window holding them reaches past the glass window by the shadows' reach (DewReach) and lets
+/// every click through (OwnGlass), so the shadow ring and the gaps between pieces never take a click. Any call that
+/// fails throws; OwnGlass then ends 이슬's glass for every window.
+///
+/// A shadow is cast by a visual that draws nothing itself: a sprite with no brush, its shadow cut to the piece's
+/// rounded shape by a mask (a picture of that shape kept off the screen). A caster that is drawn (a filled shape in a
+/// LayerVisual) stays hidden under the glass on the screen, but Windows' GDI screen capture (BitBlt with CAPTUREBLT,
+/// Bloom's ScreenGrab too) draws such a layer's content out of place, and the caster then shows as a block beside the
+/// window in screenshots.
 internal sealed class DewChrome : IDisposable
 {
-    private const int InheritFromVisualContent = 1; // CompositionDropShadowSourcePolicy
-
     private readonly IntPtr c; // ICompositor (OwnGlass's, not owned)
-    private readonly IntPtr c2, c4, c5, c6; // ICompositor2, 4, 5, 6
+    private readonly IntPtr c2, c4, c5, c6, surfaces; // ICompositor2, 4, 5, 6, ICompositorWithVisualSurface
     private readonly IntPtr root; // IContainerVisual: the window's root
     private readonly IntPtr shadows, glasses, lines; // IVisualCollection of the three layers
     private readonly List<IntPtr> owned = []; // composition objects: closed and released with the chrome
@@ -35,8 +39,8 @@ internal sealed class DewChrome : IDisposable
     {
         public readonly bool Capsule = capsule;
         public IntPtr Glass, Clip; // ISpriteVisual, its clip's ICompositionRoundedRectangleGeometry
-        public readonly List<(IntPtr Layer, IntPtr Caster, IntPtr Shadow)> Shadows = []; // ILayerVisual, its shape's geometry, IDropShadow
-        public readonly List<IntPtr> CasterBrushes = []; // ICompositionColorBrush of each shadow's caster
+        public readonly List<(IntPtr Caster, IntPtr Shadow)> Shadows = []; // ISpriteVisual with no brush, its IDropShadow
+        public IntPtr MaskShapes, MaskShape, MaskSurface; // IShapeVisual off the screen, its ICompositionRoundedRectangleGeometry, the ICompositionVisualSurface picturing it
         public IntPtr Lines; // IShapeVisual
         public IntPtr Fill, Field, Rim, Edge; // ICompositionRoundedRectangleGeometry
         public IntPtr RimShape, EdgeShape; // ICompositionSpriteShape
@@ -58,6 +62,7 @@ internal sealed class DewChrome : IDisposable
             c4 = Hold(Q(c, IID_ICompositor4));
             c5 = Hold(Q(c, IID_ICompositor5));
             c6 = Hold(Q(c, IID_ICompositor6));
+            surfaces = Hold(Q(c, IID_ICompositorWithVisualSurface));
             root = Own(WinRt.Call(c, 9)); // ICompositor.CreateContainerVisual
             FillParent(root);
             IntPtr top = Children(root);
@@ -114,35 +119,23 @@ internal sealed class DewChrome : IDisposable
     private Piece MakePiece(bool capsule)
     {
         var p = new Piece(capsule);
+        IntPtr mask = Mask(p);
         for (int i = 0; i < DewLook.ShadowSlots; i++)
         {
-            IntPtr layer = Own(WinRt.Call(c2, 12)); // ICompositor2.CreateLayerVisual
-            FillParent(layer);
+            IntPtr caster = Own(WinRt.Call(c, 22)); // ICompositor.CreateSpriteVisual: no brush, so nothing of it is drawn but its shadow
             IntPtr shadow = Own(WinRt.Call(c2, 10)); // ICompositor2.CreateDropShadow
-            // the shadow of the layer's content (the piece's rounded shape), not of its bounds (the whole window)
-            With(shadow, IID_IDropShadow2, d2 => Int(d2, 7, InheritFromVisualContent)); // put_SourcePolicy
+            With(mask, IID_ICompositionBrush, b => Put(shadow, 11, b)); // IDropShadow.put_Mask
             IntPtr asShadow = Q(shadow, IID_ICompositionShadow);
             try
             {
-                With(layer, IID_ILayerVisual2, l2 => Put(l2, 7, asShadow)); // put_Shadow
+                With(caster, IID_ISpriteVisual2, s2 => Put(s2, 7, asShadow)); // put_Shadow
             }
             finally
             {
                 Marshal.Release(asShadow);
             }
-            IntPtr caster = RoundedRect();
-            IntPtr shapes = Own(WinRt.Call(c5, 21)); // ICompositor5.CreateShapeVisual
-            FillParent(shapes);
-            // the caster in the glass's own colour, opaque (the shadow takes only its alpha): on the screen the glass
-            // covers it, but Windows' GDI screen capture (BitBlt with CAPTUREBLT, Bloom's ScreenGrab too) draws a
-            // layer's content unclipped and shifted for a moment after its shadow changes, and there it then reads as
-            // a frosted pane behind the window instead of a black block (DewChrome's shadow layers)
-            IntPtr casterBrush = ColorBrush(Opaque(look.Tint));
-            p.CasterBrushes.Add(casterBrush);
-            AddShape(shapes, caster, casterBrush, IntPtr.Zero);
-            Insert(Children(layer), shapes);
-            Insert(this.shadows, layer);
-            p.Shadows.Add((layer, caster, shadow));
+            Insert(this.shadows, caster);
+            p.Shadows.Add((caster, shadow));
         }
         p.Glass = Own(WinRt.Call(c, 22)); // ICompositor.CreateSpriteVisual
         p.Clip = RoundedRect();
@@ -188,7 +181,6 @@ internal sealed class DewChrome : IDisposable
     {
         if (glass != IntPtr.Zero) Put(p.Glass, 7, glass); // ISpriteVisual.put_Brush
         SetColor(p.FillBrush, look.Tint);
-        foreach (var b in p.CasterBrushes) SetColor(b, Opaque(look.Tint));
         if (p.FieldBrush != IntPtr.Zero) SetColor(p.FieldBrush, look.Field);
         SetColor(p.EdgeBrush, look.Edge);
         SetColor(p.RimTop, look.RimTop);
@@ -207,7 +199,7 @@ internal sealed class DewChrome : IDisposable
             var col = s.Color;
             col.A = (byte)MathF.Round(255 * s.Opacity);
             ShadowColor(p.Shadows[i].Shadow, col);
-            Visible(p.Shadows[i].Layer, s.Opacity > 0);
+            Visible(p.Shadows[i].Caster, s.Opacity > 0);
         }
     }
 
@@ -218,14 +210,17 @@ internal sealed class DewChrome : IDisposable
         var size = new Vector2(g.Width, g.Height);
         float r = g.Radius, line = MathF.Max(1, MathF.Round(scale));
         var kind = look.Shadows(p.Capsule, active);
+        SetVisual(p.MaskShapes, Vector2.Zero, size);
+        SetRoundedRect(p.MaskShape, Vector2.Zero, size, r);
+        Vec2(p.MaskSurface, 11, Vector2.Max(size, Vector2.Zero)); // ICompositionVisualSurface.put_SourceSize
         for (int i = 0; i < p.Shadows.Count; i++)
         {
-            var (_, caster, shadow) = p.Shadows[i];
+            var (caster, shadow) = p.Shadows[i];
             var s = DewLook.Slot(kind, i);
-            SetRoundedRect(caster, pos, size, r);
+            SetVisual(caster, pos, size);
             Float(shadow, 7, s.Blur * DewReach.BlurPerCss * scale); // IDropShadow.put_BlurRadius
             Vec3(shadow, 13, new Vector3(0, s.OffsetY * scale, 0)); // put_Offset
-            Visible(p.Shadows[i].Layer, s.Opacity > 0);
+            Visible(caster, s.Opacity > 0);
         }
         SetVisual(p.Glass, pos, size);
         SetRoundedRect(p.Clip, Vector2.Zero, size, r);
@@ -243,7 +238,7 @@ internal sealed class DewChrome : IDisposable
 
     private static void Show(Piece p, bool on)
     {
-        foreach (var (layer, _, _) in p.Shadows) Visible(layer, on);
+        foreach (var (caster, _) in p.Shadows) Visible(caster, on);
         Visible(p.Glass, on);
         Visible(p.Lines, on);
     }
@@ -291,7 +286,25 @@ internal sealed class DewChrome : IDisposable
 
     private IntPtr ColorBrush(Color color) => Own(SolidBrush(c, color));
 
-    private static Color Opaque(Color c) => Color.FromRgb(c.R, c.G, c.B);
+    /// The brush a piece's shadows are cut by (an ICompositionSurfaceBrush): the piece's rounded shape, filled, drawn
+    /// by a shape visual that is in no window and pictured by a visual surface. LayoutPiece sizes the three.
+    private IntPtr Mask(Piece p)
+    {
+        p.MaskShapes = Own(WinRt.Call(c5, 21)); // ICompositor5.CreateShapeVisual
+        p.MaskShape = RoundedRect();
+        AddShape(p.MaskShapes, p.MaskShape, ColorBrush(Colors.Black), IntPtr.Zero); // only its alpha counts
+        p.MaskSurface = Own(WinRt.Call(surfaces, 6)); // ICompositorWithVisualSurface.CreateVisualSurface
+        With(p.MaskShapes, IID_IVisual, v => Put(p.MaskSurface, 7, v)); // put_SourceVisual
+        IntPtr surface = Q(p.MaskSurface, IID_ICompositionSurface);
+        try
+        {
+            return Own(Out(c, 24, surface)); // ICompositor.CreateSurfaceBrush(surface)
+        }
+        finally
+        {
+            Marshal.Release(surface);
+        }
+    }
 
     /// The rim's brush: top to bottom, bright at the top, through RimMidAt, faint at the bottom.
     private IntPtr RimBrush(Piece p)

@@ -31,9 +31,6 @@ internal static unsafe class DewComposition
     public static void Float(IntPtr obj, int slot, float v) =>
         WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, float, int>)WinRt.Slot(obj, slot))(obj, v));
 
-    public static void Int(IntPtr obj, int slot, int v) =>
-        WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, int, int>)WinRt.Slot(obj, slot))(obj, v));
-
     public static void Vec2(IntPtr obj, int slot, Vector2 v) =>
         WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, Vector2, int>)WinRt.Slot(obj, slot))(obj, v));
 
@@ -113,8 +110,9 @@ internal static unsafe class DewComposition
     public static readonly Guid IID_IVisual = new("117E202D-A859-4C89-873B-C2AA566788E3");
     public static readonly Guid IID_IVisual2 = new("3052B611-56C3-4C3E-8BF3-F6E1AD473F06");
     public static readonly Guid IID_IContainerVisual = new("02F6BC74-ED20-4773-AFE6-D49B4A93DB32");
-    public static readonly Guid IID_ILayerVisual2 = new("98F9AEEB-6F23-49F1-90B1-1F59A14FBCE3");
-    public static readonly Guid IID_IDropShadow2 = new("6C4218BC-15B9-4C2D-8D4A-0767DF11977A");
+    public static readonly Guid IID_ISpriteVisual2 = new("588C9664-997A-4850-91FE-53CB58F81CE9");
+    public static readonly Guid IID_ICompositorWithVisualSurface = new("CFA1658B-0123-4551-8891-89BDCC40322B");
+    public static readonly Guid IID_ICompositionSurface = new("1527540D-42C7-47A6-A408-668F79A90DFB");
     public static readonly Guid IID_ICompositionShadow = new("329E52E2-4335-49CC-B14A-37782D10F0C4");
     public static readonly Guid IID_ICompositionGeometry = new("E985217C-6A17-4207-ABD8-5FD3DD612A9D");
     public static readonly Guid IID_ICompositionClip = new("1CCD2A52-CFC7-4ACE-9983-146BB8EB6A3C");
