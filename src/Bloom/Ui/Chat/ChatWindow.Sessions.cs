@@ -35,8 +35,9 @@ internal sealed partial class ChatWindow
     private readonly Grid sideHead = new() { Margin = new Thickness(16, 0, 8, 0) };
 
     /// 이슬: the window buttons' squares in from the window's edge (their circles 16 in, as in the settings window),
-    /// and the gap after them, wide enough that the app's mark after the green one does not read as a fourth button.
-    private const double DewHeadInset = 12, DewLightsGap = 22;
+    /// and the gap after them, wide enough that the app's mark after the green one does not read as a fourth button;
+    /// how far they sit above the bar's middle, their circles 18 from the window's top as in the settings window.
+    private const double DewHeadInset = 12, DewLightsGap = 22, DewLightsRise = 2;
 
     private FrameworkElement BuildSide()
     {
@@ -56,7 +57,7 @@ internal sealed partial class ChatWindow
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var lights = chrome.Lights;
         lights.VerticalAlignment = VerticalAlignment.Center;
-        lights.Margin = new Thickness(0, 0, DewLightsGap, 0);
+        lights.Margin = new Thickness(0, 0, DewLightsGap, 2 * DewLightsRise); // centred: half the margin moves them
         head.Children.Add(lights);
         var spark = Theme.Sparkle(13, Theme.P.Accent);
         spark.VerticalAlignment = VerticalAlignment.Center;

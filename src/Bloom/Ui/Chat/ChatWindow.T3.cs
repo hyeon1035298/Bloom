@@ -213,10 +213,12 @@ internal sealed partial class ChatWindow
     }
 
     /// One T3 thread on one line: a dot only while T3 works on it or waits on the user, its title, then its model and
-    /// when it last changed (답 대기 / 일하는 중 while it is not idle); a settled one (marked done in T3) faint.
+    /// when it last changed (답 대기 / 일하는 중 while it is not idle); a settled one (marked done in T3) faint: the
+    /// whole line faded, or in 이슬 its title in the faint ink (faded over the glass, its words fell under 4.5:1).
     private SmoothBorder T3Item(T3Row row)
     {
         bool on = thread.T3?.ThreadId == row.Id;
+        bool settled = row.Settled && !on, dew = UiStyle.Dew;
         bool asking = row.Pending > 0 || row.Status == "waiting";
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
@@ -232,7 +234,7 @@ internal sealed partial class ChatWindow
             g.Children.Add(pin);
         }
         string name = row.Title.Length > 0 ? row.Title : Tr("제목 없는 스레드", "Untitled thread");
-        FrameworkElement title = t3Renaming == row.Id ? T3RenameBox(row, name) : Theme.T(name, 13, Theme.P.Text, on ? Theme.Semi : Theme.Regular);
+        FrameworkElement title = t3Renaming == row.Id ? T3RenameBox(row, name) : Theme.T(name, 13, settled && dew ? Theme.P.TextFaint : Theme.P.Text, on ? Theme.Semi : Theme.Regular);
         title.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(title, 1);
         g.Children.Add(title);
@@ -257,7 +259,7 @@ internal sealed partial class ChatWindow
             Background = on ? Theme.P.Selected : Brushes.Transparent,
             Cursor = Cursors.Hand,
             Child = g,
-            Opacity = row.Settled && !on ? 0.55 : 1,
+            Opacity = settled && !dew ? 0.55 : 1,
             ToolTip = row.Settled ? name + "\n" + Tr("T3에서 끝난 스레드", "Settled thread in T3") : name,
         };
         item.MouseEnter += (_, _) =>
