@@ -28,7 +28,7 @@ internal sealed class DewWindowShape
     private bool on;
     private HwndSourceHook? hook;
     private Color? targetWas; // the window's composition background before 이슬, put back on leaving
-    private long styleWas; // GWL_STYLE before 이슬 took the system menu away
+    private bool sysMenuWas; // whether the window had a system menu before 이슬 took it away
 
     public DewWindowShape(Window w, Panel root, double band)
     {
@@ -73,8 +73,9 @@ internal sealed class DewWindowShape
         WindowChrome.SetWindowChrome(w, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(ResizeBorder), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
         // no system menu: over the glass DWM would paint its own caption buttons (DocWindow); the minimize and maximize
         // boxes and the sizing frame stay, which Windows' snapping goes by
-        styleWas = Win32.GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
-        SetStyle(hwnd, styleWas & ~WS_SYSMENU);
+        long style = Win32.GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
+        sysMenuWas = (style & WS_SYSMENU) != 0;
+        SetStyle(hwnd, style & ~WS_SYSMENU);
         hook = DragHook;
         HwndSource.FromHwnd(hwnd)?.AddHook(hook); // after WindowChrome's: asked first
     }
@@ -86,7 +87,10 @@ internal sealed class DewWindowShape
         hook = null;
         DewGlass.Leave(hwnd);
         WindowChrome.SetWindowChrome(w, null);
-        SetStyle(hwnd, styleWas);
+        // only the system menu comes back: the rest of the style is the window's now (shown, maximized, minimized), not
+        // what it was on entering (a window entering at SourceInitialized was not shown yet)
+        long now = Win32.GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
+        SetStyle(hwnd, sysMenuWas ? now | WS_SYSMENU : now);
         // DWM as it draws a window it was never asked about
         int def = 0, colour = DWMWA_COLOR_DEFAULT;
         _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, ref def, 4);

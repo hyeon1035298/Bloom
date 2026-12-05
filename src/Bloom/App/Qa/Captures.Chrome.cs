@@ -140,6 +140,8 @@ internal static partial class Captures
             log.AppendLine($"at the end: in front {Front(sh, ch)} · settings active {sw.IsActive}, chat active {cw.IsActive}");
             log.AppendLine($"default again: hit test where the green button was · settings {HitAtLights(sw, sh)} · chat {HitAtLights(cw, ch)}");
 
+            await StyleSwitchKeepsState(host, t, log, work);
+
             // a document window's maximize button, through the same hit test (off-screen, never shown)
             string md = Path.Combine(dir, "chrome-doc.md");
             File.WriteAllText(md, "# chrome\n");
@@ -172,6 +174,73 @@ internal static partial class Captures
     }
 
     private static IntPtr Handle(Window w) => new WindowInteropHelper(w).Handle;
+
+    /// The settings and AI chat windows opened with 이슬 already on (their style read before they are shown), then the
+    /// default: both stay shown. Then the chat window minimized in the default, 이슬, restored there, the default again:
+    /// Windows calls it minimized only if it is. Each line: shown, and the style's WS_MAXIMIZE and WS_MINIMIZE against
+    /// IsZoomed and IsIconic, which must agree.
+    private static async Task StyleSwitchKeepsState(Host host, Bloom.Ai.ChatThread t, StringBuilder log, Win32.RECT work)
+    {
+        SettingsWindow? sw = null;
+        ChatWindow? cw = null;
+        try
+        {
+            SettingEffects.UiStyle(UiStyle.DewKey);
+            Theme.Apply("dark");
+            await Task.Delay(500);
+            sw = new SettingsWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false, Topmost = true };
+            cw = new ChatWindow(host, t) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false, Topmost = true };
+            NoActivate(sw);
+            NoActivate(cw);
+            sw.Show();
+            cw.Show();
+            IntPtr sh = Handle(sw), ch = Handle(cw);
+            Win32.SetWindowPos(sh, IntPtr.Zero, work.Left + 40, work.Top + 40, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+            Win32.SetWindowPos(ch, IntPtr.Zero, work.Left + 120, work.Top + 120, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+            await Task.Delay(600);
+            string settingsWas = State(sh), chatWas = State(ch);
+            log.AppendLine($"opened in 이슬: settings {settingsWas} · chat {chatWas}");
+            SettingEffects.UiStyle(UiStyle.DefaultKey);
+            Theme.Apply("dark");
+            await Task.Delay(600);
+            log.AppendLine($"opened in 이슬, then the default: settings {State(sh)} {Kept(settingsWas, State(sh))} · chat {State(ch)} {Kept(chatWas, State(ch))}");
+
+            // minimized and restored without activation (maximizing would activate it): the same stale style bit as a
+            // window maximized before 이슬 and restored in it
+            Win32.ShowWindow(ch, SW_SHOWMINNOACTIVE);
+            await Task.Delay(400);
+            log.AppendLine($"chat minimized in the default: {State(ch)}");
+            SettingEffects.UiStyle(UiStyle.DewKey);
+            Theme.Apply("dark");
+            await Task.Delay(500);
+            Win32.ShowWindow(ch, SW_SHOWNOACTIVATE);
+            await Task.Delay(400);
+            chatWas = State(ch);
+            log.AppendLine($"chat restored in 이슬: {chatWas}");
+            SettingEffects.UiStyle(UiStyle.DefaultKey);
+            Theme.Apply("dark");
+            await Task.Delay(500);
+            log.AppendLine($"then the default: chat {State(ch)} {Kept(chatWas, State(ch))}");
+        }
+        finally
+        {
+            cw?.Close();
+            sw?.Close();
+        }
+    }
+
+    /// A style switch leaves the window as it was (shown, maximized, minimized).
+    private static string Kept(string was, string now) => was == now ? "[kept]" : "[CHANGED by the switch]";
+
+    /// Whether the window is shown, and whether its style's maximized and minimized bits agree with Windows' own
+    /// answer (a stale bit: Windows' maximize button, caption double-click and snapping work from the wrong state).
+    private static string State(IntPtr hwnd)
+    {
+        long style = Win32.GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
+        bool max = (style & WS_MAXIMIZE) != 0, min = (style & WS_MINIMIZE) != 0, zoomed = IsZoomed(hwnd), iconic = IsIconic(hwnd);
+        string agree = max == zoomed && min == iconic ? "agree" : "DISAGREE";
+        return $"shown {Win32.IsWindowVisible(hwnd)}, WS_MAXIMIZE {max} IsZoomed {zoomed}, WS_MINIMIZE {min} IsIconic {iconic} ({agree})";
+    }
 
     /// The window made one that is never activated (WS_EX_NOACTIVATE), from its first message on.
     private static void NoActivate(Window w) => w.SourceInitialized += (_, _) =>
@@ -328,6 +397,11 @@ internal static partial class Captures
     }
 
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Win32.POINT p);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    private const int GWL_STYLE = -16;
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    private const long WS_MAXIMIZE = 0x01000000, WS_MINIMIZE = 0x20000000;
+    private const int SW_SHOWMINNOACTIVE = 7, SW_SHOWNOACTIVATE = 4;
     [DllImport("user32.dll")] private static extern bool LockSetForegroundWindow(uint code);
     private const uint LSFW_LOCK = 1, LSFW_UNLOCK = 2;
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hwnd, out Win32.RECT rect);
