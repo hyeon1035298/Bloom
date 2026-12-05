@@ -44,6 +44,11 @@ internal sealed class ActionPanel : SmoothBorder
         Look = c =>
         {
             MenuCard.Paint(c);
+            if (scroller is { } list) // not while it is being built: Open restyles it
+            {
+                list.Margin = new Thickness(0, 0, 0, MenuCard.Inset); // under the last row, as beside the rows
+                ThinThumb.Menu(list);
+            }
             if (UiStyle.Dew) c.LiftDew(DewLook.For(Theme.P.Dark).Menu); // 이슬's menu shadow, as its popup menus'
             else c.Lift(28, 6, 0.28);
         };
@@ -61,7 +66,7 @@ internal sealed class ActionPanel : SmoothBorder
         heading.TextTrimming = TextTrimming.CharacterEllipsis;
         Grid.SetRow(heading, 2);
         g.Children.Add(heading);
-        scroller = new ScrollViewer { Content = listPanel, MaxHeight = ListMax, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(0, 0, 0, 6) };
+        scroller = new ScrollViewer { Content = listPanel, MaxHeight = ListMax, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(0, 0, 0, MenuCard.Inset) };
         scroller.Template = Launcher.ThinScroll();
         Grid.SetRow(scroller, 3);
         g.Children.Add(scroller);
@@ -190,7 +195,7 @@ internal sealed class ActionPanel : SmoothBorder
         foreach (var a in all)
         {
             if (!q.IsEmpty && Matcher.Score(q, new MatchTarget(a.Title)) <= 0) continue;
-            var r = new Row(null, RowHeight) { Margin = new Thickness(6, 0, 6, 0) };
+            var r = new Row(null, RowHeight) { Margin = new Thickness(MenuCard.Inset, 0, MenuCard.Inset, 0) };
             var tile = Icons.Tile(a.Glyph == '\0' ? G.App : a.Glyph, a.Glyph == G.Sparkle, 22);
             tile.Margin = new Thickness(0, 0, 10, 0);
             r.Add(tile, GridLength.Auto);

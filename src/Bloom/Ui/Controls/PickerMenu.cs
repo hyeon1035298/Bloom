@@ -41,7 +41,7 @@ internal sealed class PickerMenu
     public PickerMenu(double width)
     {
         var sv = new ScrollViewer { Content = list, MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
-        card = MenuCard.Make(sv, new Thickness(0, 6, 0, 6), width: width);
+        card = MenuCard.Rows(sv, width: width);
         popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.None };
         popup.Closed += (_, _) => Closed?.Invoke();
     }
@@ -65,7 +65,7 @@ internal sealed class PickerMenu
                 list.Children.Add(head);
                 continue;
             }
-            var r = new Row(null, item.Sub is null ? 36 : 46) { Margin = new Thickness(6, 0, 6, 0), Opacity = item.Dim ? 0.55 : 1 };
+            var r = new Row(null, item.Sub is null ? 36 : 46) { Margin = new Thickness(MenuCard.Inset, 0, MenuCard.Inset, 0), Opacity = item.Dim ? 0.55 : 1 };
             var check = Theme.Glyph(G.Check, 11, Theme.P.Text);
             check.Width = 14;
             check.VerticalAlignment = VerticalAlignment.Center;

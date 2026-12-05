@@ -44,7 +44,7 @@ internal sealed class Dropdown : SmoothBorder
         sp.Children.Add(chevron);
         Child = sp;
         var sv = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
-        card = MenuCard.Make(sv, new Thickness(0, 6, 0, 6), minWidth: 280);
+        card = MenuCard.Rows(sv, minWidth: 280);
         popup = new System.Windows.Controls.Primitives.Popup
         {
             Child = card,
@@ -73,7 +73,7 @@ internal sealed class Dropdown : SmoothBorder
         rows.Clear();
         foreach (var (v, label, sub) in options)
         {
-            var r = new Row(null, sub is null ? 34 : 46) { Margin = new Thickness(6, 0, 6, 0) };
+            var r = new Row(null, sub is null ? 34 : 46) { Margin = new Thickness(MenuCard.Inset, 0, MenuCard.Inset, 0) };
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(Theme.T(label, 13, Theme.P.Text, Theme.Medium));
             if (sub is not null)

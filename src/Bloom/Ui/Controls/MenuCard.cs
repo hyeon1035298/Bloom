@@ -6,8 +6,18 @@ namespace Bloom.Ui;
 /// (a popup is a window of its own, so the shadow has to fit inside it) and Bloom's scale applied to it.
 internal static class MenuCard
 {
+    /// How far a menu's rows sit in from the line round their card, at the sides and above the first and below the
+    /// last: 6, or in 이슬 what puts a row's corner concentric with the card's (the line is 1 px of that distance).
+    public static double Inset => UiStyle.Dew ? Radii.DewMenu - Radii.DewRow - 1 : DefaultInset;
+
+    private const double DefaultInset = 6;
+
+    /// A card of rows (a menu, a dropdown's list, a picker): Inset above and below them, in the style shown now and
+    /// again on a switch of style; each row is given Inset at its sides as it is built.
+    public static SmoothBorder Rows(UIElement child, double minWidth = 0, double width = double.NaN) => Make(child, new Thickness(0, DefaultInset, 0, DefaultInset), minWidth, width, rows: true);
+
     /// `width`: a fixed width; NaN leaves it to the content and `minWidth`.
-    public static SmoothBorder Make(UIElement child, Thickness padding, double minWidth = 0, double width = double.NaN)
+    public static SmoothBorder Make(UIElement child, Thickness padding, double minWidth = 0, double width = double.NaN, bool rows = false)
     {
         var card = new SmoothBorder
         {
@@ -20,6 +30,7 @@ internal static class MenuCard
         };
         card.Look = c =>
         {
+            if (rows) c.Padding = new Thickness(0, Inset, 0, Inset);
             Paint(c);
             Lift(c);
         };
@@ -56,8 +67,13 @@ internal static class MenuCard
         card.LiftMenu();
     }
 
-    /// The style a menu kept closed meanwhile has now, as it opens (a closed popup is in no window Restyles walks).
-    public static void Open(SmoothBorder card) => card.Restyle();
+    /// The style a menu kept closed meanwhile has now, as it opens (a closed popup is in no window Restyles walks),
+    /// its list's scroll bar too (set here and not as the card is built: a page of dropdowns builds no bars for it).
+    public static void Open(SmoothBorder card)
+    {
+        card.Restyle();
+        if (card.Child is System.Windows.Controls.ScrollViewer list) ThinThumb.Menu(list);
+    }
 
     /// A menu's fill and edge. 이슬: a glass menu, its frost opaque (a popup has no backdrop to blur), a line just inside
     /// its edge bright along the top, and a dark line just outside it. Also the 더보기 panel's.

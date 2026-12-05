@@ -23,7 +23,7 @@ internal sealed class PopupMenu
 
     public PopupMenu()
     {
-        card = MenuCard.Make(list, new Thickness(0, 6, 0, 6), minWidth: 220);
+        card = MenuCard.Rows(list, minWidth: 220);
         popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.None };
     }
 
@@ -66,7 +66,7 @@ internal sealed class PopupMenu
                 list.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Line, Margin = new Thickness(14, 5, 14, 5) });
                 continue;
             }
-            var r = new Row(null, 34) { Margin = new Thickness(6, 0, 6, 0) };
+            var r = new Row(null, 34) { Margin = new Thickness(MenuCard.Inset, 0, MenuCard.Inset, 0) };
             var glyph = Theme.Glyph(item.Glyph, 13, item.Danger ? Theme.P.Danger : Theme.P.TextDim);
             glyph.VerticalAlignment = VerticalAlignment.Center;
             glyph.Margin = new Thickness(0, 0, 11, 0);

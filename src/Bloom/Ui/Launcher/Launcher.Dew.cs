@@ -37,6 +37,7 @@ internal sealed partial class Launcher
         searchLine.VerticalAlignment = on ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
         searchLine.Height = on ? work.Height : double.NaN;
         searchLine.Margin = on ? new Thickness(DewCapsuleHeight / 2, 0, DewCapsuleHeight / 2, 0) : new Thickness();
+        ThinThumb.Panel(scroll, on); // the list starts at the panel's top corner
         if (on)
         {
             dewCapsule = new SmoothBorder { IsHitTestVisible = false };
