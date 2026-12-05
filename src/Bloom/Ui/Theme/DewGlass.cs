@@ -24,6 +24,9 @@ internal static class DewGlass
 
     private static readonly Dictionary<IntPtr, Cut> cuts = [];
 
+    // the windows whose closing is listened for: once each, however often they come into 이슬 and leave it again
+    private static readonly HashSet<IntPtr> watched = [];
+
     /// Whether `hwnd` is dressed in 이슬 now (Apply ran and Leave has not).
     public static bool Has(IntPtr hwnd) => cuts.ContainsKey(hwnd);
 
@@ -90,7 +93,12 @@ internal static class DewGlass
                 return IntPtr.Zero;
             };
             source.AddHook(cut.Hook);
-            source.Disposed += (_, _) => cuts.Remove(hwnd);
+            if (watched.Add(hwnd))
+                source.Disposed += (_, _) =>
+                {
+                    cuts.Remove(hwnd);
+                    watched.Remove(hwnd);
+                };
         }
         cut.Shape = shape;
         cut.Grow = grow;
