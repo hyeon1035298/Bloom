@@ -427,7 +427,7 @@ internal sealed class NoticeWindow : Window
             ToolTip = n.Questions is not null || n.Reply is not null ? null : (n.Detail is { Length: > 0 } ? $"{n.Title}\n{n.Detail}" : n.Title) + (n.Body is { Length: > 0 } ? "\n" + n.Body : "") + (n.Click is null ? "" : "\n" + (n.Kind == "windows" ? Tr("클릭하면 Windows 알림 센터를 엽니다", "Click to open Windows Notification Center") : Tr("클릭하면 세션 창으로 이동합니다", "Click to go to session window"))),
         };
         replyView?.Follow(card);
-        if (!DewCard.Dress(card)) card.Lift(16, 2, 0.3);
+        DewCard.Follow(card, 16, 2, 0.3);
         return card;
     }
 

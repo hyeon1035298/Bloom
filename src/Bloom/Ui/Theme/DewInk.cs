@@ -10,7 +10,9 @@ namespace Bloom.Ui;
 internal sealed class DewInk
 {
     /// The selected row: the accent darkened until OffWhite words read on it (Accents.SelectionShade), a light line
-    /// along its top and a shade along its bottom. The key caps on it sink (KeySel).
+    /// along its top and a shade along its bottom. The key caps on it sink (KeySel). The shade comes from the accent's
+    /// light-theme colour in both themes, so a row is the same in each (rose: #CB3967) and the dark theme's paler
+    /// accent does not make it pinker; Apply and Recolor are given that colour.
     public readonly SolidColorBrush Sel = new(), SelTop = new(), SelBottom = new(), KeySel = new();
 
     /// A menu or popup list: its fill, the line just inside its edge (bright along the top, fading down) and the dark

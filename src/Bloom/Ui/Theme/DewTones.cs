@@ -76,10 +76,8 @@ internal sealed class DewTones
     /// The set for the theme shown.
     public static DewTones Now => Theme.P.Dark ? Dark : Light;
 
-    /// 이슬's selected line: the accent the user picked, darkened along its hue until off-white words read on it
-    /// (Accents.SelectionShade). From the accent's light-theme colour in both themes, so the line is the same in each
-    /// (rose: #CB3967) and the dark theme's paler accent does not make it pinker.
-    public static SolidColorBrush Selected() => Frozen(Accents.SelectionShade(Accents.Swatch(Accents.Current ?? Accents.All[0], false)));
+    /// 이슬's selected line: the same shade as every selected row (DewInk.Sel), which follows the accent as it changes.
+    public static SolidColorBrush Selected() => Theme.P.Dew.Sel;
 
     private static SolidColorBrush Frozen(uint argb) => Frozen(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
 

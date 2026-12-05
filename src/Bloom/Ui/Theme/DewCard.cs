@@ -10,12 +10,27 @@ namespace Bloom.Ui;
 /// style's cards are left exactly as they were built.
 internal static class DewCard
 {
+    /// `card` in the style shown now and again on a switch of style while it is open (SmoothBorder.Look): 이슬's look,
+    /// or the line it was built with and the default style's shadow (`blur`, `depth`, `opacity`).
+    public static void Follow(SmoothBorder card, double blur, double depth, double opacity)
+    {
+        var line = card.BorderBrush;
+        var thickness = card.BorderThickness;
+        card.Look = c =>
+        {
+            if (Dress(c)) return;
+            c.BorderBrush = line;
+            c.BorderThickness = thickness;
+            c.Lift(blur, depth, opacity);
+        };
+    }
+
     /// The shadow's blur and drop (dip): the room the cards' windows leave round them (the default style's shadow
     /// fills it), deeper in the dark theme and softer in the light one, as the frame's --shadow-in.
     private const double Blur = 16, Depth = 2, DarkOpacity = 0.5, LightOpacity = 0.22;
 
     /// `card` in 이슬's look when 이슬 is on; true if it was dressed (the caller then skips its own shadow).
-    public static bool Dress(SmoothBorder card)
+    private static bool Dress(SmoothBorder card)
     {
         if (!UiStyle.Dew) return false;
         bool dark = Theme.P.Dark;

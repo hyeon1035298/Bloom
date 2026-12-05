@@ -74,7 +74,7 @@ internal sealed class AlarmWindow : Window
             Margin = new Thickness(10),
             Child = body,
         };
-        if (!DewCard.Dress(card)) card.Lift(18, 3, 0.35);
+        DewCard.Follow(card, 18, 3, 0.35);
         Content = card;
 
         int slot = open++;

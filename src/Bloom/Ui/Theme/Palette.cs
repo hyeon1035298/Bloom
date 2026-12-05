@@ -48,7 +48,7 @@ internal sealed class Palette
         Base(dark);
         if (accent is { Key: not "rose" } a) Recolor(dark, a);
         Glass(glassTransparency);
-        Dew.Apply(dark, Accent.Color);
+        Dew.Apply(dark, Accents.Swatch(accent ?? Accents.All[0], false));
     }
 
     /// The glass windows' fill over the acrylic: the solid background, see-through by the setting. Every glass window
@@ -64,7 +64,7 @@ internal sealed class Palette
     public void Recolor(AccentPreset a)
     {
         Recolor(Dark, a);
-        Dew.Recolor(Accent.Color);
+        Dew.Recolor(Accents.Swatch(a, false));
     }
 
     /// Another colour from the settings: the accent and its soft / text / selection shades. The grays stay as they are.
