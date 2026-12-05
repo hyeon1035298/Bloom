@@ -17,9 +17,10 @@ namespace Bloom.Browser;
 
 /// Site icons for 사이트 바로 가기 rows: each site's own icon, asked of that site once and kept as a PNG under
 /// Local\favicons. What is asked: the site's first page (following its redirects) for an icon link, then that icon,
-/// which may sit on the site's own file server, else /favicon.ico; without cookies. Bookmarks only show icons already
-/// kept (Cached with fetch off): searching them never contacts their sites. Addresses on this PC or the local network
-/// (localhost, 192.168.x.x, a name without a dot) are never asked; 설정 > 런처 › 웹 검색 › 사이트 아이콘 받기 off asks nothing.
+/// which may sit on the site's own file server, else /favicon.ico; without cookies. Bookmarks show their browser's own
+/// icon (BookmarkIcons), else one already kept here (Cached with fetch off): searching them never contacts their sites.
+/// Addresses on this PC or the local network (localhost, 192.168.x.x, a name without a dot) are never asked;
+/// 설정 > 런처 › 웹 검색 › 사이트 아이콘 받기 off asks nothing.
 internal static partial class Favicons
 {
     /// A kept icon is asked for again after this long; a site that answered with none, after the shorter wait.
