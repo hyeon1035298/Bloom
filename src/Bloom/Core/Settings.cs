@@ -76,6 +76,7 @@ internal sealed class Settings
     public string? ClaudePath { get; set; }
     public string? CodexPath { get; set; }
     public string? OmpPath { get; set; } // omp.exe; null = the PATH
+    public string? AgyPath { get; set; } // agy.exe; null = %LOCALAPPDATA%\agy\bin or PATH
     public List<HomeWidget>? Home { get; set; } // the empty view's blocks, in order (Core\Home.cs)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, bool>? HomeCommands { get; set; } // the 명령 block's picks over its defaults: command id → listed (Core\HomeCommands.cs); null = untouched
@@ -84,6 +85,7 @@ internal sealed class Settings
     public string UsageTag { get; set; } = "none"; // 이름표 beside the taskbar's usage: none | name | plan (the usage file's "tag")
     public string UsageLogo { get; set; } = "brand"; // 아이콘 색 of the picked logos, home cards and taskbar alike: brand | mono
     public bool ExportUsage { get; set; } // the usage also goes to a file other programs may read (Ai\UsageExport.cs); the lookups then run even with the home block off
+    public bool GeminiThirdPartyUsage { get; set; } // also show Antigravity's Claude & GPT pool limits on the Gemini card (2 lines per page)
     public List<AiAccount> AiAccounts { get; set; } = new(); // whose usage the home shows (Core\AiAccounts.cs); the two defaults are added on read
     public string ClaudeChatAccount { get; set; } = "claude"; // the AiAccount id AI chat, Bloom Lens and translation use for Claude
     public string GptChatAccount { get; set; } = "chatgpt"; // … and for ChatGPT (Codex)

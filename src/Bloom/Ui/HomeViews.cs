@@ -22,7 +22,7 @@ internal static class HomeViews
     {
         if (accounts.Count == 0)
         {
-            var none = Theme.T(AiUsage.Busy ? Tr("AI 사용량 조회 중…", "Checking AI usage…") : Tr("사용량 조회 실패 · Claude Code 또는 Codex 로그인 상태를 확인하고 ↻로 다시 조회하세요", "Failed to fetch usage · Check your Claude Code or Codex sign-in and click ↻ to retry"), 12.5, Theme.P.TextFaint);
+            var none = Theme.T(AiUsage.Busy ? Tr("AI 사용량 조회 중…", "Checking AI usage…") : Tr("사용량 조회 실패 · Claude Code · Codex · Antigravity CLI 로그인 상태를 확인하고 ↻로 다시 조회하세요", "Failed to fetch usage · Check your Claude Code, Codex, or Antigravity CLI sign-in and click ↻ to retry"), 12.5, Theme.P.TextFaint);
             none.Margin = new Thickness(22, 2, 22, 8);
             return none;
         }
@@ -45,6 +45,92 @@ internal static class HomeViews
     }
 
     private const int PerRow = 4;
+
+    private static readonly Dictionary<string, int> CardPages = new();
+
+    /// Groups an account's limits into card pages only when a secondary model group has multiple limits (or more than
+    /// three limits total), keeping single-line secondary limits like Claude's model week on one 3-line card.
+    internal static List<(string? Group, List<UsageLimit> Limits)> LimitPages(List<UsageLimit> limits)
+    {
+        var primary = limits.Where(l => l.Model is null).ToList();
+        var groups = new List<(string Model, List<UsageLimit> Limits)>();
+        var byModel = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var l in limits)
+        {
+            if (l.Model is not { Length: > 0 } model) continue;
+            if (!byModel.TryGetValue(model, out int idx))
+            {
+                idx = groups.Count;
+                byModel[model] = idx;
+                groups.Add((model, new List<UsageLimit>()));
+            }
+            groups[idx].Limits.Add(l);
+        }
+        if (groups.Count == 0 || (groups.All(g => g.Limits.Count < 2) && limits.Count <= 3))
+            return [(null, limits.Take(3).ToList())];
+
+        var pages = new List<(string? Group, List<UsageLimit> Limits)>(1 + groups.Count);
+        if (primary.Count > 0) pages.Add((null, primary.Take(2).ToList()));
+        foreach (var (model, list) in groups) pages.Add((model, list.Take(2).ToList()));
+        return pages;
+    }
+
+    private static string PageRowLabel(UsageLimit l, string? group) =>
+        group is null ? l.Title
+        : l.WindowMins == UsageLimit.SessionMins ? Tr("5시간", "5-hour")
+        : l.WindowMins == UsageLimit.WeekMins ? Tr("주간", "Weekly")
+        : l.Title;
+
+    private static (SmoothBorder Pill, TextBlock Label) PagerPill(int page, int total)
+    {
+        var label = Theme.Label($"{page + 1}/{total}", 10.5, Theme.P.TextDim, Theme.Medium, inBorder: true);
+        Typography.SetNumeralAlignment(label, FontNumeralAlignment.Tabular);
+        var pill = new SmoothBorder
+        {
+            Height = 16,
+            CornerRadius = new CornerRadius(4),
+            Background = Theme.P.Tile,
+            Padding = new Thickness(5, 0, 5, 0),
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            ToolTip = Tr("클릭하여 그룹 전환", "Click to switch model group"),
+            Child = label,
+        };
+        pill.MouseEnter += (_, _) =>
+        {
+            pill.Background = Theme.P.Hover;
+            label.Foreground = Theme.P.Text;
+        };
+        pill.MouseLeave += (_, _) =>
+        {
+            pill.Background = Theme.P.Tile;
+            label.Foreground = Theme.P.TextDim;
+        };
+        return (pill, label);
+    }
+
+    private static void AddLimitRow(StackPanel rows, UsageLimit l, string? group, bool left)
+    {
+        bool hot = l.Percent >= 90;
+        var row = new Grid { Margin = new Thickness(0, 2, 0, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(Theme.T(PageRowLabel(l, group), 11, Theme.P.TextDim));
+        var right = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right };
+        if (hot) // a mark as well as the colour: red alone is not a warning for everyone
+            right.Inlines.Add(new System.Windows.Documents.Run(G.Warning.ToString() + " ") { FontFamily = Theme.IconFont, FontSize = 10.5, Foreground = Theme.P.Danger });
+        right.Inlines.Add(new System.Windows.Documents.Run($"{Shown(l.Percent, left)}%") { FontFamily = Theme.Sans, FontSize = 11.5, FontWeight = hot ? Theme.Semi : Theme.Medium, Foreground = hot ? Theme.P.Danger : Theme.P.Text });
+        if (left)
+            right.Inlines.Add(new System.Windows.Documents.Run(Tr(" 남음", " left")) { FontFamily = Theme.Sans, FontSize = 11, Foreground = Theme.P.TextDim });
+        if (l.Resets is { } r)
+            right.Inlines.Add(new System.Windows.Documents.Run("  " + Ago(r - DateTime.Now)) { FontFamily = Theme.Sans, FontSize = 11, Foreground = Theme.P.TextFaint });
+        Typography.SetNumeralAlignment(right, FontNumeralAlignment.Tabular);
+        Grid.SetColumn(right, 1);
+        row.Children.Add(right);
+        rows.Children.Add(row);
+        rows.Children.Add(Bar(left ? Shown(l.Percent, true) : l.Percent, hot));
+    }
 
     /// 홈 편집's ‹ › ✎ for a card (as a block has ▲ ▼ ✕).
     private static SmoothBorder CardTools(List<UsageAccount> accounts, int i, (Action Moved, Action<string> Rename) edit)
@@ -157,10 +243,14 @@ internal static class HomeViews
     {
         var account = Core.AiAccounts.Find(a.Id);
         string? alias = account?.Alias is { Length: > 0 } words ? words : null;
+        bool failed = account is not null && AiUsage.Failed(a.Id);
+        var pages = failed ? new List<(string? Group, List<UsageLimit> Limits)>() : LimitPages(a.Limits);
+        int page = pages.Count > 1 && CardPages.TryGetValue(a.Id, out int saved) && saved >= 0 && saved < pages.Count ? saved : 0;
+
         var stack = new StackPanel();
-        // [mark][name][plan badge] … [age]
+        // [mark][name][plan badge][pager][age]
         var head = new Grid { Margin = new Thickness(0, 0, 0, 5) };
-        for (int c = 0; c < 4; c++)
+        for (int c = 0; c < 5; c++)
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = c == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         var mark = UsageLogo.Mark(account is null ? null : Ai.UsageIcons.Shown(account), UsageLogo.Letter(a.Name, account?.Kind), 16);
         mark.Margin = new Thickness(0, 0, 6, 0);
@@ -175,13 +265,21 @@ internal static class HomeViews
             Grid.SetColumn(badge, 2);
             head.Children.Add(badge);
         }
+        SmoothBorder? pager = null;
+        TextBlock? pagerText = null;
+        if (pages.Count > 1)
+        {
+            (pager, pagerText) = PagerPill(page, pages.Count);
+            Grid.SetColumn(pager, 3);
+            head.Children.Add(pager);
+        }
         bool stale = DateTime.Now - a.Fetched > TimeSpan.FromMinutes(15); // this side failed since: its numbers are old
         if (stale)
         {
             var age = Theme.T(Tr($"{Ago(DateTime.Now - a.Fetched)} 전", $"{Ago(DateTime.Now - a.Fetched)} ago"), 11, Theme.P.TextFaint, Theme.Regular, false);
             age.ToolTip = Tr("마지막으로 받은 때", "Last updated");
             age.Margin = new Thickness(6, 0, 0, 0);
-            Grid.SetColumn(age, 3);
+            Grid.SetColumn(age, 4);
             head.Children.Add(age);
         }
         stack.Children.Add(head);
@@ -193,40 +291,25 @@ internal static class HomeViews
             stack.Children.Add(mail);
         }
         bool left = Core.Settings.Current.UsageLeft;
-        // the session, the week and (Claude) a model's own week: the three lines, each always there
-        var limits = a.Limits.Take(3).ToList();
-        if (account is not null && AiUsage.Failed(a.Id)) // signed out: no old bars, the way back instead
+        if (failed) // signed out: no old bars, the way back instead
         {
             var need = Theme.T(Tr("로그인이 풀려 사용량을 받지 못했습니다", "Signed out — could not fetch usage"), 11, Theme.P.TextDim, Theme.Regular, false);
             need.TextWrapping = TextWrapping.Wrap;
             need.Margin = new Thickness(0, 0, 0, 8);
             stack.Children.Add(need);
-            stack.Children.Add(SignInAgain(account, openAccounts));
-            limits.Clear();
+            stack.Children.Add(SignInAgain(account!, openAccounts));
         }
         var rows = new StackPanel { Opacity = stale ? 0.55 : 1 };
-        foreach (var l in limits)
+        void RenderPage()
         {
-            bool hot = l.Percent >= 90;
-            var row = new Grid { Margin = new Thickness(0, 2, 0, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var label = Theme.T(l.Title, 11, Theme.P.TextDim);
-            row.Children.Add(label);
-            var right = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right };
-            if (hot) // a mark as well as the colour: red alone is not a warning for everyone
-                right.Inlines.Add(new System.Windows.Documents.Run(G.Warning.ToString() + " ") { FontFamily = Theme.IconFont, FontSize = 10.5, Foreground = Theme.P.Danger });
-            right.Inlines.Add(new System.Windows.Documents.Run($"{Shown(l.Percent, left)}%") { FontFamily = Theme.Sans, FontSize = 11.5, FontWeight = hot ? Theme.Semi : Theme.Medium, Foreground = hot ? Theme.P.Danger : Theme.P.Text });
-            if (left)
-                right.Inlines.Add(new System.Windows.Documents.Run(Tr(" 남음", " left")) { FontFamily = Theme.Sans, FontSize = 11, Foreground = Theme.P.TextDim });
-            if (l.Resets is { } r)
-                right.Inlines.Add(new System.Windows.Documents.Run("  " + Ago(r - DateTime.Now)) { FontFamily = Theme.Sans, FontSize = 11, Foreground = Theme.P.TextFaint });
-            Typography.SetNumeralAlignment(right, FontNumeralAlignment.Tabular);
-            Grid.SetColumn(right, 1);
-            row.Children.Add(right);
-            rows.Children.Add(row);
-            rows.Children.Add(Bar(left ? Shown(l.Percent, true) : l.Percent, hot));
+            if (pages.Count == 0) return;
+            var (group, visible) = pages[page];
+            name.Text = group ?? (alias ?? a.Name);
+            if (pagerText is not null) pagerText.Text = $"{page + 1}/{pages.Count}";
+            rows.Children.Clear();
+            foreach (var l in visible) AddLimitRow(rows, l, group, left);
         }
+        RenderPage();
         if (rows.Children.Count > 0) stack.Children.Add(rows);
         if (a.Balance is { } balance) // an API key's card: "잔액  $12.34"
         {
@@ -253,14 +336,42 @@ internal static class HomeViews
             body = g;
         }
         // a plain fill on the home, no outline (the home's cards and tiles are fills only)
-        return new SmoothBorder
+        var card = new SmoothBorder
         {
             Background = Theme.P.Card,
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(14, 12, 14, 12),
             Child = body,
-            ToolTip = a.Balance?.Tip ?? string.Join("\n", a.Limits.Take(3).Select(l => Tip(l, left))),
+            ToolTip = a.Balance?.Tip ?? string.Join("\n", a.Limits.Select(l => Tip(l, left))),
         };
+        if (pages.Count > 1)
+        {
+            void NextPage()
+            {
+                page = (page + 1) % pages.Count;
+                CardPages[a.Id] = page;
+                RenderPage();
+            }
+            if (pager is not null)
+            {
+                pager.MouseLeftButtonDown += (_, e) => e.Handled = true;
+                pager.MouseLeftButtonUp += (_, e) =>
+                {
+                    NextPage();
+                    e.Handled = true;
+                };
+            }
+            if (tools is null)
+            {
+                card.Cursor = Cursors.Hand;
+                card.MouseLeftButtonUp += (_, e) =>
+                {
+                    NextPage();
+                    e.Handled = true;
+                };
+            }
+        }
+        return card;
     }
 
     /// 다시 로그인 on a signed-out card: an added account runs its CLI sign-in here (as 설정 > AI 계정 does), a default

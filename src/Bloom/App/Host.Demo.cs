@@ -45,6 +45,13 @@ internal sealed partial class Host
         {
             if (a.Kind == "chatgpt") // ChatGPT Pro has a weekly limit only
                 return new("ChatGPT", "Pro 100", new() { new(Tr("주간", "Weekly"), 21 + (nth * 17), DateTime.Now.AddDays(4), UsageLimit.WeekMins) }, DateTime.Now) { Id = a.Id };
+            if (a.Kind == "gemini")
+                return new("Gemini", null, new()
+                {
+                    new(Tr("5시간", "5-hour"), 43, DateTime.Now.AddHours(3).AddMinutes(13), UsageLimit.SessionMins),
+                    new(Tr("주간", "Weekly"), 62, DateTime.Now.AddDays(3).AddHours(23), UsageLimit.WeekMins),
+                }, DateTime.Now)
+                { Id = a.Id };
             var (hour, week, fable) = DemoClaude[nth % DemoClaude.Length];
             string model = "Fable"; // a hole, as ClaudeUsage writes it, so the tables' "{0} weekly" translates it
             return new("Claude", "Ultra", new()

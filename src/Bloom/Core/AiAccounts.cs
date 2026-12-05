@@ -20,20 +20,24 @@ internal sealed class AiAccount
     public bool IsDefault => Home is null;
 }
 
-/// The accounts in Settings.AiAccounts, in the home's card order (홈 편집 ‹ ›): the two defaults come first until the
+/// The accounts in Settings.AiAccounts, in the home's card order (홈 편집 ‹ ›): the defaults come first until the
 /// user moves them, and are kept even when empty. Each added account is a folder of its own; Bloom never reads a Claude
 /// login, only Claude Code does.
 internal static class AiAccounts
 {
-    public const string DefaultClaude = "claude", DefaultChatGpt = "chatgpt";
+    public const string DefaultClaude = "claude", DefaultChatGpt = "chatgpt", DefaultGemini = "gemini";
 
     public static List<AiAccount> All
     {
         get
         {
             var list = Settings.Current.AiAccounts;
-            foreach (var (id, kind) in new[] { (DefaultClaude, "claude"), (DefaultChatGpt, "chatgpt") })
-                if (!list.Exists(a => a.Id == id)) list.Insert(kind == "claude" ? 0 : Math.Min(1, list.Count), new AiAccount { Id = id, Kind = kind });
+            int insertAt = 0;
+            foreach (var (id, kind) in new[] { (DefaultClaude, "claude"), (DefaultChatGpt, "chatgpt"), (DefaultGemini, "gemini") })
+            {
+                if (!list.Exists(a => a.Id == id)) list.Insert(Math.Min(insertAt, list.Count), new AiAccount { Id = id, Kind = kind });
+                insertAt++;
+            }
             return list;
         }
     }
@@ -97,11 +101,21 @@ internal static class AiAccounts
     /// What a signed-out account needs, in words: an added one signs in again from 설정 > AI 계정, a default one in its
     /// own CLI (Bloom never signs those in). `here`: said on the 설정 page itself.
     public static string NeedsSignIn(AiAccount a, bool here) => a.IsDefault
-        ? a.Kind == "chatgpt" ? Tr("로그인 필요 · Codex에서 로그인하세요", "Sign-in required · Sign in to Codex") : Tr("로그인 필요 · Claude Code에서 로그인하세요", "Sign-in required · Sign in to Claude Code")
+        ? a.Kind switch
+        {
+            "chatgpt" => Tr("로그인 필요 · Codex에서 로그인하세요", "Sign-in required · Sign in to Codex"),
+            "gemini" => Tr("로그인 필요 · agy에서 로그인하세요", "Sign-in required · Sign in to Antigravity CLI"),
+            _ => Tr("로그인 필요 · Claude Code에서 로그인하세요", "Sign-in required · Sign in to Claude Code"),
+        }
         : here ? Tr("로그인 필요 · 클릭하여 다시 로그인", "Sign-in required · Click to sign in again") : Tr("로그인 필요 · 설정 > AI 계정", "Sign-in required · Settings > AI Accounts");
 
     /// The account's name in 설정 and its dialogs: the user's own words, the e-mail, or the kind until the first look.
-    public static string Label(AiAccount a) => a.Alias is { Length: > 0 } n ? n : a.Email is { Length: > 0 } e ? e : a.Kind == "chatgpt" ? "ChatGPT" : "Claude";
+    public static string Label(AiAccount a) => a.Alias is { Length: > 0 } n ? n : a.Email is { Length: > 0 } e ? e : a.Kind switch
+    {
+        "chatgpt" => "ChatGPT",
+        "gemini" => "Gemini",
+        _ => "Claude",
+    };
 
     /// The account AI chat, Bloom Lens and translation use for `kind` (picked in 설정 > AI 사용량; the default one when
     /// the pick is gone). Only ever the user's pick: nothing switches accounts on its own.
@@ -118,7 +132,12 @@ internal static class AiAccounts
         else Settings.Current.ClaudeChatAccount = id;
     }
 
-    public static string DefaultId(string kind) => kind == "chatgpt" ? DefaultChatGpt : DefaultClaude;
+    public static string DefaultId(string kind) => kind switch
+    {
+        "chatgpt" => DefaultChatGpt,
+        "gemini" => DefaultGemini,
+        _ => DefaultClaude,
+    };
 
     /// The folder a CLI for `kind` gets as CLAUDE_CONFIG_DIR / CODEX_HOME; null = its own default.
     public static string? ChatHome(string kind) => Chat(kind).Home;

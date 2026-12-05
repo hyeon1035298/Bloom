@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -18,7 +19,7 @@ internal sealed partial class SettingsView
 {
     private void PageAccounts(Settings s, string filter)
     {
-        if (!Page("accounts", Tr("AI 계정", "AI Accounts"), G.Account, Tr("Claude · ChatGPT 계정과 API 키, 홈의 사용량", "Claude · ChatGPT accounts, API keys, and Home usage"), filter)) return;
+        if (!Page("accounts", Tr("AI 계정", "AI Accounts"), G.Account, Tr("Claude · ChatGPT · Gemini 계정과 API 키, 홈의 사용량", "Claude · ChatGPT · Gemini accounts, API keys, and Home usage"), filter)) return;
         foreach (var (kind, title) in new[] { ("claude", "Claude"), ("chatgpt", "ChatGPT") })
         {
             Header(title, kind == "claude" ? Tr("한도에 닿아도 계정은 자동으로 바뀌지 않습니다", "Accounts do not switch automatically when a limit is reached") : null);
@@ -50,9 +51,34 @@ internal sealed partial class SettingsView
                 _ = SignIn(a);
             }, null, filter);
         }
+        Header("Gemini");
+        string? agy = collected is null ? AntigravityUsage.FindCli(s.AgyPath) : null;
+        if (collected is null && agy is not null && AiAccounts.Find(AiAccounts.DefaultGemini) is { } gemini)
+        {
+            string status = AiUsage.Failed(gemini.Id) ? AiAccounts.NeedsSignIn(gemini, true) : Tr("기본 계정 · Antigravity CLI의 로그인", "Default account · Antigravity CLI sign-in");
+            if (gemini.Hidden) status += Tr(" · 홈에서 숨김", " · Hidden from Home");
+            Add(Demo.On ? "Gemini" : AiAccounts.Label(gemini), status, null, () => AccountMenu(gemini), null, filter);
+            UsageIconRow(gemini, filter);
+        }
+        else
+        {
+            Add(Tr("Antigravity CLI 설치 안내", "Antigravity CLI Installation Guide"), Tr("agy CLI를 설치하고 로그인하면 Gemini 사용량을 함께 봅니다", "Install and sign in to agy CLI to view Gemini usage"), null, () => Launch.Open("https://antigravity.google/docs/getting-started"), null, filter);
+        }
+        if (collected is not null || agy is not null)
+            SwitchRow(
+                Tr("Claude · GPT 한도도 함께 표시", "Show Claude & GPT limits too"),
+                Tr("끄면 Gemini 5시간·주간 한도만 봅니다. 켜면 카드에서 2줄씩 넘겨 함께 봅니다", "When off, shows only Gemini 5-hour and weekly limits. When on, switches 2 lines at a time inside the card"),
+                s.GeminiThirdPartyUsage,
+                v =>
+                {
+                    s.GeminiThirdPartyUsage = v;
+                    UsageExport.Changed();
+                    host.Window.Refresh(true);
+                },
+                filter);
         ApiKeyRows(filter);
         Header(Tr("사용량", "Usage"));
-        Tip(Tr("받을 때만 창 없이: Claude 약 470 MB 4초 · Codex 약 110 MB 1초", "Headless only while fetching: Claude ~470 MB for 4s · Codex ~110 MB for 1s"));
+        Tip(Tr("받을 때만 창 없이: Claude 약 470 MB 4초 · Codex 약 110 MB 1초 · Antigravity 약 170 MB 3초", "Headless only while fetching: Claude ~470 MB for 4s · Codex ~110 MB for 1s · Antigravity ~170 MB for 3s"));
         Choice(Tr("새로 받는 간격", "Refresh Interval"), Tr($"추가한 계정은 {AiUsage.ExtraMinutes}분마다 · 홈의 ↻는 모든 계정", $"Added accounts every {AiUsage.ExtraMinutes} min · ↻ on Home refreshes all accounts"),
             new[] { ("5", Tr("5분", "5 min")), ("10", Tr("10분", "10 min")) }, s.UsageMinutes == 5 ? "5" : "10", v =>
             {
@@ -84,6 +110,12 @@ internal sealed partial class SettingsView
             {
                 SwitchRow(Tr("사용량 파일 내보내기", "Export Usage File"), Tr("다른 프로그램이 읽을 수 있게 퍼센트와 리셋 시각만 %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json에 씁니다 (이메일 없음) · 홈 블록이 꺼져 있어도 조회가 돌아 Claude 약 470 MB 4초가 간격마다 듭니다", "Writes only percentages and reset times to %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json for other apps (no email) · Fetches even when the Home block is off, using ~470 MB for 4s per interval for Claude"), s.ExportUsage, UsageExport.Set, filter);
             }),
+            (s.AgyPath is not null, () =>
+                Field(Tr("Antigravity CLI 경로", "Antigravity CLI Path"), Tr("비워 두면 기본 경로와 PATH에서 찾습니다", "Leave blank to search default locations and PATH"), s.AgyPath, "C:\\...\\agy.exe", v =>
+                {
+                    s.AgyPath = v.Length == 0 ? null : v;
+                    _ = AiUsage.Refresh(all: false);
+                }, filter, v => File.Exists(v) ? null : Tr("그 파일이 없습니다", "No such file"))),
             (false, () =>
                 Add(Tr("가격표 고치기", "Edit Price Table"), Tr($"내장 가격({TokenPrices.Checked} 기준) 위에 덮어씀 · prices.json", $"Overrides built-in pricing (as of {TokenPrices.Checked}) · prices.json"), null, () =>
                 {
@@ -139,9 +171,10 @@ internal sealed partial class SettingsView
     {
         var owner = Window.GetWindow(this);
         if (TerminalOpen(a)) return;
-        bool chat = AiAccounts.Chat(a.Kind).Id == a.Id;
+        bool supportsChat = a.Kind is "claude" or "chatgpt";
+        bool chat = supportsChat && AiAccounts.Chat(a.Kind).Id == a.Id;
         var choices = new List<(string, MessageBoxResult)>();
-        if (!chat) choices.Add((Tr("AI 채팅에 사용", "Use for AI Chat"), MessageBoxResult.OK));
+        if (supportsChat && !chat) choices.Add((Tr("AI 채팅에 사용", "Use for AI Chat"), MessageBoxResult.OK));
         choices.Add(a.IsDefault ? (a.Hidden ? Tr("홈에 표시", "Show on Home") : Tr("홈에서 숨기기", "Hide from Home"), MessageBoxResult.Yes) : (Tr("다시 로그인", "Sign In Again"), MessageBoxResult.Yes));
         if (!a.IsDefault) choices.Add((Tr("로그아웃", "Sign Out"), MessageBoxResult.No));
         choices.Add((Tr("닫기", "Close"), MessageBoxResult.Cancel));

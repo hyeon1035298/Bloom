@@ -186,7 +186,10 @@ internal static class TokenStats
     /// Each account's folder: its own, or the CLI's default (~\.claude, ~\.codex), hidden ones too (Hidden only takes
     /// the usage card off the home).
     private static List<(string Kind, string Home)> Homes() =>
-        AiAccounts.All.Select(a => (a.Kind, a.Home ?? (a.Kind == "chatgpt" ? CodexAuth.DefaultHome() : ClaudeWatch.Home))).ToList();
+        AiAccounts.All
+            .Where(a => a.Kind is "claude" or "chatgpt")
+            .Select(a => (a.Kind, a.Home ?? (a.Kind == "chatgpt" ? CodexAuth.DefaultHome() : ClaudeWatch.Home)))
+            .ToList();
 
     /// One pass → whether it ended the first count. Whatever breaks it off is logged and still sends the end notice (the
     /// blocks no longer show a count going on); one asked for meanwhile still follows.

@@ -41,6 +41,10 @@ Could not connect to AI. Check your internet connection and send again.	无法�
 AI could not access the required files. Check file permissions and send again.	AI 无法访问所需文件。请检查文件权限后重新发送。
 The selected AI model is unavailable. Choose a different model and send again.	所选 AI 模型不可用。请选择其他模型后重新发送。
 Did not receive an AI response. Please send again. If this persists, check your sign-in and internet connection.	未收到 AI 回答。请重新发送。如果问题持续，请检查登录状态和网络连接。
+5-hour	5 小时
+Weekly	每周
+{0} 5-hour	{0} 5 小时
+{0} Weekly	{0} 每周
 No model	无模型
 Default	默认
 Off	关
@@ -82,9 +86,6 @@ Reading page…	正在读取页面…
 Reading attachment…	正在读取附件…
 Creating file…	正在创建文件…
 Using {0}…	正在使用 {0}…
-5-hour	5 小时
-Weekly	每周
-{0} Weekly	{0} 每周
 Handling files…	正在处理文件…
 Working on PC…	正在电脑上执行操作…
 Using tools…	正在使用工具…
@@ -1185,6 +1186,7 @@ Image {0}×{1}	图像 {0}×{1}
 {0} and {1} more	{0} 等共 {1} 项
 {0:#,0} chars · {1} lines	{0} 字 · {1} 行
 Sign-in required · Sign in to Codex	需要登录 · 请在 Codex 中登录
+Sign-in required · Sign in to Antigravity CLI	需要登录 · 请在 Antigravity CLI 中登录
 Sign-in required · Sign in to Claude Code	需要登录 · 请在 Claude Code 中登录
 Sign-in required · Click to sign in again	需要登录 · 点击重新登录
 Sign-in required · Settings > AI Accounts	需要登录 · 设置 > AI 账号
@@ -1720,7 +1722,9 @@ Your edits have not been saved to the file yet. Saving will overwrite the file w
 Don't save	不保存
 Restore	还原
 Checking AI usage…	正在查询 AI 用量…
-Failed to fetch usage · Check your Claude Code or Codex sign-in and click ↻ to retry	获取用量失败 · 请检查 Claude Code 或 Codex 的登录状态，并点击 ↻ 重试
+Failed to fetch usage · Check your Claude Code, Codex, or Antigravity CLI sign-in and click ↻ to retry	获取用量失败 · 请检查 Claude Code、Codex 或 Antigravity CLI 的登录状态，并点击 ↻ 重试
+Click to switch model group	点击切换模型分组
+ left	 剩余
 Move earlier	前移
 Move later	后移
 Change display name	修改显示名称
@@ -1729,7 +1733,6 @@ Show fewer	减少数量
 {0} ago	{0}前
 Last updated	上次更新时间
 Signed out — could not fetch usage	登录已失效，无法获取用量
- left	 剩余
 Sign In Again	重新登录
  · Resets {0:M/d HH:mm}	 · {0} 重置
 Soon	即将
@@ -2035,9 +2038,9 @@ Ask anything…	尽管问我…
 Stop generating (Ctrl+.) · Esc returns to Home while reply continues.	停止生成 (Ctrl+.) · 按 Esc 返回主页，回答将在后台继续。
 Model · Thinking Level (Ctrl+M · Ctrl+E · Ctrl+Shift+M Switch AI)	模型 · 思考深度 (Ctrl+M · Ctrl+E · Ctrl+Shift+M 切换 AI)
 Session ended · New chat started · Chat history saved	会话已结束 · 已开启新对话 · 历史记录已保留
-Home	主页
 Quick AI replying · Tab	快速 AI 正在回答 · Tab
 Quick AI reply ready · Tab	快速 AI 回答完成 · Tab
+Home	主页
 Edit Home	编辑主页
 Finish Editing (Esc · Ctrl+E)	完成编辑 (Esc · Ctrl+E)
 Reorder or hide Home blocks (Ctrl+E)	调整主页区块顺序 · 隐藏 (Ctrl+E)
@@ -2191,7 +2194,7 @@ Enter as #RRGGBB (e.g. #3A7BD5) · Used as-is in Light theme, brightened in Dark
 Reset Color	恢复默认颜色
 Pick the color shown in the current theme. The other theme adjusts the same color brighter or darker.	选择当前主题下显示的颜色。另一主题会自动将该颜色调亮或调暗
 AI Accounts	AI 账户
-Claude · ChatGPT accounts, API keys, and Home usage	Claude · ChatGPT 账户、API 密钥与主页用量
+Claude · ChatGPT · Gemini accounts, API keys, and Home usage	Claude · ChatGPT · Gemini 账户、API 密钥和主页用量
 Accounts do not switch automatically when a limit is reached	达到限额时不会自动切换账户
 Sign-in in progress · Finish in the open terminal	正在登录 · 请在打开的终端中完成
 Sign-in terminal is open · Close it to switch accounts	登录终端已打开 · 关闭后即可切换账户
@@ -2203,8 +2206,13 @@ Used for AI Chat	正在用于 AI 聊天
 Add {0} Account…	添加 {0} 账户…
 Runs official sign-in in a new terminal · Sign in with your browser	在新终端中运行官方登录 · 在浏览器中完成登录
 Add {0} Account	添加 {0} 账户
+Default account · Antigravity CLI sign-in	默认账户 · Antigravity CLI 登录
+Antigravity CLI Installation Guide	Antigravity CLI 安装指南
+Install and sign in to agy CLI to view Gemini usage	安装并登录 agy CLI 以查看 Gemini 用量
+Show Claude & GPT limits too	同时显示 Claude 和 GPT 额度
+When off, shows only Gemini 5-hour and weekly limits. When on, switches 2 lines at a time inside the card	关闭时仅显示 Gemini 5 小时和每周额度。开启后在卡片内每次切换 2 行显示
 Usage	用量
-Headless only while fetching: Claude ~470 MB for 4s · Codex ~110 MB for 1s	仅在获取时无窗口运行：Claude 约 470 MB 4 秒 · Codex 约 110 MB 1 秒
+Headless only while fetching: Claude ~470 MB for 4s · Codex ~110 MB for 1s · Antigravity ~170 MB for 3s	仅在获取时无窗口运行：Claude 约 470 MB 4 秒 · Codex 约 110 MB 1 秒 · Antigravity 约 170 MB 3 秒
 Refresh Interval	刷新间隔
 Added accounts every {0} min · ↻ on Home refreshes all accounts	已添加的账户每 {0} 分钟刷新 · 主页的 ↻ 刷新所有账户
 5 min	5 分钟
@@ -2220,6 +2228,9 @@ Official CLI	官方 CLI
 Lightweight	轻量方式
 Export Usage File	导出用量文件
 Writes only percentages and reset times to %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json for other apps (no email) · Fetches even when the Home block is off, using ~470 MB for 4s per interval for Claude	仅将百分比和重置时间写入 %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json 供其他程序读取（不含邮箱） · 即使关闭主页模块也会定期查询，Claude 每次间隔约占用 470 MB 4 秒
+Antigravity CLI Path	Antigravity CLI 路径
+Leave blank to search default locations and PATH	留空则在默认位置和 PATH 中查找
+No such file	未找到该文件
 Edit Price Table	修改价格表
 Overrides built-in pricing (as of {0}) · prices.json	覆盖内置价格（基于 {0}） · prices.json
 Sign Out	退出登录
@@ -2458,7 +2469,6 @@ omp Installation Guide	omp 安装指南
  After installation, sign in with omp login.	 安装后请运行 omp login 登录。
 omp Path	omp 路径
 Leave blank to search in PATH	留空则在 PATH 中查找
-No such file	未找到该文件
 omp Model List · {0}	omp 模型列表 · {0} 个
 Press Enter to close	按 Enter 关闭
 omp models shown in the model menu · Press Enter to edit	在模型菜单中显示的 omp 模型 · 按 Enter 编辑

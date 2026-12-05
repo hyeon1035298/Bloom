@@ -6,12 +6,13 @@ using Bloom.Core;
 namespace Bloom.Ai;
 
 /// The companies' logos for accounts with none picked (UsageIcons.Shown): the Anthropic mark for Claude, the OpenAI mark
-/// for ChatGPT, both one-colour SVGs Bloom carries (Assets\Logos; trademarks of their owners, not under Bloom's MIT), so
-/// drawn in the text colour. The taskbar add-on reads files, so each is written out to
-/// Local\usage-icons\official-<kind>.svg the first time it is asked for, and again when that file is gone or differs.
+/// for ChatGPT, and the Google mark for Gemini, all one-colour SVGs Bloom carries (Assets\Logos; trademarks of
+/// their owners, not under Bloom's MIT), so drawn in the text colour. The taskbar add-on reads files, so each is
+/// written out to Local\usage-icons\official-<kind>.svg the first time it is asked for, and again when that file is
+/// gone or differs.
 internal static class OfficialLogos
 {
-    private static readonly Dictionary<string, string> Marks = new() { ["claude"] = "anthropic", ["chatgpt"] = "openai" };
+    private static readonly Dictionary<string, string> Marks = new() { ["claude"] = "anthropic", ["chatgpt"] = "openai", ["gemini"] = "google" };
     private static readonly HashSet<string> Written = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Failed = new(StringComparer.OrdinalIgnoreCase);
 

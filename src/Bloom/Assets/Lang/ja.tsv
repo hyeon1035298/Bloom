@@ -41,6 +41,10 @@ Could not connect to AI. Check your internet connection and send again.	AI に�
 AI could not access the required files. Check file permissions and send again.	AI が必要なファイルにアクセスできませんでした。ファイルのアクセス許可を確認して再送信してください。
 The selected AI model is unavailable. Choose a different model and send again.	選択した AI モデルは使用できません。別のモデルを選択して再送信してください。
 Did not receive an AI response. Please send again. If this persists, check your sign-in and internet connection.	AI から回答を受信できませんでした。再送信してください。繰り返される場合はログイン状態とインターネット接続を確認してください。
+5-hour	5時間
+Weekly	週間
+{0} 5-hour	{0} 5時間
+{0} Weekly	{0} 週間
 No model	モデルなし
 Default	デフォルト
 Off	オフ
@@ -82,9 +86,6 @@ Reading page…	ページを読み込み中…
 Reading attachment…	添付ファイルを読み込み中…
 Creating file…	ファイルを作成中…
 Using {0}…	{0} を使用中…
-5-hour	5時間
-Weekly	週間
-{0} Weekly	{0} 週間
 Handling files…	ファイルを処理中…
 Working on PC…	PC で作業中…
 Using tools…	ツールを使用中…
@@ -1185,6 +1186,7 @@ Image {0}×{1}	画像 {0}×{1}
 {0} and {1} more	{0} ほか {1} 件
 {0:#,0} chars · {1} lines	{0} 文字 · {1} 行
 Sign-in required · Sign in to Codex	ログインが必要 · Codexでログインしてください
+Sign-in required · Sign in to Antigravity CLI	ログインが必要 · Antigravity CLI でログインしてください
 Sign-in required · Sign in to Claude Code	ログインが必要 · Claude Codeでログインしてください
 Sign-in required · Click to sign in again	ログインが必要 · クリックして再ログイン
 Sign-in required · Settings > AI Accounts	ログインが必要 · 設定 > AIアカウント
@@ -1720,7 +1722,9 @@ Your edits have not been saved to the file yet. Saving will overwrite the file w
 Don't save	保存しない
 Restore	元のサイズに戻す
 Checking AI usage…	AI 使用量を取得中…
-Failed to fetch usage · Check your Claude Code or Codex sign-in and click ↻ to retry	使用量の取得に失敗 · Claude Code または Codex のログイン状態を確認し、↻ で再試行してください
+Failed to fetch usage · Check your Claude Code, Codex, or Antigravity CLI sign-in and click ↻ to retry	使用量の取得に失敗 · Claude Code、Codex、または Antigravity CLI のログイン状態を確認し、↻ をクリックして再試行してください
+Click to switch model group	クリックしてモデルグループを切り替え
+ left	 残り
 Move earlier	前へ
 Move later	後ろへ
 Change display name	表示名を変更
@@ -1729,7 +1733,6 @@ Show fewer	表示件数を減らす
 {0} ago	{0}前
 Last updated	最終更新
 Signed out — could not fetch usage	ログアウトされているため使用量を取得できませんでした
- left	 残り
 Sign In Again	再ログイン
  · Resets {0:M/d HH:mm}	 · {0} リセット
 Soon	まもなく
@@ -2035,9 +2038,9 @@ Ask anything…	何でも聞いてください…
 Stop generating (Ctrl+.) · Esc returns to Home while reply continues.	回答を停止 (Ctrl+.) · Esc でホームに戻っても回答は続行されます。
 Model · Thinking Level (Ctrl+M · Ctrl+E · Ctrl+Shift+M Switch AI)	モデル · 思考レベル (Ctrl+M · Ctrl+E · Ctrl+Shift+M で AI 切替)
 Session ended · New chat started · Chat history saved	セッション終了 · 新しい会話を開始 · 過去の履歴は保持されます
-Home	ホーム
 Quick AI replying · Tab	クイック AI 回答中 · Tab
 Quick AI reply ready · Tab	クイック AI 回答完了 · Tab
+Home	ホーム
 Edit Home	ホームを編集
 Finish Editing (Esc · Ctrl+E)	編集を完了 (Esc · Ctrl+E)
 Reorder or hide Home blocks (Ctrl+E)	ホーム画面のブロック並び替え · 非表示 (Ctrl+E)
@@ -2191,7 +2194,7 @@ Enter as #RRGGBB (e.g. #3A7BD5) · Used as-is in Light theme, brightened in Dark
 Reset Color	元の色に戻す
 Pick the color shown in the current theme. The other theme adjusts the same color brighter or darker.	現在のテーマで表示する色を選びます。別のテーマでは同じ色を明るくまたは暗く調整します
 AI Accounts	AI アカウント
-Claude · ChatGPT accounts, API keys, and Home usage	Claude · ChatGPT アカウントと API キー、ホームの使用量
+Claude · ChatGPT · Gemini accounts, API keys, and Home usage	Claude · ChatGPT · Gemini アカウント、API キー、ホームの使用量
 Accounts do not switch automatically when a limit is reached	上限に達してもアカウントは自動で切り替わりません
 Sign-in in progress · Finish in the open terminal	ログイン進行中 · 開いているターミナルで完了してください
 Sign-in terminal is open · Close it to switch accounts	ログインターミナルが開いています · 閉じるとアカウントを切り替えられます
@@ -2203,8 +2206,13 @@ Used for AI Chat	AI チャットで使用中
 Add {0} Account…	{0} アカウントを追加…
 Runs official sign-in in a new terminal · Sign in with your browser	新しいターミナルで公式ログインを実行 · ブラウザーでログイン
 Add {0} Account	{0} アカウントを追加
+Default account · Antigravity CLI sign-in	デフォルトアカウント · Antigravity CLI のログイン
+Antigravity CLI Installation Guide	Antigravity CLI インストール案内
+Install and sign in to agy CLI to view Gemini usage	agy CLI をインストールしてログインすると、Gemini の使用量を確認できます
+Show Claude & GPT limits too	Claude・GPTの上限も一緒に表示
+When off, shows only Gemini 5-hour and weekly limits. When on, switches 2 lines at a time inside the card	オフのときはGeminiの5時間・週間上限のみ表示します。オンにするとカード内で2行ずつ切り替えて表示します
 Usage	使用量
-Headless only while fetching: Claude ~470 MB for 4s · Codex ~110 MB for 1s	取得時のみウィンドウなしで実行: Claude 約 470 MB・4秒 · Codex 約 110 MB・1秒
+Headless only while fetching: Claude ~470 MB for 4s · Codex ~110 MB for 1s · Antigravity ~170 MB for 3s	取得時のみウィンドウなしで実行: Claude 約 470 MB・4秒 · Codex 約 110 MB・1秒 · Antigravity 約 170 MB・3秒
 Refresh Interval	更新間隔
 Added accounts every {0} min · ↻ on Home refreshes all accounts	追加したアカウントは {0}分ごと · ホームの ↻ はすべてのアカウント
 5 min	5分
@@ -2220,6 +2228,9 @@ Official CLI	公式 CLI
 Lightweight	軽量方式
 Export Usage File	使用量ファイルを書き出す
 Writes only percentages and reset times to %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json for other apps (no email) · Fetches even when the Home block is off, using ~470 MB for 4s per interval for Claude	他のプログラムが読み取れるようパーセントとリセット時刻のみを %LOCALAPPDATA%\\Bloom\\export\\ai-usage.json に書き出します (メールアドレスなし) · ホームブロックがオフでも取得が動き、間隔ごとに Claude で約 470 MB・4秒かかります
+Antigravity CLI Path	Antigravity CLI パス
+Leave blank to search default locations and PATH	空欄にするとデフォルトの場所と PATH から探します
+No such file	ファイルが見つかりません
 Edit Price Table	価格表を編集
 Overrides built-in pricing (as of {0}) · prices.json	内蔵価格 ({0} 時点) を上書き · prices.json
 Sign Out	ログアウト
@@ -2458,7 +2469,6 @@ omp Installation Guide	omp インストール案内
  After installation, sign in with omp login.	 インストール後、omp login でログインしてください。
 omp Path	omp のパス
 Leave blank to search in PATH	空欄にすると PATH から探します
-No such file	ファイルが見つかりません
 omp Model List · {0}	omp モデル一覧 · {0}個
 Press Enter to close	Enter で閉じる
 omp models shown in the model menu · Press Enter to edit	モデルメニューに表示される omp モデル · Enter で編集

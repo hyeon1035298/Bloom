@@ -37,9 +37,9 @@ internal static class AiUsage
 
     public static DateTime? Fetched { get; private set; }
 
-    /// Claude Code or Codex is installed, or an API key has a balance card (ApiBalances): the block shows only then. The
-    /// CLIs are looked up once, again on each refresh (the lookups scan folders, and the home asks on every draw).
-    public static bool Available => (available ??= Find() is not (null, null)) || (madeUp is null && ApiBalances.Wanted);
+    /// Claude Code, Codex, or Antigravity CLI is installed, or an API key has a balance card (ApiBalances): the block
+    /// shows only then. The CLIs are looked up once, again on each refresh (the lookups scan folders, and the home asks on every draw).
+    public static bool Available => (available ??= Find() is not (null, null, null)) || (madeUp is null && ApiBalances.Wanted);
 
     /// The last look at this account gave nothing (signed out, or the CLI failed); its card keeps the old numbers.
     public static bool Failed(string id) => failed.Contains(id);
@@ -51,14 +51,24 @@ internal static class AiUsage
         AiAccounts.Find(a.Id)?.Alias is { Length: > 0 } alias ? alias
         : all.Count(o => o.Name == a.Name) > 1 && a.Who is { Length: > 0 } mail ? mail : null;
 
+    /// Filters a card's limits for display and zeroes out any whose reset time has already passed.
+    internal static List<UsageLimit> VisibleLimits(UsageAccount a, bool geminiThirdParty, DateTime now)
+    {
+        var limits = !geminiThirdParty && a.Id == AiAccounts.DefaultGemini
+            ? a.Limits.Where(l => l.Model is null).ToList()
+            : a.Limits;
+        return limits.ConvertAll(l => l.Resets is { } r && r <= now ? l with { Percent = 0, Resets = null } : l);
+    }
+
     public static List<UsageAccount> Accounts
     {
         get
         {
             var now = DateTime.Now;
+            bool thirdParty = madeUp is not null || Settings.Current.GeminiThirdPartyUsage;
             // the API keys' balance cards after the accounts' (the recording mode's made-up cards have none)
             var source = madeUp ?? AiAccounts.All.Where(a => !a.Hidden).Select(a => known.GetValueOrDefault(a.Id)).OfType<UsageAccount>().Concat(ApiBalances.Cards);
-            return source.Select(a => a with { Limits = a.Limits.ConvertAll(l => l.Resets is { } r && r <= now ? l with { Percent = 0, Resets = null } : l) }).ToList();
+            return source.Select(a => a with { Limits = VisibleLimits(a, thirdParty, now) }).ToList();
         }
     }
 
@@ -170,18 +180,20 @@ internal static class AiUsage
     private static async Task Pass(bool all)
     {
         Restart();
-        var (claudeCli, codexCli) = Find();
-        available = claudeCli is not null || codexCli is not null; // installed or removed since the last look
+        var (claudeCli, codexCli, agyCli) = Find();
+        available = claudeCli is not null || codexCli is not null || agyCli is not null; // installed or removed since the last look
         var now = DateTime.Now;
         var due = AiAccounts.All.Where(a => !a.Hidden && (all || a.IsDefault || now - asked.GetValueOrDefault(a.Id) >= TimeSpan.FromMinutes(ExtraMinutes))).ToList();
         foreach (var a in due) asked[a.Id] = now;
         Func<AiAccount, Task<UsageAccount?>>? claude = claudeCli is null ? null : a => ClaudeUsage.Ask(claudeCli, a);
         bool light = Settings.Current.ChatGptUsage == "light";
         Func<AiAccount, Task<UsageAccount?>>? chatgpt = !light && codexCli is null ? null : a => AskChatGpt(a, codexCli, light);
+        Func<AiAccount, Task<UsageAccount?>>? gemini = agyCli is null ? null : a => AntigravityUsage.Ask(agyCli, a);
         var c = Task.Run(() => Each(due.Where(a => a.Kind == "claude").ToList(), claude));
         var g = Task.Run(() => Each(due.Where(a => a.Kind == "chatgpt").ToList(), chatgpt));
+        var m = Task.Run(() => Each(due.Where(a => a.Kind == "gemini").ToList(), gemini));
         var b = Task.Run(() => Balances()); // the API keys' balances beside them: one HTTPS request each, no CLI
-        if (await c | await g | await b) Fetched = DateTime.Now;
+        if (await c | await g | await m | await b) Fetched = DateTime.Now;
     }
 
     /// The API balance cards asked again; one provider's failure keeps its old card and the others'.
@@ -291,5 +303,8 @@ internal static class AiUsage
     /// A QA picture of a signed-out card: the account counts as failed (SetForQa's accounts only).
     public static void FailForQa(string id) => failed.Add(id);
 
-    private static (string? claude, string? codex) Find() => (ClaudeSession.FindCli(Settings.Current.ClaudePath), CodexSession.FindCli(Settings.Current.CodexPath));
+    private static (string? claude, string? codex, string? agy) Find() => (
+        ClaudeSession.FindCli(Settings.Current.ClaudePath),
+        CodexSession.FindCli(Settings.Current.CodexPath),
+        AntigravityUsage.FindCli(Settings.Current.AgyPath));
 }

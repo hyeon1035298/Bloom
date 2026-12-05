@@ -40,7 +40,7 @@
     <EmbeddedResource Include="Assets\Lang\*.tsv" LogicalName="Bloom.Assets.Lang.%(Filename).tsv" Gzip="true" />
     <!-- the add-ons Settings > Add-ons can download, each pinned to its release zip's SHA-256 (Addons\AddonCatalog.cs) -->
     <EmbeddedResource Include="..\..\addons\catalog.json" LogicalName="Bloom.addons.catalog.json" Gzip="true" />
-    <!-- the OpenAI and Anthropic marks for AI usage accounts (Ai\OfficialLogos.cs); trademarks of their owners, not MIT -->
+    <!-- the Google, OpenAI and Anthropic marks for AI usage accounts (Ai\OfficialLogos.cs); trademarks of their owners, not MIT -->
     <EmbeddedResource Include="Assets\Logos\*.svg" LogicalName="Bloom.Assets.Logos.%(Filename).svg" Gzip="true" />
     <!-- the tutorial's first page shows these at once; the clip they are the first frame of is fetched (Ui\Tutorial\TutorialClip.cs) -->
     <EmbeddedResource Include="Assets\Tutorial\*.jpg" LogicalName="Bloom.Assets.Tutorial.%(Filename).jpg" />

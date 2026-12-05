@@ -85,14 +85,17 @@ internal static class UsageExport
         return new Snapshot(1, "Bloom", now, online, s.UsageLeft ? "left" : "used", accounts, tag);
     }
 
-    /// An account's limits the taskbar can show, as the file keys them: "session", "week", "week-<model>", with names.
+    /// An account's limits the taskbar can show, as the file keys them: "session", "week", "session-<model>",
+    /// "week-<model>", with names.
     public static List<(string key, string name)> Bars(UsageAccount card)
     {
         var taken = new HashSet<string>();
         var list = new List<(string, string)>();
         foreach (var l in Ordered(card.Limits))
             if (Key(l, taken) is { } key)
-                list.Add((key, key == "session" ? Tr("5시간", "5-hour") : l.Model is { } m ? Tr($"{m} 주간", $"{m} Weekly") : Tr("주간", "Weekly")));
+                list.Add((key, key == "session" ? Tr("5시간", "5-hour")
+                    : l.Model is { } m ? (l.WindowMins == UsageLimit.SessionMins ? Tr($"{m} 5시간", $"{m} 5-hour") : Tr($"{m} 주간", $"{m} Weekly"))
+                    : Tr("주간", "Weekly")));
         return list;
     }
 
@@ -106,7 +109,7 @@ internal static class UsageExport
     }
 
     // A reader takes the longest window (the later one on a tie) and only the first four limits: the 5-hour session
-    // first, then at most two models' weeks, the all-models week last, so it stays the week a reader finds and the cap never cuts it.
+    // first, then at most two model limits, the all-models week last, so it stays the week a reader finds and the cap never cuts it.
     private static List<UsageLimit> Ordered(List<UsageLimit> limits)
     {
         var models = limits.Where(l => l.Model is not null).Take(2);
@@ -114,13 +117,13 @@ internal static class UsageExport
         return limits.Where(l => l.Model is null && l.WindowMins != UsageLimit.WeekMins).Concat(models).Concat(weeks).ToList();
     }
 
-    /// "session", "week" or "week-<model>" (lower case, anything but letters and digits as -); none for an odd window.
-    /// A model with no letters or digits of its own is "week-model"; a key already given to another limit of the account
-    /// (`taken`, in export order) gets -2, -3 and so on, so no two limits of an account share one.
+    /// "session", "week", "session-<model>" or "week-<model>" (lower case, anything but letters and digits as -); none for
+    /// an odd window. A model with no letters or digits of its own gets "model"; a key already given to another limit of
+    /// the account (`taken`, in export order) gets -2, -3 and so on, so no two limits of an account share one.
     private static string? Key(UsageLimit l, HashSet<string> taken)
     {
         string? key = l.Model is { } m
-            ? "week-" + (Regex.Replace(m.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-') is { Length: > 0 } slug ? slug : "model")
+            ? (l.WindowMins == UsageLimit.SessionMins ? "session-" : "week-") + (Regex.Replace(m.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-') is { Length: > 0 } slug ? slug : "model")
             : l.WindowMins switch { UsageLimit.SessionMins => "session", UsageLimit.WeekMins => "week", _ => null };
         if (key is null) return null;
         string unique = key;
