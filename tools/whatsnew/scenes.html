@@ -368,6 +368,16 @@ body { font-family: "Wanted Sans Variable", "Wanted Sans", "Pretendard", "Malgun
 .lt__val .big small { margin-left: 0; font-size: calc(10 * var(--u)); }
 .lt__was { font-size: calc(10.5 * var(--u)); color: #a1a1aa; opacity: var(--chip, 0); }
 .lt__was b { margin-right: calc(4 * var(--u)); font-weight: 500; color: #71717a; }
+/* ---------- browser: 1.8.5 then 1.8.6; picking 1.8.6 gives the bookmark rows their site icons and Google Lens its picture ---------- */
+/* The pieces are QA captures (assets/browser, cut by the size of their boxes here: 370 × 174 at --u 2px). */
+.bw__grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: calc(8 * var(--u)); opacity: var(--show, 1); }
+.bw__tile { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(7 * var(--u)); padding: calc(9 * var(--u)) calc(11 * var(--u)) calc(11 * var(--u)); border-radius: calc(10 * var(--u)); background: rgba(255, 255, 255, 0.05); }
+.bw__shot { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: calc(6 * var(--u)); background: #18181b; }
+.bw__shot img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bw__shot .bw__row { opacity: var(--on, 0); clip-path: inset(calc(var(--i) * 100% / 3) 0 calc((2 - var(--i)) * 100% / 3) 0); }
+.bw__shot--page { background: #1d1e22; } /* the colour around Google Lens' picture, so its box fills this one */
+.bw__shot--page img { object-fit: cover; opacity: calc(1 - var(--on, 0)); }
+.bw__shot--page .bw__found { object-fit: contain; opacity: var(--on, 0); }
 </style>
 </head>
 <body>
@@ -1190,6 +1200,61 @@ scenes.lighter = {
         set(tl.bar, { v: v / was });
         set(tl.el, { chip: t >= reset ? 0 : at(chip(i), t) });
       });
+      const home = [500, 236];
+      const cx = [[0, home[0]], [0.3, home[0]], [1.2, P.cx + 4], [click + 0.35, P.cx + 4], [2.8, home[0]], [8.0, home[0]]];
+      const cy = [[0, home[1]], [0.3, home[1]], [1.2, P.cy + 2], [click + 0.35, P.cy + 2], [2.8, home[1]], [8.0, home[1]]];
+      point(cur, at(cx, t), at(cy, t), at([[0, 0], [click - 0.08, 0], [click, 1, 'none'], [click + 0.16, 0, 'out2']], t));
+    };
+  },
+};
+
+// Bloom's panel on 1.8.5: three bookmark rows with the bookmark glyph, and the Google Lens page of a Bloom Lens search
+// with no result. A click on 1.8.6 gives each row its site icon and the page its picture. A fade, and it is back on
+// 1.8.5. The labels are the app's own words (the 북마크 section, Bloom Lens' 구글 이미지 검색).
+const LBW = {
+  ko: { marks: '북마크', google: '구글 이미지 검색' },
+  en: { marks: 'Bookmarks', google: 'Google Image Search' },
+}[LANG];
+scenes.browser = {
+  dur: 8.0,
+  build(s) {
+    s.style.setProperty('--u', '2px');
+    s.style.height = '440px';
+    s.innerHTML = `
+      <div class="lt glass">
+        <div class="lt__head">
+          <i class="tile"><img src="assets/bloom.svg" alt=""></i>
+          <div class="lt__name">Bloom</div>
+          <div class="lt__seg"><i></i><span data-v>1.8.5</span><span data-v>1.8.6</span></div>
+        </div>
+        <div class="bw__grid">
+          <div class="bw__tile">
+            <div class="lt__top">${ico('mark')}<span>${LBW.marks}</span></div>
+            <div class="bw__shot"><img src="assets/browser/bookmarks-before.png" alt="">${[0, 1, 2].map(i => `<img class="bw__row" data-row style="--i:${i}" src="assets/browser/bookmarks-after.png" alt="">`).join('')}</div>
+          </div>
+          <div class="bw__tile">
+            <div class="lt__top">${ico('search')}<span>Bloom Lens</span><em>${LBW.google}</em></div>
+            <div class="bw__shot bw__shot--page" data-page><img src="assets/browser/lens-before.png" alt=""><img class="bw__found" src="assets/browser/lens-after.png" alt=""></div>
+          </div>
+        </div>
+      </div>${CURSOR}`;
+    const q = sel => s.querySelector(sel);
+    const cur = q('.cursor'), seg = q('.lt__seg'), grid = q('.bw__grid'), vers = [...s.querySelectorAll('[data-v]')];
+    const rows = [...s.querySelectorAll('[data-row]')], found = q('[data-page]');
+    let P;
+    const click = 1.4, reset = 7.3; // the grid is out of sight at the reset, and comes back on 1.8.5
+    const k = [[0, 0], [click, 0], [click + 0.25, 1, 'out3'], [7.1, 1], [7.35, 0, 'io2']];
+    const show = [[0, 1], [7.0, 1], [reset, 0, 'in2'], [7.5, 0], [7.9, 1, 'out2']];
+    const icon = i => [[0, 0], [click + 0.35 + i * 0.28, 0], [click + 0.6 + i * 0.28, 1, 'out2']];
+    const page = [[0, 0], [click + 1.5, 0], [click + 2.1, 1, 'io2']];
+    return t => {
+      P ??= unitsOf(vers[1], s);
+      const kk = at(k, t);
+      set(seg, { k: kk });
+      vers.forEach((el, i) => set(el, { on: i ? kk : 1 - kk }));
+      set(grid, { show: at(show, t) });
+      rows.forEach((el, i) => set(el, { on: t >= reset ? 0 : at(icon(i), t) }));
+      set(found, { on: t >= reset ? 0 : at(page, t) });
       const home = [500, 236];
       const cx = [[0, home[0]], [0.3, home[0]], [1.2, P.cx + 4], [click + 0.35, P.cx + 4], [2.8, home[0]], [8.0, home[0]]];
       const cy = [[0, home[1]], [0.3, home[1]], [1.2, P.cy + 2], [click + 0.35, P.cy + 2], [2.8, home[1]], [8.0, home[1]]];

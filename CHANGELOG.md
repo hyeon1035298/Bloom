@@ -2,6 +2,20 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.8.6
+
+[![In 1.8.6, bookmark results show site icons and Google Image Search results appear in Google Lens](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.8.6/browser-en.webp)](bloom://settings/launcher)
+
+- Fixed: Google Image Search in Bloom Lens not showing results in the browser. The browser now sends the image directly to Google Lens.
+- Search: Bookmark results now show site icons saved by your browser.
+
+### 한국어
+
+[![1.8.6에서 북마크 결과에 사이트 아이콘이 보이고 구글 이미지 검색 결과가 Google 렌즈에 나오는 그림](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.8.6/browser-ko.webp)](bloom://settings/launcher)
+
+- 고침: Bloom Lens에서 구글 이미지 검색 결과가 브라우저에 나오지 않던 문제를 고쳤습니다. 이제 브라우저에서 이미지를 직접 Google 렌즈로 보냅니다.
+- 검색: 북마크 결과에 브라우저가 저장해 둔 사이트 아이콘이 보입니다.
+
 ## 1.8.5
 
 [![Bloom uses less memory and CPU in the background and opens faster](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.8.5/lighter-en.webp)](bloom://settings/about)
