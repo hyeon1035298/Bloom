@@ -40,6 +40,10 @@ internal sealed class DewInk
     /// glance whatever the colour. Kept by Palette whenever the accent or the theme changes (OnAccent).
     public readonly SolidColorBrush KnobOn = new();
 
+    /// A thin ring just outside an off switch's knob: none in the dark theme; in the light theme a faint dark line, as a
+    /// near-white knob on the faint track (and that track on the light glass) is all but lost.
+    public readonly SolidColorBrush KnobRing = new();
+
     /// A segmented choice: the well, the chosen option and the shade under it; the well's inner top shadow.
     public readonly SolidColorBrush Seg = new(), SegOn = new(), SegOnShade = new(), WellTop = new();
 
@@ -78,6 +82,7 @@ internal sealed class DewInk
             rimEnd.Color = C(0x0AFFFFFF);
             Set(Off, 0x33FFFFFF);
             Set(Knob, 0xFFF4F4F5);
+            Set(KnobRing, 0x00FFFFFF);
             Set(Seg, 0x12FFFFFF);
             Set(SegOn, 0x30FFFFFF);
             Set(Ctl, 0x1FFFFFFF);
@@ -100,6 +105,7 @@ internal sealed class DewInk
             rimEnd.Color = C(0x4DF8F8F8);
             Set(Off, 0x26111111);
             Set(Knob, 0xFFFAFAFA);
+            Set(KnobRing, 0x33111111);
             Set(Seg, 0x11111111);
             Set(SegOn, 0xFFFAFAFA);
             Set(Ctl, 0xD1FAFAFA);
@@ -109,7 +115,7 @@ internal sealed class DewInk
             Set(Kbd, 0x12111111);
             Set(Thin, 0x1C111111);
             Set(WellTop, 0x17040408);
-            Set(Current, 0x0F111111);
+            Set(Current, 0x17111111); // the default style's step (1.22:1 on its card)
         }
         Set(KeySel, 0x33040408);
         Set(TileSel, 0x24FFFFFF);
