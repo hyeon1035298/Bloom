@@ -1,3 +1,4 @@
+using System;
 using System.Windows.Media;
 
 namespace Bloom.Ui;
@@ -12,6 +13,9 @@ internal sealed record DewLook(Color Tint, Color Field, Color Edge, Color RimTop
 {
     /// Where the rim's middle stop sits down the piece (0 top, 1 bottom).
     public const float RimMidAt = 0.35f;
+
+    /// How wide the rim and the outer line are at `scale`, in physical pixels: whole ones, never less than one.
+    public static float LineWidth(float scale) => MathF.Max(1, MathF.Round(scale));
 
     /// The shadow slots every piece has (the most any kind uses); a kind with fewer leaves the rest empty.
     public const int ShadowSlots = 2;

@@ -208,7 +208,7 @@ internal sealed class DewChrome : IDisposable
         Show(p, true);
         var pos = new Vector2(at.X + g.X, at.Y + g.Y);
         var size = new Vector2(g.Width, g.Height);
-        float r = g.Radius, line = MathF.Max(1, MathF.Round(scale));
+        float r = g.Radius, line = DewLook.LineWidth(scale);
         var kind = look.Shadows(p.Capsule, active);
         SetVisual(p.MaskShapes, Vector2.Zero, size);
         SetRoundedRect(p.MaskShape, Vector2.Zero, size, r);
