@@ -260,7 +260,6 @@ Could not copy to clipboard. Please try again.	无法复制到剪贴板，请重
 {0} × {1} · Press Ctrl+V to paste	{0} × {1} · 按 Ctrl+V 粘贴
 Another app is using the clipboard — please try again	其他应用正在使用剪贴板 — 请重试
 Could not send the image to Google	无法将图片发送到 Google
-Check your internet connection and try again	请检查网络连接后重试
 Press Ctrl+V on the Google Lens page that opened	在打开的 Google 智能镜头页面按 Ctrl+V 粘贴
 Custom Command · Completed	自定义命令 · 完成
 Custom Command · Failed	自定义命令 · 失败
@@ -1177,6 +1176,10 @@ window layout	window layout
 install vlc	install vlc
 Splitting the log by the hour…	正在按小时拆分日志…
 Also check what jobs ran in that hour	再看看那段时间运行了哪些任务
+Google Lens	Google 智能镜头
+Sending the image to Google Lens	正在将图片发送到 Google 智能镜头
+Could not send the image automatically. Open Google Lens and drag this image onto it.	未能自动发送图片。请打开 Google 智能镜头，并将此图片拖进去。
+Open Google Lens	打开 Google 智能镜头
 Naver	Naver
 Default Browser	默认浏览器
 Windows Default Browser	Windows 默认浏览器

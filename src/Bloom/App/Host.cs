@@ -79,17 +79,21 @@ internal sealed partial class Host
         Icons.Start(ui);
         Window = new Launcher(this) { Capturing = Opt.CaptureDir is not null };
         Tools = new ToolDock(this);
-        // a site's icon arrived: the rows showing that site take it in place (a hidden launcher builds anew when it opens)
-        Browser.Favicons.Fetched += () => ui.BeginInvoke(() =>
+        // a site's icon arrived, or the bookmarks' icons were read: the rows showing them take them in place (a hidden
+        // launcher builds anew when it opens)
+        void TakeSiteIcons() => ui.BeginInvoke(() =>
         {
             if (Window.IsVisible) Window.TakeSiteIcons();
         });
+        Browser.Favicons.Fetched += TakeSiteIcons;
+        Browser.BookmarkIcons.Changed += TakeSiteIcons;
         // read once on a worker, so the first search has them; asked once the start has settled, not during it
         if (Features.On("bookmarks")) ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Browser.Bookmarks.All());
         if (StartBench()) return;
         if (!Demo.On) _ = GptCatalog.RefreshAsync();
         if (!Demo.On && OmpCli.FindCli() is not null && (Settings.Current.AiProvider == "omp" || Settings.Current.TranslateProvider == "omp" || Settings.Current.OmpModels.Count > 0)) OmpCatalog.Ensure(); // `omp models`, once in 3 days
         _ = CodexAppHome.Sweep(); // a sign-in link a crash left in Bloom's Codex folders
+        _ = Task.Run(() => Browser.ImageSearch.Sweep(LensDir, TimeSpan.Zero)); // 구글 이미지 검색 pages a quit left
         if (StartQaRun()) return;
 
         if (Opt.Demo) BeginDemo();

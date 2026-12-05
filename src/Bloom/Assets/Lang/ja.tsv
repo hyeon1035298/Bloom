@@ -260,7 +260,6 @@ Could not copy to clipboard. Please try again.	クリップボードにコピー
 {0} × {1} · Press Ctrl+V to paste	{0} × {1} · Ctrl+V で貼り付け
 Another app is using the clipboard — please try again	他のアプリがクリップボードを使用しています — 再試行してください
 Could not send the image to Google	Google に画像を送信できませんでした
-Check your internet connection and try again	インターネット接続を確認して、もう一度お試しください
 Press Ctrl+V on the Google Lens page that opened	開いた Google レンズのページに Ctrl+V で貼り付けてください
 Custom Command · Completed	ユーザー コマンド · 完了
 Custom Command · Failed	ユーザー コマンド · 失敗
@@ -1177,6 +1176,10 @@ window layout	window layout
 install vlc	install vlc
 Splitting the log by the hour…	ログを時間ごとに分けています…
 Also check what jobs ran in that hour	その時間に動いていたジョブも確認して
+Google Lens	Google レンズ
+Sending the image to Google Lens	Google レンズに画像を送信中
+Could not send the image automatically. Open Google Lens and drag this image onto it.	画像を自動で送信できませんでした。Google レンズを開いて、この画像をドラッグ＆ドロップしてください。
+Open Google Lens	Google レンズを開く
 Naver	NAVER
 Default Browser	既定のブラウザー
 Windows Default Browser	Windows 既定のブラウザー

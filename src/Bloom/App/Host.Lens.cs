@@ -192,26 +192,26 @@ internal sealed partial class Host
             ok ? (saved ? Tr($"{l.Rect.Width} × {l.Rect.Height} · Ctrl+V로 붙여넣으세요 · 스크린샷 폴더에 저장됨", $"{l.Rect.Width} × {l.Rect.Height} · Press Ctrl+V to paste · Saved to Screenshots folder") : Tr($"{l.Rect.Width} × {l.Rect.Height} · Ctrl+V로 붙여넣으세요", $"{l.Rect.Width} × {l.Rect.Height} · Press Ctrl+V to paste")) : Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again"));
     }
 
-    /// 구글 이미지 검색: Google Lens' results for the area in the picked browser. With no connection the notice says so;
-    /// when Google answered without a results page, the picture goes on the clipboard and the Lens page opens, so pasting
-    /// it there still works (the notice says when the clipboard was busy instead).
+    /// 구글 이미지 검색: Google Lens' results for the area, in the browser links open in, which sends the picture itself
+    /// (the page ImageSearch writes; it goes after ImageSearch.PageKept). When the page can't be written or no browser
+    /// starts, the picture goes on the clipboard and the Lens page opens, so pasting it there still works (the notice says
+    /// when the clipboard was busy instead).
     private static async Task SearchImage(LensShot l)
     {
-        var (results, reached) = await Browser.ImageSearch.Upload(l.Png);
-        if (results is not null)
+        string lang = Lang.Code;
+        string? page = await Task.Run(() => Browser.ImageSearch.WritePage(l.Png, LensDir, lang));
+        if (page is not null)
         {
-            Browser.Web.Open(results);
-            return;
-        }
-        string title = Tr("Google로 이미지를 보내지 못했습니다", "Could not send the image to Google");
-        if (!reached)
-        {
-            Notices.Result(false, "Bloom Lens", title, Tr("인터넷 연결을 확인하고 다시 시도하세요", "Check your internet connection and try again"));
-            return;
+            if (await Browser.Web.OpenPage(page))
+            {
+                _ = Browser.ImageSearch.RemoveLater(page);
+                return;
+            }
+            Browser.ImageSearch.Remove(page);
         }
         bool copied = Launch.CopyImage(Picture(l), l.Png);
         Browser.Web.Open(Browser.ImageSearch.LensPage);
-        Notices.Result(false, "Bloom Lens", title,
+        Notices.Result(false, "Bloom Lens", Tr("Google로 이미지를 보내지 못했습니다", "Could not send the image to Google"),
             copied ? Tr("열린 Google 렌즈 페이지에 Ctrl+V로 붙여넣으세요", "Press Ctrl+V on the Google Lens page that opened") : Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again"));
     }
 
@@ -307,6 +307,7 @@ internal sealed partial class Host
             {
                 Log.Error("lens clear", e);
             }
+        Browser.ImageSearch.Sweep(LensDir, TimeSpan.Zero); // a Google search page still waiting to go holds a copy too
         LastLens = null; // its file is gone; the Lens menu needs a new area
         return n;
     }

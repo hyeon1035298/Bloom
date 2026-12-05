@@ -65,5 +65,11 @@ case "$1" in
   for lang in ko en; do
     node "$here/capture.mjs" lighter "$out/lighter-$lang.webp" --lang $lang
   done ;;
+1.8.6)
+  # bookmark rows and a Google Lens page, before and after: cut the pieces in assets/browser from QA captures first
+  # (browser_pieces.py says how)
+  for lang in ko en; do
+    node "$here/capture.mjs" browser "$out/browser-$lang.webp" --lang $lang
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

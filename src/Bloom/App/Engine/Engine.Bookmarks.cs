@@ -32,7 +32,7 @@ internal sealed partial class Engine
             Title = b.Title,
             Subtitle = b.Folder.Length > 0 ? $"{host} · {b.Folder}" : host,
             Accessory = b.From,
-            Icon = Favicons.Cached(b.Url, fetch: false) is { } site ? IconSpec.Thumb(site) : IconSpec.Of(G.Bookmark), // never asks a bookmark's site
+            Icon = BookmarkIcons.For(b.Url) is { } site ? IconSpec.Thumb(site) : IconSpec.Of(G.Bookmark), // the browser's own icon or a kept one: never asks a bookmark's site
             Data = b,
             PrimaryLabel = Tr("브라우저에서 열기", "Open in browser"),
             Run = () =>
