@@ -1,0 +1,50 @@
+{
+   "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
+   "tasks": [
+      {
+         "name": "format staged C#",
+         "group": "pre-commit",
+         "command": "dotnet",
+         "args": [ "format", "whitespace", "--folder", "--include", "${staged}" ],
+         "include": [ "**/*.cs" ]
+      },
+      {
+         "name": "restage formatted C#",
+         "group": "pre-commit",
+         "command": "git",
+         "args": [ "add", "--", "${staged}" ],
+         "include": [ "**/*.cs" ]
+      },
+      {
+         "name": "add-on accent header follows Palette.cs",
+         "group": "pre-commit",
+         "command": "bash",
+         "args": [ "-c", "for d in ../PillTaskbar_BloomAddon ../PillTaskbar; do if [ -f \"$d/tools/make-accent.py\" ]; then python -I \"$d/tools/make-accent.py\" --check --bloom . && exit 0; echo \"Accents changed: run python -I $d/tools/make-accent.py --bloom . and commit the header in PillTaskbar\"; exit 1; fi; done", "${staged}" ],
+         "include": [ "src/Bloom/Ui/Theme/Palette.cs" ]
+      },
+      {
+         "name": "build app, warnings as errors",
+         "group": "pre-push",
+         "command": "bash",
+         "args": [ "-c", "dotnet build src/Bloom/Bloom.csproj -c Debug --no-incremental -nologo -v q -p:AnalysisLevel=latest-recommended -p:EnforceCodeStyleInBuild=true -p:TreatWarningsAsErrors=true -o \"${TEMP:-/tmp}/bloom-prepush/app\"" ]
+      },
+      {
+         "name": "build tests, warnings as errors",
+         "group": "pre-push",
+         "command": "bash",
+         "args": [ "-c", "[ ! -d tests/Bloom.Tests ] || dotnet build tests/Bloom.Tests/Bloom.Tests.csproj -c Debug --no-incremental -nologo -v q -p:AnalysisLevel=latest-recommended -p:EnforceCodeStyleInBuild=true -p:TreatWarningsAsErrors=true -o \"${TEMP:-/tmp}/bloom-prepush/tests\"" ]
+      },
+      {
+         "name": "whitespace unchanged",
+         "group": "pre-push",
+         "command": "dotnet",
+         "args": [ "format", "whitespace", "--folder", "--verify-no-changes", "src" ]
+      },
+      {
+         "name": "tests pass",
+         "group": "pre-push",
+         "command": "bash",
+         "args": [ "-c", "[ ! -d tests/Bloom.Tests ] || dotnet run --project tests/Bloom.Tests -c Debug" ]
+      }
+   ]
+}

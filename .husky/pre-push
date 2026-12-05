@@ -1,0 +1,17 @@
+#!/bin/sh
+. "$(dirname "$0")/_/husky.sh"
+
+# Machine-local push checks first, when this clone names a folder for them in git config
+# (publiccheck.hooksdir). They read the same ref lines git gives this hook.
+dir=$(git config --get publiccheck.hooksdir)
+if [ -n "$dir" ] && [ -f "$dir/pre-push" ]; then
+  refs=$(mktemp)
+  cat > "$refs"
+  # This file runs under sh -e, so the exit code is taken inside the if.
+  if sh "$dir/pre-push" "$@" < "$refs"; then status=0; else status=$?; fi
+  rm -f "$refs"
+  [ "$status" -eq 0 ] || exit "$status"
+fi
+
+# Build with warnings as errors, whitespace check and tests (.husky/task-runner.json).
+dotnet husky run --group pre-push
