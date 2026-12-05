@@ -50,7 +50,7 @@ internal sealed partial class SettingsView
             ));
         More("open", filter, open);
         Header(Tr("모양", "Appearance"));
-        Choice(Tr("스타일", "Style"), Tr("창과 메뉴의 유리, 모서리, 고른 줄 모양 · 기능은 그대로입니다", "Glass, corners and selected rows of windows and menus · Features stay the same"),
+        Choice(Tr("스타일", "Style"), Tr("창과 메뉴의 유리, 모서리, 선택 줄 모양을 바꿉니다. 기능은 그대로입니다.", "Changes the glass, corners, and selected rows of windows and menus. Features stay the same."),
             new[] { (UiStyle.DefaultKey, Tr("기본", "Default")), (UiStyle.DewKey, Tr("이슬", "Dew")) }, UiStyle.Normalize(s.UiStyle),
             SettingEffects.UiStyle, filter);
         Choice(Tr("테마", "Theme"), Tr("시스템은 Windows의 밝기 설정을 따릅니다", "System follows your Windows theme setting"),
