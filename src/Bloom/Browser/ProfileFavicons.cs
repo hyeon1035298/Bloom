@@ -17,35 +17,37 @@ internal static class ProfileFavicons
 
     private static readonly byte[] PngSignature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
-    // icon_mapping(page_url, icon_id) → favicons(id, icon_type) → favicon_bitmaps(icon_id, width, image_data)
-    private const string BitmapsOfPage = """
+    // icon_mapping(page_url, icon_id) → favicons(id, icon_type) → favicon_bitmaps(icon_id, width, image_data); a
+    // picture over MaxPng is left out before one is picked, so a page with a large touch icon still gets its small one
+    private static readonly string BitmapsOfPage = $"""
         SELECT b.id, b.width, f.icon_type FROM icon_mapping m
         JOIN favicons f ON f.id = m.icon_id
         JOIN favicon_bitmaps b ON b.icon_id = m.icon_id
-        WHERE m.page_url = ?1 AND length(b.image_data) > 0
+        WHERE m.page_url = ?1 AND length(b.image_data) BETWEEN 1 AND {MaxPng}
         """;
 
     private const string BitmapData = "SELECT image_data FROM favicon_bitmaps WHERE id = ?1";
 
-    /// Each given page address that has an icon, with its PNG (pages of the same site share one array); null when the
-    /// file can't be read. A browser that is running keeps its database locked: then it is read as it is on the disk,
-    /// without a lock (an icon the browser is writing that moment may be missing until the next read), and `locked` says so.
-    public static Dictionary<string, byte[]>? Read(string file, IReadOnlyCollection<string> urls, int px, out bool locked)
+    /// Each given page address that has an icon, with what `keep` made of its PNG (called once per picture, so pages of
+    /// the same site share one result and no PNG is held after it); null when the file can't be read. A browser that is
+    /// running keeps its database locked: then it is read as it is on the disk, without a lock (an icon the browser is
+    /// writing that moment may be missing until the next read), and `locked` says so.
+    public static Dictionary<string, T>? Read<T>(string file, IReadOnlyCollection<string> urls, int px, Func<byte[], T> keep, out bool locked)
     {
         locked = false;
         if (!File.Exists(file)) return null;
-        Dictionary<string, byte[]>? found = null;
+        Dictionary<string, T>? found = null;
         try
         {
-            if (SystemSqlite.ReadOnly(file, db => found = Read(db, urls, px), busyMs: 0)) return found; // a lock is not waited out: a running browser keeps it
+            if (SystemSqlite.ReadOnly(file, db => found = Read(db, urls, px, keep), busyMs: 0)) return found; // a lock is not waited out: a running browser keeps it
         }
-        catch (InvalidDataException) // busy or locked: the browser holds it
+        catch (InvalidDataException e) // held by its browser, else damaged or not a database: the read below tells
         {
+            locked = SystemSqlite.InUse(e);
         }
-        locked = true;
         try
         {
-            return SystemSqlite.ReadOnly(file, db => found = Read(db, urls, px), immutable: true) ? found : null;
+            return SystemSqlite.ReadOnly(file, db => found = Read(db, urls, px, keep), immutable: true) ? found : null;
         }
         catch (InvalidDataException e) // not a Favicons database, or caught half written
         {
@@ -54,7 +56,7 @@ internal static class ProfileFavicons
         }
     }
 
-    private static Dictionary<string, byte[]> Read(IntPtr db, IReadOnlyCollection<string> urls, int px)
+    private static Dictionary<string, T> Read<T>(IntPtr db, IReadOnlyCollection<string> urls, int px, Func<byte[], T> keep)
     {
         var asked = urls.SelectMany(Variants).Distinct(StringComparer.Ordinal).ToList();
         var bitmaps = new Dictionary<string, List<FaviconBitmap>>(StringComparer.Ordinal);
@@ -69,12 +71,12 @@ internal static class ProfileFavicons
             if (Variants(url).Select(v => bitmaps.GetValueOrDefault(v)).FirstOrDefault(l => l is not null) is { } list && FaviconBitmap.Pick(list, px) is { } best)
                 picked[url] = best.Id;
 
-        var data = new Dictionary<long, byte[]>();
+        var data = new Dictionary<long, T>();
         SystemSqlite.Each(db, BitmapData, picked.Values.Distinct(), (id, row) =>
         {
-            if (SystemSqlite.Blob(row, 0, MaxPng) is { } png && IsPng(png)) data[id] = png;
+            if (SystemSqlite.Blob(row, 0, MaxPng) is { } png && IsPng(png)) data[id] = keep(png);
         });
-        var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var result = new Dictionary<string, T>(StringComparer.Ordinal);
         foreach (var (url, id) in picked)
             if (data.TryGetValue(id, out var png)) result[url] = png;
         return result;

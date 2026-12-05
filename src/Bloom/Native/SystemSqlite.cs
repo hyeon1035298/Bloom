@@ -13,6 +13,8 @@ internal static partial class SystemSqlite
 {
     private const int OpenReadOnly = 0x01, OpenUri = 0x40;
     private const int Row = 100, Done = 101;
+    private const int Busy = 5, Locked = 6; // SQLITE_BUSY, SQLITE_LOCKED (the low byte of an extended code)
+    private const string CodeKey = "sqlite"; // Exception.Data: the result code of the call that failed
     private static readonly IntPtr Transient = new(-1); // SQLITE_TRANSIENT: SQLite copies a bound text at once
 
     /// `read` with the database at `file` open read only, waiting up to `busyMs` while it is busy; false when it can't
@@ -38,11 +40,15 @@ internal static partial class SystemSqlite
         }
     }
 
-    /// `file:///C:/…?immutable=1`, with the characters a URI gives a meaning to escaped (SQLite decodes %HH).
+    /// `file:///C:/…?immutable=1` (a share's `\\server\share\…` as `file:////server/share/…`, the one form SQLite opens),
+    /// with the characters a URI gives a meaning to escaped (SQLite decodes %HH).
     internal static string ImmutableUri(string file)
     {
-        var sb = new StringBuilder("file:///");
-        foreach (char c in Path.GetFullPath(file))
+        string path = Path.GetFullPath(file);
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path[8..]; // long-path forms: the plain path
+        else if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+        var sb = new StringBuilder(path.StartsWith(@"\\", StringComparison.Ordinal) ? "file://" : "file:///");
+        foreach (char c in path)
             sb.Append(c switch
             {
                 '\\' => "/",
@@ -57,7 +63,7 @@ internal static partial class SystemSqlite
     /// Each row of `sql`; InvalidDataException with SQLite's words when it doesn't prepare.
     public static void Query(IntPtr db, string sql, Action<IntPtr> row)
     {
-        if (sqlite3_prepare_v2(db, sql, -1, out IntPtr s, IntPtr.Zero) != 0) throw new InvalidDataException("sqlite: " + Marshal.PtrToStringUTF8(sqlite3_errmsg(db)));
+        if (sqlite3_prepare_v2(db, sql, -1, out IntPtr s, IntPtr.Zero) is var rc and not 0) throw Failed(db, rc);
         try
         {
             while (sqlite3_step(s) == Row) row(s);
@@ -69,7 +75,8 @@ internal static partial class SystemSqlite
     }
 
     /// `sql` prepared once and run for each text given as its ?1, `row` called with that text and each row it gives.
-    /// InvalidDataException with SQLite's words when it doesn't prepare or a step fails (busy, locked, damaged).
+    /// InvalidDataException with SQLite's words when it doesn't prepare or a step fails (busy, locked, damaged; InUse
+    /// tells the first two apart).
     public static void Each(IntPtr db, string sql, IEnumerable<string> args, Action<string, IntPtr> row) =>
         Each(db, sql, args, (s, a) => sqlite3_bind_text(s, 1, a, -1, Transient), row);
 
@@ -79,16 +86,16 @@ internal static partial class SystemSqlite
 
     private static void Each<T>(IntPtr db, string sql, IEnumerable<T> args, Func<IntPtr, T, int> bind, Action<T, IntPtr> row)
     {
-        if (sqlite3_prepare_v2(db, sql, -1, out IntPtr s, IntPtr.Zero) != 0) throw new InvalidDataException("sqlite: " + Marshal.PtrToStringUTF8(sqlite3_errmsg(db)));
+        if (sqlite3_prepare_v2(db, sql, -1, out IntPtr s, IntPtr.Zero) is var rc and not 0) throw Failed(db, rc);
         try
         {
             foreach (var a in args)
             {
                 _ = sqlite3_reset(s);
-                if (bind(s, a) != 0) throw new InvalidDataException("sqlite: " + Marshal.PtrToStringUTF8(sqlite3_errmsg(db)));
+                if (bind(s, a) is var bound and not 0) throw Failed(db, bound);
                 int step;
                 while ((step = sqlite3_step(s)) == Row) row(a, s);
-                if (step != Done) throw new InvalidDataException("sqlite: " + Marshal.PtrToStringUTF8(sqlite3_errmsg(db)));
+                if (step != Done) throw Failed(db, step);
             }
         }
         finally
@@ -96,6 +103,18 @@ internal static partial class SystemSqlite
             _ = sqlite3_finalize(s);
         }
     }
+
+    /// The failure of a call that gave `rc`: SQLite's words, and the code for InUse.
+    private static InvalidDataException Failed(IntPtr db, int rc)
+    {
+        var e = new InvalidDataException("sqlite: " + Marshal.PtrToStringUTF8(sqlite3_errmsg(db)));
+        e.Data[CodeKey] = rc;
+        return e;
+    }
+
+    /// Whether a failure of Query or Each was another connection holding the database (busy or locked), not a file that
+    /// isn't such a database or is damaged.
+    public static bool InUse(InvalidDataException e) => e.Data[CodeKey] is int rc && (rc & 0xFF) is Busy or Locked;
 
     public static long Int64(IntPtr row, int col) => sqlite3_column_int64(row, col);
 

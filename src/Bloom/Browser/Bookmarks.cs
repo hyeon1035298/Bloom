@@ -92,7 +92,11 @@ internal static class Bookmarks
     {
         var files = Known(folders);
         string now = string.Join('|', files.Select(f => f.path + "@" + File.GetLastWriteTimeUtc(f.path).Ticks));
-        if (now == Volatile.Read(ref stamp)) return;
+        if (now == Volatile.Read(ref stamp))
+        {
+            BookmarkIcons.ReadIfChanged(); // the bookmarks as they were: their icons may have come since
+            return;
+        }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var list = new List<Bookmark>();
         var profiles = new List<(string profile, List<string> urls)>(); // each file's folder holds its browser's Favicons
