@@ -190,6 +190,12 @@ internal sealed partial class Host
             _ = Captures.Glass(this, Opt.GlassFile, Opt.Display ?? 2);
             return true;
         }
+        if (Opt.ChromeDir is not null)
+        {
+            Window.Capturing = false;
+            _ = Captures.Chrome(this, Opt.ChromeDir, Opt.Display ?? 2);
+            return true;
+        }
         return false;
     }
 

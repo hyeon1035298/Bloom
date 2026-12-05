@@ -20,6 +20,7 @@ internal static partial class Captures
         t.Created = t.Updated = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         host.Chats.Threads.Insert(0, t);
         var link = MadeUpT3(host); // the chat window's T3 section: made-up threads, never this PC's
+        TrafficLights.LitForQa = true; // 이슬's window buttons as in the window in front
         try
         {
             foreach (string style in new[] { UiStyle.DefaultKey, UiStyle.DewKey })
@@ -60,6 +61,7 @@ internal static partial class Captures
         }
         finally
         {
+            TrafficLights.LitForQa = false;
             s.UiStyle = was;
             host.Chats.Threads.Remove(t);
             RealT3(host, link);

@@ -291,6 +291,5 @@ internal static partial class Captures
         return n;
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Win32.POINT p);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowRgnBox(IntPtr hwnd, out Win32.RECT rect);
 }

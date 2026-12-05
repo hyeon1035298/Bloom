@@ -41,7 +41,8 @@ internal sealed class DocWindow : Window
     private DocText shown;
     private int edits, savedEdits; // changes made here, and how many of them the file has
     private int letGo = -1, rescued = -1; // the edits 저장 안 함 let go of, and the ones last kept in a recovery copy
-    private bool paused, force, quitting, maxHover, maxPressed;
+    private bool paused, force, quitting;
+    private readonly SnapMaxButton snap;
     private string barFor = ""; // "" | "changed" (another program's change) | "gone" (deleted or moved)
 
     // the caption buttons' glyphs (Segoe Fluent Icons)
@@ -88,6 +89,7 @@ internal sealed class DocWindow : Window
         buttons.Children.Add(GlassFrame.HeadButton(G.Folder, Tr("폴더에서 보기", "Show in folder"), () => Launch.Reveal(FilePath)));
         buttons.Children.Add(GlassFrame.HeadButton(Minimize, Tr("최소화", "Minimize"), () => WindowState = WindowState.Minimized));
         maxButton = GlassFrame.HeadButton(Maximize, Tr("최대화", "Maximize"), ToggleMaximize);
+        snap = new SnapMaxButton(this, () => maxButton, ToggleMaximize, on => maxButton.Background = on ? Theme.P.Hover : Brushes.Transparent);
         buttons.Children.Add(maxButton);
         buttons.Children.Add(GlassFrame.HeadButton(G.Close, Tr("닫기", "Close"), Close));
         var head = GlassFrame.Head(G.Page, name, buttons, out var title);
@@ -160,7 +162,7 @@ internal sealed class DocWindow : Window
             Win32.SetWindowLongPtr(Handle, GWL_STYLE, new IntPtr(Win32.GetWindowLongPtr(Handle, GWL_STYLE).ToInt64() & ~WS_SYSMENU));
             Win32.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
             Paint();
-            HwndSource.FromHwnd(Handle)?.AddHook(WndProc); // after WindowChrome's: asked first
+            snap.Attach(); // after WindowChrome's: asked first
             if (!OffScreenForQa) Place(cascade);
             Glass.CloakFirstFrame(this);
         };
@@ -495,71 +497,8 @@ internal sealed class DocWindow : Window
         }
     }
 
-    /// The maximize button answers Windows' hit test as one (HTMAXBUTTON: Windows 11 shows its snap layouts over it), so
-    /// its hover and click come as non-client mouse messages. A click is a press and a release both on it: a press that
-    /// ends or moves elsewhere is no click.
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        bool onMax = wParam.ToInt64() == Win32.HTMAXBUTTON; // not ToInt32: a 64-bit wParam (a wheel turned down) overflows it
-        switch (msg)
-        {
-            case Win32.WM_NCHITTEST when OverMax(lParam):
-                handled = true;
-                return new IntPtr(Win32.HTMAXBUTTON);
-            case Win32.WM_NCMOUSEMOVE:
-                MaxHover(onMax);
-                if (!onMax) maxPressed = false;
-                break;
-            case Win32.WM_NCMOUSELEAVE:
-                MaxHover(false);
-                maxPressed = false;
-                break;
-            case Win32.WM_NCLBUTTONDOWN:
-                maxPressed = onMax;
-                if (!onMax) break;
-                handled = true; // not Windows' own button tracking
-                return IntPtr.Zero;
-            case Win32.WM_NCLBUTTONUP:
-                bool click = onMax && maxPressed;
-                maxPressed = false;
-                if (!onMax) break;
-                handled = true;
-                MaxHover(false);
-                if (click) ToggleMaximize();
-                return IntPtr.Zero;
-        }
-        return IntPtr.Zero;
-    }
-
-    /// The point of a WM_NCHITTEST (screen pixels) is on the maximize button.
-    private bool OverMax(IntPtr lParam)
-    {
-        if (!maxButton.IsVisible) return false;
-        long v = lParam.ToInt64();
-        var p = new Point((short)(v & 0xFFFF), (short)((v >> 16) & 0xFFFF));
-        var a = maxButton.PointToScreen(new Point(0, 0));
-        var b = maxButton.PointToScreen(new Point(maxButton.ActualWidth, maxButton.ActualHeight));
-        return p.X >= Math.Min(a.X, b.X) && p.X < Math.Max(a.X, b.X) && p.Y >= Math.Min(a.Y, b.Y) && p.Y < Math.Max(a.Y, b.Y);
-    }
-
-    private void MaxHover(bool on)
-    {
-        if (on && !maxHover)
-        {
-            var track = new Win32.TRACKMOUSEEVENT { cbSize = Marshal.SizeOf<Win32.TRACKMOUSEEVENT>(), dwFlags = Win32.TME_LEAVE | Win32.TME_NONCLIENT, hwndTrack = Handle };
-            Win32.TrackMouseEvent(ref track); // WM_NCMOUSELEAVE once the mouse goes
-        }
-        maxHover = on;
-        maxButton.Background = on ? Theme.P.Hover : Brushes.Transparent;
-    }
-
     /// QA: what Windows' hit test answers at the maximize button's middle (HTMAXBUTTON expected).
-    internal int MaxHitForQa()
-    {
-        var m = maxButton.PointToScreen(new Point(maxButton.ActualWidth / 2, maxButton.ActualHeight / 2));
-        IntPtr lp = new(((int)m.Y << 16) | ((int)m.X & 0xFFFF));
-        return Win32.SendMessage(Handle, (uint)Win32.WM_NCHITTEST, IntPtr.Zero, lp).ToInt32();
-    }
+    internal int MaxHitForQa() => snap.HitForQa();
 
     /// QA: as if another program had changed the file (the watcher's look, now).
     internal void OutsideForQa() => Outside();

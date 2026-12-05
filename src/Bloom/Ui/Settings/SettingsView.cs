@@ -343,7 +343,8 @@ internal sealed partial class SettingsView : ScrollViewer
         card = new StackPanel();
         stack.Children.Add(new SmoothBorder
         {
-            Background = Theme.P.Card,
+            Background = UiStyle.Dew ? DewTones.Now.Card : Theme.P.Card,
+            TopLine = UiStyle.Dew ? DewTones.Now.CardTop : null, // 이슬: raised, a light along its top and no outline
             CornerRadius = Radii.Card(12),
             Padding = new Thickness(4),
             Margin = new Thickness(32, groupTitle.Length > 0 ? 0 : top, 32, 0),
@@ -758,7 +759,8 @@ internal sealed partial class SettingsView : ScrollViewer
             }
             if (sec != last)
             {
-                if (sec.Length == 0) Nav.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Line, Margin = new Thickness(20, 8, 20, 8) });
+                if (UiStyle.Dew) Nav.Children.Add(DewSection(sec, last is null));
+                else if (sec.Length == 0) Nav.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Line, Margin = new Thickness(20, 8, 20, 8) });
                 else
                 {
                     var head = Theme.T(sec, 12, Theme.P.TextFaint, Theme.Regular, false);
@@ -770,6 +772,11 @@ internal sealed partial class SettingsView : ScrollViewer
             bool on = filter.Length == 0 && key == current;
             int count = hits.GetValueOrDefault(key);
             bool dim = filter.Length > 0 && count == 0;
+            if (UiStyle.Dew)
+            {
+                Nav.Children.Add(DewNav(key, title, glyph, on, filter.Length > 0 ? count : 0, dim));
+                continue;
+            }
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -827,6 +834,7 @@ internal sealed partial class SettingsView : ScrollViewer
     {
         bool on = filter.Length == 0 && key == current;
         int count = hits.GetValueOrDefault(key);
+        if (UiStyle.Dew) return DewSubNav(key, title, mark, on, count, filter.Length > 0);
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

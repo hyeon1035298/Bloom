@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shell;
 using Bloom.Ai;
 using Bloom.App;
 using Bloom.Search;
@@ -18,11 +19,14 @@ namespace Bloom.Ui;
 /// right under a bar with its name and actions, the composer under it with the model and level chips
 /// (ChatWindow.Composer). The same conversations as the launcher's quick chat (Tab): what is asked there shows here, and
 /// either side goes on with it. Files and pictures: the 📎 button or Ctrl+O, dropping them on the window, Ctrl+V.
+/// In 이슬 the window draws its own caption (DewWindowChrome): the window buttons before the list's name, the bars
+/// over the list and the conversation the handle to drag it by; a switch of style rebuilds it in place.
 internal sealed partial class ChatWindow : Window, IChatHost
 {
     private readonly Host host;
     private readonly Grid root = new() { Background = Theme.P.Solid };
-    private readonly DewWindowShape shape;
+    private readonly Grid main = new();
+    private readonly DewWindowChrome chrome;
     private readonly ChatView chat;
     private readonly TextBlock title = Theme.T("", 13, Theme.P.Text, Theme.Semi);
     private readonly TextBlock where = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular);
@@ -40,6 +44,9 @@ internal sealed partial class ChatWindow : Window, IChatHost
     /// The width of the list column.
     private const double SideWidth = 272;
 
+    /// The bars over the list and the conversation: in 이슬, the band that drags the window.
+    private const double BarHeight = 52;
+
     public ChatWindow(Host host, ChatThread first)
     {
         this.host = host;
@@ -54,6 +61,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         Background = Theme.P.Solid;
         Shots.TrackIcon(this);
+        chrome = new DewWindowChrome(this, root, BarHeight) { Page = main };
 
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideWidth) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
@@ -64,8 +72,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         root.Children.Add(line);
 
         // right: the conversation's bar, the conversation, the composer
-        var main = new Grid();
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
+        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(BarHeight) });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -82,6 +89,9 @@ internal sealed partial class ChatWindow : Window, IChatHost
         bar.Children.Add(names);
         Grid.SetColumn(tools, 1);
         bar.Children.Add(tools);
+        // 이슬: the bar is the window's caption; its buttons and the thread's badge still take clicks
+        WindowChrome.SetIsHitTestVisibleInChrome(tools, true);
+        WindowChrome.SetIsHitTestVisibleInChrome(titleBadge, true);
         main.Children.Add(bar);
         main.Children.Add(Rule(1));
 
@@ -112,7 +122,6 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Grid.SetColumn(main, 2);
         root.Children.Add(main);
         Content = root;
-        shape = new DewWindowShape(this, root);
         Theme.Scaled(this, root); // 설정 > 일반 > 크기
 
         PreviewKeyDown += OnKey;
@@ -152,8 +161,10 @@ internal sealed partial class ChatWindow : Window, IChatHost
         ApiCatalog.Updated += OnCatalog;
         OmpCatalog.Updated += OnCatalog;
         Theme.Changed += OnTheme;
+        UiStyle.Changed += OnStyle;
         Closed += (_, _) =>
         {
+            UiStyle.Changed -= OnStyle;
             host.Chats.CancelPreStart(thread);
             flush.Stop();
             host.Chats.Updated -= OnUpdated;
@@ -170,7 +181,8 @@ internal sealed partial class ChatWindow : Window, IChatHost
             OmpCatalog.Updated -= OnCatalog;
             Theme.Changed -= OnTheme;
         };
-        SourceInitialized += (_, _) => shape.Apply();
+        ApplyStyle();
+        chrome.Apply();
         Loaded += (_, _) => input.Focus();
         if (T3.Present) _ = T3.Refresh(projects: true);
         Open(first);
@@ -526,11 +538,25 @@ internal sealed partial class ChatWindow : Window, IChatHost
 
     private void OnTheme()
     {
-        if (!shape.Apply()) root.Background = Background = Theme.P.Solid; // 이슬: the glass's
+        chrome.Apply();
         chat.Show(thread);
         Header();
         BuildList();
     }
+
+    /// Another style: the list's bar again, the list in that style (the window's chrome follows the Theme.Changed a
+    /// switch of style raises first).
+    private void OnStyle()
+    {
+        ApplyStyle();
+        BuildList();
+    }
+
+    /// The part the style shapes here: the list's bar (the window buttons before its name).
+    private void ApplyStyle() => sideHead.Margin = new Thickness(UiStyle.Dew ? DewHeadInset : 16, 0, 8, 0);
+
+    /// QA: the window's caption (its buttons, the green one's hit test).
+    internal DewWindowChrome ChromeForQa => chrome;
 
     // ── small parts ─────────────────────────────────────────────────────────────────────────────
     private static SmoothBorder Rule(int row)

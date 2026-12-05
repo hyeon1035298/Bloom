@@ -12,54 +12,57 @@ namespace Bloom.Ui;
 
 /// A window that wears Windows' own title bar in the default style (설정, AI 채팅) in 이슬: drawn to its edges
 /// (WindowChrome), its surface 이슬's glass (DewGlass, one piece), maximized square and kept inside the work area.
-/// Its top band (DragBand) is the handle to drag, snap and double-click it by wherever nothing there takes the mouse
-/// (a control, a field, anything with a hand or text cursor, or what is marked hit-test visible in the chrome, as the
-/// window buttons are). Switching styles while it is open puts the title bar back or takes it away.
+/// Its top band (the caption the window asks for) is the handle to drag, snap and double-click it by wherever nothing
+/// there takes the mouse (a control, a field, anything with a hand or text cursor, or what is marked hit-test visible
+/// in the chrome, as the window buttons are). Switching styles while it is open puts the title bar back or takes it
+/// away. The window's surfaces are its own to paint (DewWindowChrome), by what Fill says the glass leaves to it.
 internal sealed class DewWindowShape
 {
-    /// The band along the top that drags the window (dip, at Bloom's 크기 1).
-    public const double DragBand = 40;
 
     /// The edges that size the window (dip), as the launcher's and the document windows'.
     private const double ResizeBorder = 6;
 
     private readonly Window w;
     private readonly Panel root;
+    private readonly double band; // the band along the top that drags the window (dip, at Bloom's 크기 1)
     private bool on;
     private HwndSourceHook? hook;
     private Color? targetWas; // the window's composition background before 이슬, put back on leaving
     private long styleWas; // GWL_STYLE before 이슬 took the system menu away
 
-    public DewWindowShape(Window w, Panel root)
+    public DewWindowShape(Window w, Panel root, double band)
     {
         this.w = w;
         this.root = root;
+        this.band = band;
         w.StateChanged += (_, _) => Fit();
         w.LocationChanged += (_, _) => Fit();
     }
 
     private IntPtr Handle => new WindowInteropHelper(w).Handle;
 
-    /// The window in the style and theme now (its SourceInitialized and every Theme.Changed); true in 이슬, where its
-    /// and the root's backgrounds are the glass's. The default style only colours the title bar (Shots.SolidCaption).
-    public bool Apply()
+    /// What the window paints under its content itself in 이슬: nothing where the glass shows, its own solid ground on a
+    /// QA picture or a broken glass. Solid until Apply has run in 이슬 on a window with a handle.
+    public DewFill Fill { get; private set; } = DewFill.Solid;
+
+    /// The window in the style and theme now (its SourceInitialized and every Theme.Changed). The default style only
+    /// colours the title bar (Shots.SolidCaption).
+    public void Apply()
     {
         IntPtr hwnd = Handle;
         if (!UiStyle.Dew)
         {
             if (on) Leave(hwnd);
+            Fill = DewFill.Solid;
             Shots.SolidCaption(w);
-            return false;
+            return;
         }
-        if (hwnd == IntPtr.Zero) return true;
+        if (hwnd == IntPtr.Zero) return;
         if (!on) Enter(hwnd);
         // QA pictures (an off-screen window, WPF's drawing only) and a broken glass: the window draws its own surface
         bool offscreen = w.Left <= -30000;
-        var fill = offscreen ? DewFill.Solid : DewGlass.Apply(w, Theme.P.Dark, Theme.Acrylic, (x, y, zoomed) => DewGlass.Whole(hwnd, x, y, zoomed));
-        w.Background = Brushes.Transparent;
-        root.Background = fill == DewFill.None ? Brushes.Transparent : Theme.P.Solid;
+        Fill = offscreen ? DewFill.Solid : DewGlass.Apply(w, Theme.P.Dark, Theme.Acrylic, (x, y, zoomed) => DewGlass.Whole(hwnd, x, y, zoomed));
         Fit();
-        return true;
     }
 
     private void Enter(IntPtr hwnd)
@@ -93,8 +96,10 @@ internal sealed class DewWindowShape
         var none = new Win32.MARGINS();
         _ = Win32.DwmExtendFrameIntoClientArea(hwnd, ref none);
         if (targetWas is { } was && HwndSource.FromHwnd(hwnd) is { CompositionTarget: { } target }) target.BackgroundColor = was;
-        w.Background = root.Background = Theme.P.Solid;
         root.Margin = new Thickness();
+        // the title bar told whether the window is in front: WindowChrome's own handling of WM_NCACTIVATE leaves it
+        // drawn as in front otherwise, a window in the background showing a lit caption
+        Win32.SendMessage(hwnd, (uint)Win32.WM_NCACTIVATE, new IntPtr(w.IsActive ? 1 : 0), IntPtr.Zero);
         ClearTypeBack.Restore(w);
     }
 
@@ -130,7 +135,7 @@ internal sealed class DewWindowShape
             bool edge = inWindow.X < ResizeBorder || inWindow.Y < ResizeBorder || inWindow.X > w.ActualWidth - ResizeBorder;
             if (w.WindowState != WindowState.Maximized && edge) return false; // WindowChrome's sizing edges
             var p = root.PointFromScreen(screen);
-            return p.Y >= 0 && p.Y <= DragBand && !TakesMouse(root.InputHitTest(p) as DependencyObject);
+            return p.Y >= 0 && p.Y <= band && !TakesMouse(root.InputHitTest(p) as DependencyObject);
         }
         catch (InvalidOperationException)
         {
