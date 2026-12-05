@@ -43,10 +43,13 @@ internal static unsafe class OwnGlass
     private static bool dewBroken; // 이슬's glass failed: 이슬 windows draw their pieces themselves from then on; the default glass goes on
     private static readonly Dictionary<IntPtr, Layer> layers = [];
     private static readonly HashSet<IntPtr> closing = []; // windows whose Closed already takes their glass away (once each, however often they switch style)
-    private static readonly Dictionary<bool, (float Amount, IntPtr Factory)> factories = []; // ICompositionEffectFactory
+    private static readonly Dictionary<(bool Dark, bool Dew), (float Amount, IntPtr Factory)> factories = []; // ICompositionEffectFactory
     private static WinEventProc? onCloak; // held: Windows calls it for as long as Bloom runs
 
     private static float Amount => GlassEffect.Amount(Settings.Current.GlassTransparency);
+
+    /// 이슬's glass: less of the grey and the colour behind saturated (GlassEffect.DewAmount, DewSaturation).
+    private static float DewAmount => GlassEffect.DewAmount(Settings.Current.GlassTransparency);
 
     /// Puts the glass under `hwnd` (or brings it to the theme); false when composition can't.
     public static bool Show(Window w, IntPtr hwnd, bool dark)
@@ -361,7 +364,7 @@ internal static unsafe class OwnGlass
         }
         float amount = Amount;
         if (layer.PaintedFor == (dark, amount)) return;
-        IntPtr brush = EffectBrush(dark, amount);
+        IntPtr brush = EffectBrush(dark, amount, dew: false);
         try
         {
             IntPtr asBrush = Query(brush, IID_ICompositionBrush, release: false);
@@ -388,8 +391,8 @@ internal static unsafe class OwnGlass
     /// The theme's colours are asked for each time: the solid colour changes with the accent too.
     private static void PaintDew(Layer layer, DewChrome chrome, bool dark)
     {
-        float amount = layer.Solid ? SolidPaint : Amount;
-        IntPtr brush = layer.Solid ? DewComposition.SolidBrush(compositor, Theme.P.Solid.Color) : layer.PaintedFor == (dark, amount) ? IntPtr.Zero : EffectBrush(dark, amount);
+        float amount = layer.Solid ? SolidPaint : DewAmount;
+        IntPtr brush = layer.Solid ? DewComposition.SolidBrush(compositor, Theme.P.Solid.Color) : layer.PaintedFor == (dark, amount) ? IntPtr.Zero : EffectBrush(dark, amount, dew: true);
         if (brush == IntPtr.Zero)
         {
             chrome.Paint(layer.Brush, DewLook.For(dark));
@@ -409,10 +412,11 @@ internal static unsafe class OwnGlass
         layer.PaintedFor = (dark, amount);
     }
 
-    /// The glass's brush (an ICompositionEffectBrush, the caller's): the luminosity layer over the host backdrop.
-    private static IntPtr EffectBrush(bool dark, float amount)
+    /// The glass's brush (an ICompositionEffectBrush, the caller's): the luminosity layer over the host backdrop
+    /// (`dew`: over the backdrop saturated first).
+    private static IntPtr EffectBrush(bool dark, float amount, bool dew)
     {
-        IntPtr brush = WinRt.Call(Factory(dark, amount), WinRt.First); // ICompositionEffectFactory.CreateBrush
+        IntPtr brush = WinRt.Call(Factory(dark, amount, dew), WinRt.First); // ICompositionEffectFactory.CreateBrush
         try
         {
             IntPtr c3 = Query(compositor, IID_ICompositor3, release: false), backdrop = IntPtr.Zero;
@@ -443,10 +447,10 @@ internal static unsafe class OwnGlass
         }
     }
 
-    private static IntPtr Factory(bool dark, float amount)
+    private static IntPtr Factory(bool dark, float amount, bool dew)
     {
-        if (factories.TryGetValue(dark, out var made) && made.Amount == amount) return made.Factory;
-        IntPtr effect = GlassEffect.Make(GlassEffect.Grey(dark), amount), factory;
+        if (factories.TryGetValue((dark, dew), out var made) && made.Amount == amount) return made.Factory;
+        IntPtr effect = GlassEffect.Make(GlassEffect.Grey(dark), amount, dew ? GlassEffect.DewSaturation : 1), factory;
         try
         {
             WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr*, int>)WinRt.Slot(compositor, 11))(compositor, effect, &factory)); // CreateEffectFactory
@@ -464,7 +468,7 @@ internal static unsafe class OwnGlass
         }
         IntPtr old = made.Factory;
         Close(ref old);
-        factories[dark] = (amount, factory);
+        factories[(dark, dew)] = (amount, factory);
         return factory;
     }
 

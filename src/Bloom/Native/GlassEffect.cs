@@ -27,6 +27,7 @@ internal static unsafe class GlassEffect
     // d2d1effects.h
     private static readonly Guid CLSID_Blend = new("81C5B77B-13F8-4CDD-AD20-C890547AC65D");
     private static readonly Guid CLSID_Flood = new("61C23C20-AE69-4D8E-94CF-50078DF638F2");
+    private static readonly Guid CLSID_ColorMatrix = new("921F03D6-641C-47DF-852D-B4BB6153AE11");
 
     /// The foreground's luminosity with the background's hue and saturation. Direct2D calls that 23
     /// (D2D1_BLEND_MODE_LUMINOSITY), but composition has 22 and 23 the other way round: 22 does it here (a white
@@ -44,17 +45,40 @@ internal static unsafe class GlassEffect
     /// the windows' own fill thins, 0.90 at 75 (the setting's top).
     public static float Amount(int see) => 0.72f + 0.18f * Math.Clamp((see - 35) / 40f, 0f, 1f);
 
+    /// 이슬's amount (its frost is the tint over the glass, DewLook): less of the grey than the default style's, so the
+    /// colour behind comes through about as in the approved frame (a tenth or more of the light behind), and a higher
+    /// glass transparency lets more through, never less: 0.45 at the default 30, 0.30 at 75, at most 0.55. Enough stays
+    /// that faint words keep 4.5:1 over a white or a black window behind.
+    public static float DewAmount(int see) => Math.Clamp(0.45f - (see - 30) * (0.15f / 45f), 0.30f, 0.55f);
+
+    /// 이슬's saturation of what is behind before the grey's luminosity goes in (the frame's saturate(160%)): the colour
+    /// that comes through the frost stays colour instead of greying.
+    public const float DewSaturation = 1.6f;
+
     /// The effect description for the glass (an IGraphicsEffect, owned by the caller): Blend in luminosity mode of the
-    /// source parameter Backdrop and a Flood of `grey` at `amount`.
-    public static IntPtr Make(Color grey, float amount)
+    /// source parameter Backdrop (`saturation` other than 1: through a ColorMatrix that saturates it first) and a Flood
+    /// of `grey` at `amount`.
+    public static IntPtr Make(Color grey, float amount, float saturation = 1)
     {
         float* color = stackalloc float[] { grey.R / 255f, grey.G / 255f, grey.B / 255f, amount }; // straight alpha
         IntPtr floodColor = SingleArray(color, 4);
-        IntPtr mode = IntPtr.Zero, param = IntPtr.Zero, flood = IntPtr.Zero;
+        IntPtr mode = IntPtr.Zero, param = IntPtr.Zero, flood = IntPtr.Zero, matrix = IntPtr.Zero, alpha = IntPtr.Zero, clamp = IntPtr.Zero;
         try
         {
             mode = UInt32(Luminosity);
             param = SourceParameter(Backdrop);
+            if (saturation != 1)
+            {
+                float* m = stackalloc float[20];
+                Saturate(saturation, m);
+                matrix = SingleArray(m, 20);
+                alpha = UInt32(1); // D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED
+                clamp = Boolean(true); // the spread colour kept inside 0–1
+                // every property in Direct2D's order (COLOR_MATRIX, ALPHA_MODE, CLAMP_OUTPUT): composition refuses fewer
+                var saturate = new Effect(CLSID_ColorMatrix, [matrix, alpha, clamp], [param]);
+                matrix = alpha = clamp = param = IntPtr.Zero;
+                param = Wrap(saturate, IID_IGraphicsEffectSource);
+            }
             flood = Wrap(new Effect(CLSID_Flood, [floodColor], []), IID_IGraphicsEffectSource);
             floodColor = IntPtr.Zero;
             var blend = new Effect(CLSID_Blend, [mode], [param, flood]); // Blend: 0 the background, 1 the foreground
@@ -63,9 +87,18 @@ internal static unsafe class GlassEffect
         }
         finally
         {
-            foreach (var p in new[] { floodColor, mode, param, flood })
+            foreach (var p in new[] { floodColor, mode, param, flood, matrix, alpha, clamp })
                 if (p != IntPtr.Zero) Marshal.Release(p);
         }
+    }
+
+    /// Direct2D's 5×4 colour matrix (a row per input R, G, B, A and the offset; a column per output) that saturates by
+    /// `s` round each pixel's luminance (Rec. 709 weights), alpha kept: 1 leaves the colour, more spreads it.
+    private static void Saturate(float s, float* m)
+    {
+        float r = 0.2126f * (1 - s), g = 0.7152f * (1 - s), b = 0.0722f * (1 - s);
+        float[] rows = [r + s, r, r, 0, g, g + s, g, 0, b, b, b + s, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+        for (int i = 0; i < 20; i++) m[i] = rows[i];
     }
 
     // ── property values and the source parameter ────────────────────────────────────────────────
@@ -79,6 +112,14 @@ internal static unsafe class GlassEffect
     {
         IntPtr s = Statics(), made;
         WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)WinRt.Slot(s, 11))(s, v, &made));
+        return QueryAndRelease(made, IID_IPropertyValue);
+    }
+
+    /// PropertyValue.CreateBoolean, as its IPropertyValue.
+    private static IntPtr Boolean(bool v)
+    {
+        IntPtr s = Statics(), made;
+        WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, byte, IntPtr*, int>)WinRt.Slot(s, 17))(s, v ? (byte)1 : (byte)0, &made));
         return QueryAndRelease(made, IID_IPropertyValue);
     }
 
