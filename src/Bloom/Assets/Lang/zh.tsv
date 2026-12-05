@@ -1312,7 +1312,7 @@ Play audio directly or via JRiver, foobar2000, or MusicBee · Side mini window �
 Markdown Documents (.md)	Markdown 文档 (.md)
 Adds Bloom to File Explorer ‘Open with’ · ‘View in Bloom’ for .md files in search	在文件资源管理器“打开方式”中添加 Bloom · 搜索 .md 文件时提供“用 Bloom 查看”
 Window Switcher	窗口切换
-Open windows list · Matching windows in search results and shortcut	已打开窗口列表 · 搜索结果下方的窗口及其快捷键
+Open windows list · Matching windows in search results and shortcut	已打开窗口列表 · 搜索结果中的窗口和快捷键
 Snap or move the active window like ‘Left Half’, ‘Maximize’, ‘Next Display’	如“左半屏”、“最大化”、“移至下一屏幕”般排列当前窗口
 Install Apps (winget)	安装应用 (winget)
 Search like ‘install vlc’ and press Enter — installs via Windows winget with a confirmation prompt each time	如“安装 vlc”般搜索并按 Enter 安装 — 通过 Windows winget 执行，每次均会弹窗确认

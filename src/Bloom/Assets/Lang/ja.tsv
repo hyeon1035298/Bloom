@@ -1312,7 +1312,7 @@ Play audio directly or via JRiver, foobar2000, or MusicBee · Side mini window �
 Markdown Documents (.md)	Markdownドキュメント (.md)
 Adds Bloom to File Explorer ‘Open with’ · ‘View in Bloom’ for .md files in search	エクスプローラーの「プログラムから開く」にBloomを追加 · 検索した.mdファイルの「Bloomで表示」
 Window Switcher	ウィンドウ切り替え
-Open windows list · Matching windows in search results and shortcut	開いているウィンドウ一覧 · 検索結果下のウィンドウ表示とそのショートカット
+Open windows list · Matching windows in search results and shortcut	開いているウィンドウ一覧 · 検索結果内のウィンドウとショートカットキー
 Snap or move the active window like ‘Left Half’, ‘Maximize’, ‘Next Display’	「左半分」「最大化」「次の画面へ」など手前のウィンドウを配置
 Install Apps (winget)	アプリのインストール (winget)
 Search like ‘install vlc’ and press Enter — installs via Windows winget with a confirmation prompt each time	「インストール vlc」のように検索してEnterでインストール — Windowsのwingetを使用し、毎回確認画面が表示されます
