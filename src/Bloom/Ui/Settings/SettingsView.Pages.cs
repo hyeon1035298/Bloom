@@ -168,6 +168,7 @@ internal sealed partial class SettingsView
             files = end;
         }
         Add(Tr("파일도 함께 찾기", "Include Files in Search"), ev ? Tr("Everything 실행 중 · 위에서 5개까지", "Everything is running · Up to top 5 results") : Tr("Everything 꺼짐 · 최근 파일에서 찾음", "Everything is not running · Searches recent files"), files, filesT, null, filter);
+        EverythingRow(s, filter);
         if (!FeatureOff(filter, "windows"))
         {
             SwitchRow(Tr("열린 창도 함께 찾기", "Include Open Windows in Search"), Tr("제목이 맞는 창을 결과 아래에 3개까지 · Enter로 그 창으로", "Up to 3 matching windows below results · Press Enter to switch to window"), s.WindowsInRoot, v => s.WindowsInRoot = v, filter);
@@ -789,6 +790,7 @@ internal sealed partial class SettingsView
         // the taskbar add-on ships beside Bloom under its own licence; its source is a separate repository
         Add(Tr("라이선스", "License"), Tr("Bloom은 MIT입니다 · 작업표시줄 애드온 PillTaskbar는 GPL-3.0인 별도 프로그램입니다", "Bloom is MIT licensed · Taskbar add-on PillTaskbar is a separate GPL-3.0 program"),
             RowButton(Tr("소스 보기", "View Source"), () => Launch.Open(PillTaskbarSource)), () => Launch.Open(PillTaskbarSource), null, filter);
+        EverythingLicenseRow(filter);
         Header(Tr("도움말", "Help"));
         Add(Tr("Bloom 둘러보기", "Bloom Tour"), Tr("처음 설정과 사용법 안내를 다시 보기", "View the initial setup and usage guide again"), null, () => host.ShowOnboarding(), null, filter);
         Add(Tr("문제 보고", "Report an issue"), Tr("버전 · Windows · 최근 로그를 복사하고 GitHub 이슈 작성 페이지를 엽니다 · 사용자 이름과 이메일 주소는 가려지며 Bloom이 직접 보내는 것은 없습니다", "Copies version, Windows info, and recent logs and opens the GitHub issue page · Usernames and emails are redacted, and Bloom sends nothing automatically"), null, () =>

@@ -48,6 +48,9 @@
     <InternalsVisibleTo Include="Bloom.Tests" />
     <!-- what Bloom and its elevated Win-key helper (src\WinKeyHelper, issue #3) share: names, tag, task, the tap rule -->
     <Compile Include="..\WinKeyHelper\Shared\*.cs" Link="WinKey\%(Filename)%(Extension)" />
+    <!-- the embedded Everything (third_party\Everything: voidtools' signed exe and its license, byte for byte) in
+         Everything\ beside Bloom.exe; Search\EmbeddedEverything.cs runs a copy of it, tools\package.ps1 checks both -->
+    <None Include="..\..\third_party\Everything\Everything.exe;..\..\third_party\Everything\License.txt" Link="Everything\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

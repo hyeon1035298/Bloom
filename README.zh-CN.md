@@ -318,6 +318,8 @@ Bloom 采用 MIT 许可证，详见 [LICENSE](LICENSE)。
 
 任务栏加载项 PillTaskbar（[源代码](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)）和按显示器 Alt+Tab 加载项（[源代码](https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon)）是采用 GPL-3.0 的独立程序，Bloom 本身仍采用 MIT。
 
+Bloom 安装包内含 voidtools 签名的原版 Everything 1.4 ([voidtools.com](https://www.voidtools.com/))，未经修改。当已安装的 Everything 未运行时，Bloom 会使用它来搜索文件。Everything 是 voidtools 提供的独立程序，采用 MIT 许可证，其内置的 PCRE 库采用 BSD-3-Clause 许可证。完整许可证文本位于 Bloom 安装目录中的 `Everything\License.txt` 以及 [third_party/Everything](third_party/Everything)。
+
 `src/Bloom/Assets/Logos` 中的 OpenAI 和 Anthropic 标志是其各自所有者的商标，不在 MIT 许可证范围内。Bloom 只用它们标明 AI 用量账户属于哪个服务。
 
 Bloom 是非官方的个人项目，与 Anthropic、OpenAI、voidtools 和 Raycast 无关。

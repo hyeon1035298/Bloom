@@ -3079,3 +3079,29 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
+File search now uses Everything	ファイル検索に Everything を使用
+Finds files on every NTFS drive.	すべての NTFS ドライブからファイルを検索します。
+Turn Off	オフにする
+Fast C: Search	C: 高速検索
+Fast C: Search Failed	C: 高速検索に失敗
+Could not install the Everything service. Try again.	Everything サービスをインストールできませんでした。もう一度お試しください。
+Using your installed Everything	インストール済みの Everything を使用中
+, {0:N0} files	、ファイル {0:N0}件
+This copy of Bloom has no built-in Everything	この Bloom には内蔵 Everything が含まれていません
+Off, searches recent files	オフ、最近のファイルから検索
+Paused while Include Files in Search is off	「ファイルも一緒に検索」がオフのため一時停止中
+Built-in Everything starting	内蔵 Everything 起動中
+Built-in Everything indexing	内蔵 Everything インデックス作成中
+Built-in Everything running	内蔵 Everything 実行中
+Search ‘{0}’ in Everything	Everything で「{0}」を検索
+Open the Everything window	Everything ウィンドウを開く
+Turn built-in Everything on or off, Fast C: Search	内蔵 Everything のオンとオフ、C: 高速検索
+Built-in Everything is a separate program by voidtools, under the MIT License and BSD-3-Clause (PCRE).	内蔵 Everything は voidtools の別プログラムです。MIT ライセンスと BSD-3-Clause（PCRE）が適用されます。
+View License	ライセンスを表示
+Everything Service Still Installed	Everything サービスが残っています
+The Everything service for Fast C: Search remains because administrator approval was not granted. Reinstall Bloom and uninstall it again to remove the service.	管理者承認が得られなかったため、C: 高速検索の Everything サービスが残っています。Bloom を再インストールしてから「Bloom をアンインストール」をもう一度実行すると削除されます。
+Finds files in your user folder only. Select Fast C: Search to search the whole PC.	ユーザーフォルダー内のファイルのみ検索します。PC 全体を検索するには「C: 高速検索」を選んでください。
+Finds files in your user folder only.	ユーザーフォルダー内のファイルのみ検索します。
+, user folder only	、ユーザーフォルダーのみ
+Built-in Everything could not start	内蔵 Everything を起動できませんでした
+Win-Key Helper and Everything Service Still Installed	Win キー ヘルパーと Everything サービスが残っています

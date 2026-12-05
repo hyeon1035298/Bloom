@@ -6,7 +6,9 @@ using System.Threading.Tasks;
 using System.Windows;
 using Bloom.Ai;
 using Bloom.Core;
+using Bloom.Search;
 using Bloom.Ui;
+using Bloom.WinKey;
 
 namespace Bloom.App;
 
@@ -102,8 +104,9 @@ internal sealed partial class Host
 
     /// The reset, or the uninstall that deletes the data: what Bloom put outside its folders goes before them. The added
     /// accounts sign out (their sign-ins end on the server, not only here), Bloom's hook leaves Claude Code's
-    /// settings.json, and the elevated Win-key helper is removed with the admin's approval (`helper`; told when refused).
-    private async Task LeaveOutside(Window? owner, string head, bool helper, string helperLeft)
+    /// settings.json, and what runs elevated is removed with the admin's approval (`elevated`, RemoveElevated; told when
+    /// refused).
+    private async Task LeaveOutside(Window? owner, string head, string? elevated, string title, string left)
     {
         int added = AiAccounts.All.Count(a => !a.IsDefault);
         if (added > 0)
@@ -112,15 +115,29 @@ internal sealed partial class Host
             await SignOutAdded(TimeSpan.FromSeconds(45));
         }
         ClaudeHooks.Remove();
-        if (helper) await RemoveWinKeyHelper(owner, helperLeft);
+        if (elevated is not null) await RemoveElevated(owner, elevated, title, left);
     }
 
-    /// The elevated Win-key helper is outside Bloom's folder: stopped, then removed with the admin's approval.
-    private async Task RemoveWinKeyHelper(Window? owner, string left)
+    /// What runs elevated outside Bloom's folder (the Win-key helper, the Everything service of 'C: 빠르게 찾기'): the
+    /// helper stopped, then `args` (the helper's verbs) run with the admin's approval, one prompt for all of them.
+    private async Task RemoveElevated(Window? owner, string args, string title, string left)
     {
         winKeyAdmin?.Dispose();
         winKeyAdmin = null;
-        if (await ElevatedWinKey.RunElevated("--remove") != ElevatedWinKey.Elevated.Done) Tell(owner, WinKeyLeftTitle, left);
+        if (await ElevatedWinKey.RunElevated(args) != ElevatedWinKey.Elevated.Done) Tell(owner, title, left);
+    }
+
+    /// The uninstall's elevated verbs (EmbeddedEverything.RemovalArgs) and what to say when they could not run.
+    private static (string? Args, string Title, string Left) UninstallElevated(string helperLeft)
+    {
+        bool helper = WinKeyHelperInstalled;
+        string? args = EmbeddedEverything.RemovalArgs(helper, ElevatedWinKey.Offered, EverythingSetup.Service(), Directory.Exists(EverythingSetup.InstallDir), EverythingSetup.InstallDir);
+        bool everything = args?.Contains(EverythingSetup.RemoveArg, StringComparison.Ordinal) == true;
+        string everythingLeft = Tr("관리자 승인을 받지 못해 C: 빠르게 찾기의 Everything 서비스가 남았습니다. Bloom을 다시 설치한 뒤 Bloom 삭제를 한 번 더 실행하면 제거됩니다.", "The Everything service for Fast C: Search remains because administrator approval was not granted. Reinstall Bloom and uninstall it again to remove the service."); // copy-ok until 2027-12-31: the button's name
+        string left = helper && everything ? helperLeft + "\n\n" + everythingLeft : everything ? everythingLeft : helperLeft;
+        string title = helper && everything ? Tr("Win 키 도우미와 Everything 서비스가 남아 있음", "Win-Key Helper and Everything Service Still Installed")
+            : helper ? WinKeyLeftTitle : Tr("Everything 서비스가 남아 있음", "Everything Service Still Installed");
+        return (args, title, left);
     }
 
     private static bool WinKeyHelperInstalled => ElevatedWinKey.Offered && ElevatedWinKey.Check() != ElevatedWinKey.Copy.None;

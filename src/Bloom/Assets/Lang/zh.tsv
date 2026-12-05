@@ -3079,3 +3079,29 @@ What's this error?	这报错啥意思
 Path not found.	提示找不到路径
 Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
+File search now uses Everything	文件搜索现已使用 Everything
+Finds files on every NTFS drive.	搜索所有 NTFS 驱动器中的文件。
+Turn Off	关闭
+Fast C: Search	C: 快速搜索
+Fast C: Search Failed	C: 快速搜索失败
+Could not install the Everything service. Try again.	无法安装 Everything 服务。请重试。
+Using your installed Everything	正在使用已安装的 Everything
+, {0:N0} files	，{0:N0} 个文件
+This copy of Bloom has no built-in Everything	当前 Bloom 不含内置 Everything
+Off, searches recent files	已关闭，搜索最近文件
+Paused while Include Files in Search is off	因“同时搜索文件”已关闭而暂停
+Built-in Everything starting	内置 Everything 启动中
+Built-in Everything indexing	内置 Everything 索引中
+Built-in Everything running	内置 Everything 运行中
+Search ‘{0}’ in Everything	在 Everything 中搜索“{0}”
+Open the Everything window	打开 Everything 窗口
+Turn built-in Everything on or off, Fast C: Search	开启或关闭内置 Everything，C: 快速搜索
+Built-in Everything is a separate program by voidtools, under the MIT License and BSD-3-Clause (PCRE).	内置 Everything 是 voidtools 提供的独立程序，遵循 MIT 许可证和 BSD-3-Clause（PCRE）。
+View License	查看许可证
+Everything Service Still Installed	Everything 服务尚未移除
+The Everything service for Fast C: Search remains because administrator approval was not granted. Reinstall Bloom and uninstall it again to remove the service.	由于未获得管理员批准，C: 快速搜索使用的 Everything 服务仍留在系统中。重新安装 Bloom 后再执行一次“卸载 Bloom”即可移除。
+Finds files in your user folder only. Select Fast C: Search to search the whole PC.	仅搜索用户文件夹中的文件。要搜索整台电脑，请选择“C: 快速搜索”。
+Finds files in your user folder only.	仅搜索用户文件夹中的文件。
+, user folder only	，仅限用户文件夹
+Built-in Everything could not start	内置 Everything 无法启动
+Win-Key Helper and Everything Service Still Installed	Win 键助手和 Everything 服务仍未移除

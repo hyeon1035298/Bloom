@@ -29,6 +29,8 @@ internal sealed class Settings
     public bool Autostart { get; set; } = true;
     public bool UpdateCheck { get; set; } = true; // one look at GitHub Releases a little after each start (App\Updates.cs)
     public bool FilesInRoot { get; set; } = true;
+    public bool EmbeddedEverything { get; set; } = true; // 내장 Everything: Bloom's own when the user's isn't running (Search\EmbeddedEverything.cs)
+    public bool EverythingCardShown { get; set; } // its one card after the first index has shown
     public bool WindowsInRoot { get; set; } = true; // open windows whose title matches show under the results
     public bool LearnQueries { get; set; } = true; // what was picked for what was typed ranks first next time (Core\QueryMemory.cs)
     public string WindowsHotkey { get; set; } = "off"; // 창 전환 straight from anywhere
@@ -239,12 +241,13 @@ internal sealed class Settings
 
     public static void Flush() => saver?.Flush();
 
-    /// Where windows were left, what the player is at and which version's notes opened: saved often (a drag, a volume
-    /// step) and on no settings line. Not the launcher's size: 런처 창 크기 shows it.
+    /// Where windows were left, what the player is at, which version's notes opened and whether the Everything card
+    /// showed: saved often (a drag, a volume step) or once, and on no settings line. Not the launcher's size: 런처 창 크기
+    /// shows it.
     private static readonly string[] Unshown =
     [
         nameof(HomeSplit), nameof(DocSize), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
-        nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion),
+        nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion), nameof(EverythingCardShown),
     ];
 
     /// The settings as written, without Unshown.
@@ -281,7 +284,7 @@ internal sealed class Settings
 
     /// 설정 > 데이터 > 설정 기본값으로: default settings that keep what is the user's data rather than a choice (the added
     /// accounts and the ones the chats use, item shortcuts, omp's model list, whether the Win-key helper is installed)
-    /// and where the first run and the release notes stand.
+    /// and where the first run, the release notes and the Everything card stand.
     internal Settings Kept() => new()
     {
         AiAccounts = AiAccounts,
@@ -293,6 +296,7 @@ internal sealed class Settings
         Onboarded = Onboarded,
         TutorialSeen = TutorialSeen,
         SeenVersion = SeenVersion,
+        EverythingCardShown = EverythingCardShown,
     };
 
     /// Kept written over settings.json for the restart that follows, and this run's saving stopped so nothing in memory

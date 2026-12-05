@@ -318,6 +318,8 @@ Bloom は MIT ライセンスです。[LICENSE](LICENSE) を参照してくだ�
 
 タスクバーのアドオン PillTaskbar ([ソース](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)) とモニターごとの Alt+Tab のアドオン ([ソース](https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon)) は GPL-3.0 の別プログラムで、Bloom 自体は MIT のままです。
 
+Bloom のインストーラーには、voidtools による Everything 1.4 ([voidtools.com](https://www.voidtools.com/)) が voidtools の署名のまま改変なしで同梱されています。インストール済みの Everything が実行中でない場合、Bloom はこれを使ってファイルを検索します。Everything は MIT ライセンスの下で提供される voidtools の別プログラムであり、内部に含まれる PCRE ライブラリは BSD-3-Clause です。ライセンス全文は Bloom のインストールフォルダ内の `Everything\License.txt` と [third_party/Everything](third_party/Everything) にあります。
+
 `src/Bloom/Assets/Logos` にある OpenAI と Anthropic のロゴは各社の商標で、MIT ライセンスの対象外です。Bloom は AI の使用量のアカウントがどのサービスのものかを示すためだけに表示しています。
 
 Bloom は非公式の個人プロジェクトで、Anthropic、OpenAI、voidtools、Raycast とは関係ありません。

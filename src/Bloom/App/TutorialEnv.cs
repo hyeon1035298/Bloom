@@ -39,7 +39,7 @@ internal sealed record TutorialEnv
             Codex = Ai.CodexSession.FindCli(s.CodexPath) is not null,
             Omp = Ai.OmpCli.FindCli(s.OmpPath) is not null,
             T3 = Ai.T3Agent.Installed(),
-            Everything = Search.EverythingClient.ExePath() is not null,
+            Everything = Search.EverythingClient.ExePath() is not null || (s.EmbeddedEverything && System.IO.File.Exists(WinKey.EverythingSetup.Shipped(Paths.AppDir))), // the user's, or the embedded one
             AdminOffered = ElevatedWinKey.Offered,
             AddonsOffered = Addons.AddonHub.Offered,
             Browsers = [.. Browser.Web.Installed],

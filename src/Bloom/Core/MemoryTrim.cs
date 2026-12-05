@@ -166,7 +166,7 @@ internal static class MemoryTrim
     }
 
     /// How long since the last key or mouse input anywhere in the session.
-    private static TimeSpan InputIdle()
+    internal static TimeSpan InputIdle()
     {
         var info = new Win32.LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<Win32.LASTINPUTINFO>() };
         return Win32.GetLastInputInfo(ref info) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.dwTime)) : TimeSpan.Zero;

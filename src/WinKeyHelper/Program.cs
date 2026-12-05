@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -16,7 +17,10 @@ namespace Bloom.WinKey;
 ///   WinKeyHelper.exe --serve <pid>   (the task) serve that Bloom until it ends or sets the Stop event
 ///   WinKeyHelper.exe --install       (elevated) copy to Program Files, register this user's task, add the Apps entry
 ///   WinKeyHelper.exe --remove        (elevated) this user's task gone; the copy and the entry too when no task is left
-/// No settings, no log, no user folders. Exit code 0 = done.
+///   WinKeyHelper.exe --install-everything / --remove-everything   (elevated) the Everything service of 'C: 빠르게 찾기'
+///                                    (EverythingService.cs)
+/// Several of the elevated verbs may be given at once (Bloom's uninstall: one UAC prompt removes both); each runs in the
+/// order given, and the exit code is the first failure's. No settings, no log, no user folders. Exit code 0 = done.
 internal static unsafe class Program
 {
     private const uint WM_APP_FIRE = 0x8000 + 1, WM_QUIT = 0x12, PM_REMOVE = 1, QS_ALLINPUT = 0x4FF, MWMO_INPUTAVAILABLE = 4, INFINITE = 0xFFFFFFFF;
@@ -32,7 +36,35 @@ internal static unsafe class Program
         {
             // the task always passes --serve first, so what a caller puts in $(Arg0) is never read as --install/--remove
             if (args.Length == 2 && args[0] == WinKeyProtocol.ServeArg) return Serve(args[1]);
-            return args.Length != 1 ? 2 : args[0] switch { "--install" => Install(), "--remove" => Remove(), _ => 2 };
+            if (args.Length == 0 || args.Length > Verbs.Length || Array.Exists(args, a => Array.IndexOf(Verbs, a) < 0) || new HashSet<string>(args).Count != args.Length) return 2;
+            int result = 0;
+            foreach (string verb in args)
+            {
+                int done = Run(verb);
+                if (result == 0) result = done;
+            }
+            return result;
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    private static readonly string[] Verbs = ["--install", "--remove", EverythingSetup.InstallArg, EverythingSetup.RemoveArg];
+
+    /// One verb on its own: a failure of one (a file in use) leaves the others to run.
+    private static int Run(string verb)
+    {
+        try
+        {
+            return verb switch
+            {
+                "--install" => Install(),
+                "--remove" => Remove(),
+                EverythingSetup.InstallArg => EverythingService.Install(),
+                _ => EverythingService.Remove(),
+            };
         }
         catch (Exception)
         {
@@ -74,10 +106,16 @@ internal static unsafe class Program
         using (var ts = TaskService.Connect()) last = ts.Delete(Sid());
         if (!last) return 0; // another user's helper still runs from the copy
         using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)) hklm.DeleteSubKeyTree(WinKeyProtocol.UninstallKey, false);
-        Clear(WinKeyProtocol.InstallDir, keepDir: false);
-        string parent = Path.GetDirectoryName(WinKeyProtocol.InstallDir)!;
-        if (Directory.Exists(parent) && Directory.GetFileSystemEntries(parent).Length == 0) Directory.Delete(parent);
+        RemoveFolder(WinKeyProtocol.InstallDir);
         return 0;
+    }
+
+    /// A folder under Program Files\Bloom gone, and Program Files\Bloom with it once nothing else is in it.
+    internal static void RemoveFolder(string dir)
+    {
+        Clear(dir, keepDir: false);
+        string parent = Path.GetDirectoryName(dir)!;
+        if (Directory.Exists(parent) && Directory.GetFileSystemEntries(parent).Length == 0) Directory.Delete(parent);
     }
 
     /// The folder emptied (and gone unless `keepDir`). A file still running (this copy, started by Windows' Apps
