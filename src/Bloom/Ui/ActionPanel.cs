@@ -94,6 +94,7 @@ internal sealed class ActionPanel : SmoothBorder
     /// `anchor`: the selected row's box in the launcher body (null: the footer's corner).
     public void Open(string title, List<ActionItem> actions, int select = 0, Rect? anchor = null)
     {
+        Restyle(); // the style now: a switch made before the launcher was first shown never reached it (Restyles walks shown windows)
         all = actions;
         pointer.Reset();
         heading.Text = title;

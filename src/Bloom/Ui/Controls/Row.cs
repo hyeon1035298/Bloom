@@ -248,7 +248,7 @@ internal sealed class Row : SmoothBorder
     /// The standard result line: icon, title, dim subtitle, right accessory.
     public static Row Result(ResultItem item)
     {
-        var r = new Row(item);
+        var r = new Row(item) { CornerRadius = Radii.ResultRow(8) };
         var icon = Icons.Build(item.Icon);
         icon.Margin = new Thickness(0, 0, 12, 0);
         r.Add(icon, GridLength.Auto);
@@ -277,7 +277,7 @@ internal sealed class Row : SmoothBorder
     /// The narrow line next to the preview pane: icon and title (the pane shows the rest).
     public static Row Compact(ResultItem item, bool accessory)
     {
-        var r = new Row(item);
+        var r = new Row(item) { CornerRadius = Radii.ResultRow(8) };
         var icon = Icons.Build(item.Icon);
         icon.Margin = new Thickness(0, 0, 12, 0);
         r.Add(icon, GridLength.Auto);

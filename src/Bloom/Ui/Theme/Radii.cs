@@ -24,6 +24,9 @@ internal static class Radii
     /// 이슬: a row of a list or a menu, a sidebar item.
     public const double DewRow = 7;
 
+    /// 이슬: a key cap, a rounded square however short (a capsule would read as a badge, not a key).
+    public const double DewKey = 6;
+
     /// 이슬: a control this tall or shorter (a button, field, key, chip, badge, track) is a capsule.
     public const double CapsuleMax = 36;
 
@@ -38,6 +41,14 @@ internal static class Radii
     public static CornerRadius Menu(double def) => Pick(def, DewMenu);
 
     public static CornerRadius Row(double def) => Pick(def, DewRow);
+
+    /// A launcher result row, DewResultInset in from the panel's edge: 이슬 keeps its corner concentric with the panel's.
+    public static CornerRadius ResultRow(double def) => Pick(def, DewWindow - DewResultInset);
+
+    /// 이슬: how far a launcher result row sits in from the panel's edge (Row's margin).
+    public const double DewResultInset = 8;
+
+    public static CornerRadius Key(double def) => Pick(def, DewKey);
 
     /// A control `height` tall: 이슬 makes it a capsule up to CapsuleMax and gives a taller one a card's corner.
     public static CornerRadius Control(double def, double height) => Pick(def, height <= CapsuleMax ? height / 2 : DewCard);

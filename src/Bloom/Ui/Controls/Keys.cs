@@ -24,7 +24,7 @@ internal static class Keys
         if (label is "↵" or "↑" or "↓" or "←" or "→" or "⌫") t.FontSize = 12;
         return new SmoothBorder
         {
-            Role = () => Radii.Control(4, 20),
+            Role = () => Radii.Key(4),
             Look = b => Paint(b, t),
             Padding = new Thickness(6, 0, 6, 0),
             MinWidth = 20,
@@ -35,8 +35,8 @@ internal static class Keys
         };
     }
 
-    /// The default style's cap has a shade along its lower edge (a key you press); 이슬's is a flat faint capsule with
-    /// the words in the text colour.
+    /// The default style's cap has a shade along its lower edge (a key you press); 이슬's is a flat faint rounded square
+    /// with the words in the text colour.
     private static void Paint(SmoothBorder b, TextBlock t)
     {
         bool dew = UiStyle.Dew;
