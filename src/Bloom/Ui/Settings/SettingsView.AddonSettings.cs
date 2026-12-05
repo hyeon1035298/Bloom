@@ -15,12 +15,12 @@ namespace Bloom.Ui;
 /// group under its name and each setting by its kind (SchemaRow; chips for bits, a line per entry of a list, a shortcut,
 /// a record's fields under its name). A setting the schema puts in a file of the add-on's own (its window's settings) is
 /// read from and written to that file, so the add-on's window and this page show the same values (AddonValues).
-/// pill.theme and pill.glass are left out: Bloom keeps them to its own look (AddonHub.FollowTheme).
+/// pill.theme, pill.glass and pill.uiStyle are left out: Bloom keeps them to its own look (AddonHub.FollowTheme).
 /// For the add-ons Bloom ships, AddonEasy words and lays the lines out plainly (a line shown only while its switch is on,
 /// pictures for how something looks, rare lines under 자세히) and AddonPreviews draws what the values come to.
 internal sealed partial class SettingsView
 {
-    private static readonly HashSet<string> Followed = new(StringComparer.Ordinal) { "pill.theme", "pill.glass" };
+    private static readonly HashSet<string> Followed = new(StringComparer.Ordinal) { "pill.theme", "pill.glass", AddonHub.StyleKey };
 
     /// The add-on whose page is being drawn: AddonEasy's and AddonPictures' entries are its.
     private string easyAddon = "";

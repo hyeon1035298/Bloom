@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Bloom.Addons;
 
 namespace Bloom.Ui;
 
@@ -33,6 +34,7 @@ internal static class TaskbarMap
         new("pill.style", Section.Look, Control.Curated),
         new("pill.theme", Section.Look, Control.SetWith), // Bloom's own light or dark (AddonHub.FollowTheme)
         new("pill.glass", Section.Look, Control.SetWith), // Bloom's own 유리 효과 (AddonHub.FollowTheme)
+        new(AddonHub.StyleKey, Section.Look, Control.SetWith), // Bloom's own 스타일 (AddonHub.FollowTheme)
         new("start.mode", Section.Look, Control.Curated),
         new("pill.edge", Section.Look, Control.Curated), // 화면의 어디에's monitor map (SettingsView.EdgeMap)
         new("pill.monitorEdges", Section.Look, Control.Curated), // the same map, a monitor's own edge when the add-on can set it
