@@ -12,21 +12,21 @@ internal sealed partial class SettingsView
     private const string VoidtoolsSite = "https://www.voidtools.com/";
 
     /// Everything: the embedded one's switch, the line under it saying which Everything finds the files and how many it
-    /// holds (counted again as the page is built; the line follows), and 'C: 빠르게 찾기' while it is offered.
+    /// holds (counted again as the page is built; the line follows), and '모든 드라이브 빠르게 찾기' while it is offered.
     private void EverythingRow(Settings s, string filter)
     {
         const string title = "Everything";
         if (collected is not null) // collecting asks no program
         {
-            Add(title, Tr("내장 Everything 켜고 끄기, C: 빠르게 찾기", "Turn built-in Everything on or off, Fast C: Search"), null, null, null, filter); // copy-ok until 2027-12-31: the button's name
+            Add(title, Tr("내장 Everything 켜고 끄기, 모든 드라이브 빠르게 찾기", "Turn built-in Everything on or off, Fast Search on All Drives"), null, null, null, filter);
             return;
         }
         var sw = Toggle(s.EmbeddedEverything, v => s.EmbeddedEverything = v, out var toggle); // Settings.Saved starts or stops it
         FrameworkElement control = sw;
-        if (host.FastCOffered)
+        if (host.AllDrivesOffered)
         {
             var end = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var fast = RowButton(Host.FastCLabel, () => _ = host.FastC(Window.GetWindow(this)));
+            var fast = RowButton(Host.AllDrivesLabel, () => _ = host.SearchAllDrives(Window.GetWindow(this)));
             fast.Margin = new Thickness(0, 0, 10, 0);
             end.Children.Add(fast);
             end.Children.Add(sw);

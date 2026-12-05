@@ -74,6 +74,11 @@ internal static class EverythingIni
             ("folder_update_ats", Numbers(3, f)),
             ("folder_update_intervals", Numbers(6, f)),
             ("folder_update_interval_types", Numbers(1, f)),
+            // hidden and system files stay in (the index is known to be built once a search finds one of them,
+            // EmbeddedEverything.Probe), and the list below applies
+            ("exclude_list_enabled", "1"),
+            ("exclude_hidden_files_and_folders", "0"),
+            ("exclude_system_files_and_folders", "0"),
             ("exclude_folders", Strings(p.Excludes)),
             // the pipe exactly as the service names it, unquoted: any other spelling reaches no service and C: stays empty
             ("service_pipe_name", p.Service ? EverythingSetup.ServicePipe : ""),

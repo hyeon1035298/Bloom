@@ -9,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Bloom.Core;
 using Bloom.Native;
+using Bloom.WinKey;
 
 namespace Bloom.Search;
 
@@ -69,18 +70,21 @@ internal sealed class EverythingClient : IDisposable
 
     public bool Running => !Demo.On && Find() != IntPtr.Zero; // recording mode: as if Everything were off
 
-    /// The user's own Everything runs: the default instance, or Everything 1.5 alpha's (queries go only to the first;
-    /// the embedded one stays off beside either).
-    public bool UserRunning => !Demo.On && (Win32.FindWindow(EmbeddedEverything.NotifyClass(null), null) != IntPtr.Zero || Win32.FindWindow(EmbeddedEverything.NotifyClass(EmbeddedEverything.AlphaInstance), null) != IntPtr.Zero);
+    /// The user's own Everything runs: the default instance, or Everything 1.5 alpha's (the embedded one stays off
+    /// beside either, and queries go to it).
+    public bool UserRunning => !Demo.On && FindUser() != IntPtr.Zero;
+
+    private static IntPtr FindUser() =>
+        Win32.FindWindow(EmbeddedEverything.NotifyClass(null), null) is var hwnd && hwnd != IntPtr.Zero ? hwnd : Win32.FindWindow(EmbeddedEverything.NotifyClass(EmbeddedEverything.AlphaInstance), null);
 
     /// The one a query goes to now is the embedded one.
     public bool OwnAnswers => !Demo.On && Find() is var hwnd && hwnd != IntPtr.Zero && hwnd == FindOwn();
 
-    /// The user's Everything.exe: the one running as the default instance, else where its setup put it (the registry,
-    /// then Program Files). Null when the user has none.
+    /// The user's Everything program: the one running (the default instance, else 1.5 alpha's), else where its setup put
+    /// it (the registry, then Program Files, 1.5 alpha's folder last). Null when the user has none.
     public static string? ExePath()
     {
-        IntPtr running = Win32.FindWindow(EmbeddedEverything.NotifyClass(null), null);
+        IntPtr running = FindUser();
         if (running != IntPtr.Zero && Win32.GetWindowThreadProcessId(running, out uint pid) != 0
             && Win32.ProcessPath(pid) is { } exe && EmbeddedEverything.IsEverythingExe(exe)) return exe;
         try
@@ -94,8 +98,12 @@ internal sealed class EverythingClient : IDisposable
         }
         foreach (var folder in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
             if (Path.Combine(Environment.GetFolderPath(folder), "Everything", "Everything.exe") is var p && File.Exists(p)) return p;
-        return null;
+        string alpha = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Everything " + EmbeddedEverything.AlphaInstance, EmbeddedEverything.AlphaExeName);
+        return File.Exists(alpha) ? alpha : null;
     }
+
+    /// The user has an Everything of their own, running or installed: not the copy Bloom's service runs.
+    public static bool UserHas() => ExePath() is { } exe && !EverythingSetup.IsOurs(exe, EverythingSetup.InstallDir);
 
     /// null when Everything is not running or did not answer. Any thread: the bookkeeping stays on the thread of the
     /// reply window (the UI thread), and only the send leaves it. SendMessageTimeout returns once Everything has

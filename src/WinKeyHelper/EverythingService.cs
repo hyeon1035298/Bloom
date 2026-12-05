@@ -4,11 +4,12 @@ using System.IO;
 
 namespace Bloom.WinKey;
 
-/// 'C: 빠르게 찾기' (elevated, one UAC prompt): the "Everything" service, run from Bloom's own copy of the voidtools exe,
+/// '모든 드라이브 빠르게 찾기' (elevated, one UAC prompt): the "Everything" service, run from Bloom's own copy of the voidtools exe,
 /// reads every NTFS volume for Bloom's embedded Everything (and any other Everything on the PC). Never touches a service
 /// that runs another program: a separately installed Everything keeps its own.
 ///   --install-everything   copy the exe shipped beside this helper to Program Files\Bloom\Everything, check it again
-///                          there (the copy is what the service runs), install and start the service from it
+///                          there (the copy is what the service runs), install and start the service from it; Bloom's
+///                          own service found stopped is started again
 ///   --remove-everything    the service gone when it runs that copy, then the folder
 internal static class EverythingService
 {
@@ -18,7 +19,13 @@ internal static class EverythingService
     {
         var now = EverythingSetup.Service();
         string dir = EverythingSetup.InstallDir, exe = Path.Combine(dir, EverythingSetup.ExeName);
-        if (now.Installed) return !EverythingSetup.IsOurs(now.ImagePath, dir) ? 4 : EverythingSetup.Verify(exe) ? 0 : 3;
+        if (now.Installed)
+        {
+            if (!EverythingSetup.IsOurs(now.ImagePath, dir)) return 4;
+            if (!EverythingSetup.Verify(exe)) return 3;
+            if (!now.Running) Run(exe, "-start-service");
+            return EverythingSetup.Service().Running ? 0 : 5;
+        }
         string shipped = EverythingSetup.Shipped(Path.GetDirectoryName(Environment.ProcessPath!)!);
         if (!EverythingSetup.Verify(shipped)) return 3;
         Directory.CreateDirectory(dir);

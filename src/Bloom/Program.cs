@@ -68,7 +68,8 @@ internal static class Program
                 Ai.ClaudeHooks.Remove();
                 FileAssoc.Set(false);
                 StopEverything(); // the embedded Everything runs from the data folder, but ends with the app it came with
-                RemoveEverythingService(VelopackHookLimit - hook.Elapsed);
+                // 설정 › 데이터 › Bloom 삭제 asked for the admin's approval already: no second prompt for the same thing
+                if (Environment.GetEnvironmentVariable(UninstallAskedVariable) is null) RemoveEverythingService(VelopackHookLimit - hook.Elapsed);
             })
             .Run();
         var opt = new Options();
@@ -370,9 +371,14 @@ internal static class Program
         var psi = new System.Diagnostics.ProcessStartInfo(updater) { UseShellExecute = false };
         psi.ArgumentList.Add("--silent");
         psi.ArgumentList.Add("--uninstall");
+        Environment.SetEnvironmentVariable(UninstallAskedVariable, "1"); // the uninstaller and the step it starts inherit it
         Bloom.Ai.ChildProcess.Spawn(psi);
         return 0;
     }
+
+    /// Set for the setup's uninstaller when Bloom's own 삭제 started it: what needs the admin's approval was asked for
+    /// there (Host.UninstallElevated), approved or refused.
+    private const string UninstallAskedVariable = "BLOOM_UNINSTALL_ASKED";
 
     /// The add-on hosts the quitting Bloom left running (they wait a few seconds for a new Bloom) are stopped and waited
     /// for: explorer lets go of the run copy in the local data folder and the host of its state files.
@@ -391,15 +397,16 @@ internal static class Program
     /// Velopack ends its uninstall step's hook after 30 s; what it does stays a few seconds under that.
     private static readonly TimeSpan VelopackHookLimit = TimeSpan.FromSeconds(27);
 
-    /// Windows' Apps list uninstalls Bloom without Bloom's own 지우기: the Everything service of 'C: 빠르게 찾기' (when it
-    /// runs Bloom's copy, EmbeddedEverything.RemovalArgs) is removed with one more UAC prompt, waited for at most `left`.
-    /// Refused or too slow: it stays (a separately installed Everything's service always stays).
+    /// Windows' Apps list uninstalls Bloom without Bloom's own 삭제: the Everything service of '모든 드라이브 빠르게 찾기'
+    /// (when it runs Bloom's copy and the user has no Everything of their own, EmbeddedEverything.RemovalArgs) is removed
+    /// with one more UAC prompt, waited for at most `left`. Refused or too slow: it stays (a separately installed
+    /// Everything's service always stays).
     private static void RemoveEverythingService(TimeSpan left)
     {
         try
         {
             string dir = WinKey.EverythingSetup.InstallDir;
-            if (Search.EmbeddedEverything.RemovalArgs(false, App.ElevatedWinKey.Offered, WinKey.EverythingSetup.Service(), Directory.Exists(dir), dir) is not { } args) return;
+            if (Search.EmbeddedEverything.RemovalArgs(false, App.ElevatedWinKey.Offered, WinKey.EverythingSetup.Service(), Directory.Exists(dir), dir, Search.EverythingClient.UserHas()) is not { } args) return;
             if (left <= TimeSpan.Zero || !App.ElevatedWinKey.RunElevated(args).Wait(left)) Log.Write("everything: the service's removal did not finish within the uninstall step");
         }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or AggregateException)

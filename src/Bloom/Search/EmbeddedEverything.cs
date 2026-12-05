@@ -37,8 +37,10 @@ internal sealed class EmbeddedEverything
 
     public static string NotifyClass(string? instance) => instance is null ? NotifyClassBase : $"{NotifyClassBase}_({instance})";
 
-    /// Everything 1.5 alpha runs as this instance by default.
+    /// Everything 1.5 alpha runs as this instance by default; its 64-bit program has its own file name.
     public const string AlphaInstance = "1.5a";
+
+    public const string AlphaExeName = "Everything64.exe";
 
     /// A named instance's search window.
     public static string SearchClass(string instance) => $"EVERYTHING_({instance})";
@@ -57,10 +59,10 @@ internal sealed class EmbeddedEverything
     /// while it is).
     public static bool ShouldRun(bool filesInRoot, bool on, bool userRunning, Force force) => filesInRoot && on && (!userRunning || force != Force.None);
 
-    /// Where a file query goes, in order: the user's Everything (the default instance), then this one; the test switch
-    /// puts this one first.
+    /// Where a file query goes, in order: the user's Everything (the default instance, then Everything 1.5 alpha's), then
+    /// this one; the test switch puts this one first.
     public static string[] QueryOrder(string instance, bool ownFirst) =>
-        ownFirst ? [NotifyClass(instance), NotifyClass(null)] : [NotifyClass(null), NotifyClass(instance)];
+        ownFirst ? [NotifyClass(instance), NotifyClass(null), NotifyClass(AlphaInstance)] : [NotifyClass(null), NotifyClass(AlphaInstance), NotifyClass(instance)];
 
     /// NTFS volumes through the Everything service when it runs; else (or with the `folders` test switch) the user folder.
     public static bool UsesService(ServiceState service, Force force) => service.Running && force != Force.Folders;
@@ -85,20 +87,24 @@ internal sealed class EmbeddedEverything
         : string.Equals(shippedHash, EverythingSetup.ExeSha256, StringComparison.OrdinalIgnoreCase) ? CopyStep.Copy
         : CopyStep.Missing;
 
-    /// 'C: 빠르게 찾기' is offered to an account that can approve as administrator (ElevatedWinKey.Offered), while the
-    /// embedded one is switched on (`on`) and the user's own Everything isn't running (it is the one that answers), and
-    /// only while no Everything service is installed (a separately installed Everything brings its own).
-    public static bool OfferFastC(bool canElevate, ServiceState service, bool shipped, bool on, bool userRunning) =>
-        canElevate && shipped && on && !userRunning && !service.Installed;
+    /// '모든 드라이브 빠르게 찾기' is offered to an account that can approve as administrator (ElevatedWinKey.Offered),
+    /// while the embedded one is switched on (`on`) and the user's own Everything isn't running (it is the one that
+    /// answers), and while no Everything service is installed (a separately installed Everything brings its own) or
+    /// Bloom's own is installed but stopped (the helper starts it again).
+    public static bool OfferAllDrives(bool canElevate, ServiceState service, bool shipped, bool on, bool userRunning, string installDir) =>
+        canElevate && shipped && on && !userRunning && (!service.Installed || (!service.Running && EverythingSetup.IsOurs(service.ImagePath, installDir)));
 
     /// The elevated helper's arguments when Bloom is uninstalled (one UAC prompt): the Win-key helper, and the
-    /// Everything service when it runs Bloom's copy or Bloom's folder for it is there. Only an installed Bloom that offers
-    /// 'C: 빠르게 찾기' (`offered`: never a dev copy) removes it. Null: nothing to remove.
-    public static string? RemovalArgs(bool winKeyHelper, bool offered, ServiceState service, bool folderThere, string installDir)
+    /// Everything service when it runs Bloom's copy, or Bloom's folder for it when another service (or none) is there.
+    /// Only an installed Bloom that offers '모든 드라이브 빠르게 찾기' (`offered`: never a dev copy) removes it, and the
+    /// service stays while the user has an Everything of their own (`userHas`), which reads its drives through the same
+    /// service. Null: nothing to remove.
+    public static string? RemovalArgs(bool winKeyHelper, bool offered, ServiceState service, bool folderThere, string installDir, bool userHas)
     {
         var verbs = new List<string>();
         if (winKeyHelper) verbs.Add("--remove");
-        if (offered && (folderThere || (service.Installed && EverythingSetup.IsOurs(service.ImagePath, installDir)))) verbs.Add(EverythingSetup.RemoveArg);
+        bool ours = service.Installed && EverythingSetup.IsOurs(service.ImagePath, installDir);
+        if (offered && (ours ? !userHas : folderThere)) verbs.Add(EverythingSetup.RemoveArg);
         return verbs.Count == 0 ? null : string.Join(' ', verbs);
     }
 
@@ -106,13 +112,19 @@ internal sealed class EmbeddedEverything
     public static string Probe(bool service, string home, string windows) =>
         "\"" + (service ? Path.Combine(windows, "explorer.exe") : Path.Combine(home, "NTUSER.DAT")) + "\"";
 
-    public static bool IsEverythingExe(string path) => string.Equals(Path.GetFileName(path), EverythingSetup.ExeName, StringComparison.OrdinalIgnoreCase);
+    public static bool IsEverythingExe(string path) => Path.GetFileName(path) is var name
+        && (string.Equals(name, EverythingSetup.ExeName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, AlphaExeName, StringComparison.OrdinalIgnoreCase));
 
     // ── the instance ────────────────────────────────────────────────────────────────────────────
     public readonly string Instance, Dir, Exe, Ini, Db, ShippedExe;
     private readonly object gate = new();
     private long startedAt; // when a start was last asked for (0: none): its process may not have made its mutex yet
     private static readonly TimeSpan StartGrace = TimeSpan.FromSeconds(5);
+    private volatile bool closed; // this Bloom is ending: nothing starts again
+    private bool waitedForService;
+
+    /// How long the first start waits for an installed Everything service that isn't running yet (AwaitService).
+    private static readonly TimeSpan ServiceWait = TimeSpan.FromSeconds(20);
 
     public EmbeddedEverything(string instance, string local, string appDir)
     {
@@ -128,6 +140,9 @@ internal sealed class EmbeddedEverything
     public bool Available => File.Exists(ShippedExe);
 
     public bool Running => Win32.FindWindow(NotifyClass(Instance), null) != IntPtr.Zero || Held(Instance);
+
+    /// A start was just asked for: its process may not have made its mutex yet.
+    public bool Starting => Interlocked.Read(ref startedAt) is var at && at != 0 && Environment.TickCount64 - at < (long)StartGrace.TotalMilliseconds;
 
     /// What it indexes: NTFS volumes through the service (else the user folder), as its settings file says when this
     /// Bloom found it running.
@@ -150,7 +165,7 @@ internal sealed class EmbeddedEverything
     private bool? serviceMode;
 
     /// The user folder even while the service runs: set when an index through the service found nothing (Host.WatchIndex);
-    /// until this Bloom ends or 'C: 빠르게 찾기' is done again.
+    /// until this Bloom ends or '모든 드라이브 빠르게 찾기' is done again.
     public bool FoldersOnly;
 
     /// Its state moved (started, indexed, stopped, counted): 설정 › 런처's line follows. The UI thread's.
@@ -161,11 +176,31 @@ internal sealed class EmbeddedEverything
     /// Started unless it runs (or was just asked to start): the run copy checked, the settings written, then the instance.
     public bool Start(Force force)
     {
+        AwaitService(force);
         lock (gate)
         {
-            if (Running || (startedAt != 0 && Environment.TickCount64 - startedAt < (long)StartGrace.TotalMilliseconds)) return true;
-            return Prepare(force) && Begin(StartArgs(Instance, Ini, Db));
+            return StartHeld(force);
         }
+    }
+
+    private bool StartHeld(Force force)
+    {
+        if (closed) return false;
+        if (Running || Starting) return true;
+        return Prepare(force) && Begin(StartArgs(Instance, Ini, Db));
+    }
+
+    /// At sign-in the service manager may still be starting an installed Everything service: this Bloom's first start
+    /// waits for it (up to ServiceWait) before the settings are written, so an index of the NTFS volumes is not given up
+    /// for the user folder. Outside the gate: a quit meanwhile is not held up.
+    private void AwaitService(Force force)
+    {
+        if (waitedForService || FoldersOnly || force == Force.Folders || Running) return;
+        waitedForService = true;
+        var clock = Stopwatch.StartNew();
+        for (var s = EverythingSetup.Service(); s.Installed && !s.Running && !closed && clock.Elapsed < ServiceWait; s = EverythingSetup.Service())
+            Thread.Sleep(500);
+        if (clock.Elapsed > TimeSpan.FromSeconds(1)) Log.Write($"everything: waited {clock.Elapsed.TotalSeconds:0} s for the service");
     }
 
     /// Its search window with `query` (none: as it was): asked of the running instance, or started with it.
@@ -173,6 +208,7 @@ internal sealed class EmbeddedEverything
     {
         lock (gate)
         {
+            if (closed) return false;
             if (Running) return Detached(Exe, SearchArgs(Instance, Ini, Db, query));
             return Prepare(force) && Begin(SearchArgs(Instance, Ini, Db, query));
         }
@@ -183,17 +219,33 @@ internal sealed class EmbeddedEverything
     {
         lock (gate)
         {
-            if (!StopInstance(Instance, TimeSpan.FromSeconds(5))) return false;
+            if (closed || !StopInstance(Instance, TimeSpan.FromSeconds(5))) return false;
             startedAt = 0;
-            return Start(force);
+            return StartHeld(force);
         }
     }
 
-    public bool Stop(TimeSpan wait)
+    /// It indexes the user folder though the service runs now (the service came up after it started): started again on
+    /// the NTFS volumes. False: nothing moved.
+    public bool FollowService(Force force)
     {
         lock (gate)
         {
-            bool starting = startedAt != 0 && Environment.TickCount64 - startedAt < (long)StartGrace.TotalMilliseconds;
+            if (closed || ServiceMode || !Running || !Plan(force).Service) return false;
+            Log.Write("everything: the service runs now, starting again on the NTFS volumes");
+            if (!StopInstance(Instance, TimeSpan.FromSeconds(5))) return false;
+            startedAt = 0;
+            return StartHeld(force);
+        }
+    }
+
+    /// `forGood`: this Bloom is ending, so no start asked before or after this one brings it back.
+    public bool Stop(TimeSpan wait, bool forGood = false)
+    {
+        if (forGood) closed = true; // before the gate: a start waiting for the service gives up
+        lock (gate)
+        {
+            bool starting = Starting;
             startedAt = 0;
             return StopInstance(Instance, wait, starting);
         }

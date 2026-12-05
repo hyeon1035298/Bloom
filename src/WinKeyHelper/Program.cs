@@ -17,7 +17,7 @@ namespace Bloom.WinKey;
 ///   WinKeyHelper.exe --serve <pid>   (the task) serve that Bloom until it ends or sets the Stop event
 ///   WinKeyHelper.exe --install       (elevated) copy to Program Files, register this user's task, add the Apps entry
 ///   WinKeyHelper.exe --remove        (elevated) this user's task gone; the copy and the entry too when no task is left
-///   WinKeyHelper.exe --install-everything / --remove-everything   (elevated) the Everything service of 'C: 빠르게 찾기'
+///   WinKeyHelper.exe --install-everything / --remove-everything   (elevated) the Everything service of '모든 드라이브 빠르게 찾기'
 ///                                    (EverythingService.cs)
 /// Several of the elevated verbs may be given at once (Bloom's uninstall: one UAC prompt removes both); each runs in the
 /// order given, and the exit code is the first failure's. No settings, no log, no user folders. Exit code 0 = done.

@@ -16,7 +16,7 @@ namespace Bloom.App;
 /// 내장 Everything (Search\EmbeddedEverything.cs) in a running Bloom: started and stopped as the settings and the user's
 /// own Everything say (at the start, when a setting is saved, when the launcher opens, and every 45 s while it is wanted),
 /// its first finished index told once on a card, its window opened from the launcher, the 설정 › 런처 line's status, and
-/// 'C: 빠르게 찾기'.
+/// '모든 드라이브 빠르게 찾기'.
 internal sealed partial class Host
 {
     private EmbeddedEverything embedded = null!;
@@ -24,6 +24,7 @@ internal sealed partial class Host
     private bool everythingLive; // an ordinary run: QA pictures and the recording mode start no Everything
     private (bool Files, bool On) everythingWanted;
     private Task everythingTail = Task.CompletedTask; // the start and stop steps, one after another off the UI thread
+    private int everythingStarts; // start steps asked for and not done yet
     private DispatcherTimer? everythingWatch;
     private bool everythingIndexed; // the running embedded one finds its probe file
     private int? everythingFiles; // the files the answering Everything holds, as last counted for 설정 › 런처
@@ -61,7 +62,11 @@ internal sealed partial class Host
             var now = Settings.Current;
             if ((now.FilesInRoot, now.EmbeddedEverything) == everythingWanted) return;
             everythingWanted = (now.FilesInRoot, now.EmbeddedEverything);
-            ui.BeginInvoke(SyncEverything);
+            ui.BeginInvoke(() =>
+            {
+                SyncEverything();
+                EmbeddedEverything.RaiseChanged(); // the line's words follow the switches also when nothing starts or stops
+            });
         };
         FirstSyncEverything();
     }
@@ -98,22 +103,23 @@ internal sealed partial class Host
     }
 
     /// The embedded Everything runs when EmbeddedEverything.ShouldRun says so and stops when not (the user's own started
-    /// meanwhile, a switch went off). Two window look-ups when nothing changes. The UI thread's.
+    /// meanwhile, a switch went off). A few window look-ups when nothing changes. The UI thread's.
     public void SyncEverything()
     {
         if (!everythingLive || Quitting) return;
         var s = Settings.Current;
         bool want = embedded.Available && EmbeddedEverything.ShouldRun(s.FilesInRoot, s.EmbeddedEverything, Everything.UserRunning, everythingForce);
-        bool running = embedded.Running;
+        // a start asked for counts as running: switched off before it shows, it is stopped after it
+        bool running = embedded.Running || embedded.Starting || everythingStarts > 0;
         GuardEverything(want);
         if (want && !running)
         {
             if (DateTime.UtcNow < everythingNotBefore) return; // a sign-in start: FirstSyncEverything looks again
             StartingEverything();
-            _ = EverythingStep(() => embedded.Start(everythingForce), WatchIndex, FailedEverything);
+            _ = StartStep(() => embedded.Start(everythingForce), WatchIndex);
         }
-        else if (want) WatchIndex(); // running already (left by the Bloom before this one): its index is looked at once
-        else if (running) _ = EverythingStep(() => embedded.Stop(EverythingStopWait), StoppedEverything);
+        else if (want && everythingStarts == 0) WatchIndex(); // running already (left by the Bloom before this one): its index is looked at once
+        else if (!want && running) _ = EverythingStep(() => embedded.Stop(EverythingStopWait), StoppedEverything);
     }
 
     /// While the embedded one is wanted, a look every EverythingGuardEvery: stopped once the user's own Everything runs,
@@ -130,9 +136,18 @@ internal sealed partial class Host
         everythingGuard = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = EverythingGuardEvery };
         everythingGuard.Tick += (_, _) =>
         {
-            if (embedded.Running ? Everything.UserRunning : !everythingFailed && DateTime.UtcNow >= everythingNotBefore) SyncEverything();
+            bool running = embedded.Running;
+            if (running ? Everything.UserRunning : !everythingFailed && DateTime.UtcNow >= everythingNotBefore) SyncEverything();
+            // the user folder though a service is there now (it came up after the embedded one): the NTFS volumes instead
+            else if (running && !embedded.ServiceMode) _ = EverythingStep(() => embedded.FollowService(everythingForce), ServiceFollowed, static () => { });
         };
         everythingGuard.Start();
+    }
+
+    private void ServiceFollowed()
+    {
+        StoppedEverything();
+        WatchIndex();
     }
 
     private void StartingEverything()
@@ -172,6 +187,21 @@ internal sealed partial class Host
         return next;
     }
 
+    /// A step that starts the embedded one (EverythingStep), counted until it is done.
+    private Task StartStep(Func<bool> start, Action then)
+    {
+        everythingStarts++;
+        return EverythingStep(start, () =>
+        {
+            everythingStarts--;
+            then();
+        }, () =>
+        {
+            everythingStarts--;
+            FailedEverything();
+        });
+    }
+
     private void StoppedEverything()
     {
         everythingWatch?.Stop();
@@ -180,8 +210,9 @@ internal sealed partial class Host
         EmbeddedEverything.RaiseChanged();
     }
 
-    /// Until the running embedded one finds a file it indexes (EmbeddedEverything.Probe), looked at every 2 s; then its
-    /// line says so and the card shows once. Given up when it ended (a failed start), and after 15 minutes: an index of
+    /// Until the running embedded one finds a file it indexes (EmbeddedEverything.Probe), looked at now (one left
+    /// running by the Bloom before this one has its index) and every 2 s; then its line says so and the card shows
+    /// once. Given up when it ended (a failed start), and after 15 minutes: an index of
     /// NTFS volumes through the service then starts again on the user folder (FoldersOnly).
     private void WatchIndex()
     {
@@ -191,7 +222,7 @@ internal sealed partial class Host
         string probe = EmbeddedEverything.Probe(embedded.ServiceMode, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.Windows));
         bool asking = false;
         var watch = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(2) };
-        watch.Tick += async (_, _) =>
+        EventHandler look = async (_, _) =>
         {
             if (asking) return;
             asking = true;
@@ -209,7 +240,7 @@ internal sealed partial class Host
                     {
                         Log.Write("everything: the service index found nothing in 15 minutes, the user folder instead");
                         embedded.FoldersOnly = true;
-                        _ = EverythingStep(() => embedded.Restart(everythingForce), WatchIndex, FailedEverything);
+                        _ = StartStep(() => embedded.Restart(everythingForce), WatchIndex);
                     }
                     return;
                 }
@@ -226,47 +257,49 @@ internal sealed partial class Host
                 asking = false;
             }
         };
+        watch.Tick += look;
         everythingWatch = watch;
         watch.Start();
+        look(watch, EventArgs.Empty);
     }
 
-    /// The one card after the first index: Everything now finds the files, with 끄기, its license and 'C: 빠르게 찾기'
-    /// while offered. Kept for another time when no card can show now (a full-screen app in front).
+    /// The one card after the first index: Everything now finds the files, with 끄기, its license and
+    /// '모든 드라이브 빠르게 찾기' while offered. Kept for another time when no card can show now (a full-screen app in front).
     private void ShowEverythingCard()
     {
         if (Settings.Current.EverythingCardShown) return;
-        var (title, detail, buttons) = EverythingCard(FastCOffered, embedded.ServiceMode);
+        var (title, detail, buttons) = EverythingCard(AllDrivesOffered, embedded.ServiceMode);
         if (!Notices.Done("Everything", title, detail, buttons)) return;
         Settings.Current.EverythingCardShown = true;
         Settings.Save();
     }
 
-    /// The card's words and buttons: one card says it is on and offers 'C: 빠르게 찾기' (`fastC`) when it indexes only
-    /// the user folder (not `service`).
-    internal (string Title, string Detail, List<(string Text, Action Run)> Buttons) EverythingCard(bool fastC, bool service)
+    /// The card's words and buttons: one card says it is on and what it finds, and offers '모든 드라이브 빠르게 찾기'
+    /// (`allDrives`) when it indexes only the user folder (not `service`).
+    internal (string Title, string Detail, List<(string Text, Action Run)> Buttons) EverythingCard(bool allDrives, bool service)
     {
         var buttons = new List<(string Text, Action Run)>
         {
             (Tr("끄기", "Turn Off"), () => SetEmbeddedEverything(false)),
             (Tr("라이선스", "License"), OpenEverythingLicense),
         };
-        if (fastC && !service) buttons.Add((FastCLabel, () => _ = FastC(null)));
+        if (allDrives && !service) buttons.Add((AllDrivesLabel, () => _ = SearchAllDrives(null)));
         string detail = service
             ? Tr("모든 NTFS 드라이브의 파일을 찾습니다.", "Finds files on every NTFS drive.")
-            : fastC ? Tr("사용자 폴더의 파일만 찾습니다. PC 전체에서 찾으려면 C: 빠르게 찾기를 누르세요.", "Finds files in your user folder only. Select Fast C: Search to search the whole PC.") // copy-ok until 2027-12-31: 'C: 빠르게 찾기' is the button's name (the user's)
             : Tr("사용자 폴더의 파일만 찾습니다.", "Finds files in your user folder only.");
         return (Tr("파일 찾기에 Everything 사용", "File search now uses Everything"), detail, buttons);
     }
 
-    /// 'C: 빠르게 찾기' as the button names it.
-    public static string FastCLabel => Tr("C: 빠르게 찾기", "Fast C: Search"); // copy-ok until 2027-12-31: the name the user chose (plan 2026-12-06-everything-bundle)
+    /// '모든 드라이브 빠르게 찾기' as the button names it.
+    public static string AllDrivesLabel => Tr("모든 드라이브 빠르게 찾기", "Fast Search on All Drives");
 
-    /// 'C: 빠르게 찾기' is offered (EmbeddedEverything.OfferFastC): an account that can approve as administrator, the
-    /// embedded one switched on with no Everything of the user's running, no Everything service yet.
-    public bool FastCOffered => FastCForQa ?? (everythingLive && EmbeddedEverything.OfferFastC(ElevatedWinKey.Offered, EverythingSetup.Service(), embedded.Available, Settings.Current.EmbeddedEverything, Everything.UserRunning));
+    /// '모든 드라이브 빠르게 찾기' is offered (EmbeddedEverything.OfferAllDrives): an account that can approve as
+    /// administrator, the embedded one switched on with no Everything of the user's running, and no Everything service
+    /// yet (or Bloom's own, stopped).
+    public bool AllDrivesOffered => AllDrivesForQa ?? (everythingLive && EmbeddedEverything.OfferAllDrives(ElevatedWinKey.Offered, EverythingSetup.Service(), embedded.Available, Settings.Current.EmbeddedEverything, Everything.UserRunning, EverythingSetup.InstallDir));
 
     /// QA (`--qa-set everything`): the button shown or not whatever this PC has.
-    internal bool? FastCForQa;
+    internal bool? AllDrivesForQa;
 
     /// The card's and the line's 끄기 / 켜기: saved, and the embedded one follows (Settings.Saved).
     public void SetEmbeddedEverything(bool on)
@@ -278,22 +311,22 @@ internal sealed partial class Host
 
     public static void OpenEverythingLicense() => Launch.Open(Path.Combine(Paths.AppDir, "Everything", "License.txt"));
 
-    /// 'C: 빠르게 찾기': the elevated helper copies the exe to Program Files and installs the Everything service from it
-    /// (one UAC prompt); a running embedded one then starts again reading every NTFS volume through the service.
-    public async Task FastC(Window? owner)
+    /// '모든 드라이브 빠르게 찾기': the elevated helper copies the exe to Program Files and installs the Everything service
+    /// from it (one UAC prompt); a running embedded one then starts again reading every fixed NTFS drive through the
+    /// service.
+    public async Task SearchAllDrives(Window? owner)
     {
         var r = await ElevatedWinKey.RunElevated(EverythingSetup.InstallArg);
         if (r == ElevatedWinKey.Elevated.Declined) return;
         if (r == ElevatedWinKey.Elevated.Failed)
         {
-            string title = Tr("C: 빠르게 찾기 실패", "Fast C: Search Failed"); // copy-ok until 2027-12-31: the button's name
-            ConfirmWindow.Tell(owner, title, Tr("Everything 서비스를 설치하지 못했습니다. 다시 시도하세요.", "Could not install the Everything service. Try again."));
+            ConfirmWindow.Tell(owner, Tr("모든 드라이브 빠르게 찾기 실패", "Fast Search on All Drives Failed"), Tr("Everything 서비스를 설치하지 못했습니다. 다시 시도하세요.", "Could not install the Everything service. Try again."));
             EmbeddedEverything.RaiseChanged();
             return;
         }
         StoppedEverything();
         embedded.FoldersOnly = false;
-        if (embedded.Running) await EverythingStep(() => embedded.Restart(everythingForce), WatchIndex, FailedEverything);
+        if (embedded.Running) await StartStep(() => embedded.Restart(everythingForce), WatchIndex);
         else SyncEverything();
     }
 
@@ -313,11 +346,11 @@ internal sealed partial class Host
         if (!user && everythingLive && embedded.Available && (embedded.Running || EmbeddedEverything.ShouldRun(s.FilesInRoot, s.EmbeddedEverything, false, everythingForce)))
         {
             StartingEverything();
-            _ = EverythingStep(() => embedded.Open(query, everythingForce), () =>
+            _ = StartStep(() => embedded.Open(query, everythingForce), () =>
             {
                 PlaceEverythingWindow(screen);
                 WatchIndex();
-            }, FailedEverything);
+            });
             return;
         }
         // the user's: its path from the registry and the disk, and the go-between, off the UI thread
@@ -336,11 +369,18 @@ internal sealed partial class Host
         var s = Settings.Current;
         string launch = Tr("Enter로 Everything 실행", "Press Enter to launch Everything");
         bool embeddedHere = everythingLive && embedded.Available;
-        if (embeddedHere && s.EmbeddedEverything && s.FilesInRoot) return (EverythingLine(), SyncEverything);
+        if (embeddedHere && s.EmbeddedEverything && s.FilesInRoot) return (EverythingLine(), SyncEverythingNow);
         if (EverythingClient.ExePath() is { } exe) return (launch, () => Launch.Open(exe, "-startup"));
         if (embeddedHere && s.FilesInRoot) return (launch, () => SetEmbeddedEverything(true));
         if (!everythingLive) return (launch, static () => { });
         return (EverythingLine(), () => OpenSettings("launcher"));
+    }
+
+    /// Asked for by hand: the sign-in wait for the user's own Everything (FirstSyncEverything) is over.
+    private void SyncEverythingNow()
+    {
+        everythingNotBefore = default;
+        SyncEverything();
     }
 
     /// The embedded one's search window, once it shows (up to 3 s), moved onto `screen` when it opened on another one.
@@ -351,7 +391,7 @@ internal sealed partial class Host
         look.Tick += (_, _) =>
         {
             IntPtr w = Win32.FindWindow(EmbeddedEverything.SearchClass(embedded.Instance), null);
-            if (w == IntPtr.Zero || !Win32.IsWindowVisible(w))
+            if (w == IntPtr.Zero || !Win32.IsWindowVisible(w) || Win32.IsIconic(w)) // minimized: its place is not known until it is restored
             {
                 if (DateTime.UtcNow - since > TimeSpan.FromSeconds(3)) look.Stop();
                 return;
@@ -376,7 +416,7 @@ internal sealed partial class Host
         bool own = embedded.Running && (everythingForce != EmbeddedEverything.Force.None || !Everything.UserRunning);
         if (Everything.UserRunning && !own) return Tr("설치된 Everything 사용 중", "Using your installed Everything") + files;
         if (!embedded.Available) return Tr("이 Bloom에는 내장 Everything이 없습니다", "This copy of Bloom has no built-in Everything");
-        if (!s.EmbeddedEverything) return Tr("꺼짐, 최근 파일에서 찾음", "Off, searches recent files");
+        if (!s.EmbeddedEverything) return s.FilesInRoot ? Tr("꺼짐, 최근 파일에서 찾음", "Off, searches recent files") : Tr("꺼짐", "Off");
         if (!s.FilesInRoot) return Tr("파일도 함께 찾기가 꺼져 있어 쉬는 중", "Paused while Include Files in Search is off");
         if (!own) return everythingFailed ? Tr("내장 Everything을 시작하지 못함", "Built-in Everything could not start") : Tr("내장 Everything 시작 중", "Built-in Everything starting");
         if (!everythingIndexed) return Tr("내장 Everything 색인 중", "Built-in Everything indexing");
@@ -400,6 +440,10 @@ internal sealed partial class Host
 
     internal bool EverythingIndexedForQa => everythingIndexed;
 
+    /// File rows come from an Everything now: one answers, and the embedded one, when it is the one asked, has built its
+    /// index (until then the root shows recent files).
+    public bool EverythingReady => Everything.Running && (everythingIndexed || !Everything.OwnAnswers);
+
     internal EmbeddedEverything EmbeddedForQa => embedded;
 
     /// A quit, a restart, the reset and the uninstall: the embedded Everything saves its index and ends with Bloom.
@@ -408,6 +452,6 @@ internal sealed partial class Host
         everythingWatch?.Stop();
         everythingGuard?.Stop();
         if (!everythingLive) return;
-        if (!embedded.Stop(EverythingStopWait)) Log.Write("everything: still running at quit"); // also one still starting
+        if (!embedded.Stop(EverythingStopWait, forGood: true)) Log.Write("everything: still running at quit"); // also one still starting
     }
 }

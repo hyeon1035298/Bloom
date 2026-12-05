@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 namespace Bloom.WinKey;
 
 /// The embedded Everything as Bloom and its elevated helper both know it: the voidtools exe Bloom ships (its SHA-256 and
-/// signer), where 'C: 빠르게 찾기' puts the copy the Everything service runs, and whether the installed "Everything"
+/// signer), where '모든 드라이브 빠르게 찾기' puts the copy the Everything service runs, and whether the installed "Everything"
 /// service is that copy or a separately installed Everything. Compiled into both, so the hash and the folder have one
 /// owner (tools\package.ps1 reads ExeSha256 from here too).
 internal static unsafe class EverythingSetup

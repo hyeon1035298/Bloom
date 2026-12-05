@@ -149,7 +149,7 @@ internal sealed partial class Host
         if (!DocWindow.SettleAll()) return false; // a document's edits not in its file yet: asked before anything starts
         string helperLeft = Tr("관리자 승인을 받지 못해 Win 키 도우미는 삭제되지 않았습니다. Bloom 삭제 후 Windows 설정 › 앱에서 ‘Bloom Win-key helper’를 삭제하세요.", "The Win-key helper was not removed because administrator approval was not granted. After uninstalling Bloom, remove ‘Bloom Win-key helper’ in Windows Settings › Apps.");
         bool signedOut = wipe && AiAccounts.All.Any(a => !a.IsDefault);
-        // the Win-key helper and the Everything service of C: 빠르게 찾기 under one UAC prompt
+        // the Win-key helper and the Everything service of 모든 드라이브 빠르게 찾기 under one UAC prompt
         var (elevated, leftTitle, left) = UninstallElevated(helperLeft);
         if (wipe) await LeaveOutside(owner, Tr("Bloom 삭제", "Uninstall Bloom"), elevated, leftTitle, left);
         else

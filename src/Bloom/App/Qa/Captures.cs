@@ -92,6 +92,7 @@ internal static partial class Captures
         ["tutorial"] = TutorialScreens,
         ["styles"] = StyleScreens,
         ["everything"] = EverythingScreens,
+        ["everything-window"] = EverythingWindows,
     };
 
     public static async Task Run(Host host, string dir)

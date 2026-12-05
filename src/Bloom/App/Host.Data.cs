@@ -118,7 +118,7 @@ internal sealed partial class Host
         if (elevated is not null) await RemoveElevated(owner, elevated, title, left);
     }
 
-    /// What runs elevated outside Bloom's folder (the Win-key helper, the Everything service of 'C: 빠르게 찾기'): the
+    /// What runs elevated outside Bloom's folder (the Win-key helper, the Everything service of '모든 드라이브 빠르게 찾기'): the
     /// helper stopped, then `args` (the helper's verbs) run with the admin's approval, one prompt for all of them.
     private async Task RemoveElevated(Window? owner, string args, string title, string left)
     {
@@ -131,9 +131,9 @@ internal sealed partial class Host
     private static (string? Args, string Title, string Left) UninstallElevated(string helperLeft)
     {
         bool helper = WinKeyHelperInstalled;
-        string? args = EmbeddedEverything.RemovalArgs(helper, ElevatedWinKey.Offered, EverythingSetup.Service(), Directory.Exists(EverythingSetup.InstallDir), EverythingSetup.InstallDir);
+        string? args = EmbeddedEverything.RemovalArgs(helper, ElevatedWinKey.Offered, EverythingSetup.Service(), Directory.Exists(EverythingSetup.InstallDir), EverythingSetup.InstallDir, EverythingClient.UserHas());
         bool everything = args?.Contains(EverythingSetup.RemoveArg, StringComparison.Ordinal) == true;
-        string everythingLeft = Tr("관리자 승인을 받지 못해 C: 빠르게 찾기의 Everything 서비스가 남았습니다. Bloom을 다시 설치한 뒤 Bloom 삭제를 한 번 더 실행하면 제거됩니다.", "The Everything service for Fast C: Search remains because administrator approval was not granted. Reinstall Bloom and uninstall it again to remove the service."); // copy-ok until 2027-12-31: the button's name
+        string everythingLeft = Tr("관리자 승인을 받지 못해 ‘모든 드라이브 빠르게 찾기’의 Everything 서비스가 남아 있습니다. 서비스를 제거하려면 Bloom을 다시 설치한 뒤 한 번 더 삭제하세요.", "The Everything service for Fast Search on All Drives is still installed because administrator approval was not granted. To remove the service, reinstall Bloom and uninstall it again.");
         string left = helper && everything ? helperLeft + "\n\n" + everythingLeft : everything ? everythingLeft : helperLeft;
         string title = helper && everything ? Tr("Win 키 도우미와 Everything 서비스가 남아 있음", "Win-Key Helper and Everything Service Still Installed")
             : helper ? WinKeyLeftTitle : Tr("Everything 서비스가 남아 있음", "Everything Service Still Installed");
