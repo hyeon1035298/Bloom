@@ -15,6 +15,9 @@ namespace Bloom.Ui;
 internal sealed class AlarmWindow : Window
 {
     private static int open; // stacked cards move up
+
+    /// The room round the card for its shadow (dip): the default style's.
+    private const double Room = 10;
     private readonly DispatcherTimer ring = new() { Interval = TimeSpan.FromSeconds(4) };
     private int rings;
 
@@ -63,6 +66,8 @@ internal sealed class AlarmWindow : Window
         var body = new StackPanel();
         body.Children.Add(head);
         body.Children.Add(buttons);
+        // 이슬: the further room its shadow needs, the window moved back by as much so the card sits where it did
+        double more = DewCard.Extra(Room);
         var card = new SmoothBorder
         {
             Background = Theme.P.Solid,
@@ -71,7 +76,7 @@ internal sealed class AlarmWindow : Window
             Role = () => Radii.Window(14),
             Padding = new Thickness(16, 14, 14, 12),
             MinWidth = 300,
-            Margin = new Thickness(10),
+            Margin = new Thickness(Room + more),
             Child = body,
         };
         DewCard.Follow(card, 18, 3, 0.35);
@@ -81,8 +86,8 @@ internal sealed class AlarmWindow : Window
         Loaded += (_, _) =>
         {
             var wa = SystemParameters.WorkArea;
-            Left = wa.Right - ActualWidth - 8;
-            Top = wa.Bottom - ActualHeight - 8 - slot * (ActualHeight - 6);
+            Left = wa.Right - ActualWidth - 8 + more;
+            Top = wa.Bottom - ActualHeight - 8 + more - slot * (ActualHeight - (2 * more) - 6);
         };
         SourceInitialized += (_, _) => Glass.ToolWindow(this);
         KeyDown += (_, k) =>

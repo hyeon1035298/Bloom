@@ -1,54 +1,53 @@
+using System;
 using System.Windows;
-using System.Windows.Media;
 
 namespace Bloom.Ui;
 
 /// A card that is a window of its own, drawn by WPF over a see-through window (the notices, the timer card), in 이슬:
-/// one line round it that is the rim's light at the top and the dark outer line down the sides and along the bottom
-/// (a WPF border is one line; the glass windows draw the two apart), and a darker shadow. Its window keeps the
-/// margins it has, so the cards sit where they always did; the shadow is held to the room they leave. The default
-/// style's cards are left exactly as they were built.
+/// a glass menu's look (MenuCard.Paint: the frost opaque, since such a window has no backdrop to blur, the rim just
+/// inside its edge and the dark line just outside it) and a soft tinted shadow drawn whole: the card's window gives it
+/// the room it needs past the margins it has (Extra) and moves back by as much, so the cards sit where they always
+/// did. The default style's cards are left exactly as they were built.
 internal static class DewCard
 {
     /// `card` in the style shown now and again on a switch of style while it is open (SmoothBorder.Look): 이슬's look,
-    /// or the line it was built with and the default style's shadow (`blur`, `depth`, `opacity`).
+    /// or the fill and line it was built with and the default style's shadow (`blur`, `depth`, `opacity`).
     public static void Follow(SmoothBorder card, double blur, double depth, double opacity)
     {
+        var fill = card.Background;
         var line = card.BorderBrush;
         var thickness = card.BorderThickness;
         card.Look = c =>
         {
             if (Dress(c)) return;
+            c.Background = fill;
             c.BorderBrush = line;
             c.BorderThickness = thickness;
+            c.OuterLine = null;
             c.Lift(blur, depth, opacity);
         };
     }
 
-    /// The shadow's blur and drop (dip): the room the cards' windows leave round them (the default style's shadow
-    /// fills it), deeper in the dark theme and softer in the light one, as the frame's --shadow-in.
-    private const double Blur = 16, Depth = 2, DarkOpacity = 0.5, LightOpacity = 0.22;
+    /// The shadow (dip): a window's not in use at its darkness (DewLook.Idle), as short as the floating capsule's, so
+    /// the room round a card stays small (what is under that room gets no clicks where the shadow shows).
+    private const float Drop = 6, Blur = 18;
 
-    /// `card` in 이슬's look when 이슬 is on; true if it was dressed (the caller then skips its own shadow).
+    private static readonly DewShadow[] DarkShadow = [DewLook.Dark.Idle[0] with { OffsetY = Drop, Blur = Blur }], LightShadow = [DewLook.Light.Idle[0] with { OffsetY = Drop, Blur = Blur }];
+
+    /// How far the shadow shows past a card, on any side (dip, in the card's own scale).
+    private static readonly double Reach = Math.Ceiling(ShadowPicture.Reach(DarkShadow[0]));
+
+    /// How much more room than `has` (the margin a card's window keeps round it, dip) 이슬's shadow needs on a side;
+    /// none in the default style, whose windows stay the size they were.
+    public static double Extra(double has) => UiStyle.Dew ? Math.Max(0, Reach - has) : 0;
+
+    /// `card` in 이슬's look when 이슬 is on; true if it was dressed (the caller then skips its own look).
     private static bool Dress(SmoothBorder card)
     {
         if (!UiStyle.Dew) return false;
-        bool dark = Theme.P.Dark;
-        card.BorderBrush = Line(dark);
+        MenuCard.Paint(card);
         card.BorderThickness = new Thickness(1);
-        card.Lift(Blur, Depth, dark ? DarkOpacity : LightOpacity);
+        card.LiftDew(Theme.P.Dark ? DarkShadow : LightShadow);
         return true;
-    }
-
-    /// Top to bottom: the rim's top light, then by the rim's middle the outer line, which runs on to the bottom.
-    private static Brush Line(bool dark)
-    {
-        var look = DewLook.For(dark);
-        var line = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-        line.GradientStops.Add(new GradientStop(look.RimTop, 0));
-        line.GradientStops.Add(new GradientStop(look.Edge, DewLook.RimMidAt));
-        line.GradientStops.Add(new GradientStop(look.Edge, 1));
-        line.Freeze();
-        return line;
     }
 }

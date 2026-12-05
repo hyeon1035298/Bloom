@@ -24,7 +24,11 @@ namespace Bloom.Ui;
 internal sealed class NoticeWindow : Window
 {
     private const int MaxCards = 4;
-    private readonly StackPanel stack = new() { Margin = new Thickness(0, 4, 0, 4) };
+    private readonly StackPanel stack = new() { Margin = new Thickness(0, StackEnd, 0, StackEnd) };
+
+    /// The room round the cards (dip, in their own scale): each card's margin at its sides and above and below it,
+    /// and the stack's above the first and below the last. The default style's shadow fills it.
+    private const double CardSide = 10, CardEnd = 4, StackEnd = 4;
     private readonly ScaleTransform scale = new(1, 1);
     private readonly Dictionary<string, FrameworkElement> keyed = new();
 
@@ -56,6 +60,8 @@ internal sealed class NoticeWindow : Window
             Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, new IntPtr(ex | Win32.WS_EX_NOACTIVATE)); // a click never takes the focus
         };
         SizeChanged += (_, _) => Place();
+        UiStyle.Changed += Roomy;
+        Closed += (_, _) => UiStyle.Changed -= Roomy;
         islandWatch.Tick += (_, _) =>
         {
             if (!Offscreen && NoticeIsland.Look(true) != aboveSeen) Follow(); // the island grew, came back or went
@@ -84,6 +90,18 @@ internal sealed class NoticeWindow : Window
 
     private static bool AtTop => NoticePlacement.AtTop(Spot.Y);
 
+    /// 이슬: the room its shadow needs past what the cards have (DewCard.Extra), at the sides and at the ends; none in
+    /// the default style. The window grows by it and Target moves it back by as much: the cards stay where they were.
+    private static Size MoreRoom => new(DewCard.Extra(CardSide), DewCard.Extra(CardEnd + StackEnd));
+
+    /// The stack's margin for the style shown (the window is placed again as its size changes).
+    private void Roomy()
+    {
+        var more = MoreRoom;
+        var margin = new Thickness(more.Width, StackEnd + more.Height, more.Width, StackEnd + more.Height);
+        if (stack.Margin != margin) stack.Margin = margin;
+    }
+
     /// The card scale of the size picked in 설정 > 알림.
     public static double SizeScale => Settings.Current.NoticeSize switch { "s" => 0.85, "l" => 1.2, "xl" => 1.4, _ => 1 };
 
@@ -110,6 +128,7 @@ internal sealed class NoticeWindow : Window
     {
         Orient();
         scale.ScaleX = scale.ScaleY = SizeScale;
+        Roomy();
         if (n.Key is { } k && keyed.Remove(k, out var old))
         {
             stack.Children.Remove(old);
@@ -218,10 +237,13 @@ internal sealed class NoticeWindow : Window
     private Point Target(Above above)
     {
         var wa = SystemParameters.WorkArea;
-        var size = new Size(ActualWidth, ActualHeight);
+        // placed by the cards with the room they always had; 이슬's further room for the shadow hangs outside that
+        double moreX = MoreRoom.Width * scale.ScaleX, moreY = MoreRoom.Height * scale.ScaleY;
+        var size = new Size(Math.Max(0, ActualWidth - (2 * moreX)), Math.Max(0, ActualHeight - (2 * moreY)));
         var (x, y) = Spot;
         aboveSeen = above;
-        return NoticePlacement.AvoidAll(wa, size, NoticePlacement.At(wa, size, x, y), above.Boxes);
+        var at = NoticePlacement.AvoidAll(wa, size, NoticePlacement.At(wa, size, x, y), above.Boxes);
+        return new Point(at.X - moreX, at.Y - moreY);
     }
 
     /// While the cards show: the island looked at once a second, the taskbar's moves as they happen (a hook on explorer's
@@ -286,7 +308,7 @@ internal sealed class NoticeWindow : Window
     /// One card as this window holds it, at the picked size, without its timer or click (the place picker's card).
     public static FrameworkElement Sheet(Notice n) => new Border
     {
-        Child = new StackPanel { Margin = new Thickness(0, 4, 0, 4), Children = { Face(n) } },
+        Child = new StackPanel { Margin = new Thickness(0, StackEnd, 0, StackEnd), Children = { Face(n) } },
         LayoutTransform = new ScaleTransform(SizeScale, SizeScale),
     };
 
@@ -419,7 +441,7 @@ internal sealed class NoticeWindow : Window
             Role = () => Radii.Window(14),
             Padding = new Thickness(14, 12, 16, 12),
             Width = 330,
-            Margin = new Thickness(10, 4, 10, 4),
+            Margin = new Thickness(CardSide, CardEnd, CardSide, CardEnd),
             Cursor = Cursors.Hand,
             Child = row,
             Tag = n,
