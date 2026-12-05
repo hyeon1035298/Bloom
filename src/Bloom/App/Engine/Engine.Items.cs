@@ -154,9 +154,10 @@ internal sealed partial class Engine
         return File.Exists(sys) ? sys : exe;
     }
 
-    public ResultItem FromFile(EvItem f, bool detail) => FromPath(f.FullPath, f.IsFolder, detail ? f : null);
+    /// A file Everything found for `typed`: Ctrl+K offers that search in the Everything window too.
+    public ResultItem FromFile(EvItem f, bool detail, string? typed = null) => FromPath(f.FullPath, f.IsFolder, detail ? f : null, typed);
 
-    public ResultItem FromPath(string path, bool folder, EvItem? info = null)
+    public ResultItem FromPath(string path, bool folder, EvItem? info = null, string? typed = null)
     {
         long size = info?.Size ?? -1;
         DateTime? modified = info?.Modified;
@@ -217,6 +218,8 @@ internal sealed partial class Engine
                 list.Insert(0, new ActionItem { Title = Tr("미니 플레이어로 재생", "Play in Mini Player"), Glyph = PlayerGlyph.Play, Run = () => { Usage.Touch(id); host.Tools.Open("player"); MusicPlayer.OpenPlaylist(path); } });
             }
             list.AddRange(FileActions(path, name, folder));
+            if (typed?.Trim() is { Length: > 0 } search)
+                list.Add(new ActionItem { Title = Tr($"Everything에서 ‘{search}’ 찾기", $"Search ‘{search}’ in Everything"), Glyph = G.Search, Run = () => host.OpenEverything(search) });
             if (ext is ".ps1" or ".bat" or ".cmd" or ".exe")
                 list.Add(new ActionItem { Title = Tr("사용자 명령에 추가…", "Add to custom commands…"), Glyph = G.Bolt, StayOpen = true, Run = () => host.Window.StartForm(CommandForm("script", null, $"\"{path}\"")) });
             return list;

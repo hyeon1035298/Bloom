@@ -318,6 +318,8 @@ Exchange rates come from [Rates By Exchange Rate API](https://www.exchangerate-a
 
 The taskbar add-on PillTaskbar ([source](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)) and the Alt+Tab per monitor add-on ([source](https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon)) are separate programs under GPL-3.0, and Bloom itself stays MIT.
 
+The setup includes Everything 1.4 by voidtools ([voidtools.com](https://www.voidtools.com/)), unmodified and signed by voidtools. Bloom uses it to find files when your installed Everything is not running. Everything is a separate program by voidtools under the MIT license, and the PCRE library inside it is under BSD-3-Clause. The full text is in `Everything\License.txt` in Bloom's install folder and in [third_party/Everything](third_party/Everything).
+
 The OpenAI and Anthropic logos in `src/Bloom/Assets/Logos` are trademarks of their owners and are not covered by the MIT license. Bloom shows them only to mark which service an AI usage account belongs to.
 
 Bloom is an unofficial personal project, not affiliated with Anthropic, OpenAI, voidtools or Raycast.

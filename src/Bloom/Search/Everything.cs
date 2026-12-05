@@ -9,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Bloom.Core;
 using Bloom.Native;
+using Bloom.WinKey;
 
 namespace Bloom.Search;
 
@@ -25,6 +26,8 @@ internal sealed class EvItem
 /// Everything 1.4 over its WM_COPYDATA IPC (EVERYTHING_IPC_QUERY2W), no SDK DLL: the query goes to
 /// the EVERYTHING_TASKBAR_NOTIFICATION window and the result list comes back to our message window.
 /// Layouts follow Everything's everything_ipc.h (cross-checked with the IbEverythingLib binding).
+/// Two Everythings can answer: the user's own (the default instance) is asked first, then Bloom's embedded one
+/// (EmbeddedEverything, its window class carries the instance's name).
 internal sealed class EverythingClient : IDisposable
 {
     private const uint QUERY2W = 18;
@@ -32,41 +35,93 @@ internal sealed class EverythingClient : IDisposable
     private const uint ITEM_FOLDER = 0x1, ITEM_DRIVE = 0x2;
     public const uint SortName = 1, SortDateModifiedDesc = 14, SortRunCountDesc = 20;
 
-    private readonly HwndSource window;
-    private readonly Dictionary<uint, (TaskCompletionSource<List<EvItem>?> Done, DispatcherTimer GiveUp)> pending = new();
-    private uint nextId = 0x41530000;
+    /// What came back: how many match in all, and the items asked for.
+    private sealed record Reply(int Total, List<EvItem> Items);
 
-    public EverythingClient()
+    private readonly HwndSource window;
+    private readonly Dictionary<uint, (TaskCompletionSource<Reply?> Done, DispatcherTimer GiveUp)> pending = new();
+    private uint nextId = 0x41530000;
+    private readonly string own;
+    private readonly bool ownFirst;
+
+    /// `own`: the embedded instance's name (null: this Bloom's, Paths.InstanceId); `ownFirst`: the test switch
+    /// (EmbeddedEverything.Force) asks it first.
+    public EverythingClient(string? own = null, bool ownFirst = false)
     {
+        this.own = own ?? Paths.InstanceId;
+        this.ownFirst = ownFirst;
         var p = new HwndSourceParameters("BloomEverything") { ParentWindow = Win32.HWND_MESSAGE, Width = 0, Height = 0, WindowStyle = 0 };
         window = new HwndSource(p);
         window.AddHook(Hook);
         Win32.ChangeWindowMessageFilterEx(window.Handle, Win32.WM_COPYDATA, 1, IntPtr.Zero); // replies from an elevated Everything
     }
 
-    private static IntPtr Find() => Win32.FindWindow("EVERYTHING_TASKBAR_NOTIFICATION", null);
+    /// The first window of `order` that `find` finds (zero: none).
+    internal static IntPtr Find(Func<string, IntPtr> find, IEnumerable<string> order)
+    {
+        foreach (string cls in order)
+            if (find(cls) is var hwnd && hwnd != IntPtr.Zero) return hwnd;
+        return IntPtr.Zero;
+    }
+
+    private IntPtr Find() => Find(static cls => Win32.FindWindow(cls, null), EmbeddedEverything.QueryOrder(own, ownFirst));
+
+    private IntPtr FindOwn() => Win32.FindWindow(EmbeddedEverything.NotifyClass(own), null);
 
     public bool Running => !Demo.On && Find() != IntPtr.Zero; // recording mode: as if Everything were off
 
+    /// The user's own Everything runs: the default instance, or Everything 1.5 alpha's (the embedded one stays off
+    /// beside either, and queries go to it).
+    public bool UserRunning => !Demo.On && FindUser() != IntPtr.Zero;
+
+    private static IntPtr FindUser() =>
+        Win32.FindWindow(EmbeddedEverything.NotifyClass(null), null) is var hwnd && hwnd != IntPtr.Zero ? hwnd : Win32.FindWindow(EmbeddedEverything.NotifyClass(EmbeddedEverything.AlphaInstance), null);
+
+    /// The one a query goes to now is the embedded one.
+    public bool OwnAnswers => !Demo.On && Find() is var hwnd && hwnd != IntPtr.Zero && hwnd == FindOwn();
+
+    /// The user's Everything program: the one running (the default instance, else 1.5 alpha's), else where its setup put
+    /// it (the registry, then Program Files, 1.5 alpha's folder last). Null when the user has none.
     public static string? ExePath()
     {
-        foreach (string p in new[] { @"C:\Program Files\Everything\Everything.exe", @"C:\Program Files (x86)\Everything\Everything.exe" })
-            if (File.Exists(p)) return p;
-        return null;
+        IntPtr running = FindUser();
+        if (running != IntPtr.Zero && Win32.GetWindowThreadProcessId(running, out uint pid) != 0
+            && Win32.ProcessPath(pid) is { } exe && EmbeddedEverything.IsEverythingExe(exe)) return exe;
+        try
+        {
+            using var key = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64).OpenSubKey(@"SOFTWARE\voidtools\Everything");
+            if (key?.GetValue("InstallLocation") is string dir && dir.Length > 0 && Path.Combine(dir, "Everything.exe") is var installed && File.Exists(installed)) return installed;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            // unreadable: Program Files below
+        }
+        foreach (var folder in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+            if (Path.Combine(Environment.GetFolderPath(folder), "Everything", "Everything.exe") is var p && File.Exists(p)) return p;
+        string alpha = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Everything " + EmbeddedEverything.AlphaInstance, EmbeddedEverything.AlphaExeName);
+        return File.Exists(alpha) ? alpha : null;
     }
+
+    /// The user has an Everything of their own, running or installed: not the copy Bloom's service runs.
+    public static bool UserHas() => ExePath() is { } exe && !EverythingSetup.IsOurs(exe, EverythingSetup.InstallDir);
 
     /// null when Everything is not running or did not answer. Any thread: the bookkeeping stays on the thread of the
     /// reply window (the UI thread), and only the send leaves it. SendMessageTimeout returns once Everything has
     /// searched, so on the UI thread every typed pause in a file search stopped Bloom for as long as Everything took
     /// (up to the 1.5 s time-out on a busy PC); Everything's reply reaches the window meanwhile, as before.
-    public Task<List<EvItem>?> Query(string search, int max, uint sort)
+    public async Task<List<EvItem>?> Query(string search, int max, uint sort) => (await Ask(search, max, sort, own: false))?.Items;
+
+    /// How many items match `search` (null: no answer), asked of the one a query goes to, or of the embedded one (`own`).
+    public async Task<int?> Count(string search, bool own = false) => (await Ask(search, 0, SortName, own))?.Total;
+
+    private Task<Reply?> Ask(string search, int max, uint sort, bool own)
     {
         var ui = window.Dispatcher;
-        if (!ui.CheckAccess()) return ui.InvokeAsync(() => Query(search, max, sort)).Task.Unwrap();
-        IntPtr ev = Find();
-        if (ev == IntPtr.Zero) return Task.FromResult<List<EvItem>?>(null);
+        if (!ui.CheckAccess()) return ui.InvokeAsync(() => Ask(search, max, sort, own)).Task.Unwrap();
+        IntPtr ev = Demo.On ? IntPtr.Zero : own ? FindOwn() : Find();
+        if (ev == IntPtr.Zero) return Task.FromResult<Reply?>(null);
         uint id = ++nextId;
-        var tcs = new TaskCompletionSource<List<EvItem>?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new TaskCompletionSource<Reply?>(TaskCreationOptions.RunContinuationsAsynchronously);
         // a reply normally arrives within milliseconds; never leave a caller hanging (stopped when it comes)
         var timer = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(3) };
         timer.Tick += (_, _) => Drop(id);
@@ -124,7 +179,8 @@ internal sealed class EverythingClient : IDisposable
         try
         {
             // read where Everything's reply is (valid while this message is handled), not copied out first
-            p.Done.TrySetResult(Parse(new ReadOnlySpan<byte>((void*)cds.lpData, cds.cbData)));
+            var reply = new ReadOnlySpan<byte>((void*)cds.lpData, cds.cbData);
+            p.Done.TrySetResult(new Reply(Total(reply), Parse(reply)));
         }
         catch (Exception e)
         {
@@ -134,6 +190,9 @@ internal sealed class EverythingClient : IDisposable
         handled = true;
         return new IntPtr(1);
     }
+
+    /// EVERYTHING_IPC_LIST2's totitems: how many match, however many came back.
+    internal static int Total(ReadOnlySpan<byte> d) => d.Length < 4 ? 0 : BinaryPrimitives.ReadInt32LittleEndian(d);
 
     internal static List<EvItem> Parse(ReadOnlySpan<byte> d)
     {

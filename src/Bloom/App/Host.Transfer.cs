@@ -112,7 +112,7 @@ internal sealed partial class Host
         if (pick == MessageBoxResult.Yes && !ExportSettings(owner)) return false;
         if (!DocWindow.SettleAll()) return false; // a document's edits not in its file yet: asked before anything starts
         bool signedOut = AiAccounts.All.Any(a => !a.IsDefault);
-        await LeaveOutside(owner, head, helper, Tr("관리자 승인을 받지 못해 도우미가 설치된 상태로 남았습니다. 꺼진 동안에는 동작하지 않습니다. Windows 설정 › 앱에서 ‘Bloom Win-key helper’를 삭제할 수 있습니다.", "The helper remains installed because administrator approval was not granted. It will not run while turned off. You can uninstall ‘Bloom Win-key helper’ in Windows Settings › Apps."));
+        await LeaveOutside(owner, head, helper ? "--remove" : null, WinKeyLeftTitle, Tr("관리자 승인을 받지 못해 도우미가 설치된 상태로 남았습니다. 꺼진 동안에는 동작하지 않습니다. Windows 설정 › 앱에서 ‘Bloom Win-key helper’를 삭제할 수 있습니다.", "The helper remains installed because administrator approval was not granted. It will not run while turned off. You can uninstall ‘Bloom Win-key helper’ in Windows Settings › Apps."));
         if (!StartSuccessor("--reset-from"))
         {
             Tell(owner, Tr("초기화 실패", "Reset Failed"), signedOut
@@ -149,11 +149,13 @@ internal sealed partial class Host
         if (!DocWindow.SettleAll()) return false; // a document's edits not in its file yet: asked before anything starts
         string helperLeft = Tr("관리자 승인을 받지 못해 Win 키 도우미는 삭제되지 않았습니다. Bloom 삭제 후 Windows 설정 › 앱에서 ‘Bloom Win-key helper’를 삭제하세요.", "The Win-key helper was not removed because administrator approval was not granted. After uninstalling Bloom, remove ‘Bloom Win-key helper’ in Windows Settings › Apps.");
         bool signedOut = wipe && AiAccounts.All.Any(a => !a.IsDefault);
-        if (wipe) await LeaveOutside(owner, Tr("Bloom 삭제", "Uninstall Bloom"), WinKeyHelperInstalled, helperLeft);
+        // the Win-key helper and the Everything service of 모든 드라이브 빠르게 찾기 under one UAC prompt
+        var (elevated, leftTitle, left) = UninstallElevated(helperLeft);
+        if (wipe) await LeaveOutside(owner, Tr("Bloom 삭제", "Uninstall Bloom"), elevated, leftTitle, left);
         else
         {
             if (!installed) ClaudeHooks.Remove(); // the setup's uninstaller takes it out of an installed copy
-            if (WinKeyHelperInstalled) await RemoveWinKeyHelper(owner, helperLeft);
+            if (elevated is not null) await RemoveElevated(owner, elevated, leftTitle, left);
         }
         if (!StartSuccessor("--uninstall-from", wipe ? new[] { "--wipe" } : Array.Empty<string>()))
         {

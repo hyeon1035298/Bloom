@@ -77,6 +77,7 @@ internal sealed partial class SettingsView : ScrollViewer
             ApiCatalog.Updated += OnCatalog;
             OmpCatalog.Updated += OnCatalog;
             Addons.AddonHub.Changed += OnAddons;
+            EmbeddedEverything.Changed += OnEverything;
         };
         Unloaded += (_, _) =>
         {
@@ -86,6 +87,7 @@ internal sealed partial class SettingsView : ScrollViewer
             ApiCatalog.Updated -= OnCatalog;
             OmpCatalog.Updated -= OnCatalog;
             Addons.AddonHub.Changed -= OnAddons;
+            EmbeddedEverything.Changed -= OnEverything;
         };
     }
 

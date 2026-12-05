@@ -34,6 +34,8 @@ internal static class Program
     ///       mini player — handed to the running Bloom, else Bloom starts in the tray with it open, without the launcher).
     ///       --record <x> <y> <w> <h> <file.mp4> <-|sys|mic|sys+mic> (started by a Bloom that records the screen: the
     ///       recording in a process of its own, driven over stdin/stdout; nothing else starts).
+    ///       --everything-run <Everything.exe> <args…> (started by Bloom: that Everything started, then this process ends,
+    ///       so Everything does not run as Bloom's child; nothing else starts).
     [STAThread]
     private static int Main(string[] args)
     {
@@ -50,6 +52,8 @@ internal static class Program
         if (args.Length >= 1 && args[0] == App.ClaudeApprovalHook.Arg) return App.ClaudeApprovalHook.Run(args);
         // a screen recording (Ocr\ScreenRecorder.cs): its frames, encoder and sound live and die with this process
         if (args.Length >= 1 && args[0] == Ocr.ScreenRecorder.Arg) return Ocr.ScreenRecorder.Run(args);
+        // the embedded Everything's start (Search\EmbeddedEverything.cs): this process is only the go-between
+        if (args.Length >= 2 && args[0] == Search.EmbeddedEverything.RunArg) return Search.EmbeddedEverything.RunDetached(args[1..]);
         // the setup's install / update / uninstall steps start Bloom with their own arguments and end in Run. A downloaded
         // update never goes in at a start of Velopack's choosing (a second Bloom started only to signal the first would
         // close it): Updates.ApplyAtStart and Updates.ApplyOnQuit do that.
@@ -57,11 +61,15 @@ internal static class Program
             .SetAutoApplyOnStartup(false)
             .OnBeforeUninstallFastCallback(_ =>
             {
+                var hook = System.Diagnostics.Stopwatch.StartNew();
                 // the Run entry, Claude Code's approval hook and Explorer's 연결 프로그램 would point at a removed exe
                 Autostart.Set(false);
                 LogonTask.Remove();
                 Ai.ClaudeHooks.Remove();
                 FileAssoc.Set(false);
+                StopEverything(); // the embedded Everything runs from the data folder, but ends with the app it came with
+                // 설정 › 데이터 › Bloom 삭제 asked for the admin's approval already: no second prompt for the same thing
+                if (Environment.GetEnvironmentVariable(UninstallAskedVariable) is null) RemoveEverythingService(VelopackHookLimit - hook.Elapsed);
             })
             .Run();
         var opt = new Options();
@@ -343,6 +351,7 @@ internal static class Program
     {
         WaitFor(oldPid);
         StopAddons();
+        StopEverything();
         LogonTask.Remove(); // the add-ons are off in the fresh settings
         DeleteData();
         Paths.Init(Paths.IsDev ? Paths.Data : null);
@@ -356,14 +365,20 @@ internal static class Program
     {
         WaitFor(oldPid);
         StopAddons();
+        StopEverything();
         if (wipe) DeleteData();
         if (Updates.Uninstaller() is not { } updater) return 0;
         var psi = new System.Diagnostics.ProcessStartInfo(updater) { UseShellExecute = false };
         psi.ArgumentList.Add("--silent");
         psi.ArgumentList.Add("--uninstall");
+        Environment.SetEnvironmentVariable(UninstallAskedVariable, "1"); // the uninstaller and the step it starts inherit it
         Bloom.Ai.ChildProcess.Spawn(psi);
         return 0;
     }
+
+    /// Set for the setup's uninstaller when Bloom's own 삭제 started it: what needs the admin's approval was asked for
+    /// there (Host.UninstallElevated), approved or refused.
+    private const string UninstallAskedVariable = "BLOOM_UNINSTALL_ASKED";
 
     /// The add-on hosts the quitting Bloom left running (they wait a few seconds for a new Bloom) are stopped and waited
     /// for: explorer lets go of the run copy in the local data folder and the host of its state files.
@@ -376,6 +391,41 @@ internal static class Program
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             Log.Error("add-ons", e);
+        }
+    }
+
+    /// Velopack ends its uninstall step's hook after 30 s; what it does stays a few seconds under that.
+    private static readonly TimeSpan VelopackHookLimit = TimeSpan.FromSeconds(27);
+
+    /// Windows' Apps list uninstalls Bloom without Bloom's own 삭제: the Everything service of '모든 드라이브 빠르게 찾기'
+    /// (when it runs Bloom's copy and the user has no Everything of their own, EmbeddedEverything.RemovalArgs) is removed
+    /// with one more UAC prompt, waited for at most `left`. Refused or too slow: it stays (a separately installed
+    /// Everything's service always stays).
+    private static void RemoveEverythingService(TimeSpan left)
+    {
+        try
+        {
+            string dir = WinKey.EverythingSetup.InstallDir;
+            if (Search.EmbeddedEverything.RemovalArgs(false, App.ElevatedWinKey.Offered, WinKey.EverythingSetup.Service(), Directory.Exists(dir), dir, Search.EverythingClient.UserHas()) is not { } args) return;
+            if (left <= TimeSpan.Zero || !App.ElevatedWinKey.RunElevated(args).Wait(left)) Log.Write("everything: the service's removal did not finish within the uninstall step");
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or AggregateException)
+        {
+            Log.Error("everything: service removal", e);
+        }
+    }
+
+    /// The embedded Everything a Bloom that ended left running (its quit waits only so long): it holds its index in the
+    /// local data folder and runs from there. Asked to end, then ended.
+    private static void StopEverything()
+    {
+        try
+        {
+            Search.EmbeddedEverything.StopInstance(Paths.InstanceId, TimeSpan.FromSeconds(5));
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            Log.Error("everything", e);
         }
     }
 

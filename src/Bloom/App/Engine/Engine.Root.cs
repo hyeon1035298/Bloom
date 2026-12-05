@@ -196,7 +196,7 @@ internal sealed partial class Engine
             .ToList();
         if (ranked.Count == 0) return null;
         var s = new Section(Tr("파일", "File"), "Everything") { OrderKey = ResultOrder.Files };
-        foreach (var (f, _) in ranked) s.Items.Add(FromFile(f, false));
+        foreach (var (f, _) in ranked) s.Items.Add(FromFile(f, false, text));
         return s;
     }
 }

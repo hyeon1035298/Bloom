@@ -468,11 +468,12 @@ internal static class Notices
     }
 
     /// A Bloom chat's AI waits for a yes or no while no Bloom window is in front.
-    /// Something finished, with buttons under it (화면 녹화: 열기 · 폴더에서 보기).
-    public static void Done(string head, string title, string? detail, IReadOnlyList<(string Text, Action Run)> buttons)
+    /// Something finished, with buttons under it (화면 녹화: 열기 · 폴더에서 보기). False when no card could show now
+    /// (a full-screen app in front): a card meant to show once waits for another time.
+    public static bool Done(string head, string title, string? detail, IReadOnlyList<(string Text, Action Run)> buttons)
     {
         QaResults?.Add("✓ " + title + (detail is null ? "" : " · " + detail));
-        Show(new Notice("done", head, title, detail, Buttons: buttons));
+        return Show(new Notice("done", head, title, detail, Buttons: buttons));
     }
 
     public static void Ask(string what, Action? action = null) => Show(new Notice("waiting", Tr("Bloom AI · 승인 대기", "Bloom AI · Waiting for Approval"), what, Tr("허용 또는 거절을 선택하세요", "Choose Allow or Deny"), ActionText: Tr("AI 채팅 열기", "Open AI Chat"), Action: action));

@@ -40,6 +40,9 @@ internal sealed partial class Host
             case "cmd:files":
                 OpenView(Mode.Files);
                 break;
+            case "cmd:everything":
+                OpenEverything("");
+                break;
             case "cmd:clipboard":
                 OpenView(Mode.Clipboard);
                 break;

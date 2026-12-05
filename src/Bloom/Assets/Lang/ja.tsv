@@ -3086,3 +3086,28 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
+File search now uses Everything	ファイル検索に Everything を使用
+Finds files on every NTFS drive.	すべての NTFS ドライブからファイルを検索します。
+Turn Off	オフにする
+Could not install the Everything service. Try again.	Everything サービスをインストールできませんでした。もう一度お試しください。
+Using your installed Everything	インストール済みの Everything を使用中
+, {0:N0} files	、ファイル {0:N0}件
+This copy of Bloom has no built-in Everything	この Bloom には内蔵 Everything が含まれていません
+Off, searches recent files	オフ、最近のファイルから検索
+Paused while Include Files in Search is off	「ファイルも一緒に検索」がオフのため一時停止中
+Built-in Everything starting	内蔵 Everything 起動中
+Built-in Everything indexing	内蔵 Everything インデックス作成中
+Built-in Everything running	内蔵 Everything 実行中
+Search ‘{0}’ in Everything	Everything で「{0}」を検索
+Open the Everything window	Everything ウィンドウを開く
+Built-in Everything is a separate program by voidtools, under the MIT License and BSD-3-Clause (PCRE).	内蔵 Everything は voidtools の別プログラムです。MIT ライセンスと BSD-3-Clause（PCRE）が適用されます。
+View License	ライセンスを表示
+Everything Service Still Installed	Everything サービスが残っています
+Finds files in your user folder only.	ユーザーフォルダー内のファイルのみ検索します。
+, user folder only	、ユーザーフォルダーのみ
+Built-in Everything could not start	内蔵 Everything を起動できませんでした
+Win-Key Helper and Everything Service Still Installed	Win キー ヘルパーと Everything サービスが残っています
+Fast Search on All Drives	全ドライブを高速検索
+Fast Search on All Drives Failed	「全ドライブを高速検索」に失敗しました
+Turn built-in Everything on or off, Fast Search on All Drives	内蔵 Everything のオン/オフ、全ドライブを高速検索
+The Everything service for Fast Search on All Drives is still installed because administrator approval was not granted. To remove the service, reinstall Bloom and uninstall it again.	管理者の承認が得られなかったため、「全ドライブを高速検索」の Everything サービスが残っています。サービスを削除するには、Bloom を再インストールしてからもう一度アンインストールしてください。

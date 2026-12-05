@@ -34,6 +34,26 @@ if ([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $out 'WinKeyHelper.
 $rc = Get-Content -LiteralPath (Join-Path $out 'Bloom.runtimeconfig.json') -Raw | ConvertFrom-Json
 $gc = $rc.runtimeOptions.configProperties
 if ($gc.'System.GC.Concurrent' -ne $false -or $gc.'System.GC.ConserveMemory' -ne 5) { throw 'runtimeconfig lacks the GC settings' }
+# the embedded Everything (third_party\Everything): voidtools' exe byte for byte, the SHA-256 Bloom checks before it
+# copies or runs it (EverythingSetup.ExeSha256) and voidtools' valid signature, with its license as published
+$evDir = Join-Path $out 'Everything'
+$evExe = Join-Path $evDir 'Everything.exe'
+foreach ($name in 'Everything.exe', 'License.txt') {
+    if (-not (Test-Path -LiteralPath (Join-Path $evDir $name))) { throw "missing Everything\$name" }
+}
+$evWant = [regex]::Match((Get-Content -LiteralPath (Join-Path $root 'src\WinKeyHelper\Shared\EverythingSetup.cs') -Raw), 'const string ExeSha256 = "([0-9a-f]{64})"').Groups[1].Value
+if (-not $evWant) { throw 'EverythingSetup.ExeSha256 not found' }
+$evHash = (Get-FileHash -LiteralPath $evExe -Algorithm SHA256).Hash
+if ($evHash -ne $evWant) { throw "Everything.exe SHA256 $evHash is not EverythingSetup.ExeSha256 $evWant" }
+$evSig = Get-AuthenticodeSignature -LiteralPath $evExe
+$evSigner = if ($evSig.SignerCertificate) { $evSig.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) } else { '' }
+if ($evSig.Status -ne 'Valid' -or $evSigner -ne 'voidtools PTY LTD') { throw "Everything.exe signature: $($evSig.Status), signer '$evSigner'" }
+$evLicenseWant = [regex]::Match((Get-Content -LiteralPath (Join-Path $root 'src\WinKeyHelper\Shared\EverythingSetup.cs') -Raw), 'const string LicenseSha256 = "([0-9a-f]{64})"').Groups[1].Value
+if (-not $evLicenseWant) { throw 'EverythingSetup.LicenseSha256 not found' }
+$evLicense = (Get-FileHash -LiteralPath (Join-Path $evDir 'License.txt') -Algorithm SHA256).Hash
+if ($evLicense -ne $evLicenseWant) { throw "Everything\License.txt SHA256 $evLicense is not EverythingSetup.LicenseSha256" }
+if ((Get-FileHash -LiteralPath (Join-Path $root 'third_party\Everything\License.txt') -Algorithm SHA256).Hash -ne $evLicenseWant) { throw 'third_party\Everything\License.txt is not EverythingSetup.LicenseSha256' }
+'Everything\Everything.exe: SHA256 {0}, signed by {1}; License.txt SHA256 {2}' -f $evHash, $evSigner, $evLicense
 # no debug leftovers
 $pdb = @(Get-ChildItem -LiteralPath $out -Filter *.pdb)
 foreach ($f in $pdb) { Remove-Item -LiteralPath $f.FullName }

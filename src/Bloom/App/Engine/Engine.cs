@@ -79,20 +79,18 @@ internal sealed partial class Engine
         var sections = new List<Section>();
         if (!host.Everything.Running)
         {
+            var (hint, start) = host.EverythingNotRunning();
             var s = new Section(null);
             s.Items.Add(new ResultItem
             {
                 Id = "ev:start",
                 Kind = ItemKind.Info,
                 Title = Tr("Everything 실행 안 됨", "Everything is not running"),
-                Subtitle = Tr("Enter로 Everything 실행", "Press Enter to launch Everything"),
+                Subtitle = hint,
                 Icon = IconSpec.Of(G.Info),
                 PrimaryLabel = Tr("실행", "Run"),
                 StayOpen = true,
-                Run = () =>
-                {
-                    if (EverythingClient.ExePath() is { } exe) Launch.Open(exe, "-startup");
-                },
+                Run = start,
             });
             sections.Add(s);
             return sections;
@@ -104,7 +102,7 @@ internal sealed partial class Engine
         string what = fk.key == "all" ? "" : " · " + fk.name;
         var sec = new Section((text.Trim().Length == 0 ? Tr("최근 수정한 항목", "Recently Modified") : Tr("결과", "Results")) + what, list is null ? null : Tr($"{list.Count}{(list.Count >= 200 ? "+" : "")}개", $"{list.Count}{(list.Count >= 200 ? "+" : "")}"));
         if (list is not null)
-            foreach (var f in list) sec.Items.Add(FromFile(f, true));
+            foreach (var f in list) sec.Items.Add(FromFile(f, true, text));
         if (sec.Items.Count == 0)
             sec.Items.Add(new ResultItem { Id = "ev:none", Kind = ItemKind.Info, Title = Tr("검색 결과 없음", "No results found"), Subtitle = Tr("Everything 문법도 됩니다: ext:pdf, size:>10mb, dm:today", "Supports Everything syntax: ext:pdf, size:>10mb, dm:today"), Icon = IconSpec.Of(G.Info) });
         sections.Add(sec);

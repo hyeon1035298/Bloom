@@ -69,7 +69,7 @@ internal sealed partial class Host
         VisibleWindows.Start(); // before the first window: the stall watch and efficiency mode follow what shows
 
         Apps = new AppIndex();
-        Everything = new EverythingClient();
+        MakeEverything();
         Chats = new Chats(ui) { PreStartOn = Opt.CaptureDir is null && !Opt.Demo }; // QA pictures and the demo never start a CLI
         var tools = new App.Mcp.BloomTools(this, ui);
         Mcp = new App.Mcp.McpServer(tools);
@@ -279,6 +279,7 @@ internal sealed partial class Host
         Optional("logon task", LogonTask.SyncLater);
         RepairFileAssoc(); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
         if (!Opt.Demo) Optional("updates", () => Updates.Start(ui));
+        Optional("everything", StartEverything); // 내장 Everything, when the user's own isn't running
         // UI-thread stalls go to the log; watched once start-up has settled, while a window shows
         ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => stalls = new StallWatch(ui, Log.Write, VisibleWindows.Any));
         WireEco();
@@ -521,6 +522,7 @@ internal sealed partial class Host
         if (Window is null) return;
         EcoMode.Off();
         Window.Summon(Opt.Display);
+        ui.BeginInvoke(DispatcherPriority.Background, SyncEverything); // the user's Everything may have started or ended meanwhile
     }
 
     /// Opens the hidden launcher straight into a view (no home built first); Chat = the caller shows the conversation.
@@ -980,6 +982,7 @@ internal sealed partial class Host
         Step("clipboard", () => Clipboard?.Dispose());
         Step("hotkeys", () => Shortcuts?.Dispose());
         Step("tray", () => tray?.Dispose());
+        Step("embedded everything", StopEverything); // it saves its index and ends with Bloom
         Step("everything", () => Everything?.Dispose());
         Step("apps", () => Apps?.Dispose());
         if (Window is not null) Window.AllowClose = true;

@@ -22,11 +22,11 @@ internal sealed partial class Engine
         return new List<Section> { s };
     }
 
-    /// The root without Everything: recent files whose name matches (at most 4) — files in the root switched off
-    /// (설정 > 검색 > 파일도 함께 찾기) keeps these out too.
+    /// The root without Everything (none runs, or the embedded one still builds its first index): recent files whose
+    /// name matches (at most 4) — files in the root switched off (설정 > 검색 > 파일도 함께 찾기) keeps these out too.
     private Section? RootRecent(Query q)
     {
-        if (!Settings.Current.FilesInRoot || host.Everything.Running) return null;
+        if (!Settings.Current.FilesInRoot || host.EverythingReady) return null;
         if (q.Lower.Length < 2) return null;
         var found = Score(RecentFiles.List(), f => f.Match, q).Take(4).ToList();
         if (found.Count == 0) return null;

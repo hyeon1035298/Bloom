@@ -24,6 +24,8 @@ internal static class SystemItems
         Cmd("cmd:ai", Tr("AI 채팅", "AI Chat"), Tr("Claude · ChatGPT 대화 창 · 지난 대화 이어가기", "Claude · ChatGPT chat window · Continue past conversations"), G.Sparkle, "ai chat claude 클로드 질문 채팅 ask");
         Cmd("cmd:threads", Tr("AI 채팅", "AI Chat"), Tr("지난 대화 이어가기", "Continue past conversations"), G.History, "ai history threads conversations 대화 기록");
         Cmd("cmd:files", Tr("파일 검색", "Search Files"), "Everything", G.Search, "search files everything 에브리띵 파일 찾기 find");
+        // the Everything window (the user's, else the embedded one): found by its name, not a command of the home's block
+        All.Add(new SysEntry { Id = "cmd:everything", Title = "Everything", Subtitle = Tr("Everything 창 열기", "Open the Everything window"), Kind = "cmd", Glyph = G.Search, Target = "cmd:everything", Match = new MatchTarget("Everything", Split("everything 에브리띵 voidtools")) });
         Cmd("cmd:clipboard", Tr("클립보드 기록", "Clipboard History"), Tr("복사한 텍스트 · 이미지 · 파일 다시 붙여넣기", "Paste copied text, images, and files again"), G.Paste, "clipboard history clip paste 클립보드 기록 복사 붙여넣기 클립");
         Cmd("cmd:calendar", Tr("캘린더", "Calendar"), Tr("알림 · 리마인더를 달력으로", "View alarms and reminders on a calendar"), G.Calendar, "calendar schedule agenda reminders 캘린더 일정 달력 스케줄 알림 리마인더");
         Cmd("cmd:processes", Tr("앱 종료", "Quit Apps"), Tr("CPU · 메모리를 보고 프로그램 끝내기", "Check CPU and memory usage and close programs"), G.Close, "kill process task 프로세스 종료 강제 종료 작업 끝내기 응답 없음 멈춤 메모리 cpu");
