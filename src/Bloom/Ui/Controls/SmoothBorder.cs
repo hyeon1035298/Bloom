@@ -159,6 +159,11 @@ internal class SmoothBorder : Border, IStyled
     protected override HitTestResult? HitTestCore(PointHitTestParameters hit) =>
         (soft is not null || dew is not null) && !new Rect(RenderSize).Contains(hit.HitPoint) ? null : base.HitTestCore(hit);
 
+    /// 이슬's shadow is drawn outside the card's box, and a card under a scale gets a clip to that box whenever the
+    /// scaled size rounds to less than it asked for (at 150% a menu's shadow was gone but for the corners): no such
+    /// clip on a card with that shadow, whose content is laid out to fit it anyway.
+    protected override Geometry? GetLayoutClip(Size layoutSlotSize) => dew is not null ? null : base.GetLayoutClip(layoutSlotSize);
+
     protected override void OnRender(DrawingContext dc)
     {
         var size = new Size(ActualWidth, ActualHeight);

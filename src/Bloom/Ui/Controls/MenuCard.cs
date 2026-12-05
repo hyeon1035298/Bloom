@@ -45,7 +45,10 @@ internal static class MenuCard
     {
         if (UiStyle.Dew)
         {
-            card.Margin = DewRoom;
+            // the shadow is drawn in the card's scaled space, so its room grows with Bloom's scale (unscaled, a
+            // larger scale cut the shadow off in a straight line)
+            double k = Theme.Scale;
+            card.Margin = new Thickness(DewRoom.Left * k, DewRoom.Top * k, DewRoom.Right * k, DewRoom.Bottom * k);
             card.LiftDew(DewLook.For(Theme.P.Dark).Menu);
             return;
         }
