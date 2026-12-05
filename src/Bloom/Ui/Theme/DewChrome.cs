@@ -36,6 +36,7 @@ internal sealed class DewChrome : IDisposable
         public readonly bool Capsule = capsule;
         public IntPtr Glass, Clip; // ISpriteVisual, its clip's ICompositionRoundedRectangleGeometry
         public readonly List<(IntPtr Layer, IntPtr Caster, IntPtr Shadow)> Shadows = []; // ILayerVisual, its shape's geometry, IDropShadow
+        public readonly List<IntPtr> CasterBrushes = []; // ICompositionColorBrush of each shadow's caster
         public IntPtr Lines; // IShapeVisual
         public IntPtr Fill, Field, Rim, Edge; // ICompositionRoundedRectangleGeometry
         public IntPtr RimShape, EdgeShape; // ICompositionSpriteShape
@@ -132,7 +133,13 @@ internal sealed class DewChrome : IDisposable
             IntPtr caster = RoundedRect();
             IntPtr shapes = Own(WinRt.Call(c5, 21)); // ICompositor5.CreateShapeVisual
             FillParent(shapes);
-            AddShape(shapes, caster, ColorBrush(Colors.Black), IntPtr.Zero);
+            // the caster in the glass's own colour, opaque (the shadow takes only its alpha): on the screen the glass
+            // covers it, but Windows' GDI screen capture (BitBlt with CAPTUREBLT, Bloom's ScreenGrab too) draws a
+            // layer's content unclipped and shifted for a moment after its shadow changes, and there it then reads as
+            // a frosted pane behind the window instead of a black block (DewChrome's shadow layers)
+            IntPtr casterBrush = ColorBrush(Opaque(look.Tint));
+            p.CasterBrushes.Add(casterBrush);
+            AddShape(shapes, caster, casterBrush, IntPtr.Zero);
             Insert(Children(layer), shapes);
             Insert(this.shadows, layer);
             p.Shadows.Add((layer, caster, shadow));
@@ -181,6 +188,7 @@ internal sealed class DewChrome : IDisposable
     {
         if (glass != IntPtr.Zero) Put(p.Glass, 7, glass); // ISpriteVisual.put_Brush
         SetColor(p.FillBrush, look.Tint);
+        foreach (var b in p.CasterBrushes) SetColor(b, Opaque(look.Tint));
         if (p.FieldBrush != IntPtr.Zero) SetColor(p.FieldBrush, look.Field);
         SetColor(p.EdgeBrush, look.Edge);
         SetColor(p.RimTop, look.RimTop);
@@ -282,6 +290,8 @@ internal sealed class DewChrome : IDisposable
     private IntPtr RoundedRect() => Own(WinRt.Call(c5, 20)); // ICompositor5.CreateRoundedRectangleGeometry
 
     private IntPtr ColorBrush(Color color) => Own(SolidBrush(c, color));
+
+    private static Color Opaque(Color c) => Color.FromRgb(c.R, c.G, c.B);
 
     /// The rim's brush: top to bottom, bright at the top, through RimMidAt, faint at the bottom.
     private IntPtr RimBrush(Piece p)
