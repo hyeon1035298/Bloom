@@ -17,7 +17,8 @@ internal sealed class SettingsWindow : Window
 {
     private readonly SettingsView view;
     private readonly TextBox box;
-    private readonly TextBlock placeholder, glyph;
+    private readonly TextBlock placeholder, glyph, saved;
+    private readonly StackPanel foot;
     private readonly Grid root, main, bar;
     private readonly SmoothBorder field;
     private readonly RowDefinition band;
@@ -26,6 +27,9 @@ internal sealed class SettingsWindow : Window
     /// 이슬: the caption band (the window buttons' row, down to the search field) and, over the page, the strip left
     /// free of it to drag the window by; the page's title then lines up with the search field.
     private const double DewCaption = 44, DewBand = 24;
+
+    /// The foot's words and keys, in from the page's edges; 이슬: the least room between the two.
+    private const double FootInset = 16, FootGap = 12;
 
     /// 이슬: the window buttons' squares, in from the window's corner (the lights' circles 16 and 18 in).
     private static readonly Thickness DewLights = new(12, 14, 0, 10);
@@ -125,14 +129,12 @@ internal sealed class SettingsWindow : Window
         var footLine = new SmoothBorder { Background = Theme.P.Line };
         Grid.SetRow(footLine, 2);
         main.Children.Add(footLine);
-        // the left of the foot: a change needs no saving, cut short before the keys in a narrow window
-        var footRow = new Grid();
-        footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var saved = Theme.T(Tr("바꾼 값은 바로 들어갑니다", "Changes apply immediately"), 12, Theme.P.TextFaint, Theme.Regular);
-        saved.Margin = new Thickness(16, 0, 12, 0);
-        footRow.Children.Add(saved);
-        var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        // the left of the foot: a change needs no saving (FootRoom: how it meets the keys in a narrow window)
+        saved = Theme.T(Tr("바꾼 값은 바로 들어갑니다", "Changes apply immediately"), 12, Theme.P.TextFaint, Theme.Regular, false);
+        saved.Margin = new Thickness(FootInset, 0, 0, 0);
+        Grid.SetRow(saved, 3);
+        main.Children.Add(saved);
+        foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, FootInset, 0) };
         void Hint(string label, string keys, bool divider)
         {
             var t = Theme.T(label, 12, Theme.P.TextDim, Theme.Medium, false);
@@ -145,10 +147,9 @@ internal sealed class SettingsWindow : Window
         Hint(Tr("바꾸기", "Change"), "Enter", true);
         Hint(Tr("고르기", "Select"), "←→", true);
         Hint(Tr("닫기", "Close"), "Esc", false);
-        Grid.SetColumn(foot, 1);
-        footRow.Children.Add(foot);
-        Grid.SetRow(footRow, 3);
-        main.Children.Add(footRow);
+        Grid.SetRow(foot, 3);
+        main.Children.Add(foot);
+        foot.SizeChanged += (_, _) => FootRoom();
         Grid.SetColumn(main, 2);
         root.Children.Add(main);
         Content = root;
@@ -224,7 +225,17 @@ internal sealed class SettingsWindow : Window
         bar.Margin = new Thickness(dew ? 12 : 10, 0, 0, 0);
         glyph.FontSize = dew ? 12 : 14;
         box.FontSize = placeholder.FontSize = dew ? 12 : 13;
+        FootRoom();
         Paint();
+    }
+
+    /// The foot's words in a narrow window: 이슬 cuts them short FootGap before the keys; the default style lets them
+    /// run under the keys, as it always has.
+    private void FootRoom()
+    {
+        bool dew = UiStyle.Dew;
+        saved.TextTrimming = dew ? TextTrimming.CharacterEllipsis : TextTrimming.None;
+        saved.Margin = new Thickness(FootInset, 0, dew ? foot.ActualWidth + FootInset + FootGap : 0, 0);
     }
 
     /// The search field in the theme and style shown: 이슬's raised capsule, or the default well.
