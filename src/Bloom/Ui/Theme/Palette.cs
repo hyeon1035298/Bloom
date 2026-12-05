@@ -34,6 +34,10 @@ internal sealed class Palette
     /// The words on DangerFill: off-white in both themes.
     public readonly SolidColorBrush DangerInk = new(OffWhite);
 
+    /// 이슬's colours inside a window (UiStyle.Dew): kept in step with this palette whatever the style, so a switch to
+    /// it finds them ready.
+    public readonly DewInk Dew = new();
+
     public bool Dark { get; private set; }
 
     private static Color C(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
@@ -44,6 +48,7 @@ internal sealed class Palette
         Base(dark);
         if (accent is { Key: not "rose" } a) Recolor(dark, a);
         Glass(glassTransparency);
+        Dew.Apply(dark, Accent.Color);
     }
 
     /// The glass windows' fill over the acrylic: the solid background, see-through by the setting. Every glass window
@@ -56,7 +61,11 @@ internal sealed class Palette
 
     /// The accent alone, in the theme shown (설정 > 일반 > 직접 고른 색 while it is dragged): the brushes change in place
     /// and nothing else is told.
-    public void Recolor(AccentPreset a) => Recolor(Dark, a);
+    public void Recolor(AccentPreset a)
+    {
+        Recolor(Dark, a);
+        Dew.Recolor(Accent.Color);
+    }
 
     /// Another colour from the settings: the accent and its soft / text / selection shades. The grays stay as they are.
     private void Recolor(bool dark, AccentPreset a)

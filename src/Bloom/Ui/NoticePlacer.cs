@@ -229,7 +229,7 @@ internal sealed class NoticePlacer : Window
             Background = Theme.P.Solid,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Window(14),
+            Role = () => Radii.Window(14),
             Padding = new Thickness(22, 18, 22, 18),
             Child = text,
         };
@@ -259,7 +259,7 @@ internal sealed class NoticePlacer : Window
             Background = Theme.P.Solid,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Control(8),
+            Role = () => Radii.Control(8),
             Padding = new Thickness(8, 3, 8, 4),
             Child = Theme.T(Tr("아일랜드", "Island"), 12, Theme.P.TextDim, Theme.Medium),
         };

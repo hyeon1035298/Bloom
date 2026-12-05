@@ -68,7 +68,7 @@ internal sealed class AlarmWindow : Window
             Background = Theme.P.Solid,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Window(14),
+            Role = () => Radii.Window(14),
             Padding = new Thickness(16, 14, 14, 12),
             MinWidth = 300,
             Margin = new Thickness(10),
@@ -129,7 +129,7 @@ internal sealed class AlarmWindow : Window
         {
             Child = Theme.T(label, 12.5, primary ? Theme.P.AccentInk : Theme.P.Text, Theme.Medium, false),
             Background = primary ? Theme.P.Accent : Theme.P.Key,
-            CornerRadius = Radii.Control(7),
+            Role = () => Radii.Control(7),
             Padding = new Thickness(12, 5, 12, 6),
             Margin = new Thickness(6, 0, 0, 0),
             Cursor = Cursors.Hand,

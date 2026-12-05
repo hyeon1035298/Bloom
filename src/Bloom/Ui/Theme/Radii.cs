@@ -45,6 +45,18 @@ internal static class Radii
     /// A control whose height comes from its content (padding, a line of text): 이슬 makes it a capsule.
     public static CornerRadius Control(double def) => Pick(def, Capsule);
 
+    /// A control whose height comes from words that may wrap (a toast): 이슬 makes it a capsule while it is one line
+    /// (CapsuleMax or less) and gives it a card's corner once it wraps, never a stadium; the default style keeps `def`.
+    /// Followed as its height changes and on a style switch (SmoothBorder.Role).
+    public static void Fit(SmoothBorder b, double def)
+    {
+        b.Role = () => Control(def, b.ActualHeight);
+        b.SizeChanged += (_, e) =>
+        {
+            if (e.HeightChanged) b.CornerRadius = Control(def, b.ActualHeight);
+        };
+    }
+
     /// Only the top corners of `r` (a picture on top of a card, the card's own corners below).
     public static CornerRadius Top(CornerRadius r) => new(r.TopLeft, r.TopRight, 0, 0);
 

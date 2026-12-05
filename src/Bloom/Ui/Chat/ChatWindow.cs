@@ -33,7 +33,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
     private readonly ContentControl titleBadge = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock toast = Theme.T("", 12.5, Theme.P.Text, Theme.Medium, false);
-    private readonly Border toastCard;
+    private readonly SmoothBorder toastCard;
     private readonly List<string> files = new();
     private ChatThread thread;
     private string shownTitle = "";
@@ -108,7 +108,6 @@ internal sealed partial class ChatWindow : Window, IChatHost
             Background = Theme.P.Popup,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Control(10),
             Padding = new Thickness(14, 7, 14, 8),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
@@ -117,6 +116,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false,
         };
+        Radii.Fit(toastCard, 10); // a long message wraps
         Grid.SetRow(toastCard, 2);
         main.Children.Add(toastCard);
         Grid.SetColumn(main, 2);
@@ -582,7 +582,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         {
             Height = 28,
             Background = Brushes.Transparent,
-            CornerRadius = Radii.Control(8, 28),
+            Role = () => Radii.Control(8, 28),
             Padding = new Thickness(10, 0, 10, 0),
             Margin = new Thickness(2, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,

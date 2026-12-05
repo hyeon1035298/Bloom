@@ -12,6 +12,7 @@ namespace Bloom.Ui;
 /// A small segmented choice (settings): the options on a faint well, the chosen one on a lighter fill with a light
 /// line along its top. Given a palette of its own (the tutorial's dark first page, over a picture) it draws from that
 /// one whatever the theme, a size larger and with a plain raised fill, as it is the page's one control.
+/// 이슬 (with Theme.P): a sunken capsule well, the chosen option a light capsule with a soft shade along its bottom.
 internal sealed class Segmented : SmoothBorder
 {
     private readonly List<(string value, SmoothBorder item, TextBlock text, FrameworkElement? icon)> items = new();
@@ -30,9 +31,9 @@ internal sealed class Segmented : SmoothBorder
         this.look = look;
         Value = value;
         bool own = look is not null;
-        CornerRadius = Radii.Control(own ? 9 : 8, own ? 33 : 28);
+        Role = () => Radii.Control(own ? 9 : 8, own ? 33 : 28);
         // the fixed palette's well is its text's colour, thin: it lies on a picture, not on a card
-        Background = look is null ? Theme.P.Card : new SolidColorBrush(Color.FromArgb(0x14, look.Text.Color.R, look.Text.Color.G, look.Text.Color.B));
+        if (look is not null) Background = new SolidColorBrush(Color.FromArgb(0x14, look.Text.Color.R, look.Text.Color.G, look.Text.Color.B));
         Padding = new Thickness(own ? 3 : 2);
         VerticalAlignment = VerticalAlignment.Center;
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
@@ -53,7 +54,7 @@ internal sealed class Segmented : SmoothBorder
             }
             var b = new SmoothBorder
             {
-                CornerRadius = Radii.Control(own ? 7 : 6, own ? 27 : 24),
+                Role = () => Radii.Control(own ? 7 : 6, own ? 27 : 24),
                 Height = own ? 27 : 24,
                 Padding = new Thickness(own ? 12 : 10, 0, own ? 12 : 10, 0),
                 Margin = new Thickness(items.Count > 0 && !own ? 2 : 0, 0, 0, 0),
@@ -79,16 +80,38 @@ internal sealed class Segmented : SmoothBorder
 
     private const double IconSize = 14;
 
+    /// The style changed while it is shown: the well, the options' corners and the chosen one drawn again.
+    public override void Restyle()
+    {
+        base.Restyle();
+        foreach (var (_, item, _, _) in items) item.Restyle();
+        Set(Value);
+    }
+
     public void Set(string v)
     {
         Value = v;
+        bool dew = look is null && UiStyle.Dew;
+        if (look is null)
+        {
+            Background = dew ? Theme.P.Dew.Seg : Theme.P.Card;
+            TopLine = dew ? Theme.P.Dew.WellTop : null; // the well's inner shadow along its top
+        }
         foreach (var (value, item, text, icon) in items)
         {
             bool on = value == v;
-            if (look is null)
+            if (dew)
+            {
+                item.Background = on ? Theme.P.Dew.SegOn : Brushes.Transparent;
+                item.TopLine = null;
+                item.BottomLine = on ? Theme.P.Dew.SegOnShade : null;
+                text.Foreground = on ? Theme.P.Text : Theme.P.TextDim;
+            }
+            else if (look is null)
             {
                 item.Background = on ? Theme.P.Edge : Brushes.Transparent;
                 item.TopLine = on ? Theme.P.Hilite : null;
+                item.BottomLine = null;
                 text.Foreground = on ? Theme.P.Text : Theme.P.TextFaint;
             }
             else

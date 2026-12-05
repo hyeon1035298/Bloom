@@ -35,8 +35,8 @@ internal sealed class NoticeReplyView : Border
         var field = new Grid { VerticalAlignment = VerticalAlignment.Center };
         field.Children.Add(hint);
         field.Children.Add(box);
-        well = new SmoothBorder { Background = Theme.P.Well, CornerRadius = Radii.Control(7), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.Transparent, Padding = new Thickness(8, 4, 8, 4), MinHeight = 30, Child = field, Cursor = Cursors.IBeam };
-        send = new SmoothBorder { Width = 30, Height = 30, CornerRadius = Radii.Control(7, 30), Background = Theme.P.Accent, Cursor = Cursors.Hand, Margin = new Thickness(6, 0, 0, 0), ToolTip = Tr("보내기 (Enter)", "Send (Enter)"), Child = Theme.Glyph(G.Send, 12, Theme.P.AccentInk) };
+        well = new SmoothBorder { Background = Theme.P.Well, Role = () => Radii.Control(7), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.Transparent, Padding = new Thickness(8, 4, 8, 4), MinHeight = 30, Child = field, Cursor = Cursors.IBeam };
+        send = new SmoothBorder { Width = 30, Height = 30, Role = () => Radii.Control(7, 30), Background = Theme.P.Accent, Cursor = Cursors.Hand, Margin = new Thickness(6, 0, 0, 0), ToolTip = Tr("보내기 (Enter)", "Send (Enter)"), Child = Theme.Glyph(G.Send, 12, Theme.P.AccentInk) };
         send.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;

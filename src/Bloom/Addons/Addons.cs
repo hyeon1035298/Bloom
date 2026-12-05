@@ -575,17 +575,23 @@ internal static class AddonHub
     public static Addon Taskbar => All[0];
 
     /// Every add-on draws in Bloom's theme, the taskbar one or not (a widget add-on works on Windows' own taskbar too):
-    /// its pill.theme is kept to the one Bloom shows and its pill.glass to 유리 효과 (Settings.Transparency), on each
-    /// theme change and as it starts.
+    /// its pill.theme is kept to the one Bloom shows, its pill.glass to 유리 효과 (Settings.Transparency) and its
+    /// pill.uiStyle to 스타일 (Settings.UiStyle: default | dew), on each theme or style change and as it starts.
     public static void FollowTheme(bool dark)
     {
         foreach (var a in All) FollowTheme(a, dark);
     }
 
-    internal static void FollowTheme(Addon a, bool dark) => FollowTheme(a.Schema, a.Values, dark, Settings.Current.Transparency != "off");
+    internal static void FollowTheme(Addon a, bool dark) =>
+        FollowTheme(a.Schema, a.Values, dark, Settings.Current.Transparency != "off", Ui.UiStyle.Normalize(Settings.Current.UiStyle));
 
-    /// Each key only while the add-on's schema has it (an older add-on has no pill.glass); written once when either changed.
-    internal static void FollowTheme(AddonSchema? schema, AddonValues? v, bool dark, bool glass)
+    /// The key an add-on reads Bloom's 스타일 from. Not pill.style: the taskbar add-on has that one already (its pills'
+    /// background: bloom | glass | windowGlass).
+    internal const string StyleKey = "pill.uiStyle";
+
+    /// Each key only while the add-on's schema has it (an older add-on has no pill.glass or pill.uiStyle, and reads
+    /// a missing pill.uiStyle as the default style); written once when any changed. `style`: a Ui.UiStyle key.
+    internal static void FollowTheme(AddonSchema? schema, AddonValues? v, bool dark, bool glass, string style = Ui.UiStyle.DefaultKey)
     {
         if (schema is null || v is null) return;
         bool changed = false;
@@ -598,6 +604,11 @@ internal static class AddonHub
         if (schema["pill.glass"] is not null && v.Bool("pill.glass") != glass)
         {
             v.Set("pill.glass", glass);
+            changed = true;
+        }
+        if (schema[StyleKey] is not null && v.Text(StyleKey) != style)
+        {
+            v.Set(StyleKey, style);
             changed = true;
         }
         if (changed) v.Flush();

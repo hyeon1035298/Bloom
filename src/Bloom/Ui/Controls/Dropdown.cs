@@ -18,6 +18,7 @@ internal sealed class Dropdown : SmoothBorder
     private readonly SmoothBorder card;
     private readonly StackPanel list = new();
     private readonly List<Row> rows = new();
+    private readonly PointerGate pointer = new();
     private int sel;
 
     public string Value { get; private set; }
@@ -88,6 +89,8 @@ internal sealed class Dropdown : SmoothBorder
             r.Add(check, GridLength.Auto);
             string vv = v;
             r.Clicked = () => Pick(vv);
+            int at = rows.Count;
+            r.MouseEnter += (_, _) => Point(at);
             rows.Add(r);
             list.Children.Add(r);
         }
@@ -95,6 +98,8 @@ internal sealed class Dropdown : SmoothBorder
         // the list's right edge under the control's right edge
         card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         popup.HorizontalOffset = ActualWidth - card.DesiredSize.Width + card.Margin.Right;
+        MenuCard.Open(card);
+        pointer.Reset();
         popup.IsOpen = true;
         Paint();
         Dispatcher.BeginInvoke(Paint, System.Windows.Threading.DispatcherPriority.Loaded);
@@ -106,6 +111,14 @@ internal sealed class Dropdown : SmoothBorder
     {
         for (int i = 0; i < rows.Count; i++) rows[i].Selected = i == sel;
         if (sel >= 0 && sel < rows.Count) rows[sel].BringIntoView();
+    }
+
+    /// 이슬: the row under the pointer is the chosen one, filled (as ↑↓ choose); the default style lights it alone.
+    private void Point(int i)
+    {
+        if (!UiStyle.Dew || i == sel || !pointer.Moved) return;
+        sel = i;
+        for (int k = 0; k < rows.Count; k++) rows[k].Selected = k == sel;
     }
 
     private void Pick(string v)

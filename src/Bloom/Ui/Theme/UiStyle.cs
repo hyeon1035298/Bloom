@@ -22,5 +22,9 @@ internal static class UiStyle
     /// here; one that does not keeps the shapes it was built with until it is built again.
     public static event Action? Changed;
 
-    internal static void RaiseChanged() => Changed?.Invoke();
+    internal static void RaiseChanged()
+    {
+        Restyles.All(); // what was built once and kept (IStyled), before the windows that subscribe rebuild theirs
+        Changed?.Invoke();
+    }
 }
