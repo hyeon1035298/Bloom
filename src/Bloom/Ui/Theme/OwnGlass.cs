@@ -42,6 +42,7 @@ internal static unsafe class OwnGlass
     private static bool broken; // composition failed: DWM's acrylic from then on
     private static bool dewBroken; // 이슬's glass failed: 이슬 windows draw their pieces themselves from then on; the default glass goes on
     private static readonly Dictionary<IntPtr, Layer> layers = [];
+    private static readonly HashSet<IntPtr> closing = []; // windows whose Closed already takes their glass away (once each, however often they switch style)
     private static readonly Dictionary<bool, (float Amount, IntPtr Factory)> factories = []; // ICompositionEffectFactory
     private static WinEventProc? onCloak; // held: Windows calls it for as long as Bloom runs
 
@@ -149,7 +150,12 @@ internal static unsafe class OwnGlass
             return IntPtr.Zero;
         };
         source.AddHook(layer.Hook);
-        w.Closed += (_, _) => Remove(hwnd);
+        if (closing.Add(hwnd))
+            w.Closed += (_, _) =>
+            {
+                closing.Remove(hwnd);
+                Remove(hwnd);
+            };
     }
 
     /// 이슬's chrome asked for something inside a window message: a failure ends 이슬's glass, never the message.
