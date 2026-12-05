@@ -127,7 +127,7 @@ internal static class NoticeQuestionsView
         var field = new Grid { VerticalAlignment = VerticalAlignment.Center };
         field.Children.Add(hint);
         field.Children.Add(box);
-        var well = new SmoothBorder { Background = Theme.P.Well, CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 3, 7, 3), Child = field, Cursor = Cursors.IBeam };
+        var well = new SmoothBorder { Background = Theme.P.Well, CornerRadius = Radii.Control(6), Padding = new Thickness(7, 3, 7, 3), Child = field, Cursor = Cursors.IBeam };
         typedMark.VerticalAlignment = VerticalAlignment.Center; // beside the line, not its top
         typedMark.Margin = new Thickness(0, 0, 9, 0);
         var typedRow = Row(typedMark, well);
@@ -179,7 +179,7 @@ internal static class NoticeQuestionsView
         g.Children.Add(mark);
         Grid.SetColumn(words, 1);
         g.Children.Add(words);
-        var row = new SmoothBorder { CornerRadius = new CornerRadius(7), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(-6, 0, 0, 0), Background = Brushes.Transparent, Child = g };
+        var row = new SmoothBorder { CornerRadius = Radii.Row(7), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(-6, 0, 0, 0), Background = Brushes.Transparent, Child = g };
         row.MouseEnter += (_, _) => row.Background = Theme.P.Hover;
         row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
         return row;

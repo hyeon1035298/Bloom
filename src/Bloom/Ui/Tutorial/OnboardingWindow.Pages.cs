@@ -238,7 +238,7 @@ internal sealed partial class OnboardingWindow
         Strip();
         page.Children.Add(Under(new SmoothBorder
         {
-            CornerRadius = new CornerRadius(11),
+            CornerRadius = Radii.Card(11),
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),

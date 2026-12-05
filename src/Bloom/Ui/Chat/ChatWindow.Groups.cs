@@ -89,7 +89,7 @@ internal sealed partial class ChatWindow
                 Background = Theme.P.Card,
                 BorderBrush = Theme.P.Accent,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = Radii.Control(6),
                 Padding = new Thickness(4, 2, 6, 3),
                 Margin = new Thickness(-5, 0, 0, 0), // the name stays about where it was
                 VerticalAlignment = VerticalAlignment.Center,
@@ -112,7 +112,7 @@ internal sealed partial class ChatWindow
         var header = new SmoothBorder
         {
             Height = 30,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Row(8),
             Margin = new Thickness(8, 0, 8, 0),
             Padding = new Thickness(8, 0, 4, 0),
             Background = Brushes.Transparent,

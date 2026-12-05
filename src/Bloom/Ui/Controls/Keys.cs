@@ -26,7 +26,7 @@ internal static class Keys
         {
             Background = Theme.P.Key,
             BottomLine = Theme.P.Shade, // a key's lower edge
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = Radii.Control(4, 20),
             Padding = new Thickness(6, 0, 6, 0),
             MinWidth = 20,
             Height = 20,

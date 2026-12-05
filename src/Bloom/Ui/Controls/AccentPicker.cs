@@ -431,7 +431,7 @@ internal sealed class AccentPicker : Grid
             stack.Children.Add(contrast);
             Root = new SmoothBorder
             {
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = Radii.Menu(10),
                 Background = p.Solid,
                 BorderBrush = p.Edge,
                 BorderThickness = new Thickness(1),

@@ -309,6 +309,28 @@ internal static class Accents
         return best;
     }
 
+    /// The least contrast of OffWhite words on 이슬's selected row (WCAG's 4.5:1 for text).
+    public const double SelectionContrast = 4.5;
+
+    /// How much OKLCH lightness SelectionShade takes off at a time.
+    private const double ShadeStep = 0.01;
+
+    /// 이슬's selected row: the accent filled under OffWhite words. A colour too light for them is darkened a step at a
+    /// time along its own hue (OKLCH lightness, chroma and hue kept where sRGB allows) until the words reach
+    /// SelectionContrast; Rose's #E04E78 becomes #CB3967. One dark enough already stays as it is.
+    public static Color SelectionShade(Color accent)
+    {
+        var c = Color.FromRgb(accent.R, accent.G, accent.B);
+        if (Contrast(c, Palette.OffWhite) >= SelectionContrast) return c;
+        var (l, chroma, h) = Oklch.From(c);
+        for (int k = 1; l - k * ShadeStep > 0; k++)
+        {
+            c = Oklch.To(l - k * ShadeStep, chroma, h);
+            if (Contrast(c, Palette.OffWhite) >= SelectionContrast) return c;
+        }
+        return Oklch.To(0, 0, h); // black: never reached, any hue clears 4.5:1 well before it
+    }
+
     public static Color Swatch(AccentPreset a, bool dark)
     {
         uint v = dark ? a.Dark : a.Light;

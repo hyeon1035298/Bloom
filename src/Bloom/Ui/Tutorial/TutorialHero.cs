@@ -86,7 +86,7 @@ internal sealed class TutorialHero : Grid
             Margin = new Thickness(0, 428, 0, 0),
         };
         lang.Picked += Pick;
-        TutorialParts.TabStop(lang, new CornerRadius(11));
+        TutorialParts.TabStop(lang, Radii.Grown(lang.CornerRadius, 2));
         // the page's one control reads its own arrows and Space, so a language is picked the same way on every page
         // that has such a choice; the window sees the key handled
         lang.KeyDown += (_, k) =>

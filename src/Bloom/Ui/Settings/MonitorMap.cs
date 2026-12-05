@@ -41,7 +41,7 @@ internal sealed class MonitorMap : SmoothBorder
     {
         this.focus = focus;
         Height = Area;
-        CornerRadius = new CornerRadius(8);
+        CornerRadius = Radii.Card(8);
         Background = Theme.P.Well;
         Margin = new Thickness(0, 12, 0, 0);
         ClipToBounds = true;

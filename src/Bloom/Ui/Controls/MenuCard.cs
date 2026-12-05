@@ -14,7 +14,7 @@ internal static class MenuCard
             Background = Theme.P.Popup,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Menu(12),
             Padding = padding,
             MinWidth = minWidth,
             Width = width,

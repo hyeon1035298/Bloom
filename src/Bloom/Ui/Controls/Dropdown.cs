@@ -28,7 +28,7 @@ internal sealed class Dropdown : SmoothBorder
     {
         this.options = options;
         Value = value;
-        CornerRadius = new CornerRadius(10);
+        CornerRadius = Radii.Control(10);
         Background = Theme.P.Well;
         BorderBrush = Theme.P.Line;
         BorderThickness = new Thickness(1);

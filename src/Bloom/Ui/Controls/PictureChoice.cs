@@ -26,7 +26,7 @@ internal sealed class PictureChoice : SmoothBorder
     public PictureChoice(IEnumerable<(string value, string label, Func<bool, FrameworkElement> picture)> options, string value)
     {
         Value = value;
-        CornerRadius = new CornerRadius(10);
+        CornerRadius = Radii.Card(10);
         Background = Theme.P.Card;
         Padding = new Thickness(2);
         Margin = new Thickness(0, 10, 0, 0);
@@ -47,7 +47,7 @@ internal sealed class PictureChoice : SmoothBorder
             stack.Children.Add(name);
             var b = new SmoothBorder
             {
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = Radii.Row(8),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(4, 8, 4, 6),
                 Margin = new Thickness(column > 0 ? 2 : 0, 0, 0, 0),

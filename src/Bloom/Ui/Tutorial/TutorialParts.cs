@@ -28,7 +28,7 @@ internal static partial class TutorialParts
             {
                 Child = words,
                 Height = 22,
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = Radii.Control(6, 22),
                 Padding = new Thickness(8, 0, 8, 0),
                 Margin = new Thickness(0, 0, 0, 10),
                 Background = Theme.P.AccentSoft,

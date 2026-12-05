@@ -372,7 +372,7 @@ internal sealed class DrawLayer
         var copy = new SmoothBorder
         {
             Background = accent,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8, 32),
             Padding = new Thickness(12, 0, 12, 0),
             Height = 32,
             Margin = new Thickness(4, 0, 2, 0),
@@ -397,7 +397,7 @@ internal sealed class DrawLayer
             Background = BarFill,
             BorderBrush = BarLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Padding = new Thickness(5),
             Child = row,
             Cursor = Cursors.Arrow,
@@ -427,7 +427,7 @@ internal sealed class DrawLayer
         {
             MinWidth = 32,
             Height = 32,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8, 32),
             Padding = new Thickness(label is null ? 0 : 9, 0, label is null ? 0 : 10, 0),
             Background = Brushes.Transparent,
             Child = content,

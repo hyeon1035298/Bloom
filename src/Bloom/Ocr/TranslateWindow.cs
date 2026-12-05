@@ -85,7 +85,7 @@ internal sealed class TranslateWindow : Window
         head.Children.Add(name);
         Grid.SetColumn(chips, 2);
         head.Children.Add(chips);
-        var close = new SmoothBorder { Width = 26, Height = 26, CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(6, 0, 0, 0), Child = Theme.Glyph(G.Close, 11, Theme.P.TextDim) };
+        var close = new SmoothBorder { Width = 26, Height = 26, CornerRadius = Radii.Control(6, 26), Background = Brushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(6, 0, 0, 0), Child = Theme.Glyph(G.Close, 11, Theme.P.TextDim) };
         close.MouseEnter += (_, _) => close.Background = Theme.P.Hover;
         close.MouseLeave += (_, _) => close.Background = Brushes.Transparent;
         close.MouseLeftButtonUp += (_, _) => Close();
@@ -255,7 +255,7 @@ internal sealed class TranslateWindow : Window
         {
             Child = Theme.T(label, 11.5, Theme.P.TextDim, Theme.Medium, false),
             Background = Theme.P.Tile,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Padding = new Thickness(8, 2, 8, 3),
             Cursor = Cursors.Hand,
             ToolTip = tip,

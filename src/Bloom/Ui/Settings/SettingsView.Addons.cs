@@ -228,7 +228,7 @@ internal sealed partial class SettingsView
             var key = new SmoothBorder
             {
                 Height = 28,
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = Radii.Control(8, 28),
                 Padding = new Thickness(12, 0, 12, 0),
                 Margin = new Thickness(0, 0, 6, 6),
                 BorderThickness = new Thickness(1),
@@ -279,7 +279,7 @@ internal sealed partial class SettingsView
             big.VerticalAlignment = VerticalAlignment.Center;
             inner = big;
         }
-        var panel = new SmoothBorder { Width = 232, Height = 84, CornerRadius = new CornerRadius(8), Background = Theme.P.Card, Child = inner };
+        var panel = new SmoothBorder { Width = 232, Height = 84, CornerRadius = Radii.Card(8), Background = Theme.P.Card, Child = inner };
         panel.Margin = new Thickness(-5, 0, 16, 0); // the picture nearer the card's edge than a line's words
         r.Add(panel, GridLength.Auto);
 

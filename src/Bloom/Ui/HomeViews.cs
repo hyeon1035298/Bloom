@@ -88,7 +88,7 @@ internal static class HomeViews
         var pill = new SmoothBorder
         {
             Height = 16,
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = Radii.Control(4, 16),
             Background = Theme.P.Tile,
             Padding = new Thickness(5, 0, 5, 0),
             Margin = new Thickness(6, 0, 0, 0),
@@ -158,7 +158,7 @@ internal static class HomeViews
         var g = Theme.Glyph(glyph, 10.5, enabled ? Theme.P.TextDim : Theme.P.Track);
         g.HorizontalAlignment = HorizontalAlignment.Center;
         g.VerticalAlignment = VerticalAlignment.Center;
-        var b = new SmoothBorder { Width = 26, Height = 22, CornerRadius = new CornerRadius(5), Background = Brushes.Transparent, Child = g, ToolTip = tip, Cursor = enabled ? Cursors.Hand : Cursors.Arrow };
+        var b = new SmoothBorder { Width = 26, Height = 22, CornerRadius = Radii.Control(5, 22), Background = Brushes.Transparent, Child = g, ToolTip = tip, Cursor = enabled ? Cursors.Hand : Cursors.Arrow };
         if (!enabled) return b;
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
@@ -203,7 +203,7 @@ internal static class HomeViews
         {
             if (ActualWidth <= 1 || ActualHeight <= 1) return;
             // the stroke inside the box, as a 1 px Border line is
-            dc.DrawGeometry(null, new Pen(line, 1) { DashStyle = Dash }, SmoothBorder.Shape(new Rect(0.5, 0.5, ActualWidth - 1, ActualHeight - 1), new CornerRadius(10), 0.5));
+            dc.DrawGeometry(null, new Pen(line, 1) { DashStyle = Dash }, SmoothBorder.Shape(new Rect(0.5, 0.5, ActualWidth - 1, ActualHeight - 1), Radii.Card(10), 0.5));
         }
     }
 
@@ -229,7 +229,7 @@ internal static class HomeViews
             Background = Theme.P.Popup,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = Radii.Control(7),
             Padding = new Thickness(2),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
@@ -261,7 +261,7 @@ internal static class HomeViews
         head.Children.Add(name);
         if (a.Plan is { Length: > 0 } plan) // not known = no badge
         {
-            var badge = new SmoothBorder { Height = 16, CornerRadius = new CornerRadius(4), Background = Theme.P.Tile, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = Theme.Label(plan, 11, Theme.P.TextDim, Theme.Medium, inBorder: true) };
+            var badge = new SmoothBorder { Height = 16, CornerRadius = Radii.Control(4, 16), Background = Theme.P.Tile, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = Theme.Label(plan, 11, Theme.P.TextDim, Theme.Medium, inBorder: true) };
             Grid.SetColumn(badge, 2);
             head.Children.Add(badge);
         }
@@ -339,7 +339,7 @@ internal static class HomeViews
         var card = new SmoothBorder
         {
             Background = Theme.P.Card,
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Padding = new Thickness(14, 12, 14, 12),
             Child = body,
             ToolTip = a.Balance?.Tip ?? string.Join("\n", a.Limits.Select(l => Tip(l, left))),
@@ -412,8 +412,8 @@ internal static class HomeViews
         var g = new Grid { Height = 4, Margin = new Thickness(0, 3, 0, 2) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(p, 0.0001), GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1 - p, 0.0001), GridUnitType.Star) });
-        g.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(2), Background = Theme.P.Track });
-        var fill = new SmoothBorder { CornerRadius = new CornerRadius(2), Background = danger ? Theme.P.Danger : Theme.P.Accent, Visibility = p <= 0 ? Visibility.Collapsed : Visibility.Visible };
+        g.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(2), Background = Theme.P.Track });
+        var fill = new SmoothBorder { CornerRadius = Radii.Control(2), Background = danger ? Theme.P.Danger : Theme.P.Accent, Visibility = p <= 0 ? Visibility.Collapsed : Visibility.Visible };
         Grid.SetColumnSpan(g.Children[0], 2);
         g.Children.Add(fill);
         return g;
@@ -454,7 +454,7 @@ internal static class HomeViews
                 stack.Children.Add(new SmoothBorder
                 {
                     Background = mk.Deadline ? Theme.P.AccentSoft : Theme.P.Tile,
-                    CornerRadius = new CornerRadius(4),
+                    CornerRadius = Radii.Control(4),
                     Padding = new Thickness(4, 0, 3, 1),
                     Margin = new Thickness(0, 2, 0, 0),
                     Child = Theme.T(mk.Label, 10.5, mk.Deadline ? Theme.P.AccentText : Theme.P.TextDim, Theme.Medium),
@@ -475,7 +475,7 @@ internal static class HomeViews
             var cell = new SmoothBorder
             {
                 Child = stack,
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = Radii.Row(8),
                 Margin = new Thickness(2, 0, 2, 0),
                 Background = i == 0 ? Theme.P.Card : Brushes.Transparent,
                 Cursor = Cursors.Hand,

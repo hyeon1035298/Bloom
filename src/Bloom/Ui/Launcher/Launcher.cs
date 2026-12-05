@@ -132,7 +132,7 @@ internal sealed partial class Launcher : Window, IChatHost
         chipText = Theme.Label("", 12.5, Theme.P.TextDim, Theme.Medium, inBorder: true);
         chip.Child = chipText;
         chip.Padding = new Thickness(8, 2, 8, 3);
-        chip.CornerRadius = new CornerRadius(6);
+        chip.CornerRadius = Radii.Control(6);
         chip.Background = Theme.P.Tile;
         chip.Margin = new Thickness(0, 0, 10, 0);
         chip.VerticalAlignment = VerticalAlignment.Center;
@@ -218,7 +218,7 @@ internal sealed partial class Launcher : Window, IChatHost
             Background = Theme.P.Popup,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8),
             Padding = new Thickness(12, 6, 12, 7),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
@@ -592,7 +592,7 @@ internal sealed partial class Launcher : Window, IChatHost
 
     private SmoothBorder BarButton(char glyph, string tip, Action click)
     {
-        var b = new SmoothBorder { Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip, Child = Theme.Glyph(glyph, 13, Theme.P.TextFaint), Margin = new Thickness(2, 0, 0, 0) };
+        var b = new SmoothBorder { Width = 28, Height = 28, CornerRadius = Radii.Control(7, 28), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip, Child = Theme.Glyph(glyph, 13, Theme.P.TextFaint), Margin = new Thickness(2, 0, 0, 0) };
         b.MouseEnter += (_, _) =>
         {
             if (b != pinButton || !Pinned) b.Background = Theme.P.Hover;

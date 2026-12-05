@@ -28,9 +28,7 @@ internal static partial class Captures
         })
             await Shot(w, dir, $"{l}-{name}", mode, text, 700);
 
-        var t = new ChatThread { Id = "qa-lang", Title = Tr("로그 분석", "Log analysis"), Model = "sonnet" };
-        t.Messages.Add(new ChatMessage { Role = "user", Text = Tr("어제 서버 로그에서 에러가 몰린 시간대 찾아줘", "Find when the errors piled up in yesterday's server log") });
-        t.Messages.Add(new ChatMessage { Role = "assistant", Text = Tr("오전 3시~4시에 에러의 62%가 몰려 있어요.", "62% of the errors fall between 3 and 4 am.") });
+        var t = LogThread("qa-lang");
         w.ShowChat(t);
         await Snap(w, dir, $"{l}-19-chat");
 
@@ -55,8 +53,7 @@ internal static partial class Captures
         ob.Close();
 
         // the question window (초기화 · 삭제 · 다시 시작) and a corner card with its button
-        var cw = ConfirmWindow.ForQa(Tr("Bloom 삭제", "Uninstall Bloom"), Tr("이 PC에서 Bloom과 시작 메뉴 바로 가기를 삭제하고 Windows 시작 시 자동 실행을 해제합니다.", "Uninstall Bloom and its Start menu shortcut from this PC, and disable launch at Windows startup."),
-            (Tr("데이터 유지", "Keep Data"), MessageBoxResult.No), (Tr("데이터 삭제", "Delete Data"), MessageBoxResult.Yes), (Tr("취소", "Cancel"), MessageBoxResult.Cancel));
+        var cw = UninstallQuestion();
         cw.WindowStartupLocation = WindowStartupLocation.Manual;
         cw.Left = cw.Top = -32000;
         cw.ShowActivated = false;
@@ -70,5 +67,18 @@ internal static partial class Captures
         await nw.Dispatcher.InvokeAsync(() => nw.Capture(Path.Combine(dir, $"{l}-x2-notice-action.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         nw.Close();
         File.WriteAllLines(Path.Combine(dir, $"{l}-missed.txt"), Misses().Order(StringComparer.Ordinal));
+    }
+
+    /// A real question window of Bloom's (설정 > 데이터 > Bloom 삭제), unshown: the sets that picture a dialog use this one.
+    private static Window UninstallQuestion() => ConfirmWindow.ForQa(Tr("Bloom 삭제", "Uninstall Bloom"), Tr("이 PC에서 Bloom과 시작 메뉴 바로 가기를 삭제하고 Windows 시작 시 자동 실행을 해제합니다.", "Uninstall Bloom and its Start menu shortcut from this PC, and disable launch at Windows startup."),
+        (Tr("데이터 유지", "Keep Data"), MessageBoxResult.No), (Tr("데이터 삭제", "Delete Data"), MessageBoxResult.Yes), (Tr("취소", "Cancel"), MessageBoxResult.Cancel));
+
+    /// A short made-up conversation (never sent) for the sets that show a chat.
+    private static ChatThread LogThread(string id)
+    {
+        var t = new ChatThread { Id = id, Title = Tr("로그 분석", "Log analysis"), Model = "sonnet" };
+        t.Messages.Add(new ChatMessage { Role = "user", Text = Tr("어제 서버 로그에서 에러가 몰린 시간대 찾아줘", "Find when the errors piled up in yesterday's server log") });
+        t.Messages.Add(new ChatMessage { Role = "assistant", Text = Tr("오전 3시~4시에 에러의 62%가 몰려 있어요.", "62% of the errors fall between 3 and 4 am.") });
+        return t;
     }
 }

@@ -22,6 +22,7 @@ internal sealed class Settings
     public string IconStyle { get; set; } = "tile"; // favorites' picture icons: soft (rose tint) | tile (Bloom's neutral tile) | card (raised card) | black
     public string Accent { get; set; } = "rose"; // Ui.Accents key: rose | lavender | sky | mint | tangerine | lemon | gray | custom
     public string? AccentCustom { get; set; } // "#RRGGBB" for Accent = "custom"
+    public string UiStyle { get; set; } = Ui.UiStyle.DefaultKey; // Ui.UiStyle key: default | dew (이슬); any other value reads as default
     public bool WinKey { get; set; } = true;
     public bool WinKeyAdmin { get; set; } // the Win key over apps run as administrator: the elevated helper (App\ElevatedWinKey.cs)
     public bool AltSpace { get; set; } = true;

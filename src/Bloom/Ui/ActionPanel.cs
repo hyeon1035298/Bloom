@@ -41,7 +41,7 @@ internal sealed class ActionPanel : SmoothBorder
         Background = Theme.P.Popup;
         BorderBrush = Theme.P.PopupLine;
         BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(12);
+        CornerRadius = Radii.Menu(12);
         Padding = new Thickness(0, 8, 0, 0);
         Lift(28, 6, 0.28);
         RenderTransformOrigin = new Point(1, 1);

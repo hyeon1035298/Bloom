@@ -240,7 +240,7 @@ internal sealed class TaskbarEditor : Border
         Grid.SetColumn(c, 2);
         g.Children.Add(c);
         // the folder open on the right: a gray fill, as the settings' own list marks its page
-        var b = new SmoothBorder { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 0, 10, 0), Margin = new Thickness(0, 1, 0, 1), Background = on ? Theme.P.Selected : Brushes.Transparent, Child = g };
+        var b = new SmoothBorder { CornerRadius = Radii.Row(8), Padding = new Thickness(8, 0, 10, 0), Margin = new Thickness(0, 1, 0, 1), Background = on ? Theme.P.Selected : Brushes.Transparent, Child = g };
         if (click is not null)
         {
             b.Cursor = Cursors.Hand;
@@ -356,10 +356,10 @@ internal sealed class TaskbarEditor : Border
         n.Margin = new Thickness(2, 6, 2, 0);
         sp.Children.Add(n);
         var cell = new Grid { ToolTip = name };
-        cell.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(10), Padding = new Thickness(0, 8, 0, 6), Background = picked ? Theme.P.AccentSoft : Brushes.Transparent, Child = sp });
+        cell.Children.Add(new SmoothBorder { CornerRadius = Radii.Row(10), Padding = new Thickness(0, 8, 0, 6), Background = picked ? Theme.P.AccentSoft : Brushes.Transparent, Child = sp });
         if (takeOut is not null)
         {
-            var x = new SmoothBorder { Width = 20, Height = 20, CornerRadius = new CornerRadius(6), Background = Theme.P.Btn, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0), ToolTip = Tr("빼기", "Remove"), Child = Theme.Glyph(G.Close, 9, Theme.P.TextDim) };
+            var x = new SmoothBorder { Width = 20, Height = 20, CornerRadius = Radii.Control(6, 20), Background = Theme.P.Btn, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0), ToolTip = Tr("빼기", "Remove"), Child = Theme.Glyph(G.Close, 9, Theme.P.TextDim) };
             ((FrameworkElement)x.Child).HorizontalAlignment = HorizontalAlignment.Center;
             ((FrameworkElement)x.Child).VerticalAlignment = VerticalAlignment.Center;
             x.MouseLeftButtonUp += (_, e) =>
@@ -375,7 +375,7 @@ internal sealed class TaskbarEditor : Border
     private static FrameworkElement AddTile(string label, Action<FrameworkElement> open)
     {
         var sp = new StackPanel { Width = 78, Margin = new Thickness(0, 0, 6, 8) };
-        var plus = new SmoothBorder { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), BorderBrush = Theme.P.EdgeStrong, BorderThickness = new Thickness(1), Child = Theme.Glyph(G.Add, 14, Theme.P.TextDim), HorizontalAlignment = HorizontalAlignment.Center };
+        var plus = new SmoothBorder { Width = 40, Height = 40, CornerRadius = Radii.Control(10, 40), BorderBrush = Theme.P.EdgeStrong, BorderThickness = new Thickness(1), Child = Theme.Glyph(G.Add, 14, Theme.P.TextDim), HorizontalAlignment = HorizontalAlignment.Center };
         ((FrameworkElement)plus.Child).HorizontalAlignment = HorizontalAlignment.Center;
         ((FrameworkElement)plus.Child).VerticalAlignment = VerticalAlignment.Center;
         sp.Children.Add(plus);
@@ -383,7 +383,7 @@ internal sealed class TaskbarEditor : Border
         n.TextAlignment = TextAlignment.Center;
         n.Margin = new Thickness(0, 6, 0, 0);
         sp.Children.Add(n);
-        var b = new SmoothBorder { CornerRadius = new CornerRadius(10), Padding = new Thickness(0, 8, 0, 6), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = sp };
+        var b = new SmoothBorder { CornerRadius = Radii.Row(10), Padding = new Thickness(0, 8, 0, 6), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = sp };
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonUp += (_, e) =>
@@ -634,7 +634,7 @@ internal sealed class TaskbarEditor : Border
     {
         var (popup, body) = Pop(under, 320);
         var search = new TextBox { FontFamily = Theme.Sans, FontSize = 13, Foreground = Theme.P.Text, CaretBrush = Theme.P.Accent, Background = Theme.P.Well, BorderThickness = new Thickness(0), Padding = new Thickness(8, 5, 8, 6), Template = Launcher.BareTextBox(), Tag = (Func<Key, bool>)(_ => false) };
-        body.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(8), Background = Theme.P.Well, Child = search });
+        body.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(8), Background = Theme.P.Well, Child = search });
         var label = Theme.T(Tr("시작 메뉴의 앱", "Start Menu Apps"), 11.5, Theme.P.TextFaint, Theme.Semi);
         label.Margin = new Thickness(4, 10, 0, 4);
         body.Children.Add(label);
@@ -669,7 +669,7 @@ internal sealed class TaskbarEditor : Border
                 var e = Theme.Label(why, 11.5, Theme.P.TextFaint, Theme.Regular);
                 Grid.SetColumn(e, 2);
                 g.Children.Add(e);
-                var row = new SmoothBorder { CornerRadius = new CornerRadius(7), Padding = new Thickness(6, 0, 6, 0), Child = g, Opacity = can ? 1 : 0.45, Background = Brushes.Transparent };
+                var row = new SmoothBorder { CornerRadius = Radii.Row(7), Padding = new Thickness(6, 0, 6, 0), Child = g, Opacity = can ? 1 : 0.45, Background = Brushes.Transparent };
                 if (can)
                 {
                     string path = a.Path;

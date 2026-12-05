@@ -123,7 +123,7 @@ internal sealed class MonthView : SmoothBorder
             stack.Children.Add(new SmoothBorder
             {
                 Background = m.Deadline ? Theme.P.AccentSoft : Theme.P.Tile,
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = Radii.Control(4),
                 Padding = new Thickness(4, 0, 3, 1),
                 Margin = new Thickness(0, 1.5, 0, 0),
                 Opacity = m.Hit ? 1 : 0.35,
@@ -133,7 +133,7 @@ internal sealed class MonthView : SmoothBorder
         var b = new SmoothBorder
         {
             Child = stack,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Row(8),
             Margin = new Thickness(1.5),
             ClipToBounds = true,
             Background = selected ? Theme.P.Selected : Brushes.Transparent,
@@ -165,7 +165,7 @@ internal sealed class MonthView : SmoothBorder
             MinWidth = 26,
             Height = 24,
             Padding = new Thickness(6, 0, 6, 0),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
             ToolTip = tip,

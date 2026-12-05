@@ -34,8 +34,8 @@ internal sealed class LevelSlider : StackPanel
         text.Margin = new Thickness(0, 0, 10, 0);
         Children.Add(text);
         track = new Grid { Width = TrackWidth, Height = 22, Background = Brushes.Transparent, Cursor = Cursors.Hand };
-        track.Children.Add(new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Theme.P.Track, VerticalAlignment = VerticalAlignment.Center });
-        fill = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        track.Children.Add(new Border { Height = 4, CornerRadius = Radii.Control(2, 4), Background = Theme.P.Track, VerticalAlignment = VerticalAlignment.Center });
+        fill = new Border { Height = 4, CornerRadius = Radii.Control(2, 4), Background = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         track.Children.Add(fill);
         // a raised disc with the accent in its middle
         knob = new Grid { Width = KnobSize, Height = KnobSize, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };

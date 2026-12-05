@@ -21,7 +21,7 @@ internal sealed class ToggleKey : SmoothBorder
     public ToggleKey(string label, bool value, char icon = '\0')
     {
         on = value;
-        CornerRadius = new CornerRadius(8);
+        CornerRadius = Radii.Control(8, 28);
         Height = 28;
         Padding = new Thickness(12, 0, 12, 0);
         BorderThickness = new Thickness(1);

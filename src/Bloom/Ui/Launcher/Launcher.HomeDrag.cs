@@ -158,7 +158,7 @@ internal sealed partial class Launcher
         if (h.Block is Grid block)
         {
             h.Gap = Math.Min(block.ActualHeight, LiftMax);
-            var plate = new SmoothBorder { Background = Theme.P.Raised, BorderBrush = Theme.P.PopupLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Margin = new Thickness(8, 0, 8, 0), Height = h.Gap, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+            var plate = new SmoothBorder { Background = Theme.P.Raised, BorderBrush = Theme.P.PopupLine, BorderThickness = new Thickness(1), CornerRadius = Radii.Card(10), Margin = new Thickness(8, 0, 8, 0), Height = h.Gap, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
             plate.Lift(22, 5, 0.35);
             h.Plate = plate;
             block.Children.Insert(0, plate);

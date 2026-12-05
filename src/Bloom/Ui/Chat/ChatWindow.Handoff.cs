@@ -96,7 +96,7 @@ internal sealed partial class ChatWindow
         var extraGrid = new Grid();
         extraGrid.Children.Add(extraHint);
         extraGrid.Children.Add(extra);
-        var well = new SmoothBorder { Background = Theme.P.Well, BorderBrush = Theme.P.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 9, 12, 9), Child = extraGrid, Cursor = Cursors.IBeam };
+        var well = new SmoothBorder { Background = Theme.P.Well, BorderBrush = Theme.P.Line, BorderThickness = new Thickness(1), CornerRadius = Radii.Card(8), Padding = new Thickness(12, 9, 12, 9), Child = extraGrid, Cursor = Cursors.IBeam };
         well.MouseLeftButtonDown += (_, _) => extra.Focus();
         card.Children.Add(Field(Tr("덧붙일 말", "Add a note"), well));
 
@@ -110,7 +110,7 @@ internal sealed partial class ChatWindow
         buttons.Children.Add(GhostButton(null, Tr("취소", "Cancel"), CloseHandoff));
         var goWords = Theme.T(Tr("새 스레드 만들기", "Start thread"), 12, Theme.P.Solid, Theme.Semi, false);
         goWords.VerticalAlignment = VerticalAlignment.Center;
-        var go = new SmoothBorder { Height = 30, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), Background = Theme.P.Text, Child = goWords, Cursor = Cursors.Hand, ToolTip = "Ctrl+Enter" };
+        var go = new SmoothBorder { Height = 30, CornerRadius = Radii.Control(8, 30), Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), Background = Theme.P.Text, Child = goWords, Cursor = Cursors.Hand, ToolTip = "Ctrl+Enter" };
         bool going = false;
         async void Go()
         {
@@ -147,7 +147,7 @@ internal sealed partial class ChatWindow
             Background = Theme.P.Popup,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Padding = new Thickness(22, 20, 22, 18),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,

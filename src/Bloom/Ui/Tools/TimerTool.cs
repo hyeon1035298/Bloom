@@ -176,7 +176,7 @@ internal sealed class TimerTool : ITool
         inner.Children.Add(reading);
         Grid.SetColumn(arrows, 1);
         inner.Children.Add(arrows);
-        var well = new SmoothBorder { Background = Theme.P.Well, CornerRadius = new CornerRadius(8), Padding = new Thickness(2, 3, 2, 3), Child = inner, Cursor = Cursors.IBeam };
+        var well = new SmoothBorder { Background = Theme.P.Well, CornerRadius = Radii.Control(8), Padding = new Thickness(2, 3, 2, 3), Child = inner, Cursor = Cursors.IBeam };
         well.MouseLeftButtonDown += (_, _) => box.Focus();
         well.MouseWheel += (_, e) =>
         {
@@ -192,7 +192,7 @@ internal sealed class TimerTool : ITool
     /// A ▲ or ▼ beside a unit's number.
     private static SmoothBorder Arrow(char glyph, string tip, Action click)
     {
-        var b = new SmoothBorder { Width = 15, Height = 13, CornerRadius = new CornerRadius(4), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip, Child = Theme.Glyph(glyph, 8, Theme.P.TextDim) };
+        var b = new SmoothBorder { Width = 15, Height = 13, CornerRadius = Radii.Control(4, 13), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip, Child = Theme.Glyph(glyph, 8, Theme.P.TextDim) };
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonDown += (_, e) => e.Handled = true; // the well would take the focus to the number
@@ -211,7 +211,7 @@ internal sealed class TimerTool : ITool
         {
             Margin = new Thickness(6, 0, 0, 0),
             Padding = new Thickness(14, 0, 14, 0),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8),
             Background = Theme.P.AccentSoft,
             Cursor = Cursors.Hand,
             ToolTip = "Enter",

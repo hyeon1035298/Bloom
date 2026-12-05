@@ -173,7 +173,7 @@ internal static class AddonConsent
         }
         return new SmoothBorder
         {
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = Radii.Card(9),
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),

@@ -21,8 +21,8 @@ internal sealed class SeekBar : Grid
     {
         Height = 18;
         Background = Brushes.Transparent; // hit-testing over the whole height
-        track = new SmoothBorder { Height = 4, CornerRadius = new CornerRadius(2), Background = Theme.P.Track, VerticalAlignment = VerticalAlignment.Center };
-        fill = new SmoothBorder { Height = 4, CornerRadius = new CornerRadius(2), Background = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        track = new SmoothBorder { Height = 4, CornerRadius = Radii.Control(2, 4), Background = Theme.P.Track, VerticalAlignment = VerticalAlignment.Center };
+        fill = new SmoothBorder { Height = 4, CornerRadius = Radii.Control(2, 4), Background = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
         thumb = new SmoothBorder { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         Children.Add(track);
         Children.Add(fill);

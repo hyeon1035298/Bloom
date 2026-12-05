@@ -40,7 +40,7 @@ internal sealed class Row : SmoothBorder
     {
         Item = item;
         Height = height;
-        CornerRadius = new CornerRadius(8);
+        CornerRadius = Radii.Row(8);
         Margin = new Thickness(8, 0, 8, 0);
         Padding = new Thickness(0, 0, 16, 0);
         Background = Brushes.Transparent;
@@ -201,7 +201,7 @@ internal sealed class Row : SmoothBorder
         {
             Child = sp,
             Background = Theme.P.Key,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Padding = new Thickness(8, 3, 9, 4),
             Margin = new Thickness(10, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
@@ -283,7 +283,7 @@ internal sealed class Row : SmoothBorder
     /// accent, the subtitle beside them, a chevron saying whether its cards show (`open`).
     public static Row AddTile(ResultItem item, bool open)
     {
-        var r = new Row(item, 44) { CornerRadius = new CornerRadius(10), Margin = new Thickness(16, 8, 16, 4), Padding = new Thickness(0), Cursor = Cursors.Hand };
+        var r = new Row(item, 44) { CornerRadius = Radii.Row(10), Margin = new Thickness(16, 8, 16, 4), Padding = new Thickness(0), Cursor = Cursors.Hand };
         var frame = new Grid();
         r.Child = frame;
         frame.Children.Add(HomeViews.Dashes(Theme.P.Track));
@@ -304,7 +304,7 @@ internal sealed class Row : SmoothBorder
     /// when hovered or selected. Pressed it adds its block, dragged it goes where it is let go (Launcher.HomeDrag.cs).
     public static Row Card(ResultItem item)
     {
-        var r = new Row(item, 54) { CornerRadius = new CornerRadius(10), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), Margin = new Thickness(16, 3, 16, 3), Cursor = Cursors.Hand };
+        var r = new Row(item, 54) { CornerRadius = Radii.Card(10), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), Margin = new Thickness(16, 3, 16, 3), Cursor = Cursors.Hand };
         var icon = Icons.Build(item.Icon);
         icon.Margin = new Thickness(0, 0, 12, 0);
         r.Add(icon, GridLength.Auto);
@@ -327,7 +327,7 @@ internal sealed class Row : SmoothBorder
     /// The calculator answer: the expression on the left, the result large on the right.
     public static Row Calc(ResultItem item)
     {
-        var r = new Row(item, 96) { CornerRadius = new CornerRadius(12), Margin = new Thickness(8, 4, 8, 6), Padding = new Thickness(0) };
+        var r = new Row(item, 96) { CornerRadius = Radii.Card(12), Margin = new Thickness(8, 4, 8, 6), Padding = new Thickness(0) };
         r.Cells.ColumnDefinitions.Clear();
         var card = new Grid();
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -352,7 +352,7 @@ internal sealed class Row : SmoothBorder
         right.Children.Add(cap2);
         Grid.SetColumn(right, 2);
         card.Children.Add(right);
-        var frame = new SmoothBorder { Background = Theme.P.Card, BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = card };
+        var frame = new SmoothBorder { Background = Theme.P.Card, BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), CornerRadius = Radii.Card(12), Child = card };
         r.Child = frame;
         r.CalcFrame = frame;
         return r;

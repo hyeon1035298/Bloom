@@ -94,7 +94,7 @@ internal sealed class MdPane : Grid, IComposerHost
             Background = Theme.P.Popup,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8),
             Padding = new Thickness(11, 5, 11, 6),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,

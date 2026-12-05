@@ -57,7 +57,7 @@ internal sealed class TextField : StackPanel
         var well = new SmoothBorder
         {
             Background = Theme.P.Well,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8),
             Padding = new Thickness(10, 5, 10, 6),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.IBeam,

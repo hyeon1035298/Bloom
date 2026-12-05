@@ -111,15 +111,16 @@ internal static class ColorPick
         var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 7) };
         line.Children.Add(swatch);
         line.Children.Add(hex);
+        var magRadius = Radii.Card(11); // the lens's top corners run 1 px inside it, along its border
         var card = new StackPanel();
-        card.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(10, 10, 0, 0), ClipToBounds = true, Child = lens });
+        card.Children.Add(new SmoothBorder { CornerRadius = Radii.Top(Radii.Grown(magRadius, -1)), ClipToBounds = true, Child = lens });
         card.Children.Add(line);
         var mag = new SmoothBorder
         {
             Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x1E, 0x19, 0x1C)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(11),
+            CornerRadius = magRadius,
             Child = card,
             IsHitTestVisible = false,
         };
@@ -129,7 +130,7 @@ internal static class ColorPick
             Background = new SolidColorBrush(Color.FromArgb(0xEB, 0x1E, 0x19, 0x1C)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = Radii.Control(10),
             Padding = new Thickness(14, 8, 14, 9),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,

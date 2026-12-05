@@ -227,7 +227,7 @@ internal sealed partial class Launcher
         {
             Child = Theme.Label(label, 12, accent ? Theme.P.AccentText : Theme.P.TextDim, Theme.Medium, inBorder: true),
             Background = accent ? Theme.P.AccentSoft : Theme.P.Tile,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Padding = new Thickness(8, 2, 8, 3),
             Cursor = Cursors.Hand,
             VerticalAlignment = VerticalAlignment.Center,
@@ -243,7 +243,7 @@ internal sealed partial class Launcher
     private FrameworkElement Back()
     {
         var g = Theme.Glyph('', 14, Theme.P.TextDim);
-        var b = new SmoothBorder { Child = g, Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        var b = new SmoothBorder { Child = g, Width = 22, Height = 22, CornerRadius = Radii.Control(6, 22), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonUp += (_, e) =>
@@ -271,7 +271,7 @@ internal sealed partial class Launcher
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         sp.Children.Add(caps);
         sp.Children.Add(t);
-        var b = new SmoothBorder { Child = sp, CornerRadius = new CornerRadius(6), Padding = new Thickness(2, 2, 6, 2), Background = Brushes.Transparent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
+        var b = new SmoothBorder { Child = sp, CornerRadius = Radii.Control(6), Padding = new Thickness(2, 2, 6, 2), Background = Brushes.Transparent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonUp += (_, e) =>
@@ -294,7 +294,7 @@ internal sealed partial class Launcher
         var b = new SmoothBorder
         {
             Child = sp,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Padding = new Thickness(8, 3, 9, 4),
             Background = on ? Theme.P.Accent : Theme.P.Key,
             Cursor = Cursors.Hand,

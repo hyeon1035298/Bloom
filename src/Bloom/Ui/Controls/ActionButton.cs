@@ -23,7 +23,7 @@ internal static class ActionButton
         var b = new SmoothBorder
         {
             Child = Theme.Label(label, 13, look.AccentInk, Theme.Medium, inBorder: true),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8, 32),
             Height = 32,
             Padding = new Thickness(16, 0, 16, 0),
             Margin = new Thickness(8, 0, 0, 0),
@@ -44,7 +44,7 @@ internal static class ActionButton
         var b = new SmoothBorder
         {
             Child = Theme.Label(label, 13, ink, Theme.Medium, inBorder: true),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8, 32),
             Height = 32,
             Padding = new Thickness(16, 0, 16, 0),
             Margin = new Thickness(8, 0, 0, 0),

@@ -122,7 +122,7 @@ internal sealed class ChatView : Grid, IComposerHost
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8),
             Padding = new Thickness(8, 5, 10, 5),
             ToolTip = path,
         };
@@ -202,7 +202,7 @@ internal sealed class ChatView : Grid, IComposerHost
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = Radii.Card(10),
             Padding = new Thickness(10, 8, 8, 8),
             Margin = new Thickness(0, 8, 0, 0),
             MaxWidth = 520,
@@ -229,7 +229,7 @@ internal sealed class ChatView : Grid, IComposerHost
         {
             Child = Theme.T(label, 12, Theme.P.TextDim, Theme.Medium, false),
             Background = Theme.P.Key,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Padding = new Thickness(9, 3, 9, 4),
             Margin = new Thickness(6, 0, 0, 0),
             Cursor = System.Windows.Input.Cursors.Hand,
@@ -424,7 +424,7 @@ internal sealed class ChatView : Grid, IComposerHost
         if (TryLoadPicture(path, 300) is not { } pic) return FileChip(path, true);
         var view = new Image { Source = pic, Stretch = Stretch.Uniform, MaxWidth = 150, MaxHeight = 110 };
         RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
-        var b = new SmoothBorder { CornerRadius = new CornerRadius(10), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), ClipToBounds = true, Child = view, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = Path.GetFileName(path) };
+        var b = new SmoothBorder { CornerRadius = Radii.Card(10), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), ClipToBounds = true, Child = view, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = Path.GetFileName(path) };
         b.MouseLeftButtonUp += (_, e) =>
         {
             Launch.Open(path);
@@ -486,7 +486,7 @@ internal sealed class ChatView : Grid, IComposerHost
             var lens = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0) };
             var view = new Image { Source = pic, Stretch = Stretch.Uniform, MaxWidth = 380, MaxHeight = 190 };
             RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
-            lens.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(12), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), ClipToBounds = true, Child = view, HorizontalAlignment = HorizontalAlignment.Center });
+            lens.Children.Add(new SmoothBorder { CornerRadius = Radii.Card(12), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), ClipToBounds = true, Child = view, HorizontalAlignment = HorizontalAlignment.Center });
             var lt = Theme.T(Tr("이 화면에 대해 물어보세요", "Ask about this screen"), 16, Theme.P.Text, Theme.Medium, false);
             lt.HorizontalAlignment = HorizontalAlignment.Center;
             lt.Margin = new Thickness(0, 16, 0, 6);
@@ -520,7 +520,7 @@ internal sealed class ChatView : Grid, IComposerHost
                 RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
                 col.Children.Add(new SmoothBorder
                 {
-                    CornerRadius = new CornerRadius(10),
+                    CornerRadius = Radii.Card(10),
                     BorderBrush = Theme.P.CardLine,
                     BorderThickness = new Thickness(1),
                     HorizontalAlignment = HorizontalAlignment.Right,
@@ -548,7 +548,7 @@ internal sealed class ChatView : Grid, IComposerHost
                 var chip = new SmoothBorder
                 {
                     Background = Theme.P.Tile,
-                    CornerRadius = new CornerRadius(6),
+                    CornerRadius = Radii.Control(6),
                     Padding = new Thickness(8, 2, 8, 3),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     Margin = new Thickness(0, 0, 0, 5),
@@ -649,7 +649,7 @@ internal sealed class ChatView : Grid, IComposerHost
             Background = Theme.P.Card,
             BorderBrush = Theme.P.Accent,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Padding = new Thickness(14, 11, 14, 12),
             Margin = new Thickness(0, 10, 0, 2),
             Child = col,
@@ -706,7 +706,7 @@ internal sealed class ChatView : Grid, IComposerHost
             Background = fill,
             BorderBrush = line,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Padding = new Thickness(14, 11, 14, 12),
             Margin = new Thickness(0, 10, 0, 2),
             MaxWidth = 520,
@@ -739,7 +739,7 @@ internal sealed class ChatView : Grid, IComposerHost
         return new SmoothBorder
         {
             Background = Theme.P.Code,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Card(8),
             Padding = new Thickness(10, 7, 10, 8),
             Margin = new Thickness(0, 0, 0, 10),
             Child = scroll,
@@ -754,7 +754,7 @@ internal sealed class ChatView : Grid, IComposerHost
         var b = new SmoothBorder
         {
             Background = main ? Theme.P.Accent : Theme.P.Key,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8),
             Padding = new Thickness(12, 5, 12, 6),
             Margin = new Thickness(0, 0, 6, 0),
             Cursor = System.Windows.Input.Cursors.Hand,
@@ -787,7 +787,7 @@ internal sealed class ChatView : Grid, IComposerHost
         {
             Child = sp,
             Background = Brushes.Transparent,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Padding = new Thickness(7, 3, 9, 4),
             Margin = new Thickness(-7, 6, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,

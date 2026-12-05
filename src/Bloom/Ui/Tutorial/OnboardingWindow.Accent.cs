@@ -120,7 +120,7 @@ internal sealed partial class OnboardingWindow
             Background = ground,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Menu(12),
             Padding = new Thickness(16, 16, 16, 14),
             Width = AccentWidth,
             Margin = new Thickness(ShadowSide, 4, ShadowSide, 20), // room for the shadow inside the popup

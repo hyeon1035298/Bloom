@@ -453,7 +453,7 @@ internal sealed partial class SettingsView
             legend.Children.Add(item);
         }
         var box = new StackPanel { Margin = new Thickness(12, 2, 12, 12) };
-        box.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(3), Background = Theme.P.Track, Child = bar, ClipToBounds = true });
+        box.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(3), Background = Theme.P.Track, Child = bar, ClipToBounds = true });
         box.Children.Add(legend);
         return box;
     }

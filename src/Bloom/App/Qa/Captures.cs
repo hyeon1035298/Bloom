@@ -88,6 +88,7 @@ internal static partial class Captures
         ["datareset"] = DataResetScreens,
         ["hidden"] = HiddenScreens,
         ["tutorial"] = TutorialScreens,
+        ["styles"] = StyleScreens,
     };
 
     public static async Task Run(Host host, string dir)

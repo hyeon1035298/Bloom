@@ -87,7 +87,7 @@ internal sealed partial class ChatWindow
             Background = Theme.P.Popup,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Margin = new Thickness(24, 4, 24, 14),
             MaxWidth = ReadWidth,
             Child = box,
@@ -211,7 +211,7 @@ internal sealed partial class ChatWindow
         var b = new SmoothBorder
         {
             Height = 28,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8, 28),
             Padding = new Thickness(9, 0, 9, 0),
             Background = Brushes.Transparent,
             Child = sp,
@@ -276,7 +276,7 @@ internal sealed partial class ChatWindow
         var b = new SmoothBorder
         {
             Background = Theme.P.Key,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8),
             Padding = new Thickness(10, 5, 11, 6),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,

@@ -176,7 +176,7 @@ internal sealed partial class SettingsView
         }
         var chip = new ToggleKey(OptionLabel("pill.edge", "windows")!, windows) { VerticalAlignment = VerticalAlignment.Top };
         chip.Changed += _ => UseWindows(false);
-        TutorialParts.TabStop(chip, new CornerRadius(10));
+        TutorialParts.TabStop(chip, Radii.Grown(chip.CornerRadius, 2));
         // Enter is the chip's own while it has the keyboard (SettingsView.HandleKey leaves it), not the selected line's
         TutorialParts.Keys(chip, () => UseWindows(true), enter: true);
         if (edgeChipFocus)

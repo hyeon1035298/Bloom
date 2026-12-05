@@ -160,7 +160,7 @@ internal sealed partial class ChatWindow
         var header = new SmoothBorder
         {
             Height = 30,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Row(8),
             Margin = new Thickness(8, 0, 8, 0),
             Padding = new Thickness(8, 0, 4, 0),
             Background = Brushes.Transparent,
@@ -192,7 +192,7 @@ internal sealed partial class ChatWindow
     private static SmoothBorder MoreLink(string text, Action click)
     {
         var t = Theme.T(text, 12, Theme.P.TextFaint, Theme.Regular, false);
-        var b = new SmoothBorder { Child = t, Height = 28, CornerRadius = new CornerRadius(8), Padding = new Thickness(36, 0, 10, 0), Margin = new Thickness(8, 0, 8, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        var b = new SmoothBorder { Child = t, Height = 28, CornerRadius = Radii.Row(8), Padding = new Thickness(36, 0, 10, 0), Margin = new Thickness(8, 0, 8, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         t.VerticalAlignment = VerticalAlignment.Center;
         b.MouseEnter += (_, _) =>
         {
@@ -251,7 +251,7 @@ internal sealed partial class ChatWindow
         var item = new SmoothBorder
         {
             Height = 32,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Row(8),
             Margin = new Thickness(8, 0, 8, 0),
             Padding = new Thickness(26, 0, 6, 0),
             Background = on ? Theme.P.Selected : Brushes.Transparent,
@@ -425,7 +425,7 @@ internal sealed partial class ChatWindow
     private static SmoothBorder Badge() => new()
     {
         Background = Theme.P.Key,
-        CornerRadius = new CornerRadius(5),
+        CornerRadius = Radii.Control(5),
         Padding = new Thickness(5, 1, 5, 2),
         VerticalAlignment = VerticalAlignment.Center,
         Child = Theme.T("T3", 11, Theme.P.TextDim, Theme.Semi, false),
@@ -489,7 +489,7 @@ internal sealed partial class ChatWindow
             Background = on ? Theme.P.Selected : Theme.P.Card,
             BorderBrush = on ? Theme.P.Accent : Theme.P.CardLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Padding = new Thickness(12, 9, 12, 10),
             Margin = new Thickness(4),
             Cursor = Cursors.Hand,

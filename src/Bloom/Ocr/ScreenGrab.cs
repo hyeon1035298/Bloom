@@ -148,7 +148,7 @@ internal static class ScreenGrab
         var size = new SmoothBorder
         {
             Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x1E, 0x19, 0x1C)),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Padding = new Thickness(7, 2, 7, 3),
             Child = Theme.T("", 11.5, Palette.OffWhiteBrush, Theme.Medium, false),
             Visibility = Visibility.Collapsed,
@@ -162,7 +162,7 @@ internal static class ScreenGrab
             Background = new SolidColorBrush(Color.FromArgb(0xEB, 0x1E, 0x19, 0x1C)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = Radii.Control(10),
             Padding = new Thickness(14, 8, 14, 9),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,

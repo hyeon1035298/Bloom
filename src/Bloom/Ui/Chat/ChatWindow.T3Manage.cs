@@ -108,7 +108,7 @@ internal sealed partial class ChatWindow
             Background = Theme.P.Card,
             BorderBrush = Theme.P.Accent,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6),
             Padding = new Thickness(4, 2, 6, 3),
             Margin = new Thickness(-5, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,

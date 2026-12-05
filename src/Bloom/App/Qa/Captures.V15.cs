@@ -78,18 +78,8 @@ internal static partial class Captures
         Made("업무", "Work", false, open, threads[1]);
         Made("여행", "Trips", true, threads[2]);
         var study = Made("공부", "Study", false, threads[3]);
-        // T3's section under the chats: made-up threads, nothing asked of T3 (QuietT3)
         var t3 = host.Chats.T3;
-        var link = t3.Link;
-        t3.Link = new QuietT3();
-        DateTime utc = DateTime.UtcNow;
-        t3.SetForQa(new List<T3Row>
-        {
-            new("qa-t1", "p1", Tr("결제 화면 테스트 보강", "Shore up the checkout tests"), "running", "claudeAgent", "claude-opus-5-5", utc.AddMinutes(-2), false, 0),
-            new("qa-t2", "p1", Tr("로그인 범위 정하기", "Scope the login rework"), "waiting", "claudeAgent", "claude-opus-5-5", utc.AddMinutes(-9), false, 1),
-            new("qa-t3", "p1", Tr("의존성 올리기", "Bump the dependencies"), "idle", "claudeAgent", "claude-sonnet-5-5", utc.AddHours(-1), false, 0, Pinned: true),
-            new("qa-t4", "p2", Tr("README 번역 점검", "Check the README translation"), "idle", "codex", "gpt-6", utc.AddDays(-1), true, 0),
-        }, new List<T3Project> { new("p1", "shop-web", null, null, null, null), new("p2", "docs", null, null, null, null) });
+        var link = MadeUpT3(host);
         var cw = new ChatWindow(host, open) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false };
         try
         {
@@ -150,8 +140,7 @@ internal static partial class Captures
         finally
         {
             cw.Close();
-            t3.Link = link;
-            t3.SetForQa(new List<T3Row>(), new List<T3Project>());
+            RealT3(host, link);
             host.Chats.SetLiveForQa(open, false);
             foreach (var g in host.Chats.Groups.ToList()) host.Chats.DeleteGroup(g);
             foreach (var t in threads) host.Chats.Threads.Remove(t);
@@ -203,6 +192,30 @@ internal static partial class Captures
         await Snap(w, dir, $"{l}-dark-u5-home-edit");
         w.ToggleHomeEdit();
         await Task.Delay(300);
+    }
+
+    /// T3's section under the chats with made-up threads, nothing asked of T3 (QuietT3). Returns the link it stood in
+    /// for, which RealT3 puts back.
+    private static IT3Link MadeUpT3(Host host)
+    {
+        var t3 = host.Chats.T3;
+        var link = t3.Link;
+        t3.Link = new QuietT3();
+        DateTime utc = DateTime.UtcNow;
+        t3.SetForQa(new List<T3Row>
+        {
+            new("qa-t1", "p1", Tr("결제 화면 테스트 보강", "Shore up the checkout tests"), "running", "claudeAgent", "claude-opus-5-5", utc.AddMinutes(-2), false, 0),
+            new("qa-t2", "p1", Tr("로그인 범위 정하기", "Scope the login rework"), "waiting", "claudeAgent", "claude-opus-5-5", utc.AddMinutes(-9), false, 1),
+            new("qa-t3", "p1", Tr("의존성 올리기", "Bump the dependencies"), "idle", "claudeAgent", "claude-sonnet-5-5", utc.AddHours(-1), false, 0, Pinned: true),
+            new("qa-t4", "p2", Tr("README 번역 점검", "Check the README translation"), "idle", "codex", "gpt-6", utc.AddDays(-1), true, 0),
+        }, new List<T3Project> { new("p1", "shop-web", null, null, null, null), new("p2", "docs", null, null, null, null) });
+        return link;
+    }
+
+    private static void RealT3(Host host, IT3Link link)
+    {
+        host.Chats.T3.Link = link;
+        host.Chats.T3.SetForQa(new List<T3Row>(), new List<T3Project>());
     }
 
     // Made-up work notices worded exactly as Notices words the real ones (the pictures show the app's own text).

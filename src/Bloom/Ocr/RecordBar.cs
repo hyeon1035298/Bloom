@@ -98,7 +98,7 @@ internal sealed class RecordBar : Window
             Background = ink.Popup,
             BorderBrush = ink.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Child = layers,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = bottom ? VerticalAlignment.Bottom : VerticalAlignment.Top,
@@ -389,7 +389,7 @@ internal sealed class RecordBar : Window
         {
             Height = 32,
             Padding = new Thickness(12, 0, 12, 0),
-            CornerRadius = new CornerRadius(capsule ? 16 : 8),
+            CornerRadius = Radii.Control(capsule ? 16 : 8),
             Cursor = Cursors.Hand,
             Child = sp,
             ToolTip = Tr("시작 (Enter) · 3초 뒤 녹화합니다", "Start (Enter) · Recording starts in 3 seconds"),
@@ -411,7 +411,7 @@ internal sealed class RecordBar : Window
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         sp.Children.Add(check);
         sp.Children.Add(label);
-        var k = new SmoothBorder { Height = 28, CornerRadius = new CornerRadius(capsule ? 14 : 8), Cursor = Cursors.Hand, Child = sp, BorderThickness = new Thickness(1) };
+        var k = new SmoothBorder { Height = 28, CornerRadius = Radii.Control(capsule ? 14 : 8, 28), Cursor = Cursors.Hand, Child = sp, BorderThickness = new Thickness(1) };
         void Paint()
         {
             bool v = on();
@@ -440,7 +440,7 @@ internal sealed class RecordBar : Window
         {
             Width = 28,
             Height = 28,
-            CornerRadius = new CornerRadius(capsule ? 14 : 8),
+            CornerRadius = Radii.Control(capsule ? 14 : 8, 28),
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
             ToolTip = tip,
@@ -463,7 +463,7 @@ internal sealed class RecordBar : Window
         g.Margin = new Thickness(0, 0, 6, 0);
         sp.Children.Add(g);
         sp.Children.Add(Theme.Label(text, 12, ink.Text, Theme.Medium, inBorder: true));
-        var b = ButtonLook.Apply(new SmoothBorder { Height = height, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Child = sp }, ink);
+        var b = ButtonLook.Apply(new SmoothBorder { Height = height, Padding = new Thickness(10, 0, 10, 0), CornerRadius = Radii.Control(8, height), Cursor = Cursors.Hand, Child = sp }, ink);
         b.MouseLeftButtonUp += (_, e) =>
         {
             click();

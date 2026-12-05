@@ -404,7 +404,7 @@ internal static class TokenViews
         return new SmoothBorder
         {
             Background = Theme.P.Card, // a fill only, as the home's other cards
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Card(8),
             Padding = new Thickness(11, 7, 9, 8),
             Margin = new Thickness(3, 0, 3, 0),
             Child = stack,
@@ -459,7 +459,7 @@ internal static class TokenViews
                 Child = text,
                 MinWidth = 30,
                 Padding = new Thickness(7, 2, 7, 3),
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = Radii.Control(6),
                 Background = on ? Theme.P.Edge : Brushes.Transparent,
                 Cursor = on ? Cursors.Arrow : Cursors.Hand,
                 ToolTip = Long(p),

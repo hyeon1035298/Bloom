@@ -97,7 +97,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             Background = Theme.P.Popup,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = Radii.Control(10),
             Padding = new Thickness(14, 7, 14, 8),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
@@ -555,7 +555,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         {
             Height = 28,
             Background = Brushes.Transparent,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8, 28),
             Padding = new Thickness(10, 0, 10, 0),
             Margin = new Thickness(2, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,

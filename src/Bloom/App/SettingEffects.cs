@@ -40,6 +40,17 @@ internal static class SettingEffects
         Ui.Theme.Apply(theme);
     }
 
+    /// 스타일: every window repaints (Theme.Changed), then UiStyle.Changed tells the windows that subscribe to it to
+    /// rebuild the shapes they build once. An unknown value is kept as the default.
+    public static void UiStyle(string style)
+    {
+        var s = Settings.Current;
+        s.UiStyle = Ui.UiStyle.Normalize(style);
+        Settings.Save();
+        Ui.Theme.Apply(s.Theme);
+        Ui.UiStyle.RaiseChanged();
+    }
+
     /// 유리 효과: every window repaints with or without the see-through.
     public static void Glass(bool on)
     {

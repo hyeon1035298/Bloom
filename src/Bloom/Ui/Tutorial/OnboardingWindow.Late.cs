@@ -96,7 +96,7 @@ internal sealed partial class OnboardingWindow
         {
             c.Notices = master.On = !master.On;
             Dim();
-        }, new CornerRadius(13));
+        }, Radii.Grown(master.CornerRadius, 2));
         page.Children.Add(TutorialParts.Header(Tr("작업 알림", "Task Notifications"),
             Tr("Claude Code와 Codex가 일을 마치거나 승인을 기다리면 카드로 알립니다.", "Notifies you with a card when Claude Code or Codex finishes work or waits for approval."), NewTag, master));
         page.Children.Add(body);
@@ -136,9 +136,9 @@ internal sealed partial class OnboardingWindow
         // no choice of where a click goes: the cards themselves are the picture
         var cards = new Grid { Width = PageWidth, Height = 156 };
         var art = TutorialArt.For(TutorialScene.NotifyCards, PageWidth, 156);
-        art.Clip = SmoothBorder.Shape(new Rect(0, 0, PageWidth, 156), new CornerRadius(12));
+        art.Clip = SmoothBorder.Shape(new Rect(0, 0, PageWidth, 156), Radii.Card(12));
         cards.Children.Add(art);
-        cards.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(12), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), IsHitTestVisible = false });
+        cards.Children.Add(new SmoothBorder { CornerRadius = Radii.Card(12), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), IsHitTestVisible = false });
         body.Children.Add(Under(cards, 18));
         if (env.Claude) Approve();
         if (c.Taskbar) Windows(); // Windows' notices are read through the taskbar add-on
@@ -228,7 +228,7 @@ internal sealed partial class OnboardingWindow
             {
                 Height = 26,
                 MinWidth = 26,
-                CornerRadius = new CornerRadius(7),
+                CornerRadius = Radii.Control(7, 26),
                 Background = Theme.P.Well,
                 Padding = new Thickness(6, 0, 6, 0),
                 Margin = new Thickness(6, 0, 0, 0),

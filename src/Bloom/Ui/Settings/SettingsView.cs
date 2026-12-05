@@ -261,7 +261,7 @@ internal sealed partial class SettingsView : ScrollViewer
         {
             Width = 26,
             Height = 26,
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = Radii.Control(7, 26),
             Background = Theme.P.Key,
             Cursor = Cursors.Hand,
             ToolTip = up,
@@ -344,7 +344,7 @@ internal sealed partial class SettingsView : ScrollViewer
         stack.Children.Add(new SmoothBorder
         {
             Background = Theme.P.Card,
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = Radii.Card(12),
             Padding = new Thickness(4),
             Margin = new Thickness(32, groupTitle.Length > 0 ? 0 : top, 32, 0),
             Child = card,
@@ -790,7 +790,7 @@ internal sealed partial class SettingsView : ScrollViewer
             var item = new SmoothBorder
             {
                 Height = 32,
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = Radii.Row(8),
                 Margin = new Thickness(8, 1, 8, 1),
                 Padding = new Thickness(12, 0, 12, 0),
                 Background = on ? Theme.P.Selected : System.Windows.Media.Brushes.Transparent,
@@ -843,7 +843,7 @@ internal sealed partial class SettingsView : ScrollViewer
         var item = new SmoothBorder
         {
             Height = 28,
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = Radii.Row(7),
             Margin = new Thickness(8, 0, 8, 1),
             Padding = new Thickness(36, 0, 14, 0),
             Background = on ? Theme.P.Selected : System.Windows.Media.Brushes.Transparent,

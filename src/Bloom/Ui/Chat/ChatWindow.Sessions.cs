@@ -105,7 +105,7 @@ internal sealed partial class ChatWindow
         findCard = new SmoothBorder
         {
             Height = 32,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8, 32),
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
@@ -306,7 +306,7 @@ internal sealed partial class ChatWindow
         var item = new SmoothBorder
         {
             Height = 32,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Row(8),
             Margin = new Thickness(8, 0, 8, 0),
             Padding = new Thickness(group is null ? 10 : 26, 0, 6, 0),
             Background = on ? Theme.P.Selected : Brushes.Transparent,
@@ -367,7 +367,7 @@ internal sealed partial class ChatWindow
         var icon = Theme.Glyph(glyph, 12, Theme.P.TextDim);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
-        var b = new SmoothBorder { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), Background = Brushes.Transparent, Child = icon, ToolTip = tip, Cursor = Cursors.Hand };
+        var b = new SmoothBorder { Width = 26, Height = 26, CornerRadius = Radii.Control(7, 26), Background = Brushes.Transparent, Child = icon, ToolTip = tip, Cursor = Cursors.Hand };
         b.MouseEnter += (_, _) => b.Background = Theme.P.Key;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonUp += (_, e) =>

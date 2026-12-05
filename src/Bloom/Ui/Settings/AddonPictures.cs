@@ -39,7 +39,7 @@ internal static class AddonPictures
     {
         Width = 80,
         Height = 50,
-        CornerRadius = new CornerRadius(8),
+        CornerRadius = Radii.Card(8),
         Background = Theme.P.Card,
         VerticalAlignment = VerticalAlignment.Center,
         Child = new Viewbox { Width = 74, Height = 44, Stretch = Stretch.Uniform, Child = draw(on) },

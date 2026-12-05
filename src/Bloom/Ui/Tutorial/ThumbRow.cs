@@ -20,7 +20,7 @@ internal sealed class ThumbRow : SmoothBorder
 
     public ThumbRow(FrameworkElement? thumb, string title, string? sub = null, FrameworkElement? end = null)
     {
-        CornerRadius = new CornerRadius(Radius);
+        CornerRadius = Radii.Card(Radius);
         BorderThickness = new Thickness(1);
         Background = Theme.P.Card;
         // a control with a ground or a ring of its own sits a little nearer the edge than a switch: its ink starts inside it
@@ -46,7 +46,7 @@ internal sealed class ThumbRow : SmoothBorder
         Child = layout = new Layout(box, text, end);
 
         // a choice at the end takes the keyboard itself; the window reads its arrows and Space
-        if (end is Segmented seg) TutorialParts.TabStop(seg, Grown(seg.CornerRadius));
+        if (end is Segmented seg) TutorialParts.TabStop(seg, Radii.Grown(seg.CornerRadius, 2));
         else if (end is Swatches dots) TutorialParts.TabStop(dots, new CornerRadius(15), new Thickness(-2, 0, 0, 0)); // its first dot starts 2 px in
 
         MouseEnter += (_, _) => Hover(true);
@@ -57,7 +57,7 @@ internal sealed class ThumbRow : SmoothBorder
             click();
             e.Handled = true;
         };
-        TutorialParts.TabStop(this, Grown(CornerRadius));
+        TutorialParts.TabStop(this, Radii.Grown(CornerRadius, 2));
         TutorialParts.Keys(this, () => click?.Invoke());
         Draw();
     }
@@ -109,8 +109,6 @@ internal sealed class ThumbRow : SmoothBorder
             Draw();
         }
     }
-
-    private static CornerRadius Grown(CornerRadius r) => new(r.TopLeft + 2, r.TopRight + 2, r.BottomRight + 2, r.BottomLeft + 2);
 
     private void Hover(bool over)
     {

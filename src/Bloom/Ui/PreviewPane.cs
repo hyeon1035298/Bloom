@@ -14,7 +14,7 @@ namespace Bloom.Ui;
 /// The right half of the launcher in file search and clipboard history.
 internal sealed class PreviewPane : Grid
 {
-    private readonly SmoothBorder media = new() { CornerRadius = new CornerRadius(10), ClipToBounds = true, Margin = new Thickness(16, 14, 16, 0) };
+    private readonly SmoothBorder media = new() { CornerRadius = Radii.Card(10), ClipToBounds = true, Margin = new Thickness(16, 14, 16, 0) };
     private readonly StackPanel meta = new() { Margin = new Thickness(16, 6, 16, 10) };
     private readonly ScrollViewer metaScroll;
     private MediaElement? player;

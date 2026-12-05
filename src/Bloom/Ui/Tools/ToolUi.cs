@@ -50,7 +50,7 @@ internal static class ToolUi
             Grid.SetColumn(cap, 1);
             g.Children.Add(cap);
         }
-        var well = new SmoothBorder { Background = Theme.P.Well, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7, 10, 8), Child = g, Cursor = Cursors.IBeam };
+        var well = new SmoothBorder { Background = Theme.P.Well, CornerRadius = Radii.Control(8), Padding = new Thickness(10, 7, 10, 8), Child = g, Cursor = Cursors.IBeam };
         well.MouseLeftButtonDown += (_, _) => box.Focus();
         return (well, box);
     }
@@ -58,7 +58,7 @@ internal static class ToolUi
     /// A list row: lights up under the mouse, `click` on a left click.
     public static SmoothBorder Row(UIElement content, Action? click)
     {
-        var row = new SmoothBorder { CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7, 8, 8), Background = Brushes.Transparent, Child = content, Cursor = click is null ? null : Cursors.Hand };
+        var row = new SmoothBorder { CornerRadius = Radii.Row(8), Padding = new Thickness(10, 7, 8, 8), Background = Brushes.Transparent, Child = content, Cursor = click is null ? null : Cursors.Hand };
         row.MouseEnter += (_, _) => row.Background = Theme.P.Hover;
         row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
         if (click is not null)
@@ -78,7 +78,7 @@ internal static class ToolUi
         {
             Width = 26,
             Height = 26,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Control(6, 26),
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
             ToolTip = tip,
@@ -98,7 +98,7 @@ internal static class ToolUi
     /// A text button for a tool's foot ("켜기", "모두 지우기").
     public static SmoothBorder TextButton(string text, Action click)
     {
-        var b = ButtonLook.Apply(new SmoothBorder { CornerRadius = new CornerRadius(8), Height = 28, Padding = new Thickness(10, 0, 10, 0), Cursor = Cursors.Hand, Child = Theme.Label(text, 12, Theme.P.Text, Theme.Medium, inBorder: true), HorizontalAlignment = HorizontalAlignment.Left });
+        var b = ButtonLook.Apply(new SmoothBorder { CornerRadius = Radii.Control(8, 28), Height = 28, Padding = new Thickness(10, 0, 10, 0), Cursor = Cursors.Hand, Child = Theme.Label(text, 12, Theme.P.Text, Theme.Medium, inBorder: true), HorizontalAlignment = HorizontalAlignment.Left });
         b.MouseLeftButtonUp += (_, e) =>
         {
             click();

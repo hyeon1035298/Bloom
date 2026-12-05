@@ -22,7 +22,7 @@ internal sealed class Switch : SmoothBorder
     {
         Width = 40;
         Height = 22;
-        CornerRadius = new CornerRadius(11); // half the height: a pill, its ends round
+        CornerRadius = Radii.Control(11, 22); // half the height: a pill, its ends round
         BorderThickness = new Thickness(1);
         Background = Brushes.Transparent; // the whole track takes the click
         var canvas = new Canvas();

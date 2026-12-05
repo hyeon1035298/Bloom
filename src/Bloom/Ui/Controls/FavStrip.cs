@@ -66,7 +66,7 @@ internal sealed class FavStrip : ScrollViewer
             {
                 Width = 80,
                 Height = 80,
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = Radii.Card(10),
                 Margin = new Thickness(2, 0, 2, 0),
                 Background = Brushes.Transparent,
                 Cursor = Cursors.Hand,

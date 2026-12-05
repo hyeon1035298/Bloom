@@ -30,7 +30,7 @@ internal sealed class Segmented : SmoothBorder
         this.look = look;
         Value = value;
         bool own = look is not null;
-        CornerRadius = new CornerRadius(own ? 9 : 8);
+        CornerRadius = Radii.Control(own ? 9 : 8, own ? 33 : 28);
         // the fixed palette's well is its text's colour, thin: it lies on a picture, not on a card
         Background = look is null ? Theme.P.Card : new SolidColorBrush(Color.FromArgb(0x14, look.Text.Color.R, look.Text.Color.G, look.Text.Color.B));
         Padding = new Thickness(own ? 3 : 2);
@@ -53,7 +53,7 @@ internal sealed class Segmented : SmoothBorder
             }
             var b = new SmoothBorder
             {
-                CornerRadius = new CornerRadius(own ? 7 : 6),
+                CornerRadius = Radii.Control(own ? 7 : 6, own ? 27 : 24),
                 Height = own ? 27 : 24,
                 Padding = new Thickness(own ? 12 : 10, 0, own ? 12 : 10, 0),
                 Margin = new Thickness(items.Count > 0 && !own ? 2 : 0, 0, 0, 0),

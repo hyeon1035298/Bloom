@@ -71,7 +71,7 @@ internal sealed class SettingsWindow : Window
         side.Children.Add(new SmoothBorder
         {
             Height = 32,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = Radii.Control(8, 32),
             Background = Theme.P.Well,
             Margin = new Thickness(12, 12, 12, 10),
             Child = bar,

@@ -46,7 +46,7 @@ internal sealed class KeyRecorder : SmoothBorder
     public KeyRecorder(string value)
     {
         this.value = value;
-        CornerRadius = new CornerRadius(8);
+        CornerRadius = Radii.Control(8);
         BorderThickness = new Thickness(1);
         Padding = new Thickness(10, 4, 10, 5);
         MinWidth = 96;
