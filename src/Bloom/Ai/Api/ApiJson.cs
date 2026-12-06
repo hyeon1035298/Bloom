@@ -15,6 +15,10 @@ internal static class ApiJson
     public static long Num(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
 
+    /// The field is `true`; false when `e` is no object or the field is missing or anything else.
+    public static bool True(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
     /// `{"error":{"message":…}}`, `{"error":"…"}`, `{"message":…}`, or Gemini's `[{"error":…}]`; else the text itself,
     /// cut short.
     public static string ErrorMessage(string body)

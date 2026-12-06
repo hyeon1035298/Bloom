@@ -61,7 +61,7 @@ internal static class LabAi
         string? systemFile = null;
         try
         {
-            var args = OneShot.ClaudeArgs(ai.Model, ai.Effort, system, false, streamJson: true);
+            var args = OneShot.ClaudeArgs(ClaudeCatalog.CliModel(ai.Model, accountHome), ai.Effort, system, false, streamJson: true);
             if (system.Length > InlineSystemMax)
             {
                 systemFile = Path.Combine(OneShot.WorkDir(), "lab-" + Guid.NewGuid().ToString("N") + ".md");

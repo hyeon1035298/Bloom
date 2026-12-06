@@ -116,17 +116,23 @@ internal sealed partial class T3Chats
         return s[..end];
     }
 
-    /// The T3 model a Bloom conversation on `bloomModel` goes on: a Claude chat (sonnet, opus, haiku) on the newest
-    /// Claude model of that name T3 has (`claude-opus-…`, T3's own claudeAgent instance first), a ChatGPT chat
+    /// The family of a Claude model of Bloom's: the listed model's ("default" → "opus", "claude-fable-5-2[1m]" → "fable"),
+    /// else an alias itself; "" when it names none.
+    private static string ClaudeFamily(string model) => ClaudeCatalog.Find(model) is { Family.Length: > 0 } listed ? listed.Family
+        : Array.IndexOf(ClaudeCatalog.Aliases, model) >= 0 ? model
+        : model.StartsWith(ClaudeModel.Prefix, StringComparison.Ordinal) ? model[ClaudeModel.Prefix.Length..].Split('-')[0] : "";
+
+    /// The T3 model a Bloom conversation on `bloomModel` goes on: a Claude chat (opus, fable, …: its model's family) on the
+    /// newest Claude model of that name T3 has (`claude-opus-…`, T3's own claudeAgent instance first), a ChatGPT chat
     /// (`chatgpt:<slug>`) on that slug (T3's own codex instance first); else `projectDefault`, else the first of
     /// `t3Models` (T3 model ids). Never an Antigravity one (view-only); null when there is none at all.
     internal static string? HandoffModel(string bloomModel, IReadOnlyList<string> t3Models, string? projectDefault)
     {
         var usable = t3Models.Where(m => AiModels.T3Parts(m) is not null && !T3Threads.AntigravityModel(m)).ToList();
         if (AiModels.IsT3(bloomModel) && usable.Contains(bloomModel)) return bloomModel;
-        if (Array.IndexOf(AiModels.Claude, bloomModel) >= 0)
+        if (AiModels.Provider(bloomModel) == "claude" && ClaudeFamily(bloomModel) is { Length: > 0 } family)
         {
-            string name = "claude-" + bloomModel;
+            string name = ClaudeModel.Prefix + family;
             var same = usable.Select(m => (Id: m, Parts: AiModels.T3Parts(m)!.Value))
                 .Where(m => m.Parts.Model == name || m.Parts.Model.StartsWith(name + "-", StringComparison.Ordinal))
                 .OrderByDescending(m => m.Parts.Instance == ClaudeInstance)

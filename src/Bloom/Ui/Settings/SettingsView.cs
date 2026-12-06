@@ -74,6 +74,7 @@ internal sealed partial class SettingsView : ScrollViewer
             Updates.Changed += OnUpdates;
             UsageLogin.Changed += OnUpdates;
             GptCatalog.Updated += OnCatalog;
+            ClaudeCatalog.Updated += OnCatalog;
             ApiCatalog.Updated += OnCatalog;
             OmpCatalog.Updated += OnCatalog;
             Addons.AddonHub.Changed += OnAddons;
@@ -84,6 +85,7 @@ internal sealed partial class SettingsView : ScrollViewer
             Updates.Changed -= OnUpdates;
             UsageLogin.Changed -= OnUpdates;
             GptCatalog.Updated -= OnCatalog;
+            ClaudeCatalog.Updated -= OnCatalog;
             ApiCatalog.Updated -= OnCatalog;
             OmpCatalog.Updated -= OnCatalog;
             Addons.AddonHub.Changed -= OnAddons;

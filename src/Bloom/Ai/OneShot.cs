@@ -38,7 +38,7 @@ internal static class OneShot
         if (cli is null) return (null, AiErrors.ClaudeMissing);
         var psi = Psi(cli);
         AiAccounts.UseHome(psi, "claude", accountHome);
-        foreach (string a in ClaudeArgs(model, effort, system, web)) psi.ArgumentList.Add(a);
+        foreach (string a in ClaudeArgs(ClaudeCatalog.CliModel(model, accountHome), effort, system, web)) psi.ArgumentList.Add(a);
         var (code, output, error) = await RunCli(psi, text, ct, web ? WebTimeout : PlainTimeout);
         if (ct.IsCancellationRequested) return (null, null);
         if (code != 0 || output.Trim().Length == 0) return (null, Tail(error, output, Tr("Claude의 응답이 없습니다. 다시 시도하세요.", "No response from Claude. Please try again.")));
@@ -46,12 +46,15 @@ internal static class OneShot
     }
 
     /// `claude -p`'s arguments: Bloom's system prompt, no tools (or web search and fetch), no MCP servers, slash commands or
-    /// hooks, thinking per `effort` (null / "fast" = off). `streamJson`: the question comes as one stream-json line (so it can
-    /// carry pictures) and the answer as stream-json events instead of plain text.
-    public static List<string> ClaudeArgs(string model, string? effort, string system, bool web, bool streamJson = false)
+    /// hooks, thinking per `effort` (null / "fast" = off). `cliModel` is what `--model` gets (ClaudeCatalog.CliModel; null:
+    /// none, the account's own default). `streamJson`: the question comes as one stream-json line (so it can carry pictures)
+    /// and the answer as stream-json events instead of plain text.
+    public static List<string> ClaudeArgs(string? cliModel, string? effort, string system, bool web, bool streamJson = false)
     {
         bool fast = effort is null or "fast";
-        var args = new List<string> { "-p", "--model", model, "--output-format", streamJson ? "stream-json" : "text" };
+        var args = new List<string> { "-p" };
+        if (cliModel is not null) args.AddRange(new[] { "--model", cliModel });
+        args.AddRange(new[] { "--output-format", streamJson ? "stream-json" : "text" });
         if (streamJson) args.AddRange(new[] { "--input-format", "stream-json", "--verbose" });
         args.AddRange(new[]
         {

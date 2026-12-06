@@ -25,6 +25,9 @@ internal static partial class ChatTitles
     /// way when it is one of these, else named; an omp one the same when it is a Claude.
     public static string Mark(string model)
     {
+        // a Claude chat's model by the one it runs ("default" → claude-opus-5-5)
+        if (AiModels.Provider(model) == "claude" && ClaudeCatalog.Find(model) is { Resolved.Length: > 0 } listed) model = listed.Resolved;
+        if (model == ClaudeModel.Default) return AiModels.Name(model); // the list not in yet: no family to mark
         if (AiModels.ApiParts(model) is { } api)
         {
             string family = Mark(api.id);

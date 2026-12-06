@@ -375,7 +375,7 @@ internal sealed partial class ChatWindow
     }
 
     /// A T3 level by Bloom's name for it where Bloom has one (낮음, 높음…), else T3's own word.
-    private static string T3EffortName(string level) => AiModels.Efforts("opus").Contains(level) ? AiModels.EffortName(level) : level;
+    private static string T3EffortName(string level) => AiModels.ClaudeEfforts.Contains(level) ? AiModels.EffortName(level) : level;
 
     /// The model list of a T3 chat (Ctrl+M): what T3 can run (its catalog, read the first time), the chat's own first.
     private async void OpenT3Models(FrameworkElement chip)

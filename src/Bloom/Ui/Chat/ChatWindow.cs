@@ -158,6 +158,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         StateChanged += (_, _) => WatchT3();
         IsVisibleChanged += (_, _) => WatchT3();
         GptCatalog.Updated += OnCatalog;
+        ClaudeCatalog.Updated += OnCatalog;
         ApiCatalog.Updated += OnCatalog;
         OmpCatalog.Updated += OnCatalog;
         Theme.Changed += OnTheme;
@@ -177,6 +178,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             Notices.TurnsChanged -= OnTurns;
             AiUsage.Updated -= OnAccounts;
             GptCatalog.Updated -= OnCatalog;
+            ClaudeCatalog.Updated -= OnCatalog;
             ApiCatalog.Updated -= OnCatalog;
             OmpCatalog.Updated -= OnCatalog;
             Theme.Changed -= OnTheme;

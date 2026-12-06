@@ -44,15 +44,15 @@ internal static class Translator
         _ => "Claude",
     };
 
-    /// The model a side translates with: Claude Haiku, omp's quick-job model, the ChatGPT model set for translation
-    /// (default: the catalog's lightest, its name containing "Luna" or "mini"), or the API model set for it (default: the
-    /// first listed; "" when there is none).
+    /// The model a side translates with: the Claude model set for translation (Haiku by default; AiModels.ClaudePick),
+    /// omp's quick-job model, the ChatGPT model set for translation (default: the catalog's lightest, its name containing
+    /// "Luna" or "mini"), or the API model set for it (default: the first listed; "" when there is none).
     public static string Model(string provider)
     {
         if (provider == "api")
             return Settings.Current.TranslateApiModel is { } api && AiModels.ApiReady(api) ? api : ApiCatalog.Ids().FirstOrDefault() ?? "";
         if (provider == "omp") return AiModels.Omp(Settings.Current.OmpFastModel);
-        if (provider != "chatgpt") return Array.IndexOf(AiModels.Claude, Settings.Current.TranslateClaudeModel) >= 0 ? Settings.Current.TranslateClaudeModel : "haiku";
+        if (provider != "chatgpt") return AiModels.ClaudePick(Settings.Current.TranslateClaudeModel);
         var s = Settings.Current;
         if (s.TranslateGptModel is { Length: > 0 } g && (GptCatalog.All.Count == 0 || GptCatalog.Find(g) is not null)) return AiModels.Gpt(g);
         var light = GptCatalog.All.FirstOrDefault(m => m.Name.Contains("Luna", StringComparison.OrdinalIgnoreCase) || m.Name.Contains("mini", StringComparison.OrdinalIgnoreCase));
@@ -60,14 +60,14 @@ internal static class Translator
         return slug is null ? "chatgpt" : AiModels.Gpt(slug);
     }
 
-    /// The levels the side's translation model takes (Haiku: none).
+    /// The levels the side's translation model takes (none for a model without them).
     public static string[] Levels(string provider)
     {
         string m = Model(provider);
         return AiModels.HasEffort(m) ? AiModels.Efforts(m) : Array.Empty<string>();
     }
 
-    /// The side's level, fitted to its model; null = the model has none (Haiku).
+    /// The side's level, fitted to its model; null = the model has none.
     public static string? Effort(string provider)
     {
         string m = Model(provider);
