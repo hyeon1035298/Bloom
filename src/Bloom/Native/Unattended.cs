@@ -60,12 +60,18 @@ internal static class Unattended
     {
         if (On) return;
         On = true;
+        // its cost is logged: --qa-measure and --qa-summon runs carry it and an ordinary run doesn't (CPU / RAM tables)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        long bytes = me.PrivateMemorySize64;
         ShowInactive();
         // WPF's Focus() on an element of a window that isn't active asks Windows for the focus, which activates the window
         EventManager.RegisterClassHandler(typeof(UIElement), Keyboard.PreviewGotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(NoFocus));
         hook = Win32.SetWindowsHookEx(WH_CBT, cbt, IntPtr.Zero, Win32.GetCurrentThreadId());
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Log.Write($"unattended: {Held} activation requests held");
-        Log.Write("unattended: on" + (hook == IntPtr.Zero ? ", no CBT hook" : ""));
+        me.Refresh();
+        Log.Write($"unattended: on in {clock.ElapsedMilliseconds} ms, private bytes +{(me.PrivateMemorySize64 - bytes) / 1024} KB"
+            + (hook == IntPtr.Zero ? ", no CBT hook" : ""));
     }
 
     /// Every Window type of Bloom's shows without activation (ShowActivated false by default, and false whatever it is set

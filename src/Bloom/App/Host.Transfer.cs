@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -180,16 +181,7 @@ internal sealed partial class Host
         try
         {
             var psi = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
-            psi.ArgumentList.Add(flag);
-            psi.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            if (Paths.IsDev)
-            {
-                psi.ArgumentList.Add("--data");
-                psi.ArgumentList.Add(Paths.Data);
-            }
-            if (Opt.NoHook) psi.ArgumentList.Add("--no-hook");
-            if (Opt.NoTray) psi.ArgumentList.Add("--no-tray");
-            foreach (string a in extra) psi.ArgumentList.Add(a);
+            foreach (string a in SuccessorArgs(Opt, flag, extra)) psi.ArgumentList.Add(a);
             Bloom.Ai.ChildProcess.Spawn(psi);
             return true;
         }
@@ -198,6 +190,18 @@ internal sealed partial class Host
             Log.Error(flag, e);
             return false;
         }
+    }
+
+    /// StartSuccessor's arguments.
+    internal static List<string> SuccessorArgs(Options opt, string flag, string[] extra)
+    {
+        var args = new List<string> { flag, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        if (Paths.IsDev) args.AddRange(new[] { "--data", Paths.Data });
+        if (opt.NoHook) args.Add("--no-hook");
+        if (opt.NoTray) args.Add("--no-tray");
+        if (Native.Unattended.On) args.Add("--unattended"); // the next one never takes the foreground either
+        args.AddRange(extra);
+        return args;
     }
 
     /// A new language (and anything else read once per run) takes effect in a fresh Bloom; `then` = --settings / --show.

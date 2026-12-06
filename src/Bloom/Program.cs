@@ -174,6 +174,9 @@ internal static class Program
                 case "--uninstall-from" when i + 1 < args.Length:
                     uninstallFrom = int.TryParse(args[++i], out int upid) ? upid : 0;
                     break;
+                case "--unattended":
+                    opt.AfterUnattended = true;
+                    break;
                 case "--wipe":
                     wipe = true;
                     break;
@@ -214,6 +217,8 @@ internal static class Program
         if (args.Length == 0 && Updates.Installed) opt.Show = true;
         if (resetFrom >= 0) Reset(resetFrom);
         else if (restartFrom >= 0) WaitFor(restartFrom);
+        // the QA run that started this one is over and no one is there for the first-run screens: its part done, it ends
+        if (opt.AfterUnattended) return 0;
 
         opt.Open = FullPath(opt.Open); // from the folder it was started in (this process moves to the home folder below)
 

@@ -31,12 +31,14 @@ internal sealed class Options
     public int? ResponsiveRounds; // --qa-responsive <n>: isolated synthetic search/render/dispatcher measurement, then quit
     public string? MdBenchFile, MdBenchIn; // --qa-md <out.txt> [--qa-md-in "label=path|…"]: the Markdown view timed (MdBench)
     public int MdBenchRounds = 5; // --qa-md-rounds <n>
+    public bool AfterUnattended; // --unattended: started by an unattended run (Host.StartSuccessor) to reset or restart it
 
-    /// A run with no one in front of it: QA pictures (`--capture`, with `--demo` too), every `--qa-*` run and bench.
-    /// Nothing of it is activated or takes the foreground (Native.Unattended). `--demo` alone is recorded by a person.
+    /// A run with no one in front of it: QA pictures (`--capture`, with `--demo` too), every `--qa-*` run and bench, and
+    /// the Bloom one of them starts to reset or restart it (`--unattended`). Nothing of it is activated or takes the
+    /// foreground (Native.Unattended). `--demo` alone is recorded by a person.
     public bool Unattended => CaptureDir is not null || GlassFile is not null || ChromeDir is not null || ChatFile is not null || WarmFile is not null
         || PasteFile is not null || OcrFile is not null || SpaceDir is not null || MeasureSeconds is not null || SummonRounds is not null
-        || ResponsiveRounds is not null || MdBenchFile is not null;
+        || ResponsiveRounds is not null || MdBenchFile is not null || AfterUnattended;
 }
 
 /// Owns the services and the window and carries out commands.
