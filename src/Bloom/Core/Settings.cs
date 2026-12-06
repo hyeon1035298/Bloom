@@ -95,6 +95,7 @@ internal sealed class Settings
     public string GptChatAccount { get; set; } = "chatgpt"; // … and for ChatGPT (Codex)
     public string ChatGptUsage { get; set; } = "cli"; // cli (Codex's app-server per account) | light (one HTTPS request with the account's Codex sign-in, Ai\ChatGptLight.cs)
     public bool ClipHistory { get; set; } = true;
+    public bool LabOn { get; set; } = true; // 디자인 실험실: its sidebar entry and launcher commands (Lab\)
     public int ClipKeepMinutes { get; set; } = 30 * 24 * 60; // how long unpinned entries stay; 0 = for good (pinned ones always stay)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ClipKeepDays { get; set; } // a settings file from before minutes: read once into ClipKeepMinutes
