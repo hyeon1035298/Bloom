@@ -159,6 +159,8 @@ internal sealed class Settings
     public double Scale { get; set; } = 1; // 설정 > 일반 > 크기: 0.8 … 1.5 (Ui\Theme\Theme.cs Zoom)
     public int MdTextSize { get; set; } = MdTextDefault; // 메모 and 문서's text, Markdown or being written: Ctrl+wheel, Ctrl+0 back to the default (Ui\MdPane.cs)
     public const int MdTextMin = 10, MdTextMax = 28, MdTextDefault = 14;
+    public bool ChatMaximized { get; set; } = true; // the AI chat window opens maximized; unmaximized, it opens at ChatBounds (Ui\Chat\ChatWindow.Place.cs)
+    public double[]? ChatBounds { get; set; } // its last normal left, top, width and height in dip; null = centred at its default size
     public int[] DocSize { get; set; } = { 760, 720 }; // the last document window's width and height (Ui\DocWindow.cs): dip at 100 % (Scale multiplies it)
     public List<ToolPlace> Tools { get; set; } = new(); // the open tool windows (Ui\Tools\ToolDock.cs)
     // 미니 플레이어 (Music\MusicPlayer.cs)
@@ -251,7 +253,7 @@ internal sealed class Settings
     /// shows it.
     private static readonly string[] Unshown =
     [
-        nameof(HomeSplit), nameof(DocSize), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
+        nameof(HomeSplit), nameof(DocSize), nameof(ChatMaximized), nameof(ChatBounds), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
         nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion), nameof(EverythingCardShown),
     ];
 

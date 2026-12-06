@@ -31,6 +31,7 @@ internal sealed class ChatView : Grid, IComposerHost
         this.owner = owner;
         scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         scroll.Template = Launcher.ThinScroll();
+        scroll.ScrollChanged += (_, _) => Scrolled?.Invoke();
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Children.Add(scroll);
@@ -140,7 +141,7 @@ internal sealed class ChatView : Grid, IComposerHost
 
     /// 열기 on a file the AI made: a document opens; a file that would run something (a script, a program, a shortcut) is
     /// only shown in its folder, so a single click never runs what the AI wrote.
-    private static void OpenMade(string path)
+    internal static void OpenMade(string path)
     {
         if (!RunnableFiles.Is(path))
         {
@@ -264,6 +265,28 @@ internal sealed class ChatView : Grid, IComposerHost
     }
 
     public void ScrollBy(double dy) => scroll.ScrollToVerticalOffset(scroll.VerticalOffset + dy);
+
+    /// The conversation scrolled or was laid out again (the AI chat window's rail marks the question being read).
+    public event Action? Scrolled;
+
+    /// The scroll position, the view's height and the content's: what the rail's mark is worked out from.
+    public (double Offset, double Viewport, double Extent) ScrollState => (scroll.VerticalOffset, scroll.ViewportHeight, scroll.ExtentHeight);
+
+    /// Where a drawn message starts in the scrolled content; null when it isn't drawn (or not laid out yet).
+    public double? TopOf(ChatMessage m)
+    {
+        if (!built.TryGetValue(m, out var el) || !el.IsLoaded || !stack.IsAncestorOf(el)) return null;
+        return el.TransformToAncestor(stack).Transform(new Point()).Y + stack.Margin.Top;
+    }
+
+    /// The conversation scrolled so that a message starts a little under the view's top.
+    public void ScrollTo(ChatMessage m)
+    {
+        if (TopOf(m) is { } top) scroll.ScrollToVerticalOffset(Math.Max(0, top - ScrollToGap));
+    }
+
+    /// How far under the view's top ScrollTo puts a message.
+    private const double ScrollToGap = 16;
 
     public void Show(ChatThread t)
     {

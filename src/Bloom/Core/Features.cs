@@ -47,7 +47,7 @@ internal static class Features
     /// The feature a command, a favorite or a home block belongs to (null: always there).
     public static string? Of(string id) => id switch
     {
-        "cmd:ai" or "cmd:threads" or "threads" => "chat",
+        "cmd:ai" or "cmd:threads" or "threads" or "cmd:lab" => "chat",
         "cmd:lens" or "cmd:pin" or "cmd:capture" or "cmd:record" => "lens",
         "cmd:quick" => "quick",
         "cmd:timer" or "timers" => "timers",
@@ -69,6 +69,7 @@ internal static class Features
         _ => null,
     };
 
-    /// The command, favorite or home block shows: it belongs to no feature, or to one that is on.
-    public static bool Shows(string id) => Of(id) is not { } f || On(f);
+    /// The command, favorite or home block shows: it belongs to no feature, or to one that is on (디자인 실험실 has a switch
+    /// of its own, Settings.LabOn).
+    public static bool Shows(string id) => (id != "cmd:lab" || Settings.Current.LabOn) && (Of(id) is not { } f || On(f));
 }

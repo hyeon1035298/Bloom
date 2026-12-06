@@ -34,6 +34,9 @@ internal sealed partial class Host
             case "cmd:ai":
                 OpenChatWindow();
                 break;
+            case "cmd:lab":
+                OpenLab();
+                break;
             case "cmd:threads":
                 OpenView(Mode.Threads);
                 break;

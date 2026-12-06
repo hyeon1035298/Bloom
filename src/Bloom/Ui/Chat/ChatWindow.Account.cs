@@ -86,7 +86,7 @@ internal sealed partial class ChatWindow
             double shown = showLeft ? u.Left : 100 - u.Left;
             var track = new Grid { Height = 4, Margin = new Thickness(0, 10, 0, 0) };
             track.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(2), Background = Theme.P.Track });
-            track.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(2), Background = u.Left <= 10 ? Theme.P.Danger : Theme.P.Accent, HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, (SideWidth - 24) * shown / 100) });
+            track.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(2), Background = u.Left <= 10 ? Theme.P.Danger : Theme.P.Accent, HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, (layout.Side - 24) * shown / 100) });
             col.Children.Add(track);
             var legend = new Grid { Margin = new Thickness(0, 5, 0, 0) };
             legend.Children.Add(Theme.T(showLeft ? Tr($"{u.Left:0}% 남음", $"{u.Left:0}% left") : Tr($"{100 - u.Left:0}% 사용", $"{100 - u.Left:0}% used"), 11, Theme.P.TextFaint, Theme.Regular, false));

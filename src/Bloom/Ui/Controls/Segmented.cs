@@ -80,6 +80,20 @@ internal sealed class Segmented : SmoothBorder
 
     private const double IconSize = 14;
 
+    /// The options share the width it is given (a switch across a column) instead of sitting at their own widths.
+    public void Fill()
+    {
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        if (Child is Panel was) was.Children.Clear();
+        foreach (var (_, item, text, _) in items)
+        {
+            text.HorizontalAlignment = HorizontalAlignment.Center;
+            row.Children.Add(item);
+        }
+        Child = row;
+    }
+
     /// The style changed while it is shown: the well, the options' corners and the chosen one drawn again.
     public override void Restyle()
     {
