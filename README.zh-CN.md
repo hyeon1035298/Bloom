@@ -33,7 +33,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - 由于目前尚未进行代码签名，安装时如果弹出“Windows 已保护你的电脑”，点击 更多信息 › 仍要运行 即可。
 - 启动后会检查一次是否有新版本，并在下次启动时自动完成更新。如果不需要，可以在 设置 › 关于 中关闭。
 - 卸载请前往 设置 › 数据 › 卸载 Bloom，在那里可以选择是否一并清除保存的数据。
-- 使用 AI 功能需要登录 Claude Code、Codex 或 omp，或者配置 API 密钥。如果安装了文件搜索工具 [Everything](https://www.voidtools.com/)，就能瞬间搜索整台电脑上的文件。
+- 使用 AI 功能需要登录 Claude Code、Codex 或 omp，或者配置 API 密钥。Bloom 已内置 [Everything](https://www.voidtools.com/) 用于文件搜索，无需额外安装。
 
 ## 功能
 
@@ -45,7 +45,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - 输入 `45000*1.1`、`5.9 ft to cm`、`100 usd` 这样的算式、单位或汇率即可实时算出结果，按 Enter 就能复制到剪贴板。
 - 直接输入 `timer 5m` 或 `laundry in 30 min` 这样的日常表达，就能设好计时器和提醒。
 - 输入 `:heart` 查找表情符号，或者像 `yt cats` 这样加上前缀直接搜索指定网站。
-- 安装 Everything 后，按文件名就能秒搜电脑里的任何文件。
+- 按文件名就能立刻找到文件。Bloom 内置了 voidtools 的 Everything，无需单独安装。最初只搜索用户文件夹，点击“快速搜索所有驱动器”并完成一次管理员授权后，即可搜索电脑上的所有固定 NTFS 驱动器。如果已安装的 Everything 正在运行，Bloom 会直接使用它。
 - 在搜索结果上按 Ctrl+K 会列出对该项目可执行的所有操作；在空搜索栏里输入 `?` 则能一览支持的输入示例。
 - 输入 `C:\Users` 这样的文件夹路径，不用专门打开资源管理器，就能直接在启动器里查看里面的文件和子文件夹。
 - 输入 `left half`、`maximize`、`next screen` 等指令，把当前窗口贴靠到半屏或移到另一台显示器。
@@ -107,8 +107,11 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 <img src="docs/media/zh/settings.webp" alt="选择主题和强调色的常规设置，以及按大小列出 Bloom 所存内容的数据页面">
 
+<img src="docs/media/zh/dew.webp" alt="切换为晨露风格的深色与浅色主题启动器和设置窗口">
+
 - 不用在设置菜单里一层层翻找，直接在搜索栏输入设置项名称就能直达对应页面。
 - 可以随心挑选喜欢的强调色，并同时预览它在深色和浅色主题下的文字对比度。
+- 在设置 › 常规 › 外观 › 风格中选择“晨露”，窗口和菜单会变为圆角磨砂玻璃效果，搜索栏也会变成胶囊造型。同时支持浅色和深色主题，插件也会采用同样的外观。
 - 关掉不用的功能后，它会从菜单和快捷键中干净地移除，而此前保存的数据会完好保留。
 - 在数据页面可以查看各类已保存数据占用的空间，按需单独清除或导出为备份文件。
 - 在自定义命令中，可以把常用的脚本、文本片段或串联起来的一组命令（`notepad ; volume 30 ; yt lofi`）绑定到一个关键词上，一键执行。

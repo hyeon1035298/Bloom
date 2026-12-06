@@ -33,7 +33,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - Because the app isn't code-signed yet, Windows may show a "Windows protected your PC" prompt during setup—click More info › Run anyway to continue.
 - After launch, Bloom checks once for a newer version and applies the update the next time you start it. You can turn this off in Settings › About.
 - To remove the app, go to Settings › Data › Uninstall Bloom, where you can also choose whether to delete your saved data.
-- AI features require a Claude Code, Codex, or omp sign-in, or an API key. If [Everything](https://www.voidtools.com/) is installed, Bloom can search files across your entire PC in an instant.
+- AI features require a Claude Code, Codex, or omp sign-in, or an API key. For file search, [Everything](https://www.voidtools.com/) is already built into Bloom, so there is nothing extra to install.
 
 ## Features
 
@@ -45,7 +45,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - Type math expressions, unit conversions, or currencies like `45000*1.1`, `5.9 ft to cm`, or `100 usd` to see the answer right away, then press Enter to copy it to the clipboard.
 - Set timers and reminders in plain words, such as `timer 5m` or `laundry in 30 min`.
 - Find emoji by name with `:heart`, or search websites directly with a prefix like `yt cats`.
-- With Everything installed, you can find any file on your PC by name right away.
+- Find files by name right away. Bloom includes Everything from voidtools, so you don't need to install it separately. At first, it searches only your user folder. Click 'Fast Search on All Drives' and approve administrator access once to search all fixed NTFS drives on your PC. If you already have Everything installed and running, Bloom uses it.
 - Press Ctrl+K on any search result to see all the actions you can take on it, or type `?` in an empty search line to see examples of what you can type.
 - Type a folder path like `C:\Users` to browse its files and subfolders right inside the launcher without opening File Explorer.
 - Type commands like `left half`, `maximize`, or `next screen` to snap the active window or move it to another monitor.
@@ -107,8 +107,11 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 <img src="docs/media/en/settings.webp" alt="General settings with the theme and accent color, and the Data page listing what Bloom keeps by size">
 
+<img src="docs/media/en/dew.webp" alt="Launcher and Settings windows with the Dew style in Dark and Light themes">
+
 - You don't have to hunt through menus—just type a setting's name in the search line to jump straight to that page.
 - Pick any accent color you like and preview how readable text looks against it in both dark and light themes.
+- Choose 'Dew' in Settings › General › Appearance › Style for frosted glass windows and menus with rounded corners and a pill-shaped search bar. It works in both Light and Dark themes, and add-ons follow the same look.
 - Turning off a feature removes it cleanly from menus and shortcuts while keeping your existing saved data intact.
 - On the Data page, you can see how much space each kind of saved data uses, delete specific items, or export them as a backup.
 - With custom commands, you can bind frequently used scripts, text snippets, or chained commands (`notepad ; volume 30 ; yt lofi`) to a single keyword.
