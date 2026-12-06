@@ -67,9 +67,9 @@ internal sealed partial class OnboardingWindow
     }
 
     /// A plain icon in the middle of a tile, where there is no picture for it.
-    private static FrameworkElement Plain(char glyph)
+    private static FrameworkElement Plain(char glyph, double size = 34)
     {
-        var icon = Icons.Tile(glyph, false, 34);
+        var icon = Icons.Tile(glyph, false, size);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
         var g = new Grid();

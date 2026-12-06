@@ -25,7 +25,7 @@ internal static partial class Captures
         var s = Settings.Current;
         // --demo turns the notices off and seeds a home: the pages are drawn as a first run sees them
         bool notices = s.Notices;
-        string theme0 = s.Theme;
+        string theme0 = s.Theme, style0 = s.UiStyle;
         var favourites = Favorites.Current.Items.ToList();
         s.Notices = true;
         TutorialArt.TrackTrims = true;
@@ -127,13 +127,39 @@ internal static partial class Captures
                 await Page("02-open", full, TutorialSteps.Open);
                 await Page("02-open-noadmin", one, TutorialSteps.Open);
                 await Page("03-looks", full, TutorialSteps.Looks);
+                try
+                {
+                    await Page("03-looks-dew", full, TutorialSteps.Looks, _ => SettingEffects.UiStyle(UiStyle.DewKey), _ =>
+                    {
+                        if (UiStyle.Normalize(Settings.Current.UiStyle) != UiStyle.DewKey) Fail("03-looks-dew: the style was not picked");
+                    });
+                }
+                finally
+                {
+                    SettingEffects.UiStyle(style0);
+                }
                 await Page("04-browser", full, TutorialSteps.Browser);
                 foreach (int k in new[] { 0, 1, 5, 9 }) await Page($"04-browser-{k + 1}", B(k), TutorialSteps.Browser);
                 await Page("05-home", full, TutorialSteps.Home);
                 await Page("05-home-none", none, TutorialSteps.Home);
+                // '모든 드라이브 빠르게 찾기' offered (a picture run starts no Everything, so it is said to be)
+                host.AllDrivesForQa = true;
+                try
+                {
+                    await Page("05-home-alldrives", full, TutorialSteps.Home, check: ob =>
+                    {
+                        if (!Texts(ob).Contains(Host.AllDrivesLabel)) Fail("05-home-alldrives: no switch");
+                    });
+                    await Page("05-home-alldrives-on", full, TutorialSteps.Home, ob => ob.Choices.AllDrives = true);
+                }
+                finally
+                {
+                    host.AllDrivesForQa = null;
+                }
                 await Page("06-ai-many", full, TutorialSteps.Ai);
                 await Page("06-ai-one", one, TutorialSteps.Ai);
                 await Page("06-ai-none", none, TutorialSteps.Ai);
+                await Page("06-lab", full, TutorialSteps.Lab);
                 await Page("07-addons", full, TutorialSteps.Addons);
                 await Page("07-addons-picked", full, TutorialSteps.Addons, PickTwo);
                 await Page("07-addons-noclaude", none, TutorialSteps.Addons);
@@ -166,17 +192,21 @@ internal static partial class Captures
                 // the pages each environment leaves out
                 var check = Open(none);
                 if (check.Go(TutorialSteps.Notify)) Fail("NONE has a notify page");
+                if (check.Go(TutorialSteps.Lab)) Fail("NONE has a lab page");
+                check.Close();
+                check = Open(full with { LabOn = false });
+                if (check.Go(TutorialSteps.Lab)) Fail("the lab switched off still has its page");
                 check.Close();
                 check = Open(noAdd);
                 if (check.Go(TutorialSteps.Addons)) Fail("NOADD has an addons page");
                 check.Close();
 
                 // the update-only flow: what an updated Bloom shows
-                var up = Open(full, [TutorialSteps.Addons, TutorialSteps.Notify, TutorialSteps.Keys]);
+                var up = Open(full, TutorialSteps.Late);
                 try
                 {
                     if (!up.UpdateOnly) Fail("11-update: not the update-only flow");
-                    foreach (var (state, id) in new[] { ("11-update-addons", TutorialSteps.Addons), ("11-update-notify", TutorialSteps.Notify), ("11-update-keys", TutorialSteps.Keys) })
+                    foreach (var (state, id) in new[] { ("11-update-lab", TutorialSteps.Lab), ("11-update-addons", TutorialSteps.Addons), ("11-update-notify", TutorialSteps.Notify), ("11-update-keys", TutorialSteps.Keys) })
                     {
                         if (up.Go(id)) await Pic(up, state);
                         else Fail($"{state}: no {id} page");
@@ -191,6 +221,17 @@ internal static partial class Captures
                 {
                     if (up.StepCount != 1) Fail($"11-update-one: {up.StepCount} pages");
                     await Pic(up, "11-update-one");
+                }
+                finally
+                {
+                    up.Close();
+                }
+                // a user who had every page before 1.10.0: the lab page alone, with 완료
+                up = Open(full, TutorialSteps.Pending(true, [.. TutorialSteps.All.Where(id => id != TutorialSteps.Lab)], full.Has));
+                try
+                {
+                    if (up.StepCount != 1 || up.StepId != TutorialSteps.Lab) Fail($"11-update-labonly: {string.Join(",", up.StepIds)}");
+                    await Pic(up, "11-update-labonly");
                 }
                 finally
                 {

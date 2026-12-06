@@ -15,11 +15,11 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// The tutorial: on a first run every page (how Bloom opens, how it looks, the browser, the home, the AIs, the
-/// add-ons, the task notices, the keys), after an update only the pages this user has not seen. Shown once
+/// The tutorial: on a first run every page (how Bloom opens, how it looks, the browser, the home, the AIs, 디자인
+/// 실험실, the add-ons, the task notices, the keys), after an update only the pages this user has not seen. Shown once
 /// (Settings.Onboarded, TutorialSeen); "Bloom 둘러보기" opens it again. Enter / → next, ← back, Esc skips; Tab goes
 /// over a page's parts and Space works the one with the keyboard. A choice is saved the moment it is made, except the
-/// home's features (written when the window closes) and the add-ons and notices (held in Choices until the last
+/// home's features (written when the window closes) and the add-ons, notices and all-drives search (held in Choices until the last
 /// button; skipping drops them). The pages are in Tutorial/OnboardingWindow.*.cs.
 internal sealed partial class OnboardingWindow : Window
 {
@@ -222,6 +222,7 @@ internal sealed partial class OnboardingWindow : Window
             case TutorialSteps.Browser: BrowserPick(page); break;
             case TutorialSteps.Home: HomeTools(page); break;
             case TutorialSteps.Ai: Ais(page); break;
+            case TutorialSteps.Lab: Lab(page); break;
             case TutorialSteps.Addons: AddonsPick(page); break;
             case TutorialSteps.Notify: Notify(page); break;
             case TutorialSteps.Keys: KeysToKnow(page); break;

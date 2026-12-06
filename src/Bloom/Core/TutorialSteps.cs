@@ -7,18 +7,19 @@ namespace Bloom.Core;
 internal static class TutorialSteps
 {
     public const string Start = "start", Open = "open", Looks = "looks", Browser = "browser", Home = "home", Ai = "ai",
-        Addons = "addons", Notify = "notify", Keys = "keys", Done = "done";
+        Lab = "lab", Addons = "addons", Notify = "notify", Keys = "keys", Done = "done";
 
-    public static readonly string[] All = [Start, Open, Looks, Browser, Home, Ai, Addons, Notify, Keys, Done];
+    public static readonly string[] All = [Start, Open, Looks, Browser, Home, Ai, Lab, Addons, Notify, Keys, Done];
     /// What the first-run screens covered before the ids were recorded.
     public static readonly string[] Before = [Start, Open, Looks, Browser, Home, Ai, Done];
     /// Pages that can come back on their own after an update.
-    public static readonly string[] Late = [Addons, Notify, Keys];
+    public static readonly string[] Late = [Lab, Addons, Notify, Keys];
 
-    /// What decides whether a page exists on this PC.
-    internal readonly record struct Has(bool Addons, bool Notifier);
+    /// What decides whether a page exists on this PC. `Lab`: 디자인 실험실 is switched on and an AI app it can run on
+    /// was found (without one the page would describe something this PC cannot start).
+    internal readonly record struct Has(bool Addons, bool Notifier, bool Lab);
 
-    public static bool Applies(string id, Has has) => id switch { Addons => has.Addons, Notify => has.Notifier, _ => true };
+    public static bool Applies(string id, Has has) => id switch { Addons => has.Addons, Notify => has.Notifier, Lab => has.Lab, _ => true };
 
     /// The whole tour, first run or "Bloom 둘러보기".
     public static List<string> Full(Has has) => [.. All.Where(id => Applies(id, has))];

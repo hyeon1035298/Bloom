@@ -11,8 +11,8 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// The tutorial's last button: asks about the add-ons, applies the notification choices, closes the window and
-/// turns the add-ons on in the background.
+/// The tutorial's last button: asks about the add-ons, applies the notification choices, closes the window,
+/// starts '모든 드라이브 빠르게 찾기' when it was switched on, and turns the add-ons on in the background.
 internal static class TutorialFinish
 {
     /// What the choices come to, before anything is asked or changed.
@@ -89,6 +89,8 @@ internal static class TutorialFinish
         Settings.Save();
         close();
         if (summon) host.Summon();
+        // as Settings › 런처's button does it, if it is still offered (the user's own Everything may have come up meanwhile)
+        if (c.AllDrives && host.AllDrivesOffered) _ = host.SearchAllDrives(null);
 
         if (plan.TurnOn.Count == 0 && plan.TurnOff.Count == 0 && !(plan.TaskbarChat && !chatReady)) return;
         if (!AddonHub.Offered)

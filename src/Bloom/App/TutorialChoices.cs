@@ -5,7 +5,7 @@ using Bloom.Core;
 
 namespace Bloom.App;
 
-/// What the addons and notify pages hold until the finish flow applies it. Skipping or closing drops it.
+/// What the addons, notify and home pages hold until the finish flow applies it. Skipping or closing drops it.
 internal sealed class TutorialChoices
 {
     /// Page order of the add-on tiles; catalog ids not named here follow in catalog order.
@@ -21,6 +21,8 @@ internal sealed class TutorialChoices
     public bool Windows { get; set; }
     public bool T3Link { get; set; } = true;
     public string Click { get; set; } = "app";        // "app" | "taskbar"
+    /// '모든 드라이브 빠르게 찾기' switched on in the home page: the finish installs the service (one UAC prompt).
+    public bool AllDrives { get; set; }
 
     public bool Taskbar => Addons.Contains(Bloom.Addons.AddonProtocol.Id);
 

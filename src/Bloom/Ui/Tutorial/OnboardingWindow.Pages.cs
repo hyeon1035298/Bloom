@@ -70,10 +70,27 @@ internal sealed partial class OnboardingWindow
     }
 
     // ── how Bloom looks ─────────────────────────────────────────────────────────────────────────
+    /// The heights of the style and the theme pictures: together with the accent and glass rows they fill the page.
+    private const double StyleScene = 80, ThemeScene = 84;
+
     private void Looks(StackPanel page)
     {
         var s = Settings.Current;
         page.Children.Add(TutorialParts.Header(Tr("화면 모양", "Appearance"), Tr("고르면 바로 바뀝니다.", "Changes apply right away.")));
+        // the style first, as Settings › 일반 lists it; both rows of pictures are lower than one row alone would be, so
+        // the accent and glass rows still fit under them
+        var styles = new (string value, TutorialScene picture, string name)[]
+        {
+            (UiStyle.DefaultKey, TutorialScene.StyleDefault, Tr("기본", "Default")),
+            (UiStyle.DewKey, TutorialScene.StyleDew, Tr("이슬", "Dew")),
+        };
+        string style = UiStyle.Normalize(s.UiStyle);
+        var styleGrid = Under(new TileGrid(2, 10, 0), 18);
+        foreach (var (value, picture, name) in styles)
+            styleGrid.Add(new PictureTile(TutorialArt.For(picture, 271, StyleScene), StyleScene, name, null, TileMark.Pick, value == style));
+        styleGrid.PickOne(i => SettingEffects.UiStyle(styles[i].value)); // every window repaints and this page is built again
+        page.Children.Add(styleGrid);
+
         var themes = new (string value, TutorialScene picture, string name, string? about)[]
         {
             ("system", TutorialScene.LookSystem, Tr("시스템", "System"), Tr("Windows를 따라감", "Follows Windows")),
@@ -81,9 +98,9 @@ internal sealed partial class OnboardingWindow
             ("dark", TutorialScene.LookDark, Tr("어둡게", "Dark"), null),
         };
         string theme = themes.Any(t => t.value == s.Theme) ? s.Theme : "system";
-        var grid = Under(new TileGrid(3, 9, 9), 18);
+        var grid = Under(new TileGrid(3, 9, 9), 10);
         foreach (var (value, picture, name, about) in themes)
-            grid.Add(new PictureTile(TutorialArt.For(picture, 178, 120), 120, name, about, TileMark.Pick, value == theme));
+            grid.Add(new PictureTile(TutorialArt.For(picture, 178, ThemeScene), ThemeScene, name, about, TileMark.Pick, value == theme));
         grid.PickOne(i => SettingEffects.Theme(themes[i].value)); // every window repaints; this page is built again by its window
         page.Children.Add(grid);
 
@@ -246,6 +263,11 @@ internal sealed partial class OnboardingWindow
             MinHeight = 44,
             Child = strip,
         }, 8));
+        // only while Bloom's built-in Everything is the one that finds files and its service is not running yet; like the
+        // add-ons it is held until the last button, which asks Windows once
+        if (host.AllDrivesOffered)
+            page.Children.Add(Under(ThumbRow.Switched(null, Host.AllDrivesLabel, Tr("마칠 때 관리자 승인 창이 한 번 뜹니다", "An administrator approval window appears once when you finish"),
+                Choices.AllDrives, v => Choices.AllDrives = v), 8));
         page.Children.Add(Under(TutorialParts.Note(Tr("나중에 런처에서 Ctrl+K로 빼거나 끌어서 순서를 바꿀 수 있습니다.", "Later in the launcher, press Ctrl+K to remove items or drag to reorder.")), 8));
     }
 

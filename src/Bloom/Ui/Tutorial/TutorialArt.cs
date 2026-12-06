@@ -14,7 +14,7 @@ namespace Bloom.Ui;
 internal enum TutorialScene
 {
     OpenWin, OpenAltSpace, OpenAutostart, ThumbAdmin,
-    LookSystem, LookLight, LookDark, ThumbAccent, ThumbGlass,
+    StyleDefault, StyleDew, LookSystem, LookLight, LookDark, ThumbAccent, ThumbGlass,
     BadgeWindows,
     HomeBrowser, HomeFiles, HomeClipboard, HomeTimer, HomeCalendar, HomeLens, HomeSpace, HomeAi, HomeInbox, HomeRecord, HomeCommands, HomeLayout,
     AiClaude, AiCodex, AiT3, AiOmp, ThumbChat, ThumbTranslate,
@@ -105,6 +105,8 @@ internal sealed partial class TutorialArt : FrameworkElement
             case TutorialScene.OpenAltSpace: OpenAltSpace(); break;
             case TutorialScene.OpenAutostart: OpenAutostart(); break;
             case TutorialScene.ThumbAdmin: Fixed(64, 38, ThumbAdmin); break;
+            case TutorialScene.StyleDefault: StyleDefault(); break;
+            case TutorialScene.StyleDew: StyleDew(); break;
             case TutorialScene.LookSystem: LookSystem(); break;
             case TutorialScene.LookLight: Look(false, 0); break;
             case TutorialScene.LookDark: Look(true, 0); break;

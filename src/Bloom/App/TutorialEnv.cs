@@ -14,6 +14,8 @@ internal sealed record TutorialEnv
     public bool Everything { get; init; }
     public bool AdminOffered { get; init; }
     public bool AddonsOffered { get; init; }
+    /// 디자인 실험실 is switched on (Settings.LabOn).
+    public bool LabOn { get; init; } = true;
     public IReadOnlyList<Browser.InstalledBrowser> Browsers { get; init; } = [];
     public string? DefaultBrowserExe { get; init; }
     /// QA pictures: the hero keeps its poster, nothing is fetched, nothing animates.
@@ -24,7 +26,8 @@ internal sealed record TutorialEnv
         [.. new[] { (Claude, "claude"), (Codex, "chatgpt"), (Omp, "omp") }.Where(p => p.Item1).Select(p => p.Item2)];
     public bool AnyProvider => Claude || Codex || Omp;
     public bool Notifier => Claude || Codex || T3;
-    public TutorialSteps.Has Has => new(AddonsOffered, Notifier);
+    /// The lab runs on a chat provider's subscription: with none found its page has nothing to offer.
+    public TutorialSteps.Has Has => new(AddonsOffered, Notifier, LabOn && AnyProvider);
 
     /// QA: stands in for Detect.
     internal static TutorialEnv? Forced;
@@ -42,6 +45,7 @@ internal sealed record TutorialEnv
             Everything = Search.EverythingClient.ExePath() is not null || (s.EmbeddedEverything && System.IO.File.Exists(WinKey.EverythingSetup.Shipped(Paths.AppDir))), // the user's, or the embedded one
             AdminOffered = ElevatedWinKey.Offered,
             AddonsOffered = Addons.AddonHub.Offered,
+            LabOn = s.LabOn,
             Browsers = [.. Browser.Web.Installed],
             DefaultBrowserExe = Native.Win32.AssocExecutable("http"),
         };
