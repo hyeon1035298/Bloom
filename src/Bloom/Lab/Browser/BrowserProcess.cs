@@ -43,7 +43,7 @@ internal sealed class BrowserProcess : IDisposable
     /// Starts the browser and connects once it has written its port. The process is ended again when that fails.
     public static async Task<BrowserProcess> Start(CancellationToken ct)
     {
-        var info = BrowserLocator.Find() ?? throw new BrowserException(Tr("Edge나 Chrome 같은 브라우저를 찾을 수 없습니다.", "No Edge, Chrome or similar browser was found."));
+        var info = BrowserLocator.Find() ?? throw new BrowserException(Tr("Edge나 Chrome 같은 브라우저를 찾을 수 없습니다.", "Could not find Edge, Chrome or a similar browser."));
         string profile = Paths.InLocal(ProfileFolder);
         Directory.CreateDirectory(profile);
         string portFile = Path.Combine(profile, "DevToolsActivePort");
@@ -55,7 +55,7 @@ internal sealed class BrowserProcess : IDisposable
         {
             Log.Error("lab browser: port file", e);
         }
-        var job = CommandJob.Create() ?? throw new BrowserException(Tr("브라우저를 시작하지 못했습니다.", "The browser could not be started.") + " (job)");
+        var job = CommandJob.Create() ?? throw new BrowserException(Tr("브라우저를 시작하지 못했습니다.", "Could not start the browser.") + " (job)");
         ChildProcess? child = null;
         try
         {
@@ -83,7 +83,7 @@ internal sealed class BrowserProcess : IDisposable
         var until = DateTime.UtcNow + ReadyWait;
         while (DateTime.UtcNow < until)
         {
-            if (child.HasExited) throw new BrowserException(Tr("브라우저가 준비되기 전에 끝났습니다.", "The browser ended before it was ready.") + " (" + child.ExitCode + ")");
+            if (child.HasExited) throw new BrowserException(Tr("브라우저가 준비되기 전에 끝났습니다.", "The browser closed before it was ready.") + " (" + child.ExitCode + ")");
             if (ReadPort(portFile) is { } found) return found;
             await Task.Delay(PollEvery, ct).ConfigureAwait(false);
         }

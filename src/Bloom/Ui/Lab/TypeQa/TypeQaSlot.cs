@@ -74,7 +74,7 @@ internal sealed class TypeQaSlot : Grid
         var head = Theme.T(drop, 14, Theme.P.Text, Theme.Semi, false);
         head.HorizontalAlignment = HorizontalAlignment.Center;
         stack.Children.Add(head);
-        var sub = Theme.T(font ? "TTF OTF TTC WOFF WOFF2" : Tr("PNG JPG 한 장, 원본 크기 그대로", "One PNG or JPG at its own size"), TypeQaLook.Small, Theme.P.TextFaint, Theme.Regular, false);
+        var sub = Theme.T(font ? "TTF OTF TTC WOFF WOFF2" : Tr("PNG, JPG 한 장, 원본 크기 그대로", "One PNG or JPG at original size"), TypeQaLook.Small, Theme.P.TextFaint, Theme.Regular, false);
         sub.HorizontalAlignment = HorizontalAlignment.Center;
         sub.Margin = new Thickness(0, 4, 0, 14);
         stack.Children.Add(sub);

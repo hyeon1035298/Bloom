@@ -27,7 +27,7 @@ internal static class LabAi
     /// skipped).
     public static async Task<(string? text, string? error)> Ask(string system, string text, IReadOnlyList<string> images, LabAiChoice ai, CancellationToken ct)
     {
-        if (Demo.On) return (null, Tr("녹화 모드에서는 실험실을 쓸 수 없습니다", "The Design Lab is not available in recording mode"));
+        if (Demo.On) return (null, Tr("녹화 모드에서는 실험실을 쓸 수 없습니다", "Design Lab is not available in recording mode"));
         var pictures = images.Where(p => File.Exists(p) && Chats.ImageType(p) is not null).ToList();
         text = text.Trim();
         if (text.Length == 0 && pictures.Count == 0) return ("", null);
@@ -42,7 +42,7 @@ internal static class LabAi
     }
 
     /// The error a call that ran out of time ends with.
-    public static string TimedOut => Tr($"{(int)Limit.TotalMinutes}분 동안 응답 없음 · 다시 시도하세요", $"No response for {(int)Limit.TotalMinutes} minutes · Please try again");
+    public static string TimedOut => Tr($"{(int)Limit.TotalMinutes}분 동안 응답이 없습니다. 다시 시도하세요.", $"No response for {(int)Limit.TotalMinutes} minutes. Please try again.");
 
     private static async Task<(string? text, string? error)> Api(string system, string text, List<string> pictures, LabAiChoice ai, CancellationToken ct)
     {

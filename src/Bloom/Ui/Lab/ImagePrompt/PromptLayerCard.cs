@@ -80,6 +80,6 @@ internal sealed class PromptLayerCard : SmoothBorder
         prompt.TextWrapping = open && !empty ? TextWrapping.Wrap : TextWrapping.NoWrap;
         Opacity = empty ? EmptyOpacity : 1;
         copyButton.Visibility = empty ? Visibility.Hidden : Visibility.Visible;
-        ToolTip = empty ? null : open ? Tr("눌러서 접기", "Click to fold") : Tr("눌러서 펼치기", "Click to open");
+        ToolTip = empty ? null : open ? Tr("눌러서 접기", "Click to collapse") : Tr("눌러서 펼치기", "Click to expand");
     }
 }

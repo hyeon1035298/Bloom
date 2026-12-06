@@ -37,7 +37,7 @@ internal sealed class ColorChip : SmoothBorder
         BorderBrush = Brushes.Transparent;
         Cursor = Cursors.Hand;
         Margin = new Thickness(0, 0, 6, 6);
-        ToolTip = Tr("누르면 hex 복사", "Click to copy the hex");
+        ToolTip = Tr("누르면 hex 복사", "Click to copy hex");
         Child = row;
         back = new DispatcherTimer { Interval = LabClipboard.FlashFor };
         back.Tick += (_, _) => Restore();

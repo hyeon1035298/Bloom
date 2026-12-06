@@ -66,7 +66,7 @@ internal sealed class TasteRunner
             Log.Error("taste run", e);
             progress = progress.Fail();
             session.Status = LabStatus.Failed;
-            session.Error = e is TasteException or BrowserException ? e.Message : Tr("스타일 따기 중 문제가 생겼습니다. 다시 시도하세요.", "Something went wrong taking the style. Please try again.");
+            session.Error = e is TasteException or BrowserException ? e.Message : Tr("스타일 따기 중 문제가 생겼습니다. 다시 시도하세요.", "Something went wrong during Style Extraction. Please try again.");
         }
         finally
         {
@@ -79,14 +79,14 @@ internal sealed class TasteRunner
     public async Task<string?> Change(string request, IReadOnlyList<string> files, CancellationToken ct)
     {
         string canvas = TasteFiles.Canvas(session);
-        if (!File.Exists(canvas)) return Tr("먼저 스타일 따기를 끝내야 합니다.", "Take a style first.");
+        if (!File.Exists(canvas)) return Tr("먼저 스타일 따기를 끝내야 합니다.", "Finish Style Extraction first.");
         session.Status = LabStatus.Running;
         progress = TasteProgress.Revising.Begin(TasteStage.Write);
         Report();
         try
         {
             var reply = await Ask(TasteRequest.Change(request, await File.ReadAllTextAsync(canvas, ct)), files, ct);
-            if (reply.Html is null) return reply.Note.Length > 0 ? reply.Note : Tr("AI가 파일을 돌려주지 않았습니다.", "The AI sent no file back.");
+            if (reply.Html is null) return reply.Note.Length > 0 ? reply.Note : Tr("AI가 파일을 돌려주지 않았습니다.", "The AI did not return a file.");
             Install(reply);
             progress = progress.Finish();
             await Verify(ct);
@@ -121,7 +121,7 @@ internal sealed class TasteRunner
         Step(TasteStage.Write);
         string template = await File.ReadAllTextAsync(TasteFiles.Template(TasteFiles.IndexName), ct);
         var reply = await Ask(TasteRequest.First(source, evidence.Label, evidence.Notes, evidence.Digest, template), evidence.Images, ct);
-        if (reply.Html is null) throw new TasteException(Tr("AI가 캔버스 파일을 돌려주지 않았습니다. 다시 시도하세요.", "The AI did not send back the canvas file. Please try again."));
+        if (reply.Html is null) throw new TasteException(Tr("AI가 캔버스 파일을 돌려주지 않았습니다. 다시 시도하세요.", "The AI did not return the canvas file. Please try again."));
         Install(reply);
         progress = progress.Finish();
         Report();
@@ -140,7 +140,7 @@ internal sealed class TasteRunner
             progress = progress.Fixing(++round);
             Report();
             var reply = await Ask(TasteRequest.Fix(check.Problems, check.Warnings, await File.ReadAllTextAsync(TasteFiles.Canvas(session), ct)), [], ct);
-            if (reply.Html is null) throw new TasteException(Tr("AI가 고친 파일을 돌려주지 않았습니다.", "The AI did not send back a fixed file."));
+            if (reply.Html is null) throw new TasteException(Tr("AI가 고친 파일을 돌려주지 않았습니다.", "The AI did not return a fixed file."));
             Install(reply);
             check = await CheckOnce(ct);
             progress = progress.Checked(check.Problems.Count);

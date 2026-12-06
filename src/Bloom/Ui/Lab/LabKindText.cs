@@ -18,19 +18,19 @@ internal static class LabKindText
 
     public static string Inputs(LabKind kind) => kind switch
     {
-        LabKind.ImagePrompt => Tr("그림", "Image"),
-        LabKind.TypeQa => Tr("그림, 폰트 파일", "Image, font file"),
-        LabKind.Taste => Tr("URL, 그림, 영상", "URL, image, video"),
-        LabKind.Frames => Tr("캡처, 그림", "Screenshot, image"),
+        LabKind.ImagePrompt => Tr("그림", "Picture"),
+        LabKind.TypeQa => Tr("그림, 폰트 파일", "Picture, font file"),
+        LabKind.Taste => Tr("URL, 그림, 영상", "URL, picture, video"),
+        LabKind.Frames => Tr("캡처, 그림", "Screenshot, picture"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
     public static string About(LabKind kind) => kind switch
     {
-        LabKind.ImagePrompt => Tr("레퍼런스 그림을 한 줄 프롬프트와 레이어 프롬프트 L0–L8로 옮김", "Turns a reference image into a one-line prompt and layer prompts L0–L8"),
-        LabKind.TypeQa => Tr("글자 그림의 간격과 크기와 줄 맞춤을 재고 고칠 값을 냄", "Measures spacing, size and alignment in lettering and gives the fixes"),
-        LabKind.Taste => Tr("색과 글꼴과 규칙을 뽑아 캔버스 한 장으로 만듦", "Extracts colors, fonts and rules into a single canvas"),
-        LabKind.Frames => Tr("캡처를 기기 틀에 넣어 PNG로 냄", "Places a screenshot in a device frame and exports a PNG"),
+        LabKind.ImagePrompt => Tr("레퍼런스 그림을 한 줄 프롬프트와 레이어 프롬프트 L0–L8로 바꿈", "Turns a reference picture into a one-line prompt and layer prompts L0–L8"),
+        LabKind.TypeQa => Tr("글자 그림의 간격, 크기, 줄 맞춤을 재고 고칠 값을 냄", "Measures spacing, size and alignment in lettering and gives fixes"),
+        LabKind.Taste => Tr("색, 글꼴, 규칙을 뽑아 캔버스 한 장으로 만듦", "Extracts colors, fonts and rules into a single canvas"),
+        LabKind.Frames => Tr("캡처를 기기 프레임에 넣어 PNG로 만듦", "Places a screenshot in a device frame and exports a PNG"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

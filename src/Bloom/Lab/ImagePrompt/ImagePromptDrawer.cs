@@ -31,9 +31,9 @@ internal static partial class ImagePromptDrawer
     /// Why `engine` ("chatgpt" | "claude") cannot draw on this PC now, or null when it can.
     public static string? WhyNot(string engine)
     {
-        if (engine == "chatgpt") return CodexImage.Available ? null : Tr("ChatGPT 계정이 연결되어 있지 않아 그릴 수 없음", "No ChatGPT account is connected, so it cannot draw");
-        if (ClaudeSession.FindCli(Settings.Current.ClaudePath) is null) return Tr("Claude Code가 없어 그릴 수 없음", "Claude Code is not installed, so it cannot draw");
-        return HeadlessBrowser.Available ? null : Tr("Edge나 Chrome이 없어 그릴 수 없음", "Edge or Chrome is needed to draw");
+        if (engine == "chatgpt") return CodexImage.Available ? null : Tr("연결된 ChatGPT 계정이 없어 그릴 수 없음", "Cannot draw without a ChatGPT account");
+        if (ClaudeSession.FindCli(Settings.Current.ClaudePath) is null) return Tr("Claude Code가 없어 그릴 수 없음", "Cannot draw without Claude Code");
+        return HeadlessBrowser.Available ? null : Tr("Edge나 Chrome이 없어 그릴 수 없음", "Cannot draw without Edge or Chrome");
     }
 
     /// A result of the session that is a drawn picture (not the prompts or the grid copy).
@@ -78,7 +78,7 @@ internal static partial class ImagePromptDrawer
                 : await LabAi.Ask(system, FixText(w, h, prompt, html), new[] { reference, lastPng! }, ai, ct);
             if (answer is null) return error;
             string? page = HtmlAnswer.Extract(answer);
-            if (page is null) return Tr("AI가 그림 코드를 주지 않았습니다. 다시 시도하세요.", "The AI did not give drawing code. Please try again.");
+            if (page is null) return Tr("AI가 그림 코드를 주지 않았습니다. 다시 시도하세요.", "The AI did not return drawing code. Please try again.");
             int n = NextNumber(s);
             string dir = RoundFolder(s, n);
             string file = Path.Combine(dir, "drawing.html"), png = Path.Combine(dir, "drawing.png");

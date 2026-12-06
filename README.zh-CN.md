@@ -66,6 +66,17 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - 在其他应用里选中一段文字，按下 AI 操作（Ctrl+Alt+A），就能直接完成总结、翻译或润色，并原位替换回去。
 - 开启任务通知后，当交给 Claude Code 或 Codex 的任务完成、等待批准或额度快用完时，都会弹出卡片提醒你。
 - API 密钥支持 OpenAI、Anthropic、Gemini、OpenRouter、DeepSeek、xAI 和 OpenCode Go，由 Windows 加密并仅保存在这台电脑上。
+- AI 聊天窗口以最大尺寸打开，右侧显示当前对话的问题列表。Claude 模型列表按登录账号跟随 Claude Code 中的模型。
+
+### 设计实验室
+
+在 AI 聊天窗口的“实验室”标签页中，用已订阅的 AI 进行设计实验。每次实验都会保留记录，可以直接从列表里原样打开。
+
+- “图片转提示词”会把参考图片转换成单行提示词和分层提示词，同时显示色彩比例。也可以用生成的提示词让 ChatGPT 或 Claude 重新绘制图片。
+- “文字 QA”会测量文字图片、两个版本或字体文件的间距、大小和行对齐，在 AI 移动文字修改后重新测量并对比。
+- “提取风格”会从网址、图片或视频中提取颜色、字体、字号层级和规范，整理成一张画布。
+- “设备边框”可以把截图放进设备或浏览器窗口边框里，保存为 PNG 或直接复制，背景也可以设为透明。
+- 提取风格和使用 Claude 绘图需要 Edge 或 Chrome 这类 Chromium 浏览器，文字 QA 在首次使用时会下载一次测量引擎。每次实验都可以选择模型、思考级别和重复次数。
 
 ### 主页
 
@@ -291,6 +302,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom，开�
 | `Ocr/` | 选择屏幕区域、Windows OCR、翻译窗口、取色 |
 | `Music/` | 迷你播放器、播放列表和其他应用中正在播放的歌曲 |
 | `Clip/`、`Space/`、`Browser/` | 剪贴板记录、磁盘空间地图、交给浏览器 |
+| `Lab/`、`Ui/Lab/` | 设计实验室。实验记录、AI 调用、后台浏览器、文字 QA 引擎接入、设备边框绘制和四个实验的界面 |
 | `Native/` | Win32 调用（仅 System32 的 DLL）、WinRT 调用、系统开关（`SystemControl`）、与资源管理器相同的文件操作（`ShellFiles`） |
 | `Ui/Launcher/` | 启动器窗口，所有视图的标签、提示和结果都在 `Launcher.ViewSpecs.cs` 中 |
 | `Ui/Chat/`、`Ui/Player/` | AI 聊天窗口和迷你播放器窗口 |
@@ -322,6 +334,8 @@ Bloom 采用 MIT 许可证，详见 [LICENSE](LICENSE)。
 任务栏加载项 PillTaskbar（[源代码](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)）和按显示器 Alt+Tab 加载项（[源代码](https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon)）是采用 GPL-3.0 的独立程序，Bloom 本身仍采用 MIT。
 
 Bloom 安装包内含 voidtools 签名的原版 Everything 1.4 ([voidtools.com](https://www.voidtools.com/))，未经修改。当已安装的 Everything 未运行时，Bloom 会使用它来搜索文件。Everything 是 voidtools 提供的独立程序，采用 MIT 许可证，其内置的 PCRE 库采用 BSD-3-Clause 许可证。完整许可证文本位于 Bloom 安装目录中的 `Everything\License.txt` 以及 [third_party/Everything](third_party/Everything)。
+
+设计实验室的提取风格采用了 Julien Thibeaut 的 extract-taste 页面脚本和画布模板，设备边框则按同一作者 device-frames 里给出的尺寸绘制。两者均使用 MIT 许可证，完整文本位于 [third_party/ExtractTaste](third_party/ExtractTaste) 和 [third_party/DeviceFrames](third_party/DeviceFrames)。
 
 `src/Bloom/Assets/Logos` 中的 OpenAI 和 Anthropic 标志是其各自所有者的商标，不在 MIT 许可证范围内。Bloom 只用它们标明 AI 用量账户属于哪个服务。
 

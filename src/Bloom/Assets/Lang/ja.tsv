@@ -46,6 +46,8 @@ Weekly	週間
 {0} 5-hour	{0} 5時間
 {0} Weekly	{0} 週間
 No model	モデルなし
+(Recommended)	(おすすめ)
+Recommended model	おすすめモデル
 Default	デフォルト
 Off	オフ
 Minimal	最小
@@ -235,9 +237,31 @@ Shut down failed · Save your work and shut down from the Windows Start menu	シ
 Reset Settings to Default	設定を初期値に戻す
 Could not restart Bloom, so your settings were left unchanged. Reopen Bloom and try again.	Bloom を再起動できなかったため、設定をそのまま残しました。Bloom を開き直して再試行してください。
 Signing out of {0} added AI account(s)	追加した {0} 個の AI アカウントからログアウト中
+The Everything service for Fast Search on All Drives is still installed because administrator approval was not granted. To remove the service, reinstall Bloom and uninstall it again.	管理者の承認が得られなかったため、「全ドライブを高速検索」の Everything サービスが残っています。サービスを削除するには、Bloom を再インストールしてからもう一度アンインストールしてください。
+Win-Key Helper and Everything Service Still Installed	Win キー ヘルパーと Everything サービスが残っています
+Everything Service Still Installed	Everything サービスが残っています
 Meeting notes: next Tuesday at 2 PM, room 3	会議メモ: 来週火曜の午後2時、3階の会議室
 Notepad	メモ帳
 See you at 7 tonight. Text me if you're running late.	今夜7時に会いましょう。遅れそうなら連絡してね。
+Turn Off	オフにする
+License	ライセンス
+Finds files on every NTFS drive.	すべての NTFS ドライブからファイルを検索します。
+Finds files in your user folder only.	ユーザーフォルダー内のファイルのみ検索します。
+File search now uses Everything	ファイル検索に Everything を使用
+Fast Search on All Drives	全ドライブを高速検索
+Fast Search on All Drives Failed	「全ドライブを高速検索」に失敗しました
+Could not install the Everything service. Try again.	Everything サービスをインストールできませんでした。もう一度お試しください。
+Press Enter to launch Everything	EnterでEverythingを起動
+, {0:N0} files	、ファイル {0:N0}件
+Using your installed Everything	インストール済みの Everything を使用中
+This copy of Bloom has no built-in Everything	この Bloom には内蔵 Everything が含まれていません
+Off, searches recent files	オフ、最近のファイルから検索
+Paused while Include Files in Search is off	「ファイルも一緒に検索」がオフのため一時停止中
+Built-in Everything could not start	内蔵 Everything を起動できませんでした
+Built-in Everything starting	内蔵 Everything 起動中
+Built-in Everything indexing	内蔵 Everything インデックス作成中
+Built-in Everything running	内蔵 Everything 実行中
+, user folder only	、ユーザーフォルダーのみ
 Drag to select an area to show AI	ドラッグして AI に見せる領域を選択してください
 Drag to select an area for live translation	ドラッグしてリアルタイム翻訳する領域を選択してください
 Drag to select an area to translate	ドラッグして翻訳する領域を選択してください
@@ -671,6 +695,7 @@ View in Bloom	Bloomで表示
 Add to Queue	キューに追加
 Queued ‘{0}’ · {1}	‘{0}’をキューに追加 · {1}
 Play in Mini Player	ミニプレーヤーで再生
+Search ‘{0}’ in Everything	Everything で「{0}」を検索
 Add to custom commands…	カスタムコマンドに追加…
 Just now	たった今
 {0}m ago	{0}分前
@@ -726,6 +751,9 @@ Record video of this region · Saved to Videos › Screen Recordings	この領�
 Record	録画
 9  Google Image Search	9  Google 画像検索
 Search this region with Google Lens · The image is sent to Google	この範囲を Google レンズで検索します · 画像は Google に送信されます
+Send to Design Lab	デザインラボに送る
+Start a new Image to Prompt or Device Frames experiment with this region	この領域で画像からプロンプトやデバイスフレームの実験を新しく始めます
+Choose	選ぶ
 Select another region	別の領域を選択
 Recognized Text	読み取った文字
 {0} lines · Windows OCR · Recognized on device	{0}行 · Windows OCR · PC内で認識完了
@@ -994,7 +1022,6 @@ Adobe	Adobe
 Executables	実行ファイル
 Archives	アーカイブ
 Everything is not running	Everythingが起動していません
-Press Enter to launch Everything	EnterでEverythingを起動
 Recently Modified	最近更新した項目
 {0}{1}	{0}{1}件
 Supports Everything syntax: ext:pdf, size:>10mb, dm:today	Everythingの検索構文も使えます: ext:pdf, size:>10mb, dm:today
@@ -1032,6 +1059,7 @@ Copy to clipboard: {0}	クリップボードにコピー: {0}
 saved captures	保存したキャプチャ
 Position on screen	画面上の位置
 Click a monitor's edge to move its taskbar there	モニターの端をクリックするとタスクバーがその位置に移動します
+Add payment module tests	決済モジュールのテストを追加
 glass	ガラス効果
 shortcut	ショートカットキー
 Hide from search	検索から隠す
@@ -1044,6 +1072,13 @@ No hidden blocks · Blocks hidden via ✕ can be re-added here	非表示のブ�
 Downloads	ダウンロード
 color picker	color picker
 left half	left half
+monitoring.png	監視画面.png
+Find when the errors piled up in yesterday's server log. The picture is the monitoring screen from then.	昨日のサーバーログでエラーが集中した時間帯を調べてください。添付の画像は当時の監視画面です。
+1,482 of the 2,390 errors, 62%, came in the 3 a.m. hour.\n\n- **03:12** payment API timeouts start, about 40 a minute\n- **03:40** retries pile up, peaking at 118 a minute\n- **04:05** back to normal once the connection pool restarted\n\nThe 504 on the attached screen comes from the same timeouts.	午前3時台にエラー2,390件のうち1,482件、62%が集中しています。\n\n- **03:12** 決済 API のタイムアウトが始まり、1分あたり約40件\n- **03:40** リトライが重なり、1分あたり118件で最多\n- **04:05** 接続プールを再起動してから通常水準に戻る\n\n添付画面の504も同じタイムアウトが原因です。
+Give me a script that counts them by hour too	時間帯ごとの件数を集計するスクリプトもください
+A script that counts the ERROR lines by hour.\n\n```python\nfrom collections import Counter\nimport re\n\nhours = Counter()\nwith open("server.log", encoding="utf-8") as f:\n    for line in f:\n        if " ERROR " in line:\n            m = re.match(r"\\d{4}-\\d{2}-\\d{2} (\\d{2}):", line)\n            if m:\n                hours[m.group(1)] += 1\n\nfor hour, n in sorted(hours.items()):\n    print(f"{hour}h  {n:>5}")\n```\n\nRun it next to server.log: 03 comes out on top.	ERROR 行を時間ごとに数えるスクリプトです。\n\n```python\nfrom collections import Counter\nimport re\n\nhours = Counter()\nwith open("server.log", encoding="utf-8") as f:\n    for line in f:\n        if " ERROR " in line:\n            m = re.match(r"\\d{4}-\\d{2}-\\d{2} (\\d{2}):", line)\n            if m:\n                hours[m.group(1)] += 1\n\nfor hour, n in sorted(hours.items()):\n    print(f"{hour}h  {n:>5}")\n```\n\nserver.log と同じフォルダで実行すると、03時が一番多くなります。
+Save the result as a CSV	結果を CSV で保存してください
+Saved the counts by hour as a CSV. Twelve rows; 03 has 1,482.	時間ごとの件数を CSV で保存しました。全12行で、03時が1,482件です。
 Log analysis	ログ分析
 Find when the errors piled up in yesterday's server log	昨日のサーバーログでエラーが集中した時間帯を探して
 62% of the errors fall between 3 and 4 am.	エラーの 62% が午前 3 時から 4 時に集中しています。
@@ -1105,7 +1140,6 @@ Here's what to do before the talk.\n\n1. **Draft the slides** by Thursday\n2. **
 Move yesterday's quote PDF to Documents	昨日の見積書 PDF をドキュメントに移動して
 \n\nMoved to Documents.	\n\nドキュメント フォルダーに移動しました。
 Groceries\n- milk\n- eggs\n- bread	買い物\n- 牛乳\n- 卵\n- パン
-Add payment module tests	決済モジュールのテストを追加
 Mini Player	ミニプレーヤー
 Dawn Walk	夜明けの散歩
 ntpd	ntpd
@@ -1118,6 +1152,13 @@ Payment details	振込のご案内
 It ships as soon as the payment arrives.	入金を確認しだい発送いたします。
 payment	入金
 Closed today	本日は休業です
+Add to Favorites	お気に入りに追加
+Rename	名前の変更
+Style	スタイル
+Dew	朝露
+Theme	テーマ
+Bottom right	右下
+Edit Home · Drag block headers to move, click title to collapse · ▲ ▼ ‹ › move, − + count, ✕ hide · Re-add via ‘+ Add Block’ · Esc to finish	ホーム編集 · ブロックのタイトル行をドラッグして移動、タイトルをクリックして折りたたむ · ▲ ▼ ‹ › 移動、− + 件数、✕ 非表示 ·「+ ブロックを追加」で再追加 · Esc で終了
 Read checkout.test.ts	checkout.test.ts を読み込み
 Read payment.ts	payment.ts を読み込み
 How far should I go?	どこまで変更しますか？
@@ -1126,7 +1167,6 @@ Just the login screen	ログイン画面のみ
 The session code stays as it is	セッションのコードはそのままにします
 The session handling too	セッション処理まで
 Split up the whole auth folder	auth フォルダ全体を分割します
-Rename	名前の変更
 File Explorer	エクスプローラー
 Running	実行中
 AI Tokens	AI トークン
@@ -1142,15 +1182,15 @@ Plan next week	来週の予定を立てて
 store photo.png	store photo.png
 Sum up Q3 from the attached sales data, briefly	添付した売上データから第3四半期を簡単にまとめて
 Q3 went up every month.\n\n- **July** 120 → **September** 151, about 26% up\n- Each month grew a little more (15 → 16)\n- At this pace October lands near 165\n\n```text\nJul  120  ████████████\nAug  135  █████████████▌\nSep  151  ███████████████\n```	第3四半期は毎月伸びました。\n\n- **7月** 120 → **9月** 151、約 26% 増\n- 毎月の伸び幅も少しずつ大きく (15 → 16)\n- このペースなら 10月は 165 前後\n\n```text\n7月  120  ████████████\n8月  135  █████████████▌\n9月  151  ███████████████\n```
-Shore up the checkout tests	決済画面のテストを強化
-Scope the login rework	ログイン改修の範囲を決める
-Bump the dependencies	依存パッケージを更新
-Check the README translation	README の翻訳をチェック
 Now estimate Q4 from this	これをもとに第4四半期も予測して
 sum	sum
 note {0}.txt	メモ {0}.txt
 Refresh every	更新間隔
 account	アカウント
+Shore up the checkout tests	決済画面のテストを強化
+Scope the login rework	ログイン改修の範囲を決める
+Bump the dependencies	依存パッケージを更新
+Check the README translation	README の翻訳をチェック
 Claude's 2 questions	Claude の質問 2 件
 How should the notification center and the taskbar go together?	通知センターとタスクバーをどう連動させますか？
 Pairing	連動のしかた
@@ -1340,6 +1380,13 @@ Player	プレーヤー
 Now playing track and playback controls · Shows media from other apps when Bloom is idle	再生中の曲と前へ · 再生 · 次へ · Bloomで再生していないときは他アプリの曲を表示
 List of Bloom features and commands	Bloomの機能一覧
 Empty Note	空のメモ
+Search Result Order	検索結果の並び順
+Top 9 matches from apps, commands, Windows settings, folders, site shortcuts and custom commands	アプリ、コマンド、Windows の設定、フォルダ、サイトショートカット、ユーザーコマンドから一致する上位9件
+Up to 3 notes with matching text	内容が一致するメモを最大3件表示
+Up to 3 open windows with matching titles	開いているウィンドウからタイトルが一致する最大3件を表示
+Up to 5 browser bookmarks	ブラウザのブックマークを最大5件表示
+Up to 3 matching settings	名前が一致する設定を最大3件表示
+Up to 5 from Everything, or recent files when it's not running	Everything から最大5件、起動していないときは最近のファイルから表示
 Bloom Settings {0:yyyy-MM-dd}.zip	Bloom 設定 {0:yyyy-MM-dd}.zip
 Not a Bloom settings file. Select a file exported from Bloom.	Bloomの設定ファイルではありません。Bloomからエクスポートしたファイルを選択してください。
 The settings file is too large. Select a valid Bloom settings file.	設定ファイルが大きすぎます。より小さいBloom設定ファイルを選択してください。
@@ -1347,6 +1394,52 @@ Invalid settings file format. Select a file exported from Bloom.	設定ファイ
 No settings found in this file. Select a file exported from Bloom.	設定が含まれていないファイルです。Bloomからエクスポートしたファイルを選択してください。
 Reminder	リマインダー
 0s	0秒
+Cannot draw pictures in recording mode	録画モードでは画像を描けません
+ChatGPT did not make a picture. Please try again.	ChatGPT が画像を作れませんでした。もう一度お試しください。
+No picture within {0} minutes. Please try again.	{0}分以内に画像ができませんでした。もう一度お試しください。
+Design Lab is not available in recording mode	録画モードではデザインラボを使えません
+No response for {0} minutes. Please try again.	{0}分間応答がありません。もう一度お試しください。
+The instructions are too long for omp. Pick another AI.	指示が長すぎて omp に送れません。別の AI を選んでください。
+Pictures	ピクチャ
+Could not open the page.	ページを開けませんでした。
+Could not find Edge, Chrome or a similar browser.	Edge や Chrome などのブラウザが見つかりません。
+Could not start the browser.	ブラウザを起動できませんでした。
+The browser closed before it was ready.	ブラウザが準備できる前に終了しました。
+The browser was not ready in time.	ブラウザが時間内に準備できませんでした。
+The browser did not respond in time.	ブラウザが時間内に応答しませんでした。
+Lost connection to the browser.	ブラウザとの接続が切れました。
+The browser closed.	ブラウザが閉じました。
+The page did not finish drawing in 30 seconds.	ページが30秒以内に表示されませんでした。
+The browser could not open this video.	ブラウザがこの動画を開けませんでした。
+New tab	新しいタブ
+Search or enter address	検索またはアドレスを入力
+Could not read the AI's answer	AI の回答を読み取れませんでした
+The AI chose a device that does not exist ({0})	AI が存在しないデバイスを選びました ({0})
+landscape	横向き
+portrait	縦向き
+transparent background	背景透明
+background {0}	背景 {0}
+padding {0}%	余白 {0}%
+Could not read the AI's answer. Please try again.	AI の回答を読み取れませんでした。もう一度お試しください。
+Cannot draw without a ChatGPT account	ChatGPT アカウントが未接続のため描けません
+Cannot draw without Claude Code	Claude Code がないため描けません
+Cannot draw without Edge or Chrome	Edge や Chrome がないため描けません
+The AI did not return drawing code. Please try again.	AI が描画コードを返しませんでした。もう一度お試しください。
+Only PNG, JPG, GIF and WebP pictures can be used.	PNG、JPG、GIF、WebP 画像のみ使えます。
+Videos	ビデオ
+Nothing to fix	修正なし
+repeat {0}	{0}回目
+, check passed	、チェック通過
+, {0} problems left	、問題残り{0}件
+Something went wrong during Style Extraction. Please try again.	スタイル抽出中に問題が起きました。もう一度お試しください。
+Finish Style Extraction first.	先にスタイル抽出を完了してください。
+The AI did not return a file.	AI がファイルを返しませんでした。
+The AI did not return the canvas file. Please try again.	AI がキャンバスファイルを返しませんでした。もう一度お試しください。
+The AI did not return a fixed file.	AI が修正後のファイルを返しませんでした。
+Could not download the Type QA engine. Check your internet connection and try again.	文字 QA エンジンをダウンロードできませんでした。インターネット接続を確認してもう一度お試しください。
+The downloaded Type QA engine file is not valid.	ダウンロードした文字 QA エンジンファイルが正しくありません。
+Could not install the Type QA engine. Check disk space and permissions.	文字 QA エンジンをインストールできませんでした。空き容量と権限を確認してください。
+The Type QA engine file is not valid.	文字 QA エンジンファイルが正しくありません。
 Not an audio file	オーディオ ファイルではありません
 Bloom cannot play {0} files directly — choose another player in Settings > Tools > Mini Player	{0} 形式は Bloom で直接再生できません — 設定 > ツール > ミニプレーヤーで別のプレーヤーを選択してください
 File not found	ファイルが見つかりません
@@ -1469,8 +1562,11 @@ Exchange rate updated just now	直近の為替レート
 Exchange rate from {0}h ago	{0}時間前の為替レート
 Exchange rate from {0}d ago	{0}日前の為替レート
 Claude · ChatGPT chat window · Continue past conversations	Claude · ChatGPT チャットウィンドウ · 過去の会話を再開
+Design Lab	デザインラボ
+Image to Prompt, Type QA, Style Extraction, Device Frames	画像からプロンプト、文字 QA、スタイル抽出、デバイスフレーム
 Continue past conversations	過去の会話を再開
 Search Files	ファイル検索
+Open the Everything window	Everything ウィンドウを開く
 Clipboard History	クリップボード履歴
 Paste copied text, images, and files again	コピーしたテキスト · 画像 · ファイルを再貼り付け
 View alarms and reminders on a calendar	通知 · リマインダーをカレンダーで表示
@@ -1569,8 +1665,6 @@ System Properties	システムのプロパティ
 Environment Variables	環境変数
 Power Options	電源オプション
 Desktop	デスクトップ
-Pictures	ピクチャ
-Videos	ビデオ
 This PC	PC
 Recycle Bin	ごみ箱
 Startup Folder	スタートアップ フォルダー
@@ -1912,6 +2006,25 @@ What to do next (optional)	次にやること（省略可）
 Add a note	メモを追加
 Start thread	スレッドを作成
 Starting…	作成中…
+Lab	ラボ
+New experiment	新しい実験
+New experiment (Ctrl+N)	新しい実験 (Ctrl+N)
+Search experiments	実験を検索
+Search chats and threads	チャットとスレッドを検索
+New chat (Ctrl+N)	新しいチャット (Ctrl+N)
+No experiments yet. Start with New experiment.	過去の実験はありません。新しい実験から始めてください。
+No matching experiments	一致する実験なし
+Untitled experiment	無題の実験
+More	その他
+Delete experiment	実験を削除
+Click again to delete.	もう一度押すと削除されます。
+Click again to delete this experiment.	もう一度クリックするとこの実験が削除されます。
+Delete	削除
+These files cannot be used here	この画面には入れられないファイルです
+Model for this experiment	この実験のモデル
+Thinking level	思考レベル
+Could not send to the AI. Please try again.	AI に送信できませんでした。もう一度お試しください。
+Questions in this chat	このチャットの質問
 Click again to permanently delete.	もう一度押すと完全に削除されます。
 Deleted {0} chats · {1} groups	チャット {0} 件 · グループ {1} 件を削除しました
 {0} chats · {1} groups selected	チャット {0} 件 · グループ {1} 件を選択中
@@ -1922,17 +2035,13 @@ Deleted {0} groups	グループ {0} 件を削除しました
 No items selected	選択された項目はありません
 Select all visible chats · Click again to deselect all (Ctrl+A)	表示中のチャットをすべて選択 · もう一度押すとすべて解除 (Ctrl+A)
 Confirm delete	本当に削除
-Delete	削除
 Search (Ctrl+F)	検索 (Ctrl+F)
-New chat (Ctrl+N)	新しいチャット (Ctrl+N)
-Search chats and threads	チャットとスレッドを検索
 Select multiple to delete (Ctrl+Click)	複数選択して削除 (Ctrl+クリック)
 No matching chats	一致するチャットがありません
 Chats started with Tab are also saved here	Tab で質問したチャットもここに保存されます
 Replying	応答中
 Session active · Ready to reply immediately	セッション実行中 · すぐに応答可能
 Move to group · More	グループへ移動 · その他
-Click again to delete.	もう一度押すと削除されます。
 Click again to delete this chat.	もう一度押すとチャットが削除されます。
 Show {0} more	さらに{0}件表示
 Load more threads	スレッドをさらに読み込む
@@ -1970,8 +2079,8 @@ Thinking effort: {0}	思考レベル: {0}
 Starts a new T3 thread with this chat	この会話を引き継いで新しいT3スレッドを作成します
 End session	セッション終了
 Unloads chat memory and opens a new chat. Chat history is kept.	チャットのメモリを解放し、新しいチャットを開きます。チャット履歴は保持されます。
-More	その他
 {0} files were not sent	{0}件のファイルを送信できませんでした
+Screen	画面
 Saturation and brightness	彩度と明度
 Hue	色相
 Pick from screen	画面から抽出
@@ -1998,8 +2107,160 @@ Result · Enter to copy	結果 · Enter でコピー
 Expand	展開
 Collapse	折りたたむ
 Refresh	更新
+Thinking {0}	思考 {0}
+Could not read the picture.	画像を読み込めませんでした。
+Image to Prompt	画像からプロンプト
+Type QA	文字 QA
+Style Extraction	スタイル抽出
+Device Frames	デバイスフレーム
+Picture	画像
+Picture, font file	画像、フォントファイル
+URL, picture, video	URL、画像、動画
+Screenshot, picture	スクリーンショット、画像
+Turns a reference picture into a one-line prompt and layer prompts L0–L8	参考画像を1行プロンプトとレイヤープロンプト L0–L8 に変換
+Measures spacing, size and alignment in lettering and gives fixes	文字画像の間隔、サイズ、揃えを測って修正値を提示
+Extracts colors, fonts and rules into a single canvas	色、フォント、ルールを抜き出して1枚のキャンバスを作成
+Places a screenshot in a device frame and exports a PNG	スクリーンショットをデバイスフレームに入れて PNG で書き出し
+Repeats	繰り返し回数
+Default {0}	デフォルト {0}
+Repeats ({0}–{1})	繰り返し回数 ({0}–{1})
+Fewer repeats	回数を減らす
+More repeats	回数を増やす
+Ask the AI about this result…	この結果について AI に頼むこと…
+This experiment has no screen yet	この実験の画面はまだありません
+AI first draft	AI の初案
+Back to first draft	初案に戻す
+No first draft	初案を受け取れませんでした
+Ask again	もう一度取得
+Portrait	縦向き
+Landscape	横向き
+Transparent	透明
+Solid	単色
+Fill	埋める
+Whole	全体
+Device	デバイス
+Orientation	向き
+Fit	フィット
+Shadow	影
+Save PNG	PNG 保存
+{0}% of the picture is cropped	画像の{0}%が切り抜かれます
+Save framed picture	フレーム入り画像を保存
+Saved	保存済み
+Picture to frame	フレームに入れる画像
+Add a picture to start	始めるには画像を入れてください
+Drop a picture here	画像をドロップしてください
+Paste with Ctrl+V or drop a PNG, JPG or WebP file	Ctrl+V で貼り付けるか、PNG、JPG、WebP ファイルをドロップしてください
+Choose a file	ファイルを選ぶ
+Change picture	画像を変更
+No answer from the AI	AI から回答がありませんでした
+Stopped	停止しました
+Could not get the picture	画像を取得できませんでした
+Could not read the picture	画像を読み込めませんでした
+The AI is choosing a device and background	AI がデバイスと背景を選んでいます
+Click to copy	クリックしてコピー
+Click to copy hex	クリックで hex をコピー
+Picture {0}	画像 {0}
+Could not save. Pick another location.	保存できませんでした。別の場所を選んでください。
+Reference	参考
+Grid 10%	グリッド 10%
+Grid every 10%	10%間隔のグリッド
+One line	1行
+Layers	レイヤー
+The AI is writing the prompts	AI がプロンプトを作成中
+Retry	再試行
+Draw from this prompt	このプロンプトで描く
+Draw	描く
+Paste a prompt you usually use to match its style	普段使うプロンプトを貼るとその言い回しに合わせます
+How many times Claude compares its drawing with the reference and redraws it	Claude で描く際、参考画像と見比べて描き直す回数
+Example prompt	サンプルプロンプト
+Character picture	キャラクター画像
+Not suited for photos, people or real textures	写真、人物、実写の質感には不向き
+Reference picture	参考画像
+Drop a reference picture here	参考画像をドロップしてください
+Paste with Ctrl+V, or one PNG, JPG or WebP	Ctrl+V で貼り付け、または PNG、JPG、WebP を1枚
+Choose file	ファイルを選択
+Put in the L5 figure slot	L5 の人物枠に入れる
+Optional	任意
+Run again	やり直す
+Prompts updated.	プロンプトを更新しました。
+Stopped. Please try again.	停止しました。もう一度お試しください。
+The AI did not respond. Please try again.	AI から応答がありませんでした。もう一度お試しください。
+ChatGPT is drawing	ChatGPT が描画中
+Claude is drawing in code	Claude がコードで描画中
+Filled when a character picture is added	キャラクター画像を入れると埋まります
+Click to collapse	クリックして折りたたむ
+Drop a video here	動画をドロップしてください
+Paste with Ctrl+V, or {0}	Ctrl+V で貼り付け、または {0}
+Canvas preview	キャンバスプレビュー
+Could not draw the preview. Open it in the browser.	プレビューを表示できませんでした。ブラウザで開いてみてください。
+Rules	ルール
+Type scale	文字サイズの段階
+Quick Ag	いろは Ag
+Measure	測定
+Write	作成
+Check	チェック
+Fix	修正
+How many times the AI may fix what the check finds	チェックで見つかった問題を AI が修正する最大回数
+Drop or choose a picture below	下に画像をドロップするか選んでください
+Drop or choose a video below	下に動画をドロップするか選んでください
+A Chromium browser (Edge, Chrome or Brave) is needed. Install one and open this again.	Edge、Chrome、Brave などの Chromium ブラウザが必要です。インストールしてからもう一度開いてください。
+Enter an address to start	始めるにはアドレスを入力してください
+Add a video to start	始めるには動画を入れてください
+The AI may take a few minutes to write and fix	AI の作成と修正に数分かかることがあります
+Stopped. Run again starts over.	停止しました。やり直すを押すと最初から再開します。
+{0} more rows in the report	ほか{0}行、レポートに記載
+Install Type QA engine	文字 QA エンジンをインストール
+Downloads the measuring engine once, about {0} MB	文字を測るエンジンを初回のみダウンロードします。約 {0} MB
+Downloading 0%	ダウンロード中 0%
+Downloading {0}%	ダウンロード中 {0}%
+Install canceled	インストール中止
+Open report	レポートを開く
+Could not copy the input file to the Lab folder	入力ファイルをラボのフォルダにコピーできませんでした
+Type QA did not finish. 	文字 QA を完了できませんでした。 
+Could not read the report	レポートを読み込めませんでした
+Correction {0} moved {1} glyphs and measured again. Fixes {2}	補正 {0} で文字を{1}個動かして再測定しました。修正 {2}
+Original	元
+Before correction {0}	補正 {0} 前
+After correction {0}	補正 {0} 後
+Before correction	補正前
+After correction	補正後
+Result	結果
+{0} checks, {1} to look at	{0}件のチェック中、確認対象 {1}件
+Hide passed	合格を隠す
+Show {0} passed	合格 {0}件を表示
+Nothing to fix or check	修正や確認が必要な箇所はありません
+Not applied, {0} {1}, {2}	未適用、{0} {1}、{2}
+Correction {0}	補正 {0}
+Measuring	測定中
+Nothing measured yet	測定結果がありません
+Correction {0}, splitting glyphs	補正 {0}、文字を分割中
+Correction {0}, asking the AI	補正 {0}、AI に確認中
+In correction {0}, the AI suggested no glyphs to move. Please try again.	補正 {0} で AI が動かす文字を出しませんでした。もう一度お試しください。
+Correction {0}, redrawing	補正 {0}、描き直し中
+Correction {0}, measuring again	補正 {0}、再測定中
+Correction {0} did not finish. {1}	補正 {0} を完了できませんでした。{1}
+Type QA ended with an error (code {0})	文字 QA がエラーで終了しました (コード {0})
+Font files	フォントファイル
+One PNG or JPG at original size	PNG、JPG を1枚、元のサイズのまま
+Glyph picture	文字画像
+Two versions	2つのバージョン
+Font file	フォントファイル
+Earlier version	前のバージョン
+Drop the earlier version here	前のバージョンをドロップしてください
+Later version	後のバージョン
+Drop the later version here	後のバージョンをドロップしてください
+Drop a font file here	フォントファイルをドロップしてください
+Drop a glyph picture here	文字画像をドロップしてください
+Loading questions	質問を読み込み中
+The Type QA engine returned no questions. Install the engine again.	文字 QA エンジンから質問を取得できませんでした。エンジンを再インストールしてください。
+How many times the AI moves glyphs and measures again	AI が文字を動かして再測定する回数
+Filled by OCR, editable	OCR で入力済み、編集可
+One text line per line	1行にテキストを1行
+Drop the version without decoration here	装飾なしのバージョンをドロップしてください
+Add both versions to start	始めるには2つのバージョンを入れてください
+Add a font file to start	始めるにはフォントファイルを入れてください
+Questions to answer 	回答する質問 
 Remove from Favorites	お気に入りから外す
-Add to Favorites	お気に入りに追加
 Add to Favorites folder…	お気に入りフォルダーに追加…
 Remove from Home ({0})	ホームから外す ({0})
 Pin to Home ({0})	ホームにピン留め ({0})
@@ -2010,7 +2271,6 @@ Hidden ‘{0}’ · Restore in Settings › Launcher › Hidden Items	「{0}」�
 Generate with AI… (describe the icon)	AI で描く… (欲しいアイコンを言葉で)
 Reset to original icon	元のアイコンに戻す
 Graphic icon for ‘{0}’	「{0}」のアイコン
-Edit Home · Drag block headers to move, click title to collapse · ▲ ▼ ‹ › move, − + count, ✕ hide · Re-add via ‘+ Add Block’ · Esc to finish	ホーム編集 · ブロックのタイトル行をドラッグして移動、タイトルをクリックして折りたたむ · ▲ ▼ ‹ › 移動、− + 件数、✕ 非表示 ·「+ ブロックを追加」で再追加 · Esc で終了
 Generating icon for ‘{0}’… (uses 1 request)	「{0}」のアイコンを生成中… (使用量 1 回)
 Failed to generate icon · Please try again	アイコンの生成に失敗 · もう一度お試しください
 ‘{0}’ icon updated · Ctrl+K to redraw	‘{0}’ のアイコンを変更しました · Ctrl+K で再描画
@@ -2310,7 +2570,6 @@ Update available: {0}	新バージョンあり: {0}
 All add-ons are up to date	すべて最新バージョンです
 This add-on has no configurable settings in Bloom	このアドオンには Bloom で変更できる設定がありません
 Turn On Again	もう一度オンにする
-Retry	再試行
 Clears the Explorer crash record and turns the add-on back on	エクスプローラーの停止記録を消去してもう一度オンにします
 Disabled in development builds	開発ビルドでは有効になりません
 Not downloaded yet	まだダウンロードされていません
@@ -2383,6 +2642,10 @@ Bloom Lens Captures	Bloom Lens キャプチャ
 {0} captures	キャプチャ {0}枚
 Captured images	キャプチャした画像
 Clear {0} captures. Images pinned to the screen will remain, while image previews in AI Chat will be removed. This cannot be undone.	キャプチャ {0}枚を消去します。画面にピン留めした画像は残り、AI チャットの画像プレビューは消えます。元に戻すことはできません。
+Design Lab history	デザインラボの履歴
+Design Lab inputs and results	デザインラボの入力と結果ファイル
+Clear all Design Lab history along with its input and result files. This cannot be undone.	デザインラボのすべての履歴と入力、結果ファイルを削除します。元には戻せません。
+Clear all Design Lab history	デザインラボの履歴をすべて削除
 Created Items	作成した項目
 {0} favorites, folder groups, and custom icons	お気に入り {0}件とフォルダーグループ、カスタムアイコン
 Favorites, folder groups, and custom icons	お気に入りとフォルダーグループ、カスタムアイコン
@@ -2454,6 +2717,9 @@ Clear Recovered Documents	復元されたドキュメントを消去
 These are unsaved document edits and may be your only copy. Open the folder to check them before moving to the Recycle Bin.	保存されなかったドキュメントの編集内容です。これが唯一のコピーである可能性があります。移動する前に開いて確認してください。
 Other	その他
 all	すべて
+Turn built-in Everything on or off, Fast Search on All Drives	内蔵 Everything のオン/オフ、全ドライブを高速検索
+Built-in Everything is a separate program by voidtools, under the MIT License and BSD-3-Clause (PCRE).	内蔵 Everything は voidtools の別プログラムです。MIT ライセンスと BSD-3-Clause（PCRE）が適用されます。
+View License	ライセンスを表示
 Custom Input…	直接入力…
 Enter an unlisted model as provider/model	一覧にないモデルを プロバイダー/モデル 形式で入力します
 Custom Model	モデルを直接入力
@@ -2520,10 +2786,7 @@ Not registered	未登録
 Use Win Key Over Admin Apps	管理者アプリ上でも Win キーを使用
 Opens with the Win key even when an administrator app is in front · Requires administrator approval when turning on	管理者権限のアプリが前面にあっても Win キーで開きます · オンにするときに管理者の承認が必要
 Appearance	外観
-Style	スタイル
 Changes the glass, corners, and selected rows of windows and menus. Features stay the same.	ウィンドウとメニューのガラス、角の丸み、選択行の見た目を変えます。機能はそのままです。
-Dew	朝露
-Theme	テーマ
 System follows your Windows theme setting	システムは Windows のモード設定に従います
 Scales Launcher · Tool windows · AI Chat · Settings together · Ctrl+= / Ctrl+- / Ctrl+0 in Launcher	ランチャー · ツールウィンドウ · AI チャット · 設定ウィンドウをまとめて調整 · ランチャーで Ctrl+= / Ctrl+- / Ctrl+0
 Animations	アニメーション
@@ -2548,18 +2811,8 @@ Current Bloom Memory Usage	現在の Bloom のメモリ使用量
 {0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0} MB · すべてオフの状態で約 80 MB、オンにしたときの増加量は各設定に記載されています
 Launcher	ランチャー
 Home view when the search bar is empty, and search results	検索バーが空のときのホーム画面と検索結果
-Home Blocks	ホームブロック
 Reorder by dragging, ▲▼, or Ctrl+↑↓	ドラッグ、▲▼、Ctrl+↑↓ で並び替え
-Search Result Order	検索結果の並び順
-Top 9 matches from apps, commands, Windows settings, folders, site shortcuts and custom commands	アプリ、コマンド、Windows の設定、フォルダ、サイトショートカット、ユーザーコマンドから一致する上位9件
-Up to 3 notes with matching text	内容が一致するメモを最大3件表示
-Up to 3 open windows with matching titles	開いているウィンドウからタイトルが一致する最大3件を表示
-Up to 5 browser bookmarks	ブラウザのブックマークを最大5件表示
-Up to 3 matching settings	名前が一致する設定を最大3件表示
-Up to 5 from Everything, or recent files when it's not running	Everything から最大5件、起動していないときは最近のファイルから表示
-Drag to reorder	ドラッグして順序を変更
-Move Up (Ctrl+↑)	上へ (Ctrl+↑)
-Move Down (Ctrl+↓)	下へ (Ctrl+↓)
+Home Blocks	ホームブロック
 Reads history once when first turned on	初回オン時に履歴を一度読み込みます
 5-hour · Weekly usage · Uses ~+2 MB memory when on	5時間 · 週間使用量 · オンにするとメモリ約 +2 MB
  — Claude Code · Codex not found	 — Claude Code · Codex がありません
@@ -2655,14 +2908,12 @@ Add API Key	API キーを追加
 No API keys found. Add a key in AI Accounts.	API キーがありません。「AI アカウント」でキーを追加してください。
 Claude Model	Claude モデル
 Claude Thinking Level	Claude 思考レベル
-Fast turns off thinking · Unavailable on Haiku · Ctrl+E during chat	高速は思考オフ · Haiku では設定不可 · 会話中は Ctrl+E
 Translation · AI Quick Actions	翻訳 · AI クイックアクション
 Translation Engine	翻訳エンジン
 AI Quick Actions also use this engine · Can also be changed in the translation window	AI クイックアクションもこのエンジンを使用します · 翻訳ウィンドウでも変更できます
-Haiku does not support thinking levels.	Haiku は思考レベルに対応していません。
+Lighter models are faster and use less quota	軽量なモデルほど高速で使用量を抑えられます
 Lighter models are faster · Leave blank for omp default model	軽量なモデルほど高速です · 空欄にすると omp のデフォルトモデル
 Lighter models are faster and cost less	軽量なモデルほど高速でコストを抑えられます
-Lighter models are faster and use less quota	軽量なモデルほど高速で使用量を抑えられます
 Lower levels are faster and use less quota. You can also change this in the translation window.	低いほど高速で使用量を抑えられます。翻訳ウィンドウでも変更できます。
 Target Language	翻訳先の言語
 Auto: Korean to English, other languages to Korean	自動: 韓国語は英語へ、その他は韓国語へ
@@ -2749,7 +3000,6 @@ Top center	中央上
 Top right	右上
 Bottom left	左下
 Bottom center	中央下
-Bottom right	右下
 Custom position	カスタム位置
 Selecting a position shows a preview card there	選択するとその位置にプレビューカードが表示されます
 Move freely	ドラッグして移動
@@ -2788,7 +3038,6 @@ Version, updates, and help	バージョン、アップデート、ヘルプ
 Version	バージョン
 Release notes	更新履歴
 Loads release notes from GitHub · Also shown once on first launch after an update · Press Enter to view	バージョンごとの変更内容を GitHub から読み込みます · アップデート後の初回起動時にも一度表示されます · Enter で表示
-License	ライセンス
 Bloom is MIT licensed · Taskbar add-on PillTaskbar is a separate GPL-3.0 program	Bloom は MIT ライセンスです · タスクバーアドオン PillTaskbar は GPL-3.0 の別プログラムです
 Help	ヘルプ
 Report an issue	問題を報告
@@ -2894,6 +3143,9 @@ Details	詳細
 Feature disabled · Enable in Features	オフの機能 ·「機能」でオンにする
 Already in use by another app — press a different combination	他のアプリが既に使用しています — 別の組み合わせを押してください
 No matching settings	一致する設定がありません
+Drag to reorder	ドラッグして順序を変更
+Move Up (Ctrl+↑)	上へ (Ctrl+↑)
+Move Down (Ctrl+↓)	下へ (Ctrl+↓)
 Search settings	設定を検索
 Changes apply immediately	変更はすぐに反映されます
 Category	カテゴリ
@@ -2936,7 +3188,6 @@ Use app grid	アプリ一覧にする
 Switches between light and dark plates based on the taskbar theme.	タスクバーのテーマに応じて明るい背景と暗い背景が切り替わります。
 Light plate	明るい背景
 Dark plate	暗い背景
-Choose file	ファイルを選択
 Uses an icon from an .ico, .png, .exe, or .dll file.	.ico、.png、.exe、.dll ファイルのアイコンを使用します。
 Folder Icon	フォルダーアイコン
 Icon (*.ico;*.png;*.exe;*.dll)|*.ico;*.png;*.exe;*.dll	アイコン (*.ico;*.png;*.exe;*.dll)|*.ico;*.png;*.exe;*.dll
@@ -2969,7 +3220,6 @@ History cleared	履歴を消去しました
 Continue typing expression	数式を続けて入力してください
 Press Enter to copy result and save to history	Enter で結果をコピーして履歴に保存
 Copied · {0}	コピーしました · {0}
-Click to copy	クリックしてコピー
 Search clipboard history	クリップボード履歴を検索
 Click to copy again	クリックすると再コピーされます
 Copied · Ready to paste	コピーしました · 貼り付け可能
@@ -2984,7 +3234,6 @@ Key already in use by another app	他のアプリで使用中のキー
 Search notes · Press Enter for new note	メモを検索 · Enter で新規メモ
 Notes list	メモ一覧
 Delete this note (to Recycle Bin)	このメモを削除 (ごみ箱へ)
-Saved	保存済み
 No saved notes · Type above and press Enter to save	保存されたメモはありません · 上に入力して Enter で保存してください
 No matching notes · Press Enter to save as new note	一致するメモがありません · Enter で新規メモとして保存
 Delete (to Recycle Bin)	削除 (ごみ箱へ)
@@ -3086,28 +3335,3 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
-File search now uses Everything	ファイル検索に Everything を使用
-Finds files on every NTFS drive.	すべての NTFS ドライブからファイルを検索します。
-Turn Off	オフにする
-Could not install the Everything service. Try again.	Everything サービスをインストールできませんでした。もう一度お試しください。
-Using your installed Everything	インストール済みの Everything を使用中
-, {0:N0} files	、ファイル {0:N0}件
-This copy of Bloom has no built-in Everything	この Bloom には内蔵 Everything が含まれていません
-Off, searches recent files	オフ、最近のファイルから検索
-Paused while Include Files in Search is off	「ファイルも一緒に検索」がオフのため一時停止中
-Built-in Everything starting	内蔵 Everything 起動中
-Built-in Everything indexing	内蔵 Everything インデックス作成中
-Built-in Everything running	内蔵 Everything 実行中
-Search ‘{0}’ in Everything	Everything で「{0}」を検索
-Open the Everything window	Everything ウィンドウを開く
-Built-in Everything is a separate program by voidtools, under the MIT License and BSD-3-Clause (PCRE).	内蔵 Everything は voidtools の別プログラムです。MIT ライセンスと BSD-3-Clause（PCRE）が適用されます。
-View License	ライセンスを表示
-Everything Service Still Installed	Everything サービスが残っています
-Finds files in your user folder only.	ユーザーフォルダー内のファイルのみ検索します。
-, user folder only	、ユーザーフォルダーのみ
-Built-in Everything could not start	内蔵 Everything を起動できませんでした
-Win-Key Helper and Everything Service Still Installed	Win キー ヘルパーと Everything サービスが残っています
-Fast Search on All Drives	全ドライブを高速検索
-Fast Search on All Drives Failed	「全ドライブを高速検索」に失敗しました
-Turn built-in Everything on or off, Fast Search on All Drives	内蔵 Everything のオン/オフ、全ドライブを高速検索
-The Everything service for Fast Search on All Drives is still installed because administrator approval was not granted. To remove the service, reinstall Bloom and uninstall it again.	管理者の承認が得られなかったため、「全ドライブを高速検索」の Everything サービスが残っています。サービスを削除するには、Bloom を再インストールしてからもう一度アンインストールしてください。

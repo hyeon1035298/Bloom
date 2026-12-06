@@ -66,6 +66,17 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - Select text in any app and press AI actions (Ctrl+Alt+A) to summarize, translate, or polish the writing and paste it right back in place.
 - Work notifications pop up a card when a background Claude Code or Codex task finishes, needs your approval, or is running low on usage quota.
 - Supports API keys for OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, xAI, and OpenCode Go, encrypted by Windows and stored only on this PC.
+- The AI chat window opens at full size with a list of questions from the conversation on the right. The Claude model list follows the models shown in Claude Code for each signed-in account.
+
+### Design Lab
+
+Run design experiments with your AI subscription in the 'Lab' tab of the AI chat window. Each experiment is saved so you can reopen it from the list.
+
+- 'Image to Prompt' turns a reference picture into a one-line prompt and a layered prompt, along with its color ratios. ChatGPT or Claude can also redraw the picture from that prompt.
+- 'Type QA' measures spacing, size, and line alignment in a text image, two versions, or a font file, then measures again and compares the result after AI moves the text to fix it.
+- 'Style Extraction' pulls colors, fonts, type scale, and rules from a web address, picture, or video into a single canvas.
+- 'Device Frames' places a screenshot inside a device or browser window frame to save as PNG or copy. The background can also be transparent.
+- Style Extraction and drawing with Claude need a Chromium browser such as Edge or Chrome, and Type QA downloads its measurement engine once on first use. For each experiment, choose the model, thinking level, and repeats.
 
 ### The home
 
@@ -291,6 +302,7 @@ Under `src/Bloom`, one folder is one feature. Big classes are split into `partia
 | `Ocr/` | Picking a screen area, Windows OCR, the translation window, picking colors |
 | `Music/` | The mini player, playlists and songs playing in other apps |
 | `Clip/`, `Space/`, `Browser/` | Clipboard history, the disk space map, handing off to the browser |
+| `Lab/`, `Ui/Lab/` | Design Lab. Experiment history, AI calls, background browser, Type QA engine connection, Device Frames drawing, and screens for the four experiments |
 | `Native/` | Win32 calls (System32 DLLs only), WinRT calls, system toggles (`SystemControl`), Explorer-style file operations (`ShellFiles`) |
 | `Ui/Launcher/` | The launcher window, with every view's chips, hints and results in `Launcher.ViewSpecs.cs` |
 | `Ui/Chat/`, `Ui/Player/` | The AI chat window and the mini player window |
@@ -322,6 +334,8 @@ Exchange rates come from [Rates By Exchange Rate API](https://www.exchangerate-a
 The taskbar add-on PillTaskbar ([source](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)) and the Alt+Tab per monitor add-on ([source](https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon)) are separate programs under GPL-3.0, and Bloom itself stays MIT.
 
 The setup includes Everything 1.4 by voidtools ([voidtools.com](https://www.voidtools.com/)), unmodified and signed by voidtools. Bloom uses it to find files when your installed Everything is not running. Everything is a separate program by voidtools under the MIT license, and the PCRE library inside it is under BSD-3-Clause. The full text is in `Everything\License.txt` in Bloom's install folder and in [third_party/Everything](third_party/Everything).
+
+Design Lab's Style Extraction uses the page script and canvas template from Julien Thibeaut's extract-taste, and Device Frames draws using the dimensions from the same author's device-frames. Both are under the MIT license, and the full license texts are in [third_party/ExtractTaste](third_party/ExtractTaste) and [third_party/DeviceFrames](third_party/DeviceFrames).
 
 The OpenAI and Anthropic logos in `src/Bloom/Assets/Logos` are trademarks of their owners and are not covered by the MIT license. Bloom shows them only to mark which service an AI usage account belongs to.
 

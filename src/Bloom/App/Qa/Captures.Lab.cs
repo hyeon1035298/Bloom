@@ -91,7 +91,7 @@ internal static partial class Captures
         string gpt = AiModels.Normalize("chatgpt");
         var poster = Session(LabKind.ImagePrompt, "추상 포스터", "Abstract poster", "claude", "opus", 0.2);
         Session(LabKind.ImagePrompt, "전시 포스터 레퍼런스", "Exhibition poster reference", "chatgpt", gpt, 26 * 60);
-        Session(LabKind.ImagePrompt, "잡지 표지 색면", "Magazine cover colour fields", "claude", "opus", 3 * 24 * 60);
+        Session(LabKind.ImagePrompt, "잡지 표지 색면", "Magazine cover color fields", "claude", "opus", 3 * 24 * 60);
         Session(LabKind.TypeQa, "봄날의 산책 레터링", "Spring walk lettering", "claude", "opus", 60);
         Session(LabKind.TypeQa, "로고 타입 두 버전", "Two logotype versions", "claude", "opus", 3 * 24 * 60);
         Session(LabKind.Taste, "example.com", "example.com", "claude", "opus", 25 * 60);

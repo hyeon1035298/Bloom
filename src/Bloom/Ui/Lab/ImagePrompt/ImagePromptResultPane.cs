@@ -71,7 +71,7 @@ internal sealed class ImagePromptResultPane : Grid
             picture.Grid = gridSwitch.On;
             e.Handled = true;
         };
-        gridSwitch.ToolTip = Tr("10% 간격 격자", "A grid with lines every 10%");
+        gridSwitch.ToolTip = Tr("10% 간격 격자", "Grid every 10%");
         gridRow.Children.Add(gridLabel);
         gridRow.Children.Add(gridSwitch);
         head.Children.Add(gridRow);
@@ -91,7 +91,7 @@ internal sealed class ImagePromptResultPane : Grid
             tab = v;
             PaintPrompts();
         };
-        copyAll = LabGhostButton.Copying(Tr("모두 복사", "Copy all"), () => doc is not null && Copy(doc.TextOf(tab == LayersTab)));
+        copyAll = LabGhostButton.Copying(Tr("전체 복사", "Copy all"), () => doc is not null && Copy(doc.TextOf(tab == LayersTab)));
         var tabRow = new Grid { Height = HeaderHeight, Margin = new Thickness(0, 0, 0, HeaderGap), VerticalAlignment = VerticalAlignment.Top };
         tabs.HorizontalAlignment = HorizontalAlignment.Left;
         copyAll.HorizontalAlignment = HorizontalAlignment.Right;
@@ -260,7 +260,7 @@ internal sealed class ImagePromptResultPane : Grid
         var text = Theme.T(message, 13, Theme.P.Text, Theme.Regular, false);
         text.TextWrapping = TextWrapping.Wrap;
         col.Children.Add(text);
-        var retry = ActionButton.Make(Tr("다시 시도", "Try again"), false, () => RetryRequested?.Invoke());
+        var retry = ActionButton.Make(Tr("다시 시도", "Retry"), false, () => RetryRequested?.Invoke());
         retry.Margin = new Thickness(0, 12, 0, 0);
         retry.Height = 28;
         retry.HorizontalAlignment = HorizontalAlignment.Left;

@@ -112,12 +112,12 @@ internal sealed class TasteDropZone : Grid
         else
         {
             column.Children.Add(Center(Theme.Glyph(picture ? G.Camera : G.Video, 28, Theme.P.TextDim)));
-            var title = Theme.T(picture ? Tr("그림 끌어다 놓기", "Drop a picture here") : Tr("영상 끌어다 놓기", "Drop a video here"), 14, Theme.P.Text, Theme.Semi, false);
+            var title = Theme.T(picture ? Tr("그림을 끌어다 놓으세요", "Drop a picture here") : Tr("영상을 끌어다 놓으세요", "Drop a video here"), 14, Theme.P.Text, Theme.Semi, false);
             title.Margin = new Thickness(0, 12, 0, 4);
             title.HorizontalAlignment = HorizontalAlignment.Center;
             column.Children.Add(title);
-            string how = picture ? Tr("붙여넣기 Ctrl+V · ", "Paste with Ctrl+V · ") : "";
-            column.Children.Add(Center(Theme.T(how + TasteMedia.Names(kind), 12, Theme.P.TextFaint, Theme.Regular, false)));
+            string how = picture ? Tr($"Ctrl+V로 붙여넣기 또는 {TasteMedia.Names(kind)}", $"Paste with Ctrl+V, or {TasteMedia.Names(kind)}") : TasteMedia.Names(kind);
+            column.Children.Add(Center(Theme.T(how, 12, Theme.P.TextFaint, Theme.Regular, false)));
             column.Children.Add(Center(TasteButton.Small(G.Folder, Tr("파일 고르기", "Choose a file"), () => { if (!locked) Pick(); }), 14));
         }
         content.Children.Add(column);

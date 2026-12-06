@@ -18,4 +18,7 @@ internal static class TypeQaRounds
 
     /// The folder name of round `n` under the session's rounds\ (r00 = the original measurement).
     public static string Name(int n) => "r" + n.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// Round `n` on screen: the original, or the nth correction.
+    public static string Label(int n) => n == 0 ? Tr("원본", "Original") : Tr($"보정 {n}", $"Correction {n}");
 }

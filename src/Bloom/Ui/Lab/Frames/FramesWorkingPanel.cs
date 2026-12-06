@@ -17,7 +17,7 @@ internal sealed class FramesWorkingPanel : StackPanel
         HorizontalAlignment = HorizontalAlignment.Center;
         VerticalAlignment = VerticalAlignment.Center;
         Children.Add(thumb);
-        var text = Theme.T(Tr("AI가 기기와 배경을 고르고 있습니다", "The AI is choosing the device and background"), 13, Theme.P.TextDim, Theme.Regular, false);
+        var text = Theme.T(Tr("AI가 기기와 배경을 고르고 있습니다", "The AI is choosing a device and background"), 13, Theme.P.TextDim, Theme.Regular, false);
         text.Margin = new Thickness(0, 16, 0, 0);
         text.HorizontalAlignment = HorizontalAlignment.Center;
         Children.Add(text);

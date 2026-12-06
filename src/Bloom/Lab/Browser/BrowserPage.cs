@@ -85,7 +85,7 @@ internal sealed class BrowserPage : IAsyncDisposable
         lock (gate) loadWaiters.Add(loaded);
         var result = await Send("Page.navigate", new { url }).ConfigureAwait(false);
         if (result.TryGetProperty("errorText", out var failed) && failed.GetString() is { Length: > 0 } text)
-            throw new BrowserException(Tr("페이지를 열지 못했습니다.", "The page could not be opened.") + " (" + text + ")");
+            throw new BrowserException(Tr("페이지를 열지 못했습니다.", "Could not open the page.") + " (" + text + ")");
         await Task.WhenAny(loaded.Task, Task.Delay(LoadWait, ct)).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
     }

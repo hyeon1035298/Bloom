@@ -68,7 +68,7 @@ internal static class CodexImage
         }
     }
 
-    private static string TimedOut => Tr($"{(int)Limit.TotalMinutes}분 안에 그림이 나오지 않았습니다 · 다시 시도하세요", $"No picture within {(int)Limit.TotalMinutes} minutes · Please try again");
+    private static string TimedOut => Tr($"{(int)Limit.TotalMinutes}분 안에 그림이 나오지 않았습니다. 다시 시도하세요.", $"No picture within {(int)Limit.TotalMinutes} minutes. Please try again.");
 
     /// `codex exec` in `outDir`: it may write there only, on the account's own login and no user config (no MCP servers start).
     public static List<string> Args(string outDir, string? reference)

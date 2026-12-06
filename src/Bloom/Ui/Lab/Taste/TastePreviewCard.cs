@@ -28,7 +28,7 @@ internal static class TastePreviewCard
         var name = Theme.T(TasteFiles.IndexName, 11, Theme.P.TextFaint, Theme.Regular, false);
         name.FontFamily = Theme.Mono;
         name.Margin = new Thickness(8, 0, 0, 0);
-        var button = TasteButton.Small(G.NewWindow, Tr("브라우저로 열기", "Open in browser"), open);
+        var button = TasteButton.Small(G.NewWindow, Tr("브라우저에서 열기", "Open in browser"), open);
         Grid.SetColumn(name, 1);
         Grid.SetColumn(button, 2);
         foot.Children.Add(label);
@@ -47,11 +47,11 @@ internal static class TastePreviewCard
                 Role = () => Radii.Control(8),
                 Background = Theme.P.Well,
                 Height = 220,
-                Child = Theme.T(Tr("미리보기를 그리지 못했습니다. 브라우저로 열어 보세요.", "The preview could not be drawn. Open it in the browser."), 12.5, Theme.P.TextDim, Theme.Regular, false),
+                Child = Theme.T(Tr("미리보기를 그리지 못했습니다. 브라우저로 열어 보세요.", "Could not draw the preview. Open it in the browser."), 12.5, Theme.P.TextDim, Theme.Regular, false),
             };
         }
         var image = new Image { Source = pic, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
-        var frame = new SmoothBorder { Role = () => Radii.Row(8), Child = image, Cursor = Cursors.Hand, ToolTip = Tr("브라우저로 열기", "Open in browser") };
+        var frame = new SmoothBorder { Role = () => Radii.Row(8), Child = image, Cursor = Cursors.Hand, ToolTip = Tr("브라우저에서 열기", "Open in browser") };
         // the picture's square corners are cut to the frame's
         frame.SizeChanged += (_, e) =>
         {

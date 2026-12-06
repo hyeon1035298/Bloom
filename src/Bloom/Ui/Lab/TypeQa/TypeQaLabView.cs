@@ -119,7 +119,7 @@ internal sealed class TypeQaLabView : LabView
             body.Content = result;
         }
         var (all, shown, bestIndex) = State();
-        string? line = Busy ? status : Session.Status == LabStatus.Stopped ? Tr("중지됨", "Stopped") : null;
+        string? line = Busy ? status : Session.Status == LabStatus.Stopped ? Tr("정지됨", "Stopped") : null;
         var files = TypeQaSessionState.Files(Session);
         result.Show(all, shown, bestIndex, line, Session.Error, files.Count > 0 ? files[0] : null);
     }
@@ -141,7 +141,7 @@ internal sealed class TypeQaLabView : LabView
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error("type-qa start", e);
-            Host.Toast(Tr("입력 파일을 실험실 폴더에 넣지 못했습니다", "Couldn't copy the input into the lab folder"));
+            Host.Toast(Tr("입력 파일을 실험실 폴더에 넣지 못했습니다", "Could not copy the input file to the Lab folder"));
             return;
         }
         Session.Rounds = s.Rounds;
@@ -175,7 +175,7 @@ internal sealed class TypeQaLabView : LabView
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             Log.Error("type-qa run", e);
-            stop = Tr("글자 QA를 마치지 못했습니다: ", "Type QA didn't finish: ") + e.Message;
+            stop = Tr("글자 QA를 마치지 못했습니다. ", "Type QA did not finish. ") + e.Message;
             Session.Status = TypeQaSessionState.Rounds(Session).Count > 0 ? LabStatus.Done : LabStatus.Failed;
         }
         finally
@@ -204,7 +204,7 @@ internal sealed class TypeQaLabView : LabView
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Log.Error("type-qa follow-up", e);
-            return Tr("보고서를 읽지 못했습니다", "Couldn't read the report");
+            return Tr("보고서를 읽지 못했습니다", "Could not read the report");
         }
         ct.ThrowIfCancellationRequested();
         if (error is not null) return error;
@@ -218,6 +218,6 @@ internal sealed class TypeQaLabView : LabView
         var after = TypeQaSessionState.Rounds(Session).FirstOrDefault(r => r.Number == n);
         return after is null
             ? Session.Error
-            : Tr($"{TypeQaRounds.Name(n)}에서 글자 {moves.Count}개를 옮겨 다시 쟀습니다 · 수정 {after.Parsed.Fixes}", $"{TypeQaRounds.Name(n)} moved {moves.Count} glyphs and measured again · 수정 {after.Parsed.Fixes}");
+            : Tr($"보정 {n}에서 글자 {moves.Count}개를 옮겨 다시 쟀습니다. 수정 {after.Parsed.Fixes}", $"Correction {n} moved {moves.Count} glyphs and measured again. Fixes {after.Parsed.Fixes}");
     }
 }

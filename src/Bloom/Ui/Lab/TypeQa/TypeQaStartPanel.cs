@@ -90,11 +90,11 @@ internal sealed class TypeQaStartPanel : Grid
         {
             TypeQaMode.Compare =>
             [
-                new TypeQaSlot(Tr("앞 버전", "Before"), Tr("앞 버전 끌어다 놓기", "Drop the version before"), false, null),
-                new TypeQaSlot(Tr("뒤 버전", "After"), Tr("뒤 버전 끌어다 놓기", "Drop the version after"), false, null),
+                new TypeQaSlot(Tr("앞 버전", "Earlier version"), Tr("앞 버전을 끌어다 놓으세요", "Drop the earlier version here"), false, null),
+                new TypeQaSlot(Tr("뒤 버전", "Later version"), Tr("뒤 버전을 끌어다 놓으세요", "Drop the later version here"), false, null),
             ],
-            TypeQaMode.Font => [new TypeQaSlot(Tr("폰트 파일", "Font file"), Tr("폰트 파일 끌어다 놓기", "Drop a font file"), true, null)],
-            _ => [new TypeQaSlot(Tr("글자 그림", "Glyph picture"), Tr("글자 그림 끌어다 놓기", "Drop a glyph picture"), false, null)],
+            TypeQaMode.Font => [new TypeQaSlot(Tr("폰트 파일", "Font file"), Tr("폰트 파일을 끌어다 놓으세요", "Drop a font file here"), true, null)],
+            _ => [new TypeQaSlot(Tr("글자 그림", "Glyph picture"), Tr("글자 그림을 끌어다 놓으세요", "Drop a glyph picture here"), false, null)],
         };
         foreach (var slot in s)
         {
@@ -131,7 +131,7 @@ internal sealed class TypeQaStartPanel : Grid
         if (TypeQaMode.Asks(asked) && !questions.TryGetValue(asked, out q))
         {
             side.Children.Clear();
-            side.Children.Add(TypeQaLook.Text(Tr("질문을 불러오는 중", "Loading the questions"), TypeQaLook.Small, Theme.P.TextFaint));
+            side.Children.Add(TypeQaLook.Text(Tr("질문을 불러오는 중", "Loading questions"), TypeQaLook.Small, Theme.P.TextFaint));
             try
             {
                 q = questions[asked] = await TypeQaEngine.Questions(asked, default);
@@ -140,7 +140,7 @@ internal sealed class TypeQaStartPanel : Grid
             {
                 Log.Error("type-qa questions", e);
                 side.Children.Clear();
-                side.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진이 질문을 내지 못했습니다. 엔진을 다시 설치하세요.", "The type QA engine gave no questions. Install the engine again."), TypeQaLook.Small, Theme.P.Danger));
+                side.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진이 질문을 내지 못했습니다. 엔진을 다시 설치하세요.", "The Type QA engine returned no questions. Install the engine again."), TypeQaLook.Small, Theme.P.Danger));
                 return;
             }
             if (asked != mode) return; // the mode changed while they loaded
@@ -152,7 +152,7 @@ internal sealed class TypeQaStartPanel : Grid
         side.Children.Add(chips);
         if (Corrects(q))
         {
-            var row = new LabRoundsRow(rounds, Tr("AI가 글자를 옮기고 다시 재는 보정 횟수", "How many correction rounds the AI moves glyphs and measures again"))
+            var row = new LabRoundsRow(rounds, Tr("AI가 글자를 옮기고 다시 재는 횟수", "How many times the AI moves glyphs and measures again"))
             {
                 Margin = new Thickness(0, 12, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -298,7 +298,7 @@ internal sealed class TypeQaStartPanel : Grid
 
     private FrameworkElement BodyFile(TypeQaQuestion q)
     {
-        var slot = new TypeQaSlot(q.Text, Tr("장식을 끈 버전 끌어다 놓기", "Drop the version without decoration"), false, answers.GetValueOrDefault(q.Id));
+        var slot = new TypeQaSlot(q.Text, Tr("장식을 끈 버전을 끌어다 놓으세요", "Drop the version without decoration here"), false, answers.GetValueOrDefault(q.Id));
         slot.Changed += () =>
         {
             if (slot.File is { } f) answers[q.Id] = f;
@@ -331,13 +331,13 @@ internal sealed class TypeQaStartPanel : Grid
         if (Places().Any(s => s.File is null))
             return mode switch
             {
-                TypeQaMode.Compare => Tr("두 버전을 넣으면 시작할 수 있음", "Add both versions to start"),
-                TypeQaMode.Font => Tr("폰트 파일을 넣으면 시작할 수 있음", "Add a font file to start"),
-                _ => Tr("그림을 넣으면 시작할 수 있음", "Add a picture to start"),
+                TypeQaMode.Compare => Tr("시작하려면 두 버전을 넣으세요", "Add both versions to start"),
+                TypeQaMode.Font => Tr("시작하려면 폰트 파일을 넣으세요", "Add a font file to start"),
+                _ => Tr("시작하려면 그림을 넣으세요", "Add a picture to start"),
             };
         if (!TypeQaMode.Asks(mode)) return null;
-        if (q is null) return Tr("질문을 불러오는 중", "Loading the questions");
-        return TypeQaArgs.Missing(q, answers) is { } text ? Tr("답할 질문: ", "To answer: ") + text : null;
+        if (q is null) return Tr("질문을 불러오는 중", "Loading questions");
+        return TypeQaArgs.Missing(q, answers) is { } text ? Tr("답할 질문 ", "Questions to answer ") + text : null;
     }
 
     private void Start()

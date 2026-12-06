@@ -319,7 +319,7 @@ internal sealed partial class ChatWindow : ILabHost
             foreach (var s in sessions) list.Children.Add(LabItem(s));
         }
         if (groups.Count > 0) return;
-        var none = Theme.T(Hangul.KeepAll(q.IsEmpty ? Tr("지난 실험 없음 · 새 실험으로 시작합니다", "No experiments yet · Start one with New experiment") : Tr("검색된 실험 없음", "No matching experiments")), 12, Theme.P.TextFaint, null, false);
+        var none = Theme.T(Hangul.KeepAll(q.IsEmpty ? Tr("지난 실험이 없습니다. 새 실험으로 시작하세요.", "No experiments yet. Start with New experiment.") : Tr("검색된 실험 없음", "No matching experiments")), 12, Theme.P.TextFaint, null, false);
         none.TextWrapping = TextWrapping.Wrap;
         none.Margin = new Thickness(18, 6, 18, 4);
         list.Children.Add(none);
@@ -356,14 +356,14 @@ internal sealed partial class ChatWindow : ILabHost
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
         buttons.Children.Add(SmallButton(More, Tr("더보기", "More"), b => menu.Open(LabActions(s, b), b)));
         bool armed = false;
-        buttons.Children.Add(SmallButton(G.Delete, Tr("실험 지우기", "Delete experiment"), b =>
+        buttons.Children.Add(SmallButton(G.Delete, Tr("실험 삭제", "Delete experiment"), b =>
         {
             if (!armed)
             {
                 armed = true;
                 ((TextBlock)b.Child).Foreground = Theme.P.Danger;
-                b.ToolTip = Tr("한 번 더 누르면 지워집니다.", "Click again to delete.");
-                ShowToast(Tr("한 번 더 누르면 실험이 지워집니다.", "Click again to delete this experiment."));
+                b.ToolTip = Tr("한 번 더 누르면 삭제됩니다.", "Click again to delete.");
+                ShowToast(Tr("한 번 더 누르면 실험이 삭제됩니다.", "Click again to delete this experiment."));
                 return;
             }
             DeleteSession(s);
@@ -420,12 +420,12 @@ internal sealed partial class ChatWindow : ILabHost
         new() { Title = "" },
         new()
         {
-            Title = Tr("지우기", "Delete"),
+            Title = Tr("삭제", "Delete"),
             Glyph = G.Delete,
             Danger = true,
             Run = () => Dispatcher.BeginInvoke(() => menu.Open(new List<ActionItem>
             {
-                new() { Title = Tr($"‘{SessionTitle(s)}’ 지우기", $"Delete ‘{SessionTitle(s)}’"), Glyph = G.Delete, Danger = true, Run = () => DeleteSession(s) },
+                new() { Title = Tr($"‘{SessionTitle(s)}’ 삭제", $"Delete ‘{SessionTitle(s)}’"), Glyph = G.Delete, Danger = true, Run = () => DeleteSession(s) },
                 new() { Title = Tr("취소", "Cancel"), Glyph = G.Close },
             }, anchor)),
         },
@@ -595,7 +595,7 @@ internal sealed partial class ChatWindow : ILabHost
             labInput.Focus();
             return;
         }
-        ShowToast(Tr("이 화면에 넣을 수 없는 파일입니다", "These files can't be used here"));
+        ShowToast(Tr("이 화면에 넣을 수 없는 파일입니다", "These files cannot be used here"));
     }
 
     private void LabPickFiles()
