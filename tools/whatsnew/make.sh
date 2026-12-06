@@ -71,5 +71,11 @@ case "$1" in
   for lang in ko en; do
     node "$here/capture.mjs" browser "$out/browser-$lang.webp" --lang $lang
   done ;;
+1.9.0)
+  # the Style line and the launcher, Default then Dew: cut the pieces in assets/dew from the styles QA set first
+  # (dew_pieces.py says how)
+  for lang in ko en; do
+    node "$here/capture.mjs" dew "$out/dew-$lang.webp" --lang $lang
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

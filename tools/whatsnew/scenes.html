@@ -378,6 +378,17 @@ body { font-family: "Wanted Sans Variable", "Wanted Sans", "Pretendard", "Malgun
 .bw__shot--page { background: #1d1e22; } /* the colour around Google Lens' picture, so its box fills this one */
 .bw__shot--page img { object-fit: cover; opacity: calc(1 - var(--on, 0)); }
 .bw__shot--page .bw__found { object-fit: contain; opacity: var(--on, 0); }
+/* ---------- dew: 설정 › 일반 › 모양 › 스타일, 기본 then 이슬; the launcher beside it takes the 이슬 look ---------- */
+/* The pieces are QA captures (assets/dew, 760 wide at 1x, shown 360 units wide at --u 2px: a little under their own size). */
+.dw__seg i { left: calc((2 + 52 * var(--k, 0)) * var(--u)); width: calc(52 * var(--u)); }
+.dw__seg span { width: calc(52 * var(--u)); }
+.dw__desk { position: relative; flex: 1; min-height: 0; border-radius: calc(10 * var(--u));
+  background: radial-gradient(70% 90% at 80% 10%, rgba(255, 122, 158, 0.14), transparent 70%), radial-gradient(60% 80% at 10% 100%, rgba(140, 150, 255, 0.10), transparent 70%), rgba(255, 255, 255, 0.05); }
+.dw__win { position: absolute; left: 50%; top: calc(0.5 * var(--u)); translate: -50% 0; width: calc(360 * var(--u)); }
+.dw__win img { position: absolute; left: 0; top: 0; width: 100%; }
+.dw__plain { border-radius: calc(4 * var(--u)); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 calc(8 * var(--u)) calc(20 * var(--u)) rgba(0, 0, 0, 0.45); opacity: calc(1 - var(--dew, 0)); transform: translateY(calc(var(--dew, 0) * -4.26 * var(--u))); }
+.dw__dew { filter: drop-shadow(0 calc(6 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.5)); opacity: var(--dew, 0); transform: translateY(calc((1 - var(--dew, 0)) * 4.26 * var(--u))); }
+/* both move by the 9 px the default search line is taller (4.26 units here), so the rows stay on each other in the fade */
 </style>
 </head>
 <body>
@@ -1258,6 +1269,51 @@ scenes.browser = {
       const home = [500, 236];
       const cx = [[0, home[0]], [0.3, home[0]], [1.2, P.cx + 4], [click + 0.35, P.cx + 4], [2.8, home[0]], [8.0, home[0]]];
       const cy = [[0, home[1]], [0.3, home[1]], [1.2, P.cy + 2], [click + 0.35, P.cy + 2], [2.8, home[1]], [8.0, home[1]]];
+      point(cur, at(cx, t), at(cy, t), at([[0, 0], [click - 0.08, 0], [click, 1, 'none'], [click + 0.16, 0, 'out2']], t));
+    };
+  },
+};
+
+// Bloom's settings on 1.9.0: the Style line of 설정 › 일반 › 모양 with 기본 and 이슬, and the launcher before and after the click.
+// The labels are the app's own words (the Style line); the launcher is in its pieces as the app drew it, 메모 / Notes typed.
+const LDW = {
+  ko: { section: '모양', style: '스타일', plain: '기본', dew: '이슬' },
+  en: { section: 'Appearance', style: 'Style', plain: 'Default', dew: 'Dew' },
+}[LANG];
+scenes.dew = {
+  dur: 8.0,
+  build(s) {
+    s.style.setProperty('--u', '2px');
+    s.style.height = '440px';
+    s.innerHTML = `
+      <div class="lt glass">
+        <div class="lt__head">
+          <i class="tile"><img src="assets/bloom.svg" alt=""></i>
+          <div><div class="lt__sub">${LDW.section}</div><div class="lt__name">${LDW.style}</div></div>
+          <div class="lt__seg dw__seg"><i></i><span data-v>${LDW.plain}</span><span data-v>${LDW.dew}</span></div>
+        </div>
+        <div class="dw__desk">
+          <div class="dw__win">
+            <img class="dw__plain" src="assets/dew/${LANG}-default.png" alt="">
+            <img class="dw__dew" src="assets/dew/${LANG}-dew.png" alt="">
+          </div>
+        </div>
+      </div>${CURSOR}`;
+    const q = sel => s.querySelector(sel);
+    const cur = q('.cursor'), seg = q('.lt__seg'), win = q('.dw__win'), vers = [...s.querySelectorAll('[data-v]')];
+    let P;
+    const click = 1.6, back = 5.6; // at the back the segment returns to 기본 and the launchers fade straight into each other
+    const k = [[0, 0], [click, 0], [click + 0.25, 1, 'out3'], [back, 1], [back + 0.25, 0, 'io2']];
+    const dew = [[0, 0], [click + 0.2, 0], [click + 0.85, 1, 'io2'], [back + 0.15, 1], [back + 0.8, 0, 'io2']];
+    return t => {
+      P ??= unitsOf(vers[1], s);
+      const kk = at(k, t);
+      set(seg, { k: kk });
+      vers.forEach((el, i) => set(el, { on: i ? kk : 1 - kk }));
+      set(win, { dew: at(dew, t) });
+      const home = [500, 236];
+      const cx = [[0, home[0]], [0.4, home[0]], [1.3, P.cx + 4], [click + 0.35, P.cx + 4], [3.0, home[0]], [8.0, home[0]]];
+      const cy = [[0, home[1]], [0.4, home[1]], [1.3, P.cy + 2], [click + 0.35, P.cy + 2], [3.0, home[1]], [8.0, home[1]]];
       point(cur, at(cx, t), at(cy, t), at([[0, 0], [click - 0.08, 0], [click, 1, 'none'], [click + 0.16, 0, 'out2']], t));
     };
   },
