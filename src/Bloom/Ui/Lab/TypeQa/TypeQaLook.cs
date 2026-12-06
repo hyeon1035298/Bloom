@@ -85,7 +85,7 @@ internal static class TypeQaLook
     /// A verdict tag: the verdict's words on a small capsule.
     public static SmoothBorder Tag(string verdict) => new()
     {
-        Child = Theme.Label(verdict, 11.5, verdict == TypeQaVerdict.Fix ? Theme.P.Warn : Theme.P.TextDim, Theme.Medium, inBorder: true),
+        Child = Theme.Label(TypeQaVerdict.Name(verdict), 11.5, verdict == TypeQaVerdict.Fix ? Theme.P.Warn : Theme.P.TextDim, Theme.Medium, inBorder: true),
         Background = Theme.P.Card,
         CornerRadius = Radii.Control(6, 22),
         Height = 22,

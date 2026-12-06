@@ -81,7 +81,7 @@ internal sealed class TypeQaResultPanel : Grid
             var n = Theme.T(r.Count(verdict).ToString(System.Globalization.CultureInfo.InvariantCulture), 22, Theme.P.Text, Theme.Semi, false);
             n.Margin = new Thickness(10, 0, 8, 0);
             row.Children.Add(n);
-            row.Children.Add(Theme.T(verdict, TypeQaLook.Body, Theme.P.TextDim, Theme.Regular, false));
+            row.Children.Add(Theme.T(TypeQaVerdict.Name(verdict), TypeQaLook.Body, Theme.P.TextDim, Theme.Regular, false));
             var card = TypeQaLook.Card(row, new Thickness(16, 12, 16, 12));
             card.Margin = new Thickness(verdict == TypeQaVerdict.Pass ? 0 : 5, 0, verdict == TypeQaVerdict.Review ? 0 : 5, 0);
             grid.Children.Add(card);
@@ -109,7 +109,7 @@ internal sealed class TypeQaResultPanel : Grid
             var r = rounds[i];
             var line = new StackPanel { Orientation = Orientation.Horizontal };
             line.Children.Add(Theme.Label(TypeQaRounds.Label(r.Number), TypeQaLook.Small, Theme.P.Text, Theme.Semi, inBorder: true));
-            var count = Theme.Label($"{TypeQaVerdict.Fix} {r.Parsed.Fixes}", TypeQaLook.Small, Theme.P.TextDim, Theme.Regular, inBorder: true);
+            var count = Theme.Label($"{TypeQaVerdict.Name(TypeQaVerdict.Fix)} {r.Parsed.Fixes}", TypeQaLook.Small, Theme.P.TextDim, Theme.Regular, inBorder: true);
             count.Margin = new Thickness(7, 0, 0, 0);
             line.Children.Add(count);
             if (i == best && rounds.Count > 1)

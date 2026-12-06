@@ -32,7 +32,8 @@ internal static class ClaudeCatalog
     /// Raised (on any thread) when an account's list changed.
     public static event Action? Updated;
 
-    /// Reads the saved lists on a worker, then asks the chat account's Claude Code for its list.
+    /// Reads the saved lists on a worker. An account's Claude Code is asked only when its list is first wanted this run
+    /// (Models), so a run that never shows a Claude model starts no CLI.
     public static void Start()
     {
         if (Demo.On) return;
@@ -42,7 +43,6 @@ internal static class ClaudeCatalog
             started = true;
             loading = Task.Run(Load);
         }
-        Ask(AiAccounts.Chat("claude"), again: false);
     }
 
     private static void Load()

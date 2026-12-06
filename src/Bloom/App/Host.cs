@@ -91,7 +91,7 @@ internal sealed partial class Host
         if (Features.On("bookmarks")) ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Browser.Bookmarks.All());
         if (StartBench()) return;
         if (!Demo.On) _ = GptCatalog.RefreshAsync();
-        ClaudeCatalog.Start(); // the chat account's Claude models, once a run (none in demo mode)
+        ClaudeCatalog.Start(); // the saved Claude model lists; an account is asked when its list is first wanted (none in demo mode)
         if (!Demo.On && OmpCli.FindCli() is not null && (Settings.Current.AiProvider == "omp" || Settings.Current.TranslateProvider == "omp" || Settings.Current.OmpModels.Count > 0)) OmpCatalog.Ensure(); // `omp models`, once in 3 days
         _ = CodexAppHome.Sweep(); // a sign-in link a crash left in Bloom's Codex folders
         _ = Task.Run(() => Browser.ImageSearch.Sweep(LensDir, TimeSpan.Zero)); // 구글 이미지 검색 pages a quit left
