@@ -446,7 +446,7 @@ internal sealed partial class Host
         whatsNewThen += then;
         if (whatsNew is not null)
         {
-            if (focus) whatsNew.Activate();
+            if (focus) Unattended.Activate(whatsNew);
             return;
         }
         if (whatsNewComing) return;
@@ -874,6 +874,7 @@ internal sealed partial class Host
     /// Windows may hold back from a window that didn't take the last input.
     private static void Front(System.Windows.Window w)
     {
+        if (Unattended.Holds("Front " + w.GetType().Name)) return; // the restore below activates too
         if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
         w.Activate();
         Win32.ForceForeground(new System.Windows.Interop.WindowInteropHelper(w).Handle);

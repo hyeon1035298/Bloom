@@ -233,7 +233,7 @@ internal static partial class Captures
                 w.Go(Mode.Root, "메모");
                 w.Place(display);
                 w.Show();
-                w.Activate();
+                Native.Unattended.Activate(w);
                 Native.Win32.ForceForeground(w.Handle);
                 await Task.Delay(900);
                 _ = DwmGetWindowAttribute(w.Handle, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out var rc, Marshal.SizeOf<Native.Win32.RECT>());

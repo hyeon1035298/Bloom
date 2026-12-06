@@ -84,7 +84,7 @@ internal static class ScreenGrab
             foreach (var w in windows)
                 if (w.Tag is ScreenRect r && cur.X >= r.X && cur.X < r.X + r.Width && cur.Y >= r.Y && cur.Y < r.Y + r.Height)
                 {
-                    w.Activate();
+                    Unattended.Activate(w);
                     Win32.ForceForeground(new WindowInteropHelper(w).Handle);
                 }
             var picked = await done.Task;

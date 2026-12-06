@@ -708,7 +708,7 @@ internal static partial class Captures
             /* busy: nothing to give back */
         }
         var box = new System.Windows.Controls.TextBox { FontSize = 16, AcceptsReturn = true };
-        var win = new Window { Title = "Bloom paste test", Width = 420, Height = 160, Content = box, WindowStartupLocation = WindowStartupLocation.Manual, Topmost = true };
+        var win = new Window { Title = "Bloom paste test", Width = 420, Height = 160, Content = box, WindowStartupLocation = WindowStartupLocation.Manual, Topmost = true, ShowActivated = false };
         var log = new System.Text.StringBuilder();
         try
         {
@@ -718,7 +718,7 @@ internal static partial class Captures
             win.Left = info.rcWork.Left / 1.0 + 80;
             win.Top = info.rcWork.Top / 1.0 + 80;
             win.Show();
-            win.Activate();
+            Native.Unattended.Activate(win);
             Native.Win32.ForceForeground(new WindowInteropHelper(win).Handle);
             box.Focus();
             await Task.Delay(400);

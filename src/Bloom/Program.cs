@@ -304,6 +304,7 @@ internal static class Program
         (opt.OcrFile, opt.SpaceDir, opt.SpacePath) = (Full(opt.OcrFile), Full(opt.SpaceDir), Full(opt.SpacePath));
         Directory.SetCurrentDirectory(Paths.Home);
 
+        if (opt.Unattended) Native.Unattended.Begin(); // before any window: none of this run's takes the foreground
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var host = new Host(opt);
         app.DispatcherUnhandledException += (_, e) =>

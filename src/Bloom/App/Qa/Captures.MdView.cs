@@ -27,7 +27,7 @@ internal static partial class Captures
         {
             Theme.Apply(theme);
             var d = DocWindow.Show(md);
-            d.Activate(); // as when someone drags in it
+            Native.Unattended.Activate(d); // as when someone drags in it (held: no QA run takes the foreground)
             await Task.Delay(300);
             if (d.PaneForQa.KeyTarget is MdView view)
             {

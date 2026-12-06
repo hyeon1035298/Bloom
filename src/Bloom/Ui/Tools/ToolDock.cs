@@ -128,7 +128,7 @@ internal sealed class ToolDock
     private static void Front(ToolWindow w)
     {
         if (!w.IsVisible) w.Show();
-        w.Activate();
+        Unattended.Activate(w);
         w.Tool.FocusFirst();
     }
 
@@ -138,7 +138,7 @@ internal sealed class ToolDock
         w.Close();
         Layout();
         Save();
-        if (L.IsVisible) L.Activate();
+        if (L.IsVisible) Unattended.Activate(L);
     }
 
     /// A tool window that closed without the dock closing it (Alt+F4, Windows ending the session): off the list, so

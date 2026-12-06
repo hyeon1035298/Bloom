@@ -71,7 +71,7 @@ internal sealed partial class Host
                 Settings.Save();
             };
             bar.Show();
-            bar.Activate(); // Enter starts, Esc cancels
+            Unattended.Activate(bar); // Enter starts, Esc cancels
         }
 
         /// The island's own colours (its 색 setting, black by default), whatever Bloom's theme.

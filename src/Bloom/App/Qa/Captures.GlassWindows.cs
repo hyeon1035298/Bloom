@@ -34,7 +34,6 @@ internal static partial class Captures
         IntPtr was = Win32.GetForegroundWindow();
         var w = host.Window;
         w.ShowActivated = false;
-        Launcher.NoActivateForQa = true;
         var t = LogThread("qa-glass");
         host.Chats.Threads.Insert(0, t);
         var link = MadeUpT3(host);

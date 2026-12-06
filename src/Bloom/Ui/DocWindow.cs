@@ -197,7 +197,7 @@ internal sealed class DocWindow : Window
         }
         else if (w.WindowState == WindowState.Minimized) Win32.ShowWindow(w.Handle, Win32.SW_RESTORE); // maximized again if it was
         if (OffScreenForQa) return w;
-        w.Activate();
+        Unattended.Activate(w);
         Win32.ForceForeground(w.Handle);
         return w;
     }
@@ -218,7 +218,7 @@ internal sealed class DocWindow : Window
             w.saver.Flush();
             if (!w.Unwritten) continue;
             if (w.WindowState == WindowState.Minimized) Win32.ShowWindow(w.Handle, Win32.SW_RESTORE);
-            w.Activate();
+            Unattended.Activate(w);
             if (!w.Settle()) return false;
         }
         return true;

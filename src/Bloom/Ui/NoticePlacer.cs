@@ -117,12 +117,12 @@ internal sealed class NoticePlacer : Window
     {
         if (open is { } already)
         {
-            already.Activate();
+            Native.Unattended.Activate(already);
             return;
         }
         open = new NoticePlacer(SystemParameters.WorkArea, NoticeIsland.Find(), done);
         open.Show();
-        open.Activate();
+        Native.Unattended.Activate(open);
     }
 
     /// QA: unshown, over a made-up work area and island, on a plain desk colour (the picture has no screen behind it).

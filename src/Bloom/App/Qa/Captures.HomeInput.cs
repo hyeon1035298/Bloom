@@ -68,7 +68,7 @@ internal static partial class Captures
         foreach (var app in host.Apps.Apps.Take(9)) Usage.Current.Items[app.Id] = new Usage.Entry { Count = 3, Last = now - 60_000 * step++ };
         w.Go(Mode.Root, "");
         w.Place(host.Opt.Display ?? 1);
-        w.Activate();
+        Unattended.Activate(w);
         Win32.ForceForeground(w.Handle);
         await Task.Delay(800);
         inputFor = w.Handle;

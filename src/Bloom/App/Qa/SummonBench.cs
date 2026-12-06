@@ -26,7 +26,6 @@ internal static class SummonBench
 
     public static async Task Run(Host host, Dispatcher ui, int rounds)
     {
-        Launcher.NoActivateForQa = true;
         host.Window.ShowActivated = false;
         await Task.Delay(8000); // start-up settles: the app index, the first usage look
         var all = new List<Opening>();

@@ -90,7 +90,8 @@ internal static partial class Captures
         // once on the screen for a moment: maximized as Windows does it (its content drawn as before: nothing of the
         // screen is grabbed)
         DocWindow.OffScreenForQa = false;
-        foreach (string theme in new[] { "dark", "light" })
+        // a maximize activates the window in every form Windows has: not in a QA run, which never takes the foreground
+        foreach (string theme in Native.Unattended.Holds("maximize a document window") ? [] : new[] { "dark", "light" })
         {
             Theme.Apply(theme);
             var m = DocWindow.Show(md);

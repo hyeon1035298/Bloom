@@ -180,7 +180,7 @@ internal sealed class NoticeWindow : Window
         if (hwnd == IntPtr.Zero) return;
         long ex = Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE).ToInt64();
         Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, new IntPtr(on ? ex & ~Win32.WS_EX_NOACTIVATE : ex | Win32.WS_EX_NOACTIVATE));
-        if (on && !IsActive) Activate();
+        if (on && !IsActive) Unattended.Activate(this);
     }
 
     /// The card with this key goes (its 승인 대기 ended).

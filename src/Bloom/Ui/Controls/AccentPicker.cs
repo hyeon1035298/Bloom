@@ -59,7 +59,7 @@ internal sealed class AccentPicker : Grid
         finally
         {
             w?.Show();
-            w?.Activate();
+            if (w is not null) Native.Unattended.Activate(w);
         }
     }
 

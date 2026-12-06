@@ -422,9 +422,6 @@ internal sealed partial class Launcher : Window, IChatHost
     // ── show / hide ─────────────────────────────────────────────────────────────────────────────
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
-    /// QA (`--qa-summon`): openings are measured without taking the focus from the user's own work.
-    public static bool NoActivateForQa;
-
     /// While an opening waits to be on screen: the rows after the first ones wait in afterReveal (Render). openings
     /// counts them: a hidden and reopened launcher's earlier reveal, still on its way, leaves the new opening alone.
     private bool opening;
@@ -466,11 +463,9 @@ internal sealed partial class Launcher : Window, IChatHost
             revealed.AddRange(host.Tools.LauncherShown()); // the attached tools come with it
             SummonTrace.Mark("shown");
         }
-        if (!NoActivateForQa)
-        {
-            Activate();
-            Win32.ForceForeground(Handle);
-        }
+        // a QA run's openings (`--qa-summon`) leave the user's own work in front: Unattended holds both
+        Unattended.Activate(this);
+        Win32.ForceForeground(Handle);
         FocusBox();
         if (wasVisible) return;
         SummonTrace.Mark("focus");
