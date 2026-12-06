@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using Bloom.Ai;
 using Bloom.App;
 using Bloom.Core;
+using Bloom.Lab;
 using Bloom.Music;
 using Bloom.Search;
 
@@ -99,6 +100,13 @@ internal sealed partial class SettingsView
                 host.ClearLensFiles();
                 return Task.FromResult(Host.LensFiles().count);
             }, filter, extra: live ? OpenButton(Host.LensDir) : null);
+        Clearable("lab", Tr("실험실 기록", "Design Lab History"), Tr("실험실의 입력과 결과 파일", "Design Lab inputs and results"), null,
+            Tr("실험실의 모든 기록과 그 입력·결과 파일을 지웁니다. 되돌릴 수 없습니다.", "Clear all Design Lab history along with its input and result files. This cannot be undone."),
+            () => Task.Run(() =>
+            {
+                LabStore.Clear();
+                return DataWipe.Delete(DataParts.Lab); // what Clear left (a file in use)
+            }), filter, heading: Tr("실험실 기록 모두 지우기", "Clear All Design Lab History"));
 
         Header(Tr("만든 항목", "Created Items"));
         int favs = Favorites.All().Count(e => e.Kind != Favorites.GroupKind);
@@ -406,6 +414,7 @@ internal sealed partial class SettingsView
             ["learned"] = S(DataParts.File("learned.json")),
             ["colors"] = S(DataParts.File("colors.json")),
             ["lens"] = S(DataParts.Lens),
+            ["lab"] = S(DataParts.Lab),
             ["lens#"] = Directory.Exists(DataParts.Lens[0]) ? Directory.GetFiles(DataParts.Lens[0], "*.png").Length : 0,
             ["favorites"] = S(DataParts.File("favorites.json")),
             ["quicklinks"] = S(DataParts.File("quicklinks.json")),

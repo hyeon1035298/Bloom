@@ -196,6 +196,7 @@ internal static class DataParts
     public static string[] Chats => new[] { Paths.In("chats"), Paths.In("chat-groups.json"), L(@"ai\files"), L(@"ai\paste"), L(@"ai\omp-sessions"), L(@"ai\omp-work") };
     public static string[] Clipboard => new[] { L("clipboard") };
     public static string[] Lens => new[] { L("lens") };
+    public static string[] Lab => new[] { L("lab") };
     public static string[] Playlists => new[] { Paths.In("playlists") };
     public static string Recovered => Paths.In("recovered");
     public static string[] Logs => new[] { Paths.In("log.txt"), Paths.In("log.old.txt"), Paths.In("memory.txt") };
