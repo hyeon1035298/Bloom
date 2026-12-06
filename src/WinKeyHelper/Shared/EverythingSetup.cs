@@ -6,9 +6,8 @@ using System.Security.Cryptography;
 namespace Bloom.WinKey;
 
 /// The embedded Everything as Bloom and its elevated helper both know it: the voidtools exe Bloom ships (its SHA-256 and
-/// signer), where '모든 드라이브 빠르게 찾기' puts the copy the Everything service runs, and whether the installed "Everything"
-/// service is that copy or a separately installed Everything. Compiled into both, so the hash and the folder have one
-/// owner (tools\package.ps1 reads ExeSha256 from here too).
+/// signer), and Bloom's own Windows service of '모든 드라이브 빠르게 찾기' (its name, the copy it runs, its pipe). Compiled
+/// into both, so the hash, the folder and the service have one owner (tools\package.ps1 reads ExeSha256 from here too).
 internal static unsafe class EverythingSetup
 {
     public const string ExeName = "Everything.exe";
@@ -23,15 +22,30 @@ internal static unsafe class EverythingSetup
     /// The Authenticode signer (the certificate's simple name) of every Everything release.
     public const string Signer = "voidtools PTY LTD";
 
-    /// The standard service every Everything client can use, and the pipe it answers on. A named instance looks for
-    /// "Everything Service (<name>)" unless its ini names this pipe.
-    public const string ServiceName = "Everything";
-    public const string ServicePipe = @"\\.\PIPE\Everything Service";
+    /// Bloom's service, known by this name alone: Everything's own `-svc` (what the standard "Everything" service runs)
+    /// from Bloom's copy, answering on a pipe of its own, so a separately installed Everything and its "Everything"
+    /// service never meet it and are never touched.
+    public const string ServiceName = "BloomEverything";
 
-    /// The helper's verbs: copy the shipped exe to InstallDir and install the service from there; remove that service
-    /// (only when it runs Bloom's copy) and the folder.
+    public const string ServiceDisplayName = "Bloom Everything";
+
+    public const string ServiceDescription = "Allows Bloom's built-in Everything to read all NTFS drives for fast search.";
+
+    /// Bloom's service's pipe, the full name as Everything spells its default (`\\.\PIPE\Everything Service`, the name
+    /// CreateNamedPipe takes): `-svc-pipe-name` gives it to the service, the embedded one's ini (service_pipe_name) to
+    /// the client, which then asks no other service.
+    public const string ServicePipe = @"\\.\PIPE\Bloom Everything Service";
+
+    /// A separately installed Everything's service: only ever looked at (Host.UserHasEverything), never used or changed.
+    public const string UserServiceName = "Everything";
+
+    /// The helper's verbs: copy the shipped exe to InstallDir, create (or set again) Bloom's service and start it;
+    /// remove Bloom's service and the folder.
     public const string InstallArg = "--install-everything";
     public const string RemoveArg = "--remove-everything";
+
+    /// SERVICE_AUTO_START: Windows starts it at boot, as Everything's own service.
+    public const uint AutoStart = 2;
 
     /// Beside Bloom.exe (and the helper) in the install folder.
     public static string Shipped(string appDir) => Path.Combine(appDir, "Everything", ExeName);
@@ -40,34 +54,10 @@ internal static unsafe class EverythingSetup
     /// what runs.
     public static string InstallDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Bloom", "Everything");
 
-    /// The program a service's ImagePath starts: `"C:\…\Everything.exe" -svc`, or an unquoted path up to ".exe".
-    public static string? ProgramOf(string? imagePath)
-    {
-        if (string.IsNullOrWhiteSpace(imagePath)) return null;
-        string s = imagePath.Trim();
-        if (s[0] == '"')
-        {
-            int end = s.IndexOf('"', 1);
-            return end > 1 ? s[1..end] : null;
-        }
-        int exe = s.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
-        return exe > 0 ? s[..(exe + 4)] : s;
-    }
-
-    /// The service starts Bloom's copy in `installDir`, not a separately installed Everything.
-    public static bool IsOurs(string? imagePath, string installDir)
-    {
-        if (ProgramOf(imagePath) is not { } program) return false;
-        try
-        {
-            string want = Path.GetFullPath(Path.Combine(installDir, ExeName));
-            return string.Equals(Path.GetFullPath(program), want, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-    }
+    /// Bloom's service as the helper creates it: automatic start, LocalSystem (Account null, as CreateService reads it),
+    /// the copy in `installDir` hosting the service on Bloom's pipe.
+    public static ServiceDefinition Definition(string installDir) =>
+        new(ServiceName, ServiceDisplayName, ServiceDescription, AutoStart, null, $"\"{Path.Combine(installDir, ExeName)}\" -svc -svc-pipe-name \"{ServicePipe}\"");
 
     /// `file` is the exe Bloom ships: its bytes hash to ExeSha256 and Windows finds a valid signature by voidtools.
     public static bool Verify(string file) => HashMatches(file) && SignedBy(file) == Signer;
@@ -127,21 +117,20 @@ internal static unsafe class EverythingSetup
         }
     }
 
-    /// The "Everything" service: installed, running, and the command line Windows starts it with (null when not
-    /// installed, or its configuration can't be read). Asked of the Service Control Manager with read-only access.
-    public static ServiceState Service()
+    /// A service (Bloom's unless named): installed and running, asked of the Service Control Manager with read-only
+    /// access. One that can't be opened for another reason than its absence counts as installed.
+    public static ServiceState Service(string name = ServiceName)
     {
         IntPtr scm = OpenSCManagerW(null, null, 0x0001 /* SC_MANAGER_CONNECT */);
         if (scm == IntPtr.Zero) return default;
         try
         {
-            IntPtr svc = OpenServiceW(scm, ServiceName, 0x0001 /* SERVICE_QUERY_CONFIG */ | 0x0004 /* SERVICE_QUERY_STATUS */);
-            if (svc == IntPtr.Zero) return new ServiceState(Marshal.GetLastPInvokeError() != 1060 /* ERROR_SERVICE_DOES_NOT_EXIST */, false, null);
+            IntPtr svc = OpenServiceW(scm, name, 0x0004 /* SERVICE_QUERY_STATUS */);
+            if (svc == IntPtr.Zero) return new ServiceState(Marshal.GetLastPInvokeError() != 1060 /* ERROR_SERVICE_DOES_NOT_EXIST */, false);
             try
             {
                 ServiceStatus status;
-                bool running = QueryServiceStatus(svc, &status) && status.CurrentState == 4 /* SERVICE_RUNNING */;
-                return new ServiceState(true, running, ImagePath(svc));
+                return new ServiceState(true, QueryServiceStatus(svc, &status) && status.CurrentState == 4 /* SERVICE_RUNNING */);
             }
             finally
             {
@@ -151,23 +140,6 @@ internal static unsafe class EverythingSetup
         finally
         {
             CloseServiceHandle(scm);
-        }
-    }
-
-    private static string? ImagePath(IntPtr svc)
-    {
-        _ = QueryServiceConfigW(svc, IntPtr.Zero, 0, out uint needed);
-        if (needed == 0) return null;
-        IntPtr buf = Marshal.AllocHGlobal((int)needed);
-        try
-        {
-            if (!QueryServiceConfigW(svc, buf, needed, out _)) return null;
-            // QUERY_SERVICE_CONFIGW: three DWORDs, then lpBinaryPathName at the next pointer slot
-            return Marshal.PtrToStringUni(Marshal.ReadIntPtr(buf, IntPtr.Size == 8 ? 16 : 12));
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buf);
         }
     }
 
@@ -194,8 +166,9 @@ internal static unsafe class EverythingSetup
         public IntPtr SignatureSettings;
     }
 
+    /// SERVICE_STATUS (the helper's service calls use it too).
     [StructLayout(LayoutKind.Sequential)]
-    private struct ServiceStatus
+    internal struct ServiceStatus
     {
         public uint ServiceType, CurrentState, ControlsAccepted, Win32ExitCode, ServiceSpecificExitCode, CheckPoint, WaitHint;
     }
@@ -204,12 +177,14 @@ internal static unsafe class EverythingSetup
     [DllImport("wintrust.dll")] private static extern IntPtr WTHelperProvDataFromStateData(IntPtr state);
     [DllImport("wintrust.dll")] private static extern IntPtr WTHelperGetProvSignerFromChain(IntPtr provider, uint signer, bool counterSigner, uint counterSignerIndex);
     [DllImport("crypt32.dll")] private static extern uint CertGetNameStringW(IntPtr cert, uint type, uint flags, IntPtr typePara, char* name, uint size);
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern IntPtr OpenSCManagerW(string? machine, string? database, uint access);
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern IntPtr OpenServiceW(IntPtr scm, string name, uint access);
-    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool QueryServiceStatus(IntPtr svc, ServiceStatus* status);
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryServiceConfigW(IntPtr svc, IntPtr config, uint size, out uint needed);
-    [DllImport("advapi32.dll")] private static extern bool CloseServiceHandle(IntPtr handle);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] internal static extern IntPtr OpenSCManagerW(string? machine, string? database, uint access);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] internal static extern IntPtr OpenServiceW(IntPtr scm, string name, uint access);
+    [DllImport("advapi32.dll", SetLastError = true)] internal static extern bool QueryServiceStatus(IntPtr svc, ServiceStatus* status);
+    [DllImport("advapi32.dll")] internal static extern bool CloseServiceHandle(IntPtr handle);
 }
 
-/// The "Everything" service as the Service Control Manager tells it (default: not installed).
-internal readonly record struct ServiceState(bool Installed, bool Running, string? ImagePath);
+/// A service as the Service Control Manager tells it (default: not installed).
+internal readonly record struct ServiceState(bool Installed, bool Running);
+
+/// What CreateService is given for Bloom's service (EverythingSetup.Definition); Account null is LocalSystem.
+internal readonly record struct ServiceDefinition(string Name, string DisplayName, string Description, uint StartType, string? Account, string Command);

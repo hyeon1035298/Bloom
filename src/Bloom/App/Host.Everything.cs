@@ -85,15 +85,13 @@ internal sealed partial class Host
         SyncEverything();
     }
 
-    /// The user has an Everything of their own: installed (EverythingClient.ExePath), or an "Everything" service that
-    /// runs another program than Bloom's copy.
+    /// The user has an Everything of their own: installed (EverythingClient.ExePath), or its "Everything" service (Bloom's
+    /// has another name).
     private static bool UserHasEverything()
     {
         try
         {
-            if (EverythingClient.ExePath() is not null) return true;
-            var service = EverythingSetup.Service();
-            return service.Installed && !EverythingSetup.IsOurs(service.ImagePath, EverythingSetup.InstallDir);
+            return EverythingClient.ExePath() is not null || EverythingSetup.Service(EverythingSetup.UserServiceName).Installed;
         }
         catch (Exception e)
         {
@@ -294,9 +292,9 @@ internal sealed partial class Host
     public static string AllDrivesLabel => Tr("모든 드라이브 빠르게 찾기", "Fast Search on All Drives");
 
     /// '모든 드라이브 빠르게 찾기' is offered (EmbeddedEverything.OfferAllDrives): an account that can approve as
-    /// administrator, the embedded one switched on with no Everything of the user's running, and no Everything service
-    /// yet (or Bloom's own, stopped).
-    public bool AllDrivesOffered => AllDrivesForQa ?? (everythingLive && EmbeddedEverything.OfferAllDrives(ElevatedWinKey.Offered, EverythingSetup.Service(), embedded.Available, Settings.Current.EmbeddedEverything, Everything.UserRunning, EverythingSetup.InstallDir));
+    /// administrator, the embedded one switched on with no Everything of the user's running, and Bloom's service not
+    /// running (not installed yet, or stopped).
+    public bool AllDrivesOffered => AllDrivesForQa ?? (everythingLive && EmbeddedEverything.OfferAllDrives(ElevatedWinKey.Offered, EverythingSetup.Service(), embedded.Available, Settings.Current.EmbeddedEverything, Everything.UserRunning));
 
     /// QA (`--qa-set everything`): the button shown or not whatever this PC has.
     internal bool? AllDrivesForQa;
@@ -311,9 +309,8 @@ internal sealed partial class Host
 
     public static void OpenEverythingLicense() => Launch.Open(Path.Combine(Paths.AppDir, "Everything", "License.txt"));
 
-    /// '모든 드라이브 빠르게 찾기': the elevated helper copies the exe to Program Files and installs the Everything service
-    /// from it (one UAC prompt); a running embedded one then starts again reading every fixed NTFS drive through the
-    /// service.
+    /// '모든 드라이브 빠르게 찾기': the elevated helper copies the exe to Program Files and installs Bloom's service from it
+    /// (one UAC prompt); a running embedded one then starts again reading every fixed NTFS drive through the service.
     public async Task SearchAllDrives(Window? owner)
     {
         var r = await ElevatedWinKey.RunElevated(EverythingSetup.InstallArg);

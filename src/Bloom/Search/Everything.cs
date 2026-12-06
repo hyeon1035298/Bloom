@@ -102,9 +102,6 @@ internal sealed class EverythingClient : IDisposable
         return File.Exists(alpha) ? alpha : null;
     }
 
-    /// The user has an Everything of their own, running or installed: not the copy Bloom's service runs.
-    public static bool UserHas() => ExePath() is { } exe && !EverythingSetup.IsOurs(exe, EverythingSetup.InstallDir);
-
     /// null when Everything is not running or did not answer. Any thread: the bookkeeping stays on the thread of the
     /// reply window (the UI thread), and only the send leaves it. SendMessageTimeout returns once Everything has
     /// searched, so on the UI thread every typed pause in a file search stopped Bloom for as long as Everything took

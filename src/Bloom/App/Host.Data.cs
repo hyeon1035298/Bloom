@@ -118,8 +118,8 @@ internal sealed partial class Host
         if (elevated is not null) await RemoveElevated(owner, elevated, title, left);
     }
 
-    /// What runs elevated outside Bloom's folder (the Win-key helper, the Everything service of '모든 드라이브 빠르게 찾기'): the
-    /// helper stopped, then `args` (the helper's verbs) run with the admin's approval, one prompt for all of them.
+    /// What runs elevated outside Bloom's folder (the Win-key helper, Bloom's Everything service): the helper stopped,
+    /// then `args` (the helper's verbs) run with the admin's approval, one prompt for all of them.
     private async Task RemoveElevated(Window? owner, string args, string title, string left)
     {
         winKeyAdmin?.Dispose();
@@ -131,7 +131,7 @@ internal sealed partial class Host
     private static (string? Args, string Title, string Left) UninstallElevated(string helperLeft)
     {
         bool helper = WinKeyHelperInstalled;
-        string? args = EmbeddedEverything.RemovalArgs(helper, ElevatedWinKey.Offered, EverythingSetup.Service(), Directory.Exists(EverythingSetup.InstallDir), EverythingSetup.InstallDir, EverythingClient.UserHas());
+        string? args = EmbeddedEverything.RemovalArgs(helper, ElevatedWinKey.Offered, EverythingSetup.Service(), Directory.Exists(EverythingSetup.InstallDir));
         bool everything = args?.Contains(EverythingSetup.RemoveArg, StringComparison.Ordinal) == true;
         string everythingLeft = Tr("관리자 승인을 받지 못해 ‘모든 드라이브 빠르게 찾기’의 Everything 서비스가 남아 있습니다. 서비스를 제거하려면 Bloom을 다시 설치한 뒤 한 번 더 삭제하세요.", "The Everything service for Fast Search on All Drives is still installed because administrator approval was not granted. To remove the service, reinstall Bloom and uninstall it again.");
         string left = helper && everything ? helperLeft + "\n\n" + everythingLeft : everything ? everythingLeft : helperLeft;

@@ -397,16 +397,14 @@ internal static class Program
     /// Velopack ends its uninstall step's hook after 30 s; what it does stays a few seconds under that.
     private static readonly TimeSpan VelopackHookLimit = TimeSpan.FromSeconds(27);
 
-    /// Windows' Apps list uninstalls Bloom without Bloom's own 삭제: the Everything service of '모든 드라이브 빠르게 찾기'
-    /// (when it runs Bloom's copy and the user has no Everything of their own, EmbeddedEverything.RemovalArgs) is removed
-    /// with one more UAC prompt, waited for at most `left`. Refused or too slow: it stays (a separately installed
-    /// Everything's service always stays).
+    /// Windows' Apps list uninstalls Bloom without Bloom's own 삭제: Bloom's service of '모든 드라이브 빠르게 찾기' and its
+    /// folder (EmbeddedEverything.RemovalArgs) are removed with one more UAC prompt, waited for at most `left`. Refused
+    /// or too slow: they stay (a separately installed Everything's service is never Bloom's to remove).
     private static void RemoveEverythingService(TimeSpan left)
     {
         try
         {
-            string dir = WinKey.EverythingSetup.InstallDir;
-            if (Search.EmbeddedEverything.RemovalArgs(false, App.ElevatedWinKey.Offered, WinKey.EverythingSetup.Service(), Directory.Exists(dir), dir, Search.EverythingClient.UserHas()) is not { } args) return;
+            if (Search.EmbeddedEverything.RemovalArgs(false, App.ElevatedWinKey.Offered, WinKey.EverythingSetup.Service(), Directory.Exists(WinKey.EverythingSetup.InstallDir)) is not { } args) return;
             if (left <= TimeSpan.Zero || !App.ElevatedWinKey.RunElevated(args).Wait(left)) Log.Write("everything: the service's removal did not finish within the uninstall step");
         }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or AggregateException)
