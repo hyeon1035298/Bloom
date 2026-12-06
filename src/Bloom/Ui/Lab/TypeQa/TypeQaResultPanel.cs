@@ -63,7 +63,7 @@ internal sealed class TypeQaResultPanel : Grid
         {
             left.Children.Add(Counts(round.Parsed));
             left.Children.Add(Chips(round));
-            left.Children.Add(Picture(round.Picture, round.Number == 0 ? Tr("원본", "Original") : TypeQaRounds.Name(round.Number) + " " + (before ? Tr("전", "before") : Tr("후", "after"))));
+            left.Children.Add(Picture(round.Picture, round.Number == 0 ? Tr("원본", "Original") : before ? Tr($"보정 {round.Number} 전", $"Before correction {round.Number}") : Tr($"보정 {round.Number} 후", $"After correction {round.Number}")));
         }
         else if (input is not null) left.Children.Add(Picture(input, Tr("원본", "Original")));
         if (status is not null) left.Children.Add(Line(status, Theme.P.TextDim));
@@ -94,7 +94,7 @@ internal sealed class TypeQaResultPanel : Grid
         var row = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = false };
         if (round.From >= 0)
         {
-            var pick = new Segmented([("before", Tr("전", "Before")), ("after", Tr("후", "After"))], before ? "before" : "after");
+            var pick = new Segmented([("before", Tr("보정 전", "Before correction")), ("after", Tr("보정 후", "After correction"))], before ? "before" : "after");
             pick.Picked += v =>
             {
                 before = v == "before";
@@ -108,7 +108,7 @@ internal sealed class TypeQaResultPanel : Grid
         {
             var r = rounds[i];
             var line = new StackPanel { Orientation = Orientation.Horizontal };
-            line.Children.Add(Theme.Label(r.Number == 0 ? Tr("원본", "Original") : TypeQaRounds.Name(r.Number), TypeQaLook.Small, Theme.P.Text, Theme.Semi, inBorder: true));
+            line.Children.Add(Theme.Label(TypeQaRounds.Label(r.Number), TypeQaLook.Small, Theme.P.Text, Theme.Semi, inBorder: true));
             var count = Theme.Label($"{TypeQaVerdict.Fix} {r.Parsed.Fixes}", TypeQaLook.Small, Theme.P.TextDim, Theme.Regular, inBorder: true);
             count.Margin = new Thickness(7, 0, 0, 0);
             line.Children.Add(count);
@@ -186,7 +186,7 @@ internal sealed class TypeQaResultPanel : Grid
             .OrderBy(f => f.Verdict == TypeQaVerdict.Fix ? 0 : 1).ToList();
         var rest = r.Findings.Except(open).ToList();
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = false };
-        var count = Theme.T(Tr($"검사 {r.Findings.Count}개 가운데 볼 것 {open.Count}개", $"{open.Count} of {r.Findings.Count} checks to look at"), TypeQaLook.Small + 0.5, Theme.P.TextDim, Theme.Medium, false);
+        var count = Theme.T(Tr($"검사 {r.Findings.Count}개 가운데 볼 것 {open.Count}개", $"{r.Findings.Count} checks, {open.Count} to look at"), TypeQaLook.Small + 0.5, Theme.P.TextDim, Theme.Medium, false);
         head.Children.Add(count);
         if (rest.Count + r.Skipped.Count > 0)
         {
@@ -205,7 +205,7 @@ internal sealed class TypeQaResultPanel : Grid
         if (!showPassed) return;
         foreach (var f in rest) right.Children.Add(new TypeQaCheckCard(f, this.open));
         foreach (var (check, title, reason) in r.Skipped)
-            right.Children.Add(Line(Tr($"적용 안 함 · {check} {title}: {reason}", $"Not applied · {check} {title}: {reason}"), Theme.P.TextFaint));
+            right.Children.Add(Line(Tr($"적용 안 함, {check} {title}, {reason}", $"Not applied, {check} {title}, {reason}"), Theme.P.TextFaint));
     }
 
     private static TextBlock Line(string text, Brush color)

@@ -90,11 +90,11 @@ internal sealed class CdpConnection : IDisposable
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new BrowserException(Tr("브라우저가 시간 안에 답하지 않았습니다.", "The browser did not answer in time.") + " (" + method + ")");
+            throw new BrowserException(Tr("브라우저가 시간 안에 답하지 않았습니다.", "The browser did not respond in time.") + " (" + method + ")");
         }
         catch (WebSocketException e)
         {
-            throw new BrowserException(Tr("브라우저와의 연결이 끊어졌습니다.", "The connection to the browser was lost.") + " (" + e.Message + ")");
+            throw new BrowserException(Tr("브라우저와의 연결이 끊어졌습니다.", "Lost connection to the browser.") + " (" + e.Message + ")");
         }
         finally
         {
@@ -128,7 +128,7 @@ internal sealed class CdpConnection : IDisposable
         }
         finally
         {
-            var gone = new BrowserException(Tr("브라우저가 닫혔습니다.", "The browser was closed."));
+            var gone = new BrowserException(Tr("브라우저가 닫혔습니다.", "The browser closed."));
             foreach (var call in pending.Values) call.TrySetException(gone);
         }
     }

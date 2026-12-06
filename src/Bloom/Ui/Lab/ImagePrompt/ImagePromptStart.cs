@@ -56,7 +56,7 @@ internal sealed class ImagePromptStart : Grid
             BorderThickness = new Thickness(0),
             Template = Launcher.BareTextBox(),
         };
-        var hint = Theme.T(Tr("평소 쓰는 프롬프트를 붙여넣으면 그 말투에 맞춤", "Paste a prompt you usually write to match its style"), 13, Theme.P.TextFaint, Theme.Regular, false);
+        var hint = Theme.T(Tr("평소 쓰는 프롬프트를 붙여넣으면 그 말투에 맞춤", "Paste a prompt you usually use to match its style"), 13, Theme.P.TextFaint, Theme.Regular, false);
         hint.TextWrapping = TextWrapping.Wrap;
         hint.IsHitTestVisible = false;
         hint.VerticalAlignment = VerticalAlignment.Top;
@@ -110,7 +110,7 @@ internal sealed class ImagePromptStart : Grid
         form.Children.Add(chips);
         form.Children.Add(roundsRow);
         form.Children.Add(foot);
-        var limits = Theme.T(Tr("사진, 사람, 실제 질감에는 맞지 않음", "Not suited to photos, people or real textures"), 11.5, Theme.P.TextFaint, Theme.Regular, false);
+        var limits = Theme.T(Tr("사진, 사람, 실제 질감에는 맞지 않음", "Not suited for photos, people or real textures"), 11.5, Theme.P.TextFaint, Theme.Regular, false);
         limits.Margin = new Thickness(0, 14, 0, 0);
         form.Children.Add(limits);
         Grid.SetColumn(form, 1);
@@ -172,8 +172,8 @@ internal sealed class ImagePromptStart : Grid
             var icon = Theme.Glyph(PictureGlyph, 26, Theme.P.TextDim);
             icon.Margin = new Thickness(0, 0, 0, 14);
             col.Children.Add(icon);
-            col.Children.Add(Centered(Tr("레퍼런스 그림 끌어다 놓기", "Drop a reference picture"), 13.5, Theme.P.Text, Theme.Semi));
-            var how = Centered(Tr("붙여넣기 Ctrl+V, PNG JPG WebP 한 장", "Paste with Ctrl+V, one PNG, JPG or WebP"), 12, Theme.P.TextDim, Theme.Regular);
+            col.Children.Add(Centered(Tr("레퍼런스 그림을 끌어다 놓으세요", "Drop a reference picture here"), 13.5, Theme.P.Text, Theme.Semi));
+            var how = Centered(Tr("Ctrl+V로 붙여넣거나 PNG, JPG, WebP 한 장", "Paste with Ctrl+V, or one PNG, JPG or WebP"), 12, Theme.P.TextDim, Theme.Regular);
             how.Margin = new Thickness(0, 4, 0, 14);
             col.Children.Add(how);
             var choose = ActionButton.Make(Tr("파일 고르기", "Choose file"), false, PickReference);
@@ -239,7 +239,7 @@ internal sealed class ImagePromptStart : Grid
         bool ready = Reference is not null;
         start.Opacity = ready ? 1 : 0.45;
         start.Cursor = ready ? Cursors.Hand : Cursors.Arrow;
-        reason.Text = ready ? "" : Tr("그림을 넣으면 시작할 수 있음", "Add a picture to start");
+        reason.Text = ready ? "" : Tr("시작하려면 그림을 넣으세요", "Add a picture to start");
     }
 
     /// A field's name with the small 선택 tag beside it (both fields it heads are optional).

@@ -3,13 +3,14 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Bloom.App;
 using Bloom.Core;
 using Bloom.Lab;
 using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// A picture drawn from the prompts: the picture, "r01, ChatGPT" and how long ago, and under them 복사 and PNG 저장. A
+/// A picture drawn from the prompts: the picture, "그림 1, ChatGPT" and how long ago, and under them 복사 and PNG 저장. A
 /// click on the picture opens it.
 internal sealed class DrawnPictureCard : StackPanel
 {
@@ -29,12 +30,13 @@ internal sealed class DrawnPictureCard : StackPanel
             e.Handled = true;
         };
         Children.Add(picture);
+        string label = Tr($"그림 {result.Round}", $"Picture {result.Round}");
         var caption = new Grid { Margin = new Thickness(0, 7, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         picture.SizeChanged += (_, _) => caption.Width = picture.ActualWidth; // the line is as wide as the picture
         caption.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         caption.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        caption.Children.Add(Theme.T(result.Note is { Length: > 0 } ? $"{result.Name}, {result.Note}" : result.Name, 11.5, Theme.P.TextDim, Theme.Regular));
-        var ago = Theme.T(Ago(File.Exists(file) ? File.GetLastWriteTime(file) : DateTime.Now), 11.5, Theme.P.TextFaint, Theme.Regular, false);
+        caption.Children.Add(Theme.T(result.Note is { Length: > 0 } ? $"{label}, {result.Note}" : label, 11.5, Theme.P.TextDim, Theme.Regular));
+        var ago = Theme.T(Engine.Ago(File.Exists(file) ? File.GetLastWriteTime(file) : DateTime.Now), 11.5, Theme.P.TextFaint, Theme.Regular, false);
         Grid.SetColumn(ago, 1);
         caption.Children.Add(ago);
         Children.Add(caption);
@@ -50,22 +52,12 @@ internal sealed class DrawnPictureCard : StackPanel
         try
         {
             File.Copy(file, target, true);
-            host.Toast(Tr("저장했습니다", "Saved"));
+            host.Toast(Tr("저장됨", "Saved"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error("lab picture save", e);
             host.Toast(Tr("저장하지 못했습니다. 다른 위치를 고르세요.", "Could not save. Pick another location."));
         }
-    }
-
-    /// "방금", "5분 전", "3시간 전", else the date.
-    private static string Ago(DateTime at)
-    {
-        var d = DateTime.Now - at;
-        if (d < TimeSpan.FromMinutes(1)) return Tr("방금", "Just now");
-        if (d < TimeSpan.FromHours(1)) return Tr($"{(int)d.TotalMinutes}분 전", $"{(int)d.TotalMinutes} min ago");
-        if (d < TimeSpan.FromDays(1)) return Tr($"{(int)d.TotalHours}시간 전", $"{(int)d.TotalHours} h ago");
-        return at.ToString("M/d", System.Globalization.CultureInfo.InvariantCulture);
     }
 }

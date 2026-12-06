@@ -70,27 +70,26 @@ internal sealed class TypeQaRunner
         if (rounds.Count == 0) return Tr("잰 결과가 없습니다", "Nothing measured yet");
         var from = rounds[TypeQaSessionState.Best(rounds)];
         string dir = TypeQaSessionState.RoundDir(session, n);
-        string name = TypeQaRounds.Name(n);
-        status(Tr($"{name} 글자 나누는 중", $"{name} cutting glyphs"));
+        status(Tr($"보정 {n}, 글자를 나누는 중", $"Correction {n}, splitting glyphs"));
         var source = TypeQaRun.Read(TypeQaRun.Done, "", "", Path.GetDirectoryName(from.Report)!);
         var pieces = await TypeQaEngine.Pieces(source, Path.Combine(dir, PiecesDir), ct);
         if (moves is null)
         {
-            status(Tr($"{name} AI에게 묻는 중", $"{name} asking the AI"));
+            status(Tr($"보정 {n}, AI에게 묻는 중", $"Correction {n}, asking the AI"));
             string summary = await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(from.Report)!, TypeQaRun.SummaryFile), ct);
             var (answer, error) = await LabAi.Ask(LabPrompts.Get(PromptName), Prompt(pieces, summary, null), [from.Picture], session.Ai, ct);
             ct.ThrowIfCancellationRequested();
             if (error is not null) return error;
             moves = TypeQaMoves.Parse(answer, pieces.Pieces);
         }
-        if (moves.Count == 0) return Tr($"{name}: AI가 옮길 글자를 내지 않았습니다", $"{name}: the AI proposed no glyph moves");
-        status(Tr($"{name} 옮겨 그리는 중", $"{name} redrawing"));
+        if (moves.Count == 0) return Tr($"보정 {n}에서 AI가 옮길 글자를 주지 않았습니다. 다시 시도하세요.", $"In correction {n}, the AI suggested no glyphs to move. Please try again.");
+        status(Tr($"보정 {n}, 글자를 옮겨 그리는 중", $"Correction {n}, redrawing"));
         string after = await TypeQaEngine.Place(pieces, TypeQaMoves.ToJson(moves), Path.Combine(dir, AfterPng), ct);
-        status(Tr($"{name} 다시 재는 중", $"{name} measuring again"));
+        status(Tr($"보정 {n}, 다시 재는 중", $"Correction {n}, measuring again"));
         var files = TypeQaSessionState.Files(session);
         files[0] = after;
         var run = await TypeQaEngine.Run(await Args(TypeQaMode.Glyphs, files, ct), Path.Combine(dir, ReportDir), ct);
-        if (!run.Ok || run.Report is null) return name + ": " + Refused(run);
+        if (!run.Ok || run.Report is null) return Tr($"보정 {n}에서 마치지 못했습니다. {Refused(run)}", $"Correction {n} did not finish. {Refused(run)}");
         TypeQaSessionState.AddRound(session, n, from.Number, run.Report, after);
         return null;
     }
@@ -143,7 +142,7 @@ internal sealed class TypeQaRunner
     internal static string Refused(TypeQaRun run)
     {
         string text = (run.Stdout.Trim().Length > 0 ? run.Stdout : run.Stderr).Trim();
-        return text.Length > 0 ? text : Tr($"type-qa가 {run.ExitCode} 코드로 끝났습니다", $"type-qa ended with code {run.ExitCode}");
+        return text.Length > 0 ? text : Tr($"글자 QA가 오류로 끝났습니다 (코드 {run.ExitCode})", $"Type QA ended with an error (code {run.ExitCode})");
     }
 
     private async Task<List<string>> Args(string mode, IReadOnlyList<string> files, CancellationToken ct)

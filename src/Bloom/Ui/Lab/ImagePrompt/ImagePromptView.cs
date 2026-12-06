@@ -59,7 +59,7 @@ internal sealed class ImagePromptView : LabView
             doc.Save(Session);
             pane.ShowDoc(doc);
             Host.Saved(Session);
-            return answer.Reply ?? Tr("프롬프트를 고쳤습니다.", "The prompts are updated.");
+            return answer.Reply ?? Tr("프롬프트를 고쳤습니다.", "Prompts updated.");
         }
         finally
         {
@@ -92,7 +92,7 @@ internal sealed class ImagePromptView : LabView
             pane!.ShowDoc(doc);
             pane.ShowPictures(Session.Results.Where(ImagePromptDrawer.IsPicture));
         }
-        else pane!.ShowFailure(Session.Error ?? Tr("중지했습니다. 다시 시도하세요.", "Stopped. Please try again."));
+        else pane!.ShowFailure(Session.Error ?? Tr("정지됨. 다시 시도하세요.", "Stopped. Please try again."));
     }
 
     private void ShowPane(IReadOnlyList<PaletteShare> palette)
@@ -159,7 +159,7 @@ internal sealed class ImagePromptView : LabView
             string? example = Session.Options.GetValueOrDefault(ExampleOption);
             var (answer, error) = await ImagePromptAi.Analyze(Session.Ai, reference, grid, measure, example, HasCharacter, token);
             token.ThrowIfCancellationRequested();
-            if (answer is null) failure = error ?? Tr("AI가 답하지 않았습니다. 다시 시도하세요.", "The AI did not answer. Please try again.");
+            if (answer is null) failure = error ?? Tr("AI가 답하지 않았습니다. 다시 시도하세요.", "The AI did not respond. Please try again.");
             else Keep(answer, grid);
         }
         catch (OperationCanceledException)
@@ -181,7 +181,7 @@ internal sealed class ImagePromptView : LabView
             Session.Error = failure;
             pane.ShowFailure(failure);
         }
-        else if (Session.Status == LabStatus.Stopped) pane.ShowFailure(Tr("중지했습니다. 다시 시도하세요.", "Stopped. Please try again."));
+        else if (Session.Status == LabStatus.Stopped) pane.ShowFailure(Tr("정지됨. 다시 시도하세요.", "Stopped. Please try again."));
         Host.Saved(Session);
     }
 

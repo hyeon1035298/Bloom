@@ -42,7 +42,7 @@ internal abstract class LabView : Grid, IDisposable
     public abstract void Stop();
 
     /// Text the composer under the result shows when empty; null hides the composer (before the start).
-    public virtual string? FollowUpHint => Started ? Tr("이 결과로 AI에게 시킬 일…", "What to ask the AI about this result…") : null;
+    public virtual string? FollowUpHint => Started ? Tr("이 결과로 AI에게 시킬 일…", "Ask the AI about this result…") : null;
 
     /// The composer's words (and attached files) for this result: the view asks the session's AI with the result as
     /// context, updates the result in place and returns the AI's short reply for the shell to show above the composer

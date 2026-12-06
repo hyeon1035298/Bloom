@@ -49,7 +49,7 @@ internal sealed partial class Engine
                 Id = "lens:lab",
                 Kind = ItemKind.Lens,
                 Title = sendTitle,
-                Subtitle = Tr("그림에서 프롬프트 · 기기 프레임의 입력으로 새 실험", "New Image to Prompt or Device Frames experiment with this region"),
+                Subtitle = Tr("이 영역으로 그림에서 프롬프트나 기기 프레임 실험을 새로 시작합니다", "Start a new Image to Prompt or Device Frames experiment with this region"),
                 Icon = IconSpec.Of(G.Palette),
                 PrimaryLabel = Tr("고르기", "Choose"),
                 StayOpen = true,

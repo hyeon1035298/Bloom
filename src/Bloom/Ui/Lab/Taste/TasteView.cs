@@ -35,7 +35,7 @@ internal sealed class TasteView : LabView
         row = new TasteStartRow(session);
         runner = new TasteRunner(session, OnProgress, () => Host.Saved(Session));
         progress = TasteProgress.From(session);
-        openButton = new LabGhostButton(G.NewWindow, Tr("브라우저로 열기", "Open in browser"), OpenCanvas);
+        openButton = new LabGhostButton(G.NewWindow, Tr("브라우저에서 열기", "Open in browser"), OpenCanvas);
         againButton = new LabGhostButton(G.Refresh, Tr("다시 하기", "Run again"), Again);
         hint.TextWrapping = TextWrapping.Wrap;
         hint.MinHeight = HintHeight;
@@ -223,32 +223,32 @@ internal sealed class TasteView : LabView
         {
             if (!HeadlessBrowser.Available)
             {
-                text = Tr("Edge, Chrome, Brave 같은 Chromium 브라우저가 필요합니다. 설치한 뒤 다시 열어 주세요.", "A Chromium browser (Edge, Chrome or Brave) is needed. Install one and open this again.");
+                text = Tr("Edge, Chrome, Brave 같은 Chromium 브라우저가 필요합니다. 설치한 뒤 다시 여세요.", "A Chromium browser (Edge, Chrome or Brave) is needed. Install one and open this again.");
                 ink = Theme.P.Danger;
             }
             else if (!row.CanStart)
             {
                 text = row.Source switch
                 {
-                    TasteSource.Url => Tr("주소를 넣으면 시작할 수 있음", "Enter an address to start"),
-                    TasteSource.Picture => Tr("그림을 넣으면 시작할 수 있음", "Add a picture to start"),
-                    _ => Tr("영상을 넣으면 시작할 수 있음", "Add a video to start"),
+                    TasteSource.Url => Tr("시작하려면 주소를 입력하세요", "Enter an address to start"),
+                    TasteSource.Picture => Tr("시작하려면 그림을 넣으세요", "Add a picture to start"),
+                    _ => Tr("시작하려면 영상을 넣으세요", "Add a video to start"),
                 };
             }
         }
-        else if (running) text = Tr("AI가 쓰고 고치는 데 몇 분 걸릴 수 있습니다", "The AI can take a few minutes to write and fix");
+        else if (running) text = Tr("AI가 쓰고 고치는 데 몇 분 걸릴 수 있습니다", "The AI may take a few minutes to write and fix");
         else if (Session.Status == LabStatus.Failed)
         {
             text = Session.Error ?? "";
             ink = Theme.P.Danger;
         }
-        else if (Session.Status == LabStatus.Stopped) text = Tr("중지했습니다. 다시 하기로 처음부터 돌릴 수 있습니다.", "Stopped. Run again starts it over.");
+        else if (Session.Status == LabStatus.Stopped) text = Tr("정지됨. 다시 하기를 누르면 처음부터 다시 시작합니다.", "Stopped. Run again starts over.");
         hint.Text = text;
         hint.Foreground = ink;
         hint.Visibility = text.Length == 0 ? Visibility.Hidden : Visibility.Visible; // the line keeps its room: nothing below it jumps
     }
 
-    private void Copy(string hex) => Host.Toast(Launch.Copied(Launch.Copy(hex), Tr($"{hex} 복사했습니다", $"Copied {hex}")));
+    private void Copy(string hex) => Host.Toast(Launch.Copied(Launch.Copy(hex), Tr($"{hex} 복사 완료", $"Copied {hex}")));
 
     private void OpenCanvas() => Host.Open(TasteFiles.Canvas(Session));
 }

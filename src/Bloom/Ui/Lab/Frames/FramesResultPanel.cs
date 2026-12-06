@@ -107,7 +107,7 @@ internal sealed class FramesResultPanel : Grid
     {
         if (picture is null) return;
         bool ok = Launch.CopyDrawn(FramesExport.Render(controls.Settings, picture));
-        host.Toast(Launch.Copied(ok, Tr("복사했습니다", "Copied")));
+        host.Toast(Launch.Copied(ok, Tr("복사 완료", "Copied")));
     }
 
     private void Save()
@@ -118,6 +118,6 @@ internal sealed class FramesResultPanel : Grid
         if (error is not null) host.Toast(error);
         if (result is null) return;
         Saved?.Invoke(result);
-        host.Toast(Tr("저장했습니다", "Saved"));
+        host.Toast(Tr("저장됨", "Saved"));
     }
 }

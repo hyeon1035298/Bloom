@@ -34,8 +34,8 @@ internal sealed class TypeQaInstallCard : ContentControl
     private void Idle(string? error)
     {
         body.Children.Clear();
-        body.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진 설치", "Install the type QA engine"), 15, Theme.P.Text, Theme.Semi));
-        var line = TypeQaLook.Text(Tr($"글자를 재는 엔진을 처음 한 번 내려받습니다 · 약 {DownloadMb} MB", $"The measuring engine is downloaded once · about {DownloadMb} MB"), TypeQaLook.Body, Theme.P.TextDim);
+        body.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진 설치", "Install Type QA engine"), 15, Theme.P.Text, Theme.Semi));
+        var line = TypeQaLook.Text(Tr($"글자를 재는 엔진을 한 번 내려받습니다. 약 {DownloadMb} MB", $"Downloads the measuring engine once, about {DownloadMb} MB"), TypeQaLook.Body, Theme.P.TextDim);
         line.Margin = new Thickness(0, 6, 0, 16);
         body.Children.Add(line);
         var install = TypeQaLook.Primary(Tr("설치", "Install"), Install);
@@ -55,7 +55,7 @@ internal sealed class TypeQaInstallCard : ContentControl
         var track = new Border { Width = BarWidth, Height = BarHeight, Background = Theme.P.Track, CornerRadius = new CornerRadius(BarHeight / 2), Child = fill, HorizontalAlignment = HorizontalAlignment.Left };
         var shown = TypeQaLook.Text(Tr("내려받는 중 0%", "Downloading 0%"), TypeQaLook.Small, Theme.P.TextDim);
         body.Children.Clear();
-        body.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진 설치", "Install the type QA engine"), 15, Theme.P.Text, Theme.Semi));
+        body.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진 설치", "Install Type QA engine"), 15, Theme.P.Text, Theme.Semi));
         shown.Margin = new Thickness(0, 6, 0, 12);
         body.Children.Add(shown);
         var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -78,7 +78,7 @@ internal sealed class TypeQaInstallCard : ContentControl
         }
         catch (OperationCanceledException)
         {
-            error = Tr("설치를 취소했습니다", "Install cancelled");
+            error = Tr("설치 취소됨", "Install canceled");
         }
         finally
         {

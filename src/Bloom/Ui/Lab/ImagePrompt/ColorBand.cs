@@ -17,8 +17,8 @@ internal sealed class ColorBand : StackPanel
     public ColorBand(IReadOnlyList<PaletteShare> palette, Func<string, bool> copy)
     {
         var head = new Grid { Margin = new Thickness(0, 0, 0, LabelGap) };
-        head.Children.Add(Theme.T(Tr("색", "Colours"), 11.5, Theme.P.TextDim, Theme.Regular, false));
-        var hint = Theme.T(Tr("눌러 복사", "Click to copy"), 11.5, Theme.P.TextFaint, Theme.Regular, false);
+        head.Children.Add(Theme.T(Tr("색", "Colors"), 11.5, Theme.P.TextDim, Theme.Regular, false));
+        var hint = Theme.T(Tr("눌러서 복사", "Click to copy"), 11.5, Theme.P.TextFaint, Theme.Regular, false);
         hint.HorizontalAlignment = HorizontalAlignment.Right;
         head.Children.Add(hint);
         Children.Add(head);

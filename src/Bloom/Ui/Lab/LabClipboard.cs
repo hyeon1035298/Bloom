@@ -12,7 +12,7 @@ internal static class LabClipboard
     /// How long 복사됨 stays before the key's own word comes back.
     public static readonly TimeSpan FlashFor = TimeSpan.FromMilliseconds(1400);
 
-    public static string Done => Tr("복사됨", "Copied");
+    public static string Done => Tr("복사 완료", "Copied");
 
     /// `text` on the clipboard; the host says so when it could not be.
     public static bool Text(ILabHost host, string text)

@@ -51,7 +51,7 @@ internal sealed class FramesAiLine : Grid
         summary.Text = draft.Describe();
         reason.Text = why ?? "";
         reason.ToolTip = why;
-        actionKey.Label = Tr("첫 안으로 되돌리기", "Back to the first draft");
+        actionKey.Label = Tr("첫 안으로 되돌리기", "Back to first draft");
         run = revert;
         actionKey.Visibility = Visibility.Visible;
     }

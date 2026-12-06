@@ -22,7 +22,7 @@ internal static class SystemItems
     static SystemItems()
     {
         Cmd("cmd:ai", Tr("AI 채팅", "AI Chat"), Tr("Claude · ChatGPT 대화 창 · 지난 대화 이어가기", "Claude · ChatGPT chat window · Continue past conversations"), G.Sparkle, "ai chat claude 클로드 질문 채팅 ask");
-        Cmd("cmd:lab", Tr("디자인 실험실", "Design Lab"), Tr("그림에서 프롬프트 · 글자 QA · 스타일 따기 · 기기 프레임", "Image to prompt · Type QA · Style extraction · Device frames"), G.Palette, "design lab experiment 디자인 실험실 실험 프롬프트 prompt 글자 type qa 스타일 style taste 기기 프레임 device frame mockup 목업");
+        Cmd("cmd:lab", Tr("디자인 실험실", "Design Lab"), Tr("그림에서 프롬프트, 글자 QA, 스타일 따기, 기기 프레임", "Image to Prompt, Type QA, Style Extraction, Device Frames"), G.Palette, "design lab experiment 디자인 실험실 실험 프롬프트 prompt 글자 type qa 스타일 style taste 기기 프레임 device frame mockup 목업");
         Cmd("cmd:threads", Tr("AI 채팅", "AI Chat"), Tr("지난 대화 이어가기", "Continue past conversations"), G.History, "ai history threads conversations 대화 기록");
         Cmd("cmd:files", Tr("파일 검색", "Search Files"), "Everything", G.Search, "search files everything 에브리띵 파일 찾기 find");
         // the Everything window (the user's, else the embedded one): found by its name, not a command of the home's block

@@ -173,7 +173,7 @@ internal sealed class FramesView : LabView
         }
         else
         {
-            result.ShowMissing(Session.Status == LabStatus.Stopped ? Tr("중지했습니다", "Stopped") : Session.Error, () => _ = Draft());
+            result.ShowMissing(Session.Status == LabStatus.Stopped ? Tr("정지됨", "Stopped") : Session.Error, () => _ = Draft());
         }
         Present(result);
         Host.Relayout(this);
@@ -215,7 +215,7 @@ internal sealed class FramesView : LabView
     {
         if (PictureFiles.AddTo(Session, path) is not { } rel)
         {
-            Host.Toast(Tr("그림을 가져오지 못했습니다", "Could not take the picture"));
+            Host.Toast(Tr("그림을 가져오지 못했습니다", "Could not get the picture"));
             return false;
         }
         if (Load(rel)) return true;

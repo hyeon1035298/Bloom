@@ -134,7 +134,7 @@ internal sealed partial class ChatWindow
         bool busy = labCts is not null || v.Busy;
         labSendIcon.Text = (busy ? G.Stop : SendArrow).ToString();
         labSendIcon.FontSize = busy ? 11 : 13;
-        labSendKey.ToolTip = busy ? Tr("중지 (Esc)", "Stop (Esc)") : Tr("보내기 (Enter)", "Send (Enter)");
+        labSendKey.ToolTip = busy ? Tr("정지 (Esc)", "Stop (Esc)") : Tr("보내기 (Enter)", "Send (Enter)");
     }
 
     /// The session's model and, where the model has levels, its level (the lists of LabAiMenu, the session's side only):
@@ -151,7 +151,7 @@ internal sealed partial class ChatWindow
         labChips.Children.Add(Chip(AiModels.Name(model), ProviderLogo(model), "lab-model", b => picker.Open(LabAiMenu.Models(s.Ai, false, Pick), b, above: true), Tr("이 실험의 모델", "Model for this experiment")));
         if (!AiModels.HasEffort(model)) return;
         labChips.Children.Add(ChipRule());
-        labChips.Children.Add(Chip(AiModels.EffortName(LabAiMenu.Level(s.Ai)), null, "lab-effort", b => picker.Open(LabAiMenu.Levels(s.Ai, Pick), b, above: true), Tr("생각 수준", "Thinking effort")));
+        labChips.Children.Add(Chip(AiModels.EffortName(LabAiMenu.Level(s.Ai)), null, "lab-effort", b => picker.Open(LabAiMenu.Levels(s.Ai, Pick), b, above: true), Tr("생각 수준", "Thinking level")));
     }
 
     /// The words (and the files waiting) to the screen; while it runs or answers, the key stops it instead.

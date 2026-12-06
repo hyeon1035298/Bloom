@@ -36,7 +36,7 @@ internal sealed class FramesStartPanel : Grid
     private readonly SmoothBorder startKey;
 
     /// The file picker's title for the picture to frame.
-    public static string PickTitle => Tr("틀에 넣을 그림", "Picture to put in a frame");
+    public static string PickTitle => Tr("틀에 넣을 그림", "Picture to frame");
 
     /// The picture waiting, or null.
     public string? Picture { get; private set; }
@@ -98,7 +98,7 @@ internal sealed class FramesStartPanel : Grid
         filled.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
         thumb.Source = has ? PictureFiles.Load(path!, ThumbDecodeWidth) : null;
         name.Text = has ? System.IO.Path.GetFileName(path!) : "";
-        hint.Text = has ? "" : Tr("그림을 넣으면 시작할 수 있습니다", "Add a picture to start");
+        hint.Text = has ? "" : Tr("시작하려면 그림을 넣으세요", "Add a picture to start");
         startKey.Opacity = has ? 1 : StartDimmed;
         startKey.Cursor = has ? Cursors.Hand : Cursors.Arrow;
     }

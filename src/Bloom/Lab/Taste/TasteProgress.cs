@@ -66,7 +66,7 @@ internal sealed record TasteProgress
         if (stage != TasteStage.Fix || StateOf(stage) == TasteStepState.Pending) return null;
         bool done = StateOf(stage) == TasteStepState.Done;
         if (FixRound == 0) return done && Problems == 0 ? Tr("고칠 것 없음", "Nothing to fix") : null;
-        string rounds = Tr($"{FixRound}회", $"round {FixRound}");
+        string rounds = Tr($"{FixRound}회차", $"repeat {FixRound}");
         if (!done || Problems is null) return rounds;
         return Problems == 0
             ? rounds + Tr(", 검사 통과", ", check passed")

@@ -25,7 +25,7 @@ internal sealed class LabRoundsRow : StackPanel
         Orientation = Orientation.Horizontal;
         VerticalAlignment = VerticalAlignment.Center;
         ToolTip = tip;
-        Children.Add(Word(Tr("반복 횟수", "Rounds"), Theme.P.TextDim, new Thickness(0, 0, LabelGap, 0)));
+        Children.Add(Word(Tr("반복 횟수", "Repeats"), Theme.P.TextDim, new Thickness(0, 0, LabelGap, 0)));
         Children.Add(stepper);
         if (note) Children.Add(Word(Tr($"기본 {Default}", $"Default {Default}"), Theme.P.TextFaint, new Thickness(LabelGap, 0, 0, 0)));
         Paint();
@@ -55,7 +55,7 @@ internal sealed class LabRoundsRow : StackPanel
             value = n;
             Paint();
             Changed?.Invoke(n);
-        }, (Tr($"반복 횟수 ({Min}–{Max})", $"Rounds ({Min}–{Max})"), Tr("횟수 줄이기", "Fewer rounds"), Tr("횟수 늘리기", "More rounds")));
+        }, (Tr($"반복 횟수 ({Min}–{Max})", $"Repeats ({Min}–{Max})"), Tr("횟수 줄이기", "Fewer repeats"), Tr("횟수 늘리기", "More repeats")));
         s.VerticalAlignment = VerticalAlignment.Center;
         stepper.Content = s;
     }
