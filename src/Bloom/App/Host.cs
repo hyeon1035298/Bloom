@@ -983,6 +983,7 @@ internal sealed partial class Host
         Step("clipboard", () => Clipboard?.Dispose());
         Step("hotkeys", () => Shortcuts?.Dispose());
         Step("tray", () => tray?.Dispose());
+        Step("lab browser", Lab.HeadlessBrowser.Stop); // the headless browser of the Lab, when one was started
         Step("embedded everything", StopEverything); // it saves its index and ends with Bloom
         Step("everything", () => Everything?.Dispose());
         Step("apps", () => Apps?.Dispose());

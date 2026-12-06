@@ -44,6 +44,10 @@
     <EmbeddedResource Include="Assets\Logos\*.svg" LogicalName="Bloom.Assets.Logos.%(Filename).svg" Gzip="true" />
     <!-- the tutorial's first page shows these at once; the clip they are the first frame of is fetched (Ui\Tutorial\TutorialClip.cs) -->
     <EmbeddedResource Include="Assets\Tutorial\*.jpg" LogicalName="Bloom.Assets.Tutorial.%(Filename).jpg" />
+    <!-- the scripts that run inside the pages the headless browser opens (Lab\Browser\Scripts; those from extract-taste are MIT, third_party\ExtractTaste) -->
+    <EmbeddedResource Include="Lab\Browser\Scripts\*.js" LogicalName="Bloom.Lab.Browser.%(Filename).js" Gzip="true" />
+    <!-- the taste canvas template (extract-taste, MIT) a Lab experiment copies beside its result: Assets\Lab\taste in the output -->
+    <None Include="Assets\Lab\taste\*" Link="Assets\Lab\taste\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- tests\Bloom.Tests checks the internal parsers and rankers directly -->
     <InternalsVisibleTo Include="Bloom.Tests" />
     <!-- what Bloom and its elevated Win-key helper (src\WinKeyHelper, issue #3) share: names, tag, task, the tap rule -->
