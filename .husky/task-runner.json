@@ -32,7 +32,7 @@
          "name": "build tests, warnings as errors",
          "group": "pre-push",
          "command": "bash",
-         "args": [ "-c", "[ ! -d tests/Bloom.Tests ] || dotnet build tests/Bloom.Tests/Bloom.Tests.csproj -c Debug --no-incremental -nologo -v q -p:AnalysisLevel=latest-recommended -p:EnforceCodeStyleInBuild=true -p:TreatWarningsAsErrors=true -o \"${TEMP:-/tmp}/bloom-prepush/tests\"" ]
+         "args": [ "-c", "bash tools/tests-present.sh; case $? in 3) exit 0;; 0) ;; *) exit 1;; esac; dotnet build tests/Bloom.Tests/Bloom.Tests.csproj -c Debug --no-incremental -nologo -v q -p:AnalysisLevel=latest-recommended -p:EnforceCodeStyleInBuild=true -p:TreatWarningsAsErrors=true -o \"${TEMP:-/tmp}/bloom-prepush/tests\"" ]
       },
       {
          "name": "whitespace unchanged",
@@ -44,7 +44,7 @@
          "name": "tests pass",
          "group": "pre-push",
          "command": "bash",
-         "args": [ "-c", "[ ! -d tests/Bloom.Tests ] || dotnet run --project tests/Bloom.Tests -c Debug" ]
+         "args": [ "-c", "bash tools/tests-present.sh; case $? in 3) exit 0;; 0) ;; *) exit 1;; esac; dotnet run --project tests/Bloom.Tests -c Debug" ]
       }
    ]
 }
