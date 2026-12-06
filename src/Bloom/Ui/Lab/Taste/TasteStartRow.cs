@@ -6,7 +6,7 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// The row on top of the screen: [URL | 그림 | 영상], the address box (or the name of the picture or video chosen below it),
+/// The row on top of the screen: [URL | 이미지 | 영상], the address box (or the name of the picture or video chosen below it),
 /// the AI's model chips, 반복 횟수 and 시작. Before the run it is the form; after, it stays as what the run was started with.
 internal sealed class TasteStartRow : Grid
 {
@@ -28,7 +28,7 @@ internal sealed class TasteStartRow : Grid
     public TasteStartRow(LabSession session)
     {
         kinds = new Segmented(
-            [(TasteSource.Url.Key(), "URL"), (TasteSource.Picture.Key(), Tr("그림", "Picture")), (TasteSource.Video.Key(), Tr("영상", "Video"))],
+            [(TasteSource.Url.Key(), "URL"), (TasteSource.Picture.Key(), Tr("이미지", "Picture")), (TasteSource.Video.Key(), Tr("영상", "Video"))],
             TasteSource.Url.Key());
         kinds.Picked += _ =>
         {
@@ -91,7 +91,7 @@ internal sealed class TasteStartRow : Grid
     public void SetFile(string? file)
     {
         bool none = string.IsNullOrEmpty(file);
-        fileName.Text = none ? (Source == TasteSource.Picture ? Tr("그림을 아래에 놓거나 고르세요", "Drop or choose a picture below") : Tr("영상을 아래에 놓거나 고르세요", "Drop or choose a video below")) : Path.GetFileName(file!);
+        fileName.Text = none ? (Source == TasteSource.Picture ? Tr("아래에 이미지를 끌어다 놓거나 고르세요", "Drop or choose a picture below") : Tr("아래에 영상을 끌어다 놓거나 고르세요", "Drop or choose a video below")) : Path.GetFileName(file!);
         fileName.Foreground = none ? Theme.P.TextFaint : Theme.P.Text;
     }
 

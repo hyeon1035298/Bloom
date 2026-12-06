@@ -5,7 +5,7 @@ using Bloom.Core;
 
 namespace Bloom.Lab;
 
-/// 그림에서 프롬프트's result as it is kept in the session: the prompts, the colours measured on the reference and its
+/// Image to Prompt's result as it is kept in the session: the prompts, the colours measured on the reference and its
 /// size. Saved as out\prompt.json; reopening a session reads it back.
 internal sealed class ImagePromptDoc
 {

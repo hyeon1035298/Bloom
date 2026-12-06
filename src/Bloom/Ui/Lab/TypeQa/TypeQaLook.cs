@@ -7,7 +7,7 @@ using System.Windows.Shapes;
 
 namespace Bloom.Ui;
 
-/// The pieces 글자 QA's screen is drawn with, in the lab's direction A look: cards on the page, small labels, capsule
+/// The pieces Type QA's screen is drawn with, in the lab's direction A look: cards on the page, small labels, capsule
 /// buttons and chips, a text well. Theme brushes only, so a theme switch repaints them.
 internal static class TypeQaLook
 {

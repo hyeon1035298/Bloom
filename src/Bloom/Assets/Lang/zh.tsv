@@ -752,7 +752,7 @@ Record	录制
 9  Google Image Search	9  Google 图片搜索
 Search this region with Google Lens · The image is sent to Google	用 Google 智能镜头搜索此区域 · 图片会发送到 Google
 Send to Design Lab	发送到设计实验室
-Start a new Image to Prompt or Device Frames experiment with this region	用此区域新建图片转提示词或设备边框实验
+Start a new Image to Prompt or Device Frames experiment with this region	用这个区域新建 Image to Prompt 或 Device Frames 实验
 Choose	选择
 Select another region	选择其他区域
 Recognized Text	识别出的文字
@@ -1431,15 +1431,15 @@ Nothing to fix	无需修改
 repeat {0}	第 {0} 次
 , check passed	，检查通过
 , {0} problems left	，剩余 {0} 个问题
-Something went wrong during Style Extraction. Please try again.	提取风格时出错。请重试。
-Finish Style Extraction first.	请先完成提取风格。
+Something went wrong during Extract Taste. Please try again.	进行 Extract Taste 时出错。请重试。
+Finish Extract Taste first.	请先完成 Extract Taste。
 The AI did not return a file.	AI 未返回文件。
 The AI did not return the canvas file. Please try again.	AI 未返回画布文件。请重试。
 The AI did not return a fixed file.	AI 未返回修改后的文件。
-Could not download the Type QA engine. Check your internet connection and try again.	无法下载文字 QA 引擎。请检查网络连接后重试。
-The downloaded Type QA engine file is not valid.	下载的文字 QA 引擎文件无效。
-Could not install the Type QA engine. Check disk space and permissions.	无法安装文字 QA 引擎。请检查磁盘空间和权限。
-The Type QA engine file is not valid.	文字 QA 引擎文件无效。
+Could not download the Type QA engine. Check your internet connection and try again.	无法下载 Type QA 引擎。请检查网络连接后重试。
+The downloaded Type QA engine file is not valid.	下载的 Type QA 引擎文件无效。
+Could not install the Type QA engine. Check disk space and permissions.	无法安装 Type QA 引擎。请检查磁盘空间和权限。
+The Type QA engine file is not valid.	Type QA 引擎文件无效。
 Not an audio file	不是音频文件
 Bloom cannot play {0} files directly — choose another player in Settings > Tools > Mini Player	Bloom 无法直接播放 {0} 格式 — 请在“设置 > 工具 > 迷你播放器”中选择其他播放器
 File not found	找不到文件
@@ -1563,7 +1563,6 @@ Exchange rate from {0}h ago	{0} 小时前的汇率
 Exchange rate from {0}d ago	{0} 天前的汇率
 Claude · ChatGPT chat window · Continue past conversations	Claude · ChatGPT 对话窗口 · 继续历史对话
 Design Lab	设计实验室
-Image to Prompt, Type QA, Style Extraction, Device Frames	图片转提示词、文字 QA、提取风格、设备边框
 Continue past conversations	继续历史对话
 Search Files	文件搜索
 Open the Everything window	打开 Everything 窗口
@@ -2109,10 +2108,6 @@ Collapse	折叠
 Refresh	刷新
 Thinking {0}	思考 {0}
 Could not read the picture.	无法读取图片。
-Image to Prompt	图片转提示词
-Type QA	文字 QA
-Style Extraction	提取风格
-Device Frames	设备边框
 Picture	图片
 Picture, font file	图片、字体文件
 URL, picture, video	URL、图片、视频
@@ -2209,14 +2204,14 @@ Add a video to start	添加视频即可开始
 The AI may take a few minutes to write and fix	AI 编写和修改可能需要几分钟
 Stopped. Run again starts over.	已停止。点击重新运行将从头开始。
 {0} more rows in the report	其余 {0} 行见报告
-Install Type QA engine	安装文字 QA 引擎
+Install Type QA engine	安装 Type QA 引擎
 Downloads the measuring engine once, about {0} MB	首次使用需下载测量引擎，约 {0} MB
 Downloading 0%	正在下载 0%
 Downloading {0}%	正在下载 {0}%
 Install canceled	已取消安装
 Open report	打开报告
 Could not copy the input file to the Lab folder	无法将输入文件复制到实验室文件夹
-Type QA did not finish. 	文字 QA 未能完成。 
+Type QA did not finish. 	Type QA 未能完成。 
 Could not read the report	无法读取报告
 Correction {0} moved {1} glyphs and measured again. Fixes {2}	校正 {0} 移动了 {1} 个字符并重新测量。修改 {2}
 Original	原图
@@ -2239,7 +2234,7 @@ In correction {0}, the AI suggested no glyphs to move. Please try again.	校正 
 Correction {0}, redrawing	校正 {0}，正在移动并重绘
 Correction {0}, measuring again	校正 {0}，正在重新测量
 Correction {0} did not finish. {1}	校正 {0} 未能完成。{1}
-Type QA ended with an error (code {0})	文字 QA 出错并终止 (代码 {0})
+Type QA ended with an error (code {0})	Type QA 出错退出 (代码 {0})
 Font files	字体文件
 One PNG or JPG at original size	一张原尺寸 PNG 或 JPG
 Glyph picture	文字图片
@@ -2252,7 +2247,7 @@ Drop the later version here	将后一个版本拖放到此处
 Drop a font file here	将字体文件拖放到此处
 Drop a glyph picture here	将文字图片拖放到此处
 Loading questions	正在加载问题
-The Type QA engine returned no questions. Install the engine again.	文字 QA 引擎未返回问题。请重新安装引擎。
+The Type QA engine returned no questions. Install the engine again.	Type QA 引擎没有返回问题。请重新安装引擎。
 How many times the AI moves glyphs and measures again	AI 移动字符并重新测量的次数
 Filled by OCR, editable	由 OCR 自动填入，可修改
 One text line per line	每行输入一行文字
@@ -2260,6 +2255,10 @@ Drop the version without decoration here	将无装饰版本拖放到此处
 Add both versions to start	添加两个版本即可开始
 Add a font file to start	添加字体文件即可开始
 Questions to answer 	待回答的问题 
+To fix	待修正
+To check	待确认
+Passed	已通过
+Measured	已测量
 Remove from Favorites	从收藏夹中移除
 Add to Favorites folder…	移入收藏夹文件夹…
 Remove from Home ({0})	从主页移除 ({0})
@@ -3335,7 +3334,3 @@ What's this error?	这报错啥意思
 Path not found.	提示找不到路径
 Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
-To fix	待修正
-To check	待确认
-Passed	已通过
-Measured	已测量

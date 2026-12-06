@@ -78,7 +78,7 @@ internal static partial class ImagePromptDrawer
                 : await LabAi.Ask(system, FixText(w, h, prompt, html), new[] { reference, lastPng! }, ai, ct);
             if (answer is null) return error;
             string? page = HtmlAnswer.Extract(answer);
-            if (page is null) return Tr("AI가 그림 코드를 주지 않았습니다. 다시 시도하세요.", "The AI did not return drawing code. Please try again.");
+            if (page is null) return Tr("AI가 이미지 코드를 주지 않았습니다. 다시 시도하세요.", "The AI did not return drawing code. Please try again.");
             int n = NextNumber(s);
             string dir = RoundFolder(s, n);
             string file = Path.Combine(dir, "drawing.html"), png = Path.Combine(dir, "drawing.png");

@@ -7,7 +7,7 @@ using Bloom.Lab;
 namespace Bloom.Ui;
 
 /// A picture drawn as large as the room allows with its own proportions, its corners rounded and, on request, the 10 %
-/// grid over it: the reference of 그림에서 프롬프트's result.
+/// grid over it: the reference of Image to Prompt's result.
 internal sealed class ReferencePicture : FrameworkElement
 {
     private const double Corner = 10;

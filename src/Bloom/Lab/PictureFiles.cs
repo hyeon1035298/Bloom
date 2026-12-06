@@ -23,7 +23,7 @@ internal static class PictureFiles
         get
         {
             string types = string.Join(";", Extensions.Select(e => "*" + e));
-            return Tr("그림", "Pictures") + "|" + types;
+            return Tr("이미지", "Pictures") + "|" + types;
         }
     }
 

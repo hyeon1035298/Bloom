@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Bloom.Lab;
 
-/// The messages a 스타일 따기 run sends the AI (the instructions are Assets\Lab\taste.md): the first one with what was
+/// The messages a Extract Taste run sends the AI (the instructions are Assets\Lab\taste.md): the first one with what was
 /// measured and the template, the gate's report for a fix round, the user's words for a change. Every call is a fresh one,
 /// so each carries the file it works on.
 internal static class TasteRequest

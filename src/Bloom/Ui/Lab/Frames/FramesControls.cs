@@ -136,7 +136,7 @@ internal sealed class FramesControls : Grid
     public void ShowCrop(double cropped)
     {
         int percent = (int)Math.Round(cropped * 100);
-        cropNote.Text = settings.Fit == FrameFitMode.Cover && percent > 0 ? Tr($"그림의 {percent}%가 잘립니다", $"{percent}% of the picture is cropped") : "";
+        cropNote.Text = settings.Fit == FrameFitMode.Cover && percent > 0 ? Tr($"이미지가 {percent}% 잘립니다", $"{percent}% of the picture is cropped") : "";
         cropNote.Visibility = cropNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

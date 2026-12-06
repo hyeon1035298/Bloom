@@ -14,7 +14,7 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// 글자 QA's start panel (direction A's new-experiment layout): on the left the mode [글자 그림 | 두 버전 | 폰트 파일] and
+/// Type QA's start panel (direction A's new-experiment layout): on the left the mode [글자 이미지 | 두 버전 | 폰트 파일] and
 /// the place for its files; on the right the engine's fixed questions as it words them (each shown only when the
 /// engine's conditions say it is asked), the glyph text that Windows OCR fills in first, the AI's model chips, 반복 횟수
 /// for a hand-drawn picture, and 시작 with the reason it is not ready yet.
@@ -46,7 +46,7 @@ internal sealed class TypeQaStartPanel : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(TypeQaLook.Gap) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideWidth) });
-        modes = new Segmented([(TypeQaMode.Glyphs, Tr("글자 그림", "Glyph picture")), (TypeQaMode.Compare, Tr("두 버전", "Two versions")), (TypeQaMode.Font, Tr("폰트 파일", "Font file"))], mode)
+        modes = new Segmented([(TypeQaMode.Glyphs, Tr("글자 이미지", "Glyph picture")), (TypeQaMode.Compare, Tr("두 버전", "Two versions")), (TypeQaMode.Font, Tr("폰트 파일", "Font file"))], mode)
         {
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 0, 0, 14),
@@ -94,7 +94,7 @@ internal sealed class TypeQaStartPanel : Grid
                 new TypeQaSlot(Tr("뒤 버전", "Later version"), Tr("뒤 버전을 끌어다 놓으세요", "Drop the later version here"), false, null),
             ],
             TypeQaMode.Font => [new TypeQaSlot(Tr("폰트 파일", "Font file"), Tr("폰트 파일을 끌어다 놓으세요", "Drop a font file here"), true, null)],
-            _ => [new TypeQaSlot(Tr("글자 그림", "Glyph picture"), Tr("글자 그림을 끌어다 놓으세요", "Drop a glyph picture here"), false, null)],
+            _ => [new TypeQaSlot(Tr("글자 이미지", "Glyph picture"), Tr("글자 이미지를 끌어다 놓으세요", "Drop a glyph picture here"), false, null)],
         };
         foreach (var slot in s)
         {
@@ -140,7 +140,7 @@ internal sealed class TypeQaStartPanel : Grid
             {
                 Log.Error("type-qa questions", e);
                 side.Children.Clear();
-                side.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진이 질문을 내지 못했습니다. 엔진을 다시 설치하세요.", "The Type QA engine returned no questions. Install the engine again."), TypeQaLook.Small, Theme.P.Danger));
+                side.Children.Add(TypeQaLook.Text(Tr("Type QA 엔진이 질문을 내지 못했습니다. 엔진을 다시 설치하세요.", "The Type QA engine returned no questions. Install the engine again."), TypeQaLook.Small, Theme.P.Danger));
                 return;
             }
             if (asked != mode) return; // the mode changed while they loaded
@@ -333,7 +333,7 @@ internal sealed class TypeQaStartPanel : Grid
             {
                 TypeQaMode.Compare => Tr("시작하려면 두 버전을 넣으세요", "Add both versions to start"),
                 TypeQaMode.Font => Tr("시작하려면 폰트 파일을 넣으세요", "Add a font file to start"),
-                _ => Tr("시작하려면 그림을 넣으세요", "Add a picture to start"),
+                _ => Tr("시작하려면 이미지를 넣으세요", "Add a picture to start"),
             };
         if (!TypeQaMode.Asks(mode)) return null;
         if (q is null) return Tr("질문을 불러오는 중", "Loading questions");

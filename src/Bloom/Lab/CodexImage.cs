@@ -32,7 +32,7 @@ internal static class CodexImage
     /// should follow, or null.
     public static async Task<(string? png, string? error)> Generate(string prompt, string? reference, string outDir, CancellationToken ct)
     {
-        if (Demo.On) return (null, Tr("녹화 모드에서는 그림을 그릴 수 없습니다", "Cannot draw pictures in recording mode"));
+        if (Demo.On) return (null, Tr("녹화 모드에서는 이미지를 만들 수 없습니다", "Cannot draw pictures in recording mode"));
         string? exe = CodexSession.FindCli(Settings.Current.CodexPath);
         if (exe is null) return (null, AiErrors.CodexMissing);
         try
@@ -60,7 +60,7 @@ internal static class CodexImage
             var (answer, failure) = OneShot.CodexResult(output);
             if (failure is not null) return (null, AiErrors.Friendly(failure, true));
             if (code != 0) return (null, OneShot.Tail(error, "", Tr("Codex 응답 실패 · 다시 시도하세요", "Codex response failed · Please try again"), true));
-            return (null, Tr("ChatGPT가 그림을 만들지 못했습니다. 다시 시도하세요.", "ChatGPT did not make a picture. Please try again.") + (answer is { Length: > 0 } ? "\n\n" + AiErrors.Head(answer.Trim(), AiErrors.ShownChars) : ""));
+            return (null, Tr("ChatGPT가 이미지를 만들지 못했습니다. 다시 시도하세요.", "ChatGPT did not make a picture. Please try again.") + (answer is { Length: > 0 } ? "\n\n" + AiErrors.Head(answer.Trim(), AiErrors.ShownChars) : ""));
         }
         finally
         {
@@ -68,7 +68,7 @@ internal static class CodexImage
         }
     }
 
-    private static string TimedOut => Tr($"{(int)Limit.TotalMinutes}분 안에 그림이 나오지 않았습니다. 다시 시도하세요.", $"No picture within {(int)Limit.TotalMinutes} minutes. Please try again.");
+    private static string TimedOut => Tr($"{(int)Limit.TotalMinutes}분 안에 이미지가 나오지 않았습니다. 다시 시도하세요.", $"No picture within {(int)Limit.TotalMinutes} minutes. Please try again.");
 
     /// `codex exec` in `outDir`: it may write there only, on the account's own login and no user config (no MCP servers start).
     public static List<string> Args(string outDir, string? reference)

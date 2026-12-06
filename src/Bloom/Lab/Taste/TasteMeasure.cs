@@ -54,7 +54,7 @@ internal static class TasteMeasure
 
     private static TasteEvidence Picture(string file)
     {
-        if (Chats.ImageType(file) is null) throw new TasteException(Tr("PNG, JPG, GIF, WebP 그림만 쓸 수 있습니다.", "Only PNG, JPG, GIF and WebP pictures can be used."));
+        if (Chats.ImageType(file) is null) throw new TasteException(Tr("PNG, JPG, GIF, WebP 이미지만 쓸 수 있습니다.", "Only PNG, JPG, GIF and WebP pictures can be used."));
         return new TasteEvidence(Path.GetFileName(file), [file], ["the source picture itself"], "");
     }
 

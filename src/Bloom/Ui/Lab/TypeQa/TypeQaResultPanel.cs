@@ -9,7 +9,7 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// 글자 QA's result (direction A's two columns). Left: the verdict counts of the round shown, the round chips (원본,
+/// Type QA's result (direction A's two columns). Left: the verdict counts of the round shown, the round chips (원본,
 /// r01 … with their 수정, "결과" on the result round) and the round's picture with [전 | 후]; under them what is under way
 /// or why it stopped. Right: the cards of the checks that need a look, then 통과 N개 보기 for the rest and the checks
 /// the input had nothing for.

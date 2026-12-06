@@ -84,7 +84,7 @@ internal sealed class TasteDropZone : Grid
 
     private void Pick()
     {
-        string title = kind == TasteSource.Picture ? Tr("그림", "Picture") : Tr("영상", "Video");
+        string title = kind == TasteSource.Picture ? Tr("이미지", "Picture") : Tr("영상", "Video");
         if (LabFileDialog.Open(Window.GetWindow(this), title, TasteMedia.Filter(kind)) is { } file) Set(file);
     }
 
@@ -112,7 +112,7 @@ internal sealed class TasteDropZone : Grid
         else
         {
             column.Children.Add(Center(Theme.Glyph(picture ? G.Camera : G.Video, 28, Theme.P.TextDim)));
-            var title = Theme.T(picture ? Tr("그림을 끌어다 놓으세요", "Drop a picture here") : Tr("영상을 끌어다 놓으세요", "Drop a video here"), 14, Theme.P.Text, Theme.Semi, false);
+            var title = Theme.T(picture ? Tr("이미지를 끌어다 놓으세요", "Drop a picture here") : Tr("영상을 끌어다 놓으세요", "Drop a video here"), 14, Theme.P.Text, Theme.Semi, false);
             title.Margin = new Thickness(0, 12, 0, 4);
             title.HorizontalAlignment = HorizontalAlignment.Center;
             column.Children.Add(title);

@@ -10,7 +10,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// A picture drawn from the prompts: the picture, "그림 1, ChatGPT" and how long ago, and under them 복사 and PNG 저장. A
+/// A picture drawn from the prompts: the picture, "이미지 1, ChatGPT" and how long ago, and under them 복사 and PNG 저장. A
 /// click on the picture opens it.
 internal sealed class DrawnPictureCard : StackPanel
 {
@@ -30,7 +30,7 @@ internal sealed class DrawnPictureCard : StackPanel
             e.Handled = true;
         };
         Children.Add(picture);
-        string label = Tr($"그림 {result.Round}", $"Picture {result.Round}");
+        string label = Tr($"이미지 {result.Round}", $"Picture {result.Round}");
         var caption = new Grid { Margin = new Thickness(0, 7, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         picture.SizeChanged += (_, _) => caption.Width = picture.ActualWidth; // the line is as wide as the picture
         caption.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

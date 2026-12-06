@@ -11,7 +11,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The 스타일 따기 screen (LabKind.Taste): a row for the source (URL, picture or video), the model, 반복 횟수 and 시작; the stage line
+/// The Extract Taste screen (LabKind.Taste): a row for the source (URL, picture or video), the model, 반복 횟수 and 시작; the stage line
 /// 측정 → 쓰기 → 검사 → 고치기; then the colour, font, type-scale and rules cards with the canvas preview. The run is TasteRunner's;
 /// this draws where it stands and what it made. A saved session shows its result as it was left.
 internal sealed class TasteView : LabView
@@ -231,7 +231,7 @@ internal sealed class TasteView : LabView
                 text = row.Source switch
                 {
                     TasteSource.Url => Tr("시작하려면 주소를 입력하세요", "Enter an address to start"),
-                    TasteSource.Picture => Tr("시작하려면 그림을 넣으세요", "Add a picture to start"),
+                    TasteSource.Picture => Tr("시작하려면 이미지를 넣으세요", "Add a picture to start"),
                     _ => Tr("시작하려면 영상을 넣으세요", "Add a video to start"),
                 };
             }

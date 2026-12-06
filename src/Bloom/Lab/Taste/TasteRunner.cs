@@ -9,7 +9,7 @@ using Bloom.Core;
 
 namespace Bloom.Lab;
 
-/// One 스타일 따기 session's work: measure the source, have the AI write the canvas, run the gate on it and have the AI
+/// One Extract Taste session's work: measure the source, have the AI write the canvas, run the gate on it and have the AI
 /// fix what it found (up to the session's 반복 횟수 rounds), then draw the canvas for the result. Also the changes asked for
 /// afterwards. It keeps the session's status, options and results and says where it stands through `report` (stage line);
 /// `save` stores the session (the host's Saved). Everything runs on the UI thread between awaits.
@@ -66,7 +66,7 @@ internal sealed class TasteRunner
             Log.Error("taste run", e);
             progress = progress.Fail();
             session.Status = LabStatus.Failed;
-            session.Error = e is TasteException or BrowserException ? e.Message : Tr("스타일 따기 중 문제가 생겼습니다. 다시 시도하세요.", "Something went wrong during Style Extraction. Please try again.");
+            session.Error = e is TasteException or BrowserException ? e.Message : Tr("Extract Taste 중 문제가 생겼습니다. 다시 시도하세요.", "Something went wrong during Extract Taste. Please try again.");
         }
         finally
         {
@@ -79,7 +79,7 @@ internal sealed class TasteRunner
     public async Task<string?> Change(string request, IReadOnlyList<string> files, CancellationToken ct)
     {
         string canvas = TasteFiles.Canvas(session);
-        if (!File.Exists(canvas)) return Tr("먼저 스타일 따기를 끝내야 합니다.", "Finish Style Extraction first.");
+        if (!File.Exists(canvas)) return Tr("Extract Taste를 먼저 끝내세요.", "Finish Extract Taste first.");
         session.Status = LabStatus.Running;
         progress = TasteProgress.Revising.Begin(TasteStage.Write);
         Report();

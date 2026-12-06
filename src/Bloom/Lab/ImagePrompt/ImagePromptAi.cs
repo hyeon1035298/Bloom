@@ -9,7 +9,7 @@ using Bloom.Core;
 
 namespace Bloom.Lab;
 
-/// The two questions 그림에서 프롬프트 asks its AI: the first reading of the reference (what is measured goes in with the
+/// The two questions Image to Prompt asks its AI: the first reading of the reference (what is measured goes in with the
 /// pictures) and a revision of the prompts by the user's words. Each is one LabAi call whose answer is JSON.
 internal static class ImagePromptAi
 {

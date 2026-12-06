@@ -74,9 +74,9 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 - 'Image to Prompt' turns a reference picture into a one-line prompt and a layered prompt, along with its color ratios. ChatGPT or Claude can also redraw the picture from that prompt.
 - 'Type QA' measures spacing, size, and line alignment in a text image, two versions, or a font file, then measures again and compares the result after AI moves the text to fix it.
-- 'Style Extraction' pulls colors, fonts, type scale, and rules from a web address, picture, or video into a single canvas.
+- 'Extract Taste' pulls colors, fonts, type scale, and rules from a web address, picture, or video into a single canvas.
 - 'Device Frames' places a screenshot inside a device or browser window frame to save as PNG or copy. The background can also be transparent.
-- Style Extraction and drawing with Claude need a Chromium browser such as Edge or Chrome, and Type QA downloads its measurement engine once on first use. For each experiment, choose the model, thinking level, and repeats.
+- Extract Taste and drawing with Claude need a Chromium browser such as Edge or Chrome, and Type QA downloads its measurement engine once on first use. For each experiment, choose the model, thinking level, and repeats.
 
 ### The home
 
@@ -335,7 +335,7 @@ The taskbar add-on PillTaskbar ([source](https://github.com/hyeon1035298/PillTas
 
 The setup includes Everything 1.4 by voidtools ([voidtools.com](https://www.voidtools.com/)), unmodified and signed by voidtools. Bloom uses it to find files when your installed Everything is not running. Everything is a separate program by voidtools under the MIT license, and the PCRE library inside it is under BSD-3-Clause. The full text is in `Everything\License.txt` in Bloom's install folder and in [third_party/Everything](third_party/Everything).
 
-Design Lab's Style Extraction uses the page script and canvas template from Julien Thibeaut's extract-taste, and Device Frames draws using the dimensions from the same author's device-frames. Both are under the MIT license, and the full license texts are in [third_party/ExtractTaste](third_party/ExtractTaste) and [third_party/DeviceFrames](third_party/DeviceFrames).
+Design Lab's Extract Taste uses the page script and canvas template from Julien Thibeaut's extract-taste, and Device Frames draws using the dimensions from the same author's device-frames. Both are under the MIT license, and the full license texts are in [third_party/ExtractTaste](third_party/ExtractTaste) and [third_party/DeviceFrames](third_party/DeviceFrames).
 
 The OpenAI and Anthropic logos in `src/Bloom/Assets/Logos` are trademarks of their owners and are not covered by the MIT license. Bloom shows them only to mark which service an AI usage account belongs to.
 

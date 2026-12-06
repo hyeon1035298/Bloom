@@ -2,7 +2,7 @@ using System;
 
 namespace Bloom.Lab;
 
-/// What a 스타일 따기 run starts from.
+/// What a Extract Taste run starts from.
 internal enum TasteSource
 {
     Url,

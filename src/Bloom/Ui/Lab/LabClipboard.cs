@@ -27,7 +27,7 @@ internal static class LabClipboard
     {
         if (PictureFiles.Load(file) is not BitmapSource picture)
         {
-            host.Toast(Tr("그림을 읽지 못했습니다.", "Could not read the picture."));
+            host.Toast(Tr("이미지를 읽지 못했습니다.", "Could not read the picture."));
             return false;
         }
         bool ok = Launch.CopyImage(picture, file);

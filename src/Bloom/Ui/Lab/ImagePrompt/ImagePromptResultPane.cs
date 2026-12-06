@@ -11,7 +11,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// 그림에서 프롬프트's result in two columns: on the left the reference (with the 10 % grid on a switch) and its colours,
+/// Image to Prompt's result in two columns: on the left the reference (with the 10 % grid on a switch) and its colours,
 /// on the right the prompts as one line or as layers, 이 프롬프트로 그리기 and the pictures drawn. While the AI is still
 /// writing, or when it failed, the right side says so in place of the prompts; the left side is measured on this PC and
 /// is there from the start.

@@ -79,7 +79,7 @@ internal static class TypeQaEngine
                 {
                     ct.ThrowIfCancellationRequested(); // a cancel comes out of the shared download steps as a network failure
                     Log.Error("typeqa-engine download", e);
-                    return Tr("글자 QA 엔진을 내려받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요.", "Could not download the Type QA engine. Check your internet connection and try again.");
+                    return Tr("Type QA 엔진을 내려받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요.", "Could not download the Type QA engine. Check your internet connection and try again.");
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
@@ -89,7 +89,7 @@ internal static class TypeQaEngine
                 if (!HashMatches(sha, Sha256))
                 {
                     Log.Write($"[typeqa-engine] SHA-256 {sha}, expected {Sha256}");
-                    return Tr("내려받은 글자 QA 엔진 파일이 올바르지 않습니다.", "The downloaded Type QA engine file is not valid.");
+                    return Tr("내려받은 Type QA 엔진 파일이 올바르지 않습니다.", "The downloaded Type QA engine file is not valid.");
                 }
                 return await Task.Run(() => Unpack(zip, folder, Scaled(progress, DownloadShare, 1), ct), ct).ConfigureAwait(false);
             }
@@ -332,12 +332,12 @@ internal static class TypeQaEngine
     }
 
     private static string DiskError() =>
-        Tr("글자 QA 엔진을 설치하지 못했습니다. 디스크 공간과 권한을 확인하세요.", "Could not install the Type QA engine. Check disk space and permissions.");
+        Tr("Type QA 엔진을 설치하지 못했습니다. 디스크 공간과 권한을 확인하세요.", "Could not install the Type QA engine. Check disk space and permissions.");
 
     private static string Bad(string detail)
     {
         Log.Write("[typeqa-engine] " + detail);
-        return Tr("글자 QA 엔진 파일이 올바르지 않습니다.", "The Type QA engine file is not valid.");
+        return Tr("Type QA 엔진 파일이 올바르지 않습니다.", "The Type QA engine file is not valid.");
     }
 
     private static void TryDeleteFile(string file)

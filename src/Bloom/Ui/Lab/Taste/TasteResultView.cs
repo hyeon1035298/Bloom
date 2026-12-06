@@ -5,7 +5,7 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// The result of a 스타일 따기: colour, font and type-scale cards in a column at the left, the canvas preview and the rules at
+/// The result of a Extract Taste: colour, font and type-scale cards in a column at the left, the canvas preview and the rules at
 /// the right. A card with nothing to show (the AI named no fonts) is left out.
 internal sealed class TasteResultView : Grid
 {

@@ -12,7 +12,7 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// 기기 프레임: a picture (a capture, or a file) is put in a device. The AI looks at it and gives a first draft (device,
+/// Device Frames: a picture (a capture, or a file) is put in a device. The AI looks at it and gives a first draft (device,
 /// orientation, background, padding), the user adjusts it with a live preview, then copies or saves a PNG. The settings
 /// live in the session's Options and the saved PNGs in its Results, so reopening shows the screen as it was left.
 internal sealed class FramesView : LabView
@@ -201,7 +201,7 @@ internal sealed class FramesView : LabView
         Host.Saved(Session);
     }
 
-    /// 그림 바꾸기: another picture in the same frame; the first draft is not asked for again.
+    /// 이미지 바꾸기: another picture in the same frame; the first draft is not asked for again.
     private bool ChangePicture(string path)
     {
         if (!TakeIn(path)) return false;
@@ -215,11 +215,11 @@ internal sealed class FramesView : LabView
     {
         if (PictureFiles.AddTo(Session, path) is not { } rel)
         {
-            Host.Toast(Tr("그림을 가져오지 못했습니다", "Could not get the picture"));
+            Host.Toast(Tr("이미지를 가져오지 못했습니다", "Could not get the picture"));
             return false;
         }
         if (Load(rel)) return true;
-        Host.Toast(Tr("그림을 읽지 못했습니다", "Could not read the picture"));
+        Host.Toast(Tr("이미지를 읽지 못했습니다", "Could not read the picture"));
         return false;
     }
 
@@ -229,7 +229,7 @@ internal sealed class FramesView : LabView
         Children.Add(panel);
     }
 
-    private LabGhostButton ChangeKey() => changeKey ??= new LabGhostButton(PictureGlyph, Tr("그림 바꾸기", "Change picture"), () =>
+    private LabGhostButton ChangeKey() => changeKey ??= new LabGhostButton(PictureGlyph, Tr("이미지 바꾸기", "Change picture"), () =>
     {
         if (!busy && LabFileDialog.Open(Host.Owner, FramesStartPanel.PickTitle, PictureFiles.Filter) is { } path) ChangePicture(path);
     });

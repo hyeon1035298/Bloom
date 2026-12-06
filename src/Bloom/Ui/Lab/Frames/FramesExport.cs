@@ -33,7 +33,7 @@ internal static class FramesExport
     {
         error = null;
         string name = FileName(s, image);
-        if (LabFileDialog.SavePng(owner, Tr("틀에 넣은 그림 저장", "Save framed picture"), name, Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)) is not { } target) return null;
+        if (LabFileDialog.SavePng(owner, Tr("틀에 넣은 이미지 저장", "Save framed picture"), name, Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)) is not { } target) return null;
         try
         {
             DeviceFrameRenderer.SavePng(image, target);

@@ -37,7 +37,7 @@ internal sealed class FramesStartPanel : Grid
     private readonly Grid side = new();
 
     /// The file picker's title for the picture to frame.
-    public static string PickTitle => Tr("틀에 넣을 그림", "Picture to frame");
+    public static string PickTitle => Tr("틀에 넣을 이미지", "Picture to frame");
 
     /// The picture waiting, or null.
     public string? Picture { get; private set; }
@@ -108,7 +108,7 @@ internal sealed class FramesStartPanel : Grid
         filled.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
         thumb.Source = has ? PictureFiles.Load(path!, ThumbDecodeWidth) : null;
         name.Text = has ? System.IO.Path.GetFileName(path!) : "";
-        hint.Text = has ? "" : Tr("시작하려면 그림을 넣으세요", "Add a picture to start");
+        hint.Text = has ? "" : Tr("시작하려면 이미지를 넣으세요", "Add a picture to start");
         startKey.Opacity = has ? 1 : StartDimmed;
         startKey.Cursor = has ? Cursors.Hand : Cursors.Arrow;
     }
@@ -132,7 +132,7 @@ internal sealed class FramesStartPanel : Grid
         var icon = Theme.Glyph(PictureGlyph, 28, Theme.P.TextDim);
         icon.Margin = new Thickness(0, 0, 0, 12);
         empty.Children.Add(icon);
-        var title = Theme.T(Tr("그림을 끌어다 놓으세요", "Drop a picture here"), 14, Theme.P.Text, Theme.Semi, false);
+        var title = Theme.T(Tr("이미지를 끌어다 놓으세요", "Drop a picture here"), 14, Theme.P.Text, Theme.Semi, false);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         empty.Children.Add(title);
         var how = Theme.T(Tr("Ctrl+V로 붙여넣거나 PNG, JPG, WebP 파일을 놓으세요", "Paste with Ctrl+V or drop a PNG, JPG or WebP file"), 12, Theme.P.TextFaint, Theme.Regular, false);
@@ -149,7 +149,7 @@ internal sealed class FramesStartPanel : Grid
         thumb.Margin = new Thickness(ThumbMargin, ThumbMargin, ThumbMargin, 8);
         filled.Children.Add(thumb);
         var caption = new DockPanel { Margin = new Thickness(ThumbMargin, 0, ThumbMargin, 14) };
-        var change = ActionButton.Make(Tr("그림 바꾸기", "Change picture"), ButtonTone.Plain, PickFile);
+        var change = ActionButton.Make(Tr("이미지 바꾸기", "Change picture"), ButtonTone.Plain, PickFile);
         change.Margin = new Thickness(12, 0, 0, 0);
         DockPanel.SetDock(change, Dock.Right);
         caption.Children.Add(change);

@@ -72,11 +72,11 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 AI チャットウィンドウの「ラボ」タブで、契約中の AI を使ってデザイン実験を行います。実験ごとに履歴が残るため、一覧からそのまま開き直せます。
 
-- 「画像からプロンプト」は、参考画像を 1 行プロンプトとレイヤープロンプトに変え、色の比率も合わせて表示します。そのプロンプトを使って、ChatGPT や Claude で画像を描き直すこともできます。
-- 「文字 QA」は、文字の画像や 2 つのバージョン、フォントファイルから間隔とサイズ、行揃えを測り、AI が文字を動かして直した結果をもう一度測って比べます。
-- 「スタイル抽出」は、サイトの URL や画像、動画から色、フォント、文字サイズの段階、ルールを取り出し、1 枚のキャンバスにまとめます。
-- 「デバイスフレーム」は、スクリーンショットを端末やブラウザウィンドウの枠に入れて PNG で保存したりコピーしたりします。背景を透明にすることもできます。
-- スタイル抽出と Claude での描画には Edge や Chrome などの Chromium ブラウザが必要で、文字 QA は初めて使うときに計測エンジンを一度ダウンロードします。実験ごとにモデル、思考レベル、繰り返し回数を選べます。
+- 「Image to Prompt」は、参考画像を 1 行プロンプトとレイヤープロンプトに変え、色の比率も合わせて表示します。そのプロンプトを使って、ChatGPT や Claude で画像を描き直すこともできます。
+- 「Type QA」は、文字の画像や 2 つのバージョン、フォントファイルから間隔とサイズ、行揃えを測り、AI が文字を動かして直した結果をもう一度測って比べます。
+- 「Extract Taste」は、サイトの URL や画像、動画から色、フォント、文字サイズの段階、ルールを取り出し、1 枚のキャンバスにまとめます。
+- 「Device Frames」は、スクリーンショットを端末やブラウザウィンドウの枠に入れて PNG で保存したりコピーしたりします。背景を透明にすることもできます。
+- Extract Taste と Claude での描画には Edge や Chrome などの Chromium ブラウザが必要で、Type QA は初めて使うときに計測エンジンを一度ダウンロードします。実験ごとにモデル、思考レベル、繰り返し回数を選べます。
 
 ### ホーム
 
@@ -302,7 +302,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom、ス�
 | `Ocr/` | 画面範囲の選択、Windows OCR、翻訳ウィンドウ、色の取得 |
 | `Music/` | ミニプレーヤー、プレイリスト、ほかのアプリで再生中の曲 |
 | `Clip/`、`Space/`、`Browser/` | クリップボード履歴、ディスク容量のマップ、ブラウザーへの受け渡し |
-| `Lab/`、`Ui/Lab/` | デザインラボ。実験履歴、AI 呼び出し、バックグラウンドブラウザ、文字 QA エンジン連携、デバイスフレーム描画、4 つの実験画面 |
+| `Lab/`、`Ui/Lab/` | デザインラボ。実験履歴、AI 呼び出し、バックグラウンドブラウザ、Type QA エンジン連携、Device Frames 描画、4 つの実験画面 |
 | `Native/` | Win32 の呼び出し (System32 の DLL のみ)、WinRT の呼び出し、システムの切り替え (`SystemControl`)、エクスプローラー式のファイル操作 (`ShellFiles`) |
 | `Ui/Launcher/` | ランチャー ウィンドウ。各ビューのチップ、ヒント、結果は `Launcher.ViewSpecs.cs` |
 | `Ui/Chat/`、`Ui/Player/` | AI チャット ウィンドウとミニプレーヤーのウィンドウ |
@@ -335,7 +335,7 @@ Bloom は MIT ライセンスです。[LICENSE](LICENSE) を参照してくだ�
 
 Bloom のインストーラーには、voidtools による Everything 1.4 ([voidtools.com](https://www.voidtools.com/)) が voidtools の署名のまま改変なしで同梱されています。インストール済みの Everything が実行中でない場合、Bloom はこれを使ってファイルを検索します。Everything は MIT ライセンスの下で提供される voidtools の別プログラムであり、内部に含まれる PCRE ライブラリは BSD-3-Clause です。ライセンス全文は Bloom のインストールフォルダ内の `Everything\License.txt` と [third_party/Everything](third_party/Everything) にあります。
 
-デザインラボのスタイル抽出は Julien Thibeaut の extract-taste から取り入れたページスクリプトとキャンバステンプレートを使い、デバイスフレームは同じ作者の device-frames にある寸法に沿って描きます。どちらも MIT ライセンスで、全文は [third_party/ExtractTaste](third_party/ExtractTaste) と [third_party/DeviceFrames](third_party/DeviceFrames) にあります。
+デザインラボの Extract Taste は Julien Thibeaut の extract-taste から取り入れたページスクリプトとキャンバステンプレートを使い、Device Frames は同じ作者の device-frames にある寸法に沿って描きます。どちらも MIT ライセンスで、全文は [third_party/ExtractTaste](third_party/ExtractTaste) と [third_party/DeviceFrames](third_party/DeviceFrames) にあります。
 
 `src/Bloom/Assets/Logos` にある OpenAI と Anthropic のロゴは各社の商標で、MIT ライセンスの対象外です。Bloom は AI の使用量のアカウントがどのサービスのものかを示すためだけに表示しています。
 

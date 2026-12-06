@@ -12,7 +12,7 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// 글자 QA (LabKind.TypeQa): the engine measures a glyph picture, two versions of one or a font file with its 13 fixed
+/// Type QA (LabKind.TypeQa): the engine measures a glyph picture, two versions of one or a font file with its 13 fixed
 /// checks; a hand-drawn glyph picture then goes through 반복 횟수 correction rounds where the session's AI moves glyphs
 /// and the engine measures again (TypeQaRunner), and the round with the fewest 수정 is the result. A font-typeset
 /// picture is measured only: its kerning values are in the I7 card. The composer under the result asks about the
@@ -175,7 +175,7 @@ internal sealed class TypeQaLabView : LabView
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             Log.Error("type-qa run", e);
-            stop = Tr("글자 QA를 마치지 못했습니다. ", "Type QA did not finish. ") + e.Message;
+            stop = Tr("Type QA를 마치지 못했습니다. ", "Type QA did not finish. ") + e.Message;
             Session.Status = TypeQaSessionState.Rounds(Session).Count > 0 ? LabStatus.Done : LabStatus.Failed;
         }
         finally

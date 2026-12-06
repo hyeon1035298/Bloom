@@ -142,7 +142,7 @@ internal sealed class TypeQaRunner
     internal static string Refused(TypeQaRun run)
     {
         string text = (run.Stdout.Trim().Length > 0 ? run.Stdout : run.Stderr).Trim();
-        return text.Length > 0 ? text : Tr($"글자 QA가 오류로 끝났습니다 (코드 {run.ExitCode})", $"Type QA ended with an error (code {run.ExitCode})");
+        return text.Length > 0 ? text : Tr($"Type QA가 오류로 끝났습니다 (코드 {run.ExitCode})", $"Type QA ended with an error (code {run.ExitCode})");
     }
 
     private async Task<List<string>> Args(string mode, IReadOnlyList<string> files, CancellationToken ct)

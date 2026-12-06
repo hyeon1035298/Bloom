@@ -11,7 +11,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The screen of 그림에서 프롬프트: the start panel (reference picture, example prompt, character picture, model, 반복 횟수),
+/// The screen of Image to Prompt: the start panel (reference picture, example prompt, character picture, model, 반복 횟수),
 /// then the result (the reference with its measured colours, the prompts as one line or layers, drawing from them). The
 /// reference is measured on this PC, the AI is asked once for the prompts, and a reopened session reads what was saved.
 internal sealed class ImagePromptView : LabView
@@ -111,7 +111,7 @@ internal sealed class ImagePromptView : LabView
         string? rel = PictureFiles.AddTo(Session, file);
         if (rel is null)
         {
-            Host.Toast(Tr("그림을 읽지 못했습니다.", "Could not read the picture."));
+            Host.Toast(Tr("이미지를 읽지 못했습니다.", "Could not read the picture."));
             return;
         }
         Session.Options[ReferenceOption] = rel;
@@ -155,7 +155,7 @@ internal sealed class ImagePromptView : LabView
             measure = await Task.Run(() => ReferenceMeasure.Read(reference), token);
             if (measure is not null) pane.SetPalette(measure.Palette);
             string grid = Path.Combine(Session.Folder, LabStore.OutputsDir, "grid.png");
-            if (!GridCopy.Write(reference, grid)) throw new IOException(Tr("그림을 읽지 못했습니다.", "Could not read the picture."));
+            if (!GridCopy.Write(reference, grid)) throw new IOException(Tr("이미지를 읽지 못했습니다.", "Could not read the picture."));
             string? example = Session.Options.GetValueOrDefault(ExampleOption);
             var (answer, error) = await ImagePromptAi.Analyze(Session.Ai, reference, grid, measure, example, HasCharacter, token);
             token.ThrowIfCancellationRequested();

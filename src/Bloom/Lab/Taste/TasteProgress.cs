@@ -12,7 +12,7 @@ internal enum TasteStepState
     Failed,
 }
 
-/// Where a 스타일 따기 run stands: the stage line (측정 → 쓰기 → 검사 → 고치기) with its ticks, the round the fixing is at and
+/// Where a Extract Taste run stands: the stage line (측정 → 쓰기 → 검사 → 고치기) with its ticks, the round the fixing is at and
 /// what the gate last found. Stages finish in order, so `Finished` stages from the first are done. Fixing covers the AI's
 /// corrected file and the check after it, round after round, until the gate passes or the rounds are used.
 internal sealed record TasteProgress

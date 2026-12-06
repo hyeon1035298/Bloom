@@ -5,7 +5,7 @@ using System.Windows.Input;
 
 namespace Bloom.Ui;
 
-/// The 스타일 따기 screen's small raised button under a card or in the drop place (브라우저로 열기, 바꾸기, 파일 고르기); the
+/// The Extract Taste screen's small raised button under a card or in the drop place (브라우저로 열기, 바꾸기, 파일 고르기); the
 /// bar's buttons are LabGhostButton.
 internal static class TasteButton
 {

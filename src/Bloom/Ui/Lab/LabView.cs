@@ -27,7 +27,7 @@ internal abstract class LabView : Grid, IDisposable
     /// True once the experiment has been started (Session.Status is no longer LabStatus.New).
     public bool Started => Session.Status != LabStatus.New;
 
-    /// The buttons at the right of the window's bar for this screen (다시 하기, 보고서 열기, 브라우저로 열기, 그림 바꾸기);
+    /// The buttons at the right of the window's bar for this screen (다시 하기, 보고서 열기, 브라우저로 열기, 이미지 바꾸기);
     /// the shell adds ⋯ (이름 바꾸기, 지우기) after them. Asked again after Relayout.
     public virtual IReadOnlyList<FrameworkElement> BarTools => Array.Empty<FrameworkElement>();
 

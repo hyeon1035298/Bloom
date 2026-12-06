@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Bloom.Lab;
 
-/// Which files 스타일 따기 takes as a picture and as a video: what the AI and the browser's video player can read.
+/// Which files Extract Taste takes as a picture and as a video: what the AI and the browser's video player can read.
 internal static class TasteMedia
 {
     private static readonly string[] Pictures = [".png", ".jpg", ".jpeg", ".gif", ".webp"];
@@ -24,7 +24,7 @@ internal static class TasteMedia
 
     /// An OpenFileDialog filter for the kind.
     public static string Filter(TasteSource kind) => kind == TasteSource.Picture
-        ? Tr("그림", "Pictures") + "|" + Patterns(Pictures)
+        ? Tr("이미지", "Pictures") + "|" + Patterns(Pictures)
         : Tr("영상", "Videos") + "|" + Patterns(Videos);
 
     private static string Patterns(string[] extensions) => string.Join(";", extensions.Select(e => "*" + e));

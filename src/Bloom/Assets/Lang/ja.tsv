@@ -752,7 +752,7 @@ Record	録画
 9  Google Image Search	9  Google 画像検索
 Search this region with Google Lens · The image is sent to Google	この範囲を Google レンズで検索します · 画像は Google に送信されます
 Send to Design Lab	デザインラボに送る
-Start a new Image to Prompt or Device Frames experiment with this region	この領域で画像からプロンプトやデバイスフレームの実験を新しく始めます
+Start a new Image to Prompt or Device Frames experiment with this region	この範囲で Image to Prompt や Device Frames の実験を新しく始めます
 Choose	選ぶ
 Select another region	別の領域を選択
 Recognized Text	読み取った文字
@@ -1431,15 +1431,15 @@ Nothing to fix	修正なし
 repeat {0}	{0}回目
 , check passed	、チェック通過
 , {0} problems left	、問題残り{0}件
-Something went wrong during Style Extraction. Please try again.	スタイル抽出中に問題が起きました。もう一度お試しください。
-Finish Style Extraction first.	先にスタイル抽出を完了してください。
+Something went wrong during Extract Taste. Please try again.	Extract Taste の途中で問題が起きました。もう一度お試しください。
+Finish Extract Taste first.	先に Extract Taste を完了してください。
 The AI did not return a file.	AI がファイルを返しませんでした。
 The AI did not return the canvas file. Please try again.	AI がキャンバスファイルを返しませんでした。もう一度お試しください。
 The AI did not return a fixed file.	AI が修正後のファイルを返しませんでした。
-Could not download the Type QA engine. Check your internet connection and try again.	文字 QA エンジンをダウンロードできませんでした。インターネット接続を確認してもう一度お試しください。
-The downloaded Type QA engine file is not valid.	ダウンロードした文字 QA エンジンファイルが正しくありません。
-Could not install the Type QA engine. Check disk space and permissions.	文字 QA エンジンをインストールできませんでした。空き容量と権限を確認してください。
-The Type QA engine file is not valid.	文字 QA エンジンファイルが正しくありません。
+Could not download the Type QA engine. Check your internet connection and try again.	Type QA エンジンをダウンロードできませんでした。インターネット接続を確認してもう一度お試しください。
+The downloaded Type QA engine file is not valid.	ダウンロードした Type QA エンジンのファイルが正しくありません。
+Could not install the Type QA engine. Check disk space and permissions.	Type QA エンジンをインストールできませんでした。空き容量と権限を確認してください。
+The Type QA engine file is not valid.	Type QA エンジンのファイルが正しくありません。
 Not an audio file	オーディオ ファイルではありません
 Bloom cannot play {0} files directly — choose another player in Settings > Tools > Mini Player	{0} 形式は Bloom で直接再生できません — 設定 > ツール > ミニプレーヤーで別のプレーヤーを選択してください
 File not found	ファイルが見つかりません
@@ -1563,7 +1563,6 @@ Exchange rate from {0}h ago	{0}時間前の為替レート
 Exchange rate from {0}d ago	{0}日前の為替レート
 Claude · ChatGPT chat window · Continue past conversations	Claude · ChatGPT チャットウィンドウ · 過去の会話を再開
 Design Lab	デザインラボ
-Image to Prompt, Type QA, Style Extraction, Device Frames	画像からプロンプト、文字 QA、スタイル抽出、デバイスフレーム
 Continue past conversations	過去の会話を再開
 Search Files	ファイル検索
 Open the Everything window	Everything ウィンドウを開く
@@ -2109,10 +2108,6 @@ Collapse	折りたたむ
 Refresh	更新
 Thinking {0}	思考 {0}
 Could not read the picture.	画像を読み込めませんでした。
-Image to Prompt	画像からプロンプト
-Type QA	文字 QA
-Style Extraction	スタイル抽出
-Device Frames	デバイスフレーム
 Picture	画像
 Picture, font file	画像、フォントファイル
 URL, picture, video	URL、画像、動画
@@ -2209,14 +2204,14 @@ Add a video to start	始めるには動画を入れてください
 The AI may take a few minutes to write and fix	AI の作成と修正に数分かかることがあります
 Stopped. Run again starts over.	停止しました。やり直すを押すと最初から再開します。
 {0} more rows in the report	ほか{0}行、レポートに記載
-Install Type QA engine	文字 QA エンジンをインストール
+Install Type QA engine	Type QA エンジンをインストール
 Downloads the measuring engine once, about {0} MB	文字を測るエンジンを初回のみダウンロードします。約 {0} MB
 Downloading 0%	ダウンロード中 0%
 Downloading {0}%	ダウンロード中 {0}%
 Install canceled	インストール中止
 Open report	レポートを開く
 Could not copy the input file to the Lab folder	入力ファイルをラボのフォルダにコピーできませんでした
-Type QA did not finish. 	文字 QA を完了できませんでした。 
+Type QA did not finish. 	Type QA を完了できませんでした。 
 Could not read the report	レポートを読み込めませんでした
 Correction {0} moved {1} glyphs and measured again. Fixes {2}	補正 {0} で文字を{1}個動かして再測定しました。修正 {2}
 Original	元
@@ -2239,7 +2234,7 @@ In correction {0}, the AI suggested no glyphs to move. Please try again.	補正 
 Correction {0}, redrawing	補正 {0}、描き直し中
 Correction {0}, measuring again	補正 {0}、再測定中
 Correction {0} did not finish. {1}	補正 {0} を完了できませんでした。{1}
-Type QA ended with an error (code {0})	文字 QA がエラーで終了しました (コード {0})
+Type QA ended with an error (code {0})	Type QA がエラーで終了しました (コード {0})
 Font files	フォントファイル
 One PNG or JPG at original size	PNG、JPG を1枚、元のサイズのまま
 Glyph picture	文字画像
@@ -2252,7 +2247,7 @@ Drop the later version here	後のバージョンをドロップしてくださ�
 Drop a font file here	フォントファイルをドロップしてください
 Drop a glyph picture here	文字画像をドロップしてください
 Loading questions	質問を読み込み中
-The Type QA engine returned no questions. Install the engine again.	文字 QA エンジンから質問を取得できませんでした。エンジンを再インストールしてください。
+The Type QA engine returned no questions. Install the engine again.	Type QA エンジンから質問を取得できませんでした。エンジンを再インストールしてください。
 How many times the AI moves glyphs and measures again	AI が文字を動かして再測定する回数
 Filled by OCR, editable	OCR で入力済み、編集可
 One text line per line	1行にテキストを1行
@@ -2260,6 +2255,10 @@ Drop the version without decoration here	装飾なしのバージョンをドロ
 Add both versions to start	始めるには2つのバージョンを入れてください
 Add a font file to start	始めるにはフォントファイルを入れてください
 Questions to answer 	回答する質問 
+To fix	要修正
+To check	要確認
+Passed	合格
+Measured	測定済み
 Remove from Favorites	お気に入りから外す
 Add to Favorites folder…	お気に入りフォルダーに追加…
 Remove from Home ({0})	ホームから外す ({0})
@@ -3335,7 +3334,3 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
-To fix	要修正
-To check	要確認
-Passed	合格
-Measured	測定済み

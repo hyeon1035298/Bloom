@@ -8,7 +8,7 @@ using System.Windows.Threading;
 namespace Bloom.Ui;
 
 /// The lab's small button with no fill until the pointer is over it: a glyph (when it has one) and a word, as the
-/// window's bar tools (다시 하기, 보고서 열기, 그림 바꾸기) and a result's 복사 and PNG 저장. `Flash` shows another word for a
+/// window's bar tools (다시 하기, 보고서 열기, 이미지 바꾸기) and a result's 복사 and PNG 저장. `Flash` shows another word for a
 /// moment after what it did (복사됨).
 internal sealed class LabGhostButton : SmoothBorder
 {

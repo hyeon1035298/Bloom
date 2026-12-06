@@ -10,7 +10,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The start panel of 그림에서 프롬프트: the reference picture (required: dropped, pasted or chosen), an example prompt and
+/// The start panel of Image to Prompt: the reference picture (required: dropped, pasted or chosen), an example prompt and
 /// a character picture (both optional), the AI's model and level, 반복 횟수 and 시작, which waits for a picture and says
 /// so. It holds what was entered; the view takes it when 시작 is pressed.
 internal sealed class ImagePromptStart : Grid
@@ -92,7 +92,7 @@ internal sealed class ImagePromptStart : Grid
         foot.Children.Add(reason);
         foot.Children.Add(start);
 
-        var roundsRow = new LabRoundsRow(session.Rounds, Tr("Claude로 그릴 때 그림을 비교해 고쳐 그리는 횟수", "How many times Claude compares its drawing with the reference and redraws it"))
+        var roundsRow = new LabRoundsRow(session.Rounds, Tr("Claude가 레퍼런스와 비교해 고쳐 그리는 횟수", "How many times Claude compares its drawing with the reference and redraws it"))
         {
             Margin = new Thickness(0, 12, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -102,7 +102,7 @@ internal sealed class ImagePromptStart : Grid
         var form = new StackPanel();
         form.Children.Add(Heading(Tr("예시 프롬프트", "Example prompt")));
         form.Children.Add(well);
-        var characterHead = Heading(Tr("캐릭터 그림", "Character picture"));
+        var characterHead = Heading(Tr("캐릭터 이미지", "Character picture"));
         characterHead.Margin = new Thickness(0, 16, 0, 8);
         form.Children.Add(characterHead);
         form.Children.Add(character);
@@ -149,12 +149,12 @@ internal sealed class ImagePromptStart : Grid
 
     private void PickReference()
     {
-        if (Pick(Tr("레퍼런스 그림", "Reference picture")) is { } file) SetReference(new[] { file });
+        if (Pick(Tr("레퍼런스 이미지", "Reference picture")) is { } file) SetReference(new[] { file });
     }
 
     private void PickCharacter()
     {
-        if (Pick(Tr("캐릭터 그림", "Character picture")) is { } file) SetCharacter(file);
+        if (Pick(Tr("캐릭터 이미지", "Character picture")) is { } file) SetCharacter(file);
     }
 
     private string? Pick(string title) => LabFileDialog.Open(owner, title, PictureFiles.Filter);
@@ -172,7 +172,7 @@ internal sealed class ImagePromptStart : Grid
             var icon = Theme.Glyph(PictureGlyph, 26, Theme.P.TextDim);
             icon.Margin = new Thickness(0, 0, 0, 14);
             col.Children.Add(icon);
-            col.Children.Add(Centered(Tr("레퍼런스 그림을 끌어다 놓으세요", "Drop a reference picture here"), 13.5, Theme.P.Text, Theme.Semi));
+            col.Children.Add(Centered(Tr("레퍼런스 이미지를 끌어다 놓으세요", "Drop a reference picture here"), 13.5, Theme.P.Text, Theme.Semi));
             var how = Centered(Tr("Ctrl+V로 붙여넣거나 PNG, JPG, WebP 한 장", "Paste with Ctrl+V, or one PNG, JPG or WebP"), 12, Theme.P.TextDim, Theme.Regular);
             how.Margin = new Thickness(0, 4, 0, 14);
             col.Children.Add(how);
@@ -239,7 +239,7 @@ internal sealed class ImagePromptStart : Grid
         bool ready = Reference is not null;
         start.Opacity = ready ? 1 : 0.45;
         start.Cursor = ready ? Cursors.Hand : Cursors.Arrow;
-        reason.Text = ready ? "" : Tr("시작하려면 그림을 넣으세요", "Add a picture to start");
+        reason.Text = ready ? "" : Tr("시작하려면 이미지를 넣으세요", "Add a picture to start");
     }
 
     /// A field's name with the small 선택 tag beside it (both fields it heads are optional).

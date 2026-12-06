@@ -7,7 +7,7 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// First use of 글자 QA: the measuring engine is not on this PC yet. Offers 설치 with the download's size, shows the
+/// First use of Type QA: the measuring engine is not on this PC yet. Offers 설치 with the download's size, shows the
 /// progress with 취소 while it runs and the reason when it fails; `Installed` fires once the engine is in place.
 internal sealed class TypeQaInstallCard : ContentControl
 {
@@ -34,7 +34,7 @@ internal sealed class TypeQaInstallCard : ContentControl
     private void Idle(string? error)
     {
         body.Children.Clear();
-        body.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진 설치", "Install Type QA engine"), 15, Theme.P.Text, Theme.Semi));
+        body.Children.Add(TypeQaLook.Text(Tr("Type QA 엔진 설치", "Install Type QA engine"), 15, Theme.P.Text, Theme.Semi));
         var line = TypeQaLook.Text(Tr($"글자를 재는 엔진을 한 번 내려받습니다. 약 {DownloadMb} MB", $"Downloads the measuring engine once, about {DownloadMb} MB"), TypeQaLook.Body, Theme.P.TextDim);
         line.Margin = new Thickness(0, 6, 0, 16);
         body.Children.Add(line);
@@ -55,7 +55,7 @@ internal sealed class TypeQaInstallCard : ContentControl
         var track = new Border { Width = BarWidth, Height = BarHeight, Background = Theme.P.Track, CornerRadius = new CornerRadius(BarHeight / 2), Child = fill, HorizontalAlignment = HorizontalAlignment.Left };
         var shown = TypeQaLook.Text(Tr("내려받는 중 0%", "Downloading 0%"), TypeQaLook.Small, Theme.P.TextDim);
         body.Children.Clear();
-        body.Children.Add(TypeQaLook.Text(Tr("글자 QA 엔진 설치", "Install Type QA engine"), 15, Theme.P.Text, Theme.Semi));
+        body.Children.Add(TypeQaLook.Text(Tr("Type QA 엔진 설치", "Install Type QA engine"), 15, Theme.P.Text, Theme.Semi));
         shown.Margin = new Thickness(0, 6, 0, 12);
         body.Children.Add(shown);
         var row = new StackPanel { Orientation = Orientation.Horizontal };

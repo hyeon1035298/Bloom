@@ -3,7 +3,7 @@ using Bloom.Core;
 
 namespace Bloom.Lab;
 
-/// Where a 스타일 따기 session keeps its files: the canvas in out\ (with a copy of the template's canvas.js, and nothing
+/// Where a Extract Taste session keeps its files: the canvas in out\ (with a copy of the template's canvas.js, and nothing
 /// else: the gate refuses other pictures there), the rest beside it.
 internal static class TasteFiles
 {
