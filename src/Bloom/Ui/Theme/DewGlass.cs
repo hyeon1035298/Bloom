@@ -7,11 +7,12 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// Glass.Apply for a window in 이슬: no DWM corners, border or backdrop (DWM's corner is one ~8 px radius, and its
-/// acrylic would fill the gaps between pieces), the frame extended over the whole window with its clear pixels showing
-/// what is under it, 이슬's glass under it (OwnGlass.ShowDew) and the window cut to its pieces (DewRegion), so the gaps
-/// and corners let clicks through. Leave takes all of it back for the default style, whose path (Glass.Apply) is
-/// otherwise untouched: a window that was never in 이슬 finds nothing to undo.
+/// Bloom's glass for a window, in both styles (the default style's windows are one piece, 이슬's launcher two): no DWM
+/// corners, border or backdrop (DWM's corner is one ~8 px radius, and its acrylic would fill the gaps between pieces),
+/// the frame extended over the whole window with its clear pixels showing what is under it, the glass under it
+/// (OwnGlass.Show) and the window cut to its pieces (DewRegion), so the gaps and corners let clicks through. Leave
+/// takes all of it back, for a window that wears Windows' own title bar in the default style (DewWindowShape) or whose
+/// pieces change kind (the launcher's style switch): a window that never had the glass finds nothing to undo.
 internal static class DewGlass
 {
     private sealed class Cut(Func<int, int, bool, DewShape> shape, int grow)
@@ -30,7 +31,7 @@ internal static class DewGlass
     /// Whether `hwnd` is dressed in 이슬 now (Apply ran and Leave has not).
     public static bool Has(IntPtr hwnd) => cuts.ContainsKey(hwnd);
 
-    /// 이슬's glass for `w`, cut to the pieces `shape` gives at its size; what the window paints in its pieces itself
+    /// The glass for `w`, cut to the pieces `shape` gives at its size; what the window paints in its pieces itself
     /// (DewFill). `acrylic` false: the pieces in the theme's solid colour, with the same rim, line and shadow.
     public static DewFill Apply(Window w, bool dark, bool acrylic, Func<int, int, bool, DewShape> shape)
     {
@@ -45,7 +46,7 @@ internal static class DewGlass
         int none = Win32.DWMWA_COLOR_NONE;
         _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_BORDER_COLOR, ref none, 4);
         _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_CAPTION_COLOR, ref none, 4);
-        var fill = OwnGlass.ShowDew(w, hwnd, dark, shape, solid: !acrylic) ? DewFill.None : DewFill.Solid;
+        var fill = OwnGlass.Show(w, hwnd, dark, shape, solid: !acrylic) ? DewFill.None : DewFill.Solid;
         if (fill == DewFill.Solid) OwnGlass.SeeThrough(hwnd, true); // no glass: the gaps and corners still show what is behind
         int backdrop = Win32.DWMSBT_NONE;
         _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, 4);
@@ -59,14 +60,14 @@ internal static class DewGlass
         return fill;
     }
 
-    /// The window back from 이슬 (before the default style's Glass.Apply): uncut, its own glass's window gone, no
-    /// longer followed. Nothing for a window that was not in 이슬.
+    /// The window without the glass: uncut, its own glass's window gone, no longer followed. Nothing for a window that
+    /// had none.
     public static void Leave(IntPtr hwnd)
     {
         if (!cuts.Remove(hwnd, out var cut)) return;
         if (cut.Hook is not null) HwndSource.FromHwnd(hwnd)?.RemoveHook(cut.Hook);
         DewRegion.Clear(hwnd);
-        OwnGlass.RemoveDew(hwnd);
+        OwnGlass.Leave(hwnd);
         OwnGlass.SeeThrough(hwnd, false);
         // the frame back to unextended: DWM takes the same margins again as no change, and a window switched back while
         // on screen kept its clear pixels opaque until they changed (measured on the launcher)
@@ -74,8 +75,9 @@ internal static class DewGlass
         _ = Win32.DwmExtendFrameIntoClientArea(hwnd, ref none);
     }
 
-    /// One piece filling a window of `w` × `h` px (`hwnd`'s DPI × Bloom's 크기); square when maximized.
-    public static DewShape Whole(IntPtr hwnd, int w, int h, bool zoomed) => DewShape.Whole(w, h, zoomed, Scale(hwnd));
+    /// One piece filling a window of `w` × `h` px (`hwnd`'s DPI × Bloom's 크기) at the style's window radius
+    /// (Radii.GlassWindow); square when maximized.
+    public static DewShape Whole(IntPtr hwnd, int w, int h, bool zoomed) => DewShape.Whole(w, h, zoomed, Scale(hwnd), Radii.GlassWindow);
 
     /// The scale a window's pieces are laid out at: its monitor's DPI × Bloom's 크기.
     public static float Scale(IntPtr hwnd) => (float)(ToolDock.Dpi(hwnd) * Theme.Scale);

@@ -27,7 +27,7 @@ internal sealed partial class Launcher : Window, IChatHost
     private Engine Engine => host.Engine;
 
     // chrome
-    private readonly Border frame;
+    private readonly SmoothBorder frame;
     private readonly Grid layout;
     private readonly ContentControl lead = new() { Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Center };
     private readonly SmoothBorder chip = new();
@@ -408,13 +408,7 @@ internal sealed partial class Launcher : Window, IChatHost
     private void ApplyTheme()
     {
         if (dewLaid != UiStyle.Dew) LayDew(UiStyle.Dew); // the style changed (Theme.Changed comes with it)
-        if (dewLaid) PaintDew();
-        else
-        {
-            frame.Background = Theme.Acrylic && !Capturing ? Theme.P.Tint : Theme.P.Solid;
-            if (IsLoaded || new WindowInteropHelper(this).Handle != IntPtr.Zero)
-                Glass.Apply(this, Theme.P.Dark, Theme.Acrylic && !Capturing);
-        }
+        PaintGlass();
         home = null; // drawn in the old colours
         if (Mode == Mode.Chat && thread is not null) chat.Show(thread);
         else Render(sections, Selected?.Id);

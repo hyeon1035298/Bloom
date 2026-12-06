@@ -3,7 +3,7 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// 이슬's glass for one theme, from the Dew design (its CSS token names in brackets):
+/// The glass's look for one theme, in both styles, from the Dew design (its CSS token names in brackets):
 /// the frosted fill over the glass (--gl), the capsule's raised field (--field), the dark outer line
 /// (--edge), the rim (--rim: bright at the top, three stops down the piece) and the shadows: a window in use
 /// (--shadow), one not in use (--shadow-in), the floating search capsule (--shadow-cap) and a menu (the window's at its

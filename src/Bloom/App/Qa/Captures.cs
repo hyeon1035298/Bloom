@@ -199,8 +199,9 @@ internal static partial class Captures
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out Native.Win32.RECT rect, int size);
 
-    /// `--qa-glass <png>`: a plain backdrop over the given monitor, the launcher shown and focused on
-    /// top of it for a moment, a screen grab of the launcher's rectangle, then everything closes.
+    /// `--qa-glass <png>`: a busy backdrop over the given monitor (BLOOM_QA_GLASS_BACK=white or black: that colour
+    /// alone), the launcher shown and focused on top of it for a moment, a screen grab of the launcher's rectangle, then
+    /// everything closes.
     public static async Task Glass(Host host, string file, int display)
     {
         var backdrop = new Window
@@ -216,6 +217,18 @@ internal static partial class Captures
         for (int i = 0; i < 9; i++)
             shapes.Children.Add(new System.Windows.Shapes.Ellipse { Width = 260, Height = 260, Fill = new SolidColorBrush(i % 2 == 0 ? Color.FromRgb(0xF4, 0xF1, 0xEA) : Color.FromRgb(0x14, 0x16, 0x1B)), Margin = new Thickness(180 + i * 230, 260 + (i % 3) * 170, 0, 0) });
         backdrop.Content = shapes;
+        // the glass's worst cases for its words: a white or a black window behind
+        switch (Environment.GetEnvironmentVariable("BLOOM_QA_GLASS_BACK"))
+        {
+            case "white":
+                backdrop.Background = Brushes.White;
+                backdrop.Content = null;
+                break;
+            case "black":
+                backdrop.Background = Brushes.Black;
+                backdrop.Content = null;
+                break;
+        }
         var w = host.Window;
         try
         {

@@ -51,7 +51,7 @@ internal sealed class TutorialHero : Grid
         Height = PageHeight;
         ClipToBounds = true;
         Background = new SolidColorBrush(Ground);
-        Look.Apply(true, Accents.Current, Settings.Current.GlassTransparency);
+        Look.Apply(true, Accents.Current);
 
         still = Layer(new Image { Source = Poster(variant), Stretch = Stretch.UniformToFill }, Stage);
         RenderOptions.SetBitmapScalingMode(still, BitmapScalingMode.HighQuality);
@@ -157,7 +157,7 @@ internal sealed class TutorialHero : Grid
     /// The accent changed.
     public void Retheme()
     {
-        Look.Apply(true, Accents.Current, Settings.Current.GlassTransparency);
+        Look.Apply(true, Accents.Current);
         // motion or Windows' effects went off while it played: the still from now on, as on a fresh page
         if (state != State.Idle && !TutorialClip.Allowed(env)) Leave();
     }

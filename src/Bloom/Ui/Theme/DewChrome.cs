@@ -8,13 +8,13 @@ using static Bloom.Ui.DewComposition;
 
 namespace Bloom.Ui;
 
-/// 이슬's glass pieces, drawn in the glass's own window (OwnGlass) with Windows.UI.Composition (DewComposition):
+/// The glass's pieces in both styles (the Dew design's), drawn in the glass's own window (OwnGlass) with Windows.UI.Composition (DewComposition):
 /// under every piece its soft shadows, then the glass clipped to the piece's rounded rectangle (a geometric clip:
 /// antialiased, any radius), then over it the frosted fill (and the capsule's raised field), a rim inside (bright at
 /// the top) and a dark line outside. Shadows, glass and lines are three layers, so no piece's shadow falls on another
 /// piece's glass. The window holding them reaches past the glass window by the shadows' reach (DewReach) and lets
 /// every click through (OwnGlass), so the shadow ring and the gaps between pieces never take a click. Any call that
-/// fails throws; OwnGlass then ends 이슬's glass for every window.
+/// fails throws; OwnGlass then ends the glass for every window.
 ///
 /// A shadow is cast by a visual that draws nothing itself: a sprite with no brush, its shadow cut to the piece's
 /// rounded shape by a mask (a picture of that shape kept off the screen). A caster that is drawn (a filled shape in a
@@ -56,7 +56,7 @@ internal sealed class DewChrome : IDisposable
         c = compositor;
         try
         {
-            // QA: 이슬's glass made to fail, to see the windows fall back (their own fill) and the default style go on
+            // QA: the glass made to fail, to see the windows fall back to their own fill
             if (Environment.GetEnvironmentVariable("BLOOM_QA_DEW_BREAK") == "1") throw new InvalidOperationException("QA: dew glass made to fail");
             c2 = Hold(Q(c, IID_ICompositor2));
             c4 = Hold(Q(c, IID_ICompositor4));

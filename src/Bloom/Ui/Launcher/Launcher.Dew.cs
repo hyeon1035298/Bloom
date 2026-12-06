@@ -26,9 +26,11 @@ internal sealed partial class Launcher
     private SmoothBorder? dewCapsule, dewPanel;
     private bool dewLaid;
 
-    /// The rows laid out for 이슬 (`on`) or back as the default style built them.
+    /// The rows laid out for 이슬 (`on`) or back as the default style built them. The glass is made anew for the other
+    /// pieces (one for the default style, the capsule and the panel for 이슬).
     private void LayDew(bool on)
     {
+        if (Handle != IntPtr.Zero) DewGlass.Leave(Handle);
         dewLaid = on;
         layout.RowDefinitions[0].Height = new GridLength(on ? DewCapsuleHeight : BarHeight);
         layout.RowDefinitions[1].Height = new GridLength(on ? DewGap : RuleHeight);
@@ -53,18 +55,27 @@ internal sealed partial class Launcher
         dewCapsule = dewPanel = null;
     }
 
-    /// The theme in 이슬: the glass's own window draws both pieces; the window paints them itself when it can't (no
-    /// glass could be made) or when only WPF draws it (QA pictures).
-    private void PaintDew()
+    /// The theme: the glass's own window draws the pieces (이슬's two, the default style's one: the whole window); the
+    /// window paints them itself when it can't (no glass could be made) or when only WPF draws it (QA pictures).
+    private void PaintGlass()
     {
+        var fill = !Capturing && Handle != IntPtr.Zero ? DewGlass.Apply(this, Theme.P.Dark, Theme.Acrylic, dewLaid ? DewPieces : WholePiece) : DewFill.Solid;
+        if (!dewLaid)
+        {
+            DewPaint.Piece(frame, fill, Radii.GlassWindow);
+            return;
+        }
+        DewPaint.Bare(frame);
         frame.Background = Brushes.Transparent;
-        var fill = !Capturing && Handle != IntPtr.Zero ? DewGlass.Apply(this, Theme.P.Dark, Theme.Acrylic, DewPieces) : DewFill.Solid;
         DewPaint.Piece(dewCapsule!, fill, DewCapsuleHeight / 2);
         DewPaint.Piece(dewPanel!, fill, Radii.DewWindow);
     }
 
     /// The two pieces of a window `w` × `h` px: the capsule on top, the panel below the gap.
     private DewShape DewPieces(int w, int h, bool zoomed) => Pieces(w, h, DewGlass.Scale(Handle));
+
+    /// The default style's one piece: the whole window.
+    private DewShape WholePiece(int w, int h, bool zoomed) => DewGlass.Whole(Handle, w, h, zoomed);
 
     /// The capsule (round ends: half its height) and the panel (이슬's window radius) at `scale`, rounded to whole
     /// pixels as WPF lays the rows out.

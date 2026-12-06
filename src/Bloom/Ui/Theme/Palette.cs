@@ -10,7 +10,7 @@ namespace Bloom.Ui;
 /// default — #ff7a9e dark, #e04e78 light — used only for what is on: a switch, a lit line, the caret.
 internal sealed class Palette
 {
-    public readonly SolidColorBrush Tint = new(), Solid = new(), Text = new(), TextDim = new(), TextFaint = new(), Line = new(),
+    public readonly SolidColorBrush Solid = new(), Text = new(), TextDim = new(), TextFaint = new(), Line = new(),
         Hover = new(), Selected = new(), Accent = new(), AccentSoft = new(), AccentText = new(), AccentInk = new(), Card = new(),
         CardLine = new(), Tile = new(), TileFg = new(), Key = new(), KeyFg = new(), Danger = new(), Popup = new(), PopupLine = new(),
         Code = new(), UserBubble = new(), Track = new(), Thumb = new(), Selection = new(), Well = new(), Raised = new();
@@ -42,33 +42,12 @@ internal sealed class Palette
 
     private static Color C(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
-    /// `glassTransparency`: 설정 > 성능 > 유리 투명도, the share (%) of the screen behind that shows through the glass.
-    /// `dew`: 이슬 is the style (UiStyle.Dew), whose dark theme has lighter dim and faint words.
-    public void Apply(bool dark, AccentPreset? accent, int glassTransparency, bool dew = false)
+    public void Apply(bool dark, AccentPreset? accent)
     {
         Base(dark);
-        if (dew && dark) DewDarkText();
         if (accent is { Key: not "rose" } a) Recolor(dark, a);
-        Glass(glassTransparency);
         Dew.Apply(dark, Accents.Swatch(accent ?? Accents.All[0], false));
         Dew.OnAccent(Accent.Color, AccentInk.Color);
-    }
-
-    /// 이슬's dark theme: the frame's dim and faint words (--muted, --faint). Its raised fields and cards are lighter than
-    /// the default style's, where the default's faint (#97989A) falls under 4.5:1 (a placeholder in the search capsule,
-    /// a field's icon, a focused card's sub text); these keep it, and the dim words stay brighter than the faint.
-    private void DewDarkText()
-    {
-        Set(TextDim, 0xFFCDCDD5);
-        Set(TextFaint, 0xFFBDBDC7);
-    }
-
-    /// The glass windows' fill over the acrylic: the solid background, see-through by the setting. Every glass window
-    /// shares this brush, so the slider changes them all as it moves.
-    public void Glass(int glassTransparency)
-    {
-        var c = Solid.Color;
-        Tint.Color = Color.FromArgb((byte)Math.Round(2.55 * (100 - Math.Clamp(glassTransparency, 0, 100))), c.R, c.G, c.B);
     }
 
     /// The accent alone, in the theme shown (설정 > 일반 > 직접 고른 색 while it is dragged): the brushes change in place
@@ -103,11 +82,14 @@ internal sealed class Palette
         Dark = dark;
         if (dark)
         {
-            // window #18181B, raised #3F3F46, text #ECEDEE / #A1A1AA; the rest white over the window by alpha
+            // window #18181B, raised #3F3F46, text #ECEDEE; the rest white over the window by alpha. The dim and faint
+            // words are the Dew design's (--muted, --faint) in both styles: over the glass and on its raised fields and
+            // cards the earlier #A1A1AA / #97989A fell under 4.5:1 (a placeholder in the search capsule, a field's icon,
+            // a focused card's sub text), and the dim words stay brighter than the faint.
             Set(Solid, 0xFF18181B);
             Set(Text, 0xFFECEDEE);
-            Set(TextDim, 0xFFA1A1AA);
-            Set(TextFaint, 0xFF97989A);
+            Set(TextDim, 0xFFCDCDD5);
+            Set(TextFaint, 0xFFBDBDC7);
             Set(Line, 0x14FFFFFF);
             Set(Hover, 0x14FFFFFF);
             Set(Selected, 0x1AFFFFFF);

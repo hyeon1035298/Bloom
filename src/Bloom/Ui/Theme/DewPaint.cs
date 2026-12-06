@@ -3,8 +3,8 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// 이슬's look drawn in WPF, where the glass's own window (DewChrome) does not draw it: a window's pieces when no glass
-/// could be made (DewFill.Solid: the theme's solid colour inside the rim; the region cuts off anything outside), and
+/// The glass's look drawn in WPF, where the glass's own window (DewChrome) does not draw it: a window's pieces when no
+/// glass could be made (DewFill.Solid: the theme's solid colour inside the rim; the region cuts off anything outside), and
 /// the cards that are windows of their own drawn by WPF (notices, the timer card: DewCard).
 internal static class DewPaint
 {
@@ -45,7 +45,7 @@ internal static class DewPaint
         piece.CornerRadius = new CornerRadius(radius);
     }
 
-    /// A piece's surface as the default style built it: no line, square (the window's own corners round it).
+    /// A surface under pieces of its own (이슬's launcher frame under its capsule and panel): no line, square.
     public static void Bare(SmoothBorder piece)
     {
         piece.BorderBrush = null;

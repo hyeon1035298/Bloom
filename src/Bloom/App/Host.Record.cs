@@ -79,7 +79,7 @@ internal sealed partial class Host
         {
             bool white = Addons.AddonHub.Taskbar.Values?.Get("island.color")?.ToString() == "white";
             var p = new Palette();
-            p.Apply(!white, null, 0);
+            p.Apply(!white, null);
             return p;
         }
 

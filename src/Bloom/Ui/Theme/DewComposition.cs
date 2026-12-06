@@ -6,9 +6,9 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// The Windows.UI.Composition calls 이슬's glass (DewChrome) makes, through their vtables as OwnGlass does (no
+/// The Windows.UI.Composition calls the glass's pieces (DewChrome) make, through their vtables as OwnGlass does (no
 /// projection; slot numbers from this PC's Windows.UI.winmd). Every call checks its HRESULT and throws on a failure,
-/// which OwnGlass catches: a failure ends 이슬's glass only (OwnGlass.DewFailed), never the default style's.
+/// which OwnGlass catches: a failure ends the glass for every window (OwnGlass.Failed).
 internal static unsafe class DewComposition
 {
     public static IntPtr Q(IntPtr p, Guid iid)

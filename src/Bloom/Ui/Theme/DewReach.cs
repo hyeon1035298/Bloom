@@ -4,7 +4,7 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// How far 이슬's shadows reach past a glass window, and the rectangle its glass's own window (OwnGlass) then takes:
+/// How far the glass's shadows reach past a glass window, and the rectangle its glass's own window (OwnGlass) then takes:
 /// the window grown by that reach on each side, but never past the work area of its monitor on a side where the window
 /// itself stays inside it (a window snapped to the left half casts nothing onto the monitor beside it, nor under the
 /// taskbar). A window already past the work area keeps the part of it that is.

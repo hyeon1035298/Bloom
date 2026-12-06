@@ -16,9 +16,10 @@ using Bloom.Ui;
 namespace Bloom.App;
 
 /// `--qa-glass <png>` with BLOOM_QA_GLASS_WINDOWS=1: the real glass windows over the busy backdrop on the given
-/// monitor, never activated (each is made unactivatable first), in each style and theme: the launcher, 설정, AI 채팅
-/// and a notice, screen-grabbed with room for 이슬's shadow, and what a click at their gap, corners and shadow
-/// reaches (WindowFromPoint). Then in 이슬: the glass's window following moves and sizes (its rectangle against the one
+/// monitor, never activated (each is made unactivatable first), in each style and theme: the launcher, 설정, AI 채팅,
+/// a document window and a notice, screen-grabbed with room for the glass's shadow (each window's rectangle written
+/// down), and what a click at their gap, corners and shadow reaches (WindowFromPoint). Then the document window
+/// maximized in the default style; in 이슬: the glass's window following moves and sizes (its rectangle against the one
 /// expected, at once), held inside the work area when the window fills the left half, square without a reach when
 /// maximized; the style switched while the windows are open and back (the default style's grab before and after);
 /// and the launcher at 크기 125 % and 150 %. Everything goes to <png>-windows.txt beside the grabs.
@@ -54,6 +55,7 @@ internal static partial class Captures
                     Quiet(w.Handle);
                     await Task.Delay(900);
                     Grab(w.Handle, Out($"launcher-{p}"), monitor);
+                    Placed(log, $"{p} launcher", w.Handle);
                     Probe(log, p, "launcher", w.Handle, back, style == UiStyle.DewKey ? w.DewProbesForQa() : WindowProbes(w.Handle));
                     w.Hide();
                     // 설정, AI 채팅
@@ -65,10 +67,19 @@ internal static partial class Captures
                         await Task.Delay(700);
                         IntPtr h = new WindowInteropHelper(win).Handle;
                         Grab(h, Out($"{name}-{p}"), monitor);
+                        Placed(log, $"{p} {name}", h);
                         Probe(log, p, name, h, back, WindowProbes(h));
                         Under(log, $"{p} {name}", h);
                         win.Close();
                     }
+                    // a document window (a glass frame, as the tool windows)
+                    var doc = await Doc(file, backdrop);
+                    IntPtr dh = doc.Handle;
+                    Grab(dh, Out($"doc-{p}"), monitor);
+                    Placed(log, $"{p} doc", dh);
+                    Probe(log, p, "doc", dh, back, WindowProbes(dh));
+                    Under(log, $"{p} doc", dh);
+                    doc.Close();
                     // a notice
                     var nw = new NoticeWindow { PinnedForQa = new Point(backdrop.Left + 900, backdrop.Top + 400), Topmost = true };
                     nw.Add(SampleDone("Codex", Tr("결제 모듈 테스트 추가", "Add payment module tests"), 12));
@@ -76,6 +87,8 @@ internal static partial class Captures
                     Grab(new WindowInteropHelper(nw).Handle, Out($"notice-{p}"), monitor);
                     nw.Close();
                 }
+            Log.Write("qa-glass windows: default maximized");
+            await DefaultMaximized(log, file, backdrop, monitor, work, Out);
             Log.Write("qa-glass windows: follow");
             await Follows(host, log, backdrop, monitor, work);
             Log.Write("qa-glass windows: switch");
@@ -95,6 +108,47 @@ internal static partial class Captures
             log.AppendLine($"foreground kept: {Win32.GetForegroundWindow() == was}");
             await File.WriteAllTextAsync(file.Replace(".png", "-windows.txt"), log.ToString());
         }
+    }
+
+    /// A document window over the backdrop, never activated, at the backdrop's top-left plus a step (it opens off the
+    /// screen, unactivated, and is moved there).
+    private static async Task<DocWindow> Doc(string file, Window backdrop)
+    {
+        string md = Path.Combine(Path.GetDirectoryName(file) ?? ".", "qa-glass-doc.md");
+        await File.WriteAllTextAsync(md, "# Glass window\n\nWhether dim and faint words read on the glass.\n");
+        DocWindow.OffScreenForQa = true;
+        var doc = DocWindow.Show(md);
+        DocWindow.OffScreenForQa = false;
+        IntPtr h = doc.Handle;
+        Quiet(h);
+        var at = backdrop.PointToScreen(new Point(360, 200));
+        Win32.SetWindowPos(h, Win32.HWND_TOPMOST, (int)at.X, (int)at.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+        await Task.Delay(700);
+        return doc;
+    }
+
+    /// The default style: a document window maximized, its glass's window and its region the work area (no reach, no
+    /// corner), grabbed.
+    private static async Task DefaultMaximized(StringBuilder log, string file, Window backdrop, Win32.RECT monitor, Win32.RECT work, Func<string, string> named)
+    {
+        SettingEffects.UiStyle(UiStyle.DefaultKey);
+        Theme.Apply("dark");
+        var doc = await Doc(file, backdrop);
+        IntPtr h = doc.Handle;
+        Win32.ShowWindow(h, 3 /* SW_MAXIMIZE */);
+        await Task.Delay(700);
+        Grab(h, named("doc-maximized-default-dark"), monitor);
+        var u = Under(log, "default dark doc maximized", h);
+        Win32.GetWindowRect(h, out var mr);
+        bool cut = GetWindowRgnBox(h, out var box) != 0 && box.Left + mr.Left == work.Left && box.Top + mr.Top == work.Top && box.Right + mr.Left == work.Right && box.Bottom + mr.Top == work.Bottom;
+        log.AppendLine($"default maximized: glass's window = work area {u is { } m && m.Left == work.Left && m.Top == work.Top && m.Right == work.Right && m.Bottom == work.Bottom}, region = work area {cut}");
+        doc.Close();
+    }
+
+    /// A window's rectangle on the screen, written down (where it lies in its grab: GrabRoom round it, inside the monitor).
+    private static void Placed(StringBuilder log, string what, IntPtr h)
+    {
+        if (Win32.GetWindowRect(h, out var r)) log.AppendLine($"{what} at {r.Left},{r.Top},{r.Right},{r.Bottom}");
     }
 
     /// 이슬: the glass's window against the rectangle it should have, right after each move and size, then snapped to

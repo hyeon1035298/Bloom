@@ -11,6 +11,13 @@ internal static class Radii
     /// 이슬: a window, and a floating card that stands for one (a notice, an alarm, a panel over the screen).
     public const double DewWindow = 16;
 
+    /// The default style's glass window: the corner Windows rounded it to before Bloom drew its own glass (DWM's
+    /// DWMWCP_ROUND).
+    public const double DefaultWindow = 8;
+
+    /// A glass window's corner in the style shown (DewGlass.Whole, the launcher's one piece).
+    public static double GlassWindow => UiStyle.Dew ? DewWindow : DefaultWindow;
+
     /// 이슬: how far a card sits in from the window's edge; its radius is the window's less that, so the two curves
     /// run side by side.
     public const double DewInset = 4;

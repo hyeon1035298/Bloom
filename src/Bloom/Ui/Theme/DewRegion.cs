@@ -4,7 +4,7 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// A window cut to its 이슬 pieces by a window region: outside them (the gap between the launcher's capsule and panel,
+/// A window cut to its glass pieces by a window region: outside them (the gap between the launcher's capsule and panel,
 /// the rounded corners) the window is not there at all, so a click there goes to whatever is behind, in any program.
 /// A region is aliased, so it only cuts where nothing of the window's own is drawn: the antialiased edges are the
 /// glass's (DewChrome), under the window. `grow` px more round each piece keeps a window's own antialiased edge (the

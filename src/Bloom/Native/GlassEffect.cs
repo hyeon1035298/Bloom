@@ -37,23 +37,19 @@ internal static unsafe class GlassEffect
     /// The source parameter the backdrop brush is set to (CompositionEffectBrush.SetSourceParameter).
     public const string Backdrop = "Backdrop";
 
-    /// The grey for each theme: near the windows' own ground, whose luminosity replaces the backdrop's. The dark one
-    /// with Amount keeps the faintest text at 4.5:1 over a white window behind (measured: 4.62 at 35, 4.82 at 75).
+    /// The grey for each theme: near the windows' own ground, whose luminosity replaces the backdrop's.
     public static Color Grey(bool dark) => dark ? Color.FromRgb(0x1E, 0x1E, 0x20) : Color.FromRgb(0xFC, 0xFC, 0xFC);
 
-    /// How much of the grey's luminosity goes in, by the glass transparency (`see`, 0–100): 0.72 up to 35, then more as
-    /// the windows' own fill thins, 0.90 at 75 (the setting's top).
-    public static float Amount(int see) => 0.72f + 0.18f * Math.Clamp((see - 35) / 40f, 0f, 1f);
+    /// How much of the grey's luminosity goes in, by the glass transparency (`see`, 0–100; 설정 > 성능 > 유리 투명도).
+    /// The frost is the tint over the glass (DewLook), so the grey is a light touch: the colour behind comes through
+    /// about as in the Dew design (a tenth or more of the light behind), and a higher glass transparency lets more
+    /// through, never less: 0.45 at the default 30, 0.30 at 75, at most 0.55. Enough stays that faint words keep 4.5:1
+    /// over a white or a black window behind.
+    public static float Amount(int see) => Math.Clamp(0.45f - (see - 30) * (0.15f / 45f), 0.30f, 0.55f);
 
-    /// 이슬's amount (its frost is the tint over the glass, DewLook): less of the grey than the default style's, so the
-    /// colour behind comes through about as in the Dew design (a tenth or more of the light behind), and a higher
-    /// glass transparency lets more through, never less: 0.45 at the default 30, 0.30 at 75, at most 0.55. Enough stays
-    /// that faint words keep 4.5:1 over a white or a black window behind.
-    public static float DewAmount(int see) => Math.Clamp(0.45f - (see - 30) * (0.15f / 45f), 0.30f, 0.55f);
-
-    /// 이슬's saturation of what is behind before the grey's luminosity goes in (the frame's saturate(160%)): the colour
-    /// that comes through the frost stays colour instead of greying.
-    public const float DewSaturation = 1.6f;
+    /// The saturation of what is behind before the grey's luminosity goes in (the Dew design's saturate(160%)): the
+    /// colour that comes through the frost stays colour instead of greying.
+    public const float Saturation = 1.6f;
 
     /// The effect description for the glass (an IGraphicsEffect, owned by the caller): Blend in luminosity mode of the
     /// source parameter Backdrop (`saturation` other than 1: through a ColorMatrix that saturates it first) and a Flood

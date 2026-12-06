@@ -94,7 +94,6 @@ internal sealed partial class SettingsView
                     s.GlassTransparency, 15, 75, 5, v => $"{v}%", v =>
                     {
                         s.GlassTransparency = v;
-                        Theme.P.Glass(v);
                         OwnGlass.Follow();
                     }, filter)));
         look.Add((s.GpuDrawing != Defaults.GpuDrawing, () =>

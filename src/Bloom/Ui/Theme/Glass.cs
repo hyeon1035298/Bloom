@@ -12,45 +12,11 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// Glass behind a WPF window: Bloom's own (OwnGlass: the blurred screen behind with a luminosity layer, so the words
-/// keep reading over a bright or dark window behind), or the DWM "transient window" acrylic when composition can't,
-/// over a client area extended into the frame; rounded corners, our own hairline border, no DWM show/hide animation
-/// (the launcher opens 100+ times a day — it must appear instantly).
+/// What every glass window shares beside its glass (DewGlass): hiding it while it draws its first frame (no DWM
+/// show/hide animation: the launcher opens 100+ times a day, it must appear instantly) and keeping a tool window out
+/// of Alt+Tab and the taskbar.
 internal static class Glass
 {
-    /// The hairline every glass window draws round itself: a rosy grey a step off the glass in each theme.
-    public static Color Border(bool dark) => dark ? Color.FromRgb(0x35, 0x2E, 0x31) : Color.FromRgb(0xD9, 0xD2, 0xD5);
-
-    /// The glass with Bloom's own hairline border.
-    public static void Apply(Window w, bool dark, bool acrylic) => Apply(w, dark, acrylic, Border(dark));
-
-    public static void Apply(Window w, bool dark, bool acrylic, Color border)
-    {
-        IntPtr hwnd = new WindowInteropHelper(w).Handle;
-        if (hwnd == IntPtr.Zero) return;
-        DewGlass.Leave(hwnd); // back from 이슬 (nothing for a window that never was)
-        int v = dark ? 1 : 0;
-        _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_USE_IMMERSIVE_DARK_MODE, ref v, 4);
-        int corner = Win32.DWMWCP_ROUND;
-        _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, 4);
-        int noAnim = 1;
-        _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_TRANSITIONS_FORCEDISABLED, ref noAnim, 4);
-        int colorRef = border.R | border.G << 8 | border.B << 16;
-        _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_BORDER_COLOR, ref colorRef, 4);
-        // no caption fill: the title-bar strip at the top shows the acrylic like the rest
-        int noCaption = Win32.DWMWA_COLOR_NONE;
-        _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_CAPTION_COLOR, ref noCaption, 4);
-        // the glass Bloom draws itself (OwnGlass), else DWM's acrylic
-        bool own = acrylic && OwnGlass.Show(w, hwnd, dark);
-        if (!own) OwnGlass.Hide(hwnd);
-        int backdrop = acrylic && !own ? Win32.DWMSBT_TRANSIENTWINDOW : Win32.DWMSBT_NONE;
-        _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, 4);
-        var m = acrylic ? new Win32.MARGINS { cxLeftWidth = -1, cxRightWidth = -1, cyTopHeight = -1, cyBottomHeight = -1 } : new Win32.MARGINS();
-        _ = Win32.DwmExtendFrameIntoClientArea(hwnd, ref m);
-        if (HwndSource.FromHwnd(hwnd) is { CompositionTarget: { } target })
-            target.BackgroundColor = acrylic ? Colors.Transparent : Colors.Black;
-    }
-
     /// Hides a window from the screen while it keeps drawing (DWM cloak). Opening under a cloak, the first frame on
     /// screen is the new one. Uncloaked, it was the one from before the last hide (or nothing yet, for a new window)
     /// over the bare backdrop: a light flash, measured on 0.12.2 on the first open after the idle trim. The acrylic only

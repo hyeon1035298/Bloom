@@ -68,26 +68,12 @@ internal static class GlassFrame
         return b;
     }
 
-    /// The theme now: the glass (or the solid colour without transparency effects) and the frame's border. In 이슬 the
-    /// window is one glass piece of 이슬's radius (DewGlass), and it goes back to the default glass when the style does.
+    /// The theme now: the window is one glass piece at the style's window radius (DewGlass); the glass's own window
+    /// draws it (the frame stays clear), or the frame draws it in the solid colour.
     public static void Paint(Window w, SmoothBorder frame)
     {
         IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
-        if (UiStyle.Dew)
-        {
-            PaintDew(w, hwnd, frame);
-            return;
-        }
-        if (DewGlass.Has(hwnd)) DewPaint.Bare(frame); // back from 이슬: the frame as it was built
-        frame.Background = Theme.Acrylic ? Theme.P.Tint : Theme.P.Solid;
-        if (hwnd != IntPtr.Zero)
-            Glass.Apply(w, Theme.P.Dark, Theme.Acrylic);
-    }
-
-    /// 이슬: the glass's own window draws the piece (the frame stays clear), or the frame draws it in the solid colour.
-    private static void PaintDew(Window w, IntPtr hwnd, SmoothBorder frame)
-    {
         var fill = hwnd != IntPtr.Zero ? DewGlass.Apply(w, Theme.P.Dark, Theme.Acrylic, (x, y, zoomed) => DewGlass.Whole(hwnd, x, y, zoomed)) : DewFill.Solid;
-        DewPaint.Piece(frame, fill, Radii.DewWindow);
+        DewPaint.Piece(frame, fill, Radii.GlassWindow);
     }
 }

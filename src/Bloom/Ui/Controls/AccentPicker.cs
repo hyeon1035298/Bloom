@@ -397,7 +397,7 @@ internal sealed class AccentPicker : Grid
 
         public Pair(bool dark, string name)
         {
-            p.Apply(dark, null, 0);
+            p.Apply(dark, null);
             var top = new DockPanel();
             var title = Theme.T(name, 12, p.Text, Theme.Medium);
             code = Theme.T("", 12, p.TextFaint, Theme.Regular);
