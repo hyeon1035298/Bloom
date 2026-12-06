@@ -114,9 +114,10 @@ internal sealed partial class ChatWindow : ILabHost
     /// The launcher's 디자인 실험실 command: the lab side, as it was left.
     public void ShowLab() => SetSide(true);
 
-    /// 새 실험 (its key, Ctrl+N, a kind card, Bloom Lens): a fresh session of the kind (the one picked last), its start
-    /// panel under the kind cards; `files` go to it as a drop would (a Lens capture).
-    public void NewExperiment(LabKind? kind = null, IReadOnlyList<string>? files = null)
+    /// 새 실험 (its key, Ctrl+N, a kind card, Bloom Lens, a home block): a fresh session of the kind (the one picked last),
+    /// its start panel under the kind cards; `files` go to it as a drop would (a Lens capture), `address` into Extract
+    /// Taste's address box.
+    public void NewExperiment(LabKind? kind = null, IReadOnlyList<string>? files = null, string? address = null)
     {
         if (!Settings.Current.LabOn) return;
         if (!labSide) SetSide(true, show: false);
@@ -125,6 +126,14 @@ internal sealed partial class ChatWindow : ILabHost
         labFresh = true;
         ShowView(LabViews.Create(LabStore.New(labKind), this));
         if (files is { Count: > 0 }) LabTake(files);
+        if (address is not null && labView?.AcceptAddress(address) == false) ShowToast(Tr("이 화면에 넣을 수 없는 주소입니다", "This address cannot be used here"));
+    }
+
+    /// A home block's listed experiment: its screen as it was left.
+    public void OpenExperiment(LabSession s)
+    {
+        if (!Settings.Current.LabOn) return;
+        OpenSession(s);
     }
 
     /// A listed session (its row, the filter's Enter): its screen as it was left.
@@ -325,7 +334,7 @@ internal sealed partial class ChatWindow : ILabHost
         list.Children.Add(none);
     }
 
-    private static string SessionTitle(LabSession s) => s.Title.Length > 0 ? s.Title : Tr("제목 없는 실험", "Untitled experiment");
+    private static string SessionTitle(LabSession s) => LabHomeBlocks.Title(s);
 
     private bool LabBusy(LabSession s) => labRunning.ContainsKey(s.Id) || (labView?.Session.Id == s.Id && labView.Busy) || s.Status == LabStatus.Running;
 

@@ -176,6 +176,8 @@ internal sealed class Settings
     public int Height { get; set; } = DefaultHeight;
     public const int DefaultWidth = 760, DefaultHeight = 476; // 설정 > 일반 > 런처 창 크기 puts it back to these
     public double HomeSplit { get; set; } = 0.5; // the home's left column's share when it has two, dragged between them (Ui\Controls\HomeColumns.cs)
+    public double[]? HomeSplit3 { get; set; } // where the home's three columns part (two fractions of its width, left to right); null = even
+    public int HomeColumnCount { get; set; } // the home's columns as picked in 홈 편집 (1–3); 0 = as before the pick: two from HomeColumns.TwoColumnWidth
 
     [JsonIgnore] private static Saver? saver;
     [JsonIgnore] public static Settings Current { get; private set; } = new();
@@ -253,7 +255,7 @@ internal sealed class Settings
     /// shows it.
     private static readonly string[] Unshown =
     [
-        nameof(HomeSplit), nameof(DocSize), nameof(ChatMaximized), nameof(ChatBounds), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
+        nameof(HomeSplit), nameof(HomeSplit3), nameof(DocSize), nameof(ChatMaximized), nameof(ChatBounds), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
         nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion), nameof(EverythingCardShown),
     ];
 

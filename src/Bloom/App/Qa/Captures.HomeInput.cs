@@ -77,7 +77,7 @@ internal static partial class Captures
         w.ToggleHomeEdit();
         await Task.Delay(700);
         var grid = w.HomeForQa;
-        bool two = grid.ActualWidth >= HomeColumns.TwoColumnWidth;
+        bool two = grid.Count > 1;
         log.AppendLine($"window {w.ActualWidth:0}x{w.ActualHeight:0} dip, home {(two ? "two columns" : "one column")}");
         log.AppendLine($"start: {Shown()}");
         // a column's top and end on the screen (one column: the home's); off the window too, the held mouse goes on
@@ -168,7 +168,7 @@ internal static partial class Captures
         }
 
         // "+ 블록 추가": the tile opens its cards
-        if (RowOf("home:tile:right") is { } tile)
+        if (RowOf(Launcher.TileId(grid.Count - 1)) is { } tile)
         {
             await RealClick(await Reach(tile, new Point(tile.ActualWidth / 2, tile.ActualHeight / 2)));
             Check(AnyCard(), "the tile opens the cards");
@@ -198,12 +198,12 @@ internal static partial class Captures
         RealKey(0x1B);
         await Task.Delay(400);
         Check(!AnyCard() && w.HomeEditing, "Esc closes the cards (still editing)");
-        for (int i = 0; i < 60 && w.Selected?.Id != "home:tile:right"; i++)
+        for (int i = 0; i < 60 && w.Selected?.Id != Launcher.TileId(grid.Count - 1); i++)
         {
             RealKey(0x28); // ↓
             await Task.Delay(60);
         }
-        Check(w.Selected?.Id == "home:tile:right", "↓ reaches the tile");
+        Check(w.Selected?.Id == Launcher.TileId(grid.Count - 1), "↓ reaches the tile");
         string last = Home.Hidden()[0].Key;
         RealKey(0x0D); // Enter
         await Task.Delay(500);
@@ -212,7 +212,7 @@ internal static partial class Captures
         await Task.Delay(500);
         Check(Home.IsOn(last), $"Enter on the card adds {last}");
         bool says = Descendants(grid).OfType<System.Windows.Controls.TextBlock>().Any(x => x.Text == Tr("숨긴 블록 없음 · 블록의 ✕로 숨기면 여기서 다시 추가할 수 있습니다", "No hidden blocks · Blocks hidden via ✕ can be re-added here"));
-        Check(Home.Hidden().Count > 0 || (RowOf("home:tile:right") is null && says), "nothing hidden: the tile says so, no row to stop on");
+        Check(Home.Hidden().Count > 0 || (RowOf(Launcher.TileId(grid.Count - 1)) is null && says), "nothing hidden: the tile says so, no row to stop on");
         await Snap(w, dir, "real-07-after-keys");
 
         RealKey(0x1B);

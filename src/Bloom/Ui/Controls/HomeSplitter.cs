@@ -6,9 +6,9 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// The thin handle between the home's two columns (HomeColumns lays it over the gap): pointed at, a ↔ cursor and a
+/// The thin handle between two of the home's columns (HomeColumns lays one over each gap): pointed at, a ↔ cursor and a
 /// short line; dragged, it tells where it is (Moved, in its panel's coordinates) and when it is let go (Done); a double
-/// click puts the columns back as they were (Reset). A press that does not move past the drag distance (a bare click, the
+/// click puts the columns back even (Reset). A press that does not move past the drag distance (a bare click, the
 /// first click of a double click) tells neither. The search line keeps the focus: a press here goes no further.
 internal sealed class HomeSplitter : FrameworkElement
 {
@@ -30,7 +30,7 @@ internal sealed class HomeSplitter : FrameworkElement
     public HomeSplitter()
     {
         Cursor = Cursors.SizeWE;
-        ToolTip = Tr("끌어서 두 열의 너비 조절 · 두 번 눌러 처음대로", "Drag to resize columns · Double-click to reset");
+        ToolTip = Tr("끌어서 열 너비 조절, 두 번 누르면 같은 너비로", "Drag to resize columns, double-click to even them out");
         ToolTipService.SetInitialShowDelay(this, 900);
     }
 

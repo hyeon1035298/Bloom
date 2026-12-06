@@ -154,6 +154,13 @@ internal sealed partial class Launcher
         homeShown = shown.Select(s => s.HomeKey).OfType<string>().ToHashSet();
         // 홈 편집: "+ 블록 추가" at the columns' ends (Launcher.HomeAdd.cs); a home edited is drawn anew each time
         if (HomeEditing && Mode == Mode.Root && box.Text.Length == 0) AddFeet(shown);
+        // the columns as picked and the cuts as kept (or as a settings file brought in has them)
+        if (Mode == Mode.Root && box.Text.Length == 0)
+        {
+            homeGrid.Picked = Home.Picked();
+            if (!homeGrid.Splitting)
+                for (int n = 2; n <= Home.MaxColumns; n++) homeGrid.SetCuts(n, KeptCuts(n));
+        }
         // the home: its blocks stay as the list holds them where they would show the same (Launcher.Kept.cs)
         string? look = null;
         List<string>? keys = null;
@@ -161,7 +168,6 @@ internal sealed partial class Launcher
         if (Mode == Mode.Root && box.Text.Length == 0 && shown.Count > 0 && shown.All(s => s.HomeKey is not null))
         {
             look = HomeLook();
-            if (!homeGrid.Splitting) homeGrid.Split = Settings.Current.HomeSplit; // as kept, or as a settings file brought in has it
             keys = [];
             foreach (var s in shown)
             {
@@ -184,11 +190,12 @@ internal sealed partial class Launcher
             homeGrid.Children.Clear();
             rows.Clear();
             strip = null;
+            if (HomeEditing && Mode == Mode.Root && box.Text.Length == 0) list.Children.Add(ColumnPicker()); // 1 · 2 · 3 over the blocks
             // the list as steps in order (a section's start, then its rows), so the late rows land where they belong
             var steps = new List<(Action run, bool row)>();
             Panel into = list;
             int first = opening ? ScreenRows() : FirstRows, need = first, counted = 0;
-            bool wide = HomeWide(), right = false;
+            int columns = HomeLaidOut(), column = 0;
             var holders = new UIElement?[shown.Count];
             var starts = new int[shown.Count];
             var strips = new FavStrip?[shown.Count];
@@ -198,10 +205,10 @@ internal sealed partial class Launcher
                 int at = n;
                 // the favorites row comes in the first go wherever it is: the home opens on it (Enter runs the first one)
                 if (sec.Strip) need = Math.Max(need, counted);
-                // two columns: the right one's first screen too (its rows come after all of the left one's)
-                if (wide && sec.HomeRight && !right)
+                // more columns: each one's first screen too (its rows come after all of those before it)
+                if (Math.Min(sec.HomeColumn, columns - 1) > column)
                 {
-                    right = true;
+                    column = Math.Min(sec.HomeColumn, columns - 1);
                     need = Math.Max(need, counted + first);
                 }
                 steps.Add((() =>
@@ -305,7 +312,7 @@ internal sealed partial class Launcher
                 tools = HomeTools(homeKey, s);
                 blockBox.Children.Add(tools);
             }
-            HomeColumns.SetRight(blockBox, s.HomeRight);
+            HomeColumns.SetColumn(blockBox, s.HomeColumn);
             if (homeGrid.Parent is null) list.Children.Add(homeGrid);
             homeGrid.Children.Add(blockBox);
             holder = blockBox;
@@ -356,7 +363,7 @@ internal sealed partial class Launcher
     private Row AddRow(ResultItem item)
     {
         Row r = item.Data is HomeAdd add ? FootRow(item, add) : item.Data is HomeCommands.Tile tile ? Row.AddTile(item, tile.Open)
-            : item.Data is HomeCommands.Card ? Row.Card(item) : item.Kind == ItemKind.Calc ? Row.Calc(item) : Split || Mode == Mode.Calendar ? Row.Compact(item, Mode is Mode.Clipboard or Mode.Calendar) : Row.Result(item);
+            : item.Data is HomeCommands.Card ? Row.Card(item) : item.Data is LabHomeBlocks.Start ? Row.Card(item, LabStartAboutLines) : item.Data is LabHomeBlocks.Drop drop ? LabDropRow(item, drop) : item.Kind == ItemKind.Calc ? Row.Calc(item) : Split || Mode == Mode.Calendar ? Row.Compact(item, Mode is Mode.Clipboard or Mode.Calendar) : Row.Result(item);
         r.Clicked = () =>
         {
             Select(rows.IndexOf(r), false);

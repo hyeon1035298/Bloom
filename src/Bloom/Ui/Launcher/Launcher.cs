@@ -257,6 +257,7 @@ internal sealed partial class Launcher : Window, IChatHost
         };
         WireSizing();
         WireHomeGrid();
+        current = this;
 
         WireAttachments();
         box.TextChanged += (_, _) => OnText();

@@ -26,12 +26,12 @@ internal sealed partial class Launcher
     private string? homeLook;
 
     /// What the list's look hangs on besides its sections: the language, the icon style, 홈 편집 with the blocks' order
-    /// and columns and whether there are two (the block tools' ▲ ▼ ‹ ›), the preview split and the screen's scale (text
+    /// and columns and how many are laid out (the block tools' ▲ ▼ ‹ ›), the preview split and the screen's scale (text
     /// is laid out for it). The columns themselves follow the width as it changes (HomeColumns).
     private string HomeLook()
     {
         bool editing = HomeEditing || ShowHomeToolsForQa;
-        return $"{Lang.Code}|{Settings.Current.IconStyle}|{editing}|{Home.Arrangement()}|{editing && HomeWide()}|{Split}|{VisualTreeHelper.GetDpi(this).PixelsPerDip}";
+        return $"{Lang.Code}|{Settings.Current.IconStyle}|{editing}|{Home.Arrangement()}|{(editing ? HomeLaidOut() : 0)}|{Split}|{VisualTreeHelper.GetDpi(this).PixelsPerDip}";
     }
 
     /// A section's key. A widget is made here to be read (its words, colours and sizes): `widget` is that one, for the
@@ -39,7 +39,7 @@ internal sealed partial class Launcher
     internal static string SectionKey(Section s, out FrameworkElement? widget)
     {
         var b = new StringBuilder().Append('\u001d').Append(s.Title).Append('\u001f').Append(s.Note).Append('\u001f').Append(s.HomeKey)
-            .Append('\u001f').Append(s.Strip).Append(s.Fallback).Append(s.Reload is null ? "" : "↻").Append(s.HomeRight).Append(s.Collapsed)
+            .Append('\u001f').Append(s.Strip).Append(s.Fallback).Append(s.Reload is null ? "" : "↻").Append(s.HomeColumn).Append(s.Collapsed)
             .Append('\u001f').Append(s.HomeCount);
         widget = s.Widget?.Invoke();
         if (widget is not null) Look(b, widget);
@@ -110,7 +110,7 @@ internal sealed partial class Launcher
     };
 
     /// The home the list holds, brought up to date in place (Render): false when it can't be (another home, blocks
-    /// in another order, more new rows than come at once — in two columns, twice the rows show), then the home is drawn
+    /// in another order, more new rows than come at once — in more columns, as many times the rows show), then the home is drawn
     /// anew. `made`: widgets made for the keys.
     private bool KeepHome(List<Section> shown, string look, List<string> keys, Dictionary<Section, FrameworkElement> made)
     {
@@ -122,7 +122,7 @@ internal sealed partial class Launcher
             if (home[i].HomeKey != shown[i].HomeKey) return false;
             if (shown[i].Widget is null && !shown[i].Strip) build += shown[i].Items.Count;
         }
-        if (build > (opening ? ScreenRows() : FirstRows) * (HomeWide() ? 2 : 1)) return false;
+        if (build > (opening ? ScreenRows() : FirstRows) * HomeLaidOut()) return false;
         for (int i = 0; i < shown.Count; i++)
         {
             var b = home[i];

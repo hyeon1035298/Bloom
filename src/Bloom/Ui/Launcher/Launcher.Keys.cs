@@ -141,6 +141,12 @@ internal sealed partial class Launcher
             e.Handled = true;
             return;
         }
+        // a 디자인 실험실 block's drop row selected: what is copied goes to a new experiment (Launcher.HomeLab.cs)
+        if (ctrl && !shift && key == Key.V && PasteToLab())
+        {
+            e.Handled = true;
+            return;
+        }
         if (Mode == Mode.Chat)
         {
             ChatKey(key, ctrl, shift, e);

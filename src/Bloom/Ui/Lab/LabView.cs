@@ -52,5 +52,8 @@ internal abstract class LabView : Grid, IDisposable
     /// Files dropped on the window or pasted while this screen shows (a reference picture, a capture): true when taken.
     public virtual bool Accept(IReadOnlyList<string> files) => false;
 
+    /// A web address handed to the screen (dropped or pasted on Extract Taste's home block): true when taken.
+    public virtual bool AcceptAddress(string address) => false;
+
     public virtual void Dispose() => Stop();
 }

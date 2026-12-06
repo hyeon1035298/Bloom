@@ -1,30 +1,36 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Bloom.Core;
 
 namespace Bloom.Ui;
 
-/// The home's blocks: one column, or two side by side once the list is TwoColumnWidth wide (text keeps its size, so a
-/// zoomed launcher needs more room for them). A block's column is Right; the blocks come in with the left column's
-/// first (Core\Home.cs), so in one column they stack in that order. A Foot (홈 편집's "+ 블록 추가") ends its column.
+/// The home's blocks in one to three columns side by side. How many: the count picked in 홈 편집 (Picked, 1–3) as far as
+/// the list's width holds each at least ColumnMin; before a pick (0) one, or two once the list is TwoColumnWidth wide
+/// (text keeps its size, so a zoomed launcher needs more room for them). A block's column is Column; one past those laid
+/// out stands at the end of the last one, in its order. The blocks come in column by column (Core\Home.cs), so in one
+/// column they stack in that order. A Foot (홈 편집's "+ 블록 추가") ends its column.
 /// While 홈 편집 drags, the block held is out of its column (Lift: drawn where it was picked up, its RenderTransform
 /// takes it along) and a gap opens where it would land (OpenGap), drawn as a dashed slot.
-/// Two columns share the width by Split (the left one's share; half by default), each at least ColumnMin wide. A handle
-/// over the gap between them (HomeSplitter) drags it live and a double click puts it back at half; either way SplitSet
-/// tells the share to keep. It is the panel's own visual, not one of its Children (the blocks).
+/// The columns share the width by Cuts (where each but the last ends, as fractions of the width; even by default), each
+/// at least ColumnMin wide. A handle over each gap between two (HomeSplitter) drags it live and a double click puts them
+/// back even; either way SplitSet tells the cuts to keep. The handles are the panel's own visuals, not among its
+/// Children (the blocks).
 internal sealed class HomeColumns : Panel
 {
-    /// The list's width (dip, after Bloom's zoom) from which the home has two columns: the default launcher (760) has
-    /// one, one about 1000 wide two.
+    /// The list's width (dip, after Bloom's zoom) from which a home with no count picked has two columns: the default
+    /// launcher (760) has one, one about 1000 wide two.
     public const double TwoColumnWidth = 960;
 
-    public static readonly DependencyProperty RightProperty = DependencyProperty.RegisterAttached("Right", typeof(bool), typeof(HomeColumns),
-        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
+    public static readonly DependencyProperty ColumnProperty = DependencyProperty.RegisterAttached("Column", typeof(int), typeof(HomeColumns),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
 
-    public static bool GetRight(UIElement e) => (bool)e.GetValue(RightProperty);
+    public static int GetColumn(UIElement e) => (int)e.GetValue(ColumnProperty);
 
-    public static void SetRight(UIElement e, bool right) => e.SetValue(RightProperty, right);
+    public static void SetColumn(UIElement e, int column) => e.SetValue(ColumnProperty, column);
 
     public static readonly DependencyProperty FootProperty = DependencyProperty.RegisterAttached("Foot", typeof(bool), typeof(HomeColumns),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
@@ -33,85 +39,149 @@ internal sealed class HomeColumns : Panel
 
     public static void SetFoot(UIElement e, bool foot) => e.SetValue(FootProperty, foot);
 
-    public static bool Wide(double width) => width >= TwoColumnWidth;
-
-    /// The left column's share of the width as it has always been: half.
-    public const double DefaultSplit = 0.5;
-
     /// The narrowest a column gets (dip): a row's icon, title and accessory, a widget's cards, the edit tools' pill, and
     /// 세션별 사용량's rows (their tail gives way before the title, NameTail).
     public const double ColumnMin = 360;
 
-    /// A kept share as one to lay out by: between 0 and 1 (not at either end), else the default (a settings file from
-    /// before the handle has none, or one edited by hand).
-    public static double Share(double split) => double.IsFinite(split) && split > 0 && split < 1 ? split : DefaultSplit;
-
-    /// The left column's width in a list `width` wide: its share, kept so each column is at least ColumnMin wide (a list
-    /// too narrow for two of them: halves).
-    public static double LeftWidth(double width, double split) =>
-        width < 2 * ColumnMin ? width / 2 : Math.Clamp(width * Share(split), ColumnMin, width - ColumnMin);
-
-    /// The share the handle gives put at `x` in a list `width` wide, kept as LeftWidth keeps it.
-    public static double SplitAt(double x, double width) =>
-        width < 2 * ColumnMin || !double.IsFinite(x) ? DefaultSplit : Math.Clamp(x, ColumnMin, width - ColumnMin) / width;
-
-    private double split = DefaultSplit;
-
-    /// The left column's share when there are two (Share keeps it sane).
-    public double Split
+    /// The columns a list `width` wide shows: `picked` (1–3) as far as each is ColumnMin wide (at least one); none
+    /// picked (0), two from TwoColumnWidth, else one.
+    public static int Fit(double width, int picked)
     {
-        get => split;
+        if (picked <= 0) return width >= TwoColumnWidth ? 2 : 1;
+        int room = double.IsFinite(width) ? (int)Math.Floor(width / ColumnMin) : picked;
+        return Math.Clamp(room, 1, Math.Min(picked, Home.MaxColumns));
+    }
+
+    /// Even cuts for `count` columns: where each but the last ends (fractions of the width).
+    public static double[] Even(int count) => Enumerable.Range(1, Math.Max(0, count - 1)).Select(i => (double)i / count).ToArray();
+
+    /// Kept cuts as ones to lay `count` columns out by: rising, between 0 and 1 (not at either end), one fewer than the
+    /// columns; else even (a settings file from before the handles has none, or one edited by hand).
+    public static double[] Sane(IReadOnlyList<double>? cuts, int count)
+    {
+        if (cuts is null || cuts.Count != count - 1) return Even(count);
+        double last = 0;
+        foreach (double c in cuts)
+        {
+            if (!double.IsFinite(c) || c <= last || c >= 1) return Even(count);
+            last = c;
+        }
+        return cuts.ToArray();
+    }
+
+    /// Where the columns start in a list `width` wide, and the list's end (count + 1 edges): each at the cut kept, held so
+    /// every column is at least ColumnMin wide (a list too narrow for them all at their least: even).
+    public static double[] Edges(double width, IReadOnlyList<double> cuts)
+    {
+        int count = cuts.Count + 1;
+        var edges = new double[count + 1];
+        edges[count] = width;
+        if (width < count * ColumnMin)
+        {
+            for (int i = 1; i < count; i++) edges[i] = width * i / count;
+            return edges;
+        }
+        for (int i = 1; i < count; i++)
+            edges[i] = Math.Clamp(width * cuts[i - 1], edges[i - 1] + ColumnMin, width - (count - i) * ColumnMin);
+        return edges;
+    }
+
+    /// The cuts with cut `i` put at `x` in a list `width` wide, held between its neighbours as Edges holds it.
+    public static double[] CutAt(IReadOnlyList<double> cuts, int i, double x, double width)
+    {
+        var edges = Edges(width, cuts);
+        int count = cuts.Count + 1;
+        var next = cuts.ToArray();
+        if (width < count * ColumnMin || !double.IsFinite(x)) return Even(count);
+        next[i] = Math.Clamp(x, edges[i] + ColumnMin, edges[i + 2] - ColumnMin) / width;
+        return next;
+    }
+
+    private int picked;
+
+    /// The count picked in 홈 편집 (0: none, two from TwoColumnWidth).
+    public int Picked
+    {
+        get => picked;
         set
         {
-            value = Share(value);
-            if (value == split) return;
-            split = value;
+            if (value == picked) return;
+            picked = value;
             InvalidateMeasure();
         }
     }
 
-    /// The handle being dragged (the share not kept yet).
-    public bool Splitting => splitter.Dragging;
+    private readonly Dictionary<int, double[]> cuts = new() { [2] = Even(2), [3] = Even(3) };
 
-    /// The handle let go after a drag, or double-clicked: the share to keep (the Launcher saves it only when it changed).
-    public event Action<double>? SplitSet;
+    /// Where `count` columns part (Sane keeps them so).
+    public double[] CutsFor(int count) => count >= 2 && cuts.TryGetValue(count, out var c) ? c : [];
 
-    private readonly HomeSplitter splitter = new();
+    /// Kept cuts for `count` columns, as the home is drawn.
+    public void SetCuts(int count, IReadOnlyList<double>? kept)
+    {
+        if (count < 2) return;
+        var next = Sane(kept, count);
+        if (cuts.TryGetValue(count, out var now) && now.SequenceEqual(next)) return;
+        cuts[count] = next;
+        if (count == Count) InvalidateMeasure();
+    }
+
+    /// A handle being dragged (the cuts not kept yet).
+    public bool Splitting => splitters.Any(s => s.Dragging);
+
+    /// A handle let go after a drag, or double-clicked: the columns laid out and the cuts to keep for them (the Launcher
+    /// saves them only when they changed).
+    public event Action<int, double[]>? SplitSet;
+
+    private readonly HomeSplitter[] splitters = new HomeSplitter[Home.MaxColumns - 1];
 
     public HomeColumns()
     {
-        AddVisualChild(splitter);
-        splitter.Moved += x => Split = SplitAt(x, ActualWidth);
-        splitter.Done += () => SplitSet?.Invoke(split);
-        splitter.Reset += ResetSplit;
+        for (int i = 0; i < splitters.Length; i++)
+        {
+            int at = i;
+            var s = new HomeSplitter();
+            splitters[i] = s;
+            AddVisualChild(s);
+            s.Moved += x =>
+            {
+                if (at >= Count - 1) return;
+                cuts[Count] = CutAt(CutsFor(Count), at, x, ActualWidth);
+                InvalidateMeasure();
+            };
+            s.Done += () => SplitSet?.Invoke(Count, CutsFor(Count));
+            s.Reset += ResetSplit;
+        }
     }
 
-    /// Back at half (the handle double-clicked), told to be kept.
+    /// Back even (a handle double-clicked), told to be kept.
     public void ResetSplit()
     {
-        Split = DefaultSplit;
-        SplitSet?.Invoke(split);
+        if (Count < 2) return;
+        cuts[Count] = Even(Count);
+        InvalidateMeasure();
+        SplitSet?.Invoke(Count, CutsFor(Count));
     }
 
-    /// The blocks, then the handle over them.
-    protected override int VisualChildrenCount => base.VisualChildrenCount + 1;
+    /// The blocks, then the handles over them.
+    protected override int VisualChildrenCount => base.VisualChildrenCount + splitters.Length;
 
-    protected override Visual GetVisualChild(int index) => index == base.VisualChildrenCount ? splitter : base.GetVisualChild(index);
+    protected override Visual GetVisualChild(int index) => index >= base.VisualChildrenCount ? splitters[index - base.VisualChildrenCount] : base.GetVisualChild(index);
 
-    /// QA: the handle between the columns.
-    public HomeSplitter SplitterForQa => splitter;
+    /// QA: the handle after column `i` (the first: between the first two).
+    public HomeSplitter SplitterForQa(int i = 0) => splitters[i];
 
-    /// QA: a column's width as laid out (two columns: the right one's or the left one's).
-    public double ColumnWidthForQa(bool right) => ColumnBox(right ? 1 : 0, ActualWidth, Two).width;
+    /// QA: a column's width as laid out.
+    public double ColumnWidthForQa(int column) => ColumnBox(column, ActualWidth).width;
 
-    /// Two columns as last laid out; Flipped when that changes (the edit tools' ▲ ▼ go by it).
-    public bool Two { get; private set; }
+    /// The columns as last laid out; Flipped when that changes (the edit tools' ▲ ▼ ‹ › and the feet go by it).
+    public int Count { get; private set; } = 1;
 
     public event Action? Flipped;
 
     private UIElement? held; // the block 홈 편집 holds: out of its column
     private Point heldAt; // … drawn here (its place when it was picked up)
-    private (bool right, UIElement? below, double height)? gap; // the room where it would land: before `below`, else at its column's end
+    private (int column, UIElement? below, double height)? gap; // the room where it would land: before `below`, else at its column's end
     private Rect gapBox; // … as laid out
 
     /// A block picked up (its column closes up behind it) or, null, the one held put back; either way no gap.
@@ -124,10 +194,10 @@ internal sealed class HomeColumns : Panel
         InvalidateVisual();
     }
 
-    /// A gap `height` tall before `below`, or (null) at the end of its column (`right`, when there are two); 0: none.
-    public void OpenGap(bool right, UIElement? below, double height)
+    /// A gap `height` tall before `below`, or (null) at the end of its column (`column`, as laid out); 0: none.
+    public void OpenGap(int column, UIElement? below, double height)
     {
-        (bool, UIElement?, double)? to = height > 0 ? (right, below, height) : null;
+        (int, UIElement?, double)? to = height > 0 ? (column, below, height) : null;
         if (gap.Equals(to)) return;
         gap = to;
         InvalidateMeasure();
@@ -137,67 +207,71 @@ internal sealed class HomeColumns : Panel
     /// The gap as last laid out (Rect.Empty: none).
     public Rect GapBox => gap is null ? Rect.Empty : gapBox;
 
-    private static int Column(UIElement c, bool two) => two && GetRight(c) ? 1 : 0;
+    private int Column(UIElement c) => Math.Clamp(GetColumn(c), 0, Count - 1);
 
-    /// Where each column starts and how wide it is, in a list `width` wide.
-    private (double x, double width) ColumnBox(int col, double width, bool two)
+    /// Where column `col` starts and how wide it is, in a list `width` wide.
+    private (double x, double width) ColumnBox(int col, double width)
     {
-        if (!two) return (0, width);
-        double left = LeftWidth(width, split);
-        return col == 0 ? (0, left) : (left, width - left);
+        if (Count < 2) return (0, width);
+        var edges = Edges(width, CutsFor(Count));
+        col = Math.Clamp(col, 0, Count - 1);
+        return (edges[col], edges[col + 1] - edges[col]);
     }
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        bool two = !double.IsInfinity(availableSize.Width) && Wide(availableSize.Width);
-        if (two != Two)
+        int count = double.IsInfinity(availableSize.Width) ? 1 : Fit(availableSize.Width, picked);
+        if (count != Count)
         {
-            Two = two;
+            Count = count;
             Flipped?.Invoke();
         }
         double widest = 0;
-        var tall = new double[2];
+        var tall = new double[Count];
         foreach (UIElement c in InternalChildren)
         {
-            c.Measure(new Size(ColumnBox(Column(c, two), availableSize.Width, two).width, double.PositiveInfinity));
+            c.Measure(new Size(ColumnBox(Column(c), availableSize.Width).width, double.PositiveInfinity));
             widest = Math.Max(widest, c.DesiredSize.Width);
-            if (c != held) tall[Column(c, two)] += c.DesiredSize.Height;
+            if (c != held) tall[Column(c)] += c.DesiredSize.Height;
         }
-        if (gap is { } g) tall[two && g.right ? 1 : 0] += g.height;
-        splitter.Measure(new Size(HomeSplitter.Thick, double.PositiveInfinity));
-        return new Size(double.IsInfinity(availableSize.Width) ? widest : availableSize.Width, Math.Max(tall[0], tall[1]));
+        if (gap is { } g) tall[Math.Clamp(g.column, 0, Count - 1)] += g.height;
+        foreach (var s in splitters) s.Measure(new Size(HomeSplitter.Thick, double.PositiveInfinity));
+        return new Size(double.IsInfinity(availableSize.Width) ? widest : availableSize.Width, tall.Max());
     }
 
-    /// Each column's blocks in order, the gap among them, then its foot; the held block where it was picked up; the
-    /// handle over the gap between two columns (none in one).
+    /// Each column's blocks in order, the gap among them, then its foot; the held block where it was picked up; a handle
+    /// over each gap between two columns (none in one).
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var y = new double[2];
+        var y = new double[Count];
         void Open(int col)
         {
-            var (x, width) = ColumnBox(col, finalSize.Width, Two);
+            var (x, width) = ColumnBox(col, finalSize.Width);
             gapBox = new Rect(x, y[col], width, gap!.Value.height);
             y[col] += gap.Value.height;
         }
         void Place(UIElement c)
         {
-            int col = Column(c, Two);
-            var (x, width) = ColumnBox(col, finalSize.Width, Two);
+            int col = Column(c);
+            var (x, width) = ColumnBox(col, finalSize.Width);
             c.Arrange(new Rect(x, y[col], width, c.DesiredSize.Height));
             y[col] += c.DesiredSize.Height;
         }
         foreach (UIElement c in InternalChildren)
         {
             if (c == held || GetFoot(c)) continue;
-            if (gap is { } g && g.below == c) Open(Column(c, Two));
+            if (gap is { } g && g.below == c) Open(Column(c));
             Place(c);
         }
-        if (gap is { } end && end.below is null) Open(Two && end.right ? 1 : 0);
+        if (gap is { } end && end.below is null) Open(Math.Clamp(end.column, 0, Count - 1));
         foreach (UIElement c in InternalChildren)
             if (c != held && GetFoot(c)) Place(c);
-        if (held is not null) held.Arrange(new Rect(heldAt.X, heldAt.Y, ColumnBox(Column(held, Two), finalSize.Width, Two).width, held.DesiredSize.Height));
-        double between = ColumnBox(1, finalSize.Width, Two).x;
-        splitter.Arrange(Two ? new Rect(between - HomeSplitter.Thick / 2, 0, HomeSplitter.Thick, finalSize.Height) : new Rect(0, 0, 0, 0));
+        if (held is not null) held.Arrange(new Rect(heldAt.X, heldAt.Y, ColumnBox(Column(held), finalSize.Width).width, held.DesiredSize.Height));
+        for (int i = 0; i < splitters.Length; i++)
+        {
+            double between = ColumnBox(i + 1, finalSize.Width).x;
+            splitters[i].Arrange(i < Count - 1 ? new Rect(between - HomeSplitter.Thick / 2, 0, HomeSplitter.Thick, finalSize.Height) : new Rect(0, 0, 0, 0));
+        }
         return finalSize;
     }
 
@@ -210,22 +284,30 @@ internal sealed class HomeColumns : Panel
         dc.DrawGeometry(Theme.P.AccentSoft, line, SmoothBorder.Shape(new Rect(gapBox.X + 12, gapBox.Y + 4, gapBox.Width - 24, gapBox.Height - 8), Radii.Card(10)));
     }
 
-    /// Where a block (or a card) let go at `p` would land, in the columns as they would be without the held block and the
-    /// gap (so the gap opening does not move it on): its column when there are two (the one under `p`; null in one), and
-    /// the blocks just above and below the gap nearest `p` there.
-    public (bool? right, UIElement? above, UIElement? below) DropAt(Point p)
+    /// The column as laid out under `x` (0 in one).
+    public int ColumnAt(double x)
     {
-        bool right = Two && p.X >= ColumnBox(1, ActualWidth, true).x;
+        for (int col = Count - 1; col > 0; col--)
+            if (x >= ColumnBox(col, ActualWidth).x) return col;
+        return 0;
+    }
+
+    /// Where a block (or a card) let go at `p` would land, in the columns as they would be without the held block and the
+    /// gap (so the gap opening does not move it on): the column under `p` (as laid out; 0 in one), and the blocks just
+    /// above and below the gap nearest `p` there.
+    public (int column, UIElement? above, UIElement? below) DropAt(Point p)
+    {
+        int col = ColumnAt(p.X);
         double y = 0;
         UIElement? above = null;
         foreach (UIElement c in InternalChildren)
         {
-            if (c == held || GetFoot(c) || c.Visibility != Visibility.Visible || (Two && GetRight(c) != right)) continue;
+            if (c == held || GetFoot(c) || c.Visibility != Visibility.Visible || Column(c) != col) continue;
             double h = c.DesiredSize.Height;
-            if (p.Y < y + h / 2) return (Two ? right : null, above, c);
+            if (p.Y < y + h / 2) return (col, above, c);
             above = c;
             y += h;
         }
-        return (Two ? right : null, above, null);
+        return (col, above, null);
     }
 }

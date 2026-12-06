@@ -11,10 +11,10 @@ using Bloom.Core;
 namespace Bloom.Ui;
 
 /// The home's blocks in their columns (HomeColumns), and 홈 편집's drag: a block picked up by its header row (≡ and
-/// title included) or a hidden block's card from "+ 블록 추가" (Launcher.HomeAdd.cs), put down in a gap of either
+/// title included) or a hidden block's card from "+ 블록 추가" (Launcher.HomeAdd.cs), put down in a gap of any
 /// column. Once the mouse has moved a little it lifts — a block out of its column onto a raised plate, a card alike —
-/// and follows the mouse, and a gap opens where it would land: in two columns in the column under the mouse, in one
-/// the gap's neighbours choose its column (Home.Drop). The list scrolls near its ends; Esc puts it back. A press let go
+/// and follows the mouse, and a gap opens where it would land: in the column under the mouse, and in one column (or the
+/// last one, with columns folded into it) the gap's neighbours choose its column among those (Home.Drop). The list scrolls near its ends; Esc puts it back. A press let go
 /// where it was is a click: on a block's title it folds the block, on a card it adds the card's block.
 /// Data that changes meanwhile refreshes the list once the drag is over. Drawn anew under the mouse, the held block lost
 /// the mouse, the drag ended, and the button let go then ran the row under it (seen with real input:
@@ -49,13 +49,15 @@ internal sealed partial class Launcher
     /// A home whose columns come or go while it is edited gets its tools anew, looked at as that comes (a drag on by
     /// then, begun after the flip too: once it is let go, its drop taken against the columns as they are then).
     /// The release of a hold that lost the mouse (EndHold) goes to nothing, wherever it comes; a new press ends that.
-    /// The columns' share is kept once the handle between them is let go or double-clicked (read as the home is drawn).
+    /// The columns' cuts are kept once a handle between them is let go or double-clicked (read as the home is drawn):
+    /// two columns' in HomeSplit as always, three's in HomeSplit3.
     private void WireHomeGrid()
     {
-        homeGrid.SplitSet += share =>
+        homeGrid.SplitSet += (count, cuts) =>
         {
-            if (share == HomeColumns.Share(Settings.Current.HomeSplit)) return; // as kept: nothing to save
-            Settings.Current.HomeSplit = share;
+            if (cuts.SequenceEqual(KeptCuts(count))) return; // as kept: nothing to save
+            if (count == 2) Settings.Current.HomeSplit = cuts[0];
+            else Settings.Current.HomeSplit3 = cuts;
             Settings.Save();
         };
         homeGrid.Flipped += () => Dispatcher.BeginInvoke(() =>
@@ -189,34 +191,34 @@ internal sealed partial class Launcher
         double y = homeGrid.TranslatePoint(p, scroll).Y;
         if (y < 28) scroll.ScrollToVerticalOffset(scroll.VerticalOffset - 16);
         else if (y > scroll.ActualHeight - 28) scroll.ScrollToVerticalOffset(scroll.VerticalOffset + 16);
-        var (right, _, below) = homeGrid.DropAt(p);
-        homeGrid.OpenGap(right is true, below, h.Gap);
+        var (column, _, below) = homeGrid.DropAt(p);
+        homeGrid.OpenGap(column, below, h.Gap);
         // laid out first: a card's foot moves down as the gap opens above it; in one column it goes up and down only
         homeGrid.UpdateLayout();
         var lifted = h.Block ?? h.Source;
         var move = (TranslateTransform)lifted.RenderTransform;
         var at = lifted.TranslatePoint(new Point(-move.X, -move.Y), homeGrid);
-        move.X = homeGrid.Two ? p.X - h.Grab.X - at.X : 0;
+        move.X = homeGrid.Count > 1 ? p.X - h.Grab.X - at.X : 0;
         move.Y = p.Y - h.Grab.Y - at.Y;
     }
 
-    /// Where what is held would land let go at `p`, in the columns as laid out now: the blocks around the gap and its
-    /// column (HomeColumns.DropAt).
-    private (string? above, string? below, bool? right) DropTarget(Point p)
+    /// Where what is held would land let go at `p`, in the columns as laid out now: the blocks around the gap, its
+    /// column and how many there are (HomeColumns.DropAt).
+    private (string? above, string? below, int column, int columns) DropTarget(Point p)
     {
-        var (right, above, below) = homeGrid.DropAt(p);
-        return ((above as FrameworkElement)?.Tag as string, (below as FrameworkElement)?.Tag as string, right);
+        var (column, above, below) = homeGrid.DropAt(p);
+        return ((above as FrameworkElement)?.Tag as string, (below as FrameworkElement)?.Tag as string, column, homeGrid.Count);
     }
 
     /// Let go after a drag: the block where the gap was, or the card's block on there.
-    private void Put(Hold h, (string? above, string? below, bool? right) to)
+    private void Put(Hold h, (string? above, string? below, int column, int columns) to)
     {
         if (h.Block is null)
         {
-            AddBlock(h.Key, null, to);
+            AddBlock(h.Key, to.column, to.columns, to);
             return;
         }
-        Home.Drop(h.Key, to.above, to.below, to.right);
+        Home.Drop(h.Key, to.above, to.below, to.column, to.columns);
         Refresh(true);
     }
 
@@ -236,7 +238,7 @@ internal sealed partial class Launcher
             homeGrid.Lift(null);
             return;
         }
-        homeGrid.OpenGap(false, null, 0);
+        homeGrid.OpenGap(0, null, 0);
         if (h.Raised is not null) Panel.SetZIndex(h.Raised, 0);
         var card = (Row)h.Source;
         card.Unlift();

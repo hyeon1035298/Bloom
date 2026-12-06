@@ -117,9 +117,6 @@ internal sealed partial class Launcher
     /// The home blocks shown as last drawn (their ▲ ▼ ‹ › go past these only).
     private HashSet<string> homeShown = [];
 
-    /// Whether the home is two columns at the list's width now (before the first layout: at the window's).
-    private bool HomeWide() => HomeColumns.Wide(body.ActualWidth > 0 ? body.ActualWidth : Width / Theme.Scale);
-
     /// A block's header: folded to its header, or open again.
     private void FoldBlock(string key, bool folded)
     {
@@ -143,12 +140,12 @@ internal sealed partial class Launcher
     }
 
     /// A home block's tools (top right, over its header): − n + for a list's rows, ≡ to drag it (as its whole header row
-    /// does, Launcher.HomeDrag.cs), ▲ ▼ a place up or down as laid out (one column: through both), ‹ › to the other
-    /// column, ✕ to hide it. Drawn from the block's section `s` (its column and count), which its kept key holds
-    /// (Launcher.Kept.cs).
+    /// does, Launcher.HomeDrag.cs), ▲ ▼ a place up or down as laid out (one column: through them all), ‹ › to the column
+    /// before or after (as laid out; in one column among those the blocks are kept in, none when one is picked), ✕ to
+    /// hide it. Drawn from the block's section `s` (its column and count), which its kept key holds (Launcher.Kept.cs).
     private FrameworkElement HomeTools(string key, Section s)
     {
-        bool wide = HomeWide(), right = s.HomeRight;
+        int columns = HomeLaidOut(), across = columns > 1 ? columns : Home.Kept();
         var shownNow = homeShown;
         void Then(Action change)
         {
@@ -163,12 +160,19 @@ internal sealed partial class Launcher
         }
         var grip = HomeViews.EditButton(G.Grip, Tr("끌어서 옮기기", "Drag to move"), true, null);
         grip.Cursor = Cursors.SizeAll;
-        var bar = HomeViews.Pill(grip,
-            HomeViews.EditButton(G.Up, Tr("위로", "Move Up"), Home.CanStep(key, -1, wide, shownNow), () => Then(() => Home.Step(key, -1, wide, shownNow))),
-            HomeViews.EditButton(G.Down, Tr("아래로", "Move Down"), Home.CanStep(key, 1, wide, shownNow), () => Then(() => Home.Step(key, 1, wide, shownNow))),
-            HomeViews.EditButton(G.Left, Tr("왼쪽 열로", "Move to left column"), right, () => Then(() => Home.MoveAcross(key, shownNow))),
-            HomeViews.EditButton(G.Right, Tr("오른쪽 열로", "Move to right column"), !right, () => Then(() => Home.MoveAcross(key, shownNow))),
-            HomeViews.EditButton(G.Close, Tr("홈에서 숨기기", "Hide from Home"), true, Hide));
+        var buttons = new List<UIElement>
+        {
+            grip,
+            HomeViews.EditButton(G.Up, Tr("위로", "Move Up"), Home.CanStep(key, -1, columns, shownNow), () => Then(() => Home.Step(key, -1, columns, shownNow))),
+            HomeViews.EditButton(G.Down, Tr("아래로", "Move Down"), Home.CanStep(key, 1, columns, shownNow), () => Then(() => Home.Step(key, 1, columns, shownNow))),
+        };
+        if (across > 1)
+        {
+            buttons.Add(HomeViews.EditButton(G.Left, Tr("왼쪽 열로", "Move to left column"), Home.CanMoveAcross(key, -1, across), () => Then(() => Home.MoveAcross(key, -1, across, shownNow))));
+            buttons.Add(HomeViews.EditButton(G.Right, Tr("오른쪽 열로", "Move to right column"), Home.CanMoveAcross(key, 1, across), () => Then(() => Home.MoveAcross(key, 1, across, shownNow))));
+        }
+        buttons.Add(HomeViews.EditButton(G.Close, Tr("홈에서 숨기기", "Hide from Home"), true, Hide));
+        var bar = HomeViews.Pill(buttons.ToArray());
         var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 16, 0) };
         if (s.HomeCount > 0)
         {

@@ -99,6 +99,16 @@ internal sealed class TasteView : LabView
         return true;
     }
 
+    public override bool AcceptAddress(string address)
+    {
+        if (Started || running) return false;
+        row.Source = TasteSource.Url;
+        OnSourceChanged();
+        row.Address.Text = address;
+        UpdateReady();
+        return true;
+    }
+
     public override async Task<string?> FollowUp(string text, IReadOnlyList<string> files, CancellationToken ct)
     {
         if (running || !CanvasExists) return null;

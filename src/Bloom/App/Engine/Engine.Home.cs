@@ -33,7 +33,7 @@ internal sealed partial class Engine
         host.Window.StartForm(f);
     }
 
-    /// The home: the blocks the user turned on, in their order (설정 > 홈 화면), the left column's first; a list block
+    /// The home: the blocks the user turned on, in their order (설정 > 홈 화면), column by column; a list block
     /// as many rows as set (Home.Count), a folded one its header only.
     private List<Section> RootEmpty(List<Section> sections)
     {
@@ -110,11 +110,14 @@ internal sealed partial class Engine
                     var cmds = CommandsBlock(shown);
                     if (cmds.Items.Count > 0) sections.Add(cmds);
                     break;
+                case var lab when Ui.LabHomeBlocks.Is(lab):
+                    sections.Add(LabBlock(w));
+                    break;
             }
             if (sections.Count == before) continue;
             var block = sections[^1];
             block.HomeKey = w.Key;
-            block.HomeRight = w.Right is true;
+            block.HomeColumn = w.Column ?? 0;
             block.HomeCount = Home.Count(w);
             if (!w.Collapsed) continue;
             block.Collapsed = true;

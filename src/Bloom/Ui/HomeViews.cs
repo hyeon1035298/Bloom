@@ -184,6 +184,52 @@ internal static class HomeViews
         return Pill(EditButton(G.Minus, fewer, value > min, () => set(value - 1)), n, EditButton(G.Add, more, value < max, () => set(value + 1)));
     }
 
+    /// 홈 편집's columns picker at the home's top: "열" and 1 · 2 · 3 in the edit tools' pill, `picked` lit (0: the count
+    /// shown, before a pick), `pick` told a count pressed. `shown` fewer than picked (a launcher too narrow, or a monitor
+    /// too small to widen it to): a faint line says how many show.
+    public static FrameworkElement ColumnPicker(int picked, int shown, int most, Action<int> pick)
+    {
+        int lit = picked > 0 ? picked : shown;
+        var keys = new List<UIElement>();
+        for (int n = 1; n <= most; n++)
+        {
+            int count = n;
+            bool on = n == lit;
+            var digit = Theme.T(n.ToString(System.Globalization.CultureInfo.InvariantCulture), 11.5, on ? Theme.P.AccentText : Theme.P.TextDim, on ? Theme.Semi : Theme.Medium, false);
+            digit.HorizontalAlignment = HorizontalAlignment.Center;
+            digit.VerticalAlignment = VerticalAlignment.Center;
+            var b = new SmoothBorder { Width = 26, Height = 22, CornerRadius = Radii.Control(5, 22), Background = on ? Theme.P.AccentSoft : Brushes.Transparent, Child = digit, Cursor = Cursors.Hand, ToolTip = n == 1 ? Tr("1열", "1 column") : Tr($"{n}열", $"{n} columns") };
+            if (!on)
+            {
+                b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
+                b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+            }
+            b.MouseLeftButtonUp += (_, e) =>
+            {
+                pick(count);
+                e.Handled = true;
+            };
+            keys.Add(b);
+        }
+        var row = new DockPanel { Margin = new Thickness(22, 8, 16, 4), LastChildFill = false };
+        var label = Theme.T(Tr("열", "Columns"), 12, Theme.P.TextFaint, Theme.Regular, false);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.Margin = new Thickness(0, 0, 10, 0);
+        row.Children.Add(label);
+        var pill = Pill(keys.ToArray());
+        pill.HorizontalAlignment = HorizontalAlignment.Left;
+        pill.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(pill);
+        if (picked > shown)
+        {
+            var note = Theme.T(Tr($"창이 좁아 {shown}열로 표시", $"Window too narrow, showing {shown}"), 12, Theme.P.TextFaint, Theme.Regular, false);
+            note.VerticalAlignment = VerticalAlignment.Center;
+            note.Margin = new Thickness(10, 0, 0, 0);
+            row.Children.Add(note);
+        }
+        return row;
+    }
+
     /// A dashed rounded outline over the whole of what it is put in (홈 편집's "+ 블록 추가"), with the corners every
     /// SmoothBorder has.
     public static FrameworkElement Dashes(Brush line) => new DashedOutline(line) { IsHitTestVisible = false };

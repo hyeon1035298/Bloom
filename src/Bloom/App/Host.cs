@@ -870,12 +870,22 @@ internal sealed partial class Host
         Front(w);
     }
 
-    /// Bloom Lens' 실험실로 보내기: a new session of the kind with the picture as its input.
-    public void SendToLab(Lab.LabKind kind, string picture)
+    /// Bloom Lens' 실험실로 보내기, a home block's start card or drop: a new session of the kind, with `files` as its input
+    /// (a picture, what was dropped or pasted) or Extract Taste's `address`.
+    public void SendToLab(Lab.LabKind kind, IReadOnlyList<string>? files = null, string? address = null)
     {
         if (!Settings.Current.LabOn) return;
         var w = ChatWindowShown(null);
-        w.NewExperiment(kind, new[] { picture });
+        w.NewExperiment(kind, files, address);
+        Front(w);
+    }
+
+    /// A home block's listed experiment: its screen in the lab as it was left.
+    public void OpenExperiment(Lab.LabSession session)
+    {
+        if (!Settings.Current.LabOn) return;
+        var w = ChatWindowShown(null);
+        w.OpenExperiment(session);
         Front(w);
     }
 

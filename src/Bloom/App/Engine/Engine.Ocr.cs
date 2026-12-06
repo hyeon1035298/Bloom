@@ -55,8 +55,8 @@ internal sealed partial class Engine
                 StayOpen = true,
                 Run = () => host.Window.OpenChoices(sendTitle, new List<ActionItem>
                 {
-                    new() { Title = Ui.LabKindText.Name(Lab.LabKind.ImagePrompt), Glyph = Ui.LabKindText.Glyph(Lab.LabKind.ImagePrompt), Run = () => host.SendToLab(Lab.LabKind.ImagePrompt, l.Png) },
-                    new() { Title = Ui.LabKindText.Name(Lab.LabKind.Frames), Glyph = Ui.LabKindText.Glyph(Lab.LabKind.Frames), Run = () => host.SendToLab(Lab.LabKind.Frames, l.Png) },
+                    new() { Title = Ui.LabKindText.Name(Lab.LabKind.ImagePrompt), Glyph = Ui.LabKindText.Glyph(Lab.LabKind.ImagePrompt), Run = () => host.SendToLab(Lab.LabKind.ImagePrompt, new[] { l.Png }) },
+                    new() { Title = Ui.LabKindText.Name(Lab.LabKind.Frames), Glyph = Ui.LabKindText.Glyph(Lab.LabKind.Frames), Run = () => host.SendToLab(Lab.LabKind.Frames, new[] { l.Png }) },
                 }),
                 Detail = Preview,
             });

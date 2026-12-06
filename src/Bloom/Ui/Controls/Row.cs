@@ -32,6 +32,9 @@ internal sealed class Row : SmoothBorder
     // default size, so a wider launcher shows more of both
     private const double TitleShare = 400.0 / 728, LoneTitleShare = 600.0 / 728;
 
+    /// A card's height with one line under its name (Card), and each further line's.
+    private const double CardHeight = 54, CardAboutLine = 16;
+
     /// A press anywhere in a window forgets the row pressed before (a row's own press, nearer the mouse, comes after it):
     /// a row is clicked by a press and a release both on it.
     static Row() => EventManager.RegisterClassHandler(typeof(Window), PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, _) => pressed = null), true);
@@ -319,11 +322,43 @@ internal sealed class Row : SmoothBorder
         return r;
     }
 
+    /// A 디자인 실험실 block's place to drop on (Ui\Launcher\Launcher.HomeLab.cs): a dashed outline, the experiment's glyph,
+    /// what it takes and how to hand it over beneath; filled while files are held over it (Light).
+    public static Row DropTile(ResultItem item)
+    {
+        var r = new Row(item, 58) { CornerRadius = Radii.Row(10), Margin = new Thickness(16, 4, 16, 6), Padding = new Thickness(0) };
+        var frame = new Grid();
+        r.Child = frame;
+        frame.Children.Add(HomeViews.Dashes(Theme.P.Track));
+        r.Cells.Margin = new Thickness(0, 0, 14, 0);
+        frame.Children.Add(r.Cells);
+        var icon = Icons.Build(item.Icon);
+        icon.Margin = new Thickness(0, 0, 12, 0);
+        r.Add(icon, GridLength.Auto);
+        r.icon = icon;
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(Theme.T(item.Title, 13.5, Theme.P.Text, Theme.Medium));
+        var how = Theme.T(item.Subtitle ?? "", 12, Theme.P.TextFaint);
+        how.Margin = new Thickness(0, 2, 0, 0);
+        words.Children.Add(how);
+        r.Add(words, new GridLength(1, GridUnitType.Star));
+        return r;
+    }
+
+    /// A drop row with files held over it that it takes: filled in the accent's soft tint; `on` false, as it was.
+    public void Light(bool on)
+    {
+        if (on) Background = Theme.P.AccentSoft;
+        else Paint();
+    }
+
     /// A hidden block's card under "+ 블록 추가": its glyph, its name and what it shows, a + at the end; outlined, filled
     /// when hovered or selected. Pressed it adds its block, dragged it goes where it is let go (Launcher.HomeDrag.cs).
-    public static Row Card(ResultItem item)
+    /// `aboutLines` above 1 lets the words under the name wrap onto more lines (디자인 실험실's start buttons in a narrow
+    /// column), the card as much taller.
+    public static Row Card(ResultItem item, int aboutLines = 1)
     {
-        var r = new Row(item, 54) { CornerRadius = Radii.Card(10), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), Margin = new Thickness(16, 3, 16, 3), Cursor = Cursors.Hand };
+        var r = new Row(item, CardHeight + (aboutLines - 1) * CardAboutLine) { CornerRadius = Radii.Card(10), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), Margin = new Thickness(16, 3, 16, 3), Cursor = Cursors.Hand };
         var icon = Icons.Build(item.Icon);
         icon.Margin = new Thickness(0, 0, 12, 0);
         r.Add(icon, GridLength.Auto);
@@ -334,6 +369,13 @@ internal sealed class Row : SmoothBorder
         {
             var about = Theme.T(subtitle, 12, Theme.P.TextFaint);
             about.Margin = new Thickness(0, 2, 0, 0);
+            if (aboutLines > 1)
+            {
+                about.TextWrapping = TextWrapping.Wrap;
+                about.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                about.LineHeight = CardAboutLine;
+                about.MaxHeight = aboutLines * CardAboutLine;
+            }
             words.Children.Add(about);
         }
         r.Add(words, new GridLength(1, GridUnitType.Star));
