@@ -14,7 +14,7 @@ namespace Bloom.Ui;
 /// and 시작. The Lens sends a capture in through SetPicture.
 internal sealed class FramesStartPanel : Grid
 {
-    private const double ContentMaxWidth = 1240, SideWidth = 380, Gap = 28, ZoneMinHeight = 440, ZoneRadius = 12, ThumbMargin = 20, ThumbMaxHeight = 600;
+    private const double ContentMaxWidth = 1240, SideWidth = 380, Gap = 28, ZoneMinHeight = 440, ZoneFloor = 260, ZoneRadius = 12, ThumbMargin = 20, ThumbMaxHeight = 600;
     private const double DashLength = 5, DashGap = 4, ZoneLine = 1.5;
     private const char PictureGlyph = '';
     private const double StartDimmed = 0.45;
@@ -34,6 +34,7 @@ internal sealed class FramesStartPanel : Grid
     private readonly TextBlock name = Theme.T("", 12.5, Theme.P.Text, Theme.Medium, true);
     private readonly TextBlock hint = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular, false);
     private readonly SmoothBorder startKey;
+    private readonly Grid side = new();
 
     /// The file picker's title for the picture to frame.
     public static string PickTitle => Tr("틀에 넣을 그림", "Picture to frame");
@@ -57,7 +58,6 @@ internal sealed class FramesStartPanel : Grid
         BuildZone();
         Children.Add(zone);
 
-        var side = new Grid { MinHeight = ZoneMinHeight };
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -80,6 +80,16 @@ internal sealed class FramesStartPanel : Grid
         Children.Add(side);
 
         Show(null);
+    }
+
+    /// The zone and the side column are ZoneMinHeight tall where the page has room; on a short window (1280×720 under
+    /// 새 실험's cards) they take the height there is, down to ZoneFloor, so 시작 at the side column's foot stays in view.
+    protected override Size MeasureOverride(Size constraint)
+    {
+        double tall = double.IsInfinity(constraint.Height) ? ZoneMinHeight : Math.Clamp(constraint.Height, ZoneFloor, ZoneMinHeight);
+        zone.MinHeight = tall;
+        side.MinHeight = tall;
+        return base.MeasureOverride(constraint);
     }
 
     /// Takes the picture (the first of `files` that is one); false when none is.
@@ -110,7 +120,6 @@ internal sealed class FramesStartPanel : Grid
 
     private void BuildZone()
     {
-        zone.MinHeight = ZoneMinHeight;
         zone.Role = () => Radii.Card(ZoneRadius);
         zone.Look = c => c.Background = Theme.P.Card;
         dashes.RadiusX = dashes.RadiusY = ZoneRadius;

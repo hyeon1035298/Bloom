@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,8 +8,9 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// The adjusting column of the frame result: the device list, orientation (where the device turns), background, fit with its
-/// crop note, shadow and output size, and 복사 and PNG 저장 under them. A change made here raises Changed with the
+/// The adjusting column of the frame result: the device list (a one-line dropdown when the column is short),
+/// orientation (where the device turns), background, fit with its crop note, shadow and output size, and 복사 and
+/// PNG 저장 under them. A change made here raises Changed with the
 /// new settings; Show sets the controls from settings without raising anything.
 internal sealed class FramesControls : Grid
 {
@@ -23,6 +25,12 @@ internal sealed class FramesControls : Grid
     private readonly TextBlock cropNote = Theme.T("", 11.5, Theme.P.TextFaint, Theme.Regular, false);
     private readonly TextBlock pixels = Theme.T("", 11.5, Theme.P.TextFaint, Theme.Regular, false);
     private readonly FrameworkElement orientationRow, colourHolder;
+    private readonly StackPanel list = new() { VerticalAlignment = VerticalAlignment.Top };
+    private readonly StackPanel listBlock = new();
+    private readonly Dropdown pick;
+    private readonly FrameworkElement pickLine;
+    private readonly ScrollViewer scroll;
+    private double listHeight; // the device list's height when it last showed
     private FramesSettings settings = new();
     private string lastSolid = DefaultSolid;
 
@@ -42,11 +50,15 @@ internal sealed class FramesControls : Grid
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var list = new StackPanel();
         var title = Theme.T(Tr("기기", "Device"), 12, Theme.P.TextFaint, Theme.Regular, false);
         title.Margin = new Thickness(2, 0, 0, 6);
-        list.Children.Add(title);
-        list.Children.Add(devices);
+        listBlock.Children.Add(title);
+        listBlock.Children.Add(devices);
+        list.Children.Add(listBlock);
+        pick = new Dropdown(DeviceCatalog.All.Select(d => (d.Id, d.Label, (string?)null)).ToArray(), settings.Device);
+        pickLine = Line(Tr("기기", "Device"), pick);
+        pickLine.Visibility = Visibility.Collapsed;
+        list.Children.Add(pickLine);
         list.Children.Add(Rule());
 
         orientationRow = Line(Tr("방향", "Orientation"), orientation);
@@ -65,7 +77,7 @@ internal sealed class FramesControls : Grid
         pixels.Margin = new Thickness(0, 0, 12, 0);
         list.Children.Add(Line(Tr("크기", "Size"), pixels, scale));
 
-        var scroll = new ScrollViewer
+        scroll = new ScrollViewer
         {
             Content = list,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -87,7 +99,10 @@ internal sealed class FramesControls : Grid
         SetRow(buttons, 1);
         Children.Add(buttons);
 
-        devices.Picked += id => Apply(settings with { Device = id, Landscape = settings.Landscape && (DeviceCatalog.Find(id)?.CanRotate ?? false) });
+        devices.Picked += PickDevice;
+        pick.Picked += PickDevice;
+        scroll.SizeChanged += (_, _) => FitDevices();
+        list.SizeChanged += (_, _) => FitDevices();
         orientation.Picked += v => Apply(settings with { Landscape = v == Landscape });
         background.Picked += v => Apply(settings with { Background = v == Solid ? lastSolid : FramesSettings.Transparent });
         colour.Picked += hex => Apply(settings with { Background = hex });
@@ -106,6 +121,7 @@ internal sealed class FramesControls : Grid
         settings = s.Normalized();
         if (!settings.IsTransparent) lastSolid = settings.Background;
         devices.Pick(settings.Device);
+        pick.Set(settings.Device);
         orientation.Set(settings.Turned ? Landscape : Portrait);
         orientationRow.Visibility = settings.Spec.CanRotate ? Visibility.Visible : Visibility.Collapsed;
         background.Set(settings.IsTransparent ? Clear : Solid);
@@ -126,6 +142,21 @@ internal sealed class FramesControls : Grid
 
     /// The output size as text, beside 크기.
     public void ShowPixels(string text) => pixels.Text = text;
+
+    private void PickDevice(string id) => Apply(settings with { Device = id, Landscape = settings.Landscape && (DeviceCatalog.Find(id)?.CanRotate ?? false) });
+
+    /// The device list shows while the column holds it with every other control; on a short window (1280×720) the
+    /// device is picked from a one-line dropdown instead, so the options under it stay in view without scrolling.
+    private void FitDevices()
+    {
+        bool listed = listBlock.Visibility == Visibility.Visible;
+        if (listed && listBlock.ActualHeight > 0) listHeight = listBlock.ActualHeight;
+        if (listHeight <= 0 || scroll.ActualHeight <= 0) return;
+        double shown = listed ? listBlock.ActualHeight : pickLine.ActualHeight + pickLine.Margin.Top + pickLine.Margin.Bottom;
+        bool fits = list.ActualHeight - shown + listHeight <= scroll.ActualHeight;
+        listBlock.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
+        pickLine.Visibility = fits ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void Apply(FramesSettings next)
     {
