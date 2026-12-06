@@ -27,7 +27,7 @@ internal static class TypeQaEngine
     public const string Version = "1.0.0";
 
     /// SHA-256 of the release asset typeqa-engine-<Version>-win-x64.zip; the asset must be published from this build.
-    internal const string Sha256 = "386a582e0781e50263594f31738c1e8c4153be8ad0169b8588f4e98c82b0d2d3";
+    internal const string Sha256 = "c1ebaf61a8f3243238857330e12b9e92445510d6e3a641d3461c19210121248e";
 
     internal const string Url = "https://github.com/hyeon1035298/Bloom/releases/download/typeqa-engine-" + Version + "/typeqa-engine-" + Version + "-win-x64.zip";
 
