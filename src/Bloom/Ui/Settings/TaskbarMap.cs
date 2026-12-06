@@ -81,6 +81,9 @@ internal static class TaskbarMap
         new("island.showCpu", Section.Island, Control.Chip),
         new("island.hoverTransparency", Section.Island, Control.Curated),
         new("island.positions", Section.IslandMore, Control.Kept), // set by Ctrl-dragging the island
+        new("island.font", Section.IslandMore, Control.Curated), // 글꼴, a list of the installed fonts (SettingsView.IslandFont)
+        new("island.textSize", Section.IslandMore, Control.Number),
+        new("island.transparency", Section.IslandMore, Control.Number),
         new("island.height", Section.IslandMore, Control.Number),
         new("island.width", Section.IslandMore, Control.Number),
         new("island.clockAt", Section.IslandMore, Control.Choice),
@@ -92,6 +95,8 @@ internal static class TaskbarMap
         new("autohide.showDelay", Section.IslandMore, Control.Number),
         new("autohide.hideDelay", Section.IslandMore, Control.Number),
         new("autohide.animation", Section.IslandMore, Control.Number),
+        new("island.morph", Section.IslandMore, Control.Switch), // the island's own motion
+        new("autohide.slide", Section.IslandMore, Control.Switch), // the taskbar's own slide
         new("autohide.keepHiddenForBloom", Section.IslandMore, Control.Switch),
         new("autohide.keepHiddenOnFlash", Section.IslandMore, Control.Switch),
         // 폴더

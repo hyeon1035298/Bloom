@@ -33,12 +33,15 @@ internal static partial class Captures
             Theme.Apply(theme);
             foreach (var a in list) await PageScreens(sw, a.Id, Path.Combine(dir, $"{l}-{theme}-page-{a.Id}"));
         }
-        // the taskbar page again with every 자세히 open (light): the folded lines' words
+        // the taskbar page again with every 자세히 open, in both themes: the folded lines and their controls
         if (taskbar.Schema is not null)
         {
-            Theme.Apply("light");
             SettingsView.OpenTaskbarFoldsForQa(true);
-            await PageScreens(sw, taskbar.Id, Path.Combine(dir, $"{l}-light-page-{taskbar.Id}-open"));
+            foreach (string theme in new[] { "light", "dark" })
+            {
+                Theme.Apply(theme);
+                await PageScreens(sw, taskbar.Id, Path.Combine(dir, $"{l}-{theme}-page-{taskbar.Id}-open"));
+            }
             SettingsView.OpenTaskbarFoldsForQa(false);
         }
         // the mouse's back button on the last add-on's page: back on 애드온

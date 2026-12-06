@@ -394,7 +394,26 @@ internal sealed partial class SettingsView
                 Tr("0이면 그대로, 100이면 다 비칩니다", "0 keeps it solid; 100 makes it fully transparent"));
             indenting = false;
         }
-        Fold("island", Section.IslandMore, schema, v, filter);
+        Fold("island", Section.IslandMore, schema, v, filter, null, schema["island.font"] is null ? 0 : 1, () => IslandFont(schema, v, filter));
+    }
+
+    /// 글꼴: the island's font from the installed ones (InstalledFonts), 기본 for its own (island.font empty). One set that
+    /// is no longer installed stays listed as it is; the add-on then draws with its own.
+    private void IslandFont(AddonSchema schema, AddonValues v, string filter)
+    {
+        if (schema["island.font"] is null) return;
+        string title = Tr("글꼴", "Font"), sub = Tr("아일랜드의 시계와 글자에 씁니다", "Used for the island's clock and text");
+        if (Record(title, sub, filter)) return;
+        string now = v.Text("island.font");
+        var options = new List<(string value, string label, string? sub)> { ("", Tr("기본", "Default"), null) };
+        options.AddRange(InstalledFonts.All.Select(f => (f.name, f.shown, (string?)null)));
+        if (now.Length > 0 && !options.Exists(o => string.Equals(o.value, now, StringComparison.OrdinalIgnoreCase)))
+            options.Insert(1, (now, now, Tr("설치되지 않음", "Not installed")));
+        Menu(title, sub, options.ToArray(), options.FirstOrDefault(o => string.Equals(o.value, now, StringComparison.OrdinalIgnoreCase)).value ?? "", x =>
+        {
+            v.Set("island.font", x);
+            Dispatcher.BeginInvoke(RebuildInPlace); // the preview follows
+        }, filter);
     }
 
     /// 아일랜드 색: the island's two colours as colour dots (Swatches).
@@ -433,8 +452,11 @@ internal sealed partial class SettingsView
         }
         if (!open) return;
         extra?.Invoke();
-        foreach (var e in items) SchemaRow(schema, v, e.Key, filter);
+        foreach (var e in items) SchemaRow(schema, v, e.Key, filter, rebuild: Previewed.Contains(e.Key));
     }
+
+    /// Folded settings the island's preview (AddonPreviews.Island) draws with: it follows them.
+    private static readonly HashSet<string> Previewed = ["island.textSize", "island.transparency"];
 
     /// What a monitor choice's option says under its name: the monitor's own name and whether it is the main one, or that
     /// no monitor has that number now (null for another option, and for a monitor that gives no name).

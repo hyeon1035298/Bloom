@@ -192,6 +192,14 @@ internal static class AddonPreviews
         if (v.Bool("island.showUsage")) Add(UsageBars(22, 2.5, Color.FromArgb(0x33, ink.Color.R, ink.Color.G, ink.Color.B)));
         if (v.Bool("island.showMemory")) Add(Theme.Label("RAM 62%", 10, ink, Theme.Semi, false, true));
         if (v.Bool("island.showCpu")) Add(Theme.Label("CPU 12%", 10, ink, Theme.Semi, false, true));
+        // its font and text size (an add-on without them reads 0 and keeps the default)
+        string font = v.Text("island.font");
+        int size = v.Int("island.textSize");
+        foreach (var text in row.Children.OfType<TextBlock>())
+        {
+            if (font.Length > 0) text.FontFamily = new FontFamily(font);
+            if (size > 0) text.FontSize *= size / 100.0;
+        }
         var island = new SmoothBorder
         {
             Height = 20,
@@ -204,6 +212,7 @@ internal static class AddonPreviews
             Child = row,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(14, 0, 0, 0),
+            Opacity = 1 - Math.Clamp(v.Int("island.transparency"), 0, 100) / 100.0,
         };
         var line = new DockPanel { LastChildFill = false };
         var note = Caption(row.Children.Count == 0 ? Tr("보일 것을 아래에서 고르세요", "Choose what to show below") : Tr("고른 것만 보입니다", "Only selected items are shown"));
