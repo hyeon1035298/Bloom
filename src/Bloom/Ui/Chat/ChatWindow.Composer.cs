@@ -89,7 +89,7 @@ internal sealed partial class ChatWindow
             BorderThickness = new Thickness(1),
             Role = () => Radii.Card(12),
             Margin = new Thickness(24, 4, 24, 14),
-            MaxWidth = ReadWidth,
+            MaxWidth = layout.Read,
             Child = box,
             Cursor = Cursors.IBeam,
         };

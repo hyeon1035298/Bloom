@@ -854,21 +854,46 @@ internal sealed partial class Host
     /// while 이어가기 is on and it was used in the last 30 minutes, else a new one. An open window comes forward.
     public void OpenChatWindow(ChatThread? t = null, string? draft = null, IReadOnlyList<string>? files = null)
     {
+        bool made = chatWindow is null;
+        var w = ChatWindowShown(t);
+        if (t is not null && !made) w.Open(t);
+        if (draft is { Length: > 0 } || files is { Count: > 0 }) w.Draft(draft, files);
+        Front(w);
+    }
+
+    /// 디자인 실험실 (cmd:lab): the AI chat window on its lab side, as it was left there.
+    public void OpenLab()
+    {
+        if (!Settings.Current.LabOn) return;
+        var w = ChatWindowShown(null);
+        w.ShowLab();
+        Front(w);
+    }
+
+    /// Bloom Lens' 실험실로 보내기: a new session of the kind with the picture as its input.
+    public void SendToLab(Lab.LabKind kind, string picture)
+    {
+        if (!Settings.Current.LabOn) return;
+        var w = ChatWindowShown(null);
+        w.NewExperiment(kind, new[] { picture });
+        Front(w);
+    }
+
+    /// The AI chat window, made and shown (where it was left, ChatWindow.Place) when it isn't open.
+    private ChatWindow ChatWindowShown(ChatThread? t)
+    {
         EcoMode.Off();
         Window.Dismiss();
-        if (chatWindow is null)
+        if (chatWindow is not null) return chatWindow;
+        var last = Settings.Current.TabContinuesLastThread ? Recent(Chats.Latest) : null;
+        chatWindow = new ChatWindow(this, t ?? last ?? Chats.New());
+        chatWindow.Closed += (_, _) =>
         {
-            var last = Settings.Current.TabContinuesLastThread ? Recent(Chats.Latest) : null;
-            chatWindow = new ChatWindow(this, t ?? last ?? Chats.New());
-            chatWindow.Closed += (_, _) =>
-            {
-                chatWindow = null;
-            };
-            chatWindow.Show();
-        }
-        else if (t is not null) chatWindow.Open(t);
-        if (draft is { Length: > 0 } || files is { Count: > 0 }) chatWindow.Draft(draft, files);
-        Front(chatWindow);
+            chatWindow = null;
+        };
+        chatWindow.Place();
+        chatWindow.Show();
+        return chatWindow;
     }
 
     /// One of Bloom's own windows in front: back from the taskbar when minimized, activated, and given the foreground
@@ -876,7 +901,8 @@ internal sealed partial class Host
     private static void Front(System.Windows.Window w)
     {
         if (Unattended.Holds("Front " + w.GetType().Name)) return; // the restore below activates too
-        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        if (w is ChatWindow chat) chat.Unminimize(); // maximized again if it went down maximized
+        else if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
         w.Activate();
         Win32.ForceForeground(new System.Windows.Interop.WindowInteropHelper(w).Handle);
     }

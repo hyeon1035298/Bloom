@@ -241,6 +241,9 @@ internal sealed partial class Launcher
         actions.Open(item.Title, list, 0, SelectedBox());
     }
 
+    /// A small choice of its own in the action panel (Bloom Lens' 실험실로 보내기: which experiment).
+    public void OpenChoices(string title, List<ActionItem> choices) => actions.Open(title, choices, 0, SelectedBox());
+
     public void OpenActions(ResultItem item)
     {
         var list = ActionsFor(item);

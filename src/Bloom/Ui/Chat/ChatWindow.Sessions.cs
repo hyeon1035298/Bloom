@@ -14,7 +14,8 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The chat window's left column: its title with 찾기 and 새 대화, a filter that opens on 찾기 or Ctrl+F, one list —
+/// The chat window's left column: its title with 찾기 and 새 대화, the [대화 | 실험실] switch (ChatWindow.Lab; while
+/// 디자인 실험실 is on), a filter that opens on 찾기 or Ctrl+F, one list —
 /// Bloom's chats (the groups (ChatWindow.Groups), then the others, newest first) and under them T3's projects with
 /// their threads (ChatWindow.T3) — and the account chip at the foot (ChatWindow.Account). A row is one line: a dot while
 /// its session runs, its name, who answers and when; hovering shows 세션 종료, ⋯ (groups, delete) and 삭제 (two clicks);
@@ -27,6 +28,8 @@ internal sealed partial class ChatWindow
     private readonly ScrollViewer listScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Background = Brushes.Transparent };
     private readonly ContentControl running = new();
     private int listKey;
+    private TextBlock findHint = null!;
+    private SmoothBorder freshKey = null!;
 
     /// Segoe Fluent's "Edit" pen: the 새 대화 key at the top of the list.
     private const char NewGlyph = '';
@@ -43,7 +46,9 @@ internal sealed partial class ChatWindow
     {
         var side = new Grid();
         side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
-        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // [대화 | 실험실]
+        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // + 새 실험
+        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // the filter
         side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -73,12 +78,23 @@ internal sealed partial class ChatWindow
         WindowChrome.SetIsHitTestVisibleInChrome(search, true); // 이슬: the bar is the window's caption
         Grid.SetColumn(search, 3);
         head.Children.Add(search);
-        var fresh = SmallButton(NewGlyph, Tr("새 대화 (Ctrl+N)", "New chat (Ctrl+N)"), _ => Open(host.Chats.New()));
+        var fresh = SmallButton(NewGlyph, Tr("새 대화 (Ctrl+N)", "New chat (Ctrl+N)"), _ =>
+        {
+            if (labSide) NewExperiment();
+            else Open(host.Chats.New());
+        });
+        freshKey = fresh;
         fresh.Width = fresh.Height = 30;
         WindowChrome.SetIsHitTestVisibleInChrome(fresh, true);
         Grid.SetColumn(fresh, 4);
         head.Children.Add(fresh);
         side.Children.Add(head);
+        var switchRow = BuildSideSwitch();
+        Grid.SetRow(switchRow, 1);
+        side.Children.Add(switchRow);
+        var newRow = BuildNewExperimentKey();
+        Grid.SetRow(newRow, 2);
+        side.Children.Add(newRow);
 
         // the filter, built like the settings window's
         var bar = new Grid { Margin = new Thickness(10, 0, 0, 0) };
@@ -103,7 +119,7 @@ internal sealed partial class ChatWindow
             Padding = new Thickness(0),
             Template = Launcher.BareTextBox(),
         };
-        var placeholder = Theme.T(Tr("대화와 스레드 찾기", "Search chats and threads"), 13, Theme.P.TextFaint);
+        var placeholder = findHint = Theme.T(Tr("대화와 스레드 찾기", "Search chats and threads"), 13, Theme.P.TextFaint);
         placeholder.IsHitTestVisible = false;
         placeholder.VerticalAlignment = VerticalAlignment.Center;
         var boxHost = new Grid();
@@ -132,18 +148,22 @@ internal sealed partial class ChatWindow
             Visibility = Visibility.Collapsed,
         };
         findCard.MouseLeftButtonDown += (_, _) => find.Focus();
-        Grid.SetRow(findCard, 1);
+        Grid.SetRow(findCard, 3);
         side.Children.Add(findCard);
         find.TextChanged += (_, _) =>
         {
             placeholder.Visibility = find.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (T3.Present) FindOnT3();
+            if (T3.Present && !labSide) FindOnT3();
             BuildList();
         };
         find.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter) return;
-            if (Matches().FirstOrDefault() is { } first) Open(first);
+            if (labSide)
+            {
+                if (LabMatches().FirstOrDefault() is { } session) OpenSession(session);
+            }
+            else if (Matches().FirstOrDefault() is { } first) Open(first);
             else if (T3.Present && T3Matches().FirstOrDefault() is { } row) Open(T3.Chat(row));
             e.Handled = true;
         };
@@ -155,12 +175,12 @@ internal sealed partial class ChatWindow
         listScroll.Content = list;
         listScroll.Template = Launcher.ThinScroll();
         list.Margin = new Thickness(0, 0, 0, 10);
-        Grid.SetRow(listScroll, 2);
+        Grid.SetRow(listScroll, 4);
         side.Children.Add(listScroll);
-        Grid.SetRow(running, 3);
+        Grid.SetRow(running, 5);
         side.Children.Add(running);
         var account = AccountArea();
-        Grid.SetRow(account, 4);
+        Grid.SetRow(account, 6);
         side.Children.Add(account);
         return side;
     }
@@ -210,6 +230,12 @@ internal sealed partial class ChatWindow
         ListChanged(); // the key of what is drawn now
         list.Children.Clear();
         headers.Clear();
+        if (labSide)
+        {
+            BuildLabList();
+            Running();
+            return;
+        }
         var q = new Query(find.Text);
         bool filtering = !q.IsEmpty;
         bool Hit(ChatThread t) => !filtering || Matcher.Score(q, new MatchTarget(t.Title)) > 0;

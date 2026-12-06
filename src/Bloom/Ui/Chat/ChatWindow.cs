@@ -10,14 +10,17 @@ using System.Windows.Media.Animation;
 using System.Windows.Shell;
 using Bloom.Ai;
 using Bloom.App;
+using Bloom.Lab;
 using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// AI 채팅 in a window of its own (taskbar, Alt+Tab, resizable): the list on the left (ChatWindow.Sessions: Bloom's
-/// chats and T3's threads in one list, the account chip at its foot, ChatWindow.Account), the open conversation on the
-/// right under a bar with its name and actions, the composer under it with the model and level chips
-/// (ChatWindow.Composer). The same conversations as the launcher's quick chat (Tab): what is asked there shows here, and
+/// AI 채팅 in a window of its own (taskbar, Alt+Tab, resizable; opened maximized or as last left, ChatWindow.Place):
+/// the list on the left (ChatWindow.Sessions: Bloom's chats and T3's threads in one list, the account chip at its foot,
+/// ChatWindow.Account), the open conversation on the right under a bar with its name and actions, the composer under it
+/// with the model and level chips (ChatWindow.Composer), and beside it the conversation's questions (ChatWindow.Rail).
+/// Its widths step with the window's (ChatLayout). The list's switch at the top turns it to 디자인 실험실
+/// (ChatWindow.Lab): the sessions by kind, 새 실험, and an experiment's screen with its composer (ChatWindow.LabComposer). The same conversations as the launcher's quick chat (Tab): what is asked there shows here, and
 /// either side goes on with it. Files and pictures: the 📎 button or Ctrl+O, dropping them on the window, Ctrl+V.
 /// In 이슬 the window draws its own caption (DewWindowChrome): the window buttons before the list's name, the bars
 /// over the list and the conversation the handle to drag it by; a switch of style rebuilds it in place.
@@ -38,11 +41,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
     private ChatThread thread;
     private string shownTitle = "";
 
-    /// How wide the conversation and the composer get in a wide window (a line short enough to read).
-    private const double ReadWidth = 640;
+    /// The list's width, the reading line's and the rail's for the window's width now (ChatLayout).
+    private ChatLayout layout = ChatLayout.Narrow;
 
-    /// The width of the list column.
-    private const double SideWidth = 272;
+    private readonly ColumnDefinition sideColumn = new() { Width = new GridLength(ChatLayout.Narrow.Side) };
+    private FrameworkElement composerCard = null!;
 
     /// The bars over the list and the conversation: in 이슬, the band that drags the window.
     private const double BarHeight = 52;
@@ -63,7 +66,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Shots.TrackIcon(this);
         chrome = new DewWindowChrome(this, root, BarHeight) { Page = main };
 
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideWidth) });
+        root.ColumnDefinitions.Add(sideColumn);
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(BuildSide());
@@ -95,13 +98,21 @@ internal sealed partial class ChatWindow : Window, IChatHost
         main.Children.Add(bar);
         main.Children.Add(Rule(1));
 
-        chat = new ChatView(host, this) { ReadWidth = ReadWidth, NeutralBubbles = true };
+        chat = new ChatView(host, this) { ReadWidth = layout.Read, NeutralBubbles = true };
         Grid.SetRow(chat, 2);
         main.Children.Add(chat);
+        var rail = BuildRail();
+        Grid.SetRow(rail, 2);
+        main.Children.Add(rail);
+        Grid.SetRow(labArea, 2);
+        main.Children.Add(labArea);
 
-        var composerCard = BuildComposer();
+        composerCard = BuildComposer();
         Grid.SetRow(composerCard, 3);
         main.Children.Add(composerCard);
+        var labFoot = BuildLabComposer();
+        Grid.SetRow(labFoot, 3);
+        main.Children.Add(labFoot);
 
         toastCard = new SmoothBorder
         {
@@ -123,19 +134,26 @@ internal sealed partial class ChatWindow : Window, IChatHost
         root.Children.Add(main);
         Content = root;
         Theme.Scaled(this, root); // 설정 > 일반 > 크기
+        root.SizeChanged += (_, _) => ApplyLayout();
+        main.SizeChanged += (_, _) => PaintRail();
+        chat.Scrolled += () => PaintRail();
 
         PreviewKeyDown += OnKey;
         AllowDrop = true;
         DragOver += (_, e) =>
         {
-            e.Effects = e.Data.GetDataPresent(ThreadFormat) ? DragThread(e, false) : e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Effects = e.Data.GetDataPresent(ThreadFormat) && !labSide ? DragThread(e, false) : e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         };
         DragLeave += (_, _) => Mark(null);
         Drop += (_, e) =>
         {
             if (e.Data.GetDataPresent(ThreadFormat)) DragThread(e, true);
-            else if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) Attach(paths);
+            else if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+            {
+                if (labSide) LabTake(paths);
+                else Attach(paths);
+            }
             e.Handled = true;
         };
         flush.Tick += (_, _) => Flush();
@@ -163,8 +181,15 @@ internal sealed partial class ChatWindow : Window, IChatHost
         OmpCatalog.Updated += OnCatalog;
         Theme.Changed += OnTheme;
         UiStyle.Changed += OnStyle;
+        LabStore.Changed += OnLabChanged;
+        Core.Settings.Saved += OnSettingsSaved;
+        StateChanged += (_, _) => KeepState();
+        Closing += (_, _) => KeepBounds();
         Closed += (_, _) =>
         {
+            CloseLab();
+            LabStore.Changed -= OnLabChanged;
+            Core.Settings.Saved -= OnSettingsSaved;
             UiStyle.Changed -= OnStyle;
             host.Chats.CancelPreStart(thread);
             flush.Stop();
@@ -190,8 +215,16 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Open(first);
     }
 
-    /// Shows a conversation (from the side list, the launcher or a command) and puts the cursor in the composer.
+    /// Shows a conversation (from the side list, the launcher or a command) and puts the cursor in the composer; on the
+    /// lab side the list turns back to the conversations.
     public void Open(ChatThread t)
+    {
+        if (labSide) SetSide(false);
+        ShowThread(t);
+    }
+
+    /// The conversation in the chat side's place, whichever side shows.
+    private void ShowThread(ChatThread t)
     {
         if (!ReferenceEquals(thread, t)) host.Chats.CancelPreStart(thread);
         thread = t;
@@ -207,7 +240,8 @@ internal sealed partial class ChatWindow : Window, IChatHost
         Header();
         BuildList();
         PaintAccount();
-        input.Focus();
+        PaintRail();
+        if (!labSide) input.Focus();
     }
 
     /// What was typed and attached in the quick chat before it moved here (Ctrl+Shift+O).
@@ -225,7 +259,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
     public void Removed(IReadOnlyList<ChatThread> gone)
     {
         foreach (var t in gone) marks.Remove(t);
-        if (gone.Contains(thread)) Open(host.Chats.Latest ?? host.Chats.New());
+        if (gone.Contains(thread)) ShowThread(host.Chats.Latest ?? host.Chats.New());
         else BuildList();
     }
 
@@ -323,6 +357,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
     {
         PaintComposer();
         PaintAccount();
+        if (labSide)
+        {
+            LabHeader();
+            return;
+        }
         if (thread.T3 is not null)
         {
             T3Header();
@@ -373,6 +412,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
             return;
         }
         if (SelectKey(key, ctrl))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (labSide && LabKey(key, ctrl))
         {
             e.Handled = true;
             return;
@@ -544,6 +588,8 @@ internal sealed partial class ChatWindow : Window, IChatHost
         chat.Show(thread);
         Header();
         BuildList();
+        PaintRail(true);
+        PaintLabComposer();
     }
 
     /// Another style: the list's bar again, the list in that style (the window's chrome follows the Theme.Changed a
