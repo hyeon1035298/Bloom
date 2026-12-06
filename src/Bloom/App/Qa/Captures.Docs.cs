@@ -90,8 +90,11 @@ internal static partial class Captures
         // once on the screen for a moment: maximized as Windows does it (its content drawn as before: nothing of the
         // screen is grabbed)
         DocWindow.OffScreenForQa = false;
-        // a maximize activates the window in every form Windows has: not in a QA run, which never takes the foreground
-        foreach (string theme in Native.Unattended.Holds("maximize a document window") ? [] : new[] { "dark", "light" })
+        // a maximize activates the window in every form Windows has: not in a QA run, which never takes the foreground.
+        // Said in the report, so the missing d6-maximized pictures are not taken for a pass.
+        bool maximize = !Native.Unattended.Holds("maximize a document window");
+        if (!maximize) log.AppendLine("maximized: SKIPPED, a QA run never maximizes (every maximize activates the window); check it by hand");
+        foreach (string theme in maximize ? new[] { "dark", "light" } : [])
         {
             Theme.Apply(theme);
             var m = DocWindow.Show(md);
