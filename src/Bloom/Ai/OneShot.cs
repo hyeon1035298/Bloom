@@ -39,9 +39,15 @@ internal static class OneShot
         var psi = Psi(cli);
         AiAccounts.UseHome(psi, "claude", accountHome);
         bool fast = effort is null or "fast";
+        psi.ArgumentList.Add("-p");
+        if (ClaudeCatalog.CliModel(model, accountHome) is { } named) // none: the account's own default
+        {
+            psi.ArgumentList.Add("--model");
+            psi.ArgumentList.Add(named);
+        }
         foreach (string a in new[]
         {
-            "-p", "--model", model, "--output-format", "text", "--system-prompt", system,
+            "--output-format", "text", "--system-prompt", system,
             "--tools", web ? "WebSearch,WebFetch" : "", "--strict-mcp-config", "--disable-slash-commands", "--name", "Bloom",
             "--settings", fast ? "{\"disableAllHooks\":true,\"alwaysThinkingEnabled\":false}" : "{\"disableAllHooks\":true}",
         }) psi.ArgumentList.Add(a);

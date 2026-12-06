@@ -52,7 +52,7 @@ internal sealed class Settings
     public List<Ai.OmpModel> OmpModels { get; set; } = new(); // omp: the user's own model list (Ai\OmpModelList.cs); empty = the menus show omp's own default model only
     public string? ApiModel { get; set; } // API: an AiModels.Api id ("api:<provider>:<model>"); null = none picked yet
     public string ApiEffort { get; set; } = "auto"; // API: auto (none sent) or a level the provider takes (ApiProviders)
-    public string AiModel { get; set; } = "sonnet"; // Claude: sonnet | opus | haiku
+    public string AiModel { get; set; } = Ai.ClaudeModel.Default; // Claude: a value the account lists (Ai.ClaudeCatalog) or an alias; "default" = the account's recommended model
     public string AiEffort { get; set; } = "fast"; // Claude: fast (thinking off) | low | medium | high | xhigh | max
     public string? GptModel { get; set; } // ChatGPT: a Codex model slug; null = Codex's own default
     public string GptEffort { get; set; } = "low"; // ChatGPT: the model's reasoning levels (low … ultra)
@@ -126,7 +126,7 @@ internal sealed class Settings
     public string? TranslateApiModel { get; set; } // an AiModels.Api id; null = the first API model listed
     public string TranslateApiEffort { get; set; } = "auto"; // auto (none sent) or a level the provider takes
     public string? TranslateGptModel { get; set; } // a Codex slug; null = the lightest in the catalog
-    public string TranslateClaudeModel { get; set; } = "haiku"; // haiku | sonnet | opus
+    public string TranslateClaudeModel { get; set; } = "haiku"; // a Claude model as AiModel holds one; Haiku by default, the lightest
     public string TranslateClaudeEffort { get; set; } = "fast"; // fast (thinking off) … max; Haiku has none
     public string TranslateGptEffort { get; set; } = "minimal"; // fitted to the model's lowest it takes
     public string TranslateTo { get; set; } = "auto"; // auto (Korean → English, else → Korean; Translator.TargetFor) | ko | en | ja | zh
@@ -195,7 +195,7 @@ internal sealed class Settings
         if (Current.AiModel.StartsWith("chatgpt", StringComparison.Ordinal))
         {
             Current.AiProvider = "chatgpt";
-            Current.AiModel = "sonnet";
+            Current.AiModel = Ai.ClaudeModel.Default;
         }
         saver = Saver.ForJson(Paths.In("settings.json"), () => Current);
     }

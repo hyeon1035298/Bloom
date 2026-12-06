@@ -492,10 +492,11 @@ internal sealed partial class SettingsView
             default:
                 list.Add((s.AiModel != d.AiModel, () =>
                     Choice(primary ? Tr("모델", "Model") : Tr("Claude 모델", "Claude Model"), Tr("새 대화의 기본값 · 대화 중에는 Ctrl+M", "Default for new chats · Ctrl+M during chat"),
-                        AiModels.Claude.Select(m => (m, AiModels.Name(m))).ToArray(), s.AiModel, v => s.AiModel = v, filter)));
+                        AiModels.Claude().Select(m => (m, AiModels.Name(m))).ToArray(), AiModels.ClaudeDefault(), v => { s.AiModel = v; RebuildSoon(); }, filter)));
+                string claudeId = AiModels.ClaudeDefault(); // the levels follow the model (RebuildSoon above)
                 list.Add((s.AiEffort != d.AiEffort, () =>
-                    Choice(primary ? level : Tr("Claude 생각 수준", "Claude Thinking Level"), Tr("빠름은 생각 끔 · Haiku에서는 설정 불가 · 대화 중 Ctrl+E", "Fast turns off thinking · Unavailable on Haiku · Ctrl+E during chat"),
-                        AiModels.ClaudeEfforts.Select(e => (e, AiModels.EffortName(e))).ToArray(), s.AiEffort, v => s.AiEffort = v, filter)));
+                    Choice(primary ? level : Tr("Claude 생각 수준", "Claude Thinking Level"), Tr("모델마다 단계가 다릅니다 · 대화 중 Ctrl+E", "Available levels vary by model · Ctrl+E during chat"),
+                        AiModels.Efforts(claudeId).Select(e => (e, AiModels.EffortName(e))).ToArray(), AiModels.Fit(claudeId, s.AiEffort), v => s.AiEffort = v, filter)));
                 break;
         }
         return list;
@@ -514,8 +515,8 @@ internal sealed partial class SettingsView
             engines.Select(e => (e, e == "api" ? "API" : Translator.Label(e))).ToArray(), tp, v => { s.TranslateProvider = v; RebuildSoon(); }, filter);
         string model = Tr("모델", "Model");
         if (tp == "claude")
-            Choice(model, Tr("Haiku는 생각 수준을 지원하지 않습니다.", "Haiku does not support thinking levels."),
-                AiModels.Claude.Select(m => (m, AiModels.Name(m))).ToArray(), Translator.Model("claude"), v => { s.TranslateClaudeModel = v; RebuildSoon(); }, filter);
+            Choice(model, Tr("가벼운 모델일수록 빠르고 사용량이 적습니다", "Lighter models are faster and use less quota"),
+                AiModels.Claude().Select(m => (m, AiModels.Name(m))).ToArray(), Translator.Model("claude"), v => { s.TranslateClaudeModel = v; RebuildSoon(); }, filter);
         else if (tp == "omp")
             OmpModelPick("fast", model, Tr("가벼울수록 빠릅니다 · 비우면 omp의 기본 모델", "Lighter models are faster · Leave blank for omp default model"), s.OmpFastModel, v => s.OmpFastModel = v, filter);
         else if (tp == "api")

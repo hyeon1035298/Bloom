@@ -25,18 +25,19 @@ internal static class ClaudeLaunch
 
     /// The arguments before the MCP servers, the effort and the session to resume. `files`: the chat's folder relative to
     /// the working folder ("." when the CLI runs in it); `userSettings`: the account's settings.json text, or null; `auto`:
-    /// Claude Code's auto mode (a model it doesn't take it for starts in the default mode, which asks).
-    public static List<string> Args(string model, string prompt, string files, string name, bool fast, string? userSettings, bool auto) => new()
-    {
+    /// Claude Code's auto mode (a model it doesn't take it for starts in the default mode, which asks). `model` null names
+    /// none: the account's own default (ClaudeCatalog.CliModel).
+    public static List<string> Args(string? model, string prompt, string files, string name, bool fast, string? userSettings, bool auto) =>
+    [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        "--model", model, "--system-prompt", prompt,
+        .. model is null ? Array.Empty<string>() : new[] { "--model", model }, "--system-prompt", prompt,
         "--tools", "WebSearch,WebFetch,Read,Write", "--allowedTools", $"WebSearch,Read({Under(files, "**")}),Edit({Under(files, "out/**")})", // Edit rules cover Write
         "--strict-mcp-config", "--disable-slash-commands", "--name", name,
         // "default" rather than its newer name "manual", which older CLIs refuse; no setting source: no rule of the user's
         // own allows anything here
         "--permission-mode", auto ? "auto" : "default", "--setting-sources", "", "--permission-prompt-tool", "stdio",
         "--settings", Settings(fast, userSettings, auto),
-    };
+    ];
 
     /// A path pattern under the chat's folder as the session sees it.
     public static string Under(string files, string sub) => files == "." ? "./" + sub : $"./{files}/{sub}";

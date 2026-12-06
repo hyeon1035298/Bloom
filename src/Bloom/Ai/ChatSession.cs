@@ -73,17 +73,19 @@ internal interface IContextGauge
     void RefreshUsage();
 }
 
-/// Models and thinking levels as the launcher names them. A model id is a Claude model ("sonnet",
-/// "opus", "haiku"), a ChatGPT one: "chatgpt:<Codex slug>" ("chatgpt" alone, from older threads,
+/// Models and thinking levels as the launcher names them. A model id is a Claude model (a value the account's Claude
+/// Code lists, ClaudeCatalog: "default", "opus", "claude-fable-5-2[1m]"; or one of its aliases), a ChatGPT one: "chatgpt:<Codex slug>" ("chatgpt" alone, from older threads,
 /// is Codex's own default model), an omp one: "omp:<provider/model>" ("omp:" alone is omp's own default model),
 /// an API one: "api:<provider id>:<the provider's model id>", or a T3 Code thread's: "t3:<T3's provider instance>/<model>"
 /// (T3Chats; T3 runs it, so it is never in the pickers' lists nor turned through).
 internal static class AiModels
 {
-    public static readonly string[] Claude = { "sonnet", "opus", "haiku" };
-
-    /// Claude: "fast" = thinking off (the launcher's quick default); the rest are Claude Code's --effort levels.
+    /// Claude: "fast" = thinking off (the launcher's quick default, for a model that can turn it off); the rest are
+    /// Claude Code's --effort levels. A listed model takes its own (ClaudeLevels); this is every one, for a model not
+    /// listed yet.
     public static readonly string[] ClaudeEfforts = { "fast", "low", "medium", "high", "xhigh", "max" };
+
+    private const string ClaudeFast = "fast";
 
     /// An API model's level that sends none: the model's own default (the only one for a model that has no levels).
     public const string Auto = "auto";
@@ -144,7 +146,20 @@ internal static class AiModels
 
     /// Every model for the pickers: Claude's, ChatGPT's, omp's (when omp is on this PC), then each API provider's with a
     /// key, in that order.
-    public static List<string> All() => Claude.Concat(GptCatalog.All.Select(m => Gpt(m.Slug))).Concat(OmpModelList.Ids()).Concat(ApiCatalog.Ids()).ToList();
+    public static List<string> All() => Claude().Concat(GptCatalog.All.Select(m => Gpt(m.Slug))).Concat(OmpModelList.Ids()).Concat(ApiCatalog.Ids()).ToList();
+
+    /// The Claude models the pickers offer: the account's own list (the chat account's when none is given), else Claude
+    /// Code's aliases until it is read.
+    public static List<string> Claude(AiAccount? account = null) =>
+        ClaudeCatalog.Models(account) is { Length: > 0 } list ? list.Select(m => m.Value).ToList() : ClaudeCatalog.Aliases.ToList();
+
+    /// The listed value a Claude model runs as on the chat account ("fable" → "claude-fable-5-2[1m]"; one it no longer
+    /// lists → "default"); until the list is in, the model itself when Claude Code can take it, else "default".
+    public static string ClaudePick(string model) => ClaudeCatalog.Find(model)?.Value
+        ?? (model == ClaudeModel.Default || Array.IndexOf(ClaudeCatalog.Aliases, model) >= 0 || model.StartsWith(ClaudeModel.Prefix, StringComparison.Ordinal) ? model : ClaudeModel.Default);
+
+    /// The Claude model new conversations use: the one set, as the account lists it (ClaudePick).
+    public static string ClaudeDefault() => ClaudePick(Settings.Current.AiModel);
 
     /// The Codex slug of a ChatGPT model id; null = Codex's own default.
     public static string? GptSlug(string model) => model.StartsWith(GptPrefix, StringComparison.Ordinal) ? model[GptPrefix.Length..] : null;
@@ -152,16 +167,24 @@ internal static class AiModels
     /// "chatgpt" (older threads) as the model it stands for, so it compares with the menu's ids.
     public static string Normalize(string model) => model == "chatgpt" && GptCatalog.DefaultSlug() is { } s ? Gpt(s) : model;
 
-    /// Haiku has no effort setting, nor an API or omp model that takes no reasoning level.
-    public static bool HasEffort(string model) => IsT3(model) ? false : IsApi(model) || IsOmp(model) ? Efforts(model).Length > 1 : model != "haiku";
+    /// A Claude model its account lists with no levels has no effort setting (before the list is in: Haiku), nor an API
+    /// or omp model that takes no reasoning level.
+    public static bool HasEffort(string model) => IsT3(model) ? false : IsApi(model) || IsOmp(model) ? Efforts(model).Length > 1
+        : ClaudeCatalog.Find(model) is { } c ? c.Levels.Length > 0 : model != "haiku";
 
-    /// The levels a model takes: Claude's six, the ChatGPT model's own list from Codex, or the API model's (its
-    /// provider's rule for it, Auto first; ApiClient sends only these).
+    /// The levels a model takes: the Claude model's own (ClaudeLevels), the ChatGPT model's own list from Codex, or the API
+    /// model's (its provider's rule for it, Auto first; ApiClient sends only these).
     public static string[] Efforts(string model) => IsT3(model) ? new[] { Auto }
         : IsOmp(model) ? OmpCatalog.LevelsOf(OmpSlug(model)!)
         : IsChatGpt(model) ? GptCatalog.Levels(GptSlug(model))
         : IsApi(model) ? ApiParts(model) is { } p && ApiProviders.Find(p.provider) is { } provider ? ApiProviders.EffortsFor(provider, p.id) : new[] { Auto }
-        : ClaudeEfforts;
+        : ClaudeLevels(model);
+
+    /// A listed Claude model's levels: "fast" when it can turn thinking off, then its --effort levels ("fast" alone for one
+    /// with neither: nothing is sent). Every level until the list is in, so a saved one stands until it can be checked.
+    private static string[] ClaudeLevels(string model) => ClaudeCatalog.Find(model) is not { } c ? ClaudeEfforts
+        : c.ThinkingOff ? c.Levels.Prepend(ClaudeFast).ToArray()
+        : c.Levels.Length > 0 ? c.Levels : new[] { ClaudeFast };
 
     /// The same level when the model takes it, else the nearest one below it, else its lowest.
     public static string Fit(string model, string effort)
@@ -206,7 +229,7 @@ internal static class AiModels
         var s = Settings.Current;
         if (s.AiProvider == "api") return ApiDefault();
         if (s.AiProvider == "omp") return Omp(s.OmpChatModel);
-        if (s.AiProvider != "chatgpt") return Array.IndexOf(Claude, s.AiModel) >= 0 ? s.AiModel : "sonnet";
+        if (s.AiProvider != "chatgpt") return ClaudeDefault();
         string? slug = s.GptModel is { Length: > 0 } g && (GptCatalog.All.Count == 0 || GptCatalog.Find(g) is not null) ? g : GptCatalog.DefaultSlug();
         return slug is null ? "chatgpt" : Gpt(slug);
     }
@@ -220,7 +243,16 @@ internal static class AiModels
         : IsChatGpt(m) ? GptCatalog.Name(GptSlug(m))
         : ApiParts(m) is { } api ? ApiCatalog.Find(api.provider, api.id)?.Name ?? api.id
         : IsApi(m) ? Tr("모델 없음", "No model")
-        : m switch { "opus" => "Opus", "haiku" => "Haiku", _ => "Sonnet" };
+        : ClaudeName(m);
+
+    /// A Claude model by the name its account lists it under ("Opus 5.5"; the recommended one marked so); before the list
+    /// is in, an alias by its family's name and a full id read as a name.
+    private static string ClaudeName(string m)
+    {
+        if (ClaudeCatalog.Find(m) is { } c) return c.IsDefault ? c.Name + " " + Tr("(추천)", "(Recommended)") : c.Name;
+        if (m == ClaudeModel.Default) return Tr("추천 모델", "Recommended model");
+        return m.StartsWith(ClaudeModel.Prefix, StringComparison.Ordinal) ? T3Name(m) : m.Length > 0 ? Cap(m) : "Claude";
+    }
 
     /// "Claude · Sonnet" / "ChatGPT · GPT-6-Astra" / "omp · Sonnet 5.5" / "OpenRouter · Kimi K3"; a T3 thread's by its
     /// model's maker: "Claude · Opus 5.5", "ChatGPT · GPT-6", else "T3 · <model>".

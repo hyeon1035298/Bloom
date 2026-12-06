@@ -73,6 +73,7 @@ internal static class UsageLogin
             if (!Fresh()) await Task.Delay(1000); // written just as the CLI ended
             if (!Fresh()) return Tr("로그인 안 됨 · 다시 시도하세요", "Not signed in · Please try again");
             AiUsage.SignedIn(account.Id);
+            if (claude) ClaudeCatalog.SignedIn(account); // its own model list, read again
             return null;
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
@@ -104,6 +105,7 @@ internal static class UsageLogin
     {
         if (AiAccounts.Remove(account) is not { } home) return;
         bool claude = account.Kind == "claude";
+        if (claude) ClaudeCatalog.Forget(account.Id);
         string file = AiAccounts.SignInFile(account)!;
         IDisposable? hold = null;
         try

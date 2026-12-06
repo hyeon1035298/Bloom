@@ -67,6 +67,7 @@ internal static class ChatSides
     {
         int colon = key.IndexOf(':');
         string kind = colon < 0 ? key : key[..colon], rest = colon < 0 ? "" : key[(colon + 1)..];
+        if (kind == "claude") return AiModels.Claude(AiAccounts.Find(rest)); // that account's own list
         return AiModels.All().Where(m => AiModels.Provider(m) == kind && (kind != "api" || AiModels.ApiParts(m)?.provider == rest)).ToList();
     }
 

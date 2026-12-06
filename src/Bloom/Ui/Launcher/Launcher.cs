@@ -313,11 +313,13 @@ internal sealed partial class Launcher : Window, IChatHost
         };
         Theme.Changed += ApplyTheme;
         GptCatalog.Updated += CatalogUpdated;
+        ClaudeCatalog.Updated += CatalogUpdated;
         Engine.PathReady += PathReady;
         Closed += (_, _) =>
         {
             Engine.PathReady -= PathReady;
             GptCatalog.Updated -= CatalogUpdated;
+            ClaudeCatalog.Updated -= CatalogUpdated;
             Engine.ClosePathLookup();
             DisposePreview();
         };
