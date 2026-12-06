@@ -86,10 +86,20 @@ internal static class DataWipe
 
     /// The reset and the uninstall: a whole data folder (Paths.Deletable only, asked once before anything goes), links
     /// inside it unlinked, tried again while a file still closes → whether it is gone.
-    public static bool DeleteRoot(string dir, int attempts = 10)
+    public static bool DeleteRoot(string dir, int attempts = 10) => Paths.Deletable(dir) && Retried(new DirectoryInfo(dir), attempts);
+
+    /// The folder `name` right inside the data folder `root` (Paths.Deletable's rule) goes as DeleteRoot's do; a link
+    /// there is unlinked. For a step that runs before Paths knows its folders (the setup's uninstall hook) → whether it
+    /// is gone (also when it was never there).
+    public static bool DeleteIn(string root, string name, int attempts = 10)
     {
-        if (!Paths.Deletable(dir)) return false;
-        var info = new DirectoryInfo(dir);
+        if (!Paths.Deletable(root) || name.Length == 0 || name != Path.GetFileName(name) || IsLink(root)) return false;
+        var info = new DirectoryInfo(Path.Combine(root, name));
+        return IsLink(info) ? Unlink(info.FullName) == 0 : Retried(info, attempts);
+    }
+
+    private static bool Retried(DirectoryInfo info, int attempts)
+    {
         for (int i = 0; i < attempts && info.Exists; i++)
         {
             if (DeleteTree(info) == 0) return true;

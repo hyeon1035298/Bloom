@@ -41,7 +41,7 @@ internal static class Paths
         else
         {
             Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Bloom");
-            Local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bloom");
+            Local = InstalledLocal;
         }
         Directory.CreateDirectory(Data);
         Directory.CreateDirectory(Local);
@@ -78,6 +78,9 @@ internal static class Paths
     public static string Home { get; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public static string AppData { get; } = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     public static string LocalAppData { get; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    /// An installed Bloom's Local, known without Init (the setup's uninstall hook runs before it).
+    public static string InstalledLocal => Path.Combine(LocalAppData, "Bloom");
 
     /// The user's Screenshots folder, where Windows' Snipping Tool saves: asked of Windows (FOLDERID_Screenshots), so a
     /// moved Pictures folder is followed; Pictures\Screenshots when Windows doesn't say.

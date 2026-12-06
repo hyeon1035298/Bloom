@@ -116,6 +116,9 @@ internal sealed class EmbeddedEverything
         && (string.Equals(name, EverythingSetup.ExeName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, AlphaExeName, StringComparison.OrdinalIgnoreCase));
 
     // ── the instance ────────────────────────────────────────────────────────────────────────────
+    /// Its folder in the local data folder: the run copy, the ini and the index (every file name on the PC).
+    public const string FolderName = "everything";
+
     public readonly string Instance, Dir, Exe, Ini, Db, ShippedExe;
     private readonly object gate = new();
     private long startedAt; // when a start was last asked for (0: none): its process may not have made its mutex yet
@@ -129,7 +132,7 @@ internal sealed class EmbeddedEverything
     public EmbeddedEverything(string instance, string local, string appDir)
     {
         Instance = instance;
-        Dir = Path.Combine(local, "everything");
+        Dir = Path.Combine(local, FolderName);
         Exe = Path.Combine(Dir, EverythingSetup.ExeName);
         Ini = Path.Combine(Dir, "Everything.ini");
         Db = Path.Combine(Dir, "Everything.db");

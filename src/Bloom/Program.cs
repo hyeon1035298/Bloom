@@ -67,7 +67,8 @@ internal static class Program
                 LogonTask.Remove();
                 Ai.ClaudeHooks.Remove();
                 FileAssoc.Set(false);
-                StopEverything(); // the embedded Everything runs from the data folder, but ends with the app it came with
+                // the embedded Everything runs from the data folder, but ends with the app it came with, and its index with it
+                RemoveEverything(Paths.InstalledLocal);
                 // 설정 › 데이터 › Bloom 삭제 asked for the admin's approval already: no second prompt for the same thing
                 if (Environment.GetEnvironmentVariable(UninstallAskedVariable) is null) RemoveEverythingService(VelopackHookLimit - hook.Elapsed);
             })
@@ -366,8 +367,7 @@ internal static class Program
     {
         WaitFor(oldPid);
         StopAddons();
-        StopEverything();
-        if (wipe) DeleteData();
+        UninstallData(wipe);
         if (Updates.Uninstaller() is not { } updater) return 0;
         var psi = new System.Diagnostics.ProcessStartInfo(updater) { UseShellExecute = false };
         psi.ArgumentList.Add("--silent");
@@ -375,6 +375,24 @@ internal static class Program
         Environment.SetEnvironmentVariable(UninstallAskedVariable, "1"); // the uninstaller and the step it starts inherit it
         Bloom.Ai.ChildProcess.Spawn(psi);
         return 0;
+    }
+
+    /// 설정 › 정보 › Bloom 삭제's data step: the embedded Everything's folder always (RemoveEverything), both data folders
+    /// when the data goes.
+    internal static void UninstallData(bool wipe)
+    {
+        RemoveEverything(Paths.Local);
+        if (wipe) DeleteData();
+    }
+
+    /// Every uninstall (설정's 삭제 keeping the data or not, and Windows' Apps list through the setup's hook): the embedded
+    /// Everything ended, then its folder in `local` deleted. Its run copy, ini and index (every file name on the PC,
+    /// 36–405 MB) never stay behind, whatever was chosen for the data. The user's own Everything and the Everything
+    /// service are not touched here.
+    internal static void RemoveEverything(string local)
+    {
+        StopEverything();
+        if (!DataWipe.DeleteIn(local, Search.EmbeddedEverything.FolderName)) Log.Write("everything: its folder stayed after the uninstall");
     }
 
     /// Set for the setup's uninstaller when Bloom's own 삭제 started it: what needs the admin's approval was asked for
