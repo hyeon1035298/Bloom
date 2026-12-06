@@ -16,14 +16,11 @@ namespace Bloom.Ui;
 
 /// 글자 QA's start panel (direction A's new-experiment layout): on the left the mode [글자 그림 | 두 버전 | 폰트 파일] and
 /// the place for its files; on the right the engine's fixed questions as it words them (each shown only when the
-/// engine's conditions say it is asked), the glyph text that Windows OCR fills in first, 반복 횟수 for a hand-drawn
-/// picture, and 시작 with the reason it is not ready yet.
+/// engine's conditions say it is asked), the glyph text that Windows OCR fills in first, the AI's model chips, 반복 횟수
+/// for a hand-drawn picture, and 시작 with the reason it is not ready yet.
 internal sealed class TypeQaStartPanel : Grid
 {
     public const double SideWidth = 380;
-
-    /// 반복 횟수: correction rounds, from 1 (the plan's default) up to this.
-    public const int MaxRounds = 5;
 
     private const int OptionColumns = 2;
 
@@ -35,15 +32,17 @@ internal sealed class TypeQaStartPanel : Grid
     private readonly Grid files = new();
     private readonly ContentControl startHost = new();
     private readonly Segmented modes;
+    private readonly LabAiChips chips;
     private string mode = TypeQaMode.Glyphs;
     private string? ocrText; // what OCR last put in the text box: replaced again only while it is unedited
-    private int rounds = 1;
+    private int rounds = LabRoundsRow.Default;
 
     /// 시작 with everything the run needs.
     public event Action<TypeQaStart>? Started;
 
-    public TypeQaStartPanel()
+    public TypeQaStartPanel(LabSession session)
     {
+        chips = new LabAiChips(session) { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 2) };
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(TypeQaLook.Gap) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideWidth) });
@@ -150,16 +149,15 @@ internal sealed class TypeQaStartPanel : Grid
         if (q is not null)
             foreach (var question in TypeQaArgs.Applying(q, answers))
                 side.Children.Add(Question(question));
+        side.Children.Add(chips);
         if (Corrects(q))
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-            var label = TypeQaLook.Label(Tr("반복 횟수", "Rounds"));
-            label.Margin = new Thickness(0, 0, 10, 0);
-            row.Children.Add(label);
-            row.Children.Add(TypeQaLook.Stepper(rounds, 1, MaxRounds, v => rounds = v));
-            var note = Theme.T(Tr("기본 1", "Default 1"), 11.5, Theme.P.TextFaint, Theme.Regular, false);
-            note.Margin = new Thickness(10, 0, 0, 0);
-            row.Children.Add(note);
+            var row = new LabRoundsRow(rounds, Tr("AI가 글자를 옮기고 다시 재는 보정 횟수", "How many correction rounds the AI moves glyphs and measures again"))
+            {
+                Margin = new Thickness(0, 12, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            row.Changed += v => rounds = v;
             side.Children.Add(row);
         }
         side.Children.Add(startHost);

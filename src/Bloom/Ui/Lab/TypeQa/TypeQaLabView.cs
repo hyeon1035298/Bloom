@@ -55,13 +55,15 @@ internal sealed class TypeQaLabView : LabView
 
     public override bool Busy => cts is not null || install?.Busy == true;
 
+    public override Thickness StartInset => body.Margin;
+
     public override IReadOnlyList<FrameworkElement> BarTools
     {
         get
         {
             if (!Started || Shown() is not { } round) return [];
             string summary = Path.Combine(Path.GetDirectoryName(round.Report)!, TypeQaRun.SummaryFile);
-            return [TypeQaLook.Ghost(Tr("보고서 열기", "Open report"), () => Host.Open(summary))];
+            return [new LabGhostButton(Search.G.Page, Tr("보고서 열기", "Open report"), () => Host.Open(summary))];
         }
     }
 
@@ -83,7 +85,7 @@ internal sealed class TypeQaLabView : LabView
             return;
         }
         install = null;
-        start = new TypeQaStartPanel { MaxWidth = StartWidth };
+        start = new TypeQaStartPanel(Session) { MaxWidth = StartWidth };
         start.Started += s => _ = Begin(s);
         body.Content = start;
     }

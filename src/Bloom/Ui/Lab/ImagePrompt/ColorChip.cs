@@ -1,11 +1,9 @@
 using System;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Bloom.Core;
 using Bloom.Lab;
 
 namespace Bloom.Ui;
@@ -14,26 +12,15 @@ namespace Bloom.Ui;
 /// 복사됨 in the accent for a moment.
 internal sealed class ColorChip : SmoothBorder
 {
-    private static readonly TimeSpan CopiedFor = TimeSpan.FromMilliseconds(1400);
-
     private readonly TextBlock hex;
     private readonly string hexText;
     private readonly DispatcherTimer back;
 
-    public ColorChip(PaletteShare colour, Action<string> copy)
+    /// `copy` puts the hex on the clipboard (true when it did).
+    public ColorChip(PaletteShare colour, Func<string, bool> copy)
     {
         hexText = colour.Hex;
-        var swatch = new SmoothBorder
-        {
-            Width = 12,
-            Height = 12,
-            CornerRadius = new CornerRadius(6),
-            Background = new SolidColorBrush(ColorBook.Parse(colour.Hex) ?? Colors.Gray),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 7, 0),
-        };
+        var swatch = new ColourSwatch(colour.Hex, 12, 12, new CornerRadius(6)) { Margin = new Thickness(0, 0, 7, 0) };
         var share = Theme.T(PaletteViews.Percent(colour.Share), 11.5, Theme.P.Text, Theme.Semi, false);
         share.Margin = new Thickness(0, 0, 7, 0);
         hex = Theme.T(hexText, 11.5, Theme.P.TextDim, Theme.Regular, false);
@@ -52,18 +39,18 @@ internal sealed class ColorChip : SmoothBorder
         Margin = new Thickness(0, 0, 6, 6);
         ToolTip = Tr("누르면 hex 복사", "Click to copy the hex");
         Child = row;
-        back = new DispatcherTimer { Interval = CopiedFor };
+        back = new DispatcherTimer { Interval = LabClipboard.FlashFor };
         back.Tick += (_, _) => Restore();
         MouseLeftButtonUp += (_, e) =>
         {
-            copy(hexText);
-            hex.Text = Tr("복사됨", "Copied");
+            e.Handled = true;
+            if (!copy(hexText)) return;
+            hex.Text = LabClipboard.Done;
             hex.FontFamily = Theme.Sans;
             hex.Foreground = Theme.P.AccentText;
             BorderBrush = Theme.P.Accent;
             back.Stop();
             back.Start();
-            e.Handled = true;
         };
     }
 

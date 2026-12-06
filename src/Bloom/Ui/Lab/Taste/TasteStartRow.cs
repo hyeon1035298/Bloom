@@ -7,7 +7,7 @@ using Bloom.Lab;
 namespace Bloom.Ui;
 
 /// The row on top of the screen: [URL | 그림 | 영상], the address box (or the name of the picture or video chosen below it),
-/// 반복 횟수 and 시작. Before the run it is the form; after, it stays as what the run was started with.
+/// the AI's model chips, 반복 횟수 and 시작. Before the run it is the form; after, it stays as what the run was started with.
 internal sealed class TasteStartRow : Grid
 {
     private const double Gap = 8;
@@ -16,7 +16,8 @@ internal sealed class TasteStartRow : Grid
     private readonly TasteAddressBox address = new();
     private readonly SmoothBorder fileField;
     private readonly TextBlock fileName = Theme.T("", 13, Theme.P.TextFaint, Theme.Regular, true);
-    private readonly TasteRoundsStepper rounds = new();
+    private readonly LabAiChips chips;
+    private readonly LabRoundsRow rounds;
     private readonly SmoothBorder start;
     private bool canStart;
 
@@ -24,7 +25,7 @@ internal sealed class TasteStartRow : Grid
     public event Action? Edited;
     public event Action? Started;
 
-    public TasteStartRow()
+    public TasteStartRow(LabSession session)
     {
         kinds = new Segmented(
             [(TasteSource.Url.Key(), "URL"), (TasteSource.Picture.Key(), Tr("그림", "Picture")), (TasteSource.Video.Key(), Tr("영상", "Video"))],
@@ -41,22 +42,24 @@ internal sealed class TasteStartRow : Grid
         {
             if (canStart) Started?.Invoke();
         };
-        var roundsLabel = Theme.T(Tr("반복 횟수", "Rounds"), 12, Theme.P.TextDim, Theme.Regular, false);
-        roundsLabel.Margin = new Thickness(Gap * 2, 0, Gap, 0);
-        roundsLabel.ToolTip = Tr("검사에서 나온 문제를 AI가 고치는 최대 횟수", "How many times the AI may fix what the check finds");
+        chips = new LabAiChips(session) { Margin = new Thickness(Gap * 2, 0, 0, 0) };
+        rounds = new LabRoundsRow(LabRoundsRow.Default, Tr("검사에서 나온 문제를 AI가 고치는 최대 횟수", "How many times the AI may fix what the check finds"), note: false)
+        {
+            Margin = new Thickness(Gap * 2, 0, 0, 0),
+        };
         start = ActionButton.Make(Tr("시작", "Start"), true, () =>
         {
             if (canStart) Started?.Invoke();
         });
         start.Margin = new Thickness(Gap * 2, 0, 0, 0);
         start.Padding = new Thickness(22, 0, 22, 0);
-        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto, GridLength.Auto })
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto })
             ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         kinds.Margin = new Thickness(0, 0, Gap, 0);
         Place(kinds, 0);
         Place(address, 1);
         Place(fileField, 1);
-        Place(roundsLabel, 2);
+        Place(chips, 2);
         Place(rounds, 3);
         Place(start, 4);
         Show();
@@ -100,14 +103,15 @@ internal sealed class TasteStartRow : Grid
         start.Cursor = can ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
     }
 
-    /// The run began (or this is a saved one): the row can no longer be changed, and 시작 is gone.
+    /// The run began (or this is a saved one): the row can no longer be changed, and 시작 is gone, the model chips with it
+    /// (the composer under the result has the session's model from then on).
     public void Lock(bool locked)
     {
-        kinds.IsHitTestVisible = address.IsHitTestVisible = rounds.IsHitTestVisible = !locked;
+        kinds.IsHitTestVisible = address.IsHitTestVisible = !locked;
         address.Lock(locked);
         rounds.Lock(locked);
         kinds.Opacity = locked ? 0.6 : 1;
-        start.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
+        start.Visibility = chips.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Show()

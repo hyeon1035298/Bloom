@@ -33,21 +33,14 @@ internal static class FramesExport
     {
         error = null;
         string name = FileName(s, image);
-        var dlg = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = Tr("틀에 넣은 그림 저장", "Save the framed picture"),
-            FileName = name,
-            Filter = "PNG|*.png",
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
-        };
-        if (dlg.ShowDialog(owner) != true) return null;
+        if (LabFileDialog.SavePng(owner, Tr("틀에 넣은 그림 저장", "Save the framed picture"), name, Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)) is not { } target) return null;
         try
         {
-            DeviceFrameRenderer.SavePng(image, dlg.FileName);
+            DeviceFrameRenderer.SavePng(image, target);
             string rel = Path.Combine(LabStore.OutputsDir, name);
             string kept = Path.Combine(session.Folder, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
-            if (!string.Equals(Path.GetFullPath(dlg.FileName), Path.GetFullPath(kept), StringComparison.OrdinalIgnoreCase)) File.Copy(dlg.FileName, kept, true);
+            if (!string.Equals(Path.GetFullPath(target), Path.GetFullPath(kept), StringComparison.OrdinalIgnoreCase)) File.Copy(target, kept, true);
             return new LabResult(name, rel, 1, s.Describe());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

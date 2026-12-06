@@ -31,6 +31,10 @@ internal abstract class LabView : Grid, IDisposable
     /// the shell adds ⋯ (이름 바꾸기, 지우기) after them. Asked again after Relayout.
     public virtual IReadOnlyList<FrameworkElement> BarTools => Array.Empty<FrameworkElement>();
 
+    /// The page margins the view keeps around its start panel when it stands alone; under 새 실험's kind cards the shell
+    /// takes them back so the panel's edges line up with the cards'.
+    public virtual Thickness StartInset => new();
+
     /// True while the experiment runs (the shell disables the composer's send and offers 중지).
     public abstract bool Busy { get; }
 

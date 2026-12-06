@@ -8,7 +8,7 @@ using System.Windows.Shapes;
 namespace Bloom.Ui;
 
 /// The pieces 글자 QA's screen is drawn with, in the lab's direction A look: cards on the page, small labels, capsule
-/// buttons and chips, a stepper, a text well. Theme brushes only, so a theme switch repaints them.
+/// buttons and chips, a text well. Theme brushes only, so a theme switch repaints them.
 internal static class TypeQaLook
 {
     public const double CardRadius = 12, Gap = 28, Small = 12, Body = 13;
@@ -56,30 +56,6 @@ internal static class TypeQaLook
         return b;
     }
 
-    /// A quiet text button (통과 N개 보기, 바꾸기).
-    public static SmoothBorder Ghost(string label, Action click)
-    {
-        var t = Theme.Label(label, Small, Theme.P.TextDim, Theme.Medium, inBorder: true);
-        var b = new SmoothBorder
-        {
-            Child = t,
-            CornerRadius = Radii.Control(14, 28),
-            Height = 28,
-            Padding = new Thickness(10, 0, 10, 0),
-            Cursor = Cursors.Hand,
-            Background = Brushes.Transparent,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        return b;
-    }
-
     /// The window's primary step in the accent (시작); dimmed and inert while `enabled` is false.
     public static SmoothBorder Primary(string label, Action click)
     {
@@ -116,37 +92,6 @@ internal static class TypeQaLook
         Padding = new Thickness(8, 0, 8, 0),
         VerticalAlignment = VerticalAlignment.Center,
     };
-
-    /// A − n + stepper for a whole number from `min` to `max`.
-    public static FrameworkElement Stepper(int value, int min, int max, Action<int> changed)
-    {
-        var shown = Theme.Label(value.ToString(System.Globalization.CultureInfo.InvariantCulture), 12.5, Theme.P.Text, Theme.Medium);
-        shown.MinWidth = 22;
-        shown.TextAlignment = TextAlignment.Center;
-        int now = value;
-        FrameworkElement Step(string glyph, int delta)
-        {
-            var t = Theme.Label(glyph, 14, Theme.P.TextDim, Theme.Regular, inBorder: true);
-            var b = new SmoothBorder { Width = 24, Height = 24, Child = t, CornerRadius = Radii.Control(12, 24), Cursor = Cursors.Hand, Background = Brushes.Transparent };
-            b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-            b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-            b.MouseLeftButtonUp += (_, e) =>
-            {
-                int next = Math.Clamp(now + delta, min, max);
-                e.Handled = true;
-                if (next == now) return;
-                now = next;
-                shown.Text = now.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                changed(now);
-            };
-            return b;
-        }
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(Step("−", -1));
-        row.Children.Add(shown);
-        row.Children.Add(Step("+", 1));
-        return new SmoothBorder { Child = row, Background = Theme.P.Btn, CornerRadius = Radii.Control(14, 28), Height = 28, Padding = new Thickness(2), VerticalAlignment = VerticalAlignment.Center };
-    }
 
     /// A text well with a hint shown while it is empty; `lines` > 1 makes it a multi-line box.
     public static (Border well, TextBox box) Field(string text, string hint, int lines = 1)
@@ -193,15 +138,4 @@ internal static class TypeQaLook
         };
         return (well, box);
     }
-
-    /// A dashed frame for a place to drop a file.
-    public static Rectangle Dashes() => new()
-    {
-        Stroke = Theme.P.EdgeStrong,
-        StrokeThickness = 1,
-        StrokeDashArray = new DoubleCollection { 4, 3 },
-        RadiusX = CardRadius,
-        RadiusY = CardRadius,
-        IsHitTestVisible = false,
-    };
 }

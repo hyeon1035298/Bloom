@@ -19,6 +19,12 @@ internal sealed class FramesStartPanel : Grid
     private const char PictureGlyph = '';
     private const double StartDimmed = 0.45;
 
+    /// The page margins around the panel.
+    public static readonly Thickness PageMargin = new(24);
+
+    /// The thumbnail is decoded no wider than this (it is drawn at most ThumbMaxHeight high).
+    private const int ThumbDecodeWidth = 1600;
+
     private readonly ILabHost host;
     private readonly SmoothBorder zone = new();
     private readonly Rectangle dashes = new();
@@ -28,6 +34,9 @@ internal sealed class FramesStartPanel : Grid
     private readonly TextBlock name = Theme.T("", 12.5, Theme.P.Text, Theme.Medium, true);
     private readonly TextBlock hint = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular, false);
     private readonly SmoothBorder startKey;
+
+    /// The file picker's title for the picture to frame.
+    public static string PickTitle => Tr("틀에 넣을 그림", "Picture to put in a frame");
 
     /// The picture waiting, or null.
     public string? Picture { get; private set; }
@@ -39,7 +48,7 @@ internal sealed class FramesStartPanel : Grid
     {
         this.host = host;
         MaxWidth = ContentMaxWidth;
-        Margin = new Thickness(24);
+        Margin = PageMargin;
         VerticalAlignment = VerticalAlignment.Top;
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Gap) });
@@ -56,7 +65,7 @@ internal sealed class FramesStartPanel : Grid
         var label = Theme.T("AI", 12, Theme.P.TextDim, Theme.Regular, false);
         label.Margin = new Thickness(0, 4, 0, 8);
         top.Children.Add(label);
-        top.Children.Add(new FramesAiChips(session));
+        top.Children.Add(new LabAiChips(session) { HorizontalAlignment = HorizontalAlignment.Left });
         side.Children.Add(top);
         startKey = ActionButton.Make(Tr("시작", "Start"), ButtonTone.Accent, Start);
         startKey.Opacity = StartDimmed;
@@ -76,7 +85,7 @@ internal sealed class FramesStartPanel : Grid
     /// Takes the picture (the first of `files` that is one); false when none is.
     public bool Take(IReadOnlyList<string> files)
     {
-        if (FramesPicture.Only(files).FirstOrDefault() is not { } path) return false;
+        if (PictureFiles.Only(files).FirstOrDefault() is not { } path) return false;
         Show(path);
         return true;
     }
@@ -87,7 +96,7 @@ internal sealed class FramesStartPanel : Grid
         bool has = path is not null;
         empty.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
         filled.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
-        thumb.Source = has ? FramesPicture.Load(path!) : null;
+        thumb.Source = has ? PictureFiles.Load(path!, ThumbDecodeWidth) : null;
         name.Text = has ? System.IO.Path.GetFileName(path!) : "";
         hint.Text = has ? "" : Tr("그림을 넣으면 시작할 수 있습니다", "Add a picture to start");
         startKey.Opacity = has ? 1 : StartDimmed;
@@ -104,7 +113,6 @@ internal sealed class FramesStartPanel : Grid
         zone.MinHeight = ZoneMinHeight;
         zone.Role = () => Radii.Card(ZoneRadius);
         zone.Look = c => c.Background = Theme.P.Card;
-        zone.AllowDrop = true;
         dashes.RadiusX = dashes.RadiusY = ZoneRadius;
         dashes.StrokeThickness = ZoneLine;
         dashes.StrokeDashArray = [DashLength, DashGap];
@@ -147,29 +155,11 @@ internal sealed class FramesStartPanel : Grid
         inner.Children.Add(filled);
         zone.Child = inner;
 
-        zone.DragEnter += (_, e) => Over(e, true);
-        zone.DragOver += (_, e) => Over(e, true);
-        zone.DragLeave += (_, _) => Lit(false);
-        zone.Drop += (_, e) =>
-        {
-            Lit(false);
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] files) Take(files);
-            e.Handled = true;
-        };
+        LabDrop.Wire(zone, files => files.Any(PictureFiles.IsPicture), Take, on => dashes.Stroke = on ? Theme.P.Accent : Theme.P.EdgeStrong);
     }
-
-    private void Over(DragEventArgs e, bool on)
-    {
-        bool pictures = e.Data.GetData(DataFormats.FileDrop) is string[] files && FramesPicture.Only(files).Count > 0;
-        e.Effects = pictures ? DragDropEffects.Copy : DragDropEffects.None;
-        Lit(on && pictures);
-        e.Handled = true;
-    }
-
-    private void Lit(bool on) => dashes.Stroke = on ? Theme.P.Accent : Theme.P.EdgeStrong;
 
     private void PickFile()
     {
-        if (FramesPicture.Pick(host.Owner) is { } path) Show(path);
+        if (LabFileDialog.Open(host.Owner, PickTitle, PictureFiles.Filter) is { } path) Take([path]);
     }
 }

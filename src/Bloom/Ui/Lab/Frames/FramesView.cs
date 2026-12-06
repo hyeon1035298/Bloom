@@ -6,8 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Bloom.Core;
 using Bloom.Lab;
@@ -30,20 +28,19 @@ internal sealed class FramesView : LabView
     private bool busy;
     private string? picturePath;
     private BitmapSource? picture;
-    private SmoothBorder? changeKey;
+    private LabGhostButton? changeKey;
 
     public FramesView(LabSession session, ILabHost host) : base(session, host)
     {
-        Focusable = true;
         start = new FramesStartPanel(session, host);
         start.Started += () => _ = Begin();
-        MouseDown += (_, _) => Focus();
-        KeyDown += OnKeyDown;
         if (Started && session.Inputs.Count > 0 && Load(session.Inputs[^1])) OpenResult();
         else Present(start);
     }
 
     public override bool Busy => busy;
+
+    public override Thickness StartInset => FramesStartPanel.PageMargin;
 
     public override IReadOnlyList<FrameworkElement> BarTools => Started && result is not null ? [ChangeKey()] : Array.Empty<FrameworkElement>();
 
@@ -65,13 +62,13 @@ internal sealed class FramesView : LabView
     {
         if (busy) return false;
         if (!Started) return start.Take(files);
-        return FramesPicture.Only(files).FirstOrDefault() is { } path && ChangePicture(path);
+        return PictureFiles.Only(files).FirstOrDefault() is { } path && ChangePicture(path);
     }
 
     public override async Task<string?> FollowUp(string text, IReadOnlyList<string> files, CancellationToken ct)
     {
         if (result is null || picturePath is null || busy) return null;
-        if (FramesPicture.Only(files).FirstOrDefault() is { } path) ChangePicture(path);
+        if (PictureFiles.Only(files).FirstOrDefault() is { } path) ChangePicture(path);
         using var source = CancellationTokenSource.CreateLinkedTokenSource(ct);
         run = source;
         busy = true;
@@ -91,37 +88,10 @@ internal sealed class FramesView : LabView
         }
     }
 
-    /// The picture, framed as the settings now say, at the chosen output size; null before a result is shown.
-    public BitmapSource? Output => result is { HasPicture: true } r && picture is not null ? FramesExport.Render(r.Settings, picture) : null;
-
-    /// The preview drawn at once (what a queued drawing would do), for a capture of the screen.
-    public void DrawNow() => result?.DrawNow();
-
-    private void OnKeyDown(object sender, KeyEventArgs e)
-    {
-        if (Started || e.Key != Key.V || (Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
-        if (start.Take(FramesPicture.FromClipboard())) e.Handled = true;
-    }
-
     /// 시작: the picture goes into the session and the AI is asked for a first draft.
     private async Task Begin()
     {
-        if (start.Picture is not { } source || busy) return;
-        try
-        {
-            string rel = LabStore.AddInput(Session, source);
-            if (!Load(rel))
-            {
-                Host.Toast(Tr("그림을 읽지 못했습니다", "Could not read the picture"));
-                return;
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Error("frames input", e);
-            Host.Toast(Tr("그림을 가져오지 못했습니다", "Could not take the picture"));
-            return;
-        }
+        if (start.Picture is not { } source || busy || !TakeIn(source)) return;
         if (Session.Title.Length == 0) Session.Title = Path.GetFileNameWithoutExtension(source);
         await Draft();
     }
@@ -173,7 +143,7 @@ internal sealed class FramesView : LabView
     private bool Load(string rel)
     {
         string path = Path.Combine(Session.Folder, rel);
-        var image = FramesPicture.Load(path);
+        var image = PictureFiles.Load(path);
         if (image is null) return false;
         picturePath = path;
         picture = image;
@@ -234,23 +204,23 @@ internal sealed class FramesView : LabView
     /// 그림 바꾸기: another picture in the same frame; the first draft is not asked for again.
     private bool ChangePicture(string path)
     {
-        try
-        {
-            if (!Load(LabStore.AddInput(Session, path)))
-            {
-                Host.Toast(Tr("그림을 읽지 못했습니다", "Could not read the picture"));
-                return false;
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Error("frames input", e);
-            Host.Toast(Tr("그림을 가져오지 못했습니다", "Could not take the picture"));
-            return false;
-        }
+        if (!TakeIn(path)) return false;
         result?.SetPicture(picture!);
         Host.Saved(Session);
         return true;
+    }
+
+    /// The picture copied into the session and read for the frame; false, and a notice why, when it can't be.
+    private bool TakeIn(string path)
+    {
+        if (PictureFiles.AddTo(Session, path) is not { } rel)
+        {
+            Host.Toast(Tr("그림을 가져오지 못했습니다", "Could not take the picture"));
+            return false;
+        }
+        if (Load(rel)) return true;
+        Host.Toast(Tr("그림을 읽지 못했습니다", "Could not read the picture"));
+        return false;
     }
 
     private void Present(UIElement panel)
@@ -259,30 +229,8 @@ internal sealed class FramesView : LabView
         Children.Add(panel);
     }
 
-    private SmoothBorder ChangeKey()
+    private LabGhostButton ChangeKey() => changeKey ??= new LabGhostButton(PictureGlyph, Tr("그림 바꾸기", "Change picture"), () =>
     {
-        if (changeKey is not null) return changeKey;
-        var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var glyph = Theme.Glyph(PictureGlyph, ToolIcon, Theme.P.TextDim);
-        glyph.Margin = new Thickness(0, 0, 7, 0);
-        line.Children.Add(glyph);
-        line.Children.Add(Theme.T(Tr("그림 바꾸기", "Change picture"), 12, Theme.P.TextDim, Theme.Regular, false));
-        changeKey = new SmoothBorder
-        {
-            Height = 28,
-            Role = () => Radii.Control(8, 28),
-            Padding = new Thickness(10, 0, 10, 0),
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            Child = line,
-        };
-        changeKey.MouseEnter += (_, _) => changeKey.Background = Theme.P.Hover;
-        changeKey.MouseLeave += (_, _) => changeKey.Background = Brushes.Transparent;
-        changeKey.MouseLeftButtonUp += (_, e) =>
-        {
-            if (!busy && FramesPicture.Pick(Host.Owner) is { } path) ChangePicture(path);
-            e.Handled = true;
-        };
-        return changeKey;
-    }
+        if (!busy && LabFileDialog.Open(Host.Owner, FramesStartPanel.PickTitle, PictureFiles.Filter) is { } path) ChangePicture(path);
+    });
 }

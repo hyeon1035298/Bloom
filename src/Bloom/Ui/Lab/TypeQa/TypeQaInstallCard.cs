@@ -61,7 +61,7 @@ internal sealed class TypeQaInstallCard : ContentControl
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         track.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(track);
-        var cancel = TypeQaLook.Ghost(Tr("취소", "Cancel"), () => cts?.Cancel());
+        var cancel = new LabGhostButton(null, Tr("취소", "Cancel"), () => cts?.Cancel());
         cancel.Margin = new Thickness(12, 0, 0, 0);
         row.Children.Add(cancel);
         body.Children.Add(row);

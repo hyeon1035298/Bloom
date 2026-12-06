@@ -15,7 +15,8 @@ namespace Bloom.Ui;
 /// its name and size) with 바꾸기.
 internal sealed class TasteDropZone : Grid
 {
-    private const double ZoneHeight = 280, ThumbHeight = 190, ThumbDecodeWidth = 1200;
+    private const double ZoneHeight = 280, ThumbHeight = 190;
+    private const int ThumbDecodeWidth = 1200;
 
     private readonly Grid content = new();
     private TasteSource kind = TasteSource.Picture;
@@ -27,7 +28,6 @@ internal sealed class TasteDropZone : Grid
     public TasteDropZone()
     {
         MinHeight = ZoneHeight;
-        AllowDrop = true;
         Cursor = Cursors.Hand;
         Background = Brushes.Transparent;
         Children.Add(new Rectangle
@@ -41,13 +41,11 @@ internal sealed class TasteDropZone : Grid
             IsHitTestVisible = false,
         });
         Children.Add(content);
-        Drop += (_, e) =>
+        LabDrop.Wire(this, files => !locked && TasteMedia.First(files, kind) is not null, files =>
         {
-            if (locked || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
-            var files = (string[])e.Data.GetData(DataFormats.FileDrop)!;
-            if (TasteMedia.First(files, kind) is { } file) Set(file);
-            e.Handled = true;
-        };
+            Set(TasteMedia.First(files, kind)!);
+            return true;
+        });
         MouseLeftButtonUp += (_, e) =>
         {
             if (!locked) Pick();
@@ -86,8 +84,8 @@ internal sealed class TasteDropZone : Grid
 
     private void Pick()
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = TasteMedia.Filter(kind) };
-        if (dlg.ShowDialog(Window.GetWindow(this)) == true) Set(dlg.FileName);
+        string title = kind == TasteSource.Picture ? Tr("그림", "Picture") : Tr("영상", "Video");
+        if (LabFileDialog.Open(Window.GetWindow(this), title, TasteMedia.Filter(kind)) is { } file) Set(file);
     }
 
     private void Draw()
@@ -97,7 +95,7 @@ internal sealed class TasteDropZone : Grid
         bool picture = kind == TasteSource.Picture;
         if (Selected is { } file)
         {
-            if (picture && ChatView.TryLoadPicture(file, (int)ThumbDecodeWidth) is { } pic)
+            if (picture && PictureFiles.Load(file, ThumbDecodeWidth) is { } pic)
             {
                 var thumb = new Image { Source = pic, Stretch = Stretch.Uniform, MaxHeight = ThumbHeight, HorizontalAlignment = HorizontalAlignment.Center };
                 column.Children.Add(new SmoothBorder { Role = () => Radii.Control(8), Child = thumb, ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Center });

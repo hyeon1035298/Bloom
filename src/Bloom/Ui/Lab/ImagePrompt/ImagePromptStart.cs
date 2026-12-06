@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,7 +15,7 @@ namespace Bloom.Ui;
 /// so. It holds what was entered; the view takes it when 시작 is pressed.
 internal sealed class ImagePromptStart : Grid
 {
-    private const double FormWidth = 380, ColumnGap = 28, ZoneHeight = 400, ExampleHeight = 96, CharacterHeight = 58, RoundsMax = 5;
+    private const double FormWidth = 380, ColumnGap = 28, ZoneHeight = 400, ExampleHeight = 96, CharacterHeight = 58;
     private const char PictureGlyph = (char)0xE91B; // Segoe Fluent Icons: Photo
 
     private readonly LabSession session;
@@ -22,7 +23,6 @@ internal sealed class ImagePromptStart : Grid
     private readonly Border zone = new() { Height = ZoneHeight, AllowDrop = true, Background = Brushes.Transparent };
     private readonly TextBox example;
     private readonly Border character = new() { Height = CharacterHeight, AllowDrop = true, Background = Brushes.Transparent, Cursor = Cursors.Hand };
-    private readonly ContentControl rounds = new();
     private readonly TextBlock reason = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular);
     private readonly SmoothBorder start;
 
@@ -33,8 +33,7 @@ internal sealed class ImagePromptStart : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FormWidth) });
         zone.Margin = new Thickness(0, 0, ColumnGap, 0);
-        zone.Drop += (_, e) => TakeDrop(e, reference: true);
-        zone.DragOver += (_, e) => Over(e);
+        LabDrop.Wire(zone, HasPicture, SetReference);
         zone.MouseLeftButtonUp += (_, e) =>
         {
             if (Reference is null) PickReference();
@@ -67,8 +66,11 @@ internal sealed class ImagePromptStart : Grid
         exampleBox.Children.Add(example);
         var well = new SmoothBorder { Role = () => Radii.Control(8, ExampleHeight), Background = Theme.P.Well, Height = ExampleHeight, Padding = new Thickness(11, 9, 11, 9), Child = exampleBox };
 
-        character.Drop += (_, e) => TakeDrop(e, reference: false);
-        character.DragOver += (_, e) => Over(e);
+        LabDrop.Wire(character, HasPicture, files =>
+        {
+            SetCharacter(PictureFiles.Only(files)[0]);
+            return true;
+        });
         character.MouseLeftButtonUp += (_, e) =>
         {
             if (Character is null) PickCharacter();
@@ -90,11 +92,12 @@ internal sealed class ImagePromptStart : Grid
         foot.Children.Add(reason);
         foot.Children.Add(start);
 
-        var roundsRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
-        roundsRow.Children.Add(Label(Tr("반복 횟수", "Repeats"), new Thickness(0, 0, 10, 0)));
-        roundsRow.Children.Add(rounds);
-        roundsRow.Children.Add(Label(Tr("기본 1", "Default 1"), new Thickness(10, 0, 0, 0), faint: true));
-        roundsRow.ToolTip = Tr("Claude로 그릴 때 그림을 비교해 고쳐 그리는 횟수", "How many times Claude compares its drawing with the reference and redraws it");
+        var roundsRow = new LabRoundsRow(session.Rounds, Tr("Claude로 그릴 때 그림을 비교해 고쳐 그리는 횟수", "How many times Claude compares its drawing with the reference and redraws it"))
+        {
+            Margin = new Thickness(0, 12, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        roundsRow.Changed += n => session.Rounds = n;
 
         var form = new StackPanel();
         form.Children.Add(Heading(Tr("예시 프롬프트", "Example prompt")));
@@ -103,7 +106,7 @@ internal sealed class ImagePromptStart : Grid
         characterHead.Margin = new Thickness(0, 16, 0, 8);
         form.Children.Add(characterHead);
         form.Children.Add(character);
-        var chips = new ImagePromptAiChips(() => session.Ai, ai => session.Ai = ai) { Margin = new Thickness(0, 16, 0, 0) };
+        var chips = new LabAiChips(session) { Margin = new Thickness(0, 16, 0, 0) };
         form.Children.Add(chips);
         form.Children.Add(roundsRow);
         form.Children.Add(foot);
@@ -116,7 +119,6 @@ internal sealed class ImagePromptStart : Grid
 
         PaintZone();
         PaintCharacter();
-        PaintRounds();
         PaintStart();
     }
 
@@ -130,7 +132,7 @@ internal sealed class ImagePromptStart : Grid
     public string Example => example.Text.Trim();
 
     /// Takes the first picture of `files` as the reference; false when none is one.
-    public bool SetReference(System.Collections.Generic.IEnumerable<string> files)
+    public bool SetReference(IReadOnlyList<string> files)
     {
         if (files.FirstOrDefault(PictureFiles.IsPicture) is not { } file) return false;
         Reference = file;
@@ -155,25 +157,9 @@ internal sealed class ImagePromptStart : Grid
         if (Pick(Tr("캐릭터 그림", "Character picture")) is { } file) SetCharacter(file);
     }
 
-    private string? Pick(string title)
-    {
-        var dlg = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = Tr("그림|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.tif;*.tiff", "Pictures|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.tif;*.tiff") };
-        return dlg.ShowDialog(owner) == true ? dlg.FileName : null;
-    }
+    private string? Pick(string title) => LabFileDialog.Open(owner, title, PictureFiles.Filter);
 
-    private void TakeDrop(DragEventArgs e, bool reference)
-    {
-        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
-        if (reference) SetReference(files);
-        else if (files.FirstOrDefault(PictureFiles.IsPicture) is { } file) SetCharacter(file);
-        e.Handled = true;
-    }
-
-    private static void Over(DragEventArgs e)
-    {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-        e.Handled = true;
-    }
+    private static bool HasPicture(IReadOnlyList<string> files) => files.Any(PictureFiles.IsPicture);
 
     /// The big area: the invitation to drop a picture, or the picture chosen with a way to change it.
     private void PaintZone()
@@ -203,7 +189,7 @@ internal sealed class ImagePromptStart : Grid
             inner.Children.Add(picture);
             var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
             bar.Children.Add(Theme.T(System.IO.Path.GetFileName(Reference), 12, Theme.P.TextDim, Theme.Regular));
-            bar.Children.Add(new PromptGhostButton(G.Refresh, Tr("바꾸기", "Change"), PickReference) { Margin = new Thickness(8, 0, 0, 0) });
+            bar.Children.Add(new LabGhostButton(G.Refresh, Tr("바꾸기", "Change"), PickReference) { Margin = new Thickness(8, 0, 0, 0) });
             inner.Children.Add(bar);
         }
         zone.Child = inner;
@@ -233,7 +219,7 @@ internal sealed class ImagePromptStart : Grid
             var name = Theme.T(System.IO.Path.GetFileName(Character), 12, Theme.P.Text, Theme.Regular);
             name.Margin = new Thickness(10, 0, 8, 0);
             Grid.SetColumn(name, 1);
-            var remove = new PromptGhostButton(G.Close, Tr("빼기", "Remove"), () =>
+            var remove = new LabGhostButton(G.Close, Tr("빼기", "Remove"), () =>
             {
                 Character = null;
                 PaintCharacter();
@@ -245,15 +231,6 @@ internal sealed class ImagePromptStart : Grid
             inner.Children.Add(row);
         }
         character.Child = inner;
-    }
-
-    private void PaintRounds()
-    {
-        rounds.Content = HomeViews.Stepper(session.Rounds, 1, (int)RoundsMax, n =>
-        {
-            session.Rounds = n;
-            PaintRounds();
-        }, (Tr($"반복 횟수 (1–{(int)RoundsMax})", $"Repeats (1–{(int)RoundsMax})"), Tr("횟수 줄이기", "Fewer repeats"), Tr("횟수 늘리기", "More repeats")));
     }
 
     /// 시작 is faint until a picture is in, and the line beside it says why.
@@ -281,13 +258,6 @@ internal sealed class ImagePromptStart : Grid
             Child = Theme.Label(Tr("선택", "Optional"), 10.5, Theme.P.TextFaint, Theme.Regular, inBorder: true),
         });
         return row;
-    }
-
-    private static TextBlock Label(string text, Thickness margin, bool faint = false)
-    {
-        var t = Theme.T(text, 12, faint ? Theme.P.TextFaint : Theme.P.TextDim, Theme.Regular, false);
-        t.Margin = margin;
-        return t;
     }
 
     private static TextBlock Centered(string text, double size, Brush ink, FontWeight weight)

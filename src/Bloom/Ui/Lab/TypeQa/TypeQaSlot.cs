@@ -4,7 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using Bloom.Lab;
 
 namespace Bloom.Ui;
 
@@ -12,8 +12,7 @@ namespace Bloom.Ui;
 /// itself with its name, its pixel size and 바꾸기.
 internal sealed class TypeQaSlot : Grid
 {
-    public static readonly string[] PictureTypes = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"];
-    public static readonly string[] FontTypes = [".ttf", ".otf", ".ttc", ".woff", ".woff2"];
+    private static readonly string[] FontTypes = [".ttf", ".otf", ".ttc", ".woff", ".woff2"];
 
     /// Segoe Fluent Icons: Font, Photo.
     private const char FontIcon = '', PictureIcon = '';
@@ -37,20 +36,16 @@ internal sealed class TypeQaSlot : Grid
         this.title = title;
         this.drop = drop;
         this.font = font;
-        AllowDrop = true;
-        Drop += (_, e) =>
+        LabDrop.Wire(this, files => files.Count > 0 && Takes(files[0]), files =>
         {
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files && Takes(files[0]))
-            {
-                Set(files[0]);
-                e.Handled = true;
-            }
-        };
+            Set(files[0]);
+            return true;
+        });
         Set(file, false);
     }
 
     /// Whether a file of this name fits this place.
-    public bool Takes(string path) => (font ? FontTypes : PictureTypes).Contains(Path.GetExtension(path).ToLowerInvariant());
+    public bool Takes(string path) => font ? FontTypes.Contains(Path.GetExtension(path).ToLowerInvariant()) : PictureFiles.IsPictureName(path);
 
     public void Set(string? file, bool raise = true)
     {
@@ -64,13 +59,9 @@ internal sealed class TypeQaSlot : Grid
 
     private void Pick()
     {
-        string types = string.Join(";", (font ? FontTypes : PictureTypes).Select(t => "*" + t));
-        var dlg = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = title,
-            Filter = (font ? Tr("폰트 파일", "Font files") : Tr("그림", "Pictures")) + $" ({types})|{types}",
-        };
-        if (dlg.ShowDialog(Window.GetWindow(this)) == true) Set(dlg.FileName);
+        string fonts = string.Join(";", FontTypes.Select(t => "*" + t));
+        string filter = font ? Tr("폰트 파일", "Font files") + $" ({fonts})|{fonts}" : PictureFiles.Filter;
+        if (LabFileDialog.Open(Window.GetWindow(this), title, filter) is { } file) Set(file);
     }
 
     private void Empty()
@@ -92,14 +83,14 @@ internal sealed class TypeQaSlot : Grid
         stack.Children.Add(pick);
         var plate = new Border { Background = Theme.P.Well, CornerRadius = Radii.Card(TypeQaLook.CardRadius), MinHeight = EmptyHeight };
         Children.Add(plate);
-        Children.Add(TypeQaLook.Dashes());
+        Children.Add(HomeViews.Dashes(Theme.P.EdgeStrong));
         Children.Add(stack);
     }
 
     private void Picture(string file)
     {
-        var pic = ChatView.TryLoadPicture(file, PreviewDecodeWidth);
-        Size = ReadSize(file);
+        var pic = PictureFiles.Load(file, PreviewDecodeWidth);
+        Size = PictureFiles.Size(file);
         var stack = new StackPanel();
         if (pic is not null)
         {
@@ -136,20 +127,5 @@ internal sealed class TypeQaSlot : Grid
         SetColumn(change, 1);
         row.Children.Add(change);
         return row;
-    }
-
-    /// The picture's pixel size from its header, without decoding it.
-    private static (int W, int H) ReadSize(string file)
-    {
-        try
-        {
-            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var frame = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
-            return (frame.PixelWidth, frame.PixelHeight);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException)
-        {
-            return (0, 0);
-        }
     }
 }
