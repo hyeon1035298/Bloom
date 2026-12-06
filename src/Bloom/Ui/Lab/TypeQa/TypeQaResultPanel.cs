@@ -191,7 +191,7 @@ internal sealed class TypeQaResultPanel : Grid
         if (rest.Count + r.Skipped.Count > 0)
         {
             string label = showPassed ? Tr("통과 접기", "Hide passed") : Tr($"통과 {rest.Count}개 보기", $"Show {rest.Count} passed");
-            var toggle = TypeQaLook.Ghost(label, () =>
+            var toggle = new LabGhostButton(null, label, () =>
             {
                 showPassed = !showPassed;
                 Draw();

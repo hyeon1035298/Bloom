@@ -177,7 +177,7 @@ internal sealed partial class ChatWindow
     }
 
     /// A model's company logo in front of its name (Claude, ChatGPT); none for omp and API models.
-    private static string? ProviderLogo(string model) => AiModels.Provider(model) switch
+    internal static string? ProviderLogo(string model) => AiModels.Provider(model) switch
     {
         "claude" => OfficialLogos.For("claude"),
         "chatgpt" => OfficialLogos.For("chatgpt"),

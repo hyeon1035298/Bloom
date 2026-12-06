@@ -16,12 +16,11 @@ internal static class FramesAnswer
     public static (FramesSettings? settings, string? reason, string? error) Parse(string? text, FramesSettings current)
     {
         string unreadable = Tr("AI의 답을 읽지 못했습니다", "Could not read the AI's answer");
-        string body = text ?? "";
-        int open = body.IndexOf('{'), close = body.LastIndexOf('}');
-        if (open < 0 || close <= open) return (null, null, unreadable);
+        var options = new JsonDocumentOptions { AllowTrailingCommas = true };
+        if (JsonBlock.Find(text, options) is not { } json) return (null, null, unreadable);
         try
         {
-            using var doc = JsonDocument.Parse(body[open..(close + 1)], new JsonDocumentOptions { AllowTrailingCommas = true });
+            using var doc = JsonDocument.Parse(json, options);
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null, unreadable);
             var s = current.Normalized();
             string? reason = null;

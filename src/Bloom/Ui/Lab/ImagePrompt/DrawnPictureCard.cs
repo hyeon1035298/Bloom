@@ -3,7 +3,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using Bloom.Core;
 using Bloom.Lab;
 using Bloom.Search;
@@ -40,43 +39,17 @@ internal sealed class DrawnPictureCard : StackPanel
         caption.Children.Add(ago);
         Children.Add(caption);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-10, 4, 0, 0) };
-        PromptGhostButton? copy = null;
-        copy = new PromptGhostButton(G.Copy, Tr("복사", "Copy"), () =>
-        {
-            if (Copy()) copy!.Flash(Tr("복사됨", "Copied"));
-        });
-        tools.Children.Add(copy);
-        tools.Children.Add(new PromptGhostButton(G.Save, Tr("PNG 저장", "Save PNG"), Save));
+        tools.Children.Add(LabGhostButton.Copying(Tr("복사", "Copy"), () => LabClipboard.Picture(host, file)));
+        tools.Children.Add(new LabGhostButton(G.Save, Tr("PNG 저장", "Save PNG"), Save));
         Children.Add(tools);
-    }
-
-    /// The picture on the clipboard as a bitmap and its PNG.
-    private bool Copy()
-    {
-        try
-        {
-            using var fs = File.OpenRead(file);
-            var frame = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
-            frame.Freeze();
-            bool ok = Launch.CopyImage(frame, file);
-            if (!ok) host.Toast(Launch.Copied(false, ""));
-            return ok;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
-        {
-            Log.Error("lab picture copy", e);
-            host.Toast(Tr("그림을 읽지 못했습니다.", "Could not read the picture."));
-            return false;
-        }
     }
 
     private void Save()
     {
-        var dlg = new Microsoft.Win32.SaveFileDialog { Title = Tr("PNG 저장", "Save PNG"), Filter = "PNG|*.png", DefaultExt = ".png", FileName = Path.GetFileName(Path.GetDirectoryName(file)) + ".png" };
-        if (dlg.ShowDialog(host.Owner) != true) return;
+        if (LabFileDialog.SavePng(host.Owner, Tr("PNG 저장", "Save PNG"), Path.GetFileName(Path.GetDirectoryName(file)) + ".png") is not { } target) return;
         try
         {
-            File.Copy(file, dlg.FileName, true);
+            File.Copy(file, target, true);
             host.Toast(Tr("저장했습니다", "Saved"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

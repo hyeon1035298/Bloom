@@ -1,8 +1,6 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using Bloom.Lab;
 
 namespace Bloom.Ui;
@@ -15,8 +13,7 @@ internal sealed class FramesAiLine : Grid
 
     private readonly TextBlock summary = Theme.T("", 13, Theme.P.Text, Theme.Medium, true);
     private readonly TextBlock reason = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular, true);
-    private readonly TextBlock action = Theme.T("", 12, Theme.P.TextDim, Theme.Medium, false);
-    private readonly SmoothBorder actionKey;
+    private readonly LabGhostButton actionKey;
     private Action? run;
 
     public FramesAiLine()
@@ -43,23 +40,7 @@ internal sealed class FramesAiLine : Grid
         SetColumn(reason, 2);
         Children.Add(reason);
 
-        actionKey = new SmoothBorder
-        {
-            Height = 28,
-            Role = () => Radii.Control(8, 28),
-            Padding = new Thickness(11, 0, 11, 0),
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            Child = action,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        actionKey.MouseEnter += (_, _) => actionKey.Background = Theme.P.Hover;
-        actionKey.MouseLeave += (_, _) => actionKey.Background = Brushes.Transparent;
-        actionKey.MouseLeftButtonUp += (_, e) =>
-        {
-            run?.Invoke();
-            e.Handled = true;
-        };
+        actionKey = new LabGhostButton(null, "", () => run?.Invoke());
         SetColumn(actionKey, 3);
         Children.Add(actionKey);
     }
@@ -70,7 +51,7 @@ internal sealed class FramesAiLine : Grid
         summary.Text = draft.Describe();
         reason.Text = why ?? "";
         reason.ToolTip = why;
-        action.Text = Tr("첫 안으로 되돌리기", "Back to the first draft");
+        actionKey.Label = Tr("첫 안으로 되돌리기", "Back to the first draft");
         run = revert;
         actionKey.Visibility = Visibility.Visible;
     }
@@ -81,7 +62,7 @@ internal sealed class FramesAiLine : Grid
         summary.Text = Tr("첫 안을 받지 못했습니다", "No first draft");
         reason.Text = why ?? "";
         reason.ToolTip = why;
-        action.Text = Tr("다시 받기", "Ask again");
+        actionKey.Label = Tr("다시 받기", "Ask again");
         run = again;
         actionKey.Visibility = Visibility.Visible;
     }

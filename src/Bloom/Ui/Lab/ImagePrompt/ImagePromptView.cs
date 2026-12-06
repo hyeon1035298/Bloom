@@ -19,8 +19,9 @@ internal sealed class ImagePromptView : LabView
     private const string ReferenceOption = "reference", CharacterOption = "character", ExampleOption = "example";
     private const string PromptsResult = "prompt", GridResult = "grid";
     private const int TitleMax = 40;
+    private static readonly Thickness StartMargin = new(32, 28, 32, 0);
 
-    private readonly PromptGhostButton again;
+    private readonly LabGhostButton again;
     private ImagePromptStart? start;
     private ImagePromptResultPane? pane;
     private ImagePromptDoc? doc;
@@ -29,12 +30,14 @@ internal sealed class ImagePromptView : LabView
 
     public ImagePromptView(LabSession session, ILabHost host) : base(session, host)
     {
-        again = new PromptGhostButton(G.Restart, Tr("다시 하기", "Run again"), Again);
+        again = new LabGhostButton(G.Restart, Tr("다시 하기", "Run again"), Again);
         if (Started) OpenSaved();
         else ShowStart();
     }
 
     public override bool Busy => run is not null;
+
+    public override Thickness StartInset => StartMargin;
 
     public override IReadOnlyList<FrameworkElement> BarTools => Started ? new FrameworkElement[] { again } : Array.Empty<FrameworkElement>();
 
@@ -72,7 +75,7 @@ internal sealed class ImagePromptView : LabView
 
     private void ShowStart()
     {
-        start = new ImagePromptStart(Session, Host.Owner) { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top, MaxWidth = 1240, Margin = new Thickness(32, 28, 32, 0) };
+        start = new ImagePromptStart(Session, Host.Owner) { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top, MaxWidth = 1240, Margin = StartMargin };
         start.StartRequested += Begin;
         Children.Clear();
         Children.Add(start);

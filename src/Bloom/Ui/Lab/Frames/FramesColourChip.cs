@@ -15,7 +15,7 @@ internal sealed class FramesColourChip : SmoothBorder
     private const double CardWidth = 264, Dot = 22;
     private static readonly string[] Presets = ["#EEF1F6", "#F6EFEA", "#EAF3EE", "#F3EAF2", "#DDE3EE", "#2B2D36", "#FF7A9E", "#7AA7FF"];
 
-    private readonly SolidColorBrush fill = new(Colors.Transparent);
+    private readonly ColourSwatch swatch = new(FramesSettings.Transparent, 14, 14, new CornerRadius(4));
     private readonly TextBlock code = Theme.T("", 12, Theme.P.Text, Theme.Medium, false);
     private readonly Popup popup;
     private readonly ColourField field = new(null);
@@ -30,17 +30,7 @@ internal sealed class FramesColourChip : SmoothBorder
         Padding = new Thickness(8, 0, 12, 0);
         Cursor = Cursors.Hand;
         ButtonLook.Apply(this);
-        var swatch = new SmoothBorder
-        {
-            Width = 14,
-            Height = 14,
-            CornerRadius = new CornerRadius(4),
-            Background = fill,
-            BorderBrush = Theme.P.EdgeStrong,
-            BorderThickness = new Thickness(1),
-            Margin = new Thickness(0, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        swatch.Margin = new Thickness(0, 0, 8, 0);
         var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         line.Children.Add(swatch);
         line.Children.Add(code);
@@ -76,7 +66,7 @@ internal sealed class FramesColourChip : SmoothBorder
     public void Show(string hex)
     {
         code.Text = hex;
-        if (FramesSettings.TryColour(hex, out var c)) fill.Color = c;
+        if (FramesSettings.TryColour(hex, out _)) swatch.Show(hex);
         field.Show(hex);
     }
 
@@ -95,21 +85,9 @@ internal sealed class FramesColourChip : SmoothBorder
         Picked?.Invoke(hex);
     }
 
-    private SmoothBorder PresetDot(string hex)
+    private ColourSwatch PresetDot(string hex)
     {
-        FramesSettings.TryColour(hex, out var c);
-        var dot = new SmoothBorder
-        {
-            Width = Dot,
-            Height = Dot,
-            CornerRadius = new CornerRadius(Dot / 2),
-            Background = new SolidColorBrush(c),
-            BorderBrush = Theme.P.EdgeStrong,
-            BorderThickness = new Thickness(1),
-            Margin = new Thickness(0, 0, 8, 6),
-            Cursor = Cursors.Hand,
-            ToolTip = hex,
-        };
+        var dot = new ColourSwatch(hex, Dot, Dot, new CornerRadius(Dot / 2)) { Margin = new Thickness(0, 0, 8, 6), Cursor = Cursors.Hand, ToolTip = hex };
         dot.MouseLeftButtonUp += (_, e) =>
         {
             Choose(hex);

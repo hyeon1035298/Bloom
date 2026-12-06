@@ -109,19 +109,13 @@ internal sealed partial class ChatWindow
         labFoot.Children.Add(labFootCard);
 
         labInput.TextChanged += (_, _) => labHint.Visibility = labInput.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Ctrl+V of files or a picture is the window's (LabKey), here as anywhere on the lab side
         labInput.PreviewKeyDown += (_, e) =>
         {
             bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0, ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            if (e.Key == Key.Enter && !shift && !ctrl)
-            {
-                if (labCts is null && labView?.Busy != true) LabSend();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.V && ctrl && !shift && ChatAttach.FromClipboard() is { } pasted)
-            {
-                LabTake(pasted);
-                e.Handled = true;
-            }
+            if (e.Key != Key.Enter || shift || ctrl) return;
+            if (labCts is null && labView?.Busy != true) LabSend();
+            e.Handled = true;
         };
         return labFoot;
     }
@@ -143,52 +137,21 @@ internal sealed partial class ChatWindow
         labSendKey.ToolTip = busy ? Tr("중지 (Esc)", "Stop (Esc)") : Tr("보내기 (Enter)", "Send (Enter)");
     }
 
-    /// The session's model and, where the model has levels, its level: picking one changes the session's AI.
+    /// The session's model and, where the model has levels, its level (the lists of LabAiMenu, the session's side only):
+    /// a pick changes the session's AI, which the screen asks with from then on, and saves it.
     private void LabChips(LabSession s)
     {
         labChips.Children.Clear();
-        string model = s.Ai.Model;
-        labChips.Children.Add(Chip(AiModels.Name(model), ProviderLogo(model), "lab-model", b => OpenLabModels(s, b), Tr("이 실험의 모델", "Model for this experiment")));
+        string model = AiModels.Normalize(s.Ai.Model);
+        void Pick(LabAiChoice ai)
+        {
+            s.Ai = ai;
+            ((ILabHost)this).Saved(s);
+        }
+        labChips.Children.Add(Chip(AiModels.Name(model), ProviderLogo(model), "lab-model", b => picker.Open(LabAiMenu.Models(s.Ai, false, Pick), b, above: true), Tr("이 실험의 모델", "Model for this experiment")));
         if (!AiModels.HasEffort(model)) return;
         labChips.Children.Add(ChipRule());
-        labChips.Children.Add(Chip(AiModels.EffortName(LabEffort(s.Ai)), null, "lab-effort", b => OpenLabEfforts(s, b), Tr("생각 수준", "Thinking effort")));
-    }
-
-    private static string LabEffort(LabAiChoice ai) => ai.Effort ?? AiModels.Fit(ai.Model, LabAiChoice.Level);
-
-    /// The models of the session's side (as the chat's chip lists them: the side's own account, an API provider's own).
-    private static List<string> LabModels(LabAiChoice ai)
-    {
-        string key = ai.Provider switch
-        {
-            "claude" or "chatgpt" => ai.Provider + ":" + AiAccounts.Chat(ai.Provider).Id,
-            "api" => "api:" + (AiModels.ApiParts(ai.Model)?.provider ?? ""),
-            _ => ai.Provider,
-        };
-        var ids = ChatSides.Models(key);
-        if (!ids.Contains(ai.Model)) ids.Insert(0, ai.Model);
-        return ids;
-    }
-
-    private void OpenLabModels(LabSession s, FrameworkElement chip)
-    {
-        var items = LabModels(s.Ai).Select(m => new PickerItem(AiModels.Name(m), Checked: m == s.Ai.Model, Run: () =>
-        {
-            s.Ai = s.Ai with { Model = m, Effort = AiModels.HasEffort(m) ? AiModels.Fit(m, LabEffort(s.Ai)) : null };
-            ((ILabHost)this).Saved(s);
-        })).ToList();
-        picker.Open(items, chip, above: true);
-    }
-
-    private void OpenLabEfforts(LabSession s, FrameworkElement chip)
-    {
-        string now = LabEffort(s.Ai);
-        var items = AiModels.Efforts(s.Ai.Model).Select(e => new PickerItem(AiModels.EffortName(e), Checked: e == now, Run: () =>
-        {
-            s.Ai = s.Ai with { Effort = e };
-            ((ILabHost)this).Saved(s);
-        })).ToList();
-        picker.Open(items, chip, above: true);
+        labChips.Children.Add(Chip(AiModels.EffortName(LabAiMenu.Level(s.Ai)), null, "lab-effort", b => picker.Open(LabAiMenu.Levels(s.Ai, Pick), b, above: true), Tr("생각 수준", "Thinking effort")));
     }
 
     /// The words (and the files waiting) to the screen; while it runs or answers, the key stops it instead.

@@ -29,6 +29,9 @@ internal sealed record TasteSummary(
 
     public static readonly TasteSummary Empty = new("", [], [], [], [], "");
 
+    /// How the summary is read: a model's trailing commas and comments are let through.
+    public static readonly JsonDocumentOptions Reading = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+
     public bool IsEmpty => Colors.Count == 0 && Fonts.Count == 0 && Scale.Count == 0 && Rules.Count == 0 && Feels.Length == 0;
 
     /// The summary in `json`, or null when it is no JSON object.
@@ -37,7 +40,7 @@ internal sealed record TasteSummary(
         if (string.IsNullOrWhiteSpace(json)) return null;
         try
         {
-            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            using var doc = JsonDocument.Parse(json, Reading);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
             return new TasteSummary(

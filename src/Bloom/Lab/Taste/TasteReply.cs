@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Bloom.Lab;
 
 /// The AI's answer split into its parts: a short note, the whole `index.html` and the summary JSON (taste.md's reply format).
-/// The file is taken from its doctype to its last `</html>` and the JSON from the braces after it, so the fences round them
+/// The file is taken from its doctype to its last `</html>` and the JSON from the first object after it, so the fences round them
 /// and a model's habits around them do not matter.
 internal sealed record TasteReply(string Note, string? Html, string? Json)
 {
@@ -22,12 +22,8 @@ internal sealed record TasteReply(string Note, string? Html, string? Json)
         return new TasteReply(Clean(answer[..start.Index]), answer[start.Index..(end + End.Length)], Braces(after));
     }
 
-    /// The text between the first `{` and the last `}`, or null.
-    private static string? Braces(string text)
-    {
-        int open = text.IndexOf('{'), close = text.LastIndexOf('}');
-        return open >= 0 && close > open ? text[open..(close + 1)] : null;
-    }
+    /// The first JSON object in `text`, read as TasteSummary reads it, or null.
+    private static string? Braces(string text) => JsonBlock.Find(text, TasteSummary.Reading);
 
     private static string Clean(string text) => Fence.Replace(text, "").Trim();
 }

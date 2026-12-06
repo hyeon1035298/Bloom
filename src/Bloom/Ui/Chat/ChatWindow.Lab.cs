@@ -189,7 +189,8 @@ internal sealed partial class ChatWindow : ILabHost
         var cards = new UniformGrid { Rows = 1, Margin = new Thickness(-KindCardGap / 2, 0, -KindCardGap / 2, 0) };
         foreach (var kind in Enum.GetValues<LabKind>()) cards.Children.Add(KindCard(kind, kind == v.Session.Kind));
         page.Children.Add(cards);
-        v.Margin = new Thickness(0, NewGap, 0, 0);
+        var inset = v.StartInset;
+        v.Margin = new Thickness(-inset.Left, NewGap - inset.Top, -inset.Right, 0);
         Grid.SetRow(v, 1);
         page.Children.Add(v);
         labArea.Children.Add(page);
@@ -542,8 +543,8 @@ internal sealed partial class ChatWindow : ILabHost
         tools.Children.Add(SmallButton(More, Tr("더보기", "More"), b => menu.Open(LabActions(v.Session, b), b)));
     }
 
-    /// The lab side's keys: Ctrl+N 새 실험, Ctrl+O files for the screen, Esc stops what runs, Ctrl+V outside a text
-    /// field hands copied files or a picture to the screen.
+    /// The lab side's keys: Ctrl+N 새 실험, Ctrl+O files for the screen, Esc stops what runs, Ctrl+V hands copied files
+    /// or a picture to the screen (copied text stays a text field's paste).
     private bool LabKey(Key key, bool ctrl)
     {
         if (renaming is { IsKeyboardFocused: true }) return false;
@@ -558,11 +559,25 @@ internal sealed partial class ChatWindow : ILabHost
             case Key.Escape when labCts is not null || labView?.Busy == true:
                 LabStop();
                 return true;
-            case Key.V when ctrl && Keyboard.FocusedElement is not TextBox && ChatAttach.FromClipboard() is { } pasted:
+            case Key.V when ctrl && !(Keyboard.FocusedElement is TextBox && ClipboardHasText()) && ChatAttach.FromClipboard() is { } pasted:
                 LabTake(pasted);
                 return true;
             default:
                 return false;
+        }
+    }
+
+    /// Text on the clipboard goes into the field being typed in; files or a picture (which a field can't take) go to the
+    /// screen even from a field.
+    private static bool ClipboardHasText()
+    {
+        try
+        {
+            return Clipboard.ContainsText();
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return false;
         }
     }
 
@@ -623,6 +638,9 @@ internal sealed partial class ChatWindow : ILabHost
 
     // ── QA ──────────────────────────────────────────────────────────────────────────────────────
     internal void OpenSessionForQa(LabSession s) => OpenSession(s);
+
+    /// The bar's tools as they read: a lab button's word, another's tip.
+    internal IEnumerable<string> LabBarForQa => tools.Children.OfType<FrameworkElement>().Select(t => t is LabGhostButton b ? b.Label : t.ToolTip?.ToString() ?? "?");
 
     internal void CaptureLabMenuForQa(LabSession s, string file)
     {

@@ -14,7 +14,7 @@ internal sealed class ColorBand : StackPanel
 {
     private const double BandHeight = 12, LabelGap = 8, BandGap = 10;
 
-    public ColorBand(IReadOnlyList<PaletteShare> palette, Action<string> copy)
+    public ColorBand(IReadOnlyList<PaletteShare> palette, Func<string, bool> copy)
     {
         var head = new Grid { Margin = new Thickness(0, 0, 0, LabelGap) };
         head.Children.Add(Theme.T(Tr("색", "Colours"), 11.5, Theme.P.TextDim, Theme.Regular, false));

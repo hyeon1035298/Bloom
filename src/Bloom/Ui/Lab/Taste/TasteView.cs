@@ -11,34 +11,36 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The 스타일 따기 screen (LabKind.Taste): a row for the source (URL, picture or video), 반복 횟수 and 시작; the stage line
+/// The 스타일 따기 screen (LabKind.Taste): a row for the source (URL, picture or video), the model, 반복 횟수 and 시작; the stage line
 /// 측정 → 쓰기 → 검사 → 고치기; then the colour, font, type-scale and rules cards with the canvas preview. The run is TasteRunner's;
 /// this draws where it stands and what it made. A saved session shows its result as it was left.
 internal sealed class TasteView : LabView
 {
     private const double MaxContentWidth = 1480, SideMargin = 24, TopMargin = 22, DropMaxWidth = 760, Gap = 10, HintHeight = 18;
+    private static readonly Thickness PageMargin = new(SideMargin, TopMargin, SideMargin, SideMargin);
 
-    private readonly TasteStartRow row = new();
+    private readonly TasteStartRow row;
     private readonly TasteStageLine stages = new();
     private readonly TasteDropZone drop = new();
     private readonly TextBlock hint = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular, false);
     private readonly StackPanel body = new();
     private readonly TasteRunner runner;
-    private readonly SmoothBorder openButton, againButton;
+    private readonly LabGhostButton openButton, againButton;
     private TasteProgress progress;
     private CancellationTokenSource? stop;
     private bool running;
 
     public TasteView(LabSession session, ILabHost host) : base(session, host)
     {
+        row = new TasteStartRow(session);
         runner = new TasteRunner(session, OnProgress, () => Host.Saved(Session));
         progress = TasteProgress.From(session);
-        openButton = TasteButton.Ghost(G.NewWindow, Tr("브라우저로 열기", "Open in browser"), OpenCanvas);
-        againButton = TasteButton.Ghost(G.Refresh, Tr("다시 하기", "Run again"), Again);
+        openButton = new LabGhostButton(G.NewWindow, Tr("브라우저로 열기", "Open in browser"), OpenCanvas);
+        againButton = new LabGhostButton(G.Refresh, Tr("다시 하기", "Run again"), Again);
         hint.TextWrapping = TextWrapping.Wrap;
         hint.MinHeight = HintHeight;
         hint.Margin = new Thickness(2, 8, 0, 0);
-        var column = new StackPanel { MaxWidth = MaxContentWidth, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(SideMargin, TopMargin, SideMargin, SideMargin) };
+        var column = new StackPanel { MaxWidth = MaxContentWidth, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = PageMargin };
         stages.Margin = new Thickness(0, Gap, 0, 0);
         body.Margin = new Thickness(0, Gap + 2, 0, 0);
         column.Children.Add(row);
@@ -70,6 +72,8 @@ internal sealed class TasteView : LabView
     }
 
     public override bool Busy => running;
+
+    public override Thickness StartInset => PageMargin;
 
     public override IReadOnlyList<FrameworkElement> BarTools
     {

@@ -10,7 +10,7 @@ namespace Bloom.Ui;
 /// 색: a swatch for each colour of the taste with its hex and role; a click copies the hex.
 internal static class TasteColorsCard
 {
-    private const double SwatchWidth = 74, SwatchHeight = 38;
+    private const double SwatchWidth = 74, SwatchHeight = 38, SwatchRadius = 6;
 
     public static TasteCard Make(TasteSummary summary, Action<string> copy)
     {
@@ -21,14 +21,7 @@ internal static class TasteColorsCard
 
     private static FrameworkElement Swatch(TasteColor color, Action<string> copy)
     {
-        var chip = new SmoothBorder
-        {
-            Height = SwatchHeight,
-            Role = () => Radii.Row(6),
-            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color.Hex)),
-            BorderBrush = Theme.P.Edge,
-            BorderThickness = new Thickness(1),
-        };
+        var chip = new ColourSwatch(color.Hex, SwatchWidth, SwatchHeight, Radii.Row(SwatchRadius));
         var column = new StackPanel { Width = SwatchWidth, Margin = new Thickness(0, 0, 8, 8), Cursor = Cursors.Hand, Background = Brushes.Transparent };
         column.Children.Add(chip);
         var hex = Theme.T(color.Hex.ToUpperInvariant(), 11, Theme.P.Text, Theme.Regular, false);

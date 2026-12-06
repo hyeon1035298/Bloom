@@ -87,38 +87,8 @@ internal static class TypeQaMoves
         if (open < 0) return null;
         int brace = answer.LastIndexOf('{', open);
         if (brace >= 0 && answer.IndexOf("\"moves\"", brace, StringComparison.Ordinal) is int key and >= 0 && key < open) open = brace;
-        int close = Closing(answer, open);
+        int close = JsonBlock.Closing(answer, open);
         return close < 0 ? null : answer[open..(close + 1)];
-    }
-
-    /// The index of the bracket that closes the one at `open`, outside strings; -1 when it is never closed.
-    private static int Closing(string s, int open)
-    {
-        int depth = 0;
-        bool inString = false;
-        for (int i = open; i < s.Length; i++)
-        {
-            char c = s[i];
-            if (inString)
-            {
-                if (c == '\\') i++;
-                else if (c == '"') inString = false;
-                continue;
-            }
-            switch (c)
-            {
-                case '"':
-                    inString = true;
-                    break;
-                case '[' or '{':
-                    depth++;
-                    break;
-                case ']' or '}':
-                    if (--depth == 0) return i;
-                    break;
-            }
-        }
-        return -1;
     }
 
     private static double? Number(JsonElement e, string name) =>

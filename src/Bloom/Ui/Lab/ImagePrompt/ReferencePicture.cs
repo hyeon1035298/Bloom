@@ -1,9 +1,8 @@
 using System;
-using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Bloom.Core;
+using Bloom.Lab;
 
 namespace Bloom.Ui;
 
@@ -23,7 +22,7 @@ internal sealed class ReferencePicture : FrameworkElement
 
     public ReferencePicture(string file)
     {
-        picture = Load(file);
+        picture = PictureFiles.Load(file, DecodeWidthMax);
         SnapsToDevicePixels = true;
     }
 
@@ -63,29 +62,6 @@ internal sealed class ReferencePicture : FrameworkElement
                 dc.DrawLine(GridPen, new Point(0, y), new Point(box.Width, y));
             }
         dc.Pop();
-    }
-
-    private static BitmapSource? Load(string file)
-    {
-        try
-        {
-            using var fs = File.OpenRead(file);
-            var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            var frame = decoder.Frames[0];
-            if (frame.PixelWidth <= DecodeWidthMax)
-            {
-                frame.Freeze();
-                return frame;
-            }
-            var small = new TransformedBitmap(frame, new ScaleTransform((double)DecodeWidthMax / frame.PixelWidth, (double)DecodeWidthMax / frame.PixelWidth));
-            small.Freeze();
-            return small;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
-        {
-            Log.Error("lab picture", e);
-            return null;
-        }
     }
 
     /// The off-white hairline the mock draws at 34 % over the picture (the picture's own colours show through).

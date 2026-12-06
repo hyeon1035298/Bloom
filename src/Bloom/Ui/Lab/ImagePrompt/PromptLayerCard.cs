@@ -16,11 +16,11 @@ internal sealed class PromptLayerCard : SmoothBorder
 
     private readonly TextBlock name = Theme.T("", 11.5, Theme.P.TextDim, Theme.Regular);
     private readonly TextBlock prompt = Theme.T("", 12.5, Theme.P.Text, Theme.Regular);
-    private readonly PromptGhostButton copyButton;
+    private readonly LabGhostButton copyButton;
     private PromptLayer layer;
     private bool open;
 
-    public PromptLayerCard(PromptLayer layer, Action<string> copy)
+    public PromptLayerCard(PromptLayer layer, Func<string, bool> copy)
     {
         this.layer = layer;
         var tag = new SmoothBorder
@@ -35,11 +35,7 @@ internal sealed class PromptLayerCard : SmoothBorder
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 8, 0) };
         text.Children.Add(name);
         text.Children.Add(prompt);
-        copyButton = new PromptGhostButton(G.Copy, Tr("복사", "Copy"), () =>
-        {
-            copy(this.layer.Prompt);
-            copyButton!.Flash(Tr("복사됨", "Copied"));
-        });
+        copyButton = LabGhostButton.Copying(Tr("복사", "Copy"), () => copy(this.layer.Prompt));
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

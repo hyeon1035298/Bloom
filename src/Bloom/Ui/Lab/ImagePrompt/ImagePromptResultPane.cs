@@ -33,7 +33,7 @@ internal sealed class ImagePromptResultPane : Grid
     private readonly StackPanel drawn = new();
     private readonly WrapPanel pictures = new();
     private readonly Segmented tabs;
-    private readonly PromptGhostButton copyAll;
+    private readonly LabGhostButton copyAll;
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<PromptLayerCard> cards = new();
     private ImagePromptDoc? doc;
@@ -91,12 +91,7 @@ internal sealed class ImagePromptResultPane : Grid
             tab = v;
             PaintPrompts();
         };
-        copyAll = new PromptGhostButton(G.Copy, Tr("모두 복사", "Copy all"), () =>
-        {
-            if (doc is null) return;
-            Copy(doc.TextOf(tab == LayersTab));
-            copyAll!.Flash(Tr("복사됨", "Copied"));
-        });
+        copyAll = LabGhostButton.Copying(Tr("모두 복사", "Copy all"), () => doc is not null && Copy(doc.TextOf(tab == LayersTab)));
         var tabRow = new Grid { Height = HeaderHeight, Margin = new Thickness(0, 0, 0, HeaderGap), VerticalAlignment = VerticalAlignment.Top };
         tabs.HorizontalAlignment = HorizontalAlignment.Left;
         copyAll.HorizontalAlignment = HorizontalAlignment.Right;
@@ -132,10 +127,7 @@ internal sealed class ImagePromptResultPane : Grid
     public bool LayersShown => tab == LayersTab;
 
     /// Copies `text` to the clipboard and says so when it could not.
-    public Action<string> Copy => text =>
-    {
-        if (!Launch.Copy(text)) host.Toast(Launch.Copied(false, ""));
-    };
+    public Func<string, bool> Copy => text => LabClipboard.Text(host, text);
 
     private static bool CodexAvailable => ImagePromptDrawer.WhyNot(ChatGpt) is null;
 
@@ -236,12 +228,7 @@ internal sealed class ImagePromptResultPane : Grid
         body.TextWrapping = TextWrapping.Wrap;
         body.VerticalAlignment = VerticalAlignment.Top;
         body.Margin = new Thickness(6, 4, 8, 4);
-        PromptGhostButton? copy = null;
-        copy = new PromptGhostButton(G.Copy, Tr("복사", "Copy"), () =>
-        {
-            Copy(text);
-            copy!.Flash(Tr("복사됨", "Copied"));
-        });
+        var copy = LabGhostButton.Copying(Tr("복사", "Copy"), () => Copy(text));
         copy.VerticalAlignment = VerticalAlignment.Top;
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
