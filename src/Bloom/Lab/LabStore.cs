@@ -119,12 +119,17 @@ internal static class LabStore
         }
     }
 
+    /// The sessions of every kind. Only the kinds' own folders: the lab folder also holds the type-qa engine
+    /// (lab\engines) and the headless browser's profile, which are neither listed nor cleared with the sessions.
     private static IEnumerable<string> SessionFolders()
     {
-        if (!Directory.Exists(Root)) yield break;
-        foreach (string kind in Listed(() => Directory.GetDirectories(Root)))
-            foreach (string session in Listed(() => Directory.GetDirectories(kind)))
+        foreach (var kind in Enum.GetValues<LabKind>())
+        {
+            string dir = Path.Combine(Root, kind.Key());
+            if (!Directory.Exists(dir)) continue;
+            foreach (string session in Listed(() => Directory.GetDirectories(dir)))
                 yield return session;
+        }
     }
 
     private static string[] Listed(Func<string[]> list)
