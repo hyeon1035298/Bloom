@@ -12,7 +12,7 @@ namespace Bloom.Search;
 /// file again when it ends, so this is changed only while it is not running.
 internal static class EverythingIni
 {
-    /// What the instance indexes. With the "Everything" service running, every fixed NTFS volume is read through it,
+    /// What the instance indexes. With Bloom's service running, every fixed NTFS volume is read through it,
     /// other users' profiles and each volume's System Volume Information left out; without it, NTFS volumes can't be
     /// read and the user's own folder is scanned and watched, AppData left out (the launcher's file rows skip it anyway,
     /// and it holds most of the folder's files).
@@ -80,7 +80,8 @@ internal static class EverythingIni
             ("exclude_hidden_files_and_folders", "0"),
             ("exclude_system_files_and_folders", "0"),
             ("exclude_folders", Strings(p.Excludes)),
-            // the pipe exactly as the service names it, unquoted: any other spelling reaches no service and C: stays empty
+            // Bloom's service's pipe exactly as it names it, unquoted: any other spelling reaches no service and C: stays
+            // empty; none (the user folder) lists no NTFS volume to ask a service for
             ("service_pipe_name", p.Service ? EverythingSetup.ServicePipe : ""),
             ("db_location", ""),
         ];

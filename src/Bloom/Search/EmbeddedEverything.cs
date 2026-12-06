@@ -27,7 +27,7 @@ internal sealed class EmbeddedEverything
     public const string RunArg = "--everything-run";
 
     /// Test switch, read only by a dev copy (`--data`): `embedded` runs this instance beside a running Everything of the
-    /// user and asks it first; `folders` does the same and indexes as on a PC without the Everything service.
+    /// user and asks it first; `folders` does the same and indexes as on a PC without Bloom's service.
     public const string ForceVariable = "BLOOM_EVERYTHING";
 
     public enum Force { None, Embedded, Folders }
@@ -64,7 +64,8 @@ internal sealed class EmbeddedEverything
     public static string[] QueryOrder(string instance, bool ownFirst) =>
         ownFirst ? [NotifyClass(instance), NotifyClass(null), NotifyClass(AlphaInstance)] : [NotifyClass(null), NotifyClass(AlphaInstance), NotifyClass(instance)];
 
-    /// NTFS volumes through the Everything service when it runs; else (or with the `folders` test switch) the user folder.
+    /// NTFS volumes through Bloom's service (EverythingSetup.ServiceName) when it runs; else (or with the `folders` test
+    /// switch) the user folder. Never through another Everything's service.
     public static bool UsesService(ServiceState service, Force force) => service.Running && force != Force.Folders;
 
     public static string[] StartArgs(string instance, string ini, string db) => ["-instance", instance, "-startup", "-config", ini, "-db", db];
@@ -89,22 +90,19 @@ internal sealed class EmbeddedEverything
 
     /// '모든 드라이브 빠르게 찾기' is offered to an account that can approve as administrator (ElevatedWinKey.Offered),
     /// while the embedded one is switched on (`on`) and the user's own Everything isn't running (it is the one that
-    /// answers), and while no Everything service is installed (a separately installed Everything brings its own) or
-    /// Bloom's own is installed but stopped (the helper starts it again).
-    public static bool OfferAllDrives(bool canElevate, ServiceState service, bool shipped, bool on, bool userRunning, string installDir) =>
-        canElevate && shipped && on && !userRunning && (!service.Installed || (!service.Running && EverythingSetup.IsOurs(service.ImagePath, installDir)));
+    /// answers), and while Bloom's service (`service`) is not installed, or installed but stopped (the helper starts it
+    /// again).
+    public static bool OfferAllDrives(bool canElevate, ServiceState service, bool shipped, bool on, bool userRunning) =>
+        canElevate && shipped && on && !userRunning && !service.Running;
 
-    /// The elevated helper's arguments when Bloom is uninstalled (one UAC prompt): the Win-key helper, and the
-    /// Everything service when it runs Bloom's copy, or Bloom's folder for it when another service (or none) is there.
-    /// Only an installed Bloom that offers '모든 드라이브 빠르게 찾기' (`offered`: never a dev copy) removes it, and the
-    /// service stays while the user has an Everything of their own (`userHas`), which reads its drives through the same
-    /// service. Null: nothing to remove.
-    public static string? RemovalArgs(bool winKeyHelper, bool offered, ServiceState service, bool folderThere, string installDir, bool userHas)
+    /// The elevated helper's arguments when Bloom is uninstalled (one UAC prompt): the Win-key helper, and Bloom's
+    /// service (`service`) or the folder of its copy when either is there. Only an installed Bloom that offers
+    /// '모든 드라이브 빠르게 찾기' (`offered`: never a dev copy) removes them. Null: nothing to remove.
+    public static string? RemovalArgs(bool winKeyHelper, bool offered, ServiceState service, bool folderThere)
     {
         var verbs = new List<string>();
         if (winKeyHelper) verbs.Add("--remove");
-        bool ours = service.Installed && EverythingSetup.IsOurs(service.ImagePath, installDir);
-        if (offered && (ours ? !userHas : folderThere)) verbs.Add(EverythingSetup.RemoveArg);
+        if (offered && (service.Installed || folderThere)) verbs.Add(EverythingSetup.RemoveArg);
         return verbs.Count == 0 ? null : string.Join(' ', verbs);
     }
 
@@ -126,7 +124,7 @@ internal sealed class EmbeddedEverything
     private volatile bool closed; // this Bloom is ending: nothing starts again
     private bool waitedForService;
 
-    /// How long the first start waits for an installed Everything service that isn't running yet (AwaitService).
+    /// How long the first start waits for Bloom's service, installed but not running yet (AwaitService).
     private static readonly TimeSpan ServiceWait = TimeSpan.FromSeconds(20);
 
     public EmbeddedEverything(string instance, string local, string appDir)
@@ -193,7 +191,7 @@ internal sealed class EmbeddedEverything
         return Prepare(force) && Begin(StartArgs(Instance, Ini, Db));
     }
 
-    /// At sign-in the service manager may still be starting an installed Everything service: this Bloom's first start
+    /// At sign-in the service manager may still be starting Bloom's service: this Bloom's first start
     /// waits for it (up to ServiceWait) before the settings are written, so an index of the NTFS volumes is not given up
     /// for the user folder. Outside the gate: a quit meanwhile is not held up.
     private void AwaitService(Force force)
