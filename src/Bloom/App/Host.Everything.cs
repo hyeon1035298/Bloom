@@ -350,10 +350,12 @@ internal sealed partial class Host
             });
             return;
         }
-        // the user's: its path from the registry and the disk, and the go-between, off the UI thread
+        // the one that answers instead (its program and instance from one look), else the user's from the registry and the
+        // disk, and the go-between, off the UI thread
         _ = Task.Run(() =>
         {
-            if (EverythingClient.ExePath() is { } exe) EmbeddedEverything.Detached(exe, EmbeddedEverything.UserSearchArgs(query));
+            if (EverythingClient.Answering() is { } answering) EmbeddedEverything.Detached(answering.Exe, EmbeddedEverything.UserSearchArgs(answering.Instance, query));
+            else if (EverythingClient.ExePath() is { } exe) EmbeddedEverything.Detached(exe, EmbeddedEverything.UserSearchArgs(null, query));
             else ui.BeginInvoke(() => OpenSettings("launcher"));
         });
     }

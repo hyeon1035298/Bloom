@@ -17,9 +17,12 @@ internal static class Paths
     /// A dev copy (own --data folder) never writes the user's Run key or real data.
     public static bool IsDev { get; private set; }
 
-    /// This copy's name among the running Blooms (its single-instance mutex, its signals, the approval pipe): "Bloom",
-    /// or one name per dev --data folder.
-    public static string InstanceId => IsDev ? "Bloom.Dev." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Data.ToLowerInvariant())))[..10] : "Bloom";
+    /// The installed Bloom's InstanceId.
+    public const string InstalledInstanceId = "Bloom";
+
+    /// This copy's name among the running Blooms (its single-instance mutex, its signals, the approval pipe):
+    /// InstalledInstanceId, or one name per dev --data folder.
+    public static string InstanceId => IsDev ? "Bloom.Dev." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Data.ToLowerInvariant())))[..10] : InstalledInstanceId;
 
     /// One of this copy's named pipes ("approve": Claude Code's approval hook, "open": a file handed over by
     /// `--open`). Pipe names are machine-wide: this Windows user's sign-in session is part of it.

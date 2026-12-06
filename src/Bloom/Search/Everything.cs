@@ -26,8 +26,9 @@ internal sealed class EvItem
 /// Everything 1.4 over its WM_COPYDATA IPC (EVERYTHING_IPC_QUERY2W), no SDK DLL: the query goes to
 /// the EVERYTHING_TASKBAR_NOTIFICATION window and the result list comes back to our message window.
 /// Layouts follow Everything's everything_ipc.h (cross-checked with the IbEverythingLib binding).
-/// Two Everythings can answer: the user's own (the default instance) is asked first, then Bloom's embedded one
-/// (EmbeddedEverything, its window class carries the instance's name).
+/// Several Everythings can answer: the user's own (the default instance) is asked first, then Bloom's embedded one
+/// (EmbeddedEverything, its window class carries the instance's name); a dev copy asks the installed Bloom's before its
+/// own (EmbeddedEverything.OtherInstances).
 internal sealed class EverythingClient : IDisposable
 {
     private const uint QUERY2W = 18;
@@ -70,23 +71,41 @@ internal sealed class EverythingClient : IDisposable
 
     public bool Running => !Demo.On && Find() != IntPtr.Zero; // recording mode: as if Everything were off
 
-    /// The user's own Everything runs: the default instance, or Everything 1.5 alpha's (the embedded one stays off
-    /// beside either, and queries go to it).
-    public bool UserRunning => !Demo.On && FindUser() != IntPtr.Zero;
+    /// An Everything that answers before this copy's own runs (EmbeddedEverything.OtherInstances): the user's own, or for
+    /// a dev copy the installed Bloom's (the embedded one stays off beside it, and queries go to it).
+    public bool UserRunning => !Demo.On && FindUser(own).Hwnd != IntPtr.Zero;
 
-    private static IntPtr FindUser() =>
-        Win32.FindWindow(EmbeddedEverything.NotifyClass(null), null) is var hwnd && hwnd != IntPtr.Zero ? hwnd : Win32.FindWindow(EmbeddedEverything.NotifyClass(EmbeddedEverything.AlphaInstance), null);
+    /// The first of EmbeddedEverything.OtherInstances(own) that runs, and its instance (null: the default one).
+    private static (IntPtr Hwnd, string? Instance) FindUser(string own)
+    {
+        foreach (string? instance in EmbeddedEverything.OtherInstances(own))
+            if (Win32.FindWindow(EmbeddedEverything.NotifyClass(instance), null) is var hwnd && hwnd != IntPtr.Zero) return (hwnd, instance);
+        return (IntPtr.Zero, null);
+    }
+
+    /// The Everything that answers instead of this copy's own (FindUser) and its program, from one look; null when none
+    /// runs, or in the recording mode.
+    public static (string Exe, string? Instance)? Answering()
+    {
+        if (Demo.On) return null;
+        var (hwnd, instance) = FindUser(Paths.InstanceId);
+        return RunningExe(hwnd) is { } exe ? (exe, instance) : null;
+    }
+
+    /// The program of the Everything whose window `hwnd` is (null: none, or not an Everything).
+    private static string? RunningExe(IntPtr hwnd) =>
+        hwnd != IntPtr.Zero && Win32.GetWindowThreadProcessId(hwnd, out uint pid) != 0 && Win32.ProcessPath(pid) is { } exe && EmbeddedEverything.IsEverythingExe(exe) ? exe : null;
 
     /// The one a query goes to now is the embedded one.
     public bool OwnAnswers => !Demo.On && Find() is var hwnd && hwnd != IntPtr.Zero && hwnd == FindOwn();
 
     /// The user's Everything program: the one running (the default instance, else 1.5 alpha's), else where its setup put
-    /// it (the registry, then Program Files, 1.5 alpha's folder last). Null when the user has none.
+    /// it (the registry, then Program Files, 1.5 alpha's folder last). Null when the user has none. Never the installed
+    /// Bloom's run copy (a dev copy's other answering instance): started without its instance it would index as a second
+    /// default one.
     public static string? ExePath()
     {
-        IntPtr running = FindUser();
-        if (running != IntPtr.Zero && Win32.GetWindowThreadProcessId(running, out uint pid) != 0
-            && Win32.ProcessPath(pid) is { } exe && EmbeddedEverything.IsEverythingExe(exe)) return exe;
+        if (RunningExe(FindUser(Paths.InstalledInstanceId).Hwnd) is { } exe) return exe;
         try
         {
             using var key = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64).OpenSubKey(@"SOFTWARE\voidtools\Everything");

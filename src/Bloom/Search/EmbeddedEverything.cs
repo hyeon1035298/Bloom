@@ -59,10 +59,18 @@ internal sealed class EmbeddedEverything
     /// while it is).
     public static bool ShouldRun(bool filesInRoot, bool on, bool userRunning, Force force) => filesInRoot && on && (!userRunning || force != Force.None);
 
-    /// Where a file query goes, in order: the user's Everything (the default instance, then Everything 1.5 alpha's), then
-    /// this one; the test switch puts this one first.
-    public static string[] QueryOrder(string instance, bool ownFirst) =>
-        ownFirst ? [NotifyClass(instance), NotifyClass(null), NotifyClass(AlphaInstance)] : [NotifyClass(null), NotifyClass(AlphaInstance), NotifyClass(instance)];
+    /// The Everything instances that answer before this copy's own (`own`), in order: the user's (the default instance,
+    /// null, then Everything 1.5 alpha's) and, for a dev copy, the installed Bloom's embedded one, so a dev or test run
+    /// uses it instead of indexing every drive a second time.
+    public static string?[] OtherInstances(string own) =>
+        string.Equals(own, Paths.InstalledInstanceId, StringComparison.OrdinalIgnoreCase) ? [null, AlphaInstance] : [null, AlphaInstance, Paths.InstalledInstanceId];
+
+    /// Where a file query goes, in order: OtherInstances, then this one; the test switch puts this one first.
+    public static string[] QueryOrder(string instance, bool ownFirst)
+    {
+        var others = OtherInstances(instance).Select(NotifyClass);
+        return ownFirst ? [NotifyClass(instance), .. others] : [.. others, NotifyClass(instance)];
+    }
 
     /// NTFS volumes through Bloom's service (EverythingSetup.ServiceName) when it runs; else (or with the `folders` test
     /// switch) the user folder. Never through another Everything's service.
@@ -74,8 +82,14 @@ internal sealed class EmbeddedEverything
     public static string[] SearchArgs(string instance, string ini, string db, string query) =>
         query.Length > 0 ? ["-instance", instance, "-config", ini, "-db", db, "-search", query] : ["-instance", instance, "-config", ini, "-db", db];
 
-    /// The user's Everything's search window with `query`.
-    public static string[] UserSearchArgs(string query) => query.Length > 0 ? ["-search", query] : [];
+    /// The search window with `query` of the Everything that answers instead of this one; `instance`: the one of
+    /// OtherInstances that runs (null: the default). The user's own program opens its default instance by itself; the
+    /// installed Bloom's run copy is told its instance.
+    public static string[] UserSearchArgs(string? instance, string query)
+    {
+        string[] search = query.Length > 0 ? ["-search", query] : [];
+        return instance is null || instance == AlphaInstance ? search : ["-instance", instance, .. search];
+    }
 
     public static string[] ExitArgs(string instance) => ["-instance", instance, "-exit"];
 
