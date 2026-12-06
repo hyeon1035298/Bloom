@@ -9,7 +9,7 @@ internal static class LabViews
     {
         LabKind.ImagePrompt => new PendingLabView(session, host),
         LabKind.TypeQa => new PendingLabView(session, host),
-        LabKind.Taste => new PendingLabView(session, host),
+        LabKind.Taste => new TasteView(session, host),
         LabKind.Frames => new PendingLabView(session, host),
         _ => new PendingLabView(session, host),
     };
