@@ -16,7 +16,7 @@ internal sealed partial class SettingsView
     private void PlayerGroup(Settings s, string filter)
     {
         Header(Tr("미니 플레이어", "Mini Player"), Tr("파일 검색 결과의 오디오 파일에서 Ctrl+K › ‘미니 플레이어로 재생’을 고릅니다. 음악 파일은 읽기만 합니다.", "Press Ctrl+K › ‘Play in Mini Player’ on an audio file in search results. Audio files are only read, never modified."));
-        if (FeatureOff(filter, "player")) return;
+        FeatureGate(filter, "player");
         string way = PlayerWays.Of(s.PlayerMode);
         Choice(Tr("재생 방식", "Playback method"), way switch
         {

@@ -147,14 +147,15 @@ internal sealed class KeyRecorder : SmoothBorder
         Show(null);
     }
 
-    /// null = the combo itself; otherwise the modifiers held so far ("" = nothing yet).
+    /// null = the combo itself; otherwise the modifiers held so far ("" = nothing yet). With no combo the key reads 지정,
+    /// what a click does, not 끔, which read as a button that turns something off.
     private void Show(string? held)
     {
         bool on = held is not null;
         Background = on ? Theme.P.AccentSoft : Theme.P.Well;
         BorderBrush = on ? Theme.P.Accent : Theme.P.Line;
         text.Foreground = on ? Theme.P.AccentText : value == "off" ? Theme.P.TextFaint : Theme.P.Text;
-        text.Text = !on ? Hotkeys.Label(value)
+        text.Text = !on ? value == "off" ? Tr("지정", "Set") : Hotkeys.Label(value)
             : error ?? (held!.Length > 0 ? held + "…" : Tr("키를 누르세요", "Press keys"));
         if (!on && caps && value != "off")
         {

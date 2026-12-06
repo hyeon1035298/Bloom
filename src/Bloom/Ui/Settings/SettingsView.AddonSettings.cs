@@ -362,9 +362,9 @@ internal sealed partial class SettingsView
         string key = item.Key, title = easy?.Title ?? item.Name.Shown;
         var (mods, vk) = v.Key(key);
         string combo = Hotkeys.Combo(mods, vk);
-        string? sub = combo == "off" ? Tr("꺼짐 · 클릭하여 단축키 지정", "Off · Click to set shortcut")
-            : easy?.Sub is { } own ? own.Length > 0 ? own : null
-            : item.About?.Shown ?? Tr("클릭하여 다른 조합을 누르고, Delete로 지웁니다", "Click and press another key combination, or press Delete to clear");
+        // with no key, what the key would do, as Bloom's own lines say it (its 지정 says the rest)
+        string? sub = easy?.Sub is { } own ? own.Length > 0 ? own : null
+            : item.About?.Shown ?? (combo == "off" ? null : Tr("클릭하여 다른 조합을 누르고, Delete로 지웁니다", "Click and press another key combination, or press Delete to clear"));
         if (Record(title, sub, filter)) return;
         var keys = new KeyRecorder(combo)
         {

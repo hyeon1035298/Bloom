@@ -28,7 +28,10 @@ internal sealed class SettingsWindow : Window
     /// free of it to drag the window by; the page's title then lines up with the search field.
     private const double DewCaption = 44, DewBand = 24;
 
-    /// The foot's words and keys, in from the page's edges; 이슬: the least room between the two.
+    /// The sidebar's width, and in a window narrower than NarrowBelow (the minimum size and a little over).
+    private const double SideWidth = 232, SideWidthNarrow = 184, NarrowBelow = 860;
+
+    /// The foot's words and keys, in from the page's edges; the least room between the two.
     private const double FootInset = 16, FootGap = 12;
 
     /// 이슬: the window buttons' squares, in from the window's corner (the lights' circles 16 and 18 in).
@@ -50,7 +53,10 @@ internal sealed class SettingsWindow : Window
         root = new Grid { Background = Theme.P.Solid };
         main = new Grid();
         chrome = new DewWindowChrome(this, root, DewCaption) { Page = main };
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(232) });
+        var sideColumn = new ColumnDefinition { Width = new GridLength(SideWidth) };
+        root.ColumnDefinitions.Add(sideColumn);
+        // a narrow window gives the page the room: the list keeps its names whole at the narrower width
+        root.SizeChanged += (_, _) => sideColumn.Width = new GridLength(root.ActualWidth < NarrowBelow ? SideWidthNarrow : SideWidth);
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -229,13 +235,12 @@ internal sealed class SettingsWindow : Window
         Paint();
     }
 
-    /// The foot's words in a narrow window: 이슬 cuts them short FootGap before the keys; the default style lets them
-    /// run under the keys, as it always has.
+    /// The foot's words in a narrow window, in either style: cut short FootGap before the keys (run under them, the
+    /// words and the keys both went unreadable at the smallest size).
     private void FootRoom()
     {
-        bool dew = UiStyle.Dew;
-        saved.TextTrimming = dew ? TextTrimming.CharacterEllipsis : TextTrimming.None;
-        saved.Margin = new Thickness(FootInset, 0, dew ? foot.ActualWidth + FootInset + FootGap : 0, 0);
+        saved.TextTrimming = TextTrimming.CharacterEllipsis;
+        saved.Margin = new Thickness(FootInset, 0, foot.ActualWidth + FootInset + FootGap, 0);
     }
 
     /// The search field in the theme and style shown: 이슬's raised capsule, or the default well.

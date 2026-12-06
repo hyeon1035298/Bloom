@@ -170,10 +170,9 @@ internal sealed partial class SettingsView
         }
         Add(Tr("파일도 함께 찾기", "Include Files in Search"), ev ? Tr("Everything 실행 중 · 위에서 5개까지", "Everything is running · Up to top 5 results") : Tr("Everything 꺼짐 · 최근 파일에서 찾음", "Everything is not running · Searches recent files"), files, filesT, null, filter);
         EverythingRow(s, filter);
-        if (!FeatureOff(filter, "windows"))
-        {
-            SwitchRow(Tr("열린 창도 함께 찾기", "Include Open Windows in Search"), Tr("제목이 일치하는 창 3개까지, Enter로 바로 전환", "Up to 3 matching windows, press Enter to switch"), s.WindowsInRoot, v => s.WindowsInRoot = v, filter);
-        }
+        FeatureGate(filter, "windows");
+        SwitchRow(Tr("열린 창도 함께 찾기", "Include Open Windows in Search"), Tr("제목이 일치하는 창 3개까지, Enter로 바로 전환", "Up to 3 matching windows, press Enter to switch"), s.WindowsInRoot, v => s.WindowsInRoot = v, filter);
+        EndGate();
         SwitchRow(Tr("선택한 결과 우선 표시", "Prioritize Previously Selected Results"), Tr("같은 말을 다시 적으면 지난번에 고른 걸 맨 위로 (“c” → Chrome) · 이 PC에만 저장", "Moves your last pick to the top when you type the same query again (“c” → Chrome) · Stored on this PC only"), s.LearnQueries, v => s.LearnQueries = v, filter);
         PageHidden(filter);
 
@@ -186,9 +185,10 @@ internal sealed partial class SettingsView
             s.SiteIcons = v;
             host.Window.Refresh(true);
         }, filter);
-        if (!FeatureOff(filter, "bookmarks")) BookmarkRows(s, filter);
-        if (!FeatureOff(filter, "quicklinks"))
-            Add(Tr("사이트 바로 가기", "Site Shortcuts"), Tr($"단축어 + 스페이스 + 검색어 (예: yt 고양이) · {Quicklinks.Current.Items.Count}개 · Enter로 런처에서 관리", $"Keyword + Space + query (e.g. yt cat) · {Quicklinks.Current.Items.Count} shortcuts · Press Enter to manage in Launcher"), null, () => host.OpenView(App.Mode.Quicklinks), null, filter);
+        FeatureGate(filter, "bookmarks");
+        BookmarkRows(s, filter);
+        FeatureGate(filter, "quicklinks");
+        Add(Tr("사이트 바로 가기", "Site Shortcuts"), Tr($"단축어 + 스페이스 + 검색어 (예: yt 고양이) · {Quicklinks.Current.Items.Count}개 · 런처에서 관리", $"Keyword + Space + query (e.g. yt cat) · {Quicklinks.Current.Items.Count} shortcuts · Manage in Launcher"), null, () => host.OpenView(App.Mode.Quicklinks), null, filter);
 
         Header(Tr("즐겨찾기 아이콘", "Favorite Icons"));
         Choice(Tr("아이콘 스타일", "Icon Style"), Tr("그림 아이콘 배경", "Glyph icon background"),
@@ -385,31 +385,33 @@ internal sealed partial class SettingsView
         string? codex = collected is null ? CodexSession.FindCli(s.CodexPath) : null;
 
         Header(Tr("기본", "Default"));
-        if (!FeatureOff(filter, "chat"))
-        {
-            Choice(Tr("새 대화의 AI", "AI for New Chats"), Tr("Ctrl+Shift+M으로 AI 변경 · Ctrl+M으로 모델 선택", "Ctrl+Shift+M to switch AI · Ctrl+M to select model"),
-                sides.ToArray(), side, v =>
-                {
-                    s.AiProvider = v;
-                    if (v == "api" && AiModels.ApiDefault() is { } api && api != AiModels.ApiUnset) s.ApiModel = api; // the model new chats will use, saved
-                    RebuildSoon(); // the model and its levels follow the AI
-                }, filter);
-            foreach (var (_, add) in SideRows(s, side, true, apiIds, filter)) add();
-            // the picked AI's CLI missing: where to get it, in its place
-            if (side == "claude" && cli is null)
-                Add(Tr("Claude Code 설치 안내", "Claude Code Installation Guide"), AiErrors.ClaudeMissing, null, () => Launch.Open("https://docs.anthropic.com/en/docs/claude-code"), null, filter);
-            else if (side == "chatgpt" && codex is null)
-                Add(Tr("Codex 설치 안내", "Codex Installation Guide"), AiErrors.CodexMissing, null, () => Launch.Open("https://github.com/openai/codex"), null, filter);
-            if (side == "omp") OmpSearchRow(s, filter);
-            SwitchRow(Tr("Tab으로 지난 대화 이어가기", "Resume Recent Chat with Tab"), Tr("30분 안에 사용한 대화 이어가기 · Shift+Tab은 새 대화", "Resumes a chat used within 30 minutes · Shift+Tab starts a new chat"), s.TabContinuesLastThread, v => s.TabContinuesLastThread = v, filter);
-            SwitchRow(Tr("AI로 대화 제목 생성", "Generate Chat Titles with AI"), Tr("대화 내용으로 제목을 짓습니다. 새 작업을 시작할 때만 바뀝니다.", "Generates a title from the conversation content. Updates only when starting a new task."), s.AiTitles, v =>
+        FeatureGate(filter, "chat");
+        // omp is named once where it is offered first: the label alone says nothing to one who hasn't met it
+        Choice(Tr("새 대화의 AI", "AI for New Chats"), sides.Exists(x => x.Item1 == "omp")
+                ? Tr("omp는 oh-my-pi CLI입니다. Ctrl+Shift+M으로 AI를, Ctrl+M으로 모델을 바꿉니다", "omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, Ctrl+M the model")
+                : Tr("Ctrl+Shift+M으로 AI 변경 · Ctrl+M으로 모델 선택", "Ctrl+Shift+M to switch AI · Ctrl+M to select model"),
+            sides.ToArray(), side, v =>
             {
-                s.AiTitles = v;
-                host.Chats.EndAll(); // Claude reads its instructions when the session starts
+                s.AiProvider = v;
+                if (v == "api" && AiModels.ApiDefault() is { } api && api != AiModels.ApiUnset) s.ApiModel = api; // the model new chats will use, saved
+                RebuildSoon(); // the model and its levels follow the AI
             }, filter);
-        }
+        foreach (var (_, add) in SideRows(s, side, true, apiIds, filter)) add();
+        // the picked AI's CLI missing: where to get it, in its place
+        if (side == "claude" && cli is null)
+            Add(Tr("Claude Code 설치 안내", "Claude Code Installation Guide"), AiErrors.ClaudeMissing, null, () => Launch.Open("https://docs.anthropic.com/en/docs/claude-code"), null, filter);
+        else if (side == "chatgpt" && codex is null)
+            Add(Tr("Codex 설치 안내", "Codex Installation Guide"), AiErrors.CodexMissing, null, () => Launch.Open("https://github.com/openai/codex"), null, filter);
+        if (side == "omp") OmpSearchRow(s, filter);
+        SwitchRow(Tr("Tab으로 지난 대화 이어가기", "Resume Recent Chat with Tab"), Tr("30분 안에 사용한 대화 이어가기 · Shift+Tab은 새 대화", "Resumes a chat used within 30 minutes · Shift+Tab starts a new chat"), s.TabContinuesLastThread, v => s.TabContinuesLastThread = v, filter);
+        SwitchRow(Tr("AI로 대화 제목 생성", "Generate Chat Titles with AI"), Tr("대화 내용으로 제목을 짓습니다. 새 작업을 시작할 때만 바뀝니다.", "Generates a title from the conversation content. Updates only when starting a new task."), s.AiTitles, v =>
+        {
+            s.AiTitles = v;
+            host.Chats.EndAll(); // Claude reads its instructions when the session starts
+        }, filter);
+        EndGate();
         // the add-ons' 보내기 · 정지 for T3 Code's threads go through Bloom (Ai\T3Agent.cs): off, Bloom asks T3 nothing
-        SwitchRow(Tr("T3 Code 연결", "T3 Code Connection"), Tr("작업 카드·작업표시줄 애드온에서 T3 Code 스레드에 보내고, 질문에 답하고, 정지합니다", "Send to T3 Code threads, answer questions, and stop runs from work cards and the taskbar add-on"), s.T3Link, v =>
+        SwitchRow(Tr("T3 Code 연결", "T3 Code Connection"), Tr("작업 카드와 작업표시줄 애드온에서 T3 Code 스레드에 보내고, 질문에 답하고, 정지합니다", "Send to T3 Code threads, answer questions, and stop runs from work cards and the taskbar add-on"), s.T3Link, v =>
         {
             s.T3Link = v;
             App.T3Lines.Changed(); // the cards' 보내기 and 정지 come and go at once
@@ -506,7 +508,7 @@ internal sealed partial class SettingsView
     private void TranslationGroup(Settings s, string filter)
     {
         Header(Tr("번역 · AI 빠른 동작", "Translation · AI Quick Actions"));
-        if (FeatureOff(filter, "lens", "quick")) return;
+        FeatureGate(filter, "quick", "lens");
         // collecting reads no keys or model lists: the CLI sides only
         string tp = collected is null ? Translator.Provider() : s.TranslateProvider == "chatgpt" ? "chatgpt" : "claude";
         string[] engines = collected is null ? Translator.Providers() : new[] { "claude", "chatgpt" };
@@ -560,7 +562,7 @@ internal sealed partial class SettingsView
             }
             ));
         chats.Add(("API", s.AiToolsApi, v => s.AiToolsApi = v));
-        KeyChips(Tr("사용할 대화", "Enabled Chats"), Tr("요청마다 약 +250~500 토큰", "~+250–500 tokens per request"), chats, filter);
+        KeyChips(Tr("사용할 대화", "Enabled Chats"), Tr("누르면 켜고 끕니다. 켠 대화는 요청마다 약 250~500 토큰을 더 씁니다", "Click to turn on or off. Chats that are on use about 250–500 more tokens per request"), chats, filter);
 
         Header(Tr("권한", "Permissions"), Tr("파일 · 명령 · 다른 MCP 도구는 API 대화에만 적용", "Files · Commands · Other MCP tools apply only to API chats"));
         (string, string)[] rules = { (ToolPermissions.Ask, Tr("매번 묻기", "Ask Every Time")), (ToolPermissions.Allow, Tr("항상 허용", "Always Allow")), (ToolPermissions.Off, Tr("사용 안 함", "Disabled")) };
@@ -638,14 +640,8 @@ internal sealed partial class SettingsView
             foreach (var f in Features.All.Where(f => f.group == group))
             {
                 string key = f.key;
-                SwitchRow(f.name, f.about, Features.On(key), v =>
-                {
-                    Features.Set(key, v);
-                    host.ApplyHotkeys();
-                    if (key != "docs") return;
-                    FileAssoc.Repair(); // Explorer's 연결 프로그램 follows the switch
-                    RebuildSoon(); // 기본 앱으로 정하기 with it
-                }, filter);
+                if (FeatureHomes.Page.ContainsKey(key)) FeatureLine(f.name, f.about, key, filter);
+                else SwitchRow(f.name, f.about, Features.On(key), v => SetFeature(key, v), filter); // 기본 앱으로 정하기 follows
                 // Windows lets only the user make an app the default: its page, while Bloom is in its list
                 if (key == "docs" && Features.On(key) && FileAssoc.IsRegistered())
                     Add(Tr("기본 앱으로 정하기", "Set as default app"), Tr("Windows 설정에서 .md 파일을 열 앱으로 Bloom을 고르세요. 탐색기에서 두 번 클릭하면 Bloom 문서 창으로 열립니다.", "Choose Bloom as the default app for .md files in Windows Settings. Double-clicking in File Explorer opens them in a Bloom document window."), null, () => Launch.Open(FileAssoc.DefaultsPage), null, filter);
@@ -673,31 +669,25 @@ internal sealed partial class SettingsView
                 }, filter);
 
         Header("Bloom Lens", null, (Tr("단축키", "Shortcuts"), () => Go("shortcuts")));
-        if (!FeatureOff(filter, "lens"))
+        FeatureGate(filter, "lens");
+        SwitchRow(Tr("읽은 글자 바로 복사", "Copy recognized text immediately"), Tr("끄면 런처에서 고른 뒤에 복사합니다", "When off, select in the launcher before copying"), s.OcrCopy, v => s.OcrCopy = v, filter);
+        var langs = collected is null ? Ocr.WinOcr.Languages() : [];
+        if (langs.Count == 0 && collected is null)
+            Add(Tr("Windows 언어 설정 열기", "Open Windows language settings"), Tr("설치된 인식 언어가 없습니다. Windows 언어 설정에서 추가하세요.", "No OCR languages installed. Add one in Windows language settings."), null, () => Launch.Open("ms-settings:regionlanguage"), null, filter);
+        More("ocr", filter, new()
         {
-            SwitchRow(Tr("읽은 글자 바로 복사", "Copy recognized text immediately"), Tr("끄면 런처에서 고른 뒤에 복사합니다", "When off, select in the launcher before copying"), s.OcrCopy, v => s.OcrCopy = v, filter);
-            var langs = collected is null ? Ocr.WinOcr.Languages() : [];
-            if (langs.Count == 0 && collected is null)
-                Add(Tr("Windows 언어 설정 열기", "Open Windows language settings"), Tr("설치된 인식 언어가 없습니다. Windows 언어 설정에서 추가하세요.", "No OCR languages installed. Add one in Windows language settings."), null, () => Launch.Open("ms-settings:regionlanguage"), null, filter);
-            More("ocr", filter, new()
-            {
-                (s.OcrLanguage != Defaults.OcrLanguage, () =>
-                    Choice(Tr("인식 언어", "Recognition language"), langs.Count == 0 ? Tr("설치된 인식 언어 없음 · Windows 언어 설정에서 추가하세요", "No OCR languages installed · Add one in Windows language settings") : Tr($"설치된 인식기: {string.Join(", ", langs)}", $"Installed recognizers: {string.Join(", ", langs)}"),
-                        new[] { ("auto", Tr("자동", "Auto")) }.Concat(langs.Select(l => (l, LangName(l)))).ToArray(), s.OcrLanguage, v => s.OcrLanguage = v, filter)),
-            });
-        }
+            (s.OcrLanguage != Defaults.OcrLanguage, () =>
+                Choice(Tr("인식 언어", "Recognition language"), langs.Count == 0 ? Tr("설치된 인식 언어 없음 · Windows 언어 설정에서 추가하세요", "No OCR languages installed · Add one in Windows language settings") : Tr($"설치된 인식기: {string.Join(", ", langs)}", $"Installed recognizers: {string.Join(", ", langs)}"),
+                    new[] { ("auto", Tr("자동", "Auto")) }.Concat(langs.Select(l => (l, LangName(l)))).ToArray(), s.OcrLanguage, v => s.OcrLanguage = v, filter)),
+        });
 
         Header(Tr("타이머 · 알림", "Timers · Reminders"));
-        if (!FeatureOff(filter, "timers"))
-        {
-            SwitchRow(Tr("끝날 때 소리", "Sound when finished"), Tr("끝나면 오른쪽 아래 카드와 함께 Windows 알람 소리 (30초까지)", "Plays the Windows alarm sound (up to 30s) with a bottom-right card when finished"), s.TimerSound, v => s.TimerSound = v, filter);
-        }
+        FeatureGate(filter, "timers");
+        SwitchRow(Tr("끝날 때 소리", "Sound when finished"), Tr("끝나면 오른쪽 아래 카드와 함께 Windows 알람 소리 (30초까지)", "Plays the Windows alarm sound (up to 30s) with a bottom-right card when finished"), s.TimerSound, v => s.TimerSound = v, filter);
 
         Header(Tr("컬러 피커", "Color Picker"));
-        if (!FeatureOff(filter, "color"))
-        {
-            SwitchRow(Tr("찍은 색 바로 복사", "Copy picked color immediately"), Tr("HEX(#ff5a8a)로 복사합니다", "Copies as HEX (#ff5a8a)"), s.ColorCopy, v => s.ColorCopy = v, filter);
-        }
+        FeatureGate(filter, "color");
+        SwitchRow(Tr("찍은 색 바로 복사", "Copy picked color immediately"), Tr("HEX(#ff5a8a)로 복사합니다", "Copies as HEX (#ff5a8a)"), s.ColorCopy, v => s.ColorCopy = v, filter);
 
         PlayerGroup(s, filter);
     }
@@ -788,7 +778,7 @@ internal sealed partial class SettingsView
         if (!Page("about", Tr("정보", "About"), G.Info, Tr("버전, 업데이트, 도움말", "Version, updates, and help"), filter)) return;
         Header(Tr("버전", "Version"));
         UpdateRows(s, filter);
-        Add(Tr("업데이트 기록", "Release notes"), Tr("버전별 변경 사항을 GitHub에서 불러옵니다 · 업데이트한 뒤 처음 켤 때도 한 번 표시합니다 · Enter로 보기", "Loads release notes from GitHub · Also shown once on first launch after an update · Press Enter to view"), null, () => host.ShowWhatsNew(), null, filter);
+        Add(Tr("업데이트 기록", "Release notes"), Tr("버전별 변경 사항을 GitHub에서 불러옵니다 · 업데이트한 뒤 처음 켤 때도 한 번 표시합니다", "Loads release notes from GitHub · Also shown once on first launch after an update"), null, () => host.ShowWhatsNew(), null, filter);
         // the taskbar add-on ships beside Bloom under its own licence; its source is a separate repository
         Add(Tr("라이선스", "License"), Tr("Bloom은 MIT입니다 · 작업표시줄 애드온 PillTaskbar는 GPL-3.0인 별도 프로그램입니다", "Bloom is MIT licensed · Taskbar add-on PillTaskbar is a separate GPL-3.0 program"),
             RowButton(Tr("소스 보기", "View Source"), () => Launch.Open(PillTaskbarSource)), () => Launch.Open(PillTaskbarSource), null, filter);
@@ -836,11 +826,11 @@ internal sealed partial class SettingsView
         {
             Updates.Stage.NotInstalled => Tr("자동 업데이트는 설치 파일로 설치한 Bloom에서 사용 가능 · 릴리스 페이지 열기", "Auto-update is available when Bloom is installed via the installer · Open releases page"),
             Updates.Stage.Checking => Tr("확인하는 중…", "Checking…"),
-            Updates.Stage.Latest => Tr("최신 버전 · Enter로 업데이트 확인", "Up to date · Press Enter to check for updates"),
+            Updates.Stage.Latest => Tr("최신 버전 · 업데이트 확인", "Up to date · Check for updates"),
             Updates.Stage.Downloading => Tr($"새 버전({Updates.Found})을 받는 중…", $"Downloading new version ({Updates.Found})…"),
             Updates.Stage.Ready => Tr($"새 버전 {Updates.Found} 준비됨 · 클릭하여 다시 시작", $"New version {Updates.Found} ready · Click to restart"),
             Updates.Stage.Failed => Tr("업데이트 확인 실패 · 인터넷 연결을 확인하고 다시 누르세요", "Update check failed · Check your internet connection and try again"),
-            _ => Tr("Enter로 Bloom과 애드온의 업데이트를 확인합니다. GitHub 릴리스에서 새 버전을 찾습니다", "Press Enter to check for Bloom and add-on updates from GitHub Releases"),
+            _ => Tr("Bloom과 애드온의 업데이트를 확인합니다. GitHub 릴리스에서 새 버전을 찾습니다", "Checks for Bloom and add-on updates from GitHub Releases"),
         };
         Add(now == Updates.Stage.Ready ? Tr("다시 시작해서 업데이트", "Restart to update") : $"Bloom {ver}", sub, null, () =>
         {

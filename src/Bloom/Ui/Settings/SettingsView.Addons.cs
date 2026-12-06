@@ -48,7 +48,7 @@ internal sealed partial class SettingsView
         Action<bool, Switch> setTaskbar = (v, sw) => SetAddon(taskbar, v, sw);
         var status = AddonLine(s, taskbar, taskbarName, taskbarAbout, G.Screen, TaskbarStatusText, Tr("작업표시줄 꾸미기를 다시 시작합니다", "Restart taskbar styling"),
             setTaskbar, filter);
-        AddonDownload(taskbar, "PillTaskbar", status, filter);
+        AddonDownload(taskbar, taskbarName, status, filter); // one name for it in every line
         views.Add(new(taskbar, taskbarName, taskbarAbout, G.Screen, status, TaskbarStatusText, setTaskbar, () =>
         {
             if (s.AddonsOn.Contains(taskbar.Id)) TaskbarLines(taskbar, status, filter);
@@ -343,6 +343,11 @@ internal sealed partial class SettingsView
         var status = collected is null ? addon.Status() : new AddonStatus(AddonState.Off);
         var sw = AddonSwitch(s, addon, status, set, out var toggle);
         var end = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (AddonGet(addon) is { } get) // not downloaded yet: its 받기 before the switch
+        {
+            get.Margin = new Thickness(0, 0, 14, 0);
+            end.Children.Add(get);
+        }
         end.Children.Add(sw);
         var chevron = Theme.Glyph(G.Right, 10, Theme.P.TextFaint);
         chevron.Margin = new Thickness(14, 0, 0, 0);

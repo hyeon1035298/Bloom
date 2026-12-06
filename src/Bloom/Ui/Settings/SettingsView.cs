@@ -228,6 +228,7 @@ internal sealed partial class SettingsView : ScrollViewer
         pageTitle = title;
         groupTitle = "";
         card = null;
+        dimming = false;
         pageShown = false;
         groupShown = false;
         if (collected is null && filter.Length == 0 && key == current)
@@ -305,6 +306,7 @@ internal sealed partial class SettingsView : ScrollViewer
         groupNote = note;
         groupButton = button;
         card = null;
+        dimming = false;
     }
 
     /// The card the next line goes into (made on the first line, so empty groups leave nothing).
@@ -358,8 +360,21 @@ internal sealed partial class SettingsView : ScrollViewer
     }
 
     /// A line (when it shows: the open category, or a match while filtering) → its row, else null.
-    private Row? Add(string title, string? sub, FrameworkElement? control, Action? toggle, Func<int, bool>? step, string filter) =>
-        Place(title, sub, () => Line(title, sub, control, folding && filter.Length > 0), toggle, step, filter);
+    /// A line with an action but no control of its own (계정 추가…, 둘러보기, 업데이트 기록) ends in a › and takes the hand
+    /// cursor, as an add-on's line does, so it reads as something to press and not as a fact.
+    private Row? Add(string title, string? sub, FrameworkElement? control, Action? toggle, Func<int, bool>? step, string filter)
+    {
+        bool action = control is null && toggle is not null && collected is null;
+        if (action)
+        {
+            var chevron = Theme.Glyph(G.Right, 10, Theme.P.TextFaint);
+            chevron.VerticalAlignment = VerticalAlignment.Center;
+            control = chevron;
+        }
+        var row = Place(title, sub, () => Line(title, sub, control, folding && filter.Length > 0), toggle, step, filter);
+        if (action && row is not null) row.Cursor = Cursors.Hand;
+        return row;
+    }
 
     // ── 자세히 · N개 ──
     /// The folds open now (page/fold), kept while this window is open; a new window starts with all of them folded.
@@ -408,6 +423,80 @@ internal sealed partial class SettingsView : ScrollViewer
         return true;
     }
 
+    /// The lines after a feature's switch (FeatureGate) while it is off, until the group or the page ends (Header, Page)
+    /// or EndGate.
+    private bool dimming;
+
+    /// How faint an off feature's lines are.
+    private const double DimmedOpacity = 0.4;
+
+    /// The open page's feature switches (FeatureGate), by feature: the row the 기능 page's › selects.
+    private readonly Dictionary<string, int> featureRows = new();
+
+    /// A feature's own lines start here (FeatureHomes names where): the switch the 기능 page has for it, the same setting,
+    /// and the lines after it dimmed and still while it is off (EndGate, the next group or page ends that). `also`: other
+    /// features the lines serve too (번역 serves Bloom Lens as well), kept lit while any of them is on. The launcher's
+    /// search lists the switch on 기능 alone.
+    private void FeatureGate(string filter, string key, params string[] also)
+    {
+        System.Diagnostics.Debug.Assert(FeatureHomes.Page.ContainsKey(key), "a feature's lines are where FeatureHomes says");
+        if (collected is null)
+        {
+            var f = Features.All.First(x => x.key == key);
+            if (SwitchRow(f.name, f.about, Features.On(key), v => SetFeature(key, v), filter) is not null) featureRows[key] = rows.Count - 1;
+        }
+        dimming = !Features.On(key) && !also.Any(Features.On);
+    }
+
+    /// The lines after a feature's (FeatureGate) are done, in the middle of a group.
+    private void EndGate() => dimming = false;
+
+    /// A feature on or off, from 기능 or from its switch where its lines are: its shortcuts follow, and the page is drawn
+    /// again where it is scrolled to (its lines light or dim, its other switch follows while filtering).
+    private void SetFeature(string key, bool on)
+    {
+        Features.Set(key, on);
+        host.ApplyHotkeys();
+        if (key == "docs") FileAssoc.Repair(); // Explorer's 연결 프로그램 follows the switch
+        Dispatcher.BeginInvoke(RebuildInPlace);
+    }
+
+    /// 기능's line of a feature with lines elsewhere (FeatureHomes), as an add-on's line is: its switch, which takes its
+    /// own click, and a ›; the rest of the line and Enter open those lines (GoFeature), ←→ switch it.
+    private void FeatureLine(string title, string about, string key, string filter)
+    {
+        if (Record(title, about, filter)) return;
+        var sw = Toggle(Features.On(key), v => SetFeature(key, v), out var flip);
+        sw.Cursor = Cursors.Hand;
+        sw.MouseLeftButtonUp += (_, e) =>
+        {
+            flip();
+            e.Handled = true;
+        };
+        var end = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        end.Children.Add(sw);
+        var chevron = Theme.Glyph(G.Right, 10, Theme.P.TextFaint);
+        chevron.Margin = new Thickness(14, 0, 0, 0);
+        chevron.VerticalAlignment = VerticalAlignment.Center;
+        end.Children.Add(chevron);
+        if (Add(title, about, end, () => GoFeature(key), d =>
+            {
+                if (sw.On != d > 0) flip();
+                return true;
+            }, filter) is { } row)
+            row.Cursor = Cursors.Hand;
+    }
+
+    /// The 기능 page's › : the page with the feature's lines, its switch selected and scrolled to.
+    private void GoFeature(string key)
+    {
+        Go(FeatureHomes.Page[key]);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (featureRows.TryGetValue(key, out int at)) Select(at);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     /// A line and a row of keys under it (사용할 대화), each on or off on its own; while filtering or collecting, the line
     /// under the title names the keys too, so a key's name finds it.
     private void KeyChips(string title, string sub, List<(string label, bool on, Action<bool> set)> chips, string filter)
@@ -454,6 +543,14 @@ internal sealed partial class SettingsView : ScrollViewer
         var r = make();
         if (tip is not null) r.ToolTip = tip;
         if (indenting && filter.Length == 0) r.Margin = new Thickness(20, 0, 0, 0);
+        if (dimming)
+        {
+            // an off feature's line (FeatureGate): shown for what it holds, but it takes no click, key or arrow
+            r.Opacity = DimmedOpacity;
+            r.IsEnabled = false;
+            toggle = null;
+            step = null;
+        }
         int index = rows.Count;
         r.Clicked = () =>
         {
@@ -582,14 +679,14 @@ internal sealed partial class SettingsView : ScrollViewer
     }
 
     /// A global shortcut, pressed in (KeyRecorder): the row's Enter or a click listens for it; the line under it says
-    /// whether Windows gave it to us.
+    /// whether Windows gave it to us. A line with no key says what the key would do, like one with a key; its 지정 says the
+    /// rest (KeyRecorder).
     private void Shortcut(string name, string title, string what, string value, Action<string> set, string filter)
     {
         string sub = host.Shortcuts?.Status(name) switch
         {
             "taken" => Tr("다른 앱이 이미 쓰고 있습니다 — 다른 조합을 누르세요", "Already in use by another app — press a different combination"),
-            _ when value != "off" => what, // "ok", or set but not registered (its feature is off)
-            _ => Tr("꺼짐 · 클릭하여 단축키 지정", "Off · Click to set shortcut"),
+            _ => what, // "ok", none set, or set but not registered (its feature is off)
         };
         if (Record(title, sub, filter)) return;
         var keys = new KeyRecorder(value)
@@ -667,11 +764,14 @@ internal sealed partial class SettingsView : ScrollViewer
         stack.Children.Clear();
         rows.Clear();
         orderKeys.Clear();
+        featureRows.Clear();
+        leadPage = filter.Length > 0 ? LeadPage(filter) : null; // the page names as the last build listed them
         pages.Clear();
         hits.Clear();
         heads.Clear();
         AccentRowForQa = -1; // set again only while 일반 shows the colour picker
         BuildPages(Settings.Current, filter);
+        leadPage = null;
         if (filter.Length == 0 && current.StartsWith("addon:", StringComparison.Ordinal) && !pages.Any(p => p.key == current))
         {
             current = "addons"; // an add-on gone since (one taken out of user-addons)
@@ -690,26 +790,64 @@ internal sealed partial class SettingsView : ScrollViewer
         Select(Math.Min(keep, rows.Count - 1));
     }
 
+    /// While a filter is typed: the category whose own name it matches best, whose matches come first (단축키 finds the
+    /// 단축키 page before the 기능 lines that mention a shortcut). Null: the filter names no category.
+    private string? leadPage;
+
+    /// The top-level category the filter matches by name, scored the way the lines are (Matcher), from the categories
+    /// the last build listed.
+    private string? LeadPage(string filter)
+    {
+        var q = new Query(filter);
+        string? best = null;
+        int top = 0;
+        foreach (var p in pages)
+        {
+            if (p.parent is not null) continue;
+            int score = Matcher.Score(q, new MatchTarget(p.title, Array.Empty<string>()));
+            if (score > top)
+            {
+                top = score;
+                best = p.key;
+            }
+        }
+        return best;
+    }
+
     /// Every category in the sidebar's three sections, 데이터 and 정보 on their own at the end (one source of the lines,
-    /// for Build and Collect).
+    /// for Build and Collect). The lead page (leadPage) is built first, so its matches head the list; the sidebar keeps
+    /// this order.
     private void BuildPages(Settings s, string filter)
     {
-        section = Tr("기본", "Default");
-        PageGeneral(s, filter);
-        PageLauncher(s, filter);
-        PageFeatures(s, filter);
-        PageShortcuts(s, filter);
-        section = "AI";
-        PageAi(s, filter);
-        PageAccounts(s, filter);
-        PageMcp(s, filter);
-        PageNotices(s, filter);
-        section = Tr("도구", "Tools");
-        PageTools(s, filter);
-        PageAddons(s, filter);
-        section = "";
-        PageData(s, filter);
-        PageAbout(s, filter);
+        string basic = Tr("기본", "Default"), tools = Tr("도구와 애드온", "Tools & Add-ons");
+        var steps = new (string section, string key, Action<Settings, string> build)[]
+        {
+            (basic, "general", PageGeneral), (basic, "launcher", PageLauncher), (basic, "features", PageFeatures), (basic, "shortcuts", PageShortcuts),
+            ("AI", "ai", PageAi), ("AI", "accounts", PageAccounts), ("AI", "mcp", PageMcp), ("AI", "notices", PageNotices),
+            (tools, "tools", PageTools), (tools, "addons", PageAddons),
+            ("", "data", PageData), ("", "about", PageAbout),
+        };
+        if (leadPage is null)
+        {
+            foreach (var (sec, _, build) in steps)
+            {
+                section = sec;
+                build(s, filter);
+            }
+            return;
+        }
+        // the lead first, then the list put back in its order (a step's sub-pages stay under it)
+        var step = new Dictionary<string, int>();
+        foreach (int i in Enumerable.Range(0, steps.Length).OrderBy(i => steps[i].key == leadPage ? 0 : 1))
+        {
+            int from = pages.Count;
+            section = steps[i].section;
+            steps[i].build(s, filter);
+            for (int p = from; p < pages.Count; p++) step[pages[p].key] = i;
+        }
+        var ordered = pages.OrderBy(p => step[p.key]).ToList();
+        pages.Clear();
+        pages.AddRange(ordered);
     }
 
     /// The page a key of an older layout went to (a search line, a notice or a QA list may still name one).

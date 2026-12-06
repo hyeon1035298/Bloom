@@ -1,4 +1,5 @@
 using System;
+using System.Windows;
 using Bloom.Addons;
 using Bloom.App;
 using Bloom.Search;
@@ -10,7 +11,7 @@ namespace Bloom.Ui;
 /// of them.
 internal sealed partial class SettingsView
 {
-    /// Under an add-on's line: 받기 while this Bloom doesn't have it, how far a look or a download is, why one failed (with
+    /// Under an add-on's line (its first 받기 is on the line itself, AddonGet): how far a look or a download is, why one failed (with
     /// 다시 받기 for a first download; a newer version is 애드온 목록's 업데이트 (n), SettingsView.Addons), and while it is
     /// failing, a way to report it in its repository. `name`: the add-on's name in the rows. Not while the launcher's
     /// search collects. Works in a dev or QA copy too (into its own data folder): its switch still starts nothing there.
@@ -34,25 +35,38 @@ internal sealed partial class SettingsView
             return;
         }
         var offer = addon.Offer();
-        string get = Tr("받기", "Download");
         // one here (downloaded, or broken) gets a newer version from 애드온 목록's 업데이트 (n), a failed one too; a failed
-        // look while the version here is the latest is said nowhere: it is tried again tomorrow
+        // look while the version here is the latest is said nowhere: it is tried again tomorrow. One not here yet has its
+        // 받기 on its own line (AddonGet).
         bool here = addon.Manifest is not null || addon.Broken;
         if (fetch.Failed is { } why && (offer is not null || addon.Manifest is null))
             Add(Tr($"{name} 받기 실패", $"Failed to download {name}"), FailureText(why), here ? null : RowButton(Tr("다시 받기", "Retry Download"), Get),
                 here ? null : Get, null, filter);
-        else if (!here && offer is { } first)
-            Add(Tr($"{name} {first.Version} 받기", $"Download {name} {first.Version}"), Tr("GitHub 릴리스에서 받아 Bloom이 확인한 뒤 설치합니다", "Downloaded from GitHub Releases, verified by Bloom, and installed"),
-                RowButton($"{get} · {Engine.Size(first.Size)}", Get), Get, null, filter);
-        else if (!here)
-            Add(Tr($"{name} 받기", $"Download {name}"), Tr("GitHub 릴리스에서 받아 Bloom이 확인한 뒤 설치합니다", "Downloaded from GitHub Releases, verified by Bloom, and installed"),
-                RowButton(get, Get), Get, null, filter);
         if (addon.Manifest is { } m && status.State is AddonState.SafeMode or AddonState.Stopped or AddonState.Broken or AddonState.PortCrashed)
         {
             void Report() => Launch.Open(IssueUrl(catalog, m.Version, status.State));
             Add(Tr("GitHub에 문제 알리기", "Report an Issue on GitHub"), Tr("이 애드온 저장소에 이슈를 엽니다 · 버전과 상태가 미리 채워집니다", "Opens an issue in this add-on's repository · Version and status are pre-filled"),
                 RowButton(Tr("이슈 열기", "Open Issue"), Report), Report, null, filter);
         }
+    }
+
+    /// An add-on this Bloom doesn't have yet, with no look or download under way and none failed: its 받기 (with the
+    /// release's size when read), which sits on the add-on's own line before its switch (AddonLine), so the list shows
+    /// one line per add-on. Null otherwise, and while the launcher's search collects.
+    private FrameworkElement? AddonGet(Addon addon)
+    {
+        if (collected is not null || addon.Catalog is null || addon.Manifest is not null || addon.Broken) return null;
+        var fetch = addon.Fetch;
+        if (fetch.Busy || fetch.Failed is not null) return null;
+        void Get()
+        {
+            _ = AddonHub.Update(addon);
+            Build(lastFilter);
+        }
+        string get = Tr("받기", "Download");
+        var b = RowButton(addon.Offer() is { } first ? $"{get} · {Engine.Size(first.Size)}" : get, Get);
+        b.ToolTip = Tr("GitHub 릴리스에서 받아 Bloom이 확인한 뒤 설치합니다", "Downloaded from GitHub Releases, verified by Bloom, and installed");
+        return b;
     }
 
     /// A new issue in the add-on's repository, its title and body filled in with the add-on's id, version and status,
