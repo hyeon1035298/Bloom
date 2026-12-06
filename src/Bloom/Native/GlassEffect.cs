@@ -46,7 +46,7 @@ internal static unsafe class GlassEffect
     public static float Amount(int see) => 0.72f + 0.18f * Math.Clamp((see - 35) / 40f, 0f, 1f);
 
     /// 이슬's amount (its frost is the tint over the glass, DewLook): less of the grey than the default style's, so the
-    /// colour behind comes through about as in the approved frame (a tenth or more of the light behind), and a higher
+    /// colour behind comes through about as in the Dew design (a tenth or more of the light behind), and a higher
     /// glass transparency lets more through, never less: 0.45 at the default 30, 0.30 at 75, at most 0.55. Enough stays
     /// that faint words keep 4.5:1 over a white or a black window behind.
     public static float DewAmount(int see) => Math.Clamp(0.45f - (see - 30) * (0.15f / 45f), 0.30f, 0.55f);

@@ -2,8 +2,8 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// 이슬's surfaces in the settings and AI chat windows, one set per theme, from the approved frame
-/// (docs/drafts/dew-style-frames/v3, direction B). Over the glass (DewWindowShape) the sidebar is the glass itself and
+/// 이슬's surfaces in the settings and AI chat windows, one set per theme, from the Dew design.
+/// Over the glass (DewWindowShape) the sidebar is the glass itself and
 /// the page the frame's see-through plate (PlateOver); where a window paints its own ground (a QA picture, a broken
 /// glass) the frame's layers are laid over the glass's colour once and kept opaque where they fill a column: the
 /// sidebar on the ground, the page on the plate (a step darker in dark, lighter in light). The groups sit on cards,

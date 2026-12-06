@@ -5,7 +5,7 @@ namespace Bloom.Ui;
 
 /// 이슬's colours for what sits inside a window (Palette.Dew): the selected row, the menus, the controls. Like the
 /// palette's own they are shared and changed in place, so a theme or accent switch repaints what uses them. The values
-/// are the approved frame's (dew.css, direction b): the dark theme's are light over dark glass, the light theme's
+/// are the Dew design's (dew.css): the dark theme's are light over dark glass, the light theme's
 /// dark over light glass.
 internal sealed class DewInk
 {

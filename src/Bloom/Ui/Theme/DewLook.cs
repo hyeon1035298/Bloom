@@ -3,8 +3,8 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// 이슬's glass for one theme, from the approved frame (docs/drafts/dew-style-frames/v3, direction B, tokens under
-/// [data-dir="b"]): the frosted fill over the glass (--gl), the capsule's raised field (--field), the dark outer line
+/// 이슬's glass for one theme, from the Dew design (its CSS token names in brackets):
+/// the frosted fill over the glass (--gl), the capsule's raised field (--field), the dark outer line
 /// (--edge), the rim (--rim: bright at the top, three stops down the piece) and the shadows: a window in use
 /// (--shadow), one not in use (--shadow-in), the floating search capsule (--shadow-cap) and a menu (the window's at its
 /// darkness, shorter: a popup holds its shadow inside it, so the room round it stays small). No value is brighter than

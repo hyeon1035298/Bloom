@@ -5,7 +5,7 @@ using System.Windows.Media;
 namespace Bloom.Ui;
 
 /// 이슬's settings sidebar: each category's icon on a small coloured square, a top-to-bottom gradient of one hue
-/// (the approved frame's colours), so the list is found by colour as well as by name. The same in both themes; the
+/// (the Dew design's colours), so the list is found by colour as well as by name. The same in both themes; the
 /// glyph on it is off-white. A category without a colour of its own (a newer one) takes the neutral gray.
 internal static class NavTiles
 {

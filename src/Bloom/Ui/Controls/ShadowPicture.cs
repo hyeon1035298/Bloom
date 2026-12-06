@@ -5,7 +5,7 @@ using System.Windows.Media.Imaging;
 
 namespace Bloom.Ui;
 
-/// 이슬's long soft shadows under a floating card (a menu, the 더보기 panel) as one picture, the way the approved frame
+/// 이슬's long soft shadows under a floating card (a menu, the 더보기 panel) as one picture, the way the Dew design
 /// draws them (CSS box-shadow: the card's shape moved down and blurred, each layer at its own opacity, the layers laid
 /// over one another). Each pixel's darkness comes from its distance to the card's rounded outline through a Gaussian
 /// step, which a straight edge's blur is exactly and a corner's nearly, so it falls off smoothly in 1 px steps instead

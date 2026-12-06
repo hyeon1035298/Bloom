@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// 이슬's sidebar (the approved frame's `.nav`): the list runs edge to edge on the window's ground, 10 px in from its
+/// 이슬's sidebar (the Dew design's `.nav`): the list runs edge to edge on the window's ground, 10 px in from its
 /// sides; each category a 30 px line with its glyph on a coloured tile (NavTiles); the open one filled with the
 /// accent's selection shade under off-white words; small semibold section titles. Same keys and clicks as the default
 /// list (BuildNav, SubNav).
