@@ -209,10 +209,10 @@ internal static class ApiClient
     }
 
     /// One question, one answer (OneShot: translation, AI 빠른 동작). → (answer, null), (null, error), or (null, null)
-    /// when cancelled.
-    public static async Task<(string? text, string? error)> AskAsync(string model, string? effort, string system, string text, CancellationToken ct)
+    /// when cancelled. `images`: picture files sent with the question.
+    public static async Task<(string? text, string? error)> AskAsync(string model, string? effort, string system, string text, CancellationToken ct, IReadOnlyList<string>? images = null)
     {
-        var (request, error) = await Task.Run(() => PrepareAsync(model, effort, system, new[] { new ApiMessage(ApiMessage.User, text, Array.Empty<string>()) }, null)).ConfigureAwait(false);
+        var (request, error) = await Task.Run(() => PrepareAsync(model, effort, system, new[] { new ApiMessage(ApiMessage.User, text, images ?? Array.Empty<string>()) }, null)).ConfigureAwait(false);
         if (request is null) return (null, error);
         var reply = await StreamAsync(request, _ => { }, ct).ConfigureAwait(false);
         if (ct.IsCancellationRequested) return (null, null);

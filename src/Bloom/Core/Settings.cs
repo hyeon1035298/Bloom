@@ -56,6 +56,9 @@ internal sealed class Settings
     public string AiEffort { get; set; } = "fast"; // Claude: fast (thinking off) | low | medium | high | xhigh | max
     public string? GptModel { get; set; } // ChatGPT: a Codex model slug; null = Codex's own default
     public string GptEffort { get; set; } = "low"; // ChatGPT: the model's reasoning levels (low … ultra)
+    public string? LabProvider { get; set; } // 디자인 실험실: claude | chatgpt | omp | api; null = the chat's side (Lab\LabAiChoice.cs)
+    public string? LabModel { get; set; } // an AiModels id; null = Opus on Claude, else the side's default model
+    public string? LabEffort { get; set; } // a level the model takes; null = high
     public bool TabContinuesLastThread { get; set; } = true;
     public string? SeenVersion { get; set; } // the version whose 바뀐 점 has opened (a first run: the one it started as): a newer one shows them once (ReleaseNotes)
     public bool GpuDrawing { get; set; } // WPF draws with the GPU; off = software drawing, ~30 MB less, read at start. Off by default: GPU drawing froze the whole screen for seconds on one PC, software drawing kept the same fps there

@@ -38,27 +38,38 @@ internal static class OneShot
         if (cli is null) return (null, AiErrors.ClaudeMissing);
         var psi = Psi(cli);
         AiAccounts.UseHome(psi, "claude", accountHome);
-        bool fast = effort is null or "fast";
-        foreach (string a in new[]
-        {
-            "-p", "--model", model, "--output-format", "text", "--system-prompt", system,
-            "--tools", web ? "WebSearch,WebFetch" : "", "--strict-mcp-config", "--disable-slash-commands", "--name", "Bloom",
-            "--settings", fast ? "{\"disableAllHooks\":true,\"alwaysThinkingEnabled\":false}" : "{\"disableAllHooks\":true}",
-        }) psi.ArgumentList.Add(a);
-        if (web)
-        {
-            psi.ArgumentList.Add("--allowedTools");
-            psi.ArgumentList.Add("WebSearch,WebFetch");
-        }
-        if (!fast)
-        {
-            psi.ArgumentList.Add("--effort");
-            psi.ArgumentList.Add(effort!);
-        }
+        foreach (string a in ClaudeArgs(model, effort, system, web)) psi.ArgumentList.Add(a);
         var (code, output, error) = await RunCli(psi, text, ct, web ? WebTimeout : PlainTimeout);
         if (ct.IsCancellationRequested) return (null, null);
         if (code != 0 || output.Trim().Length == 0) return (null, Tail(error, output, Tr("Claude의 응답이 없습니다. 다시 시도하세요.", "No response from Claude. Please try again.")));
         return (output.Trim(), null);
+    }
+
+    /// `claude -p`'s arguments: Bloom's system prompt, no tools (or web search and fetch), no MCP servers, slash commands or
+    /// hooks, thinking per `effort` (null / "fast" = off). `streamJson`: the question comes as one stream-json line (so it can
+    /// carry pictures) and the answer as stream-json events instead of plain text.
+    public static List<string> ClaudeArgs(string model, string? effort, string system, bool web, bool streamJson = false)
+    {
+        bool fast = effort is null or "fast";
+        var args = new List<string> { "-p", "--model", model, "--output-format", streamJson ? "stream-json" : "text" };
+        if (streamJson) args.AddRange(new[] { "--input-format", "stream-json", "--verbose" });
+        args.AddRange(new[]
+        {
+            "--system-prompt", system,
+            "--tools", web ? "WebSearch,WebFetch" : "", "--strict-mcp-config", "--disable-slash-commands", "--name", "Bloom",
+            "--settings", fast ? "{\"disableAllHooks\":true,\"alwaysThinkingEnabled\":false}" : "{\"disableAllHooks\":true}",
+        });
+        if (web)
+        {
+            args.Add("--allowedTools");
+            args.Add("WebSearch,WebFetch");
+        }
+        if (!fast)
+        {
+            args.Add("--effort");
+            args.Add(effort!);
+        }
+        return args;
     }
 
     /// `omp -p`: no tools, nothing saved, an empty folder, Bloom's system prompt instead of omp's (OmpCli.OneShotArgs); the
@@ -78,7 +89,7 @@ internal static class OneShot
     /// omp's stderr has a "Working..." progress line before the real message.
     public static string OmpProgressless(string error) => string.Join('\n', error.Split('\n').Where(l => l.Trim().Length > 0 && !l.Trim().StartsWith("Working", StringComparison.Ordinal)));
 
-    private static string OmpTail(string error, string output)
+    public static string OmpTail(string error, string output)
     {
         string e = OmpProgressless(error);
         return e.Length > 0 ? AiErrors.Omp(e) : output.Trim().Length > 0 ? AiErrors.Omp(output.Trim()) : AiErrors.OmpNoAnswer;
@@ -94,6 +105,19 @@ internal static class OneShot
         var psi = Psi(exe);
         AiAccounts.UseHome(psi, "chatgpt", accountHome);
         _ = CodexAuth.Unsaved(accountHome); // tokens the light way refreshed go in first
+        foreach (string a in CodexArgs(cwd, instructions, model, effort, web)) psi.ArgumentList.Add(a);
+        var (code, output, error) = await RunCli(psi, text, ct, web ? WebTimeout : PlainTimeout);
+        if (ct.IsCancellationRequested) return (null, null);
+        var (answer, failure) = CodexResult(output);
+        if (answer is { Length: > 0 }) return (answer.Trim(), null);
+        if (failure is not null) return (null, AiErrors.Friendly(failure, true));
+        return (null, Tail(error, "", code == 0 ? Tr("ChatGPT의 응답이 없습니다. 다시 시도하세요.", "No response from ChatGPT. Please try again.") : Tr("Codex 응답 실패 · 다시 시도하세요", "Codex response failed · Please try again"), true));
+    }
+
+    /// `codex exec`'s arguments for one answer: read-only, no shell tool, no user config (so no MCP servers start), the
+    /// instructions file as the model's own, the prompt on stdin ("-"), `images` attached.
+    public static List<string> CodexArgs(string cwd, string instructions, string model, string? effort, bool web, IEnumerable<string>? images = null)
+    {
         var args = new List<string> { "exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--sandbox", "read-only", "--cd", cwd, "--color", "never" };
         args.AddRange(Cli.CodexNoShell);
         if (AiModels.GptSlug(model) is { } slug)
@@ -117,10 +141,15 @@ internal static class OneShot
             args.Add("-c");
             args.Add("web_search=\"live\"");
         }
+        if (images is not null)
+            foreach (string image in images) args.Add("--image=" + image); // one value each: "-" stays the prompt
         args.Add("-");
-        foreach (string a in args) psi.ArgumentList.Add(a);
-        var (code, output, error) = await RunCli(psi, text, ct, web ? WebTimeout : PlainTimeout);
-        if (ct.IsCancellationRequested) return (null, null);
+        return args;
+    }
+
+    /// The last agent message and the failure (if any) in `codex exec --json` output.
+    public static (string? answer, string? failure) CodexResult(string output)
+    {
         string? answer = null, failure = null;
         foreach (string line in output.Split('\n'))
         {
@@ -141,9 +170,7 @@ internal static class OneShot
                 /* a log line */
             }
         }
-        if (answer is { Length: > 0 }) return (answer.Trim(), null);
-        if (failure is not null) return (null, AiErrors.Friendly(failure, true));
-        return (null, Tail(error, "", code == 0 ? Tr("ChatGPT의 응답이 없습니다. 다시 시도하세요.", "No response from ChatGPT. Please try again.") : Tr("Codex 응답 실패 · 다시 시도하세요", "Codex response failed · Please try again"), true));
+        return (answer, failure);
     }
 
     /// The CLIs' working folder (Local\ai): no project files around, nothing to read by accident.
@@ -171,8 +198,8 @@ internal static class OneShot
         return psi;
     }
 
-    /// Runs the CLI with `input` on stdin; `limit` (90 s when not given) at most.
-    public static async Task<(int code, string output, string error)> RunCli(ProcessStartInfo psi, string input, CancellationToken ct, TimeSpan? limit = null)
+    /// Runs the CLI with `input` on stdin; `limit` (90 s when not given) at most, then `timedOut` (the 90 s text when not given) is the error.
+    public static async Task<(int code, string output, string error)> RunCli(ProcessStartInfo psi, string input, CancellationToken ct, TimeSpan? limit = null, string? timedOut = null)
     {
         Process? p = null;
         try
@@ -199,7 +226,7 @@ internal static class OneShot
                 {
                     /* gone */
                 }
-                return (-1, "", ct.IsCancellationRequested ? "" : AiErrors.TimedOut);
+                return (-1, "", ct.IsCancellationRequested ? "" : timedOut ?? AiErrors.TimedOut);
             }
             return (p.ExitCode, await outTask, await errTask);
         }
@@ -216,7 +243,8 @@ internal static class OneShot
 
     public static string Short(string s) => AiErrors.Head(s, 160);
 
-    private static string Tail(string error, string output, string fallback, bool chatgpt = false)
+    /// A failed call's words: what its stderr (or `output`) said as AiErrors.Friendly has it, else `fallback`.
+    public static string Tail(string error, string output, string fallback, bool chatgpt = false)
     {
         string e = (error.Trim().Length > 0 ? error : output).Trim();
         if (e.Length == 0) return fallback;

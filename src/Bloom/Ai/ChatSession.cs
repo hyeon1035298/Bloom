@@ -201,12 +201,15 @@ internal static class AiModels
     }
 
     /// New conversations: the model of the side chosen in the settings.
-    public static string DefaultModel()
+    public static string DefaultModel() => DefaultModel(Settings.Current.AiProvider);
+
+    /// The model new conversations would use on `provider`'s side (claude | chatgpt | omp | api).
+    public static string DefaultModel(string provider)
     {
         var s = Settings.Current;
-        if (s.AiProvider == "api") return ApiDefault();
-        if (s.AiProvider == "omp") return Omp(s.OmpChatModel);
-        if (s.AiProvider != "chatgpt") return Array.IndexOf(Claude, s.AiModel) >= 0 ? s.AiModel : "sonnet";
+        if (provider == "api") return ApiDefault();
+        if (provider == "omp") return Omp(s.OmpChatModel);
+        if (provider != "chatgpt") return Array.IndexOf(Claude, s.AiModel) >= 0 ? s.AiModel : "sonnet";
         string? slug = s.GptModel is { Length: > 0 } g && (GptCatalog.All.Count == 0 || GptCatalog.Find(g) is not null) ? g : GptCatalog.DefaultSlug();
         return slug is null ? "chatgpt" : Gpt(slug);
     }
