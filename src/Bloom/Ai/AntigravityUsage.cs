@@ -55,7 +55,10 @@ internal static class AntigravityUsage
     }
 
     /// Strips inherited agent-session and SSH variables (SSH_CONNECTION forces file-based token storage instead of
-    /// Windows Credential Manager) and turns off background auto-update during one-off usage checks.
+    /// Windows Credential Manager) and turns off background auto-update during one-off usage checks: otherwise each
+    /// look that comes 15 minutes or more after agy's last check starts its detached updater, whose `agy --version`
+    /// child opens a console window of its own, a black window flashing on the desktop every 10 to 20 minutes (#34).
+    /// The value is "true": agy 1.5.25 ignores "1".
     internal static void CleanEnvironment(ProcessStartInfo psi)
     {
         var drop = new List<string>();
@@ -71,7 +74,7 @@ internal static class AntigravityUsage
             }
         }
         foreach (string k in drop) psi.Environment.Remove(k);
-        psi.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "1";
+        psi.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true";
     }
 
     /// One look at the signed-in Antigravity CLI account; null when not signed in, failed, or no Gemini quota reported.
