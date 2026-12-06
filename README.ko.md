@@ -66,6 +66,17 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - 다른 앱에서 글을 드래그해 고른 뒤 AI 빠른 동작(Ctrl+Alt+A)을 누르면 요약, 번역, 문장 다듬기를 거쳐 원래 자리에 바로 붙여 넣어 줍니다.
 - Claude Code나 Codex에 시켜 둔 작업이 끝났을 때, 승인을 기다릴 때, 사용 한도가 얼마 남지 않았을 때 알림 카드로 알려 줍니다.
 - API 키는 OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, xAI, OpenCode Go를 지원하며, Windows 암호화 기능으로 이 PC에만 안전하게 보관합니다.
+- AI 채팅 창은 전체 크기로 열리고, 오른쪽에 이 대화의 질문 목록이 보입니다. Claude 모델 목록은 로그인한 계정마다 Claude Code에 나오는 모델을 따릅니다.
+
+### 디자인 실험실
+
+AI 채팅 창의 ‘실험실’ 탭에서 구독 중인 AI로 디자인 실험을 합니다. 실험마다 기록이 남아 목록에서 그대로 다시 열 수 있습니다.
+
+- ‘그림에서 프롬프트’는 레퍼런스 그림을 한 줄 프롬프트와 레이어 프롬프트로 바꾸고, 색 비율도 함께 표시합니다. 그 프롬프트로 ChatGPT나 Claude가 그림을 다시 그릴 수도 있습니다.
+- ‘글자 QA’는 글자 그림, 두 버전, 폰트 파일의 간격, 크기, 줄 맞춤을 재고, AI가 글자를 옮겨 고친 결과를 다시 재어 비교합니다.
+- ‘스타일 따기’는 사이트 주소, 그림, 영상에서 색, 글꼴, 글자 크기 단계, 규칙을 뽑아 캔버스 한 장으로 만듭니다.
+- ‘기기 프레임’은 캡처를 기기나 브라우저 창 모양 틀에 넣어 PNG로 저장하거나 복사합니다. 배경은 투명하게도 할 수 있습니다.
+- 스타일 따기와 Claude로 그리기에는 Edge나 Chrome 같은 Chromium 브라우저가 필요하고, 글자 QA는 처음 쓸 때 측정 엔진을 한 번 내려받습니다. 실험마다 모델, 생각 수준, 반복 횟수를 고를 수 있습니다.
 
 ### 홈
 
@@ -291,6 +302,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom, 시작
 | `Music/` | 미니 플레이어(재생 대기열, 재생목록, 앨범 아트, 다른 앱의 재생 중인 곡) |
 | `Ocr/` | 화면 영역 고르기, Windows OCR, 번역 창, 색 찍기 |
 | `Clip/`, `Space/`, `Browser/` | 클립보드 기록, Bloom Space Cleaner, 브라우저로 넘기기 |
+| `Lab/`, `Ui/Lab/` | 디자인 실험실. 실험 기록, AI 호출, 백그라운드 브라우저, 글자 QA 엔진 연결, 기기 프레임 그리기, 네 가지 실험 화면 |
 | `Native/` | Win32 호출(System32의 DLL만), WinRT 호출, 시스템 토글(`SystemControl`), 탐색기 방식 파일 작업(`ShellFiles`) |
 | `Ui/` | 런처 창(`Launcher/`, 보기마다의 칩과 안내, 결과는 `Launcher.ViewSpecs.cs` 한 곳에), AI 채팅 창(`Chat/`), 설정 창(`Settings/`, 애드온 페이지와 작업표시줄 폴더 편집 포함), 도구 창(`Tools/`), 플레이어(`Player/`), 공용 컨트롤(`Controls/`, G2 모서리 `SmoothBorder`, `AccentPicker` 등), 테마(`Theme/`) |
 | `Assets/` | 아이콘, 회사 로고(`Logos/`), 이모지와 기호 목록(`symbols.tsv`), 일본어와 중국어 화면 문구(`Lang/`) |
@@ -315,6 +327,8 @@ Bloom은 MIT 라이선스입니다([LICENSE](LICENSE)).
 작업표시줄 애드온 PillTaskbar([소스](https://github.com/hyeon1035298/PillTaskbar_BloomAddon))와 모니터별 Alt+Tab 애드온([소스](https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon))은 GPL-3.0인 별도 프로그램이며 Bloom 설치 파일에 들어 있지 않습니다. Bloom 자체는 MIT 그대로입니다.
 
 Bloom 설치 파일에는 voidtools가 서명한 Everything 1.4([voidtools.com](https://www.voidtools.com/))가 원본 그대로 들어 있습니다. 설치된 Everything이 실행 중이 아닐 때 Bloom이 이 프로그램으로 파일을 찾습니다. Everything은 MIT 라이선스를 따르는 voidtools의 별도 프로그램이고, 그 안의 PCRE는 BSD-3-Clause입니다. 라이선스 전문은 Bloom 설치 폴더의 `Everything\License.txt`와 [third_party/Everything](third_party/Everything)에 있습니다.
+
+디자인 실험실의 스타일 따기는 Julien Thibeaut의 extract-taste에서 가져온 페이지 스크립트와 캔버스 틀을 쓰고, 기기 프레임은 같은 저자의 device-frames에 적힌 치수를 따라 그립니다. 둘 다 MIT 라이선스이고, 전문은 [third_party/ExtractTaste](third_party/ExtractTaste)와 [third_party/DeviceFrames](third_party/DeviceFrames)에 있습니다.
 
 AI 사용량에 나오는 OpenAI와 Anthropic 로고는 각 회사의 상표이며 MIT 라이선스에 포함되지 않습니다.
 

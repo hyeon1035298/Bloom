@@ -2,6 +2,26 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.10.0
+
+[![The New experiment screen in the Lab tab of the AI chat window, showing four experiment cards side by side for Image to Prompt, Type QA, Style Extraction, and Device Frames](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.10.0/lab-en.webp)](bloom://settings/ai)
+
+- Design Lab: The AI chat window now has a 'Lab' tab. Run Image to Prompt, Type QA, Style Extraction, and Device Frames experiments with your AI subscription, and reopen past experiments from the list.
+- Design Lab: Search for 'Design Lab' in the launcher, or select an area in Bloom Lens and click 'Send to Design Lab' to start a new experiment. Clear all Lab history in Settings › Data.
+- AI Chat: The window opens at full size, with a list of questions from the conversation on the right. If you make it smaller, it opens at that size next time.
+- AI Chat: The Claude model list follows the models in Claude Code for each signed-in account, and Fable is also available.
+- AI Chat: 'Fast' only appears for models that can turn thinking off. Other models show their own thinking levels.
+
+### 한국어
+
+[![AI 채팅 창 실험실 탭의 새 실험 화면에 그림에서 프롬프트, 글자 QA, 스타일 따기, 기기 프레임 네 가지 실험 카드가 나란히 놓인 모습](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.10.0/lab-ko.webp)](bloom://settings/ai)
+
+- 디자인 실험실: AI 채팅 창에 ‘실험실’ 탭이 생겼습니다. 구독 중인 AI로 그림에서 프롬프트, 글자 QA, 스타일 따기, 기기 프레임 네 가지 실험을 하고, 지난 실험은 목록에서 다시 열 수 있습니다.
+- 디자인 실험실: 런처에서 ‘디자인 실험실’을 찾아 열거나, Bloom Lens에서 영역을 고른 뒤 ‘실험실로 보내기’를 눌러 새 실험을 시작합니다. 설정 › 데이터에서 실험실 기록을 모두 지울 수 있습니다.
+- AI 채팅: 창이 전체 크기로 열리고, 오른쪽에 이 대화의 질문 목록이 보입니다. 창 크기를 줄이면 다음에도 그 크기로 열립니다.
+- AI 채팅: Claude 모델 목록이 로그인한 계정마다 Claude Code에 나오는 모델을 따르고, Fable도 고를 수 있습니다.
+- AI 채팅: ‘빠름’은 생각을 끌 수 있는 모델에만 나오고, 다른 모델은 각 모델의 생각 수준이 나옵니다.
+
 ## 1.9.0
 
 [![New Dew style in 1.9.0, showing the launcher switching to a frosted glass search bar and results panel when you select Dew in Settings](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.9.0/dew-en.webp)](bloom://settings/general)
