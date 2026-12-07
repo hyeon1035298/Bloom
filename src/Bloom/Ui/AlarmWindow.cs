@@ -66,7 +66,7 @@ internal sealed class AlarmWindow : Window
         var body = new StackPanel();
         body.Children.Add(head);
         body.Children.Add(buttons);
-        // 이슬: the further room its shadow needs, the window moved back by as much so the card sits where it did
+        // the further room the glass card's shadow needs, the window moved back by as much so the card sits where it did
         double more = DewCard.Extra(Room);
         var card = new SmoothBorder
         {
@@ -79,7 +79,7 @@ internal sealed class AlarmWindow : Window
             Margin = new Thickness(Room + more),
             Child = body,
         };
-        DewCard.Follow(card, 18, 3, 0.35);
+        DewCard.Follow(card);
         Content = card;
 
         int slot = open++;

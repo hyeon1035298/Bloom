@@ -49,8 +49,7 @@ internal sealed class ActionPanel : SmoothBorder
                 list.Margin = new Thickness(0, 0, 0, MenuCard.Inset); // under the last row, as beside the rows
                 ThinThumb.Menu(list);
             }
-            if (UiStyle.Dew) c.LiftDew(DewLook.For(Theme.P.Dark).Menu); // 이슬's menu shadow, as its popup menus'
-            else c.Lift(28, 6, 0.28);
+            c.LiftDew(DewLook.For(Theme.P.Dark).Menu); // the glass menu's shadow, as the popup menus'(MenuCard)
         };
         Padding = new Thickness(0, 8, 0, 0);
         RenderTransformOrigin = new Point(1, 1);

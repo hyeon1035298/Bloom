@@ -90,8 +90,8 @@ internal sealed class NoticeWindow : Window
 
     private static bool AtTop => NoticePlacement.AtTop(Spot.Y);
 
-    /// 이슬: the room its shadow needs past what the cards have (DewCard.Extra), at the sides and at the ends; none in
-    /// the default style. The window grows by it and Target moves it back by as much: the cards stay where they were.
+    /// The room the glass card's shadow needs past what the cards have (DewCard.Extra), at the sides and at the ends.
+    /// The window grows by it and Target moves it back by as much: the cards stay where they were.
     private static Size MoreRoom => new(DewCard.Extra(CardSide), DewCard.Extra(CardEnd + StackEnd));
 
     /// The stack's margin for the style shown (the window is placed again as its size changes).
@@ -449,7 +449,7 @@ internal sealed class NoticeWindow : Window
             ToolTip = n.Questions is not null || n.Reply is not null ? null : (n.Detail is { Length: > 0 } ? $"{n.Title}\n{n.Detail}" : n.Title) + (n.Body is { Length: > 0 } ? "\n" + n.Body : "") + (n.Click is null ? "" : "\n" + (n.Kind == "windows" ? Tr("클릭하면 Windows 알림 센터를 엽니다", "Click to open Windows Notification Center") : Tr("클릭하면 세션 창으로 이동합니다", "Click to go to session window"))),
         };
         replyView?.Follow(card);
-        DewCard.Follow(card, 16, 2, 0.3);
+        DewCard.Follow(card);
         return card;
     }
 
