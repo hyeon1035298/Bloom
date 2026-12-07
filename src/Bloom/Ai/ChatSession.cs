@@ -208,6 +208,9 @@ internal static class AiModels
         return best ?? levels[0];
     }
 
+    /// A Bloom chat T3 runs with no model known yet (T3Session): one is picked before its first send (Chats.PrepareT3).
+    public const string T3Unset = T3Prefix;
+
     /// An API side with no model to use: a send names the problem (AiErrors.ApiModelGone) rather than going to Claude.
     public const string ApiUnset = ApiPrefix;
 

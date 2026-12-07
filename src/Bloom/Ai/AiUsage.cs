@@ -183,7 +183,14 @@ internal static class AiUsage
         var (claudeCli, codexCli, agyCli) = Find();
         available = claudeCli is not null || codexCli is not null || agyCli is not null; // installed or removed since the last look
         var now = DateTime.Now;
-        var due = AiAccounts.All.Where(a => !a.Hidden && (all || a.IsDefault || now - asked.GetValueOrDefault(a.Id) >= TimeSpan.FromMinutes(ExtraMinutes))).ToList();
+        var shown = AiAccounts.All.Where(a => !a.Hidden).ToList();
+        // the accounts T3 reports (설정 > AI 'T3에서 사용량 받기'): T3's numbers at every pass, no CLI of Bloom's for them
+        var fromT3 = T3Usage.Cards(shown);
+        foreach (var a in shown)
+            if (fromT3.TryGetValue(a.Id, out var card))
+                // T3 names no plan for some sign-ins: the one Bloom saw last stays on the card
+                Done(a, card.Plan is null && known.TryGetValue(a.Id, out var old) ? card with { Plan = old.Plan } : card);
+        var due = ToAsk(shown, fromT3.Keys.ToHashSet(), all, now, id => asked.GetValueOrDefault(id));
         foreach (var a in due) asked[a.Id] = now;
         Func<AiAccount, Task<UsageAccount?>>? claude = claudeCli is null ? null : a => ClaudeUsage.Ask(claudeCli, a);
         bool light = Settings.Current.ChatGptUsage == "light";
@@ -193,8 +200,13 @@ internal static class AiUsage
         var g = Task.Run(() => Each(due.Where(a => a.Kind == "chatgpt").ToList(), chatgpt));
         var m = Task.Run(() => Each(due.Where(a => a.Kind == "gemini").ToList(), gemini));
         var b = Task.Run(() => Balances()); // the API keys' balances beside them: one HTTPS request each, no CLI
-        if (await c | await g | await m | await b) Fetched = DateTime.Now;
+        if (await c | await g | await m | await b | fromT3.Count > 0) Fetched = DateTime.Now;
     }
+
+    /// The accounts a pass asks: none T3 reports (`fromT3`); the default ones every pass, the added ones when `all` or
+    /// when ExtraMinutes have passed since `lastAsked`.
+    internal static List<AiAccount> ToAsk(IEnumerable<AiAccount> shown, IReadOnlySet<string> fromT3, bool all, DateTime now, Func<string, DateTime> lastAsked) =>
+        shown.Where(a => !fromT3.Contains(a.Id) && (all || a.IsDefault || now - lastAsked(a.Id) >= TimeSpan.FromMinutes(ExtraMinutes))).ToList();
 
     /// The API balance cards asked again; one provider's failure keeps its old card and the others'.
     private static async Task<bool> Balances()

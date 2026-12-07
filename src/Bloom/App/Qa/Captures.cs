@@ -301,7 +301,8 @@ internal static partial class Captures
             }
             t.Model = models[Math.Min(turn++, models.Length - 1)];
             var sent = DateTime.UtcNow;
-            host.Chats.Send(t, q);
+            // BLOOM_QA_QUICK=1: each ask goes as 빠른 AI's does (a T3 thread is archived once it answered)
+            host.Chats.Send(t, q, quick: Environment.GetEnvironmentVariable("BLOOM_QA_QUICK") == "1");
             int deltas = 0;
             void OnUpdate(ChatThread x) => deltas++;
             host.Chats.Updated += OnUpdate;

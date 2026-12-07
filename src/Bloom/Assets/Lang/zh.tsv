@@ -3374,3 +3374,11 @@ Search ‘Design Lab’	搜索“设计实验室”
 ‘Send to Design Lab’	“发送到设计实验室”
 Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.	在编辑主页中用“+ 添加区块”就能把实验室区块放到主页。
 An administrator prompt appears once when you finish.	完成时会弹出一次管理员确认窗口。
+Use T3 Code for AI chat	AI 聊天使用 T3 Code
+New chats and Quick AI run as T3 Code threads. As in T3 Code, they can edit files and run commands without asking	新对话和快速 AI 会作为 T3 Code 线程运行。和 T3 Code 一样，它们可以不经询问直接修改文件或运行命令
+Usage from T3 Code	从 T3 Code 获取用量
+Shows the limits T3 Code reports for the accounts it uses, and Bloom does not check them itself	T3 Code 使用的账户会显示 T3 提供的限额，Bloom 不再单独检查
+'Use T3 Code for AI chat' is off, so nothing was sent. Turn it on in Settings > AI or pick another model.	'AI 聊天使用 T3 Code' 已关闭，消息未发送。请在设置 > AI 中开启，或选择其他模型。
+T3 could not finish the reply	T3 未能完成回复
+T3 did not start replying. Check the thread in T3 Code.	T3 没有开始回复。请在 T3 Code 中查看线程。
+Your next message will be sent as the answer to this question.	下一条消息会作为这个问题的回答。

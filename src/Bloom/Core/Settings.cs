@@ -67,6 +67,8 @@ internal sealed class Settings
     public bool T3Link { get; set; } = true; // T3 Code 연결: the add-ons (Run Card, PillTaskbar) send to, answer and stop T3 Code's threads through Bloom (Ai\T3Agent.cs); off = no call to T3 at all
     public string? T3Pick { get; set; } // the model last picked for a new T3 thread: an AiModels.T3 id ("t3:<instance>/<model>"); null = none yet
     public string? T3Project { get; set; } // the T3 project a new T3 thread is made in: its id, or "scratch" (no folder); null = T3's first
+    public bool AiViaT3 { get; set; } // AI 채팅에 T3 사용: new chats and 빠른 AI run as T3 Code threads (Ai\T3Session.cs) while T3Link is on; off = Bloom runs the CLIs itself
+    public bool UsageFromT3 { get; set; } // T3에서 사용량 받기: the accounts T3 Code runs show the limits T3 reports (Ai\T3Usage.cs) and Bloom asks those no more
     public bool AiTools { get; set; } = true; // Claude chats get Bloom's MCP tools (actions asked in the chat first)
     public bool AiToolsGpt { get; set; } = true; // ChatGPT (Codex) chats get them too (Bloom asks in the chat itself)
     public bool AiToolsApi { get; set; } = true; // API chats get them too, as a function (Bloom asks in the chat itself)

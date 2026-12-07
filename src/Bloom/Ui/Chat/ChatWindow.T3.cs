@@ -387,6 +387,21 @@ internal sealed partial class ChatWindow
         if (items.Count > 0) picker.Open(items, chip, above: true);
     }
 
+    /// The model list of a Bloom chat T3 runs (설정 > AI 'AI 채팅에 T3 사용'): T3's models as a new T3 thread's, the chat's
+    /// own first; the pick goes with its next turn (T3Session sets the thread to it).
+    private async void OpenBloomT3Models(FrameworkElement chip)
+    {
+        var t = thread;
+        if (T3.Catalog is null) await T3.Capabilities();
+        if (!ReferenceEquals(t, thread) || !chip.IsLoaded) return;
+        var items = NewT3Models().Select(m => new PickerItem(AiModels.Name(m), T3Instance(m), Checked: m == t.Model, Run: () =>
+        {
+            Chats.SetModel(t, m);
+            Header();
+        })).ToList();
+        if (items.Count > 0) picker.Open(items, chip, above: true);
+    }
+
     private void OpenT3Efforts(FrameworkElement chip)
     {
         var t = thread;

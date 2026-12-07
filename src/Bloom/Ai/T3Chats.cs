@@ -18,18 +18,6 @@ namespace Bloom.Ai;
 /// Antigravity thread is view-only: read and shown, never sent to, stopped or answered, and no new one made on it. UI thread.
 internal sealed partial class T3Chats
 {
-    private sealed class AgentLink : IT3Link
-    {
-        public bool Present => T3Agent.Present;
-        public Task<T3Agent.Got> Look(string lane, string tool, JsonObject arguments, CancellationToken ct) => Task.Run(() => T3Agent.Look(lane, tool, arguments, ct));
-        public Task<T3Agent.Got> Act(string tool, JsonObject arguments, CancellationToken ct) => Task.Run(() => T3Agent.Act(tool, arguments, ct));
-        public Task<T3Agent.Sent> Say(string thread, string text, string clientRequestId, CancellationToken ct) => Task.Run(() => T3Agent.SayTo(thread, text, null, clientRequestId, ct));
-        public Task<T3Agent.Sent> Answer(string thread, IReadOnlyDictionary<string, string> given, CancellationToken ct) => Task.Run(() => T3Agent.AnswerTo(thread, given, ct));
-        public Task<T3Agent.Sent> Stop(string thread, CancellationToken ct) => Task.Run(() => T3Agent.StopThread(thread, ct));
-        public Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> Pending(string thread, CancellationToken ct) => Task.Run(() => T3Agent.PendingOf(thread, ct));
-        public Task<string> Upload(string uploadPath, string path, long size, CancellationToken ct) => Task.Run(() => T3Agent.Upload(uploadPath, path, size, ct));
-    }
-
     /// The first page of a thread opened, the size of each page read after, and the longest text an item gives.
     internal const int OpenMessages = 30, FollowItems = 100, MaxChars = 20000;
 
@@ -63,7 +51,10 @@ internal sealed partial class T3Chats
     /// What was sent (its words, the files sent with it), how many user messages T3 had then, and when.
     private sealed record Echo(string Text, int UsersBefore, DateTime At, List<string>? Files = null);
 
-    public IT3Link Link { get; set; } = new AgentLink();
+    public IT3Link Link { get; set; } = new T3AgentLink();
+
+    /// A thread a Bloom chat runs in (AI 채팅에 T3 사용, T3Session): Chats lists it as that chat, so this list leaves it out.
+    public Func<string, bool> Owned { get; set; } = _ => false;
 
     /// The threads listed (newest first), the projects T3 keeps, the cursor of the list's next page (null: no more), and
     /// how the last read of it went: "" read, "loading", "t3-off", "failed".
@@ -132,7 +123,8 @@ internal sealed partial class T3Chats
                 ListChanged?.Invoke();
                 return;
             }
-            var (rows, next) = T3Wire.List(node);
+            var (listed, next) = T3Wire.List(node);
+            var rows = listed.Where(r => !Owned(r.Id)).ToList(); // a Bloom chat's thread shows as that chat, not twice
             Rows = more ? Rows.Concat(rows.Where(r => Rows.All(x => x.Id != r.Id))).ToList() : rows;
             MoreCursor = next;
             ListState = "";
@@ -607,8 +599,7 @@ internal sealed partial class T3Chats
             t.Messages[^1].Streaming = false;
             t.Messages[^1].Status = null;
             t.Messages[^1].Error = true;
-            t.Messages[^1].Text = got.Why == "t3-off" ? Tr("T3에 연결할 수 없어 스레드를 만들지 못했습니다.", "Could not reach T3 to create a thread.")
-                : got.Why is T3Agent.ViewOnly or T3Agent.Unchecked ? Notices.SentNote(new T3Agent.Sent(false, got.Why)) : Tr("T3에서 스레드를 만들지 못했습니다. 같은 메시지를 다시 보내면 동일한 요청으로 다시 시도합니다.", "T3 could not create the thread. Send the same message again to retry the request.");
+            t.Messages[^1].Text = LaunchNote(got.Why);
             t.Messages.RemoveAt(0);
             updated(t);
             return (null, got.Node is null ? got.Why : "failed");
@@ -628,6 +619,11 @@ internal sealed partial class T3Chats
         else updated(t);
         return (id, "");
     }
+
+    /// Why a launch made no thread (Got.Why), as the chat says it.
+    internal static string LaunchNote(string why) =>
+        why == "t3-off" ? Tr("T3에 연결할 수 없어 스레드를 만들지 못했습니다.", "Could not reach T3 to create a thread.")
+        : why is T3Agent.ViewOnly or T3Agent.Unchecked ? Notices.SentNote(new T3Agent.Sent(false, why)) : Tr("T3에서 스레드를 만들지 못했습니다. 같은 메시지를 다시 보내면 동일한 요청으로 다시 시도합니다.", "T3 could not create the thread. Send the same message again to retry the request.");
 
     /// t3_thread_launch's arguments: a project's thread in that project's own checkout (`root`), a scratch one in a new
     /// folder; full access, the default interaction; the project's own options for its own model, with the level

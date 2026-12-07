@@ -36,7 +36,7 @@ internal sealed partial class Launcher
         suppressText = true;
         box.Clear();
         suppressText = false;
-        host.Chats.Send(thread, text, page?.text is { } t ? ClipText(t, 15000) : null, page?.title, image, files);
+        host.Chats.Send(thread, text, page?.text is { } t ? ClipText(t, 15000) : null, page?.title, image, files, quick: true);
         chat.Show(thread);
         UpdateChrome();
     }
@@ -107,7 +107,8 @@ internal sealed partial class Launcher
     public void PickModel()
     {
         string cur = CurrentModel;
-        var ids = Ai.AiModels.All();
+        // a chat T3 runs (설정 > AI 'AI 채팅에 T3 사용') picks among T3's models
+        var ids = Ai.AiModels.IsT3(cur) ? host.Chats.T3.Models() : Ai.AiModels.All();
         if (!ids.Contains(cur)) ids.Add(cur);
         var list = ids.Select(m => new ActionItem { Title = Ai.AiModels.Who(m), Glyph = m == cur ? G.Check : G.Model, StayOpen = true, Run = () => SetModel(m) }).ToList();
         if (Ai.AiModels.HasEffort(cur))

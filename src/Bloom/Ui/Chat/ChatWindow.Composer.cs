@@ -152,6 +152,11 @@ internal sealed partial class ChatWindow
             OpenT3Models(chip);
             return;
         }
+        if (AiModels.IsT3(thread.Model))
+        {
+            OpenBloomT3Models(chip);
+            return;
+        }
         string model = AiModels.Normalize(thread.Model);
         var ids = ChatSides.Models(ChatSides.KeyOf(thread));
         if (!ids.Contains(model)) ids.Insert(0, model);

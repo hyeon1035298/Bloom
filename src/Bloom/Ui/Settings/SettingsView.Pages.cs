@@ -416,6 +416,13 @@ internal sealed partial class SettingsView
             s.T3Link = v;
             App.T3Lines.Changed(); // the cards' 보내기 and 정지 come and go at once
         }, filter);
+        // both need the connection above: with it off, Bloom asks T3 nothing and these wait
+        SwitchRow(Tr("AI 채팅에 T3 사용", "Use T3 Code for AI chat"), Tr("새 대화와 빠른 AI는 T3 Code 스레드로 실행됩니다. T3 Code에서처럼 묻지 않고 파일을 고치거나 명령을 실행할 수 있습니다", "New chats and Quick AI run as T3 Code threads. As in T3 Code, they can edit files and run commands without asking"), s.AiViaT3, v => s.AiViaT3 = v, filter);
+        SwitchRow(Tr("T3에서 사용량 받기", "Usage from T3 Code"), Tr("T3 Code에서 쓰는 계정은 T3가 알려 준 한도를 보여 주고, Bloom은 따로 확인하지 않습니다", "Shows the limits T3 Code reports for the accounts it uses, and Bloom does not check them itself"), s.UsageFromT3, v =>
+        {
+            s.UsageFromT3 = v;
+            _ = AiUsage.Refresh(); // T3's numbers on its accounts at once; off, Bloom asks those again now
+        }, filter);
 
         TranslationGroup(s, filter);
 

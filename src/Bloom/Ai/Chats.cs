@@ -175,7 +175,7 @@ internal sealed partial class Chats
         Func<ChatOutputRequest, CancellationToken, Task<ChatOutputResult>>? collectOutput = null)
     {
         this.ui = ui;
-        T3 = new T3Chats(ui, t => Updated?.Invoke(t));
+        T3 = new T3Chats(ui, t => Updated?.Invoke(t)) { Owned = Owns };
         store = new ChatStore(ui);
         this.collectOutput = collectOutput ?? ((request, token) => Task.FromResult(ChatOutput.Process(request, token)));
         this.sessionFactory = sessionFactory;
@@ -200,7 +200,8 @@ internal sealed partial class Chats
 
     public ChatThread New()
     {
-        string model = AiModels.DefaultModel();
+        // 설정 > AI 'AI 채팅에 T3 사용': a new chat runs in T3, on T3's model (picked before the first send when none is known yet)
+        string model = T3Session.On ? T3.BloomChatModel() ?? AiModels.T3Unset : AiModels.DefaultModel();
         var t = new ChatThread { Id = Guid.NewGuid().ToString("N")[..12], Model = model, Effort = AiModels.DefaultEffort(model), Created = Now, Updated = Now };
         return t; // saved (and listed) once it has a message
     }
@@ -213,7 +214,17 @@ internal sealed partial class Chats
     public static void SetModel(ChatThread? t, string model)
     {
         // a T3 chat's model is T3's: a new one picks it there (T3Chats.SetModel), an open one keeps its thread's
-        if (t?.T3 is not null || AiModels.IsT3(model)) return;
+        if (t?.T3 is not null) return;
+        if (AiModels.IsT3(model))
+        {
+            // a Bloom chat T3 runs (T3Session): T3's model from its next turn, and the next such chat's; the settings' side stays
+            if (t is null || AiModels.T3Parts(model) is null || T3Threads.AntigravityModel(model)) return;
+            t.Model = model;
+            t.Effort = null;
+            Settings.Current.T3Pick = model;
+            Settings.Save();
+            return;
+        }
         bool sideChanged = AiModels.Provider(AiModels.Normalize(t?.Model ?? AiModels.DefaultModel())) != AiModels.Provider(model);
         var s = Settings.Current;
         s.AiProvider = AiModels.Provider(model);
@@ -244,7 +255,8 @@ internal sealed partial class Chats
         Settings.Save();
     }
 
-    public void Send(ChatThread t, string text, string? page = null, string? pageTitle = null, string? image = null, IReadOnlyList<string>? files = null)
+    /// `quick`: sent from 빠른 AI (the launcher): a chat T3 runs has its thread archived in T3 once the answer is in.
+    public void Send(ChatThread t, string text, string? page = null, string? pageTitle = null, string? image = null, IReadOnlyList<string>? files = null, bool quick = false)
     {
         // a T3 chat goes to its thread, running or not (words for a running turn steer it)
         if (t.T3 is not null)
@@ -283,7 +295,7 @@ internal sealed partial class Chats
         string[] sources = files?.Take(MaxFiles).ToArray() ?? Array.Empty<string>();
         string folder = ThreadFiles(t);
         bool inline = AiModels.Inline(t.Model);
-        _ = PrepareAndSend(t, user, pending, prompt, image, sources, folder, inline, UnavailableNote(), deletion, slash);
+        _ = PrepareAndSend(t, user, pending, prompt, image, sources, folder, inline, UnavailableNote(), deletion, slash, quick);
     }
 
     /// What Bloom answers itself to an omp slash command it doesn't send: where earlier chats are (/resume), or that the
@@ -312,7 +324,7 @@ internal sealed partial class Chats
     internal Task WhenFinished(ChatThread t) => outputWork.TryGetValue(t.Id, out var pending) ? pending : Task.CompletedTask;
 
     private async Task PrepareAndSend(ChatThread t, ChatMessage user, Preparing pending, string prompt,
-        string? image, string[] sources, string folder, bool inline, string unavailable, Task deletion, bool slash = false)
+        string? image, string[] sources, string folder, bool inline, string unavailable, Task deletion, bool slash = false, bool quick = false)
     {
         PreparedAttachments? attached = null;
         IChatSession? session = null;
@@ -328,6 +340,7 @@ internal sealed partial class Chats
             if (image is not null) images.Add(image);
             if (attached is not null) images.AddRange(attached.Files.Where(f => ImageType(f) is not null));
             await OnUi(() => Current() && AiModels.IsChatGpt(t.Model) ? GptCatalog.RefreshAsync(token) : Task.FromResult(true)).ConfigureAwait(false);
+            await OnUi(() => Current() && AiModels.IsT3(t.Model) ? PrepareT3(t) : Task.FromResult(true)).ConfigureAwait(false);
             var started = await OnUi(() =>
             {
                 if (!Current()) return Task.FromResult(new SessionStart(false));
@@ -341,6 +354,7 @@ internal sealed partial class Chats
                 }
                 if (!Current()) return Task.FromResult(new SessionStart(false));
                 session = SessionFor(t, out string? resume, out bool fresh, out bool start);
+                if (session is T3Session onT3) onT3.ArchiveWhenDone = quick;
                 if (!Current()) return Task.FromResult(new SessionStart(false));
                 var preStarted = TakeWarm(t, session);
                 if (preStarted?.InitId is not null)
@@ -424,6 +438,18 @@ internal sealed partial class Chats
     }
 
     private string ThreadFiles(ChatThread t) => Path.Combine(filesRoot, t.Id);
+
+    /// A chat T3 runs, before its session: T3's projects read (its thread is made in one), and a model when it has none
+    /// yet (a new chat made before anything of T3's was read). With none found, the send says to pick one.
+    private async Task<bool> PrepareT3(ChatThread t)
+    {
+        await T3.EnsureProjects();
+        if (AiModels.T3Parts(t.Model) is null && await T3.BloomChatModelAsync() is { } model) t.Model = model;
+        return true;
+    }
+
+    /// A T3 thread a Bloom chat runs in (T3Session's session id): the window's T3 list leaves it out.
+    private bool Owns(string threadId) => Threads.Exists(t => t.SessionProvider == "t3" && t.SessionId == threadId);
 
     private static string Esc(string s) => s.Replace("\"", "'");
 
@@ -554,6 +580,7 @@ internal sealed partial class Chats
             : Demo.On ? new DemoSession(t.Model, effort)
             : provider == "api" ? new ApiSession(t.Model, effort, t.Id, ApiSession.Past(t.Messages), UnavailableNote(), ThreadFiles(t))
             : provider == "omp" ? new OmpSession(t.Model, effort, t.Id)
+            : provider == "t3" ? new T3Session(t.Model, effort, T3.Link, () => t.Title, T3.BloomChatProject)
             : provider == "chatgpt" ? ChatGptSession(t, effort, account.Home)
             : new ClaudeSession(t.Model, effort, FilesRel(t), "Bloom · " + (t.Messages.Count > 0 ? (t.Title.Length > 40 ? t.Title[..40] + "…" : t.Title) : Tr("새 대화", "New chat"))) { AccountHome = account.Home, Folder = ClaudeInFolder(t) ? ThreadFiles(t) : null };
         // a session lives in its account's folder: under another account it starts fresh, with the chat so far given to it;
@@ -718,7 +745,7 @@ internal sealed partial class Chats
         {
             m.Error = true;
             // an API session's errors are already worded (ApiClient) and name their provider
-            string e = error is null ? AiErrors.Failed : AiModels.IsApi(t.Model) ? error : AiModels.IsOmp(t.Model) ? AiErrors.Omp(error, details: true) : AiErrors.Friendly(error, AiModels.IsChatGpt(t.Model), details: true);
+            string e = error is null ? AiErrors.Failed : AiModels.IsApi(t.Model) || AiModels.IsT3(t.Model) ? error : AiModels.IsOmp(t.Model) ? AiErrors.Omp(error, details: true) : AiErrors.Friendly(error, AiModels.IsChatGpt(t.Model), details: true);
             m.Text = m.Text.Length > 0 ? m.Text + "\n\n" + e : e;
         }
         Touch(t);

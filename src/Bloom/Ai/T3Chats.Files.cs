@@ -113,23 +113,27 @@ internal sealed partial class T3Chats
         return new(true, T3Wire.RunStatus(node) == "queued" ? "queued" : wasActive ? "steered" : "started");
     }
 
-    /// One file up to T3: its upload's id, or why not (Upload's, or T3's answer's).
-    private async Task<(string? Id, string Why)> Upload(Attachment a)
+    private Task<(string? Id, string Why)> Upload(Attachment a) => UploadVia(Link, a, life.Token);
+
+    private void Discard(JsonArray attachments) => DiscardVia(Link, attachments);
+
+    /// One file up to T3 through `link`: its upload's id, or why not (Upload's, or T3's answer's). Also T3Session's.
+    internal static async Task<(string? Id, string Why)> UploadVia(IT3Link link, Attachment a, CancellationToken ct)
     {
-        var got = await Link.Act("t3_attachment_prepare_upload", PrepareArgs(a), life.Token);
+        var got = await link.Act("t3_attachment_prepare_upload", PrepareArgs(a), ct);
         if (got.Node is not { } node) return (null, got.Why);
         if (T3Wire.Ticket(node) is not { } ticket) return (null, "failed");
-        string why = await Link.Upload(ticket.Path, a.Path, a.Size, life.Token);
+        string why = await link.Upload(ticket.Path, a.Path, a.Size, ct);
         if (why.Length == 0) return (ticket.Id, "");
-        Discard(new JsonArray(new JsonObject { ["id"] = ticket.Id }));
+        DiscardVia(link, new JsonArray(new JsonObject { ["id"] = ticket.Id }));
         return (null, why);
     }
 
     /// Uploads no message took, let go in T3 (else T3 sweeps them a day later); nothing waits on it.
-    private void Discard(JsonArray attachments)
+    internal static void DiscardVia(IT3Link link, JsonArray attachments)
     {
         foreach (var a in attachments)
-            if (a?["id"]?.GetValue<string>() is { } id) _ = Link.Act("t3_attachment_discard", new JsonObject { ["attachmentId"] = id }, CancellationToken.None);
+            if (a?["id"]?.GetValue<string>() is { } id) _ = link.Act("t3_attachment_discard", new JsonObject { ["attachmentId"] = id }, CancellationToken.None);
     }
 
     /// The files T3 takes, in order, and those it doesn't with why: unreadable (no file there: a size below 0), empty,
@@ -173,7 +177,7 @@ internal sealed partial class T3Chats
         _ => "application/octet-stream",
     };
 
-    private static long SizeOf(string path)
+    internal static long SizeOf(string path)
     {
         try
         {

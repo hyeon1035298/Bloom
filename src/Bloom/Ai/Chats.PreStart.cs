@@ -127,7 +127,9 @@ internal sealed partial class Chats
     /// The session a conversation resumes under this account (an API chat and another account's start fresh). omp has no
     /// accounts of Bloom's: its session is Bloom's own folder's, resumed while that file is there.
     private static string? ResumeFor(ChatThread t, string provider, string accountId) =>
-        provider == "omp" ? t.SessionProvider == "omp" && t.SessionId is { } ompId && OmpCli.HasSession(ompId) ? ompId : null
+        // a chat T3 runs goes on in its thread whatever Bloom's chat account is: T3 picks the account
+        provider == "t3" ? t.SessionProvider == "t3" ? t.SessionId : null
+        : provider == "omp" ? t.SessionProvider == "omp" && t.SessionId is { } ompId && OmpCli.HasSession(ompId) ? ompId : null
         : provider != "api" && (t.SessionProvider ?? "claude") == provider && (t.SessionAccount ?? provider) == accountId ? t.SessionId : null;
 
     private void BeginPreStart()

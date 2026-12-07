@@ -3374,3 +3374,11 @@ Search ‘Design Lab’	「デザインラボ」を検索
 ‘Send to Design Lab’	「デザインラボに送る」
 Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.	ホームを編集の「+ ブロックを追加」から、ラボのブロックをホームに置けます。
 An administrator prompt appears once when you finish.	完了時に管理者権限の確認画面が一度表示されます。
+Use T3 Code for AI chat	AI チャットに T3 Code を使用
+New chats and Quick AI run as T3 Code threads. As in T3 Code, they can edit files and run commands without asking	新しいチャットとクイック AI は T3 Code のスレッドとして実行されます。T3 Code と同じく、確認なしでファイルを編集したりコマンドを実行したりすることがあります
+Usage from T3 Code	T3 Code から使用量を取得
+Shows the limits T3 Code reports for the accounts it uses, and Bloom does not check them itself	T3 Code で使うアカウントは T3 から受け取った上限を表示し、Bloom からは別に確認しません
+'Use T3 Code for AI chat' is off, so nothing was sent. Turn it on in Settings > AI or pick another model.	'AI チャットに T3 Code を使用' がオフのため送信しませんでした。設定 > AI でオンにするか、別のモデルを選んでください。
+T3 could not finish the reply	T3 が返答を完了できませんでした
+T3 did not start replying. Check the thread in T3 Code.	T3 が返答を始めませんでした。T3 Code でスレッドを確認してください。
+Your next message will be sent as the answer to this question.	次のメッセージがこの質問への回答として送られます。
