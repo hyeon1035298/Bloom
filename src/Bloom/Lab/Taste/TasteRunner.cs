@@ -12,7 +12,8 @@ namespace Bloom.Lab;
 /// One Extract Taste session's work: measure the source, have the AI write the canvas, run the gate on it and have the AI
 /// fix what it found (up to the session's 반복 횟수 rounds), then draw the canvas for the result. Also the changes asked for
 /// afterwards. It keeps the session's status, options and results and says where it stands through `report` (stage line);
-/// `save` stores the session (the host's Saved). Everything runs on the UI thread between awaits.
+/// `save` stores the session (the host's Saved). Each stage is a step of 실험 채팅 (the AI's live), a fix round past the
+/// first under its 회차 mark. Everything runs on the UI thread between awaits.
 internal sealed class TasteRunner
 {
     private const int PreviewWidth = 1440, PreviewHeight = 900;
@@ -22,6 +23,7 @@ internal sealed class TasteRunner
     private readonly LabSession session;
     private readonly Action<TasteProgress> report;
     private readonly Action save;
+    private readonly LabChat chat;
     private TasteProgress progress = TasteProgress.Start;
 
     public TasteRunner(LabSession session, Action<TasteProgress> report, Action save)
@@ -29,6 +31,7 @@ internal sealed class TasteRunner
         this.session = session;
         this.report = report;
         this.save = save;
+        chat = LabChat.Of(session);
         Summary = TasteSummary.Saved(session);
     }
 
@@ -48,6 +51,7 @@ internal sealed class TasteRunner
         progress = TasteProgress.Start;
         save();
         Report();
+        chat.NewRun();
         try
         {
             var evidence = await Measure(source, input, ct);
@@ -67,6 +71,8 @@ internal sealed class TasteRunner
             progress = progress.Fail();
             session.Status = LabStatus.Failed;
             session.Error = e is TasteException or BrowserException ? e.Message : Tr("Extract Taste 중 문제가 생겼습니다. 다시 시도하세요.", "Something went wrong during Extract Taste. Please try again.");
+            chat.EndOpen(LabStatus.Failed, session.Error);
+            chat.Reply(session.Error, failed: true); // not twice where a step failed with it
         }
         finally
         {
@@ -85,7 +91,7 @@ internal sealed class TasteRunner
         Report();
         try
         {
-            var reply = await Ask(TasteRequest.Change(request, await File.ReadAllTextAsync(canvas, ct)), files, ct);
+            var reply = await Ask(TasteRequest.Change(request, await File.ReadAllTextAsync(canvas, ct)), files, Tr("바꾸기", "Change"), ct);
             if (reply.Html is null) return reply.Note.Length > 0 ? reply.Note : Tr("AI가 파일을 돌려주지 않았습니다.", "The AI did not return a file.");
             Install(reply);
             progress = progress.Finish();
@@ -95,6 +101,7 @@ internal sealed class TasteRunner
         }
         catch (Exception e) when (e is TasteException or BrowserException)
         {
+            chat.EndOpen(LabStatus.Failed, e.Message);
             return e.Message;
         }
         finally
@@ -108,9 +115,11 @@ internal sealed class TasteRunner
     private async Task<TasteEvidence> Measure(TasteSource source, string input, CancellationToken ct)
     {
         Step(TasteStage.Measure);
+        var step = chat.Begin(TasteStage.Measure.Name());
         if (source != TasteSource.Url) input = Intake(input);
         session.Title = Title(source, input);
         var evidence = await TasteMeasure.Run(source, input, TasteFiles.Round(session, 0), ct);
+        step.End(LabStatus.Done);
         progress = progress.Finish();
         Report();
         return evidence;
@@ -120,7 +129,7 @@ internal sealed class TasteRunner
     {
         Step(TasteStage.Write);
         string template = await File.ReadAllTextAsync(TasteFiles.Template(TasteFiles.IndexName), ct);
-        var reply = await Ask(TasteRequest.First(source, evidence.Label, evidence.Notes, evidence.Digest, template), evidence.Images, ct);
+        var reply = await Ask(TasteRequest.First(source, evidence.Label, evidence.Notes, evidence.Digest, template), evidence.Images, TasteStage.Write.Name(), ct);
         if (reply.Html is null) throw new TasteException(Tr("AI가 캔버스 파일을 돌려주지 않았습니다. 다시 시도하세요.", "The AI did not return the canvas file. Please try again."));
         Install(reply);
         progress = progress.Finish();
@@ -139,7 +148,8 @@ internal sealed class TasteRunner
         {
             progress = progress.Fixing(++round);
             Report();
-            var reply = await Ask(TasteRequest.Fix(check.Problems, check.Warnings, await File.ReadAllTextAsync(TasteFiles.Canvas(session), ct)), [], ct);
+            if (session.Rounds > 1) chat.Round(round);
+            var reply = await Ask(TasteRequest.Fix(check.Problems, check.Warnings, await File.ReadAllTextAsync(TasteFiles.Canvas(session), ct)), [], TasteStage.Fix.Name(), ct);
             if (reply.Html is null) throw new TasteException(Tr("AI가 고친 파일을 돌려주지 않았습니다.", "The AI did not return a fixed file."));
             Install(reply);
             check = await CheckOnce(ct);
@@ -149,8 +159,15 @@ internal sealed class TasteRunner
         Report();
     }
 
-    private Task<TasteCheck> CheckOnce(CancellationToken ct) =>
-        HeadlessBrowser.Check(TasteFiles.Canvas(session), Path.Combine(TasteFiles.Round(session, NextRound()), "check"), ct);
+    /// The gate once, a step of 실험 채팅 that ends with what it found.
+    private async Task<TasteCheck> CheckOnce(CancellationToken ct)
+    {
+        var step = chat.Begin(TasteStage.Check.Name());
+        var check = await HeadlessBrowser.Check(TasteFiles.Canvas(session), Path.Combine(TasteFiles.Round(session, NextRound()), "check"), ct);
+        int found = check.Problems.Count;
+        step.End(LabStatus.Done, note: check.Passed ? Tr("통과", "Passed") : Tr($"고칠 곳 {found}개", $"{found} to fix"));
+        return check;
+    }
 
     /// The canvas drawn once, for the result; a page that will not draw leaves the result without a picture.
     private async Task Preview(CancellationToken ct)
@@ -167,9 +184,10 @@ internal sealed class TasteRunner
         }
     }
 
-    private async Task<TasteReply> Ask(string text, IReadOnlyList<string> images, CancellationToken ct)
+    /// The AI asked as the step `name` of 실험 채팅.
+    private async Task<TasteReply> Ask(string text, IReadOnlyList<string> images, string name, CancellationToken ct)
     {
-        var (answer, error) = await LabAi.Ask(LabPrompts.Get("taste"), text, images, session.Ai, ct);
+        var (answer, error) = await LabAi.Ask(LabPrompts.Get("taste"), text, images, session.Ai, ct, chat.Begin(name, session.Ai));
         if (error is not null) throw new TasteException(error);
         if (answer is null) throw new OperationCanceledException(ct); // (null, null): the call was stopped
         return TasteReply.Parse(answer);
@@ -221,6 +239,7 @@ internal sealed class TasteRunner
     /// The run or change ended (done, failed, stopped): its results listed, the session kept.
     private void Finish()
     {
+        chat.EndOpen(LabStatus.Stopped); // a step left open by a stop (a failure ended it already)
         progress.WriteTo(session.Options);
         session.Results.Clear();
         AddResult(TasteFiles.Canvas(session));

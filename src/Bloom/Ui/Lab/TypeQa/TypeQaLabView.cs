@@ -184,6 +184,9 @@ internal sealed class TypeQaLabView : LabView
             cts = null;
             status = null;
         }
+        var chat = LabChat.Of(Session);
+        chat.EndOpen(stop is null ? LabStatus.Stopped : LabStatus.Failed, stop);
+        chat.Reply(stop, failed: true); // not twice where a step failed with it
         Session.Error = stop;
         Host.Saved(Session);
         ShowResult();

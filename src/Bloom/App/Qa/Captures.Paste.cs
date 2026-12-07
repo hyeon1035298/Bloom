@@ -15,7 +15,7 @@ internal static partial class Captures
     private static async Task PasteScreens(Host host, Launcher w, string dir)
     {
         var log = new StringBuilder();
-        string pasted = Tr("이 글을 세 줄로 요약해 줘\r\n첫째 문단입니다.\n둘째 문단입니다.\n", "Sum this up in three lines\r\nThe first paragraph.\nThe second paragraph.\n");
+        string pasted = En ? "Sum this up in three lines\r\nThe first paragraph.\nThe second paragraph.\n" : "이 글을 세 줄로 요약해 줘\r\n첫째 문단입니다.\n둘째 문단입니다.\n";
         string sent = "";
         foreach (var (mode, name) in new[] { (Mode.Root, "p1-search"), (Mode.Chat, "p2-quick-ai") })
         {

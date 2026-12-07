@@ -60,7 +60,7 @@ internal sealed class TasteStageLine : SmoothBorder
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(Mark(state, stopped));
         bool on = state != TasteStepState.Pending;
-        var label = Theme.T(Label(stage), 12.5, on ? Theme.P.Text : Theme.P.TextFaint, Theme.Regular, false);
+        var label = Theme.T(stage.Name(), 12.5, on ? Theme.P.Text : Theme.P.TextFaint, Theme.Regular, false);
         label.Margin = new Thickness(7, 0, 0, 0);
         row.Children.Add(label);
         if (progress.Note(stage) is { } note)
@@ -71,14 +71,6 @@ internal sealed class TasteStageLine : SmoothBorder
         }
         return row;
     }
-
-    private static string Label(TasteStage stage) => stage switch
-    {
-        TasteStage.Measure => Tr("측정", "Measure"),
-        TasteStage.Write => Tr("쓰기", "Write"),
-        TasteStage.Check => Tr("검사", "Check"),
-        _ => Tr("고치기", "Fix"),
-    };
 
     private static FrameworkElement Mark(TasteStepState state, bool stopped)
     {

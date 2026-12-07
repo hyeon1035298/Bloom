@@ -24,18 +24,19 @@ internal static class ImagePromptAi
         _ => "English",
     };
 
-    /// → the answer, or (null, error); (null, null) when cancelled. `grid`: the reference with its 10 % grid.
-    public static async Task<(PromptAnswer? answer, string? error)> Analyze(LabAiChoice ai, string reference, string grid, ReferenceMeasure? measure, string? example, CancellationToken ct)
+    /// → the answer, or (null, error); (null, null) when cancelled. `grid`: the reference with its 10 % grid. `step`: the
+    /// 실험 채팅 step the call shows in.
+    public static async Task<(PromptAnswer? answer, string? error)> Analyze(LabAiChoice ai, string reference, string grid, ReferenceMeasure? measure, string? example, CancellationToken ct, LabStep? step = null)
     {
-        var (text, error) = await LabAi.Ask(LabPrompts.Get(AnalyzePrompt), AnalyzeText(measure, example), new[] { reference, grid }, ai, ct);
+        var (text, error) = await LabAi.Ask(LabPrompts.Get(AnalyzePrompt), AnalyzeText(measure, example), new[] { reference, grid }, ai, ct, step);
         return Read(text, error);
     }
 
     /// → the revised prompts with the AI's short reply, or (null, error); (null, null) when cancelled. `attached`: pictures
     /// the user sent along with the words.
-    public static async Task<(PromptAnswer? answer, string? error)> Revise(LabAiChoice ai, ImagePromptDoc doc, string request, string reference, IReadOnlyList<string> attached, CancellationToken ct)
+    public static async Task<(PromptAnswer? answer, string? error)> Revise(LabAiChoice ai, ImagePromptDoc doc, string request, string reference, IReadOnlyList<string> attached, CancellationToken ct, LabStep? step = null)
     {
-        var (text, error) = await LabAi.Ask(LabPrompts.Get(RevisePrompt), ReviseText(doc, request), attached.Prepend(reference).ToList(), ai, ct);
+        var (text, error) = await LabAi.Ask(LabPrompts.Get(RevisePrompt), ReviseText(doc, request), attached.Prepend(reference).ToList(), ai, ct, step);
         return Read(text, error);
     }
 

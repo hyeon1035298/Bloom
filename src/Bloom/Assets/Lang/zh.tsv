@@ -400,6 +400,8 @@ This question has already ended	该提问已结束
 Failed to send	发送失败
 Question	提问
 Completed	已完成
+Design Lab	设计实验室
+Failed	失败
 Limit reset	额度已恢复
 {0} limit has reset	{0}额度已重置
 Limit Reached	额度用尽
@@ -662,7 +664,6 @@ Ctrl+Alt+V All	Ctrl+Alt+V 全部
 Recent AI chats	最近 AI 聊天
 Drop here, or select this row and press Ctrl+V	拖放到这里，或选中此行按 Ctrl+V
 New experiment	新建实验
-Design Lab	设计实验室
 History	历史记录
 No matching notifications	无匹配通知
 Task completions, limits, pending approvals, and custom command outputs appear here	任务完成、额度提醒、待批准项及自定义命令结果将汇总于此
@@ -825,7 +826,6 @@ Working	处理中
 Running ‘{0}’… Step {1}	正在执行‘{0}’… 第 {1} 步
 Running ‘{0}’…	正在执行‘{0}’…
 ‘{0}’ Result	‘{0}’结果
-Failed	失败
 Action	操作
 Length	长度
 {0} → {1} chars	{0} 字 → {1} 字
@@ -1086,6 +1086,8 @@ Give me a script that counts them by hour too	再给我一个按小时统计条�
 A script that counts the ERROR lines by hour.\n\n```python\nfrom collections import Counter\nimport re\n\nhours = Counter()\nwith open("server.log", encoding="utf-8") as f:\n    for line in f:\n        if " ERROR " in line:\n            m = re.match(r"\\d{4}-\\d{2}-\\d{2} (\\d{2}):", line)\n            if m:\n                hours[m.group(1)] += 1\n\nfor hour, n in sorted(hours.items()):\n    print(f"{hour}h  {n:>5}")\n```\n\nRun it next to server.log: 03 comes out on top.	这是按小时统计 ERROR 行的脚本。\n\n```python\nfrom collections import Counter\nimport re\n\nhours = Counter()\nwith open("server.log", encoding="utf-8") as f:\n    for line in f:\n        if " ERROR " in line:\n            m = re.match(r"\\d{4}-\\d{2}-\\d{2} (\\d{2}):", line)\n            if m:\n                hours[m.group(1)] += 1\n\nfor hour, n in sorted(hours.items()):\n    print(f"{hour}h  {n:>5}")\n```\n\n放在与 server.log 相同的文件夹中运行，03 点数量最多。
 Save the result as a CSV	把结果保存为 CSV
 Saved the counts by hour as a CSV. Twelve rows; 03 has 1,482.	已将每小时条数保存为 CSV。共 12 行，03 点为 1,482 条。
+{0} to fix	需修改 {0} 处
+Passed	已通过
 Log analysis	日志分析
 Find when the errors piled up in yesterday's server log	找出昨天服务器日志中错误集中的时间段
 62% of the errors fall between 3 and 4 am.	62% 的错误集中在凌晨 3 点到 4 点之间。
@@ -1404,10 +1406,14 @@ Reminder	提醒
 0s	0秒
 Cannot draw pictures in recording mode	录制模式下无法绘制图片
 ChatGPT did not make a picture. Please try again.	ChatGPT 未能生成图片。请重试。
-No picture within {0} minutes. Please try again.	{0} 分钟内未生成图片。请重试。
+Couldn't reach the AI. Please try again.	未能获取 AI 回复，请重试。
 Design Lab is not available in recording mode	录制模式下无法使用设计实验室
-No response for {0} minutes. Please try again.	{0} 分钟内无响应。请重试。
 The instructions are too long for omp. Pick another AI.	指令过长，无法发送给 omp。请选择其他 AI。
+Round {0}	第 {0} 轮
+Run again	重新运行
+Thinking	思考中
+Writing	编写中
+Using tools	正在使用工具
 Pictures	图片
 Could not open the page.	无法打开页面。
 Could not find Edge, Chrome or a similar browser.	找不到 Edge、Chrome 等浏览器。
@@ -1432,6 +1438,9 @@ Could not read the AI's answer. Please try again.	无法读取 AI 的回复。�
 Cannot draw without a ChatGPT account	未连接 ChatGPT 账号，无法绘制
 Cannot draw without Claude Code	未安装 Claude Code，无法绘制
 Cannot draw without Edge or Chrome	未安装 Edge 或 Chrome，无法绘制
+Draw with ChatGPT	用 ChatGPT 绘制
+Draw	绘制
+Redraw	重绘
 The AI did not return drawing code. Please try again.	AI 未返回绘图代码。请重试。
 Only PNG, JPG, GIF and WebP pictures can be used.	仅支持 PNG、JPG、GIF 和 WebP 图片。
 Videos	视频
@@ -1444,6 +1453,10 @@ Finish Extract Taste first.	请先完成 Extract Taste。
 The AI did not return a file.	AI 未返回文件。
 The AI did not return the canvas file. Please try again.	AI 未返回画布文件。请重试。
 The AI did not return a fixed file.	AI 未返回修改后的文件。
+Measure	测量
+Write	编写
+Check	检查
+Fix	修改
 Could not download the Type QA engine. Check your internet connection and try again.	无法下载 Type QA 引擎。请检查网络连接后重试。
 The downloaded Type QA engine file is not valid.	下载的 Type QA 引擎文件无效。
 Could not install the Type QA engine. Check disk space and permissions.	无法安装 Type QA 引擎。请检查磁盘空间和权限。
@@ -2028,6 +2041,7 @@ Delete experiment	删除实验
 Click again to delete.	再次点击即可删除。
 Click again to delete this experiment.	再点一次即可删除此实验。
 Delete	删除
+Close chat	关闭对话
 These files cannot be used here	无法在此界面使用这些文件
 Model for this experiment	此实验的模型
 Thinking level	思考级别
@@ -2118,6 +2132,14 @@ Collapse	折叠
 Refresh	刷新
 Restore	还原
 Thinking {0}	思考 {0}
+No chat history	没有对话记录
+{0} failed	{0}失败
+{0} stopped	{0}已停止
+{0} done	{0}完成
+Response	回复
+Output just now	刚刚有输出
+Last output {0}s ago	{0} 秒前有输出
+Last output {0}m ago	{0} 分钟前有输出
 Could not read the picture.	无法读取图片。
 Drop or paste to open a new experiment, plus recent ones	拖放或粘贴即可打开新实验，并显示最近实验
 Untitled experiment	未命名实验
@@ -2162,6 +2184,7 @@ Choose a file	选择文件
 Change picture	更换图片
 The AI is choosing a device and background	AI 正在选择设备和背景
 No answer from the AI	未收到 AI 回复
+Choose frame	选择设备框
 Stopped	已停止
 Could not get the picture	无法获取图片
 Could not read the picture	无法读取图片
@@ -2177,7 +2200,6 @@ Layers	分层
 The AI is writing the prompts	AI 正在编写提示词
 Retry	重试
 Draw from this prompt	用此提示词绘制
-Draw	绘制
 Paste a prompt you usually use to match its style	粘贴常用提示词即可匹配其风格
 How many times Claude compares its drawing with the reference and redraws it	用 Claude 绘制时，对比参考图片并重绘的次数
 Example prompt	示例提示词
@@ -2187,9 +2209,10 @@ Drop a reference picture here	将参考图片拖放到此处
 Paste with Ctrl+V, or one PNG, JPG or WebP	按 Ctrl+V 粘贴，或放一张 PNG、JPG、WebP
 Choose file	选择文件
 Optional	可选
-Run again	重新运行
+Revise	改写
 Prompts updated.	提示词已更新。
 Stopped. Please try again.	已停止。请重试。
+Analyze	分析
 The AI did not respond. Please try again.	AI 未响应。请重试。
 ChatGPT is drawing	ChatGPT 正在绘制
 Claude is drawing in code	Claude 正在用代码绘制
@@ -2201,10 +2224,6 @@ Could not draw the preview. Open it in the browser.	无法生成预览。请在�
 Rules	规则
 Type scale	字号层级
 Quick Ag	汉字 Ag
-Measure	测量
-Write	编写
-Check	检查
-Fix	修改
 How many times the AI may fix what the check finds	AI 修复检查所发现问题的最大次数
 Drop or choose a picture below	在下方拖放或选择图片
 Drop or choose a video below	在下方拖放或选择视频
@@ -2240,10 +2259,13 @@ Measuring	测量中
 Nothing measured yet	暂无测量结果
 Correction {0}, splitting glyphs	校正 {0}，正在拆分字符
 Correction {0}, asking the AI	校正 {0}，正在询问 AI
+Choose letters	选择文字
 In correction {0}, the AI suggested no glyphs to move. Please try again.	校正 {0} 中 AI 未给出要移动的字符。请重试。
 Correction {0}, redrawing	校正 {0}，正在移动并重绘
+Move and measure	移动并重测
 Correction {0}, measuring again	校正 {0}，正在重新测量
 Correction {0} did not finish. {1}	校正 {0} 未能完成。{1}
+Answer	回答
 Type QA ended with an error (code {0})	Type QA 出错退出 (代码 {0})
 Font files	字体文件
 One PNG or JPG at original size	一张原尺寸 PNG 或 JPG
@@ -2267,7 +2289,6 @@ Add a font file to start	添加字体文件即可开始
 Questions to answer 	待回答的问题 
 To fix	待修正
 To check	待确认
-Passed	已通过
 Measured	已测量
 Remove from Favorites	从收藏夹中移除
 Add to Favorites folder…	移入收藏夹文件夹…
@@ -3005,6 +3026,7 @@ Task Notifications	任务通知
 Show corner cards when AI tasks start, finish, or await approval	在屏幕角落以卡片形式提示 AI 任务的开始、完成与等待批准
 On · Uses ~1 MB of memory	已开启 · 内存占用约 +1 MB
 Off — no cards or sounds · Uses ~1 MB of memory when enabled	已关闭 — 无通知和声音 · 开启后内存占用约 +1 MB
+Center near taskbar	任务栏一侧居中
 Top left	左上
 Top center	顶部居中
 Top right	右上
@@ -3368,4 +3390,3 @@ What's this error?	这报错啥意思
 Path not found.	提示找不到路径
 Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
-Center near taskbar	任务栏一侧居中

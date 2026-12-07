@@ -400,6 +400,8 @@ This question has already ended	質問は既に終了しています
 Failed to send	送信できませんでした
 Question	質問
 Completed	完了
+Design Lab	デザインラボ
+Failed	失敗
 Limit reset	上限リセット
 {0} limit has reset	{0}上限のリセット完了
 Limit Reached	上限到達
@@ -662,7 +664,6 @@ Ctrl+Alt+V All	Ctrl+Alt+V すべて
 Recent AI chats	最近の AI チャット
 Drop here, or select this row and press Ctrl+V	ここにドロップするか、この行を選んで Ctrl+V
 New experiment	新しい実験
-Design Lab	デザインラボ
 History	履歴
 No matching notifications	一致する通知がありません
 Task completions, limits, pending approvals, and custom command outputs appear here	作業完了・上限・承認待ち・カスタムコマンドの結果がここに溜まります
@@ -825,7 +826,6 @@ Working	処理中
 Running ‘{0}’… Step {1}	‘{0}’ を実行中… ステップ {1}
 Running ‘{0}’…	‘{0}’ を実行中…
 ‘{0}’ Result	‘{0}’ の結果
-Failed	失敗
 Action	アクション
 Length	長さ
 {0} → {1} chars	{0}文字 → {1}文字
@@ -1086,6 +1086,8 @@ Give me a script that counts them by hour too	時間帯ごとの件数を集計�
 A script that counts the ERROR lines by hour.\n\n```python\nfrom collections import Counter\nimport re\n\nhours = Counter()\nwith open("server.log", encoding="utf-8") as f:\n    for line in f:\n        if " ERROR " in line:\n            m = re.match(r"\\d{4}-\\d{2}-\\d{2} (\\d{2}):", line)\n            if m:\n                hours[m.group(1)] += 1\n\nfor hour, n in sorted(hours.items()):\n    print(f"{hour}h  {n:>5}")\n```\n\nRun it next to server.log: 03 comes out on top.	ERROR 行を時間ごとに数えるスクリプトです。\n\n```python\nfrom collections import Counter\nimport re\n\nhours = Counter()\nwith open("server.log", encoding="utf-8") as f:\n    for line in f:\n        if " ERROR " in line:\n            m = re.match(r"\\d{4}-\\d{2}-\\d{2} (\\d{2}):", line)\n            if m:\n                hours[m.group(1)] += 1\n\nfor hour, n in sorted(hours.items()):\n    print(f"{hour}h  {n:>5}")\n```\n\nserver.log と同じフォルダで実行すると、03時が一番多くなります。
 Save the result as a CSV	結果を CSV で保存してください
 Saved the counts by hour as a CSV. Twelve rows; 03 has 1,482.	時間ごとの件数を CSV で保存しました。全12行で、03時が1,482件です。
+{0} to fix	要修正 {0}件
+Passed	合格
 Log analysis	ログ分析
 Find when the errors piled up in yesterday's server log	昨日のサーバーログでエラーが集中した時間帯を探して
 62% of the errors fall between 3 and 4 am.	エラーの 62% が午前 3 時から 4 時に集中しています。
@@ -1404,10 +1406,14 @@ Reminder	リマインダー
 0s	0秒
 Cannot draw pictures in recording mode	録画モードでは画像を描けません
 ChatGPT did not make a picture. Please try again.	ChatGPT が画像を作れませんでした。もう一度お試しください。
-No picture within {0} minutes. Please try again.	{0}分以内に画像ができませんでした。もう一度お試しください。
+Couldn't reach the AI. Please try again.	AIから応答を得られませんでした。もう一度お試しください。
 Design Lab is not available in recording mode	録画モードではデザインラボを使えません
-No response for {0} minutes. Please try again.	{0}分間応答がありません。もう一度お試しください。
 The instructions are too long for omp. Pick another AI.	指示が長すぎて omp に送れません。別の AI を選んでください。
+Round {0}	{0}回目
+Run again	やり直す
+Thinking	思考中
+Writing	作成中
+Using tools	ツール使用中
 Pictures	ピクチャ
 Could not open the page.	ページを開けませんでした。
 Could not find Edge, Chrome or a similar browser.	Edge や Chrome などのブラウザが見つかりません。
@@ -1432,6 +1438,9 @@ Could not read the AI's answer. Please try again.	AI の回答を読み取れま
 Cannot draw without a ChatGPT account	ChatGPT アカウントが未接続のため描けません
 Cannot draw without Claude Code	Claude Code がないため描けません
 Cannot draw without Edge or Chrome	Edge や Chrome がないため描けません
+Draw with ChatGPT	ChatGPTで描く
+Draw	描く
+Redraw	描き直し
 The AI did not return drawing code. Please try again.	AI が描画コードを返しませんでした。もう一度お試しください。
 Only PNG, JPG, GIF and WebP pictures can be used.	PNG、JPG、GIF、WebP 画像のみ使えます。
 Videos	ビデオ
@@ -1444,6 +1453,10 @@ Finish Extract Taste first.	先に Extract Taste を完了してください。
 The AI did not return a file.	AI がファイルを返しませんでした。
 The AI did not return the canvas file. Please try again.	AI がキャンバスファイルを返しませんでした。もう一度お試しください。
 The AI did not return a fixed file.	AI が修正後のファイルを返しませんでした。
+Measure	測定
+Write	作成
+Check	チェック
+Fix	修正
 Could not download the Type QA engine. Check your internet connection and try again.	Type QA エンジンをダウンロードできませんでした。インターネット接続を確認してもう一度お試しください。
 The downloaded Type QA engine file is not valid.	ダウンロードした Type QA エンジンのファイルが正しくありません。
 Could not install the Type QA engine. Check disk space and permissions.	Type QA エンジンをインストールできませんでした。空き容量と権限を確認してください。
@@ -2028,6 +2041,7 @@ Delete experiment	実験を削除
 Click again to delete.	もう一度押すと削除されます。
 Click again to delete this experiment.	もう一度クリックするとこの実験が削除されます。
 Delete	削除
+Close chat	チャットを閉じる
 These files cannot be used here	この画面には入れられないファイルです
 Model for this experiment	この実験のモデル
 Thinking level	思考レベル
@@ -2118,6 +2132,14 @@ Collapse	折りたたむ
 Refresh	更新
 Restore	元のサイズに戻す
 Thinking {0}	思考 {0}
+No chat history	チャット履歴なし
+{0} failed	{0} 失敗
+{0} stopped	{0} 停止
+{0} done	{0} 完了
+Response	応答
+Output just now	たった今出力
+Last output {0}s ago	最終出力 {0}秒前
+Last output {0}m ago	最終出力 {0}分前
 Could not read the picture.	画像を読み込めませんでした。
 Drop or paste to open a new experiment, plus recent ones	ドロップか貼り付けで新しい実験を開き、最近の実験も表示
 Untitled experiment	無題の実験
@@ -2162,6 +2184,7 @@ Choose a file	ファイルを選ぶ
 Change picture	画像を変更
 The AI is choosing a device and background	AI がデバイスと背景を選んでいます
 No answer from the AI	AI から回答がありませんでした
+Choose frame	フレーム選択
 Stopped	停止しました
 Could not get the picture	画像を取得できませんでした
 Could not read the picture	画像を読み込めませんでした
@@ -2177,7 +2200,6 @@ Layers	レイヤー
 The AI is writing the prompts	AI がプロンプトを作成中
 Retry	再試行
 Draw from this prompt	このプロンプトで描く
-Draw	描く
 Paste a prompt you usually use to match its style	普段使うプロンプトを貼るとその言い回しに合わせます
 How many times Claude compares its drawing with the reference and redraws it	Claude で描く際、参考画像と見比べて描き直す回数
 Example prompt	サンプルプロンプト
@@ -2187,9 +2209,10 @@ Drop a reference picture here	参考画像をドロップしてください
 Paste with Ctrl+V, or one PNG, JPG or WebP	Ctrl+V で貼り付け、または PNG、JPG、WebP を1枚
 Choose file	ファイルを選択
 Optional	任意
-Run again	やり直す
+Revise	書き直し
 Prompts updated.	プロンプトを更新しました。
 Stopped. Please try again.	停止しました。もう一度お試しください。
+Analyze	分析
 The AI did not respond. Please try again.	AI から応答がありませんでした。もう一度お試しください。
 ChatGPT is drawing	ChatGPT が描画中
 Claude is drawing in code	Claude がコードで描画中
@@ -2201,10 +2224,6 @@ Could not draw the preview. Open it in the browser.	プレビューを表示で�
 Rules	ルール
 Type scale	文字サイズの段階
 Quick Ag	いろは Ag
-Measure	測定
-Write	作成
-Check	チェック
-Fix	修正
 How many times the AI may fix what the check finds	チェックで見つかった問題を AI が修正する最大回数
 Drop or choose a picture below	下に画像をドロップするか選んでください
 Drop or choose a video below	下に動画をドロップするか選んでください
@@ -2240,10 +2259,13 @@ Measuring	測定中
 Nothing measured yet	測定結果がありません
 Correction {0}, splitting glyphs	補正 {0}、文字を分割中
 Correction {0}, asking the AI	補正 {0}、AI に確認中
+Choose letters	動かす文字の選択
 In correction {0}, the AI suggested no glyphs to move. Please try again.	補正 {0} で AI が動かす文字を出しませんでした。もう一度お試しください。
 Correction {0}, redrawing	補正 {0}、描き直し中
+Move and measure	移動と再測定
 Correction {0}, measuring again	補正 {0}、再測定中
 Correction {0} did not finish. {1}	補正 {0} を完了できませんでした。{1}
+Answer	回答
 Type QA ended with an error (code {0})	Type QA がエラーで終了しました (コード {0})
 Font files	フォントファイル
 One PNG or JPG at original size	PNG、JPG を1枚、元のサイズのまま
@@ -2267,7 +2289,6 @@ Add a font file to start	始めるにはフォントファイルを入れてく�
 Questions to answer 	回答する質問 
 To fix	要修正
 To check	要確認
-Passed	合格
 Measured	測定済み
 Remove from Favorites	お気に入りから外す
 Add to Favorites folder…	お気に入りフォルダーに追加…
@@ -3005,6 +3026,7 @@ Task Notifications	タスク通知
 Show corner cards when AI tasks start, finish, or await approval	AI タスクの開始、完了、承認待ちを画面隅のカードで通知
 On · Uses ~1 MB of memory	オン · メモリ約 +1 MB
 Off — no cards or sounds · Uses ~1 MB of memory when enabled	オフ — 通知も音もなし · オンにするとメモリ約 +1 MB
+Center near taskbar	タスクバー側の中央
 Top left	左上
 Top center	中央上
 Top right	右上
@@ -3368,4 +3390,3 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
-Center near taskbar	タスクバー側の中央

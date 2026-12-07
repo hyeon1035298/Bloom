@@ -52,7 +52,8 @@ internal sealed class ImagePromptView : LabView
         run = source;
         try
         {
-            var (answer, error) = await ImagePromptAi.Revise(Session.Ai, doc, text, ReferenceFile, files.Where(PictureFiles.IsPicture).ToList(), source.Token);
+            var (answer, error) = await ImagePromptAi.Revise(Session.Ai, doc, text, ReferenceFile, files.Where(PictureFiles.IsPicture).ToList(), source.Token,
+                LabChat.Of(Session).Begin(Tr("고쳐 쓰기", "Revise"), Session.Ai));
             source.Token.ThrowIfCancellationRequested();
             if (answer is null) return error;
             doc.Take(answer);
@@ -144,6 +145,8 @@ internal sealed class ImagePromptView : LabView
         pane!.ShowRunning(DateTime.Now);
         again.Opacity = 0.45;
         string? failure = null;
+        var chat = LabChat.Of(Session);
+        chat.NewRun();
         try
         {
             string reference = ReferenceFile;
@@ -152,7 +155,7 @@ internal sealed class ImagePromptView : LabView
             string grid = Path.Combine(Session.Folder, LabStore.OutputsDir, "grid.png");
             if (!GridCopy.Write(reference, grid)) throw new IOException(Tr("이미지를 읽지 못했습니다.", "Could not read the picture."));
             string? example = Session.Options.GetValueOrDefault(ExampleOption);
-            var (answer, error) = await ImagePromptAi.Analyze(Session.Ai, reference, grid, measure, example, token);
+            var (answer, error) = await ImagePromptAi.Analyze(Session.Ai, reference, grid, measure, example, token, chat.Begin(Tr("분석", "Analyze"), Session.Ai));
             token.ThrowIfCancellationRequested();
             if (answer is null) failure = error ?? Tr("AI가 답하지 않았습니다. 다시 시도하세요.", "The AI did not respond. Please try again.");
             else Keep(answer, grid);
@@ -175,6 +178,7 @@ internal sealed class ImagePromptView : LabView
             Session.Status = LabStatus.Failed;
             Session.Error = failure;
             pane.ShowFailure(failure);
+            chat.Reply(failure, failed: true);
         }
         else if (Session.Status == LabStatus.Stopped) pane.ShowFailure(Tr("정지됨. 다시 시도하세요.", "Stopped. Please try again."));
         Host.Saved(Session);
@@ -223,6 +227,7 @@ internal sealed class ImagePromptView : LabView
             run = null;
         }
         pane.SetDrawing(null, error);
+        LabChat.Of(Session).Reply(error, failed: true);
         Host.Saved(Session);
     }
 }

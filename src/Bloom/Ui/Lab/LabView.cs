@@ -55,5 +55,10 @@ internal abstract class LabView : Grid, IDisposable
     /// A web address handed to the screen (dropped or pasted on Extract Taste's home block): true when taken.
     public virtual bool AcceptAddress(string address) => false;
 
-    public virtual void Dispose() => Stop();
+    /// The screen goes: its run stops and its 실험 채팅 leaves memory (once a step still running has ended).
+    public void Dispose()
+    {
+        Stop();
+        LabChat.Let(Session);
+    }
 }

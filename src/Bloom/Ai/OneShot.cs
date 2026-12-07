@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -201,15 +202,17 @@ internal static class OneShot
         return psi;
     }
 
-    /// Runs the CLI with `input` on stdin; `limit` (90 s when not given) at most, then `timedOut` (the 90 s text when not given) is the error.
-    public static async Task<(int code, string output, string error)> RunCli(ProcessStartInfo psi, string input, CancellationToken ct, TimeSpan? limit = null, string? timedOut = null)
+    /// Runs the CLI with `input` on stdin; `limit` (90 s when not given, Timeout.InfiniteTimeSpan for none) at most, then
+    /// `timedOut` (the 90 s text when not given) is the error. `line`: each line of its output as it comes (on a worker
+    /// thread, without its line break); the output returned is the same either way.
+    public static async Task<(int code, string output, string error)> RunCli(ProcessStartInfo psi, string input, CancellationToken ct, TimeSpan? limit = null, string? timedOut = null, Action<string>? line = null)
     {
         Process? p = null;
         try
         {
             p = ChildProcess.Spawn(psi);
             if (p is null) return (-1, "", AiErrors.StartFailed);
-            var outTask = p.StandardOutput.ReadToEndAsync(ct);
+            var outTask = line is null ? p.StandardOutput.ReadToEndAsync(ct) : ReadLines(p.StandardOutput, line, ct);
             var errTask = p.StandardError.ReadToEndAsync(ct);
             await p.StandardInput.WriteAsync(input);
             p.StandardInput.Close();
@@ -242,6 +245,32 @@ internal static class OneShot
         {
             p?.Dispose();
         }
+    }
+
+    /// The whole of `reader` as ReadToEndAsync gives it, each line handed to `line` once its break has come (the last one
+    /// at the end).
+    private static async Task<string> ReadLines(StreamReader reader, Action<string> line, CancellationToken ct)
+    {
+        var all = new StringBuilder();
+        var pending = new StringBuilder();
+        var buffer = new char[4096];
+        int n;
+        while ((n = await reader.ReadAsync(buffer.AsMemory(), ct)) > 0)
+        {
+            all.Append(buffer, 0, n);
+            for (int i = 0; i < n; i++)
+            {
+                if (buffer[i] != '\n')
+                {
+                    pending.Append(buffer[i]);
+                    continue;
+                }
+                line(pending.ToString().TrimEnd('\r'));
+                pending.Clear();
+            }
+        }
+        if (pending.Length > 0) line(pending.ToString().TrimEnd('\r'));
+        return all.ToString();
     }
 
     public static string Short(string s) => AiErrors.Head(s, 160);

@@ -91,8 +91,10 @@ internal static class ApiClient
 
     /// One streamed answer: each piece of text goes to `delta` as it comes (on a worker thread). Cancelling `stop` ends it
     /// with AiErrors.Stopped and the text so far; a stream that ends without saying the answer is whole (the connection
-    /// dropped, the length ceiling) ends with AiErrors.ApiCutOff and the text so far.
-    public static async Task<ApiReply> StreamAsync(ApiRequest request, Action<string> delta, CancellationToken stop)
+    /// dropped, the length ceiling) ends with AiErrors.ApiCutOff and the text so far. `thought`: each piece of the
+    /// reasoning a provider shows (DeepSeek's) as it comes. `untimed`: neither IdleLimit nor ApiLimits.MaxResponseTime
+    /// ends it, only `stop` (the lab, whose runs are watched live and stopped by hand); the size limits stay.
+    public static async Task<ApiReply> StreamAsync(ApiRequest request, Action<string> delta, CancellationToken stop, Action<string>? thought = null, bool untimed = false)
     {
         var wire = IApiWire.Of(request.Wire);
         string name = request.Provider.Name;
@@ -105,8 +107,9 @@ internal static class ApiClient
         ApiTokens? tokens = null; // what the provider counted, as its usage events come
         int thoughtSize = 0;
         var clock = Stopwatch.StartNew();
+        var idleLimit = untimed ? Timeout.InfiniteTimeSpan : IdleLimit;
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        idle.CancelAfter(IdleLimit);
+        idle.CancelAfter(idleLimit);
         try
         {
             string body = wire.Body(request);
@@ -142,9 +145,12 @@ internal static class ApiClient
             while (true)
             {
                 // the idle timer restarts with every line, so the whole response has its own bound
-                var left = ApiLimits.MaxResponseTime - clock.Elapsed;
-                if (left <= TimeSpan.Zero) throw new TimeoutException();
-                idle.CancelAfter(left < IdleLimit ? left : IdleLimit);
+                if (!untimed)
+                {
+                    var left = ApiLimits.MaxResponseTime - clock.Elapsed;
+                    if (left <= TimeSpan.Zero) throw new TimeoutException();
+                    idle.CancelAfter(left < IdleLimit ? left : IdleLimit);
+                }
                 string? line = await reader.ReadLineAsync(idle.Token).ConfigureAwait(false);
                 if ((line is null ? sse.End() : sse.Line(line)) is { } e)
                 {
@@ -163,6 +169,7 @@ internal static class ApiClient
                     foreach (var part in chunk.Calls ?? []) calls.Add(part);
                     if (reasoning is not null && reasoning.Length + (chunk.Reasoning?.Length ?? 0) > ApiLimits.MaxReasoning) throw new ResponseTooLargeException();
                     reasoning?.Append(chunk.Reasoning);
+                    if (chunk.Reasoning is { Length: > 0 } thinking) thought?.Invoke(thinking);
                     // items stream in order: a reasoning item stands before the text (if none came yet) or the next call
                     if (chunk.Thought is { } item)
                     {
@@ -209,12 +216,13 @@ internal static class ApiClient
     }
 
     /// One question, one answer (OneShot: translation, AI 빠른 동작). → (answer, null), (null, error), or (null, null)
-    /// when cancelled. `images`: picture files sent with the question.
-    public static async Task<(string? text, string? error)> AskAsync(string model, string? effort, string system, string text, CancellationToken ct, IReadOnlyList<string>? images = null)
+    /// when cancelled. `images`: picture files sent with the question. `delta`, `thought`, `untimed`: as StreamAsync's.
+    public static async Task<(string? text, string? error)> AskAsync(string model, string? effort, string system, string text, CancellationToken ct, IReadOnlyList<string>? images = null,
+        Action<string>? delta = null, Action<string>? thought = null, bool untimed = false)
     {
         var (request, error) = await Task.Run(() => PrepareAsync(model, effort, system, new[] { new ApiMessage(ApiMessage.User, text, images ?? Array.Empty<string>()) }, null)).ConfigureAwait(false);
         if (request is null) return (null, error);
-        var reply = await StreamAsync(request, _ => { }, ct).ConfigureAwait(false);
+        var reply = await StreamAsync(request, delta ?? (_ => { }), ct, thought, untimed).ConfigureAwait(false);
         if (ct.IsCancellationRequested) return (null, null);
         return reply.Ok ? (reply.Text.Trim(), null) : (null, reply.Error);
     }

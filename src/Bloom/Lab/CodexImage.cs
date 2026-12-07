@@ -16,12 +16,10 @@ namespace Bloom.Lab;
 /// (`generated_images`), which Bloom never reads, so the run is told to copy the finished PNG into its own working folder
 /// and that folder is the only place its sandbox may write (workspace-write, no extra folders). Bloom then finds the file
 /// there. The run keeps Codex's own instructions and shell tool (the copy is a shell command), so unlike LabAi's answers it
-/// is not a no-tools call; one at a time.
+/// is not a no-tools call; one at a time. Like LabAi's calls it has no time limit (중지 ends it), and with a step 실험 채팅
+/// shows what it is doing.
 internal static class CodexImage
 {
-    /// The run is ended after this long.
-    public static readonly TimeSpan Limit = TimeSpan.FromMinutes(4);
-
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
     /// A ChatGPT account is set up in Bloom and Codex is on this PC (an added account must have signed in; the default
@@ -29,8 +27,24 @@ internal static class CodexImage
     public static bool Available => !Demo.On && CodexSession.FindCli(Settings.Current.CodexPath) is not null && AiAccounts.SignedIn(AiAccounts.Chat("chatgpt"));
 
     /// → (the new PNG in `outDir`, null) or (null, error); (null, null) when cancelled. `reference`: a picture the new one
-    /// should follow, or null.
-    public static async Task<(string? png, string? error)> Generate(string prompt, string? reference, string outDir, CancellationToken ct)
+    /// should follow, or null. `step`: the 실험 채팅 step the run shows in (it ends with the run).
+    public static async Task<(string? png, string? error)> Generate(string prompt, string? reference, string outDir, CancellationToken ct, LabStep? step = null)
+    {
+        string? png = null, error = null;
+        try
+        {
+            (png, error) = await Draw(prompt, reference, outDir, step, ct);
+            return (png, error);
+        }
+        finally
+        {
+            // the picture shows on the screen; the step only says it was made
+            if (step is not null && png is not null) step.End(LabStatus.Done);
+            else if (step is not null) LabAi.End(step, null, error, ct);
+        }
+    }
+
+    private static async Task<(string? png, string? error)> Draw(string prompt, string? reference, string outDir, LabStep? step, CancellationToken ct)
     {
         if (Demo.On) return (null, Tr("녹화 모드에서는 이미지를 만들 수 없습니다", "Cannot draw pictures in recording mode"));
         string? exe = CodexSession.FindCli(Settings.Current.CodexPath);
@@ -53,9 +67,8 @@ internal static class CodexImage
             AiAccounts.UseHome(psi, "chatgpt", AiAccounts.ChatHome("chatgpt"));
             _ = CodexAuth.Unsaved(AiAccounts.ChatHome("chatgpt")); // tokens the light way refreshed go in first
             foreach (string a in Args(outDir, reference)) psi.ArgumentList.Add(a);
-            var (code, output, error) = await OneShot.RunCli(psi, Instructions(prompt, name, reference is not null), ct, Limit, TimedOut);
+            var (code, output, error) = await OneShot.RunCli(psi, Instructions(prompt, name, reference is not null), ct, Timeout.InfiniteTimeSpan, line: step is null ? null : line => LabAi.CodexFeed(line, step));
             if (ct.IsCancellationRequested) return (null, null);
-            if (error == TimedOut) return (null, TimedOut);
             if (Find(outDir, name, before) is { } png) return (png, null);
             var (answer, failure) = OneShot.CodexResult(output);
             if (failure is not null) return (null, AiErrors.Friendly(failure, true));
@@ -67,8 +80,6 @@ internal static class CodexImage
             OneAtATime.Release();
         }
     }
-
-    private static string TimedOut => Tr($"{(int)Limit.TotalMinutes}분 안에 이미지가 나오지 않았습니다. 다시 시도하세요.", $"No picture within {(int)Limit.TotalMinutes} minutes. Please try again.");
 
     /// `codex exec` in `outDir`: it may write there only, on the account's own login and no user config (no MCP servers start).
     public static List<string> Args(string outDir, string? reference)

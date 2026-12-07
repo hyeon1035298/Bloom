@@ -57,7 +57,7 @@ internal static partial class ImagePromptDrawer
     {
         int n = NextNumber(s);
         string dir = RoundFolder(s, n);
-        var (png, error) = await CodexImage.Generate(prompt, null, dir, ct);
+        var (png, error) = await CodexImage.Generate(prompt, null, dir, ct, LabChat.Of(s).Begin(Tr("ChatGPT로 그리기", "Draw with ChatGPT")));
         if (png is null) return error;
         Add(s, n, png, ChatGptNote, added);
         return null;
@@ -71,11 +71,13 @@ internal static partial class ImagePromptDrawer
         var (w, h) = Canvas(doc.Width, doc.Height);
         string system = LabPrompts.Get(ImagePromptAi.DrawPrompt);
         string? html = null, lastPng = null;
+        var chat = LabChat.Of(s);
         for (int i = 0; i < Math.Max(1, rounds); i++)
         {
+            if (rounds > 1) chat.Round(i + 1);
             var (answer, error) = html is null
-                ? await LabAi.Ask(system, FirstText(w, h, prompt, doc), Array.Empty<string>(), ai, ct)
-                : await LabAi.Ask(system, FixText(w, h, prompt, html), new[] { reference, lastPng! }, ai, ct);
+                ? await LabAi.Ask(system, FirstText(w, h, prompt, doc), Array.Empty<string>(), ai, ct, chat.Begin(Tr("그리기", "Draw"), ai))
+                : await LabAi.Ask(system, FixText(w, h, prompt, html), new[] { reference, lastPng! }, ai, ct, chat.Begin(Tr("고쳐 그리기", "Redraw"), ai));
             if (answer is null) return error;
             string? page = HtmlAnswer.Extract(answer);
             if (page is null) return Tr("AI가 이미지 코드를 주지 않았습니다. 다시 시도하세요.", "The AI did not return drawing code. Please try again.");

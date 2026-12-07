@@ -74,7 +74,7 @@ internal sealed class FramesView : LabView
         busy = true;
         try
         {
-            var (settings, reason, error) = await FramesAi.Revise(picturePath, text, result.Settings, Session.Ai, source.Token);
+            var (settings, reason, error) = await FramesAi.Revise(picturePath, text, result.Settings, Session.Ai, source.Token, LabChat.Of(Session).Begin(Tr("바꾸기", "Change"), Session.Ai));
             source.Token.ThrowIfCancellationRequested();
             if (settings is null) return error ?? Tr("AI의 답을 받지 못했습니다", "No answer from the AI");
             result.Show(settings);
@@ -89,12 +89,17 @@ internal sealed class FramesView : LabView
     }
 
     /// 시작: the picture goes into the session and the AI is asked for a first draft.
-    private async Task Begin()
+    private Task Begin() => start.Picture is { } source ? Start(source) : Task.CompletedTask;
+
+    private async Task Start(string source)
     {
-        if (start.Picture is not { } source || busy || !TakeIn(source)) return;
+        if (busy || !TakeIn(source)) return;
         if (Session.Title.Length == 0) Session.Title = Path.GetFileNameWithoutExtension(source);
         await Draft();
     }
+
+    /// 시작 with `picture`, as the start panel's would (QA).
+    internal Task StartForQa(string picture) => Start(picture);
 
     /// Asks the AI for a first draft, then shows the result with it (or without, when the AI could not be had).
     private async Task Draft()
@@ -109,9 +114,12 @@ internal sealed class FramesView : LabView
         Host.Relayout(this);
         working.Show(picture);
         Present(working);
+        var chat = LabChat.Of(Session);
+        chat.NewRun();
         try
         {
-            var (settings, reason, error) = await FramesAi.Draft(picturePath, picture.PixelWidth, picture.PixelHeight, FramesSettings.Read(Session.Options), Session.Ai, source.Token);
+            var (settings, reason, error) = await FramesAi.Draft(picturePath, picture.PixelWidth, picture.PixelHeight, FramesSettings.Read(Session.Options), Session.Ai, source.Token,
+                chat.Begin(Tr("프레임 고르기", "Choose frame"), Session.Ai));
             if (source.IsCancellationRequested)
             {
                 Session.Status = LabStatus.Stopped;
@@ -120,6 +128,7 @@ internal sealed class FramesView : LabView
             {
                 Session.Status = LabStatus.Failed;
                 Session.Error = error;
+                chat.Reply(error, failed: true); // not twice where the step failed with it
             }
             else
             {

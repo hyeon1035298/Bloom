@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Ai;
@@ -10,13 +11,13 @@ using Bloom.Core;
 namespace Bloom.Lab;
 
 /// One question to the user's AI for a lab experiment: pictures and text in, one answer out, no tools, nothing kept. The
-/// same four ways OneShot has (Claude Code, Codex, omp, an API model) with the pictures attached, a long time limit (a
-/// strong model reading several pictures takes minutes) and no clip of the text. Every call counts against the user's plan.
+/// same four ways OneShot has (Claude Code, Codex, omp, an API model) with the pictures attached and no clip of the text.
+/// There is no time limit: a strong model writing a long file takes many minutes, and 실험 채팅 shows the call live, so
+/// only the user's 중지 ends it. With a step, what the AI thinks and writes goes to it as it comes (Claude, an API model)
+/// or what it is doing (ChatGPT; omp says nothing until its answer), and the step ends with the call. Every call counts
+/// against the user's plan.
 internal static class LabAi
 {
-    /// A call longer than this is ended.
-    public static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
-
     /// A system prompt longer than this goes to the CLI in a file: a command line holds about 32,000 characters in all.
     public const int InlineSystemMax = 12000;
 
@@ -24,8 +25,35 @@ internal static class LabAi
     public const int OmpArgumentsMax = 30000;
 
     /// → (answer, null) or (null, error); (null, null) when cancelled. `images`: picture files (others and missing ones are
-    /// skipped).
-    public static async Task<(string? text, string? error)> Ask(string system, string text, IReadOnlyList<string> images, LabAiChoice ai, CancellationToken ct)
+    /// skipped). `step`: the 실험 채팅 step the call shows in (it ends with the call).
+    public static async Task<(string? text, string? error)> Ask(string system, string text, IReadOnlyList<string> images, LabAiChoice ai, CancellationToken ct, LabStep? step = null)
+    {
+        string? answer = null, error = null;
+        try
+        {
+            (answer, error) = await Answer(system, text, images, ai, step, ct);
+            return (answer, error);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            error = Tr("AI 응답을 받지 못했습니다. 다시 시도하세요.", "Couldn't reach the AI. Please try again.");
+            throw;
+        }
+        finally
+        {
+            if (step is not null) End(step, answer, error, ct);
+        }
+    }
+
+    /// A step ends as its call did: stopped when cancelled, failed with the error, or done with the answer.
+    public static void End(LabStep step, string? answer, string? error, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested || (answer is null && error is null)) step.End(LabStatus.Stopped);
+        else if (error is not null) step.End(LabStatus.Failed, error);
+        else step.End(LabStatus.Done, answer: answer);
+    }
+
+    private static async Task<(string? text, string? error)> Answer(string system, string text, IReadOnlyList<string> images, LabAiChoice ai, LabStep? step, CancellationToken ct)
     {
         if (Demo.On) return (null, Tr("녹화 모드에서는 실험실을 쓸 수 없습니다", "Design Lab is not available in recording mode"));
         var pictures = images.Where(p => File.Exists(p) && Chats.ImageType(p) is not null).ToList();
@@ -34,27 +62,20 @@ internal static class LabAi
         string? accountHome = AiAccounts.ChatHome(ai.Provider);
         return ai.Provider switch
         {
-            "api" => await Api(system, text, pictures, ai, ct),
+            "api" => await Api(system, text, pictures, ai, step, ct),
             "omp" => await Omp(system, text, pictures, ai, ct),
-            "chatgpt" => await Codex(system, text, pictures, ai, accountHome, ct),
-            _ => await Claude(system, text, pictures, ai, accountHome, ct),
+            "chatgpt" => await Codex(system, text, pictures, ai, accountHome, step, ct),
+            _ => await Claude(system, text, pictures, ai, accountHome, step, ct),
         };
     }
 
-    /// The error a call that ran out of time ends with.
-    public static string TimedOut => Tr($"{(int)Limit.TotalMinutes}분 동안 응답이 없습니다. 다시 시도하세요.", $"No response for {(int)Limit.TotalMinutes} minutes. Please try again.");
-
-    private static async Task<(string? text, string? error)> Api(string system, string text, List<string> pictures, LabAiChoice ai, CancellationToken ct)
+    private static async Task<(string? text, string? error)> Api(string system, string text, List<string> pictures, LabAiChoice ai, LabStep? step, CancellationToken ct)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Limit);
-        var (answer, error) = await ApiClient.AskAsync(ai.Model, ai.Effort, system, text, limit.Token, pictures);
-        if (ct.IsCancellationRequested) return (null, null);
-        if (answer is null && error is null) return (null, TimedOut);
-        return (answer, error);
+        var (answer, error) = await ApiClient.AskAsync(ai.Model, ai.Effort, system, text, ct, pictures, p => step?.Text(p), p => step?.Thinking(p), untimed: true);
+        return ct.IsCancellationRequested ? (null, null) : (answer, error);
     }
 
-    private static async Task<(string? text, string? error)> Claude(string system, string text, List<string> pictures, LabAiChoice ai, string? accountHome, CancellationToken ct)
+    private static async Task<(string? text, string? error)> Claude(string system, string text, List<string> pictures, LabAiChoice ai, string? accountHome, LabStep? step, CancellationToken ct)
     {
         string? cli = ClaudeSession.FindCli(Settings.Current.ClaudePath);
         if (cli is null) return (null, AiErrors.ClaudeMissing);
@@ -62,6 +83,7 @@ internal static class LabAi
         try
         {
             var args = OneShot.ClaudeArgs(ClaudeCatalog.CliModel(ai.Model, accountHome), ai.Effort, system, false, streamJson: true);
+            if (step is not null) args.Add("--include-partial-messages"); // the answer's pieces as they are written
             if (system.Length > InlineSystemMax)
             {
                 systemFile = Path.Combine(OneShot.WorkDir(), "lab-" + Guid.NewGuid().ToString("N") + ".md");
@@ -71,9 +93,9 @@ internal static class LabAi
             var psi = OneShot.Psi(cli);
             AiAccounts.UseHome(psi, "claude", accountHome);
             foreach (string a in args) psi.ArgumentList.Add(a);
-            var (code, output, error) = await OneShot.RunCli(psi, await Task.Run(() => LabStreamJson.UserLine(text, pictures), ct) + "\n", ct, Limit, TimedOut);
+            string input = await Task.Run(() => LabStreamJson.UserLine(text, pictures), ct) + "\n";
+            var (code, output, error) = await OneShot.RunCli(psi, input, ct, Timeout.InfiniteTimeSpan, line: step is null ? null : line => Feed(line, step));
             if (ct.IsCancellationRequested) return (null, null);
-            if (error == TimedOut) return (null, TimedOut);
             var (answer, failed) = LabStreamJson.Result(output);
             if (failed) return (null, AiErrors.Friendly(answer ?? error, false));
             if (code != 0 || answer is not { Length: > 0 }) return (null, OneShot.Tail(error, output, Tr("Claude의 응답이 없습니다. 다시 시도하세요.", "No response from Claude. Please try again.")));
@@ -85,6 +107,14 @@ internal static class LabAi
         }
     }
 
+    /// One line of Claude's output into the step: a piece of its thinking or its text.
+    private static void Feed(string line, LabStep step)
+    {
+        if (LabStreamJson.Piece(line) is not { } piece) return;
+        if (piece.thinking) step.Thinking(piece.text);
+        else step.Text(piece.text);
+    }
+
     /// `--system-prompt <text>` becomes `--system-prompt-file <path>`.
     public static void UseSystemFile(List<string> args, string file)
     {
@@ -94,7 +124,7 @@ internal static class LabAi
         args[at + 1] = file;
     }
 
-    private static async Task<(string? text, string? error)> Codex(string system, string text, List<string> pictures, LabAiChoice ai, string? accountHome, CancellationToken ct)
+    private static async Task<(string? text, string? error)> Codex(string system, string text, List<string> pictures, LabAiChoice ai, string? accountHome, LabStep? step, CancellationToken ct)
     {
         string? exe = CodexSession.FindCli(Settings.Current.CodexPath);
         if (exe is null) return (null, AiErrors.CodexMissing);
@@ -107,9 +137,8 @@ internal static class LabAi
             AiAccounts.UseHome(psi, "chatgpt", accountHome);
             _ = CodexAuth.Unsaved(accountHome); // tokens the light way refreshed go in first
             foreach (string a in OneShot.CodexArgs(cwd, instructions, ai.Model, ai.Effort, false, pictures)) psi.ArgumentList.Add(a);
-            var (code, output, error) = await OneShot.RunCli(psi, text, ct, Limit, TimedOut);
+            var (code, output, error) = await OneShot.RunCli(psi, text, ct, Timeout.InfiniteTimeSpan, line: step is null ? null : line => CodexFeed(line, step));
             if (ct.IsCancellationRequested) return (null, null);
-            if (error == TimedOut) return (null, TimedOut);
             var (answer, failure) = OneShot.CodexResult(output);
             if (answer is { Length: > 0 }) return (answer.Trim(), null);
             if (failure is not null) return (null, AiErrors.Friendly(failure, true));
@@ -118,6 +147,34 @@ internal static class LabAi
         finally
         {
             TryDelete(instructions);
+        }
+    }
+
+    /// One line of `codex exec --json` into the step: what ChatGPT is doing.
+    public static void CodexFeed(string line, LabStep step)
+    {
+        if (CodexStatus(line) is { } words) step.Status(words);
+    }
+
+    /// What a `codex exec --json` line says ChatGPT has started on (thinking, writing, a tool), else null.
+    public static string? CodexStatus(string line)
+    {
+        if (!line.Contains("\"item.started\"", StringComparison.Ordinal)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            if (!doc.RootElement.TryGetProperty("item", out var item) || !item.TryGetProperty("type", out var type)) return null;
+            return type.GetString() switch
+            {
+                "reasoning" => LabStep.ThinkingNow,
+                "agent_message" => LabStep.WritingNow,
+                null => null,
+                _ => LabStep.UsingTools,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
@@ -130,9 +187,8 @@ internal static class LabAi
         args.AddRange(pictures.Select(p => "@" + p)); // omp attaches a file named with a leading @
         if (args.Sum(a => a.Length + 1) > OmpArgumentsMax) return (null, Tr("지침이 너무 길어 omp로 보낼 수 없습니다. 다른 AI를 고르세요.", "The instructions are too long for omp. Pick another AI."));
         foreach (string a in args) psi.ArgumentList.Add(a);
-        var (code, output, error) = await OneShot.RunCli(psi, text, ct, Limit, TimedOut);
+        var (code, output, error) = await OneShot.RunCli(psi, text, ct, Timeout.InfiniteTimeSpan);
         if (ct.IsCancellationRequested) return (null, null);
-        if (error == TimedOut) return (null, TimedOut);
         if (code != 0 || output.Trim().Length == 0) return (null, OneShot.OmpTail(error, output));
         return (output.Trim(), null);
     }
