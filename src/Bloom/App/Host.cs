@@ -894,7 +894,11 @@ internal sealed partial class Host
     {
         EcoMode.Off();
         Window.Dismiss();
-        if (chatWindow is not null) return chatWindow;
+        if (chatWindow is not null)
+        {
+            chatWindow.Reopen(); // hidden while an experiment ran (ChatWindow.HideWhileLabWorks)
+            return chatWindow;
+        }
         var last = Settings.Current.TabContinuesLastThread ? Recent(Chats.Latest) : null;
         chatWindow = new ChatWindow(this, t ?? last ?? Chats.New());
         chatWindow.Closed += (_, _) =>

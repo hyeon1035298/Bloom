@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -8,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Bloom.App;
 using Bloom.Core;
 using Bloom.Lab;
@@ -20,8 +22,8 @@ namespace Bloom.Ui;
 /// LabViews). 새 실험 shows the four kinds as cards over the picked kind's start panel; once started the screen has the
 /// page to itself under a bar with its name, its kind, its own tools and ⋯. A session is made when 새 실험 shows (the
 /// view needs its folder for inputs) and deleted again if it is left with nothing in it. A screen whose run goes on
-/// keeps running when another is opened (its row keeps its dot) until it ends or the window closes. The window is the
-/// views' ILabHost.
+/// keeps running when another is opened (its row keeps its dot) until it ends; closing the window while one runs only
+/// hides it (HideWhileLabWorks). The window is the views' ILabHost.
 internal sealed partial class ChatWindow : ILabHost
 {
     private bool labSide, labSwept, labFresh;
@@ -172,12 +174,48 @@ internal sealed partial class ChatWindow : ILabHost
         if (LabSideList.Untouched(v.Session)) LabStore.Delete(v.Session);
     }
 
-    /// The window closes: every screen stops (their sessions are saved as stopped), an empty 새 실험 session goes.
+    /// The window closes for good (nothing runs, or Bloom quits): every screen stops (their sessions are saved as
+    /// stopped), an empty 새 실험 session goes.
     private void CloseLab()
     {
         LeaveView();
         foreach (var v in labRunning.Values) v.Dispose();
         labRunning.Clear();
+    }
+
+    /// An experiment runs (on screen or left running off it) or the composer's question to a result is being answered.
+    private bool LabWorking => labCts is not null || labView?.Busy == true || labRunning.Values.Any(v => v.Busy);
+
+    /// Ticks while the window is hidden by HideWhileLabWorks: it closes for good once nothing runs.
+    private DispatcherTimer? labHiddenWatch;
+
+    /// The window closing (✕, Alt+F4) while an experiment runs only hides it: the run goes on and saves its result, the
+    /// window comes back as it was left (Reopen), and once nothing runs any more it closes for good. Quitting Bloom still
+    /// stops the runs (CloseLab).
+    private void HideWhileLabWorks(CancelEventArgs e)
+    {
+        if (host.Quitting || !LabWorking) return;
+        e.Cancel = true;
+        Hide();
+        if (labHiddenWatch is null)
+        {
+            labHiddenWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            labHiddenWatch.Tick += (_, _) =>
+            {
+                if (LabWorking) return;
+                labHiddenWatch.Stop();
+                Close();
+            };
+        }
+        labHiddenWatch.Start();
+    }
+
+    /// Opened again (Host) while hidden by HideWhileLabWorks: it shows as it was left.
+    public void Reopen()
+    {
+        if (labHiddenWatch is not { IsEnabled: true } watch) return;
+        watch.Stop();
+        Show();
     }
 
     /// The page as the screen is: before its start under 새 실험's kind cards, after it on its own.
@@ -650,6 +688,15 @@ internal sealed partial class ChatWindow : ILabHost
 
     // ── QA ──────────────────────────────────────────────────────────────────────────────────────
     internal void OpenSessionForQa(LabSession s) => OpenSession(s);
+
+    /// A screen made by the QA (a run that only says it runs) shown as a listed session's would be.
+    internal void ShowViewForQa(LabView view)
+    {
+        if (!labSide) SetSide(true, show: false);
+        LeaveView();
+        labFresh = false;
+        ShowView(view);
+    }
 
     /// The bar's tools as they read: a lab button's word, another's tip.
     internal IEnumerable<string> LabBarForQa => tools.Children.OfType<FrameworkElement>().Select(t => t is LabGhostButton b ? b.Label : t.ToolTip?.ToString() ?? "?");

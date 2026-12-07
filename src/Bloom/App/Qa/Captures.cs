@@ -44,6 +44,7 @@ internal static partial class Captures
         ["chatwin"] = ChatWindowScreens,
         ["lab"] = LabScreens,
         ["labmotion"] = LabMotionScreens,
+        ["labclose"] = LabCloseCheck,
         ["t3chat"] = T3ChatScreens,
         ["mine"] = MineScreens,
         ["snippets"] = SnippetScreens,
