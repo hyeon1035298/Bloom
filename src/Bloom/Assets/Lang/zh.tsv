@@ -3382,3 +3382,5 @@ Shows the limits T3 Code reports for the accounts it uses, and Bloom does not ch
 T3 could not finish the reply	T3 未能完成回复
 T3 did not start replying. Check the thread in T3 Code.	T3 没有开始回复。请在 T3 Code 中查看线程。
 Your next message will be sent as the answer to this question.	下一条消息会作为这个问题的回答。
+Needs refresh	待更新
+Received {0}. Updates while T3 runs on both PCs	{0} 获取。两台 PC 都开着 T3 时会自动更新。

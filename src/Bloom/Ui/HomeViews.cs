@@ -338,7 +338,7 @@ internal static class HomeViews
         {
             age = Theme.T(Tr("갱신 필요", "Needs refresh"), 11, Theme.P.TextFaint, Theme.Regular, false);
             string at = a.Fetched.ToString("g", System.Globalization.CultureInfo.CurrentCulture);
-            age.ToolTip = Tr($"{at} 에 받은 값입니다. 두 PC에서 T3가 켜져 있으면 갱신됩니다", $"Received {at}. Updates while T3 runs on both PCs");
+            age.ToolTip = Tr($"{at}에 받았습니다. 양쪽 PC에서 T3가 켜져 있으면 업데이트됩니다.", $"Received {at}. Updates while T3 runs on both PCs");
             age.Margin = new Thickness(6, 0, 0, 0);
         }
         else if (stale)

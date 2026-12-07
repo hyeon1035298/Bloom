@@ -3382,3 +3382,5 @@ Shows the limits T3 Code reports for the accounts it uses, and Bloom does not ch
 T3 could not finish the reply	T3 が返答を完了できませんでした
 T3 did not start replying. Check the thread in T3 Code.	T3 が返答を始めませんでした。T3 Code でスレッドを確認してください。
 Your next message will be sent as the answer to this question.	次のメッセージがこの質問への回答として送られます。
+Needs refresh	要更新
+Received {0}. Updates while T3 runs on both PCs	{0}に取得しました。両方の PC で T3 が起動していれば更新されます。
