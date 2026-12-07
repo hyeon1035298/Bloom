@@ -221,6 +221,7 @@ internal sealed partial class OnboardingWindow : Window
             case TutorialSteps.Looks: Looks(page); break;
             case TutorialSteps.Browser: BrowserPick(page); break;
             case TutorialSteps.Home: HomeTools(page); break;
+            case TutorialSteps.Columns: HomeColumnsPick(page); break;
             case TutorialSteps.Ai: Ais(page); break;
             case TutorialSteps.Lab: Lab(page); break;
             case TutorialSteps.Addons: AddonsPick(page); break;
@@ -240,6 +241,8 @@ internal sealed partial class OnboardingWindow : Window
 
     // ── the footer ──────────────────────────────────────────────────────────────────────────────
     private static readonly Brush HeroLine = HeroInk(0x12), HeroTrack = HeroInk(0x1F);
+    /// A step mark and the gap after it at most, and the room all of them have from the footer's start.
+    private const double MarkPitch = 22, MarkGap = 6, MarksRoom = 240;
 
     // the first page's light gray, thin: its hairline and step marks lie on the dark ground in both themes
     private static SolidColorBrush HeroInk(byte alpha)
@@ -258,15 +261,17 @@ internal sealed partial class OnboardingWindow : Window
         var look = start ? hero!.Look : Theme.P;
         line.Background = start ? HeroLine : Theme.P.Line;
         petals.Children.Clear();
-        for (int k = 0; k < ids.Count; k++) // the step marks: Row's selection bar, lying down
+        // the step marks: Row's selection bar, lying down; shorter when there are many, so they end before 건너뛰기
+        double pitch = Math.Min(MarkPitch, Math.Floor(MarksRoom / Math.Max(1, ids.Count)));
+        for (int k = 0; k < ids.Count; k++)
             petals.Children.Add(new Rectangle
             {
-                Width = 16,
+                Width = pitch - MarkGap,
                 Height = 3,
                 RadiusX = 1.5,
                 RadiusY = 1.5,
                 Fill = k == step ? look.Accent : start ? HeroTrack : Theme.P.EdgeStrong,
-                Margin = new Thickness(0, 0, 6, 0),
+                Margin = new Thickness(0, 0, MarkGap, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 SnapsToDevicePixels = true,
             });

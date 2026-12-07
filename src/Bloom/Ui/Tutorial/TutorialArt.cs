@@ -21,6 +21,7 @@ internal enum TutorialScene
     NotifyToApp, NotifyToTaskbar, NotifyCards, ThumbApprove, ThumbWindows, ThumbT3,
     KeyOpen, KeyTab, KeyMore, KeyLens, KeyClipboard, KeyHelp,
     LabImagePrompt, LabTypeQa, LabTaste, LabFrames, LabChat, LabLauncher, LabLens,
+    ColumnsOne, ColumnsTwo, ColumnsThree,
     DoneOpen, DoneAddons, DoneNotify,
 }
 
@@ -151,6 +152,9 @@ internal sealed partial class TutorialArt : FrameworkElement
             case TutorialScene.LabChat: Fixed(LabWhereWidth, LabWhereHeight, LabChat); break;
             case TutorialScene.LabLauncher: Fixed(LabWhereWidth, LabWhereHeight, LabLauncher); break;
             case TutorialScene.LabLens: Fixed(LabWhereWidth, LabWhereHeight, LabLens); break;
+            case TutorialScene.ColumnsOne: Fixed(ColumnsWidth, ColumnsHeight, () => Columns(1)); break;
+            case TutorialScene.ColumnsTwo: Fixed(ColumnsWidth, ColumnsHeight, () => Columns(2)); break;
+            case TutorialScene.ColumnsThree: Fixed(ColumnsWidth, ColumnsHeight, () => Columns(3)); break;
             case TutorialScene.DoneOpen: DoneOpen(); break;
             case TutorialScene.DoneAddons: DoneAddons(); break;
             case TutorialScene.DoneNotify: DoneNotify(); break;

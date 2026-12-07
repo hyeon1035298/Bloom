@@ -19,12 +19,17 @@ internal sealed partial class Launcher
     /// it shows or not (its next opening has the width).
     public static void SetHomeColumns(int count)
     {
-        if (current is { } w) w.PickColumns(count);
-        else
+        if (current is { } w)
         {
-            Settings.Current.HomeColumnCount = Math.Clamp(count, 1, Home.MaxColumns);
-            Settings.Save();
+            w.PickColumns(count);
+            return;
         }
+        // no launcher yet: the width it will open with, the list as wide as the window (as it is in both styles)
+        count = Math.Clamp(count, 1, Home.MaxColumns);
+        Settings.Current.HomeColumnCount = count;
+        if (WidthFor(count, 0, CursorMonitor()) is { } fit && fit.Width > Settings.Current.Width)
+            Settings.Current.Width = Math.Max(fit.Width, LauncherSize.MinWidth);
+        Settings.Save();
     }
 
     /// The columns the home shows at the list's width now (before the first layout: at the window's).
@@ -57,13 +62,8 @@ internal sealed partial class Launcher
         double window = (ActualWidth > 0 ? ActualWidth : Width) / Theme.Scale; // dip at 100 %, as the settings keep it
         double chrome = Math.Max(0, window - list); // the frame and margins around the list
         var mon = Handle != IntPtr.Zero ? Win32.MonitorFromWindow(Handle, Win32.MONITOR_DEFAULTTONEAREST) : CursorMonitor();
-        var info = new Win32.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Win32.MONITORINFO>() };
-        if (!Win32.GetMonitorInfo(mon, ref info)) return;
-        if (Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) != 0 || dpi == 0) dpi = 96;
-        double scale = dpi / 96.0 * Theme.Scale;
-        var work = info.rcWork;
-        int most = (int)Math.Floor((work.Right - work.Left) / scale);
-        int width = Math.Min((int)Math.Ceiling(need + chrome) + 1, most); // one more: rounding to pixels takes none from a column
+        if (WidthFor(count, chrome, mon) is not { } fit) return;
+        var (width, work, scale) = fit;
         var was = (Settings.Current.Width, Settings.Current.Height);
         if (width <= was.Width && width <= window) return;
         Settings.Current.Width = Math.Max(width, LauncherSize.MinWidth);
@@ -80,6 +80,21 @@ internal sealed partial class Launcher
         }
         host.Tools.LauncherSized(was, (Settings.Current.Width, Settings.Current.Height));
         host.Tools.Save();
+    }
+
+    /// The launcher's width (dip at 100 %, as Settings.Width keeps it) for `count` columns of ColumnMin with `chrome`
+    /// around the list, as far as the work area of `monitor` allows; with that work area and its scale (pixels per dip).
+    /// Null when the monitor cannot be read.
+    private static (int Width, Win32.RECT Work, double Scale)? WidthFor(int count, double chrome, IntPtr monitor)
+    {
+        var info = new Win32.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Win32.MONITORINFO>() };
+        if (!Win32.GetMonitorInfo(monitor, ref info)) return null;
+        if (Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) != 0 || dpi == 0) dpi = 96;
+        double scale = dpi / 96.0 * Theme.Scale;
+        var work = info.rcWork;
+        int most = (int)Math.Floor((work.Right - work.Left) / scale);
+        // one more: rounding to pixels takes none from a column
+        return (Math.Min((int)Math.Ceiling(count * HomeColumns.ColumnMin + chrome) + 1, most), work, scale);
     }
 
     private static IntPtr CursorMonitor()

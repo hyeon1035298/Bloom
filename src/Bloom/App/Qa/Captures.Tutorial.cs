@@ -156,6 +156,23 @@ internal static partial class Captures
                 {
                     host.AllDrivesForQa = null;
                 }
+                // 홈 나누기: as the launcher is now, then three picked (kept, and the launcher widened to hold them), in 이슬 too
+                await Page("05-columns", full, TutorialSteps.Columns);
+                var (columns0, width0) = (Settings.Current.HomeColumnCount, Settings.Current.Width);
+                try
+                {
+                    await Page("05-columns-3", full, TutorialSteps.Columns, _ => Launcher.SetHomeColumns(3), _ =>
+                    {
+                        if (Settings.Current.HomeColumnCount != 3) Fail("05-columns-3: the count was not kept");
+                        if (Settings.Current.Width < 3 * HomeColumns.ColumnMin) Fail($"05-columns-3: the launcher stayed {Settings.Current.Width} wide");
+                    });
+                    await Page("05-columns-dew", full, TutorialSteps.Columns, _ => SettingEffects.UiStyle(UiStyle.DewKey));
+                }
+                finally
+                {
+                    SettingEffects.UiStyle(style0);
+                    (Settings.Current.HomeColumnCount, Settings.Current.Width) = (columns0, width0);
+                }
                 await Page("06-ai-many", full, TutorialSteps.Ai);
                 await Page("06-ai-one", one, TutorialSteps.Ai);
                 await Page("06-ai-none", none, TutorialSteps.Ai);

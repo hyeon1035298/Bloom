@@ -6,10 +6,11 @@ namespace Bloom.Core;
 /// The tutorial's pages by id: which of them a PC shows and which an existing user has yet to see.
 internal static class TutorialSteps
 {
-    public const string Start = "start", Open = "open", Looks = "looks", Browser = "browser", Home = "home", Ai = "ai",
-        Lab = "lab", Addons = "addons", Notify = "notify", Keys = "keys", Done = "done";
+    public const string Start = "start", Open = "open", Looks = "looks", Browser = "browser", Home = "home", Columns = "columns",
+        Ai = "ai", Lab = "lab", Addons = "addons", Notify = "notify", Keys = "keys", Done = "done";
 
-    public static readonly string[] All = [Start, Open, Looks, Browser, Home, Ai, Lab, Addons, Notify, Keys, Done];
+    /// `Columns` (홈 나누기) is the first run's only: a home kept before it stays as it was, so an update does not bring it.
+    public static readonly string[] All = [Start, Open, Looks, Browser, Home, Columns, Ai, Lab, Addons, Notify, Keys, Done];
     /// What the first-run screens covered before the ids were recorded.
     public static readonly string[] Before = [Start, Open, Looks, Browser, Home, Ai, Done];
     /// Pages that can come back on their own after an update.
