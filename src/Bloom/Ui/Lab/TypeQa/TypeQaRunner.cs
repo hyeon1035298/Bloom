@@ -92,7 +92,7 @@ internal sealed class TypeQaRunner
         }
         if (moves.Count == 0) return Tr($"보정 {n}에서 AI가 옮길 글자를 주지 않았습니다. 다시 시도하세요.", $"In correction {n}, the AI suggested no glyphs to move. Please try again.");
         status(Tr($"보정 {n}, 글자를 옮겨 그리는 중", $"Correction {n}, redrawing"));
-        var measuring = chat.Begin(Tr("옮기고 다시 재기", "Move and measure"));
+        var measuring = chat.Begin(Tr("옮기고 다시 측정하기", "Move and measure"));
         string after = await TypeQaEngine.Place(pieces, TypeQaMoves.ToJson(moves), Path.Combine(dir, AfterPng), ct);
         status(Tr($"보정 {n}, 다시 재는 중", $"Correction {n}, measuring again"));
         var files = TypeQaSessionState.Files(session);
