@@ -164,6 +164,10 @@ Creating thread in T3…	T3 にスレッドを作成中…
 Could not reach T3 to create a thread.	T3 に接続できず、スレッドを作成できませんでした。
 T3 could not create the thread. Send the same message again to retry the request.	T3 がスレッドを作成できませんでした。同じメッセージを再送信すると同じリクエストで再試行します。
 {0} more tool(s) used	さらに {0} 個のツールを使用
+'Use T3 Code for AI chat' is off, so nothing was sent. Turn it on in Settings > AI or pick another model.	'AI チャットに T3 Code を使用' がオフのため送信しませんでした。設定 > AI でオンにするか、別のモデルを選んでください。
+T3 could not finish the reply	T3 が返答を完了できませんでした
+T3 did not start replying. Check the thread in T3 Code.	T3 が返答を始めませんでした。T3 Code でスレッドを確認してください。
+Your next message will be sent as the answer to this question.	次のメッセージがこの質問への回答として送られます。
 Antigravity threads are view-only. Please type directly in T3	Antigravity スレッドは閲覧専用です。T3 で直接入力してください
 Could not identify the T3 thread's model, so the message was not sent	T3 スレッドのモデルを確認できなかったため送信しませんでした
 Auto	自動
@@ -656,6 +660,9 @@ Recent Files	最近のファイル
 Recently copied	最近のコピー
 Ctrl+Alt+V All	Ctrl+Alt+V すべて
 Recent AI chats	最近の AI チャット
+Drop here, or select this row and press Ctrl+V	ここにドロップするか、この行を選んで Ctrl+V
+New experiment	新しい実験
+Design Lab	デザインラボ
 History	履歴
 No matching notifications	一致する通知がありません
 Task completions, limits, pending approvals, and custom command outputs appear here	作業完了・上限・承認待ち・カスタムコマンドの結果がここに溜まります
@@ -1379,6 +1386,7 @@ Recent notes · Click to open in Notes window · New note	最近のメモ · ク
 Player	プレーヤー
 Now playing track and playback controls · Shows media from other apps when Bloom is idle	再生中の曲と前へ · 再生 · 次へ · Bloomで再生していないときは他アプリの曲を表示
 List of Bloom features and commands	Bloomの機能一覧
+Start buttons for the four experiments and recent ones	4つの実験の開始ボタンと最近の実験
 Empty Note	空のメモ
 Search Result Order	検索結果の並び順
 Top 9 matches from apps, commands, Windows settings, folders, site shortcuts and custom commands	アプリ、コマンド、Windows の設定、フォルダ、サイトショートカット、ユーザーコマンドから一致する上位9件
@@ -1562,7 +1570,6 @@ Exchange rate updated just now	直近の為替レート
 Exchange rate from {0}h ago	{0}時間前の為替レート
 Exchange rate from {0}d ago	{0}日前の為替レート
 Claude · ChatGPT chat window · Continue past conversations	Claude · ChatGPT チャットウィンドウ · 過去の会話を再開
-Design Lab	デザインラボ
 Continue past conversations	過去の会話を再開
 Search Files	ファイル検索
 Open the Everything window	Everything ウィンドウを開く
@@ -1816,7 +1823,6 @@ Auto-saved · {0}	自動保存 · {0}
 Unsaved Changes	未保存の変更
 Your edits have not been saved to the file yet. Saving will overwrite the file with this text.	編集内容がまだファイルに保存されていません。保存するとファイルがこの内容で上書きされます。
 Don't save	保存しない
-Restore	元のサイズに戻す
 Checking AI usage…	AI 使用量を取得中…
 Failed to fetch usage · Check your Claude Code, Codex, or Antigravity CLI sign-in and click ↻ to retry	使用量の取得に失敗 · Claude Code、Codex、または Antigravity CLI のログイン状態を確認し、↻ をクリックして再試行してください
 Click to switch model group	クリックしてモデルグループを切り替え
@@ -1826,6 +1832,10 @@ Move later	後ろへ
 Change display name	表示名を変更
 Item count ({0}–{1})	表示件数 ({0}–{1})
 Show fewer	表示件数を減らす
+1 column	1列
+{0} columns	{0}列
+Columns	列
+Window too narrow, showing {0}	ウィンドウが狭いため{0}列で表示
 {0} ago	{0}前
 Last updated	最終更新
 Signed out — could not fetch usage	ログアウトされているため使用量を取得できませんでした
@@ -2006,14 +2016,13 @@ Add a note	メモを追加
 Start thread	スレッドを作成
 Starting…	作成中…
 Lab	ラボ
-New experiment	新しい実験
 New experiment (Ctrl+N)	新しい実験 (Ctrl+N)
 Search experiments	実験を検索
 Search chats and threads	チャットとスレッドを検索
 New chat (Ctrl+N)	新しいチャット (Ctrl+N)
+This address can't be used here.	この画面では使えないアドレスです。
 No experiments yet. Start with New experiment.	過去の実験はありません。新しい実験から始めてください。
 No matching experiments	一致する実験なし
-Untitled experiment	無題の実験
 More	その他
 Delete experiment	実験を削除
 Click again to delete.	もう一度押すと削除されます。
@@ -2094,9 +2103,10 @@ Apply	適用
 min	分
 hr	時間
 days	日
-Drag to resize columns · Double-click to reset	ドラッグして 2 列の幅を調整 · ダブルクリックでリセット
+Drag to resize columns, double-click to even them out	ドラッグで列幅を調整、ダブルクリックで均等幅に
 Combine with Ctrl · Alt · Shift · Win	Ctrl · Alt · Shift · Win と組み合わせる
 Press a different key combination	別のキーの組み合わせを押してください
+Set	設定
 Esc to cancel · Backspace to clear	Esc でキャンセル · Backspace で解除
 Click to change	クリックして変更
 Select all	すべて選択
@@ -2106,8 +2116,11 @@ Result · Enter to copy	結果 · Enter でコピー
 Expand	展開
 Collapse	折りたたむ
 Refresh	更新
+Restore	元のサイズに戻す
 Thinking {0}	思考 {0}
 Could not read the picture.	画像を読み込めませんでした。
+Drop or paste to open a new experiment, plus recent ones	ドロップか貼り付けで新しい実験を開き、最近の実験も表示
+Untitled experiment	無題の実験
 Picture	画像
 Picture, font file	画像、フォントファイル
 URL, picture, video	URL、画像、動画
@@ -2147,11 +2160,11 @@ Drop a picture here	画像をドロップしてください
 Paste with Ctrl+V or drop a PNG, JPG or WebP file	Ctrl+V で貼り付けるか、PNG、JPG、WebP ファイルをドロップしてください
 Choose a file	ファイルを選ぶ
 Change picture	画像を変更
+The AI is choosing a device and background	AI がデバイスと背景を選んでいます
 No answer from the AI	AI から回答がありませんでした
 Stopped	停止しました
 Could not get the picture	画像を取得できませんでした
 Could not read the picture	画像を読み込めませんでした
-The AI is choosing a device and background	AI がデバイスと背景を選んでいます
 Click to copy	クリックしてコピー
 Click to copy hex	クリックで hex をコピー
 Picture {0}	画像 {0}
@@ -2168,13 +2181,11 @@ Draw	描く
 Paste a prompt you usually use to match its style	普段使うプロンプトを貼るとその言い回しに合わせます
 How many times Claude compares its drawing with the reference and redraws it	Claude で描く際、参考画像と見比べて描き直す回数
 Example prompt	サンプルプロンプト
-Character picture	キャラクター画像
 Not suited for photos, people or real textures	写真、人物、実写の質感には不向き
 Reference picture	参考画像
 Drop a reference picture here	参考画像をドロップしてください
 Paste with Ctrl+V, or one PNG, JPG or WebP	Ctrl+V で貼り付け、または PNG、JPG、WebP を1枚
 Choose file	ファイルを選択
-Put in the L5 figure slot	L5 の人物枠に入れる
 Optional	任意
 Run again	やり直す
 Prompts updated.	プロンプトを更新しました。
@@ -2182,7 +2193,6 @@ Stopped. Please try again.	停止しました。もう一度お試しくださ�
 The AI did not respond. Please try again.	AI から応答がありませんでした。もう一度お試しください。
 ChatGPT is drawing	ChatGPT が描画中
 Claude is drawing in code	Claude がコードで描画中
-Filled when a character picture is added	キャラクター画像を入れると埋まります
 Click to collapse	クリックして折りたたむ
 Drop a video here	動画をドロップしてください
 Paste with Ctrl+V, or {0}	Ctrl+V で貼り付け、または {0}
@@ -2505,15 +2515,13 @@ Could not save the refreshed sign-in for this account yet. Try again shortly.	�
 Checking for {0} updates	{0} の新バージョンを確認中
 GitHub Releases	GitHub リリース
 Downloading {0}	{0} をダウンロード中
-Download	ダウンロード
 Failed to download {0}	{0} のダウンロードに失敗
 Retry Download	再ダウンロード
-Download {0} {1}	{0} {1} をダウンロード
-Downloaded from GitHub Releases, verified by Bloom, and installed	GitHub リリースからダウンロードし、Bloom が検証してからインストールします
-Download {0}	{0} をダウンロード
 Report an Issue on GitHub	GitHub で問題を報告
 Opens an issue in this add-on's repository · Version and status are pre-filled	このアドオンのリポジトリで Issue を開きます · バージョンと状態があらかじめ入力されます
 Open Issue	Issue を開く
+Download	ダウンロード
+Downloaded from GitHub Releases, verified by Bloom, and installed	GitHub リリースからダウンロードし、Bloom が検証してからインストールします
 Check your internet connection and try downloading again	インターネット接続を確認してもう一度ダウンロードしてください
 No release is available for download yet	まだダウンロードできるリリースがありません
 The downloaded file did not match the release checksum and was not installed	ダウンロードしたファイルがリリースの情報と一致しないためインストールしませんでした
@@ -2545,7 +2553,6 @@ Add by Name	名前で追加
 Invalid name	使用できない名前です
 Must be a file name ending with {0}	{0} で終わるファイル名のみ指定できます
 Already in the list	すでに一覧にあります
-Off · Click to set shortcut	オフ · クリックしてショートカットを設定
 Click and press another key combination, or press Delete to clear	クリックして別の組み合わせを押すか、Delete で消去します
 Shortcut already used by Bloom	Bloom で使用中のキー
 Appears here once the add-on has run	アドオンが一度起動するとここに表示されます
@@ -2738,8 +2745,7 @@ omp Installation Guide	omp インストール案内
 omp Path	omp のパス
 Leave blank to search in PATH	空欄にすると PATH から探します
 omp Model List · {0}	omp モデル一覧 · {0}個
-Press Enter to close	Enter で閉じる
-omp models shown in the model menu · Press Enter to edit	モデルメニューに表示される omp モデル · Enter で編集
+omp models shown in the model menu	モデルメニューに表示される omp モデル
 Replies using the default model configured in omp	omp に設定されたデフォルトモデルで応答します
 omp Model List	omp モデル一覧
  · Not in omp list (kept as-is)	 · omp 一覧になし (そのまま維持)
@@ -2830,7 +2836,7 @@ Browser for Opening Links	リンクを開くブラウザー
 Choose from browsers installed on this PC · Opens web searches and links directly in this browser	この PC にインストールされているブラウザーから選択 · ウェブ検索とリンクをこのブラウザーで直接開きます
 Download Site Icons	サイトアイコンを取得
 Downloads each shortcut's icon once from that site and keeps it on this PC	ショートカットのサイトからアイコンを一度だけ取得し、この PC に保存します
-Keyword + Space + query (e.g. yt cat) · {0} shortcuts · Press Enter to manage in Launcher	キーワード + スペース + 検索語 (例: yt 猫) · {0}件 · Enter でランチャーから管理
+Keyword + Space + query (e.g. yt cat), {0} shortcuts, manage in the launcher	キーワード + Space + 検索語（「yt 猫」など）、{0}件、ランチャーで管理
 Favorite Icons	お気に入りアイコン
 Icon Style	アイコンスタイル
 Glyph icon background	イラストアイコンの背景
@@ -2882,6 +2888,7 @@ Select an app · folder · command · window layout in Launcher and press Ctrl+K
 Click to change · Backspace to clear	クリックして変更 · Backspace で消去
 AI Chat opened with Tab, translation, and AI Quick Actions	Tab で開く AI チャットと翻訳、AI クイックアクション
 AI for New Chats	新しい会話の AI
+omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, and Ctrl+M switches the model.	omp は oh-my-pi の CLI です。Ctrl+Shift+M で AI、Ctrl+M でモデルを切り替えます。
 Ctrl+Shift+M to switch AI · Ctrl+M to select model	Ctrl+Shift+M で AI を変更 · Ctrl+M でモデルを選択
 Claude Code Installation Guide	Claude Code インストール案内
 Codex Installation Guide	Codex インストール案内
@@ -2891,6 +2898,10 @@ Generate Chat Titles with AI	AI で会話のタイトルを生成
 Generates a title from the conversation content. Updates only when starting a new task.	会話の内容からタイトルを付けます。新しい作業を始めたときだけ変わります。
 T3 Code Connection	T3 Code 連携
 Send to T3 Code threads, answer questions, and stop runs from work cards and the taskbar add-on	作業カードやタスクバーアドオンから T3 Code のスレッドへの送信、質問への回答、停止を行います
+Use T3 Code for AI chat	AI チャットに T3 Code を使用
+New chats and Quick AI run as T3 Code threads. As in T3 Code, they can edit files and run commands without asking	新しいチャットとクイック AI は T3 Code のスレッドとして実行されます。T3 Code と同じく、確認なしでファイルを編集したりコマンドを実行したりすることがあります
+Usage from T3 Code	T3 Code から使用量を取得
+Shows the limits T3 Code reports for the accounts it uses, and Bloom does not check them itself	T3 Code で使うアカウントは T3 から受け取った上限を表示し、Bloom からは別に確認しません
 Other AIs & Advanced	他の AI と詳細設定
 Chat Memory Unload Timeout	会話メモリの解放時間
  · Uses ChatGPT sign-in	 · ChatGPT ログインで使用
@@ -2925,7 +2936,7 @@ How often the screen is re-read (reading uses no quota · translates only when t
 PC Actions · MCP	PC 操作 · MCP
 Launch apps, organize files, and use timers on this PC from AI Chat	AI チャットからこの PC のアプリ起動、ファイル整理、タイマーを使用します
 Enabled Chats	使用するチャット
-~+250–500 tokens per request	リクエストごとに約 +250〜500 トークン
+Click to turn on or off. When on, a chat uses about 250–500 more tokens per request.	クリックしてオンとオフを切り替えます。オンにしたチャットでは、リクエストごとに約 250〜500 トークン多く使います。
 Permissions	権限
 Files · Commands · Other MCP tools apply only to API chats	ファイル · コマンド · 他の MCP ツールは API チャットにのみ適用
 Ask Every Time	毎回確認する
@@ -3036,7 +3047,7 @@ Opens that session's chat in the taskbar usage popup	そのセッションのチ
 Version, updates, and help	バージョン、アップデート、ヘルプ
 Version	バージョン
 Release notes	更新履歴
-Loads release notes from GitHub · Also shown once on first launch after an update · Press Enter to view	バージョンごとの変更内容を GitHub から読み込みます · アップデート後の初回起動時にも一度表示されます · Enter で表示
+Loads release notes from GitHub. Also shown once on first launch after an update.	GitHub からバージョンごとの変更点を読み込みます。アップデート後の初回起動時にも一度表示します。
 Bloom is MIT licensed · Taskbar add-on PillTaskbar is a separate GPL-3.0 program	Bloom は MIT ライセンスです · タスクバーアドオン PillTaskbar は GPL-3.0 の別プログラムです
 Help	ヘルプ
 Report an issue	問題を報告
@@ -3046,11 +3057,11 @@ Paste into the opened page (Ctrl+V)	開いたページに貼り付けてくだ�
 Never unload · Uses 150–300 MB per active chat	解放しない · チャットごとに 150〜300 MB 使用
 Unloads memory for chats inactive for {0} · Keeps history · Next reply takes a few extra seconds · 0 to never unload	{0}使っていないチャットのメモリを解放 · 履歴は保持 · 次回の最初の応答が数秒遅くなります · 0 で解放しない
 Auto-update is available when Bloom is installed via the installer · Open releases page	自動アップデートはインストーラーでインストールした Bloom で利用可能 · リリースページを開く
-Up to date · Press Enter to check for updates	最新バージョン · Enter でアップデートを確認
+Up to date, check for updates	最新バージョン、アップデートを確認
 Downloading new version ({0})…	新しいバージョン ({0}) をダウンロード中…
 New version {0} ready · Click to restart	新しいバージョン {0} の準備完了 · クリックして再起動
 Update check failed · Check your internet connection and try again	アップデートの確認に失敗しました · インターネット接続を確認してもう一度お試しください
-Press Enter to check for Bloom and add-on updates from GitHub Releases	Enter で Bloom とアドオンのアップデートを確認します。GitHub リリースから新しいバージョンを探します
+Checks for Bloom and add-on updates on GitHub Releases.	GitHub Releases で Bloom とアドオンのアップデートを確認します。
 Check for updates on startup	起動時にアップデートを確認
 Checks once after launch · Downloads new versions and applies them on next launch	起動後に一度確認 · 新しいバージョンをダウンロードし、次回起動時に適用
 Press Ctrl+K › ‘Play in Mini Player’ on an audio file in search results. Audio files are only read, never modified.	ファイル検索結果のオーディオファイルで Ctrl+K ›「ミニプレーヤーで再生」を選択します。音楽ファイルは読み取りのみ行います。
@@ -3113,6 +3124,9 @@ Show taskbar on	タスクバーの呼び出し
 Show on island	アイランドに表示する項目
 Opacity on hover	ホバー時の透過度
 0 keeps it solid; 100 makes it fully transparent	0 でそのまま、100 で完全に透けます
+Font	フォント
+Used for the island's clock and text.	アイランドの時計と文字に使います。
+Not installed	未インストール
 Island color	アイランドの色
 {0} modified	変更した項目 {0} 件
 Disconnected	未接続
@@ -3142,6 +3156,7 @@ Details	詳細
 Feature disabled · Enable in Features	オフの機能 ·「機能」でオンにする
 Already in use by another app — press a different combination	他のアプリが既に使用しています — 別の組み合わせを押してください
 No matching settings	一致する設定がありません
+Tools & Add-ons	ツールとアドオン
 Drag to reorder	ドラッグして順序を変更
 Move Up (Ctrl+↑)	上へ (Ctrl+↑)
 Move Down (Ctrl+↓)	下へ (Ctrl+↓)
@@ -3245,6 +3260,25 @@ No active timers or reminders	進行中のタイマー・リマインダーは�
 Detach from launcher	ランチャーから切り離す
 Always on top	常に手前に表示
 Attach to launcher	ランチャーに結合
+Home Columns	ホームの列
+Choose how many columns to use for home blocks.	ホームのブロックを何列で並べるか選びます。
+Blocks stacked	ブロック縦並び
+2 columns	2列
+Blocks side by side	ブロック横並び
+3 columns	3列
+Widens the launcher	ランチャー幅を拡大
+You can change this anytime in Edit Home.	ホームを編集からいつでも変更できます。
+Run four design experiments with your AI subscription.	AI サブスクリプションで4つのデザイン実験を試せます。
+Turns an image into layer prompts	画像からレイヤープロンプトを作成
+Measures spacing and size	文字の間隔とサイズを計測
+Pulls colors, fonts, and rules	色、フォント、ルールを抽出
+Puts a screenshot in a device frame	画像を端末フレームに配置
+Where to open	開く場所
+AI chat	AI チャット
+‘Lab’ tab	「ラボ」タブ
+Search ‘Design Lab’	「デザインラボ」を検索
+‘Send to Design Lab’	「デザインラボに送る」
+Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.	ホームを編集の「+ ブロックを追加」から、ラボのブロックをホームに置けます。
 Add features to Windows. Selected add-ons are downloaded when you finish.	Windows に機能を追加します。オンにしたものは完了時にダウンロードされます。
 You can turn them off anytime in Settings.	設定からいつでもオフにできます。
 Turned on	オンになっています
@@ -3315,10 +3349,10 @@ Arrange windows	ウィンドウを並べる
 Features on Home	ホームに置く機能
 Turned-on features appear right when you open Bloom.	オンにした機能は Bloom を開くとすぐに表示されます。
 Home row	ホーム表示
+An administrator prompt appears once when you finish.	完了時に管理者権限の確認画面が一度表示されます。
 Later in the launcher, press Ctrl+K to remove items or drag to reorder.	あとでランチャーで Ctrl+K から外したり、ドラッグして順番を変えられます。
 AI Apps	AI アプリ
 Chat and translate using the AI apps found on this PC.	検出された AI でチャットや翻訳ができます。
-Not installed	未インストール
 Install guide ↗	導入ガイド ↗
 Translation & quick AI actions	翻訳と AI クイック操作
 Sign in with your own account in each app.	ログインは各アプリで自分のアカウントで行います。
@@ -3334,51 +3368,3 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
-Drop here, or select this row and press Ctrl+V	ここにドロップするか、この行を選んで Ctrl+V
-Start buttons for the four experiments and recent ones	4つの実験の開始ボタンと最近の実験
-1 column	1列
-{0} columns	{0}列
-Columns	列
-Window too narrow, showing {0}	ウィンドウが狭いため{0}列で表示
-This address can't be used here.	この画面では使えないアドレスです。
-Drag to resize columns, double-click to even them out	ドラッグで列幅を調整、ダブルクリックで均等幅に
-Set	設定
-Drop or paste to open a new experiment, plus recent ones	ドロップか貼り付けで新しい実験を開き、最近の実験も表示
-omp models shown in the model menu	モデルメニューに表示される omp モデル
-Keyword + Space + query (e.g. yt cat), {0} shortcuts, manage in the launcher	キーワード + Space + 検索語（「yt 猫」など）、{0}件、ランチャーで管理
-omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, and Ctrl+M switches the model.	omp は oh-my-pi の CLI です。Ctrl+Shift+M で AI、Ctrl+M でモデルを切り替えます。
-Click to turn on or off. When on, a chat uses about 250–500 more tokens per request.	クリックしてオンとオフを切り替えます。オンにしたチャットでは、リクエストごとに約 250〜500 トークン多く使います。
-Loads release notes from GitHub. Also shown once on first launch after an update.	GitHub からバージョンごとの変更点を読み込みます。アップデート後の初回起動時にも一度表示します。
-Up to date, check for updates	最新バージョン、アップデートを確認
-Checks for Bloom and add-on updates on GitHub Releases.	GitHub Releases で Bloom とアドオンのアップデートを確認します。
-Font	フォント
-Used for the island's clock and text.	アイランドの時計と文字に使います。
-Tools & Add-ons	ツールとアドオン
-Home Columns	ホームの列
-Choose how many columns to use for home blocks.	ホームのブロックを何列で並べるか選びます。
-Blocks stacked	ブロック縦並び
-2 columns	2列
-Blocks side by side	ブロック横並び
-3 columns	3列
-Widens the launcher	ランチャー幅を拡大
-You can change this anytime in Edit Home.	ホームを編集からいつでも変更できます。
-Run four design experiments with your AI subscription.	AI サブスクリプションで4つのデザイン実験を試せます。
-Turns an image into layer prompts	画像からレイヤープロンプトを作成
-Measures spacing and size	文字の間隔とサイズを計測
-Pulls colors, fonts, and rules	色、フォント、ルールを抽出
-Puts a screenshot in a device frame	画像を端末フレームに配置
-Where to open	開く場所
-AI chat	AI チャット
-‘Lab’ tab	「ラボ」タブ
-Search ‘Design Lab’	「デザインラボ」を検索
-‘Send to Design Lab’	「デザインラボに送る」
-Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.	ホームを編集の「+ ブロックを追加」から、ラボのブロックをホームに置けます。
-An administrator prompt appears once when you finish.	完了時に管理者権限の確認画面が一度表示されます。
-Use T3 Code for AI chat	AI チャットに T3 Code を使用
-New chats and Quick AI run as T3 Code threads. As in T3 Code, they can edit files and run commands without asking	新しいチャットとクイック AI は T3 Code のスレッドとして実行されます。T3 Code と同じく、確認なしでファイルを編集したりコマンドを実行したりすることがあります
-Usage from T3 Code	T3 Code から使用量を取得
-Shows the limits T3 Code reports for the accounts it uses, and Bloom does not check them itself	T3 Code で使うアカウントは T3 から受け取った上限を表示し、Bloom からは別に確認しません
-'Use T3 Code for AI chat' is off, so nothing was sent. Turn it on in Settings > AI or pick another model.	'AI チャットに T3 Code を使用' がオフのため送信しませんでした。設定 > AI でオンにするか、別のモデルを選んでください。
-T3 could not finish the reply	T3 が返答を完了できませんでした
-T3 did not start replying. Check the thread in T3 Code.	T3 が返答を始めませんでした。T3 Code でスレッドを確認してください。
-Your next message will be sent as the answer to this question.	次のメッセージがこの質問への回答として送られます。

@@ -13,9 +13,6 @@ internal static partial class PromptAnswerParser
 {
     public const int Slots = 9;
 
-    /// The slot of the character picture; its prompt stays empty without one.
-    public const int CharacterSlot = 5;
-
     public static (PromptAnswer? answer, string? error) Parse(string text)
     {
         string? json = JsonBlock.Find(text);

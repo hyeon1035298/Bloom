@@ -43,6 +43,7 @@ internal static partial class Captures
         ["chat"] = ChatScreens,
         ["chatwin"] = ChatWindowScreens,
         ["lab"] = LabScreens,
+        ["labmotion"] = LabMotionScreens,
         ["t3chat"] = T3ChatScreens,
         ["mine"] = MineScreens,
         ["snippets"] = SnippetScreens,

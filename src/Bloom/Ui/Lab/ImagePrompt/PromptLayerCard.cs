@@ -74,7 +74,7 @@ internal sealed class PromptLayerCard : SmoothBorder
     {
         bool empty = layer.Prompt.Length == 0;
         name.Text = layer.Name.Length > 0 ? layer.Name : layer.Id;
-        prompt.Text = !empty ? layer.Prompt : layer.Id == "L5" ? Tr("캐릭터 이미지를 넣으면 채워짐", "Filled when a character picture is added") : Tr("비어 있음", "Empty");
+        prompt.Text = !empty ? layer.Prompt : Tr("비어 있음", "Empty");
         prompt.Foreground = empty ? Theme.P.TextFaint : Theme.P.Text;
         prompt.TextTrimming = open && !empty ? TextTrimming.None : TextTrimming.CharacterEllipsis;
         prompt.TextWrapping = open && !empty ? TextWrapping.Wrap : TextWrapping.NoWrap;

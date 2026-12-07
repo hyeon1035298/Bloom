@@ -66,7 +66,7 @@ internal sealed class TypeQaResultPanel : Grid
             left.Children.Add(Picture(round.Picture, round.Number == 0 ? Tr("원본", "Original") : before ? Tr($"보정 {round.Number} 전", $"Before correction {round.Number}") : Tr($"보정 {round.Number} 후", $"After correction {round.Number}")));
         }
         else if (input is not null) left.Children.Add(Picture(input, Tr("원본", "Original")));
-        if (status is not null) left.Children.Add(Line(status, Theme.P.TextDim));
+        if (status is not null) left.Children.Add(Working(status));
         if (error is not null) left.Children.Add(TypeQaLook.Card(Selectable(error), new Thickness(16, 14, 16, 14)));
         if (round is not null) Checks(round.Parsed);
     }
@@ -206,6 +206,18 @@ internal sealed class TypeQaResultPanel : Grid
         foreach (var f in rest) right.Children.Add(new TypeQaCheckCard(f, this.open));
         foreach (var (check, title, reason) in r.Skipped)
             right.Children.Add(Line(Tr($"적용 안 함, {check} {title}, {reason}", $"Not applied, {check} {title}, {reason}"), Theme.P.TextFaint));
+    }
+
+    /// What is under way, after a turning ring.
+    private static StackPanel Working(string text)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 4, 0, 10) };
+        row.Children.Add(new WorkRing(12, 1.5, Theme.P.Accent) { VerticalAlignment = VerticalAlignment.Center });
+        var t = TypeQaLook.Text(text, TypeQaLook.Small + 0.5, Theme.P.TextDim);
+        t.Margin = new Thickness(8, 0, 0, 0);
+        t.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(t);
+        return row;
     }
 
     private static TextBlock Line(string text, Brush color)

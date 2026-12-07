@@ -22,7 +22,7 @@ internal sealed class FramesView : LabView
     private const double ToolIcon = 12;
 
     private readonly FramesStartPanel start;
-    private readonly FramesWorkingPanel working = new();
+    private readonly LabWorkingPanel working = new(Tr("AI가 기기와 배경을 고르고 있습니다", "The AI is choosing a device and background"));
     private FramesResultPanel? result;
     private CancellationTokenSource? run;
     private bool busy;

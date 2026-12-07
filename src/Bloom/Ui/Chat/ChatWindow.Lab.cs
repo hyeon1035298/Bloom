@@ -338,6 +338,9 @@ internal sealed partial class ChatWindow : ILabHost
 
     private bool LabBusy(LabSession s) => labRunning.ContainsKey(s.Id) || (labView?.Session.Id == s.Id && labView.Busy) || s.Status == LabStatus.Running;
 
+    /// The turning ring before a running experiment in the list.
+    private const double BusyRing = 10;
+
     /// One session on one line, as a conversation's: a ring while it runs, its name, its model and when it was made; ⋯
     /// and 지우기 (two clicks) under the pointer.
     private SmoothBorder LabItem(LabSession s)
@@ -351,7 +354,7 @@ internal sealed partial class ChatWindow : ILabHost
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (busy)
-            g.Children.Add(new Ellipse { Width = 7, Height = 7, Stroke = mark, StrokeThickness = 1.6, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, ToolTip = Tr("실행 중", "Running") });
+            g.Children.Add(new WorkRing(BusyRing, 1.6, mark) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, ToolTip = Tr("실행 중", "Running") });
         FrameworkElement title = labRenaming == s.Id ? LabRenameBox(s) : Theme.T(SessionTitle(s), 13, ink, on ? Theme.Semi : Theme.Regular);
         title.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(title, 1);

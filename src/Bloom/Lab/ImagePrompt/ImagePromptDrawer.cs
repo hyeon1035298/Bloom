@@ -52,12 +52,12 @@ internal static partial class ImagePromptDrawer
         return (Math.Max(1, (int)Math.Round(refWidth * k)), Math.Max(1, (int)Math.Round(refHeight * k)));
     }
 
-    /// One picture by ChatGPT. `character`: the character picture when there is one, which the picture should use.
-    public static async Task<string?> WithChatGpt(LabSession s, string prompt, string? character, Action<LabResult> added, CancellationToken ct)
+    /// One picture by ChatGPT.
+    public static async Task<string?> WithChatGpt(LabSession s, string prompt, Action<LabResult> added, CancellationToken ct)
     {
         int n = NextNumber(s);
         string dir = RoundFolder(s, n);
-        var (png, error) = await CodexImage.Generate(prompt, character, dir, ct);
+        var (png, error) = await CodexImage.Generate(prompt, null, dir, ct);
         if (png is null) return error;
         Add(s, n, png, ChatGptNote, added);
         return null;

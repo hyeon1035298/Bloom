@@ -187,12 +187,10 @@ internal sealed class ImagePromptResultPane : Grid
 
     private void Tick()
     {
-        if (elapsed is not null) elapsed.Text = Clock((DateTime.Now - since).TotalSeconds);
-        if (drawElapsed is not null) drawElapsed.Text = Clock((Environment.TickCount64 - drawSince) / 1000.0);
+        if (elapsed is not null) elapsed.Text = LabWorkingPanel.Clock(DateTime.Now - since);
+        if (drawElapsed is not null) drawElapsed.Text = LabWorkingPanel.Clock(TimeSpan.FromMilliseconds(Environment.TickCount64 - drawSince));
         if (elapsed is null && drawElapsed is null) clock.Stop();
     }
-
-    private static string Clock(double seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 
     private void PaintPrompts()
     {
@@ -242,16 +240,19 @@ internal sealed class ImagePromptResultPane : Grid
     /// The AI is at work: a line and the time it has taken.
     private SmoothBorder Working()
     {
-        elapsed = Theme.T(Clock((DateTime.Now - since).TotalSeconds), 12, Theme.P.TextFaint, Theme.Regular, false);
+        elapsed = Theme.T(LabWorkingPanel.Clock(DateTime.Now - since), 12, Theme.P.TextFaint, Theme.Regular, false);
         elapsed.Margin = new Thickness(10, 0, 0, 0);
         clock.Start();
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(Theme.Sparkle(13, Theme.P.Accent));
+        row.Children.Add(new WorkRing(13, 1.5, Theme.P.Accent) { VerticalAlignment = VerticalAlignment.Center });
         var text = Theme.T(Tr("AI가 프롬프트를 쓰는 중", "The AI is writing the prompts"), 13, Theme.P.Text, Theme.Regular, false);
         text.Margin = new Thickness(9, 0, 0, 0);
         row.Children.Add(text);
         row.Children.Add(elapsed);
-        return new SmoothBorder { Role = () => Radii.Card(12), Background = Theme.P.Card, Padding = new Thickness(14, 14, 14, 15), Child = row };
+        var stack = new StackPanel();
+        stack.Children.Add(row);
+        stack.Children.Add(new WorkLine { Working = true, Margin = new Thickness(0, 14, 0, 0) });
+        return new SmoothBorder { Role = () => Radii.Card(12), Background = Theme.P.Card, Padding = new Thickness(14, 14, 14, 15), Child = stack };
     }
 
     private SmoothBorder Failed(string message)
@@ -317,10 +318,10 @@ internal sealed class ImagePromptResultPane : Grid
     private FrameworkElement DrawWait(string text)
     {
         clock.Start();
-        drawElapsed = Theme.T(Clock((Environment.TickCount64 - drawSince) / 1000.0), 12, Theme.P.TextFaint, Theme.Regular, false);
+        drawElapsed = Theme.T(LabWorkingPanel.Clock(TimeSpan.FromMilliseconds(Environment.TickCount64 - drawSince)), 12, Theme.P.TextFaint, Theme.Regular, false);
         drawElapsed.Margin = new Thickness(10, 0, 0, 0);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-        row.Children.Add(Theme.Sparkle(12, Theme.P.Accent));
+        row.Children.Add(new WorkRing(12, 1.5, Theme.P.Accent) { VerticalAlignment = VerticalAlignment.Center });
         var t = Theme.T(text, 12, Theme.P.TextDim, Theme.Regular, false);
         t.Margin = new Thickness(8, 0, 0, 0);
         row.Children.Add(t);
