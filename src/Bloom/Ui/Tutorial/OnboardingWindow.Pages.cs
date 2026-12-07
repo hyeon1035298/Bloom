@@ -266,7 +266,7 @@ internal sealed partial class OnboardingWindow
         // only while Bloom's built-in Everything is the one that finds files and its service is not running yet; like the
         // add-ons it is held until the last button, which asks Windows once
         if (host.AllDrivesOffered)
-            page.Children.Add(Under(ThumbRow.Switched(null, Host.AllDrivesLabel, Tr("마칠 때 관리자 승인 창이 한 번 뜹니다", "An administrator approval window appears once when you finish"),
+            page.Children.Add(Under(ThumbRow.Switched(null, Host.AllDrivesLabel, Tr("마칠 때 관리자 승인 창이 한 번 뜹니다.", "An administrator prompt appears once when you finish."),
                 Choices.AllDrives, v => Choices.AllDrives = v), 8));
         page.Children.Add(Under(TutorialParts.Note(Tr("나중에 런처에서 Ctrl+K로 빼거나 끌어서 순서를 바꿀 수 있습니다.", "Later in the launcher, press Ctrl+K to remove items or drag to reorder.")), 8));
     }

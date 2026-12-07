@@ -86,6 +86,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 - The AI usage block shows how much of your 5-hour and weekly quota is left for each Claude and ChatGPT account. You can add multiple accounts and monitor them side by side.
 - The token block counts your local Claude Code and Codex usage logs on this PC and estimates what those tokens would cost at standard API rates. It is off by default and can be turned on whenever you need it.
 - Press Ctrl+E to rearrange blocks on the home view, hide ones you don't need, or bring them back.
+- In Edit Home (Ctrl+E), split the home into 1, 2, or 3 columns and add Design Lab blocks that start an experiment when you drop or paste a file on them.
 
 ### Bloom Lens and the color picker
 

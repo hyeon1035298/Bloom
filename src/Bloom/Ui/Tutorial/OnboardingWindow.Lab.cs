@@ -15,16 +15,16 @@ internal sealed partial class OnboardingWindow
     private void Lab(StackPanel page)
     {
         page.Children.Add(TutorialParts.Header(Tr("디자인 실험실", "Design Lab"),
-            Tr("AI 구독으로 디자인 실험 네 가지를 돌립니다.", "Runs four design experiments on your AI subscription."), NewTag));
+            Tr("AI 구독으로 4가지 디자인 실험을 해 볼 수 있습니다.", "Run four design experiments with your AI subscription."), NewTag));
         double scene = UpdateOnly ? LabSceneLow : LabScene, whereScene = UpdateOnly ? LabWhereSceneLow : LabWhereScene;
 
         var kinds = Under(new TileGrid(4, 8, 8), 18);
         void Kind(LabKind kind, TutorialScene picture, string about) =>
             kinds.Add(new PictureTile(TutorialArt.For(picture, 132, scene), scene, LabKindText.Name(kind), about));
         // the tour's short lines, one line each in Korean (the lab's own are longer than a quarter of the page has room for)
-        Kind(LabKind.ImagePrompt, TutorialScene.LabImagePrompt, Tr("레이어 프롬프트 만듦", "Turns a picture into layer prompts"));
+        Kind(LabKind.ImagePrompt, TutorialScene.LabImagePrompt, Tr("레이어 프롬프트 만듦", "Turns an image into layer prompts"));
         Kind(LabKind.TypeQa, TutorialScene.LabTypeQa, Tr("글자 간격과 크기를 잼", "Measures spacing and size"));
-        Kind(LabKind.Taste, TutorialScene.LabTaste, Tr("색, 글꼴, 규칙을 뽑음", "Pulls colors, fonts and rules"));
+        Kind(LabKind.Taste, TutorialScene.LabTaste, Tr("색, 글꼴, 규칙을 뽑음", "Pulls colors, fonts, and rules"));
         Kind(LabKind.Frames, TutorialScene.LabFrames, Tr("기기 화면에 넣음", "Puts a screenshot in a device frame"));
         page.Children.Add(kinds);
 
@@ -37,7 +37,7 @@ internal sealed partial class OnboardingWindow
         Where(TutorialScene.LabLens, "Bloom Lens", Tr("‘실험실로 보내기’", "‘Send to Design Lab’"));
         page.Children.Add(where);
 
-        page.Children.Add(Under(TutorialParts.Note(Tr("홈 편집의 ‘+ 블록 추가’로 실험실 블록을 홈에 둘 수 있습니다.",
-            "Put Lab blocks on the home with ‘+ Add Block’ in Edit Home.")), 14));
+        page.Children.Add(Under(TutorialParts.Note(Tr("홈 편집에서 ‘+ 블록 추가’로 실험실 블록을 홈에 둘 수 있습니다.",
+            "Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.")), 14));
     }
 }

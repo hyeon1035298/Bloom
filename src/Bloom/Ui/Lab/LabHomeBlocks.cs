@@ -25,7 +25,7 @@ internal static class LabHomeBlocks
     public sealed record Drop(LabKind Kind);
 
     /// What a kind block says it does, in 홈 편집's "+ 블록 추가" (its name says which experiment).
-    public static string About => Tr("끌어 놓거나 붙여 넣으면 새 실험이 열림, 최근 실험", "Drop or paste to open a new experiment, with recent experiments");
+    public static string About => Tr("끌어 놓거나 붙여 넣어 새 실험 열기, 최근 실험 표시", "Drop or paste to open a new experiment, plus recent ones");
 
     public static string Key(LabKind kind) => KindPrefix + kind.Key();
 

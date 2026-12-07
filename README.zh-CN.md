@@ -86,6 +86,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - AI 用量块会按账户显示 Claude 和 ChatGPT 的 5 小时额度和每周额度还剩多少，支持添加多个账户同屏查看。
 - Token 块会统计这台电脑上 Claude Code 和 Codex 的本地使用记录，并按官方 API 价格折算出相当于多少费用。该区块默认关闭，需要时可以随时开启。
 - 按 Ctrl+E 可以自由调整主页各个区块的排列顺序，或者隐藏、恢复区块。
+- 在编辑主页（Ctrl+E）中，可将主页分为1列、2列或3列，还能添加设计实验室区块，拖放或粘贴文件即可直接开始实验。
 
 ### Bloom Lens 和取色器
 

@@ -3334,3 +3334,43 @@ What's this error?	这报错啥意思
 Path not found.	提示找不到路径
 Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
+Drop here, or select this row and press Ctrl+V	拖放到这里，或选中此行按 Ctrl+V
+Start buttons for the four experiments and recent ones	四个实验的开始按钮和最近实验
+1 column	1列
+{0} columns	{0}列
+Columns	列
+Window too narrow, showing {0}	窗口较窄，显示为{0}列
+This address can't be used here.	此页面无法使用该地址。
+Drag to resize columns, double-click to even them out	拖动调整列宽，双击均分宽度
+Set	设置
+Drop or paste to open a new experiment, plus recent ones	拖放或粘贴即可打开新实验，并显示最近实验
+omp models shown in the model menu	模型菜单中显示的 omp 模型
+Keyword + Space + query (e.g. yt cat), {0} shortcuts, manage in the launcher	关键词 + 空格 + 搜索词（如 yt 猫），共 {0} 个，在启动器中管理
+omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, and Ctrl+M switches the model.	omp 是 oh-my-pi 的 CLI。按 Ctrl+Shift+M 切换 AI，按 Ctrl+M 切换模型。
+Click to turn on or off. When on, a chat uses about 250–500 more tokens per request.	点击开启或关闭。开启的对话每次请求会多用约 250~500 个 token。
+Loads release notes from GitHub. Also shown once on first launch after an update.	从 GitHub 获取各版本更新记录。更新后首次打开时也会显示一次。
+Up to date, check for updates	已是最新版本，可检查更新
+Checks for Bloom and add-on updates on GitHub Releases.	在 GitHub Releases 检查 Bloom 和插件的更新。
+Font	字体
+Used for the island's clock and text.	用于灵动岛的时钟和文字。
+Tools & Add-ons	工具与插件
+Home Columns	主页分列
+Choose how many columns to use for home blocks.	选择主页区块按几列排列。
+Blocks stacked	区块上下排列
+2 columns	2列
+Blocks side by side	区块左右并排
+3 columns	3列
+Widens the launcher	启动器会变宽
+You can change this anytime in Edit Home.	随时可以在编辑主页中修改。
+Run four design experiments with your AI subscription.	用 AI 订阅即可运行四个设计实验。
+Turns an image into layer prompts	将图片转为图层提示词
+Measures spacing and size	测量字距和字号
+Pulls colors, fonts, and rules	提取颜色、字体和规则
+Puts a screenshot in a device frame	将截图套入设备边框
+Where to open	打开位置
+AI chat	AI 聊天
+‘Lab’ tab	“实验室”标签页
+Search ‘Design Lab’	搜索“设计实验室”
+‘Send to Design Lab’	“发送到设计实验室”
+Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.	在编辑主页中用“+ 添加区块”就能把实验室区块放到主页。
+An administrator prompt appears once when you finish.	完成时会弹出一次管理员确认窗口。

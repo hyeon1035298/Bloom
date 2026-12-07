@@ -402,7 +402,7 @@ internal sealed partial class SettingsView
     private void IslandFont(AddonSchema schema, AddonValues v, string filter)
     {
         if (schema["island.font"] is null) return;
-        string title = Tr("글꼴", "Font"), sub = Tr("아일랜드의 시계와 글자에 씁니다", "Used for the island's clock and text");
+        string title = Tr("글꼴", "Font"), sub = Tr("아일랜드 시계와 글자에 씁니다.", "Used for the island's clock and text.");
         if (Record(title, sub, filter)) return;
         string now = v.Text("island.font");
         var options = new List<(string value, string label, string? sub)> { ("", Tr("기본", "Default"), null) };

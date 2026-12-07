@@ -188,7 +188,7 @@ internal sealed partial class SettingsView
         FeatureGate(filter, "bookmarks");
         BookmarkRows(s, filter);
         FeatureGate(filter, "quicklinks");
-        Add(Tr("사이트 바로 가기", "Site Shortcuts"), Tr($"단축어 + 스페이스 + 검색어 (예: yt 고양이) · {Quicklinks.Current.Items.Count}개 · 런처에서 관리", $"Keyword + Space + query (e.g. yt cat) · {Quicklinks.Current.Items.Count} shortcuts · Manage in Launcher"), null, () => host.OpenView(App.Mode.Quicklinks), null, filter);
+        Add(Tr("사이트 바로 가기", "Site Shortcuts"), Tr($"단축어 + 스페이스 + 검색어(‘yt 고양이’ 등), {Quicklinks.Current.Items.Count}개, 런처에서 관리", $"Keyword + Space + query (e.g. yt cat), {Quicklinks.Current.Items.Count} shortcuts, manage in the launcher"), null, () => host.OpenView(App.Mode.Quicklinks), null, filter);
 
         Header(Tr("즐겨찾기 아이콘", "Favorite Icons"));
         Choice(Tr("아이콘 스타일", "Icon Style"), Tr("그림 아이콘 배경", "Glyph icon background"),
@@ -388,7 +388,7 @@ internal sealed partial class SettingsView
         FeatureGate(filter, "chat");
         // omp is named once where it is offered first: the label alone says nothing to one who hasn't met it
         Choice(Tr("새 대화의 AI", "AI for New Chats"), sides.Exists(x => x.Item1 == "omp")
-                ? Tr("omp는 oh-my-pi CLI입니다. Ctrl+Shift+M으로 AI를, Ctrl+M으로 모델을 바꿉니다", "omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, Ctrl+M the model")
+                ? Tr("omp는 oh-my-pi CLI입니다. Ctrl+Shift+M으로 AI를, Ctrl+M으로 모델을 바꿉니다.", "omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, and Ctrl+M switches the model.")
                 : Tr("Ctrl+Shift+M으로 AI 변경 · Ctrl+M으로 모델 선택", "Ctrl+Shift+M to switch AI · Ctrl+M to select model"),
             sides.ToArray(), side, v =>
             {
@@ -562,7 +562,7 @@ internal sealed partial class SettingsView
             }
             ));
         chats.Add(("API", s.AiToolsApi, v => s.AiToolsApi = v));
-        KeyChips(Tr("사용할 대화", "Enabled Chats"), Tr("누르면 켜고 끕니다. 켠 대화는 요청마다 약 250~500 토큰을 더 씁니다", "Click to turn on or off. Chats that are on use about 250–500 more tokens per request"), chats, filter);
+        KeyChips(Tr("사용할 대화", "Enabled Chats"), Tr("누르면 켜고 끕니다. 켜 둔 대화는 요청마다 약 250~500 토큰을 더 씁니다.", "Click to turn on or off. When on, a chat uses about 250–500 more tokens per request."), chats, filter);
 
         Header(Tr("권한", "Permissions"), Tr("파일 · 명령 · 다른 MCP 도구는 API 대화에만 적용", "Files · Commands · Other MCP tools apply only to API chats"));
         (string, string)[] rules = { (ToolPermissions.Ask, Tr("매번 묻기", "Ask Every Time")), (ToolPermissions.Allow, Tr("항상 허용", "Always Allow")), (ToolPermissions.Off, Tr("사용 안 함", "Disabled")) };
@@ -778,7 +778,7 @@ internal sealed partial class SettingsView
         if (!Page("about", Tr("정보", "About"), G.Info, Tr("버전, 업데이트, 도움말", "Version, updates, and help"), filter)) return;
         Header(Tr("버전", "Version"));
         UpdateRows(s, filter);
-        Add(Tr("업데이트 기록", "Release notes"), Tr("버전별 변경 사항을 GitHub에서 불러옵니다 · 업데이트한 뒤 처음 켤 때도 한 번 표시합니다", "Loads release notes from GitHub · Also shown once on first launch after an update"), null, () => host.ShowWhatsNew(), null, filter);
+        Add(Tr("업데이트 기록", "Release notes"), Tr("GitHub에서 버전별 변경 사항을 불러옵니다. 업데이트 후 처음 켤 때도 한 번 보여 줍니다.", "Loads release notes from GitHub. Also shown once on first launch after an update."), null, () => host.ShowWhatsNew(), null, filter);
         // the taskbar add-on ships beside Bloom under its own licence; its source is a separate repository
         Add(Tr("라이선스", "License"), Tr("Bloom은 MIT입니다 · 작업표시줄 애드온 PillTaskbar는 GPL-3.0인 별도 프로그램입니다", "Bloom is MIT licensed · Taskbar add-on PillTaskbar is a separate GPL-3.0 program"),
             RowButton(Tr("소스 보기", "View Source"), () => Launch.Open(PillTaskbarSource)), () => Launch.Open(PillTaskbarSource), null, filter);
@@ -826,11 +826,11 @@ internal sealed partial class SettingsView
         {
             Updates.Stage.NotInstalled => Tr("자동 업데이트는 설치 파일로 설치한 Bloom에서 사용 가능 · 릴리스 페이지 열기", "Auto-update is available when Bloom is installed via the installer · Open releases page"),
             Updates.Stage.Checking => Tr("확인하는 중…", "Checking…"),
-            Updates.Stage.Latest => Tr("최신 버전 · 업데이트 확인", "Up to date · Check for updates"),
+            Updates.Stage.Latest => Tr("최신 버전, 업데이트 확인", "Up to date, check for updates"),
             Updates.Stage.Downloading => Tr($"새 버전({Updates.Found})을 받는 중…", $"Downloading new version ({Updates.Found})…"),
             Updates.Stage.Ready => Tr($"새 버전 {Updates.Found} 준비됨 · 클릭하여 다시 시작", $"New version {Updates.Found} ready · Click to restart"),
             Updates.Stage.Failed => Tr("업데이트 확인 실패 · 인터넷 연결을 확인하고 다시 누르세요", "Update check failed · Check your internet connection and try again"),
-            _ => Tr("Bloom과 애드온의 업데이트를 확인합니다. GitHub 릴리스에서 새 버전을 찾습니다", "Checks for Bloom and add-on updates from GitHub Releases"),
+            _ => Tr("GitHub Releases에서 Bloom과 애드온의 업데이트를 확인합니다.", "Checks for Bloom and add-on updates on GitHub Releases."),
         };
         Add(now == Updates.Stage.Ready ? Tr("다시 시작해서 업데이트", "Restart to update") : $"Bloom {ver}", sub, null, () =>
         {

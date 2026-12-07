@@ -22,7 +22,7 @@ internal sealed partial class Engine
                 Id = "lab:drop:" + kind.Key(),
                 Kind = ItemKind.Command,
                 Title = LabKindText.Inputs(kind),
-                Subtitle = Tr("끌어 놓거나 이 줄을 고르고 Ctrl+V", "Drop here, or select this row and press Ctrl+V"),
+                Subtitle = Tr("끌어 놓거나 이 줄을 선택하고 Ctrl+V", "Drop here, or select this row and press Ctrl+V"),
                 Icon = IconSpec.Of(LabKindText.Glyph(kind)),
                 PrimaryLabel = Tr("새 실험", "New experiment"),
                 StayOpen = true, // the chat window takes the launcher's place (Host.SendToLab)

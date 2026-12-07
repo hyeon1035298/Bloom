@@ -3334,3 +3334,43 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
+Drop here, or select this row and press Ctrl+V	ここにドロップするか、この行を選んで Ctrl+V
+Start buttons for the four experiments and recent ones	4つの実験の開始ボタンと最近の実験
+1 column	1列
+{0} columns	{0}列
+Columns	列
+Window too narrow, showing {0}	ウィンドウが狭いため{0}列で表示
+This address can't be used here.	この画面では使えないアドレスです。
+Drag to resize columns, double-click to even them out	ドラッグで列幅を調整、ダブルクリックで均等幅に
+Set	設定
+Drop or paste to open a new experiment, plus recent ones	ドロップか貼り付けで新しい実験を開き、最近の実験も表示
+omp models shown in the model menu	モデルメニューに表示される omp モデル
+Keyword + Space + query (e.g. yt cat), {0} shortcuts, manage in the launcher	キーワード + Space + 検索語（「yt 猫」など）、{0}件、ランチャーで管理
+omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, and Ctrl+M switches the model.	omp は oh-my-pi の CLI です。Ctrl+Shift+M で AI、Ctrl+M でモデルを切り替えます。
+Click to turn on or off. When on, a chat uses about 250–500 more tokens per request.	クリックしてオンとオフを切り替えます。オンにしたチャットでは、リクエストごとに約 250〜500 トークン多く使います。
+Loads release notes from GitHub. Also shown once on first launch after an update.	GitHub からバージョンごとの変更点を読み込みます。アップデート後の初回起動時にも一度表示します。
+Up to date, check for updates	最新バージョン、アップデートを確認
+Checks for Bloom and add-on updates on GitHub Releases.	GitHub Releases で Bloom とアドオンのアップデートを確認します。
+Font	フォント
+Used for the island's clock and text.	アイランドの時計と文字に使います。
+Tools & Add-ons	ツールとアドオン
+Home Columns	ホームの列
+Choose how many columns to use for home blocks.	ホームのブロックを何列で並べるか選びます。
+Blocks stacked	ブロック縦並び
+2 columns	2列
+Blocks side by side	ブロック横並び
+3 columns	3列
+Widens the launcher	ランチャー幅を拡大
+You can change this anytime in Edit Home.	ホームを編集からいつでも変更できます。
+Run four design experiments with your AI subscription.	AI サブスクリプションで4つのデザイン実験を試せます。
+Turns an image into layer prompts	画像からレイヤープロンプトを作成
+Measures spacing and size	文字の間隔とサイズを計測
+Pulls colors, fonts, and rules	色、フォント、ルールを抽出
+Puts a screenshot in a device frame	画像を端末フレームに配置
+Where to open	開く場所
+AI chat	AI チャット
+‘Lab’ tab	「ラボ」タブ
+Search ‘Design Lab’	「デザインラボ」を検索
+‘Send to Design Lab’	「デザインラボに送る」
+Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.	ホームを編集の「+ ブロックを追加」から、ラボのブロックをホームに置けます。
+An administrator prompt appears once when you finish.	完了時に管理者権限の確認画面が一度表示されます。

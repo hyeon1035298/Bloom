@@ -126,7 +126,7 @@ internal sealed partial class ChatWindow : ILabHost
         labFresh = true;
         ShowView(LabViews.Create(LabStore.New(labKind), this));
         if (files is { Count: > 0 }) LabTake(files);
-        if (address is not null && labView?.AcceptAddress(address) == false) ShowToast(Tr("이 화면에 넣을 수 없는 주소입니다", "This address cannot be used here"));
+        if (address is not null && labView?.AcceptAddress(address) == false) ShowToast(Tr("이 화면에서는 쓸 수 없는 주소입니다.", "This address can't be used here."));
     }
 
     /// A home block's listed experiment: its screen as it was left.

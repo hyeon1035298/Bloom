@@ -57,7 +57,7 @@ internal static class Home
         ("player", Tr("플레이어", "Player"), Tr("지금 재생 중인 곡과 이전 · 재생 · 다음 · Bloom이 재생하지 않으면 다른 앱의 곡", "Now playing track and playback controls · Shows media from other apps when Bloom is idle"), Music.PlayerGlyph.Music, false, 0, 1),
         ("commands", Tr("명령", "Command"), Tr("Bloom의 기능 목록", "List of Bloom features and commands"), G.Settings, true, 0, 1),
         // 디자인 실험실 (Ui\Lab\LabHomeBlocks.cs): its block and one per experiment, all off until added
-        (LabHomeBlocks.Lab, Tr("디자인 실험실", "Design Lab"), Tr("네 실험의 시작 버튼과 최근 실험", "Start buttons for the four experiments and recent experiments"), G.Palette, false, LabHomeBlocks.RecentCount, 1),
+        (LabHomeBlocks.Lab, Tr("디자인 실험실", "Design Lab"), Tr("4가지 실험 시작 버튼과 최근 실험", "Start buttons for the four experiments and recent ones"), G.Palette, false, LabHomeBlocks.RecentCount, 1),
         (LabHomeBlocks.Key(LabKind.ImagePrompt), LabKindText.Name(LabKind.ImagePrompt), LabHomeBlocks.About, LabKindText.Glyph(LabKind.ImagePrompt), false, LabHomeBlocks.RecentCount, 1),
         (LabHomeBlocks.Key(LabKind.TypeQa), LabKindText.Name(LabKind.TypeQa), LabHomeBlocks.About, LabKindText.Glyph(LabKind.TypeQa), false, LabHomeBlocks.RecentCount, 1),
         (LabHomeBlocks.Key(LabKind.Taste), LabKindText.Name(LabKind.Taste), LabHomeBlocks.About, LabKindText.Glyph(LabKind.Taste), false, LabHomeBlocks.RecentCount, 1),
