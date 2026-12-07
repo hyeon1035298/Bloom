@@ -46,6 +46,16 @@ internal static class HomeViews
 
     private const int PerRow = 4;
 
+    /// A card narrower than this (three in a 360 px home column are about 100) keeps less room at its sides, so its
+    /// name and a limit's "5시간" stay whole beside the numbers.
+    private const double NarrowCard = 120;
+
+    private static Thickness CardPadding(double width)
+    {
+        double side = width < NarrowCard ? 10 : 14;
+        return new Thickness(side, 12, side, 12);
+    }
+
     private static readonly Dictionary<string, int> CardPages = new();
 
     /// Groups an account's limits into card pages only when a secondary model group has multiple limits (or more than
@@ -370,10 +380,11 @@ internal static class HomeViews
         {
             Background = Theme.P.Card,
             CornerRadius = Radii.Card(12),
-            Padding = new Thickness(14, 12, 14, 12),
+            Padding = CardPadding(double.PositiveInfinity),
             Child = body,
             ToolTip = a.Balance?.Tip ?? string.Join("\n", a.Limits.Select(l => Tip(l, left))),
         };
+        card.SizeChanged += (_, e) => card.Padding = CardPadding(e.NewSize.Width);
         if (pages.Count > 1)
         {
             void NextPage()
