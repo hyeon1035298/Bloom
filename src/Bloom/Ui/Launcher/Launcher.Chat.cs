@@ -23,7 +23,7 @@ internal sealed partial class Launcher
     public void SendChat()
     {
         if (thread is null) return;
-        string text = box.Text.Trim();
+        string text = FoldedLines.Unfold(box.Text).Trim();
         string? image = attachedImage;
         if (text.Length == 0) text = ChatAttach.DefaultText(image is not null, attachedFiles.Count > 0);
         if (text.Length == 0 || thread.Busy) return;
@@ -80,7 +80,7 @@ internal sealed partial class Launcher
     public void OpenInWindow()
     {
         var files = attachedFiles.ToList();
-        string draft = box.Text;
+        string draft = FoldedLines.Unfold(box.Text);
         attachedFiles.Clear();
         chat.ShowPending(attachedFiles, Unattach);
         suppressText = true;

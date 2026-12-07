@@ -154,6 +154,7 @@ internal sealed partial class Launcher : Window, IChatHost
             Margin = new Thickness(-2, 0, 0, 1),
         };
         box.Resources[SystemParameters.VerticalScrollBarWidthKey] = 0.0;
+        DataObject.AddPastingHandler(box, OnBoxPaste);
         box.Template = BareTextBox();
         InputMethod.SetPreferredImeState(box, InputMethodState.DoNotCare);
         placeholder = Theme.T("", 19, Theme.P.TextFaint);

@@ -39,6 +39,7 @@ internal static partial class Captures
         ["v17"] = V17Screens,
         ["lang"] = LangScreens,
         ["keys"] = KeysScreens,
+        ["paste"] = PasteScreens,
         ["player"] = PlayerScreens,
         ["chat"] = ChatScreens,
         ["chatwin"] = ChatWindowScreens,

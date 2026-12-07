@@ -833,7 +833,7 @@ internal sealed partial class Host
         t ??= Chats.New();
         if (!Window.IsVisible) SummonInto(Mode.Chat);
         Window.ShowChat(t);
-        Chats.Send(t, text, quick: true); // 빠른 AI
+        Chats.Send(t, FoldedLines.Unfold(text), quick: true); // 빠른 AI; a pasted text's lines come back
     }
 
     public void DeleteThread(ChatThread t) => DeleteThreads(new[] { t });
