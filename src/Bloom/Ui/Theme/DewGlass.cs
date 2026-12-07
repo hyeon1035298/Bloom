@@ -11,8 +11,8 @@ namespace Bloom.Ui;
 /// corners, border or backdrop (DWM's corner is one ~8 px radius, and its acrylic would fill the gaps between pieces),
 /// the frame extended over the whole window with its clear pixels showing what is under it, the glass under it
 /// (OwnGlass.Show) and the window cut to its pieces (DewRegion), so the gaps and corners let clicks through. Leave
-/// takes all of it back, for a window that wears Windows' own title bar in the default style (DewWindowShape) or whose
-/// pieces change kind (the launcher's style switch): a window that never had the glass finds nothing to undo.
+/// takes all of it back, for a window whose pieces change kind (the launcher's style switch): a window that never had
+/// the glass finds nothing to undo.
 internal static class DewGlass
 {
     private sealed class Cut(Func<int, int, bool, DewShape> shape, int grow)

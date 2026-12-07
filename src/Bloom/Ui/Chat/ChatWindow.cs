@@ -22,8 +22,9 @@ namespace Bloom.Ui;
 /// Its widths step with the window's (ChatLayout). The list's switch at the top turns it to 디자인 실험실
 /// (ChatWindow.Lab): the sessions by kind, 새 실험, and an experiment's screen with its composer (ChatWindow.LabComposer). The same conversations as the launcher's quick chat (Tab): what is asked there shows here, and
 /// either side goes on with it. Files and pictures: the 📎 button or Ctrl+O, dropping them on the window, Ctrl+V.
-/// In 이슬 the window draws its own caption (DewWindowChrome): the window buttons before the list's name, the bars
-/// over the list and the conversation the handle to drag it by; a switch of style rebuilds it in place.
+/// The window draws its own caption on Bloom's glass (DewWindowChrome): the bars over the list and the conversation are
+/// the handle to drag it by, with the window buttons at the conversation bar's right end in the default style
+/// (WindowButtons) and before the list's name in 이슬 (TrafficLights); a switch of style rebuilds it in place.
 internal sealed partial class ChatWindow : Window, IChatHost
 {
     private readonly Host host;
@@ -47,8 +48,15 @@ internal sealed partial class ChatWindow : Window, IChatHost
     private readonly ColumnDefinition sideColumn = new() { Width = new GridLength(ChatLayout.Narrow.Side) };
     private FrameworkElement composerCard = null!;
 
-    /// The bars over the list and the conversation: in 이슬, the band that drags the window.
+    /// The bars over the list and the conversation: the band that drags the window.
     private const double BarHeight = 52;
+
+    /// The conversation's bar: its name, its actions and, in the default style, the window buttons.
+    private readonly Grid threadBar = new();
+
+    /// The conversation bar's sides: its name in from the list, its actions in from the window's edge (the default
+    /// style's window buttons sit GlassFrame.ButtonsInset in), the window buttons after the actions.
+    private const double BarInset = 24, BarEnd = 12, ButtonsGap = 8;
 
     public ChatWindow(Host host, ChatThread first)
     {
@@ -64,7 +72,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         Background = Theme.P.Solid;
         Shots.TrackIcon(this);
-        chrome = new DewWindowChrome(this, root, BarHeight) { Page = main };
+        chrome = new DewWindowChrome(this, root, () => BarHeight) { Page = main };
 
         root.ColumnDefinitions.Add(sideColumn);
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
@@ -79,9 +87,9 @@ internal sealed partial class ChatWindow : Window, IChatHost
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var bar = new Grid { Margin = new Thickness(24, 0, 12, 0) };
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        threadBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        threadBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        threadBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var names = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         title.VerticalAlignment = where.VerticalAlignment = VerticalAlignment.Center;
         where.Margin = new Thickness(10, 1, 0, 0);
@@ -89,13 +97,16 @@ internal sealed partial class ChatWindow : Window, IChatHost
         names.Children.Add(title);
         names.Children.Add(where);
         names.Children.Add(titleBadge);
-        bar.Children.Add(names);
+        threadBar.Children.Add(names);
         Grid.SetColumn(tools, 1);
-        bar.Children.Add(tools);
-        // 이슬: the bar is the window's caption; its buttons and the thread's badge still take clicks
+        threadBar.Children.Add(tools);
+        chrome.Buttons.Margin = new Thickness(ButtonsGap, 0, 0, 0);
+        Grid.SetColumn(chrome.Buttons, 2);
+        threadBar.Children.Add(chrome.Buttons);
+        // the bar is the window's caption: its buttons and the thread's badge still take clicks
         WindowChrome.SetIsHitTestVisibleInChrome(tools, true);
         WindowChrome.SetIsHitTestVisibleInChrome(titleBadge, true);
-        main.Children.Add(bar);
+        main.Children.Add(threadBar);
         main.Children.Add(Rule(1));
 
         chat = new ChatView(host, this) { ReadWidth = layout.Read, NeutralBubbles = true };
@@ -600,8 +611,14 @@ internal sealed partial class ChatWindow : Window, IChatHost
         BuildList();
     }
 
-    /// The part the style shapes here: the list's bar (the window buttons before its name).
-    private void ApplyStyle() => sideHead.Margin = new Thickness(UiStyle.Dew ? DewHeadInset : 16, 0, 8, 0);
+    /// The parts the style shapes here: the list's bar (이슬's window buttons before its name), the conversation bar's
+    /// right end (the default style's window buttons at the window's edge).
+    private void ApplyStyle()
+    {
+        bool dew = UiStyle.Dew;
+        sideHead.Margin = new Thickness(dew ? DewHeadInset : 16, 0, 8, 0);
+        threadBar.Margin = new Thickness(BarInset, 0, dew ? BarEnd : GlassFrame.ButtonsInset, 0);
+    }
 
     /// QA: the window's caption (its buttons, the green one's hit test).
     internal DewWindowChrome ChromeForQa => chrome;

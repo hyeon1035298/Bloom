@@ -83,7 +83,9 @@ internal static partial class Captures
                 ["settings"] = GrabWindow(sh, dir, "1-default-dark-settings"),
                 ["chat"] = GrabWindow(ch, dir, "1-default-dark-chat"),
             };
-            log.AppendLine($"default: hit test where 이슬's green button goes · settings {HitAtLights(sw, sh)} · chat {HitAtLights(cw, ch)} (no window buttons of Bloom's own)");
+            log.AppendLine($"default: hit test where 이슬's green button goes · settings {HitAtLights(sw, sh)} · chat {HitAtLights(cw, ch)} (the default style's buttons are at the top right)");
+            Probe(log, "default settings", sw.ChromeForQa, sh);
+            Probe(log, "default chat", cw.ChromeForQa, ch);
 
             // 이슬, switched to while both are open (설정 > 일반 > 모양 > 스타일's own path)
             SettingEffects.UiStyle(UiStyle.DewKey);
@@ -135,7 +137,7 @@ internal static partial class Captures
             foreach (var (name, hwnd) in new[] { ("settings", sh), ("chat", ch) })
             {
                 var after = GrabWindow(hwnd, dir, $"7-default-dark-{name}-again");
-                log.AppendLine($"default again, {name}: {Differ(before[name], after)} · inside Windows' title bar: {Differ(Client(before[name], hwnd), Client(after, hwnd))}");
+                log.AppendLine($"default again, {name}: {Differ(before[name], after)} · inside Windows' frame: {Differ(Client(before[name], hwnd), Client(after, hwnd))}");
             }
             log.AppendLine($"at the end: in front {Front(sh, ch)} · settings active {sw.IsActive}, chat active {cw.IsActive}");
             log.AppendLine($"default again: hit test where the green button was · settings {HitAtLights(sw, sh)} · chat {HitAtLights(cw, ch)}");
@@ -267,10 +269,13 @@ internal static partial class Captures
         return new CroppedBitmap(window, new Int32Rect(origin.X - r.Left, origin.Y - r.Top, c.Right, c.Bottom));
     }
 
-    /// Windows' hit test at each window button, and that the green one's point is this window's on the screen.
+    /// Windows' hit test at each window button of the style shown (이슬's lights, the default style's buttons), and
+    /// that the maximize button's point is this window's on the screen.
     private static void Probe(StringBuilder log, string label, DewWindowChrome chrome, IntPtr hwnd)
     {
-        var lights = chrome.Lights;
+        bool dew = UiStyle.Dew;
+        FrameworkElement group = dew ? chrome.Lights : chrome.Buttons;
+        FrameworkElement close = dew ? chrome.Lights.Close : chrome.Buttons.Close, minimize = dew ? chrome.Lights.Minimize : chrome.Buttons.Minimize;
         string At(FrameworkElement b)
         {
             var p = b.PointToScreen(new Point(b.ActualWidth / 2, b.ActualHeight / 2));
@@ -284,9 +289,10 @@ internal static partial class Captures
             _ = Win32.GetWindowThreadProcessId(at, out uint pid);
             found = $"{(at == hwnd ? "this window" : $"0x{at.ToInt64():X}")}, {(pid == Environment.ProcessId ? "this process" : "another process (over this window there)")}";
         }
-        // beside the lights, still in the caption band: a handle to drag by (HTCAPTION)
-        var beside = lights.PointToScreen(new Point(lights.ActualWidth + 40, lights.ActualHeight / 2));
-        log.AppendLine($"{label}: close {At(lights.Close)} · minimize {At(lights.Minimize)} · green {chrome.Snap.HitForQa()} (HTMAXBUTTON = {Win32.HTMAXBUTTON}; WindowFromPoint: {found}) · beside them {SnapMaxButton.HitAt(hwnd, beside)} (HTCAPTION = 2, HTCLIENT = 1)");
+        // beside the buttons (after 이슬's lights, before the default's), still in the caption band: a handle to drag by
+        // (HTCAPTION)
+        var beside = group.PointToScreen(new Point(dew ? group.ActualWidth + 40 : -40, group.ActualHeight / 2));
+        log.AppendLine($"{label}: close {At(close)} · minimize {At(minimize)} · maximize {chrome.Snap.HitForQa()} (HTMAXBUTTON = {Win32.HTMAXBUTTON}; WindowFromPoint: {found}) · beside them {SnapMaxButton.HitAt(hwnd, beside)} (HTCAPTION = 2, HTCLIENT = 1)");
     }
 
     /// Where 이슬's green button sits (16 + 2 × 20 px in, 24 down from the window's top left, at 100 %): what the hit test

@@ -13,6 +13,9 @@ internal static class GlassFrame
 {
     public const double HeadHeight = 40;
 
+    /// The head's name in from the window's left edge, and its buttons in from the right.
+    public const double NameInset = 14, ButtonsInset = 6;
+
     /// The window made ready for the glass: transparent, drawn sharp, its caption the head.
     public static void Prepare(Window w)
     {
@@ -26,14 +29,10 @@ internal static class GlassFrame
     /// The head: the glyph and the name on the left (`name`, for its tooltip), `buttons` on the right.
     public static Grid Head(char glyph, string title, StackPanel buttons, out FrameworkElement name)
     {
-        var head = new Grid { Margin = new Thickness(14, 0, 6, 0) };
+        var head = new Grid { Margin = new Thickness(NameInset, 0, ButtonsInset, 0) };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var stack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var mark = Theme.Glyph(glyph, 13, Theme.P.Accent);
-        mark.Margin = new Thickness(0, 0, 8, 0);
-        stack.Children.Add(mark);
-        stack.Children.Add(Theme.T(title, 13, Theme.P.Text, Theme.Semi));
+        var stack = Name(glyph, title);
         head.Children.Add(stack);
         buttons.Orientation = Orientation.Horizontal;
         buttons.VerticalAlignment = VerticalAlignment.Center;
@@ -41,6 +40,17 @@ internal static class GlassFrame
         head.Children.Add(buttons);
         name = stack;
         return head;
+    }
+
+    /// The window's glyph and name as a head shows them (its first child the glyph).
+    public static StackPanel Name(char glyph, string title)
+    {
+        var stack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var mark = Theme.Glyph(glyph, 13, Theme.P.Accent);
+        mark.Margin = new Thickness(0, 0, 8, 0);
+        stack.Children.Add(mark);
+        stack.Children.Add(Theme.T(title, 13, Theme.P.Text, Theme.Semi));
+        return stack;
     }
 
     /// The window's whole surface: the head, its line, the content; drawn at Bloom's scale by the caller.

@@ -30,7 +30,7 @@ internal sealed class DocWindow : Window
 
     public string FilePath { get; }
     private readonly DocFile file;
-    private readonly SmoothBorder frame, bar, maxButton;
+    private readonly SmoothBorder frame, bar;
     private readonly Grid body;
     private readonly Border modeSlot = new();
     private readonly TextBlock status, barText;
@@ -44,9 +44,6 @@ internal sealed class DocWindow : Window
     private bool paused, force, quitting;
     private readonly SnapMaxButton snap;
     private string barFor = ""; // "" | "changed" (another program's change) | "gone" (deleted or moved)
-
-    // the caption buttons' glyphs (Segoe Fluent Icons)
-    private const char Minimize = '\uE921', Maximize = '\uE922', Restore = '\uE923';
 
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
@@ -87,11 +84,9 @@ internal sealed class DocWindow : Window
         buttons.Children.Add(modeSlot);
         WindowChrome.SetIsHitTestVisibleInChrome(modeSlot, true);
         buttons.Children.Add(GlassFrame.HeadButton(G.Folder, Tr("폴더에서 보기", "Show in folder"), () => Launch.Reveal(FilePath)));
-        buttons.Children.Add(GlassFrame.HeadButton(Minimize, Tr("최소화", "Minimize"), () => WindowState = WindowState.Minimized));
-        maxButton = GlassFrame.HeadButton(Maximize, Tr("최대화", "Maximize"), ToggleMaximize);
-        snap = new SnapMaxButton(this, () => maxButton, ToggleMaximize, on => maxButton.Background = on ? Theme.P.Hover : Brushes.Transparent);
-        buttons.Children.Add(maxButton);
-        buttons.Children.Add(GlassFrame.HeadButton(G.Close, Tr("닫기", "Close"), Close));
+        var windowButtons = new WindowButtons(this, ToggleMaximize);
+        snap = new SnapMaxButton(this, () => windowButtons.Zoom, ToggleMaximize, windowButtons.ZoomHover);
+        buttons.Children.Add(windowButtons);
         var head = GlassFrame.Head(G.Page, name, buttons, out var title);
         // the name stays the caption (dragged, snapped, double-clicked like any title bar); the glyph tells the path
         var mark = ((Panel)title).Children[0];
@@ -465,12 +460,9 @@ internal sealed class DocWindow : Window
     private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     /// Maximized, Windows puts the window's edges (its resize border) past the screen's: the frame keeps inside the work
-    /// area. The maximize button shows maximize or restore.
+    /// area.
     private void Fit()
     {
-        bool max = WindowState == WindowState.Maximized;
-        ((TextBlock)maxButton.Child).Text = (max ? Restore : Maximize).ToString();
-        maxButton.ToolTip = max ? Tr("이전 크기로", "Restore") : Tr("최대화", "Maximize");
         var spill = MaxSpill.Of(this);
         if (frame.Margin != spill) frame.Margin = spill;
     }

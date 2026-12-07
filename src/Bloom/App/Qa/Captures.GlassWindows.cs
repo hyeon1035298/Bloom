@@ -18,8 +18,8 @@ namespace Bloom.App;
 /// `--qa-glass <png>` with BLOOM_QA_GLASS_WINDOWS=1: the real glass windows over the busy backdrop on the given
 /// monitor, never activated (each is made unactivatable first), in each style and theme: the launcher, 설정, AI 채팅,
 /// a document window and a notice, screen-grabbed with room for the glass's shadow (each window's rectangle written
-/// down), and what a click at their gap, corners and shadow reaches (WindowFromPoint). Then the document window
-/// maximized in the default style; in 이슬: the glass's window following moves and sizes (its rectangle against the one
+/// down), and what a click at their gap, corners and shadow reaches (WindowFromPoint). Then the document, settings and
+/// AI chat windows maximized in the default style; in 이슬: the glass's window following moves and sizes (its rectangle against the one
 /// expected, at once), held inside the work area when the window fills the left half, square without a reach when
 /// maximized; the style switched while the windows are open and back (the default style's grab before and after);
 /// and the launcher at 크기 125 % and 150 %. Everything goes to <png>-windows.txt beside the grabs.
@@ -88,7 +88,7 @@ internal static partial class Captures
                     nw.Close();
                 }
             Log.Write("qa-glass windows: default maximized");
-            await DefaultMaximized(log, file, backdrop, monitor, work, Out);
+            await DefaultMaximized(host, log, file, backdrop, monitor, work, Out);
             Log.Write("qa-glass windows: follow");
             await Follows(host, log, backdrop, monitor, work);
             Log.Write("qa-glass windows: switch");
@@ -127,22 +127,30 @@ internal static partial class Captures
         return doc;
     }
 
-    /// The default style: a document window maximized, its glass's window and its region the work area (no reach, no
-    /// corner), grabbed.
-    private static async Task DefaultMaximized(StringBuilder log, string file, Window backdrop, Win32.RECT monitor, Win32.RECT work, Func<string, string> named)
+    /// The default style: a document, settings and AI chat window maximized, each one's glass's window and region the
+    /// work area (no reach, no corner), grabbed.
+    private static async Task DefaultMaximized(Host host, StringBuilder log, string file, Window backdrop, Win32.RECT monitor, Win32.RECT work, Func<string, string> named)
     {
         SettingEffects.UiStyle(UiStyle.DefaultKey);
         Theme.Apply("dark");
-        var doc = await Doc(file, backdrop);
-        IntPtr h = doc.Handle;
-        Win32.ShowWindow(h, 3 /* SW_MAXIMIZE */);
-        await Task.Delay(700);
-        Grab(h, named("doc-maximized-default-dark"), monitor);
-        var u = Under(log, "default dark doc maximized", h);
-        Win32.GetWindowRect(h, out var mr);
-        bool cut = GetWindowRgnBox(h, out var box) != 0 && box.Left + mr.Left == work.Left && box.Top + mr.Top == work.Top && box.Right + mr.Left == work.Right && box.Bottom + mr.Top == work.Bottom;
-        log.AppendLine($"default maximized: glass's window = work area {u is { } m && m.Left == work.Left && m.Top == work.Top && m.Right == work.Right && m.Bottom == work.Bottom}, region = work area {cut}");
-        doc.Close();
+        foreach (var (name, make) in new (string, Func<Task<Window>>)[]
+        {
+            ("doc", async () => await Doc(file, backdrop)),
+            ("settings", () => Open(() => new SettingsWindow(host), backdrop, monitor)),
+            ("chat", () => Open(() => new ChatWindow(host, host.Chats.Threads[0]), backdrop, monitor)),
+        })
+        {
+            var win = await make();
+            IntPtr h = new WindowInteropHelper(win).Handle;
+            Win32.ShowWindow(h, 3 /* SW_MAXIMIZE */);
+            await Task.Delay(700);
+            Grab(h, named($"{name}-maximized-default-dark"), monitor);
+            var u = Under(log, $"default dark {name} maximized", h);
+            Win32.GetWindowRect(h, out var mr);
+            bool cut = GetWindowRgnBox(h, out var box) != 0 && box.Left + mr.Left == work.Left && box.Top + mr.Top == work.Top && box.Right + mr.Left == work.Right && box.Bottom + mr.Top == work.Bottom;
+            log.AppendLine($"default maximized {name}: glass's window = work area {u is { } m && m.Left == work.Left && m.Top == work.Top && m.Right == work.Right && m.Bottom == work.Bottom}, region = work area {cut}");
+            win.Close();
+        }
     }
 
     /// A window's rectangle on the screen, written down (where it lies in its grab: GrabRoom round it, inside the monitor).
@@ -186,8 +194,9 @@ internal static partial class Captures
         win.Close();
     }
 
-    /// The style switched while the windows are open, and back: the default style's grabs before and after. In 이슬
-    /// the window buttons' hit test on the glass (the green one HTMAXBUTTON, beside them the drag band's HTCAPTION).
+    /// The style switched while the windows are open, and back: the default style's grabs before and after. In each
+    /// style the window buttons' hit test on the glass (the maximize one HTMAXBUTTON, beside them the drag band's
+    /// HTCAPTION).
     private static async Task Switches(Host host, StringBuilder log, Window backdrop, Win32.RECT monitor, int display, Func<string, string> named)
     {
         SettingEffects.UiStyle(UiStyle.DefaultKey);
@@ -206,6 +215,8 @@ internal static partial class Captures
         (byte[]? Settings, byte[]? Chat, byte[]? Launcher) Grabs(string step) =>
             (Grab(h, named($"switch-settings-{step}"), monitor), Grab(c, named($"switch-chat-{step}"), monitor), Grab(l.Handle, named($"switch-launcher-{step}"), monitor));
         var before = Grabs("before");
+        Probe(log, "switch default settings", sw.ChromeForQa, h);
+        Probe(log, "switch default chat", cw.ChromeForQa, c);
         SettingEffects.UiStyle(UiStyle.DewKey);
         await Task.Delay(900);
         Grabs("dew");
@@ -216,6 +227,8 @@ internal static partial class Captures
         SettingEffects.UiStyle(UiStyle.DefaultKey);
         await Task.Delay(900);
         var after = Grabs("after");
+        Probe(log, "switch default again settings", sw.ChromeForQa, h);
+        Probe(log, "switch default again chat", cw.ChromeForQa, c);
         string Diff(byte[]? a, byte[]? b) => $"{Differ(a, b)} px ({Differ(a, b, Faint)} by more than {Faint} levels)";
         log.AppendLine($"switch: in 이슬 {unders} glass windows of Bloom's, settings cut {dewRegion.Item1}, chat cut {dewRegion.Item2}; back in the default style the settings grab differs in {Diff(before.Settings, after.Settings)}, the chat's in {Diff(before.Chat, after.Chat)}, the launcher's in {Diff(before.Launcher, after.Launcher)}; cut after: settings {GetWindowRgnBox(h, out _) != 0}, chat {GetWindowRgnBox(c, out _) != 0}");
         l.Hide();
@@ -296,7 +309,7 @@ internal static partial class Captures
     }
 
     /// The levels a channel may move by and still count as the same pixel in the switch's before and after: text
-    /// drawn again with ClearType (ClearTypeBack) lands up to 16 off on the glyphs' edges.
+    /// drawn again over the glass lands up to 16 off on the glyphs' edges.
     private const int Faint = 16;
 
     /// Pixels where `a` and `b` differ by more than `over` levels in a channel.

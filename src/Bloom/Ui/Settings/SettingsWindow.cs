@@ -10,9 +10,10 @@ namespace Bloom.Ui;
 
 /// Settings in a window of their own (taskbar, Alt+Tab, resizable): the filter field and the categories on the
 /// left, the open category's page on the right, the keys under it.
-/// The title bar takes the window's colour so it reads as one surface. In 이슬 the window draws its own caption: the
-/// window buttons (TrafficLights) over the sidebar, the sidebar on the window's ground with a capsule search field and
-/// coloured category tiles, the page on a plate beside it; a switch of style rebuilds this in place.
+/// The window draws its own caption on Bloom's glass (DewWindowChrome). In the default style: the window's name over the
+/// sidebar and the window buttons (WindowButtons) over the page, at the top right. In 이슬: the window buttons
+/// (TrafficLights) over the sidebar, the sidebar on the window's ground with a capsule search field and coloured
+/// category tiles, the page on a plate beside it. A switch of style rebuilds this in place.
 internal sealed class SettingsWindow : Window
 {
     private readonly SettingsView view;
@@ -21,12 +22,17 @@ internal sealed class SettingsWindow : Window
     private readonly StackPanel foot;
     private readonly Grid root, main, bar;
     private readonly SmoothBorder field;
+    private readonly Border name;
     private readonly RowDefinition band;
     private readonly DewWindowChrome chrome;
 
     /// 이슬: the caption band (the window buttons' row, down to the search field) and, over the page, the strip left
     /// free of it to drag the window by; the page's title then lines up with the search field.
     private const double DewCaption = 44, DewBand = 24;
+
+    /// The default style's caption band: the window's name over the sidebar, the window buttons over the page (the
+    /// glass windows' head, GlassFrame).
+    private const double DefaultCaption = GlassFrame.HeadHeight;
 
     /// The sidebar's width, and in a window narrower than NarrowBelow (the minimum size and a little over).
     private const double SideWidth = 232, SideWidthNarrow = 184, NarrowBelow = 860;
@@ -52,7 +58,7 @@ internal sealed class SettingsWindow : Window
 
         root = new Grid { Background = Theme.P.Solid };
         main = new Grid();
-        chrome = new DewWindowChrome(this, root, DewCaption) { Page = main };
+        chrome = new DewWindowChrome(this, root, () => UiStyle.Dew ? DewCaption : DefaultCaption) { Page = main };
         var sideColumn = new ColumnDefinition { Width = new GridLength(SideWidth) };
         root.ColumnDefinitions.Add(sideColumn);
         // a narrow window gives the page the room: the list keeps its names whole at the narrower width
@@ -60,13 +66,15 @@ internal sealed class SettingsWindow : Window
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        // left: the window buttons (이슬), the filter field over the categories
+        // left: the window's name (default) or the window buttons (이슬), the filter field over the categories
         var side = new Grid();
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         chrome.Lights.Margin = DewLights;
         side.Children.Add(chrome.Lights);
+        name = new Border { Height = DefaultCaption, Padding = new Thickness(GlassFrame.NameInset, 0, 0, 0), Child = GlassFrame.Name(G.Settings, Title) };
+        side.Children.Add(name);
         bar = new Grid { Margin = new Thickness(10, 0, 0, 0) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -123,12 +131,16 @@ internal sealed class SettingsWindow : Window
         Grid.SetColumn(line, 1);
         root.Children.Add(line);
 
-        // right: (이슬) a strip to drag the window by, the page, the keys under it
+        // right: the caption band (the default style's window buttons; in 이슬 a strip to drag the window by), the page,
+        // the keys under it
         band = new RowDefinition { Height = new GridLength(0) };
         main.RowDefinitions.Add(band);
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
+        chrome.Buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        chrome.Buttons.Margin = new Thickness(0, 0, GlassFrame.ButtonsInset, 0);
+        main.Children.Add(chrome.Buttons);
         Grid.SetRow(view, 1);
         WindowChrome.SetIsHitTestVisibleInChrome(view, true); // the page takes its clicks under the caption band
         main.Children.Add(view);
@@ -219,12 +231,13 @@ internal sealed class SettingsWindow : Window
         view.Build(box.Text);
     }
 
-    /// The parts the style shapes here: the search field, the strip over the page (the window's chrome follows the
-    /// Theme.Changed a switch of style raises first).
+    /// The parts the style shapes here: the window's name, the search field, the band over the page (the window's
+    /// chrome follows the Theme.Changed a switch of style raises first).
     private void ApplyStyle()
     {
         bool dew = UiStyle.Dew;
-        band.Height = new GridLength(dew ? DewBand : 0);
+        name.Visibility = dew ? Visibility.Collapsed : Visibility.Visible;
+        band.Height = new GridLength(dew ? DewBand : DefaultCaption);
         field.Height = dew ? 30 : 32;
         field.CornerRadius = Radii.Control(8, field.Height);
         field.Margin = dew ? new Thickness(10, 0, 10, 8) : new Thickness(12, 12, 12, 10);

@@ -8,8 +8,9 @@ namespace Bloom.Ui;
 
 /// A maximize button a window draws itself that Windows still takes for one: Windows' hit test over it answers
 /// HTMAXBUTTON, so Windows 11 shows its snap layouts there, and its hover and click come as non-client mouse messages.
-/// A click is a press and a release both on it: a press that ends or moves elsewhere is no click. DocWindow's head
-/// button, and 이슬's green button on the settings and AI chat windows (TrafficLights).
+/// A click is a press and a release both on it: a press that ends or moves elsewhere is no click. The default style's
+/// maximize button (WindowButtons: a document window's head, the settings and AI chat windows), and 이슬's green button
+/// on the settings and AI chat windows (TrafficLights).
 internal sealed class SnapMaxButton
 {
     private readonly Window window;
@@ -19,7 +20,7 @@ internal sealed class SnapMaxButton
     private HwndSource? source;
     private bool over, pressed;
 
-    /// `button`: the button now (null while the window has none, such as the default style's settings window);
+    /// `button`: the button now (null while the window has none);
     /// `click` maximizes or restores; `hover` lights it while the mouse is on it.
     public SnapMaxButton(Window window, Func<FrameworkElement?> button, Action click, Action<bool> hover)
     {
