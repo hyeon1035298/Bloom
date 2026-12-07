@@ -48,23 +48,29 @@ internal sealed partial class SettingsView
         string? sub = item.About?.Shown;
         if (Record(title, sub, filter)) return;
         var places = RunCardPictures.Places.Select(p => p.value).ToArray();
-        int at = Math.Max(0, Array.IndexOf(places, v.Text(key)));
+        var screens = Native.MonitorNames.Read();
+        var screen = RunCardPictures.Chosen(v.Text("card.monitor"), screens) ?? screens.FirstOrDefault(s => s.Primary);
+        string value = v.Text(key);
+        bool away = value == RunCardPictures.Away;
+        int at = Math.Max(0, Array.IndexOf(places, away ? RunCardPictures.AwayOn(screen) : value));
         string Name(string x) => item.Options.FirstOrDefault(o => o.Value == x)?.Name.Shown ?? x;
         void Pick(string x)
         {
             v.Set(key, x);
             Dispatcher.BeginInvoke(RebuildInPlace);
         }
-        var screens = Native.MonitorNames.Read();
-        var screen = RunCardPictures.Chosen(v.Text("card.monitor"), screens) ?? screens.FirstOrDefault(s => s.Primary);
         int size = int.TryParse(v.Text("card.size"), out int z) ? z : 100;
         var stage = RunCardPictures.Stage(screen, places[at], Name, v.Int("card.margin"), size, v.Text("card.arrange") == "row", v.Text("pill.width") != "fit", Pick,
             Tr("자리를 누르면 카드가 그리로 옮겨 갑니다 · 여백과 크기를 바꾸면 그림도 따라 바뀝니다", "Click a position to move the card there · Preview updates as you adjust margins and size"));
-        Place(title, sub, () => Line(title, sub, null, folding && filter.Length > 0, stage, picked: Name(places[at])), () => Pick(places[(at + 1) % places.Length]), d =>
+        Place(title, sub, () => Line(title, sub, null, folding && filter.Length > 0, stage, picked: Name(away ? value : places[at])), () => Pick(places[(at + 1) % places.Length]), d =>
         {
             Pick(places[Math.Clamp(at + d, 0, places.Length - 1)]);
             return true;
         }, filter);
+        // A RunCard that offers it: on follows the taskbar; off keeps the place it stands for now, and a click on the
+        // picture turns it off too.
+        if (item.Options.Any(o => o.Value == RunCardPictures.Away))
+            SwitchRow(Name(RunCardPictures.Away), null, away, on => Pick(on ? RunCardPictures.Away : places[at]), filter);
     }
 
     /// 크기: its six steps side by side ("80 … 150%"), the picture above following a pick.

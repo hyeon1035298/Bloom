@@ -194,7 +194,9 @@ internal sealed class NoticePlacer : Window
         {
             var (x, y) = NoticePlacement.Fractions(room, size, at);
             var s = Settings.Current;
-            s.NoticeSpot = NoticePlacement.Name(x, y);
+            var (wasX, wasY) = NoticeWindow.Spot;
+            bool kept = s.NoticeSpot == NoticePlacement.TaskbarCenter && Math.Abs(wasX - x) < 0.001 && Math.Abs(wasY - y) < 0.001;
+            if (!kept) s.NoticeSpot = NoticePlacement.Name(x, y); // left where it was: still following the taskbar
             if (s.NoticeSpot == "free") (s.NoticeX, s.NoticeY) = (x, y);
             Settings.Save();
         }

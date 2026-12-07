@@ -35,9 +35,15 @@ internal static class NoticePlacement
         ("bottom-left", 0, 1), ("bottom-center", 0.5, 1), ("bottom-right", 1, 1),
     };
 
+    /// The spot that follows the taskbar: centred at the taskbar's edge, top when the taskbar is at the top, else
+    /// bottom. The default, so a new install's cards show next to the taskbar wherever it is.
+    public const string TaskbarCenter = "taskbar-center";
+
     /// The fractions of a setting: a named spot's pair, a free place's own (kept within 0–1), else bottom right.
-    public static (double X, double Y) Of(string spot, double x, double y)
+    /// `taskbarAtTop` is asked only for TaskbarCenter.
+    public static (double X, double Y) Of(string spot, double x, double y, Func<bool> taskbarAtTop)
     {
+        if (spot == TaskbarCenter) return (0.5, taskbarAtTop() ? 0 : 1);
         if (spot == "free") return (Unit(x), Unit(y));
         foreach (var s in Spots)
             if (s.Id == spot) return (s.X, s.Y);
