@@ -661,6 +661,7 @@ internal sealed partial class ChatWindow : ILabHost
     void ILabHost.Saved(LabSession session)
     {
         LabStore.Save(session); // LabStore.Changed builds the list again
+        LabEndCard(session);
         if (labView?.Session.Id == session.Id)
         {
             if (labSide) Header();
@@ -673,6 +674,27 @@ internal sealed partial class ChatWindow : ILabHost
             off.Dispose();
             if (labSide) BuildList();
         }
+    }
+
+    /// When each run seen running (ILabHost.Saved) started, by session.
+    private readonly Dictionary<string, DateTime> labRunsSince = new();
+
+    /// A run that ended done or failed while the window isn't in front (hidden by HideWhileLabWorks, down, or behind
+    /// another window) gets a card (Notices.LabEnded) whose click opens the experiment; one stopped by hand gets none.
+    private void LabEndCard(LabSession s)
+    {
+        if (s.Status == LabStatus.Running)
+        {
+            labRunsSince.TryAdd(s.Id, DateTime.UtcNow);
+            return;
+        }
+        if (!labRunsSince.Remove(s.Id, out var since) || s.Status is not (LabStatus.Done or LabStatus.Failed)) return;
+        if (IsVisible && IsActive && WindowState != WindowState.Minimized) return;
+        string id = s.Id;
+        Notices.LabEnded(s.Status == LabStatus.Done, LabHomeBlocks.Title(s), s.Error, DateTime.UtcNow - since, () =>
+        {
+            if (LabStore.All().FirstOrDefault(x => x.Id == id) is { } saved) host.OpenExperiment(saved);
+        });
     }
 
     void ILabHost.Relayout(LabView view)

@@ -16,14 +16,18 @@ namespace Bloom.App;
 /// `--qa-set labclose`: the AI chat window closed while an experiment runs (a screen whose run only says it runs, never
 /// sent) hides instead and its run goes on; opened again it shows; closed again it closes for good a moment after the
 /// run ends, the run never stopped. The same with the run left off-screen by opening another session, and a window
-/// with nothing running closing at once. Off-screen, never activated; what happened is in labclose.txt (each line
-/// ends ok or FAIL).
+/// with nothing running closing at once. The ends while hidden each give a card (Notices.LabEnded: a done one, a
+/// failed one with its error); the stop by hand none. Off-screen, never activated; what happened is in labclose.txt
+/// (each line ends ok or FAIL).
 internal static partial class Captures
 {
     private static async Task LabCloseCheck(Host host, Launcher w, string dir)
     {
         var log = new StringBuilder();
         Settings.Current.LabOn = true;
+        Settings.Current.Notices = Settings.Current.NoticeDone = true;
+        Notices.Quiet = true; // cards off-screen and silent
+        Notices.QaResults = new List<string>();
         Settings.Save();
         Settings.Flush();
         void Check(string what, bool ok) => log.AppendLine($"{what}: {(ok ? "ok" : "FAIL")}");
@@ -69,7 +73,7 @@ internal static partial class Captures
 
         // a run left off-screen by opening another session
         var b = Make(out var bClosed);
-        var off = new QaRunView(Session("labclose off screen"), b);
+        var off = new QaRunView(Session("labclose off screen"), b, fails: true);
         b.ShowViewForQa(off);
         var other = Session("labclose other");
         other.Status = LabStatus.Done;
@@ -83,6 +87,9 @@ internal static partial class Captures
         await Task.Delay(2500);
         Check("off-screen run ended: closed for good", bClosed());
         Check("off-screen run: never stopped", off.Stopped == 0);
+        Check("cards: one done, one failed with its error", string.Join(" | ", Notices.QaResults) == "✓ labclose on screen | ✕ labclose off screen");
+        log.AppendLine("cards: " + string.Join(" | ", Notices.QaResults));
+        Notices.CaptureForQa(Path.Combine(dir, "labclose-cards.png"));
 
         // nothing running
         var c = Make(out var cClosed);
@@ -92,6 +99,16 @@ internal static partial class Captures
         await Task.Delay(100);
         Check("closed with nothing running: closed at once", cClosed());
 
+        // a run stopped by hand while hidden: no card
+        var d = Make(out var dClosed);
+        var stopped = new QaRunView(Session("labclose stopped"), d);
+        d.ShowViewForQa(stopped);
+        d.Close();
+        stopped.StopByHand();
+        await Task.Delay(2500);
+        Check("stopped by hand while hidden: closed, no card", dClosed() && Notices.QaResults.Count == 2);
+        Notices.QaResults = null;
+
         await File.WriteAllTextAsync(Path.Combine(dir, "labclose.txt"), log.ToString());
     }
 
@@ -99,11 +116,14 @@ internal static partial class Captures
     private sealed class QaRunView : LabView
     {
         private bool running;
+        private readonly bool fails;
 
-        public QaRunView(LabSession session, ILabHost host, bool running = true) : base(session, host)
+        public QaRunView(LabSession session, ILabHost host, bool running = true, bool fails = false) : base(session, host)
         {
             this.running = running;
+            this.fails = fails;
             Children.Add(new TextBlock { Text = session.Title, Margin = new Thickness(32) });
+            if (running) Host.Saved(Session); // the run starts as a real one does: saved as running
         }
 
         public int Stopped { get; private set; }
@@ -113,7 +133,16 @@ internal static partial class Captures
         public void End()
         {
             running = false;
-            Session.Status = LabStatus.Done;
+            Session.Status = fails ? LabStatus.Failed : LabStatus.Done;
+            Session.Error = fails ? "labclose error" : null;
+            Host.Saved(Session);
+        }
+
+        /// 중지 while the window is hidden: saved as stopped, as a real screen's run is.
+        public void StopByHand()
+        {
+            running = false;
+            Session.Status = LabStatus.Stopped;
             Host.Saved(Session);
         }
 
