@@ -17,11 +17,14 @@ internal sealed class BrowserProcess : IDisposable
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(1.5);
 
     // headless (the new mode, the same engine as the window), a port of its own choosing, no first-run pages, no sync or
-    // extensions; scrollbars off and audio muted so a screenshot shows the page only; videos play without a click
+    // extensions; scrollbars off and audio muted so a screenshot shows the page only; videos play without a click. Edge
+    // hands its tabs to Windows' Alt+Tab (WindowTabManager, msWindowTabManagerPublic) even headless, and the entries of
+    // the pages it drew stayed in Alt+Tab with no window behind them: that is turned off (Chrome ignores the name)
     private static readonly string[] Flags =
     [
         "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
         "--disable-sync", "--hide-scrollbars", "--mute-audio", "--autoplay-policy=no-user-gesture-required",
+        "--disable-features=msWindowTabManagerPublic",
     ];
 
     private readonly ChildProcess process;
