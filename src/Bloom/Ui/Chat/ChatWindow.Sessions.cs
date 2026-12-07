@@ -14,7 +14,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The chat window's left column: its title with 찾기 and 새 대화, the [대화 | 실험실] switch (ChatWindow.Lab; while
+/// The chat window's left column: 찾기 and 새 대화, the [대화 | 실험실] switch (ChatWindow.Lab; while
 /// 디자인 실험실 is on), a filter that opens on 찾기 or Ctrl+F, one list —
 /// Bloom's chats (the groups (ChatWindow.Groups), then the others, newest first) and under them T3's projects with
 /// their threads (ChatWindow.T3) — and the account chip at the foot (ChatWindow.Account). A row is one line: a dot while
@@ -34,13 +34,12 @@ internal sealed partial class ChatWindow
     /// Segoe Fluent's "Edit" pen: the 새 대화 key at the top of the list.
     private const char NewGlyph = '';
 
-    /// The list's bar: the window buttons (이슬), the list's name, 찾기 and 새 대화.
+    /// The list's bar: the window buttons (이슬), 찾기 and 새 대화.
     private readonly Grid sideHead = new() { Margin = new Thickness(16, 0, 8, 0) };
 
-    /// 이슬: the window buttons' squares in from the window's edge (their circles 16 in, as in the settings window),
-    /// and the gap after them, wide enough that the app's mark after the green one does not read as a fourth button;
+    /// 이슬: the window buttons' squares in from the window's edge (their circles 16 in, as in the settings window);
     /// how far they sit above the bar's middle, their circles 18 from the window's top as in the settings window.
-    private const double DewHeadInset = 12, DewLightsGap = 22, DewLightsRise = 2;
+    private const double DewHeadInset = 12, DewLightsRise = 2;
 
     private FrameworkElement BuildSide()
     {
@@ -53,30 +52,20 @@ internal sealed partial class ChatWindow
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // (이슬: the window buttons,) AI 채팅, with 찾기 and 새 대화
+        // (이슬: the window buttons,) then 찾기 and 새 대화 at the right
         var head = sideHead;
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var lights = chrome.Lights;
         lights.VerticalAlignment = VerticalAlignment.Center;
-        lights.Margin = new Thickness(0, 0, DewLightsGap, 2 * DewLightsRise); // centred: half the margin moves them
+        lights.Margin = new Thickness(0, 0, 0, 2 * DewLightsRise); // centred: half the margin moves them
         head.Children.Add(lights);
-        var spark = Theme.Sparkle(13, Theme.P.Accent);
-        spark.VerticalAlignment = VerticalAlignment.Center;
-        spark.Margin = new Thickness(0, 0, 9, 0);
-        Grid.SetColumn(spark, 1);
-        head.Children.Add(spark);
-        var name = Theme.T(Tr("AI 채팅", "AI Chat"), 13, Theme.P.Text, Theme.Semi);
-        name.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(name, 2);
-        head.Children.Add(name);
         var search = SmallButton(G.Search, Tr("찾기 (Ctrl+F)", "Search (Ctrl+F)"), _ => ShowFind(findCard.Visibility != Visibility.Visible));
         search.Width = search.Height = 30;
         WindowChrome.SetIsHitTestVisibleInChrome(search, true); // 이슬: the bar is the window's caption
-        Grid.SetColumn(search, 3);
+        Grid.SetColumn(search, 2);
         head.Children.Add(search);
         var fresh = SmallButton(NewGlyph, Tr("새 대화 (Ctrl+N)", "New chat (Ctrl+N)"), _ =>
         {
@@ -86,7 +75,7 @@ internal sealed partial class ChatWindow
         freshKey = fresh;
         fresh.Width = fresh.Height = 30;
         WindowChrome.SetIsHitTestVisibleInChrome(fresh, true);
-        Grid.SetColumn(fresh, 4);
+        Grid.SetColumn(fresh, 3);
         head.Children.Add(fresh);
         side.Children.Add(head);
         var switchRow = BuildSideSwitch();
