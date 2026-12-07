@@ -294,41 +294,25 @@ internal static class HomeViews
         int page = pages.Count > 1 && CardPages.TryGetValue(a.Id, out int saved) && saved >= 0 && saved < pages.Count ? saved : 0;
 
         var stack = new StackPanel();
-        // [mark][name][plan badge][pager][age]
-        var head = new Grid { Margin = new Thickness(0, 0, 0, 5) };
-        for (int c = 0; c < 5; c++)
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = c == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        // [mark][name] … [plan badge][pager][age], the badge under the name when both don't fit (CardHead)
         var mark = UsageLogo.Mark(account is null ? null : Ai.UsageIcons.Shown(account), UsageLogo.Letter(a.Name, account?.Kind), 16);
         mark.Margin = new Thickness(0, 0, 6, 0);
-        mark.VerticalAlignment = VerticalAlignment.Center;
-        head.Children.Add(mark);
         var name = Theme.T(alias ?? a.Name, 12.5, Theme.P.Text, Theme.Semi);
-        Grid.SetColumn(name, 1);
-        head.Children.Add(name);
+        SmoothBorder? badge = null;
         if (a.Plan is { Length: > 0 } plan) // not known = no badge
-        {
-            var badge = new SmoothBorder { Height = 16, CornerRadius = Radii.Control(4, 16), Background = Theme.P.Tile, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = Theme.Label(plan, 11, Theme.P.TextDim, Theme.Medium, inBorder: true) };
-            Grid.SetColumn(badge, 2);
-            head.Children.Add(badge);
-        }
+            badge = new SmoothBorder { Height = 16, CornerRadius = Radii.Control(4, 16), Background = Theme.P.Tile, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(6, 0, 0, 0), Child = Theme.Label(plan, 11, Theme.P.TextDim, Theme.Medium, inBorder: true) };
         SmoothBorder? pager = null;
         TextBlock? pagerText = null;
-        if (pages.Count > 1)
-        {
-            (pager, pagerText) = PagerPill(page, pages.Count);
-            Grid.SetColumn(pager, 3);
-            head.Children.Add(pager);
-        }
+        if (pages.Count > 1) (pager, pagerText) = PagerPill(page, pages.Count);
+        TextBlock? age = null;
         bool stale = DateTime.Now - a.Fetched > TimeSpan.FromMinutes(15); // this side failed since: its numbers are old
         if (stale)
         {
-            var age = Theme.T(Tr($"{Ago(DateTime.Now - a.Fetched)} 전", $"{Ago(DateTime.Now - a.Fetched)} ago"), 11, Theme.P.TextFaint, Theme.Regular, false);
+            age = Theme.T(Tr($"{Ago(DateTime.Now - a.Fetched)} 전", $"{Ago(DateTime.Now - a.Fetched)} ago"), 11, Theme.P.TextFaint, Theme.Regular, false);
             age.ToolTip = Tr("마지막으로 받은 때", "Last updated");
             age.Margin = new Thickness(6, 0, 0, 0);
-            Grid.SetColumn(age, 4);
-            head.Children.Add(age);
         }
-        stack.Children.Add(head);
+        stack.Children.Add(new CardHead(mark, name, badge, pager, age) { Margin = new Thickness(0, 0, 0, 5) });
         if (alias is null && who is { Length: > 0 })
         {
             var mail = Theme.T(who, 11, Theme.P.TextFaint, Theme.Regular, false);
