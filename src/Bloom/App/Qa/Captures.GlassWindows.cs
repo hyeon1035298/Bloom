@@ -142,7 +142,9 @@ internal static partial class Captures
         {
             var win = await make();
             IntPtr h = new WindowInteropHelper(win).Handle;
-            Win32.ShowWindow(h, 3 /* SW_MAXIMIZE */);
+            // as the window's own button does it: Win32.ShowWindow does no maximize in an unattended run, while WPF's
+            // still maximizes and Unattended's hook keeps the window from being activated
+            win.WindowState = WindowState.Maximized;
             await Task.Delay(700);
             Grab(h, named($"{name}-maximized-default-dark"), monitor);
             var u = Under(log, $"default dark {name} maximized", h);
@@ -185,7 +187,7 @@ internal static partial class Captures
         await Task.Delay(400);
         var u = Under(log, "dew dark settings left-half", h);
         log.AppendLine($"left half: glass's window inside the work area {u is { } a && a.Left >= work.Left && a.Top >= work.Top && a.Bottom <= work.Bottom}");
-        Win32.ShowWindow(h, 3 /* SW_MAXIMIZE */);
+        win.WindowState = WindowState.Maximized; // as DefaultMaximized does
         await Task.Delay(600);
         u = Under(log, "dew dark settings maximized", h);
         Win32.GetWindowRect(h, out var mr);

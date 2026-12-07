@@ -72,7 +72,7 @@ internal static class GlassFrame
     /// A glyph button that still takes clicks inside the draggable head.
     public static SmoothBorder HeadButton(char glyph, string tip, Action click)
     {
-        var b = ToolUi.Button(glyph, tip, click);
+        var b = ToolUi.Button(new InvokeBorder(click), glyph, tip, click);
         b.Margin = new Thickness(2, 0, 0, 0);
         WindowChrome.SetIsHitTestVisibleInChrome(b, true);
         return b;

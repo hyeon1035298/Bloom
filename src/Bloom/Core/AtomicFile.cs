@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace Bloom.Core;
 
@@ -23,6 +24,11 @@ internal static class AtomicFile
 
     /// A writer that writes in pieces (a serializer): its pieces gathered this much at a time.
     private const int Gathered = 64 * 1024;
+
+    /// A reader that opened the file without letting it be replaced (or a virus scanner looking at it) refuses the
+    /// rename for a moment: it is tried this many times, this far apart, before the write counts as failed.
+    private const int MoveTries = 4;
+    private static readonly TimeSpan MoveRetry = TimeSpan.FromMilliseconds(50);
 
     public static void Write(string file, Action<Stream> write) => Stage(file, write, Gathered);
 
@@ -47,7 +53,7 @@ internal static class AtomicFile
                 owned = true;
                 write(stream);
             }
-            File.Move(staging, file, true);
+            Replace(staging, file);
             owned = false; // it is the file now: nothing left to clean up
         }
         finally
@@ -62,6 +68,22 @@ internal static class AtomicFile
             }
         }
         SweepAbandoned(file);
+    }
+
+    private static void Replace(string staging, string file)
+    {
+        for (int tried = 1; ; tried++)
+        {
+            try
+            {
+                File.Move(staging, file, true);
+                return;
+            }
+            catch (Exception e) when (tried < MoveTries && e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(MoveRetry);
+            }
+        }
     }
 
     /// A process killed between staging and rename leaves its staging file behind, and every attempt has a name of its

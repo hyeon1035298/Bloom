@@ -72,19 +72,19 @@ internal static class ToolUi
     }
 
     /// A small glyph button (a row's pin or delete, a head's new or back).
-    public static SmoothBorder Button(char glyph, string tip, Action click, Brush? color = null)
+    public static SmoothBorder Button(char glyph, string tip, Action click, Brush? color = null) => Button(new SmoothBorder(), glyph, tip, click, color);
+
+    /// Button made on `b` (an InvokeBorder for a button UI Automation sees as one).
+    public static SmoothBorder Button(SmoothBorder b, char glyph, string tip, Action click, Brush? color = null)
     {
-        var b = new SmoothBorder
-        {
-            Width = 26,
-            Height = 26,
-            Role = () => Radii.Control(6, 26),
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            ToolTip = tip,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = Theme.Glyph(glyph, 11, color ?? Theme.P.TextDim),
-        };
+        b.Width = 26;
+        b.Height = 26;
+        b.Role = () => Radii.Control(6, 26);
+        b.Background = Brushes.Transparent;
+        b.Cursor = Cursors.Hand;
+        b.ToolTip = tip;
+        b.VerticalAlignment = VerticalAlignment.Center;
+        b.Child = Theme.Glyph(glyph, 11, color ?? Theme.P.TextDim);
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonUp += (_, e) =>

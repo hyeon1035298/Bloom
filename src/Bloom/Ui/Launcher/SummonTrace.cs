@@ -80,8 +80,19 @@ internal static class SummonTrace
             }
             r = new Result(Stopwatch.GetElapsedTime(start).TotalMilliseconds, list, Win32.PageFaults() - faults, (GC.GetTotalPauseDuration() - paused).TotalMilliseconds, cold);
         }
-        if (r.Total >= SlowMs) Log.Write("slow open: " + Line(r));
+        if (r.Total >= SlowMs) Log.Write("slow open: " + Line(r) + " · " + Held());
         Finished?.Invoke(r);
+    }
+
+    /// "up 3h12m · private 133 MB · managed 41 MB · handles 1234 · gdi 456 · user 234": what Bloom holds after running
+    /// a while. Openings grew slow over hours of use and fast again on a restart; the slow lines tell which of these
+    /// grew with them.
+    private static string Held()
+    {
+        var (committed, handles, gdi, user) = Win32.Holdings();
+        using var me = Process.GetCurrentProcess();
+        var up = DateTime.Now - me.StartTime;
+        return $"up {(int)up.TotalHours}h{up.Minutes:00}m · private {committed >> 20} MB · managed {GC.GetTotalMemory(false) >> 20} MB · handles {handles} · gdi {gdi} · user {user}";
     }
 
     /// "182 ms (cold) · hop 2 · go 41 · … · faults 8123 · gc 0 ms".

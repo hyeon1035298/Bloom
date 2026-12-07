@@ -467,6 +467,19 @@ internal sealed partial class Launcher : Window, IChatHost
         if (wasVisible) return;
         SummonTrace.Mark("focus");
         int mine = openings;
+        // the trace's frame steps split further: the work queued ahead of the opening (queued), the frame's layout
+        // pass (layout)
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (mine == openings) SummonTrace.Mark("queued");
+        }, DispatcherPriority.Normal);
+        EventHandler? laid = null;
+        laid = (_, _) =>
+        {
+            LayoutUpdated -= laid;
+            if (mine == openings) SummonTrace.Mark("layout");
+        };
+        LayoutUpdated += laid;
         Glass.RevealAfterFrame(revealed, step => RevealStep(step, mine));
     }
 

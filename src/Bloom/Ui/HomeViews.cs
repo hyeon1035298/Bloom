@@ -27,6 +27,9 @@ internal static class HomeViews
             return none;
         }
         var grid = new Grid { Margin = new Thickness(16, 0, 16, 6) };
+        // the cards' heads are as tall as the tallest (Shared): one card's badge under its name no longer moves its bars
+        // below the others'
+        Grid.SetIsSharedSizeScope(grid, true);
         int columns = Math.Min(accounts.Count, PerRow);
         for (int c = 0; c < columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         // 홈 편집's tools move and rename accounts: an API key's balance card is none, and stays where it is
@@ -118,6 +121,16 @@ internal static class HomeViews
             label.Foreground = Theme.P.TextDim;
         };
         return (pill, label);
+    }
+
+    /// `content` in a one-row grid whose height is shared (`group`) with the same part of the other cards in the
+    /// usage block (its grid is the size scope).
+    private static Grid Shared(UIElement content, string group)
+    {
+        var g = new Grid();
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, SharedSizeGroup = group });
+        g.Children.Add(content);
+        return g;
     }
 
     private static void AddLimitRow(StackPanel rows, UsageLimit l, string? group, bool left)
@@ -322,14 +335,16 @@ internal static class HomeViews
             age.ToolTip = Tr("마지막으로 받은 때", "Last updated");
             age.Margin = new Thickness(6, 0, 0, 0);
         }
-        stack.Children.Add(new CardHead(mark, name, badge, pager, age) { Margin = new Thickness(0, 0, 0, 5) });
+        var head = new StackPanel();
+        head.Children.Add(new CardHead(mark, name, badge, pager, age) { Margin = new Thickness(0, 0, 0, 5) });
         if (alias is null && who is { Length: > 0 })
         {
             var mail = Theme.T(who, 11, Theme.P.TextFaint, Theme.Regular, false);
             mail.TextTrimming = TextTrimming.CharacterEllipsis;
             mail.Margin = new Thickness(0, -3, 0, 4);
-            stack.Children.Add(mail);
+            head.Children.Add(mail);
         }
+        stack.Children.Add(Shared(head, "UsageHead"));
         bool left = Core.Settings.Current.UsageLeft;
         if (failed) // signed out: no old bars, the way back instead
         {

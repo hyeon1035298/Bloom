@@ -59,8 +59,8 @@ internal static class UsageExport
         var snapshot = Make(AiUsage.Accounts, online, 0);
         string body = JsonSerializer.Serialize(snapshot, Compact);
         if (body == last) return;
-        last = body;
-        Json.SaveText(Paths.InLocal(Rel), JsonSerializer.Serialize(snapshot with { WrittenAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }, Compact));
+        // remembered only once written: a refused write is tried again with the next change, not skipped as unchanged
+        if (Json.TrySaveText(Paths.InLocal(Rel), JsonSerializer.Serialize(snapshot with { WrittenAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }, Compact))) last = body;
     }
 
     /// The file's text for these cards (`now`: the time written, UTC seconds).

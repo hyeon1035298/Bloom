@@ -608,6 +608,19 @@ internal static class Win32
         return GetProcessMemoryInfo(GetCurrentProcess(), ref c, c.cb) ? c.PageFaultCount : 0;
     }
 
+    [DllImport("kernel32.dll")] private static extern bool GetProcessHandleCount(IntPtr process, out uint count);
+    [DllImport("user32.dll")] private static extern uint GetGuiResources(IntPtr process, uint flags);
+
+    /// What Bloom holds now: private bytes (its commit charge), kernel handles, GDI and USER objects.
+    public static (ulong Private, uint Handles, uint Gdi, uint User) Holdings()
+    {
+        IntPtr me = GetCurrentProcess();
+        var c = new PROCESS_MEMORY_COUNTERS { cb = (uint)Marshal.SizeOf<PROCESS_MEMORY_COUNTERS>() };
+        ulong committed = GetProcessMemoryInfo(me, ref c, c.cb) ? (ulong)c.PagefileUsage : 0;
+        if (!GetProcessHandleCount(me, out uint handles)) handles = 0;
+        return (committed, handles, GetGuiResources(me, 0 /* GR_GDIOBJECTS */), GetGuiResources(me, 1 /* GR_USEROBJECTS */));
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct DATA_BLOB { public int cbData; public IntPtr pbData; }
 
