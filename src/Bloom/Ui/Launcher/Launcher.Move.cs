@@ -8,8 +8,9 @@ using Bloom.Native;
 namespace Bloom.Ui;
 
 /// Moving the launcher: the search line and the footer are its handles. Dragged, it moves (its attached tools with it)
-/// and stays there; a double click puts it back in the middle. In the search box itself only the part past the text
-/// drags (on the text, a click places the caret and a drag selects), and only once the mouse really moves.
+/// and opens there again while the mouse is on that monitor; a double click puts it back in the middle. In the search
+/// box itself only the part past the text drags (on the text, a click places the caret and a drag selects), and only
+/// once the mouse really moves.
 internal sealed partial class Launcher
 {
     private Point? boxPress; // a press on the empty part of the search box, until it moves (drag) or lets go (click)
@@ -59,9 +60,11 @@ internal sealed partial class Launcher
 
     private void DragLauncher()
     {
+        Win32.GetWindowRect(Handle, out var was);
         DragMove();
         Win32.GetWindowRect(Handle, out var r);
-        movedTo = new Win32.POINT { X = r.Left, Y = r.Top };
+        // a press that let go where it was (DragMove returns at once) moved nothing: the launcher keeps following the mouse
+        if (r.Left != was.Left || r.Top != was.Top) movedTo = new Win32.POINT { X = r.Left, Y = r.Top };
         host.Tools.Layout();
         FocusBox();
     }

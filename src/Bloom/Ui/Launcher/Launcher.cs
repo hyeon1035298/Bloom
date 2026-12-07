@@ -624,7 +624,8 @@ internal sealed partial class Launcher : Window, IChatHost
         Keyboard.Focus(box);
     }
 
-    /// Where the launcher was dragged to (physical pixels), kept until Bloom restarts or a handle is double-clicked.
+    /// Where the launcher was dragged to (physical pixels), kept until Bloom restarts or a handle is double-clicked;
+    /// Place uses it only while the mouse is on its monitor.
     private Win32.POINT? movedTo;
 
     /// A click on something in `root` that takes clicks itself (a hand cursor on it or above it).
@@ -638,19 +639,12 @@ internal sealed partial class Launcher : Window, IChatHost
             yield return d;
     }
 
-    /// Where it was dragged to, while that is on a screen; else centred on the monitor under the mouse, a little above
-    /// the middle. Its size is the kept one at Bloom's scale, no larger than that monitor's work area.
+    /// Where it was dragged to, while that is on the monitor under the mouse; else centred on the monitor under the
+    /// mouse, a little above the middle (the spot is kept for when the mouse is back on its monitor). Its size is the
+    /// kept one at Bloom's scale, no larger than that monitor's work area.
     public void Place(int? displayIndex = null)
     {
         var info = new Win32.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Win32.MONITORINFO>() };
-        if (displayIndex is null && movedTo is { } at && Handle != IntPtr.Zero
-            && Win32.MonitorFromPoint(new Win32.POINT { X = at.X + 40, Y = at.Y + 20 }, 0 /* MONITOR_DEFAULTTONULL */) is var here && here != IntPtr.Zero
-            && Win32.GetMonitorInfo(here, ref info))
-        {
-            var (mw, mh) = LauncherSize.Fit(Settings.Current.Width, Settings.Current.Height, ToolDock.Dpi(Handle) * Theme.Scale, info.rcWork);
-            Win32.SetWindowPos(Handle, Win32.HWND_TOPMOST, at.X, at.Y, mw, mh, Win32.SWP_NOACTIVATE);
-            return;
-        }
         IntPtr mon;
         if (displayIndex is { } d)
         {
@@ -661,6 +655,14 @@ internal sealed partial class Launcher : Window, IChatHost
         {
             Win32.GetCursorPos(out var p);
             mon = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
+            if (movedTo is { } at && Handle != IntPtr.Zero
+                && Win32.MonitorFromPoint(new Win32.POINT { X = at.X + 40, Y = at.Y + 20 }, 0 /* MONITOR_DEFAULTTONULL */) == mon
+                && Win32.GetMonitorInfo(mon, ref info))
+            {
+                var (mw, mh) = LauncherSize.Fit(Settings.Current.Width, Settings.Current.Height, ToolDock.Dpi(Handle) * Theme.Scale, info.rcWork);
+                Win32.SetWindowPos(Handle, Win32.HWND_TOPMOST, at.X, at.Y, mw, mh, Win32.SWP_NOACTIVATE);
+                return;
+            }
         }
         if (!Win32.GetMonitorInfo(mon, ref info)) return;
         if (Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) != 0 || dpi == 0) dpi = 96; // failed: 100 %, never a zero-size window
