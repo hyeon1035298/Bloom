@@ -19,6 +19,10 @@ namespace Bloom.Ai;
 /// is held in memory for that match only: never saved, logged, exported (UsageExport) or shown; the card keeps Bloom's
 /// own. Antigravity, the API balances and the accounts no instance stands for stay Bloom's own looks. An unreadable
 /// file, or none: T3 stands for no account. Off with 'T3 Code 연결' too.
+///
+/// T3 also writes the instances other PCs' T3 reported to it, `caches\linked\<environment>\<instance>.json` (the same
+/// shape): they match Bloom's accounts as this PC's do, and the rest become 다른 PC 계정 cards (T3OtherPc). No `linked`
+/// folder (a T3 without it): nothing more is read.
 internal static class T3Usage
 {
     /// T3's id of the Claude window of one model's own week ("seven_day_<model>"): Bloom's model row, file-only.
@@ -30,6 +34,15 @@ internal static class T3Usage
     /// How T3 words a plan in an instance's sign-in label ("Claude Max Subscription", "ChatGPT Plus Subscription").
     private const string PlanSuffix = " Subscription";
     private static readonly string[] PlanMakers = { "Claude ", "ChatGPT " };
+
+    /// The folder under the cache where T3 keeps other PCs' instances, one folder per T3 environment.
+    private const string LinkedFolder = "linked";
+
+    /// Claude sign-ins whose numbers are no subscription's limits (T3 sends none, so these are only skipped defensively).
+    private static readonly string[] NoPlanAuth = { "apiKey", "bedrock" };
+
+    /// T3's Antigravity window ids: Gemini's own ("gemini-5h") and the Claude/GPT group's ("3p-weekly").
+    private const string GeminiWindow = "gemini-", ThirdPartyWindow = "3p-";
 
     /// The folder of T3's provider status cache; a test's stand-in may take its place, so a test never reads the user's.
     internal static Func<string> FolderOf = () => Path.Combine(Paths.Home, ".t3", "caches");
@@ -46,21 +59,25 @@ internal static class T3Usage
     public static Dictionary<string, UsageAccount> Cards(IEnumerable<AiAccount> accounts) =>
         On ? Match(Instances(), accounts) : new Dictionary<string, UsageAccount>();
 
+    /// T3's instances through the switches: none while either is off.
+    public static List<T3UsageInstance> Read() => On ? Instances() : new List<T3UsageInstance>();
+
     /// The instances in T3's cache: a file read before while its write time is the same (a stat, no read), else read now.
     internal static List<T3UsageInstance> Instances()
     {
         string folder = FolderOf();
         var now = DateTime.Now;
-        List<(string Path, DateTime Written)> found;
+        var found = Files(folder, null);
+        string linked = Path.Combine(folder, LinkedFolder);
         try
         {
-            found = Directory.Exists(folder)
-                ? Directory.EnumerateFiles(folder, "*.json").Where(f => !Path.GetFileName(f).StartsWith(ModelOptionsPrefix, StringComparison.OrdinalIgnoreCase)).Select(f => (f, File.GetLastWriteTimeUtc(f))).ToList()
-                : new List<(string, DateTime)>();
+            if (Directory.Exists(linked))
+                foreach (string environment in Directory.EnumerateDirectories(linked))
+                    found.AddRange(Files(environment, Path.GetFileName(environment)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            found = new List<(string, DateTime)>();
+            // the other PCs' folders are left for the next look; this PC's own still count
         }
         lock (gate)
         {
@@ -70,12 +87,13 @@ internal static class T3Usage
                 readFolder = folder;
             }
             foreach (string gone in read.Keys.Where(k => !found.Exists(f => string.Equals(f.Path, k, StringComparison.OrdinalIgnoreCase))).ToList()) read.Remove(gone);
-            foreach (var (path, written) in found)
+            foreach (var (path, written, environment) in found)
             {
                 if (read.TryGetValue(path, out var had) && had.Written == written) continue;
                 try
                 {
-                    read[path] = (written, Parse(File.ReadAllText(path), now));
+                    var row = Parse(File.ReadAllText(path), now);
+                    read[path] = (written, row is not null && environment is not null ? row with { Linked = environment } : row);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
@@ -86,9 +104,26 @@ internal static class T3Usage
         }
     }
 
-    /// One cache file's instance when it is a Claude or Codex provider's status with usage limits (T3's ServerProvider:
-    /// `instanceId`, `driver`, `auth`, `usageLimits`); null for anything else, an instance T3 has turned off included, and
-    /// for what isn't JSON.
+    /// One folder's provider files with their write times (UTC), `environment` the other PC's for a linked one; none
+    /// when the folder is missing or unreadable.
+    private static List<(string Path, DateTime Written, string? Environment)> Files(string folder, string? environment)
+    {
+        try
+        {
+            return Directory.Exists(folder)
+                ? Directory.EnumerateFiles(folder, "*.json").Where(f => !Path.GetFileName(f).StartsWith(ModelOptionsPrefix, StringComparison.OrdinalIgnoreCase)).Select(f => (f, File.GetLastWriteTimeUtc(f), environment)).ToList()
+                : new List<(string, DateTime, string?)>();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return new List<(string, DateTime, string?)>();
+        }
+    }
+
+    /// One cache file's instance when it is a Claude, Codex or Antigravity provider's status with usage limits (T3's
+    /// ServerProvider: `instanceId`, `driver`, `displayName`, `auth`, `usageLimits`); null for anything else, an instance
+    /// T3 has turned off included, a Claude API key or Bedrock sign-in, any instance on an endpoint of its own (a local
+    /// model server's numbers are no plan's), and what isn't JSON.
     internal static T3UsageInstance? Parse(string json, DateTime now)
     {
         try
@@ -100,15 +135,18 @@ internal static class T3Usage
             if (p.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False) return null;
             if (!p.TryGetProperty("usageLimits", out var u) || u.ValueKind != JsonValueKind.Object || Time(Str(u, "checkedAt")) is not { } checkedAt) return null;
             var auth = p.TryGetProperty("auth", out var a) && a.ValueKind == JsonValueKind.Object ? a : default;
+            if (auth.ValueKind == JsonValueKind.Object && (auth.TryGetProperty("endpoint", out _)
+                || kind == "claude" && Str(auth, "type") is { } type && NoPlanAuth.Contains(type, StringComparer.OrdinalIgnoreCase)))
+                return null;
             string? email = auth.ValueKind == JsonValueKind.Object ? Str(auth, "email")?.Trim() : null;
             string? plan = auth.ValueKind == JsonValueKind.Object ? PlanOf(Str(auth, "label")) : null;
             // unavailable as T3's { reason } (or true); a limit T3 may not read yet (needsUsageAccess) is none either
             bool unavailable = u.TryGetProperty("unavailable", out var un) && un.ValueKind is JsonValueKind.True or JsonValueKind.Object
                 || u.TryGetProperty("needsUsageAccess", out var na) && na.ValueKind == JsonValueKind.True;
             var windows = u.TryGetProperty("windows", out var w) && w.ValueKind == JsonValueKind.Array ? w.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).ToList() : new List<JsonElement>();
-            var limits = kind == "claude" ? ClaudeLimits(windows) : ChatGptLimits(windows);
+            var limits = kind switch { "claude" => ClaudeLimits(windows), "gemini" => AntigravityLimits(windows), _ => ChatGptLimits(windows) };
             // a time ahead of now (another clock) is now: the card's age never runs backwards
-            return new T3UsageInstance(id, kind, email is { Length: > 0 } ? email : null, plan, checkedAt > now ? now : checkedAt, unavailable, limits);
+            return new T3UsageInstance(id, kind, email is { Length: > 0 } ? email : null, plan, checkedAt > now ? now : checkedAt, unavailable, limits) { DisplayName = Str(p, "displayName")?.Trim() };
         }
         catch (JsonException)
         {
@@ -127,12 +165,14 @@ internal static class T3Usage
         return plan.Length > 0 ? plan : null;
     }
 
-    /// The Bloom account kind of a T3 driver: claude (claudeAgent and the like) or chatgpt (codex); null for the rest
-    /// (Antigravity stays Bloom's own look; the ACP ones have no Bloom account).
+    /// The Bloom account kind of a T3 driver: claude (claudeAgent and the like), chatgpt (codex) or gemini (antigravity,
+    /// Bloom's Antigravity card; never matched by e-mail, it has none); null for the rest (the ACP ones have no Bloom
+    /// account).
     internal static string? KindOf(string? driver) =>
         driver is null ? null
         : driver.StartsWith("claude", StringComparison.OrdinalIgnoreCase) ? "claude"
         : driver.Equals("codex", StringComparison.OrdinalIgnoreCase) ? "chatgpt"
+        : driver.Equals("antigravity", StringComparison.OrdinalIgnoreCase) ? "gemini"
         : null;
 
     /// Claude's rows as ClaudeUsage gives them: the 5-hour session, the all-models week, then each model's own week
@@ -176,6 +216,30 @@ internal static class T3Usage
         return list;
     }
 
+    /// Antigravity's rows as Bloom's own Antigravity card has them (AntigravityUsage): Gemini's 5-hour and week, then the
+    /// Claude/GPT group's. Told apart by T3's window id and kind, not its label.
+    private static List<UsageLimit> AntigravityLimits(List<JsonElement> windows)
+    {
+        UsageLimit? session = null, week = null, otherSession = null, otherWeek = null;
+        foreach (var w in windows)
+        {
+            if (Window(w) is not { } x) continue;
+            bool isSession = x.Kind == "session" || x.Id.EndsWith("-5h", StringComparison.OrdinalIgnoreCase);
+            bool isWeek = x.Kind == "weekly" || x.Id.EndsWith("-weekly", StringComparison.OrdinalIgnoreCase);
+            if (x.Id.StartsWith(GeminiWindow, StringComparison.OrdinalIgnoreCase))
+            {
+                if (isSession) session ??= AntigravityUsage.Session(x.Used, x.Resets);
+                else if (isWeek) week ??= AntigravityUsage.Week(x.Used, x.Resets);
+            }
+            else if (x.Id.StartsWith(ThirdPartyWindow, StringComparison.OrdinalIgnoreCase))
+            {
+                if (isSession) otherSession ??= AntigravityUsage.Session(x.Used, x.Resets, AntigravityUsage.ThirdPartyModel);
+                else if (isWeek) otherWeek ??= AntigravityUsage.Week(x.Used, x.Resets, AntigravityUsage.ThirdPartyModel);
+            }
+        }
+        return new[] { session, week, otherSession, otherWeek }.OfType<UsageLimit>().ToList();
+    }
+
     /// One window: its id, kind, label, percent used (0-100), reset time (local) and length; null without an id or a
     /// percent.
     private static (string Id, string Kind, string Label, double Used, DateTime? Resets, int? Mins)? Window(JsonElement w)
@@ -187,7 +251,7 @@ internal static class T3Usage
     }
 
     /// Bloom's cards from T3's instances, by account id: each Claude or ChatGPT account an instance of its kind signed in
-    /// with the account's e-mail stands for, with the numbers of the one T3 checked last. An account Bloom knows no e-mail
+    /// with the account's e-mail stands for (this PC's or another PC's alike), with the numbers of the one T3 checked last. An account Bloom knows no e-mail
     /// of, an instance with none, one T3 couldn't read, or one with no rows stands for none (Bloom looks itself rather
     /// than show an empty card). The card keeps Bloom's name and the account's e-mail as Bloom saw it; it is as old as
     /// T3's check.

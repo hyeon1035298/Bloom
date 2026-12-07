@@ -16,6 +16,9 @@ internal static class AntigravityUsage
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
+    /// The model rows of Antigravity's other group (Claude and GPT models share one quota): the card's page of them.
+    public const string ThirdPartyModel = "Claude/GPT";
+
     private static readonly string[] EnvPrefixes =
     [
         "ANTIGRAVITY_", "AGY_", "GEMINI_", "T3_", "T3CODE_", "SSH_",
@@ -145,9 +148,9 @@ internal static class AntigravityUsage
                     {
                         if (!TryBucket(b, out string id, out string window, out double used, out DateTime? resets)) continue;
                         if (window.Equals("5h", StringComparison.OrdinalIgnoreCase) || id.EndsWith("-5h", StringComparison.OrdinalIgnoreCase))
-                            session ??= new UsageLimit(Tr("5시간", "5-hour"), used, resets, UsageLimit.SessionMins);
+                            session ??= Session(used, resets);
                         else if (window.Equals("weekly", StringComparison.OrdinalIgnoreCase) || id.EndsWith("-weekly", StringComparison.OrdinalIgnoreCase))
-                            week ??= new UsageLimit(Tr("주간", "Weekly"), used, resets, UsageLimit.WeekMins);
+                            week ??= Week(used, resets);
                     }
                     continue;
                 }
@@ -159,9 +162,9 @@ internal static class AntigravityUsage
                 {
                     if (!TryBucket(b, out string id, out string window, out double used, out DateTime? resets)) continue;
                     if (window.Equals("5h", StringComparison.OrdinalIgnoreCase) || id.EndsWith("-5h", StringComparison.OrdinalIgnoreCase))
-                        modelSession ??= new UsageLimit(Tr($"{model} 5시간", $"{model} 5-hour"), used, resets, UsageLimit.SessionMins, model);
+                        modelSession ??= Session(used, resets, model);
                     else if (window.Equals("weekly", StringComparison.OrdinalIgnoreCase) || id.EndsWith("-weekly", StringComparison.OrdinalIgnoreCase))
-                        modelWeek ??= new UsageLimit(Tr($"{model} 주간", $"{model} Weekly"), used, resets, UsageLimit.WeekMins, model);
+                        modelWeek ??= Week(used, resets, model);
                 }
                 if (modelSession is not null) extras.Add(modelSession);
                 if (modelWeek is not null) extras.Add(modelWeek);
@@ -178,6 +181,16 @@ internal static class AntigravityUsage
             return [];
         }
     }
+
+    /// A 5-hour row: Gemini's own (`model` null) or a group's. T3's Antigravity windows (T3OtherPc) use the same rows.
+    internal static UsageLimit Session(double used, DateTime? resets, string? model = null) => model is null
+        ? new UsageLimit(Tr("5시간", "5-hour"), used, resets, UsageLimit.SessionMins)
+        : new UsageLimit(Tr($"{model} 5시간", $"{model} 5-hour"), used, resets, UsageLimit.SessionMins, model);
+
+    /// A weekly row: Gemini's own (`model` null) or a group's.
+    internal static UsageLimit Week(double used, DateTime? resets, string? model = null) => model is null
+        ? new UsageLimit(Tr("주간", "Weekly"), used, resets, UsageLimit.WeekMins)
+        : new UsageLimit(Tr($"{model} 주간", $"{model} Weekly"), used, resets, UsageLimit.WeekMins, model);
 
     private static bool IsPrimaryGroup(JsonElement group, JsonElement buckets)
     {
@@ -222,7 +235,7 @@ internal static class AntigravityUsage
     {
         string s = name.Trim();
         if (s.Contains("claude", StringComparison.OrdinalIgnoreCase) && s.Contains("gpt", StringComparison.OrdinalIgnoreCase))
-            return "Claude/GPT";
+            return ThirdPartyModel;
         if (s.EndsWith(" models", StringComparison.OrdinalIgnoreCase))
             s = s[..^" models".Length].Trim();
         return s;

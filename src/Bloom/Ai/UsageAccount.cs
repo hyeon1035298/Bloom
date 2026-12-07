@@ -10,6 +10,8 @@ internal sealed record UsageAccount(string Name, string? Plan, List<UsageLimit> 
     public string Id { get; init; } = ""; // the AiAccount it belongs to
     public string? Who { get; init; } // the account's e-mail, shown when one kind has more than one card
     public UsageBalance? Balance { get; init; } // an API key's card (ApiBalances): its balance, no limits; not an AiAccount
+    public bool OtherPc { get; init; } // a 다른 PC 계정 card (T3OtherPc): another PC's numbers, no AiAccount
+    public string? Kind { get; init; } // an other-PC card's account kind (claude | chatgpt | gemini): its logo and rows
 
     /// The limits the home, the notices and the tooltip show: a model's own week (Model set) is only in the usage file.
     public IEnumerable<UsageLimit> Shown => Limits.Where(l => l.Model is null);

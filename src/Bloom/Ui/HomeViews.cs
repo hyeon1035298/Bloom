@@ -32,13 +32,14 @@ internal static class HomeViews
         Grid.SetIsSharedSizeScope(grid, true);
         int columns = Math.Min(accounts.Count, PerRow);
         for (int c = 0; c < columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        // 홈 편집's tools move and rename accounts: an API key's balance card is none, and stays where it is
-        var movable = accounts.Where(a => a.Balance is null).ToList();
+        // 홈 편집's tools move and rename accounts: an API key's balance card and another PC's account (T3OtherPc) are none,
+        // and stay where they are
+        var movable = accounts.Where(Movable).ToList();
         for (int i = 0; i < accounts.Count; i++)
         {
             if (i % PerRow == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var a = accounts[i];
-            var card = Card(a, AiUsage.Who(a, accounts), edit is { } e && a.Balance is null ? CardTools(movable, movable.IndexOf(a), e) : null, openAccounts);
+            var card = Card(a, AiUsage.Who(a, accounts), edit is { } e && Movable(a) ? CardTools(movable, movable.IndexOf(a), e) : null, openAccounts);
             card.Margin = new Thickness(4, i >= PerRow ? 8 : 0, 4, 0);
             Grid.SetColumn(card, i % PerRow);
             Grid.SetRow(card, i / PerRow);
@@ -48,6 +49,8 @@ internal static class HomeViews
     }
 
     private const int PerRow = 4;
+
+    private static bool Movable(UsageAccount a) => a.Balance is null && !a.OtherPc;
 
     /// A card narrower than this (three in a 360 px home column are about 100) keeps less room at its sides, so its
     /// name and a limit's "5시간" stay whole beside the numbers.
@@ -318,7 +321,9 @@ internal static class HomeViews
 
         var stack = new StackPanel();
         // [mark][name] … [plan badge][pager][age], the badge under the name when both don't fit (CardHead)
-        var mark = UsageLogo.Mark(account is null ? null : Ai.UsageIcons.Shown(account), UsageLogo.Letter(a.Name, account?.Kind), 16);
+        // another PC's account: its kind's company logo (it has no AiAccount, so no logo of the user's)
+        string? logo = account is not null ? Ai.UsageIcons.Shown(account) : a.OtherPc && a.Kind is { } kind ? Ai.OfficialLogos.For(kind) : null;
+        var mark = UsageLogo.Mark(logo, UsageLogo.Letter(a.Name, account?.Kind ?? a.Kind), 16);
         mark.Margin = new Thickness(0, 0, 6, 0);
         var name = Theme.T(alias ?? a.Name, 12.5, Theme.P.Text, Theme.Semi);
         SmoothBorder? badge = null;
@@ -329,7 +334,14 @@ internal static class HomeViews
         if (pages.Count > 1) (pager, pagerText) = PagerPill(page, pages.Count);
         TextBlock? age = null;
         bool stale = DateTime.Now - a.Fetched > TimeSpan.FromMinutes(15); // this side failed since: its numbers are old
-        if (stale)
+        if (Ai.T3OtherPc.NeedsRefresh(a, DateTime.Now)) // another PC's T3 sent nothing for a day: say so, not how long
+        {
+            age = Theme.T(Tr("갱신 필요", "Needs refresh"), 11, Theme.P.TextFaint, Theme.Regular, false);
+            string at = a.Fetched.ToString("g", System.Globalization.CultureInfo.CurrentCulture);
+            age.ToolTip = Tr($"{at} 에 받은 값입니다. 두 PC에서 T3가 켜져 있으면 갱신됩니다", $"Received {at}. Updates while T3 runs on both PCs");
+            age.Margin = new Thickness(6, 0, 0, 0);
+        }
+        else if (stale)
         {
             age = Theme.T(Tr($"{Ago(DateTime.Now - a.Fetched)} 전", $"{Ago(DateTime.Now - a.Fetched)} ago"), 11, Theme.P.TextFaint, Theme.Regular, false);
             age.ToolTip = Tr("마지막으로 받은 때", "Last updated");
