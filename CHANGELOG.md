@@ -8,7 +8,7 @@ Each release on GitHub shows its section from this file (the workflow looks for 
 
 - Bloom Lens: Bloom now has its own OCR engine to read screen text like Chinese, Japanese, and Korean more accurately. When it cannot read something, it uses Windows OCR instead.
 - Bloom Lens: You can choose the OCR engine and Recognition language in Settings › Tools.
-- Translation: Turn on Cover (D) to hide the original text with the screen color and show the translation over it. Live Translation only translates parts of the screen that change, and Cover hides briefly while you scroll with the mouse wheel.
+- Translation: Turn on Cover (D) to hide the original text with the screen color and show the translation over it. Live Translation only translates parts of the screen that change, and the covers hide briefly while you scroll with the mouse wheel.
 - Live Translation: A red border shows the area being read.
 - Translation: At the top of the window, you can change the Recognition language and the language to translate into right away. You can also search the list.
 - Screen capture: While you use the Pen or Highlighter, the cursor turns into a pen shape matching the ink color.
@@ -19,7 +19,7 @@ Each release on GitHub shows its section from this file (the workflow looks for 
 
 - Bloom Lens: 자체 OCR 엔진을 넣어 한국어, 일본어, 중국어 같은 화면 글자를 더 정확하게 읽습니다. 읽지 못할 때는 Windows OCR을 대신 씁니다.
 - Bloom Lens: 설정 › 도구에서 OCR 엔진과 인식 언어를 고를 수 있습니다.
-- 번역: 덮기(D)를 켜면 원래 글자 위를 화면 색으로 가리고 번역을 보여 줍니다. 실시간 번역에서는 화면에서 바뀐 부분만 다시 번역하고, 휠로 스크롤할 때는 덮기가 잠깐 사라집니다.
+- 번역: 덮기(D)를 켜면 원래 글자 위를 화면 색으로 가리고 번역을 보여 줍니다. 실시간 번역에서는 화면에서 바뀐 부분만 다시 번역하고, 휠로 스크롤할 때는 덮인 번역이 잠깐 사라집니다.
 - 실시간 번역: 읽고 있는 영역을 빨간 테두리로 보여 줍니다.
 - 번역: 창 위쪽에서 인식 언어와 번역할 언어를 바로 바꾸고, 목록에서 검색할 수도 있습니다.
 - 화면 캡처: 펜이나 형광펜을 쓸 때 커서가 잉크 색 펜 모양으로 바뀝니다.
