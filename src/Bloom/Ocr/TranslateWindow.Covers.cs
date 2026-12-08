@@ -40,6 +40,58 @@ internal sealed partial class TranslateWindow
         overlay = new TranslateOverlay(area, border: live);
         overlay.Show();
         Covers();
+        WheelWatch.Add(wheel = OnWheel);
+        Closed += (_, _) => WheelWatch.Remove(wheel);
+    }
+
+    // the wheel turned over the area: the page under the covers is scrolling, and what it shows has to be seen to be
+    // placed, so they fade out at once; once the wheel has rested WheelRestMs the covers whose pixels are as they were
+    // come back, the others with a reading that finds their text again
+    private const int WheelHide = 120; // a notch (a touchpad's small turns add up to it)
+    private const int WheelRestMs = 350;
+    private Action<Native.Win32.POINT, int>? wheel;
+    private int wheelTurn, wheelGen;
+    private bool wheeling;
+    private DateTime wheelAt;
+    private DispatcherTimer? wheelRest;
+
+    private void OnWheel(Native.Win32.POINT at, int turn)
+    {
+        if (overlay is null || at.X < area.X || at.Y < area.Y || at.X >= area.X + area.Width || at.Y >= area.Y + area.Height) return;
+        var now = DateTime.UtcNow;
+        if ((now - wheelAt).TotalMilliseconds > WheelRestMs) wheelTurn = 0;
+        wheelAt = now;
+        wheelTurn += turn;
+        if (!wheeling && wheelTurn < WheelHide) return;
+        wheeling = true;
+        wheelGen++;
+        overlay.FadeCovers(false);
+        if (wheelRest is null)
+        {
+            wheelRest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(WheelRestMs) };
+            wheelRest.Tick += async (_, _) =>
+            {
+                wheelRest.Stop();
+                await AfterWheel();
+            };
+        }
+        wheelRest.Stop();
+        wheelRest.Start();
+    }
+
+    /// The wheel rested: the covers over pixels that changed since they were read stay off, the rest come back.
+    private async Task AfterWheel()
+    {
+        int gen = wheelGen;
+        if (readBlocks is { } blocks && readPixels is { } was)
+        {
+            ScreenRect rect = area;
+            var hit = await Task.Run(() => ScreenGrab.Grab(rect) is { } now ? CoverBlocks.Touched(blocks, was, now, rect.Width, rect.Height) : null);
+            if (gen != wheelGen) return; // turned again meanwhile
+            if (ReferenceEquals(blocks, readBlocks)) touched.UnionWith(hit ?? Enumerable.Range(0, blocks.Count).ToHashSet());
+        }
+        wheeling = false;
+        Covers();
     }
 
     /// The reading Bloom Lens made (한 번 번역): its blocks from the area's pixels it was read from.
@@ -154,9 +206,10 @@ internal sealed partial class TranslateWindow
                 if (!touched.Contains(i)) list.Add((b[i], t));
             }
         overlay.SetCovers(list);
+        overlay.FadeCovers(!wheeling);
         // counts and places only, no text: what tells why a cover is missing on someone's screen
         string first = list.Count > 0 ? $", first {CoverBlocks.Cover(list[0].block, area.Width, area.Height)} back {list[0].block.Back} fore {list[0].block.Fore}" : "";
-        Note($"{b.Count} blocks, {matched} known, {touched.Count} changed, {list.Count} shown in {overlay.ActualWidth:0}x{overlay.ActualHeight:0}{first}");
+        Note($"{b.Count} blocks, {matched} known, {touched.Count} changed, {list.Count} {(wheeling ? "faded (wheel)" : "shown")} in {overlay.ActualWidth:0}x{overlay.ActualHeight:0}{first}");
     }
 
     private void Note(string state)
@@ -196,6 +249,9 @@ internal sealed partial class TranslateWindow
 
     /// QA: no more readings; the covers stay as they are.
     public void StopForQa() => tick.Stop();
+
+    /// QA: the wheel turned at `at`, as WheelWatch reports it.
+    public void WheelForQa(Native.Win32.POINT at, int turn) => OnWheel(at, turn);
 
     /// QA: the blocks' texts and the translations kept for them, and the panel's.
     public string KnownForQa => string.Join("\n", known.Select(k => $"{k.Key} => {k.Value}")) + "\n-- panel\n" + output.Text;

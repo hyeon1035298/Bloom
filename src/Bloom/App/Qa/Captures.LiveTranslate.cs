@@ -33,7 +33,17 @@ internal static partial class Captures
                 Win32.SetWindowDisplayAffinity(new WindowInteropHelper(ov).Handle, 0);
                 await Task.Delay(500);
                 var b = ov.Bounds;
-                if (ScreenGrab.Grab(b) is { } shot) LivePng(BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Bgra32, null, shot, b.Width * 4), Path.Combine(dir, "screen.png"));
+                void Shot(string name)
+                {
+                    if (ScreenGrab.Grab(b) is { } shot) LivePng(BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Bgra32, null, shot, b.Width * 4), Path.Combine(dir, name));
+                }
+                Shot("screen.png");
+                // the wheel turned over the area (as the raw input gives it): faded out at once, back once it rests
+                tw.WheelForQa(new Win32.POINT { X = area.X + area.Width / 2, Y = area.Y + area.Height / 2 }, 120);
+                await Task.Delay(300);
+                Shot("wheel.png");
+                await Task.Delay(1000);
+                Shot("rested.png");
                 var root = ov.Root;
                 var rtb = new RenderTargetBitmap(Math.Max(1, (int)root.ActualWidth), Math.Max(1, (int)root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                 rtb.Render(root);
