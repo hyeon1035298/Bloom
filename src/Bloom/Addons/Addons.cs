@@ -687,11 +687,12 @@ internal static class AddonHub
     /// Starts the add-on. Just switched on (`fresh`) or with nothing to run yet, its latest release is read (and
     /// downloaded when newer) first, so it starts once, with the newest; at Bloom's start the version it has starts at
     /// once (the taskbar isn't held up) and the timer's look comes later. A look that fails leaves the version it has,
-    /// which starts as before.
+    /// which starts as before. Switched on, it also clears the record of Explorer's crashes, as 다시 켜기 does: turning it
+    /// off and on is how people try to bring it back, and the record would stop it again at once.
     private static async Task Bring(Addon a, bool fresh)
     {
         if (fresh || a.Manifest is null || a.Broken) await Update(a).ConfigureAwait(false);
-        a.Start();
+        a.Start(resetSafeMode: fresh);
     }
 
     /// 다시 켜기 (safe mode cleared) and 다시 시도.
