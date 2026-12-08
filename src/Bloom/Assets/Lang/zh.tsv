@@ -273,9 +273,9 @@ Drag to select an area to record	拖动以选择要录制的区域
 Drag to select an area to create a color palette	拖动以选择要生成调色板的区域
 Drag to select an area — then choose an action	拖动以选择区域 — 选择后再指定操作
 Text Recognition Failed	文字识别失败
-Check the OCR engine and the reading language	请检查 OCR 引擎和识别语言
+Check the OCR engine and the recognition language	请检查 OCR 引擎和识别语言
 OCR Settings	OCR 设置
-Reading Language	识别语言
+Recognition language	识别语言
 No text recognized	未识别出文字
 Recognized and copied {0} line(s)	已识别并复制 {0} 行
 Recognized {0} line(s)	已识别 {0} 行

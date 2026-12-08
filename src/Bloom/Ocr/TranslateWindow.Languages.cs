@@ -23,7 +23,7 @@ internal sealed partial class TranslateWindow
     private SmoothBorder? readChip, targetChip;
     private long menuClosedAt;
 
-    private static string ReadingTitle => Tr("읽을 언어", "Reading Language");
+    private static string ReadingTitle => Tr("인식 언어", "Recognition language");
 
     private static string TargetTitle => Tr("번역할 언어", "Target Language");
 

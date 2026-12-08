@@ -273,9 +273,9 @@ Drag to select an area to record	ドラッグして録画する領域を選択�
 Drag to select an area to create a color palette	ドラッグしてパレットを作成する領域を選択してください
 Drag to select an area — then choose an action	ドラッグして領域を選択してください — 選択後に操作を選べます
 Text Recognition Failed	文字認識に失敗
-Check the OCR engine and the reading language	OCRエンジンと読み取る言語を確認してください
+Check the OCR engine and the recognition language	OCRエンジンと認識言語を確認してください
 OCR Settings	OCR設定
-Reading Language	読み取る言語
+Recognition language	認識言語
 No text recognized	文字が認識されませんでした
 Recognized and copied {0} line(s)	{0} 行を認識してコピーしました
 Recognized {0} line(s)	{0} 行を認識しました
