@@ -69,6 +69,7 @@ internal sealed class DrawLayer
         Canvas.SetLeft(ink, sel.X);
         Canvas.SetTop(ink, sel.Y);
         canvas.Children.Add(ink);
+        ink.Loaded += (_, _) => Use(InHand); // the pen cursor again at the scale of the monitor it is shown on
 
         var bar = Bar();
         canvas.Children.Add(bar);
@@ -196,7 +197,12 @@ internal sealed class DrawLayer
     private void Use(string tool)
     {
         var s = preferences;
-        if (tool == "erase") ink.EditingMode = InkCanvasEditingMode.EraseByStroke;
+        if (tool == "erase")
+        {
+            ink.EditingMode = InkCanvasEditingMode.EraseByStroke;
+            ink.UseCustomCursor = false; // InkCanvas' own eraser cursor
+            ink.Cursor = null;
+        }
         else
         {
             bool mark = tool == "mark", shape = IsShape(tool);
@@ -220,8 +226,9 @@ internal sealed class DrawLayer
             };
             // the shapes are dragged out by ShapeStart · ShapeMove · ShapeEnd, so the canvas leaves the mouse alone
             ink.EditingMode = shape ? InkCanvasEditingMode.None : InkCanvasEditingMode.Ink;
-            ink.UseCustomCursor = shape;
-            ink.Cursor = shape ? Cursors.Cross : null;
+            // the shapes keep the cross; the pen and the highlighter show a pen in their ink, the same at every size
+            ink.UseCustomCursor = true;
+            ink.Cursor = shape ? Cursors.Cross : PenCursor.For(Inks[c], mark, VisualTreeHelper.GetDpi(ink).DpiScaleX);
             for (int i = 0; i < swatches.Count; i++) swatches[i].BorderBrush = i == c ? Bright : Brushes.Transparent;
             for (int i = 0; i < sizes.Count; i++) Mark(sizes[i], i == z);
         }
