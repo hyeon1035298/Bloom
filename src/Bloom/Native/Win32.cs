@@ -106,7 +106,7 @@ internal static class Win32
     public const uint TME_LEAVE = 0x2, TME_NONCLIENT = 0x10;
     [DllImport("user32.dll")] public static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT tme);
     public const int GWL_EXSTYLE = -20;
-    public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x08000000;
+    public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000;
 
     // the calls that activate a window or move the foreground ask Unattended first: none in a run with no one there
     [DllImport("user32.dll", EntryPoint = "SetForegroundWindow")] private static extern bool SetForegroundWindowRaw(IntPtr hwnd);

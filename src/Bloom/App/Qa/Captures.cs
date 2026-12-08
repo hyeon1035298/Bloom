@@ -100,6 +100,7 @@ internal static partial class Captures
         ["resultorder"] = ResultOrderScreens,
         ["everything"] = EverythingScreens,
         ["everything-window"] = EverythingWindows,
+        ["translate"] = TranslateScreens,
     };
 
     public static async Task Run(Host host, string dir)
