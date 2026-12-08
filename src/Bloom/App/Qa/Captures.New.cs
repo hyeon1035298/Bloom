@@ -744,7 +744,7 @@ internal static partial class Captures
         host.Quit();
     }
 
-    /// `--qa-ocr <txt> [--qa-translate]`: known lines drawn into a picture, read back by Windows OCR
+    /// `--qa-ocr <txt> [--qa-translate]`: known lines drawn into a picture, read back by the OCR engine in use
     /// (no screen involved); with --qa-translate, the Korean line translated once by each engine.
     public static async Task OcrTest(Host host, string file, bool translate)
     {
@@ -764,12 +764,12 @@ internal static partial class Captures
             rtb.Render(dv);
             var px = new byte[w * h * 4];
             rtb.CopyPixels(px, w * 4, 0);
-            log.AppendLine("languages: " + string.Join(", ", Ocr.WinOcr.Languages()));
+            log.AppendLine($"engine: {Settings.Current.OcrEngine}, Windows recognizers: " + string.Join(", ", Ocr.WinOcr.Languages()));
             var (big, bw, bh, _) = Ocr.ScreenGrab.ForOcr(px, w, h);
             foreach (var (lang, data, dw, dh) in new[] { ((string?)null, px, w, h), ("ko", px, w, h), ("x2", big, bw, bh) })
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                var r = await Ocr.WinOcr.Recognize(data, dw, dh, lang == "x2" ? null : lang);
+                var r = await Ocr.Ocr.Recognize(data, dw, dh, lang == "x2" ? null : lang);
                 log.AppendLine($"[{lang ?? "auto"}] {sw.ElapsedMilliseconds} ms, {r?.Lines.Count} lines, language {r?.Language}");
                 log.AppendLine(r?.Text ?? "(null)");
                 if (r is not null)

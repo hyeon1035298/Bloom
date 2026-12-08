@@ -54,6 +54,19 @@ $evLicense = (Get-FileHash -LiteralPath (Join-Path $evDir 'License.txt') -Algori
 if ($evLicense -ne $evLicenseWant) { throw "Everything\License.txt SHA256 $evLicense is not EverythingSetup.LicenseSha256" }
 if ((Get-FileHash -LiteralPath (Join-Path $root 'third_party\Everything\License.txt') -Algorithm SHA256).Hash -ne $evLicenseWant) { throw 'third_party\Everything\License.txt is not EverythingSetup.LicenseSha256' }
 'Everything\Everything.exe: SHA256 {0}, signed by {1}; License.txt SHA256 {2}' -f $evHash, $evSigner, $evLicense
+# the built-in OCR (Ocr\RapidOcr.cs): ONNX Runtime's native library beside Bloom.exe, and in Ocr\ every model and the
+# license of third_party\RapidOCR, byte for byte (Bloom falls back to Windows OCR without them: a build must not)
+if (-not (Test-Path -LiteralPath (Join-Path $out 'onnxruntime.dll'))) { throw 'missing onnxruntime.dll' }
+$ocrFrom = Join-Path $root 'third_party\RapidOCR'
+$ocrFiles = @(Get-ChildItem -LiteralPath $ocrFrom -File | Where-Object { $_.Extension -eq '.onnx' -or $_.Name -eq 'License.txt' })
+if (@($ocrFiles | Where-Object { $_.Extension -eq '.onnx' }).Count -ne 5) { throw 'third_party\RapidOCR should hold 5 models' }
+foreach ($f in $ocrFiles) {
+    $to = Join-Path $out "Ocr\$($f.Name)"
+    if (-not (Test-Path -LiteralPath $to)) { throw "missing Ocr\$($f.Name)" }
+    if ((Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash) { throw "Ocr\$($f.Name) differs from third_party\RapidOCR" }
+}
+$ocrMb = (@(Get-ChildItem -LiteralPath (Join-Path $out 'Ocr') -File) + @(Get-Item -LiteralPath (Join-Path $out 'onnxruntime.dll')) | Measure-Object Length -Sum).Sum / 1MB
+'Ocr\: {0} files and onnxruntime.dll, {1:0.0} MB' -f $ocrFiles.Count, $ocrMb
 # no debug leftovers
 $pdb = @(Get-ChildItem -LiteralPath $out -Filter *.pdb)
 foreach ($f in $pdb) { Remove-Item -LiteralPath $f.FullName }

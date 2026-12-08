@@ -121,7 +121,8 @@ internal sealed class Settings
     public bool RecordMic { get; set; } // and the microphone (off at first)
     public string OcrHotkey { get; set; } = "ctrl+alt+o"; // Bloom Lens straight to "글자 복사"
     public string TranslateHotkey { get; set; } = "ctrl+alt+t"; // Bloom Lens straight to "번역"
-    public string OcrLanguage { get; set; } = "auto"; // auto (the user's languages) | an installed recognizer tag
+    public string OcrLanguage { get; set; } = "auto"; // auto (Ocr.Automatic) | an OcrLanguages tag; older recognizer tags ("en-US") still read (OcrLanguages.Find)
+    public string OcrEngine { get; set; } = "rapid"; // rapid (built-in RapidOCR, Windows OCR when it can't) | windows (Windows OCR only)
     public bool OcrCopy { get; set; } = true; // recognized text goes to the clipboard at once
     public string DrawTool { get; set; } = "pen"; // 화면 캡처's drawing: pen | mark (the highlighter) | line | rect in hand last
     public int DrawPenColor { get; set; } // 0 red · 1 yellow · 2 blue · 3 green

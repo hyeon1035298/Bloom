@@ -142,7 +142,7 @@ internal sealed class PinWindow : Window
         var bgra = new byte[area.Width * area.Height * 4];
         picture.CopyPixels(bgra, area.Width * 4, 0);
         var (px, w, h, _) = ScreenGrab.ForOcr(bgra, area.Width, area.Height);
-        var r = await WinOcr.Recognize(px, w, h, host.OcrLanguage());
+        var r = await Ocr.Recognize(px, w, h, host.OcrLanguage());
         if (r is null || r.Text.Trim().Length == 0)
         {
             Notices.Result(false, "Bloom Lens", Tr("인식된 글자 없음", "No text recognized"), null);

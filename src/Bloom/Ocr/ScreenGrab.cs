@@ -481,8 +481,13 @@ internal static class ScreenGrab
         return dst;
     }
 
-    /// Small screen text reads better twice as large (the OCR model was trained on bigger glyphs).
-    public static (byte[] bgra, int width, int height, double scale) ForOcr(byte[] bgra, int width, int height)
+    /// The pixels as the OCR engine in use reads them best: Windows' reads small screen text better twice as large (its
+    /// model was trained on bigger glyphs), RapidOCR at its own size (Ocr.UpscalesSmallText). `scale` = picture / screen.
+    public static (byte[] bgra, int width, int height, double scale) ForOcr(byte[] bgra, int width, int height) =>
+        Ocr.UpscalesSmallText ? Twice(bgra, width, height) : (bgra, width, height, 1);
+
+    /// Small pictures (600 pixels high or less) twice as large; larger ones as they are.
+    public static (byte[] bgra, int width, int height, double scale) Twice(byte[] bgra, int width, int height)
     {
         if (height > 600 || width * 2 > 4000 || height * 2 > 4000) return (bgra, width, height, 1);
         var src = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, bgra, width * 4);

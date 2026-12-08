@@ -24,6 +24,7 @@ internal sealed class Options
     public string? PasteFile; // --qa-paste: paste into a test window of our own
     public string? OcrFile; // --qa-ocr: read a drawn picture back
     public bool QaTranslate; // --qa-translate: and translate one line with each engine
+    public string[]? OcrSheet; // --qa-ocr <out.txt> --qa-ocr-sheet <png> <truth.json>: both OCR engines on a sample sheet instead (Captures.OcrBench)
     public string? SpaceDir, SpacePath; // --qa-space <dir> --qa-space-path <folder>
     public string? Lang; // --lang ko|en: this run's language whatever the settings say (dev, QA)
     public int? MeasureSeconds; // --qa-measure <s>: run as usual (notice cards off-screen, no sounds), write memory.txt, quit

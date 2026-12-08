@@ -116,6 +116,10 @@ internal static class Program
                 case "--qa-ocr" when i + 1 < args.Length:
                     opt.OcrFile = args[++i];
                     break;
+                case "--qa-ocr-sheet" when i + 2 < args.Length:
+                    opt.OcrSheet = new[] { args[i + 1], args[i + 2] };
+                    i += 2;
+                    break;
                 case "--qa-translate":
                     opt.QaTranslate = true;
                     break;
