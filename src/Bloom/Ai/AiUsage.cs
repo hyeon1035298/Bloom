@@ -22,6 +22,7 @@ internal static class AiUsage
     private static readonly Dictionary<string, DateTime> asked = new();
     private static readonly HashSet<string> failed = new();
     private static List<UsageAccount>? madeUp; // SetForQa: the numbers stay as set
+    private static List<T3UsageInstance> linked = new(); // other PCs' instances as of the last pass (T3OtherPc)
     private static DispatcherTimer? timer;
     private static int busy;
     private static bool tried, again, againAll;
@@ -59,7 +60,7 @@ internal static class AiUsage
     /// Filters a card's limits for display and zeroes out any whose reset time has already passed.
     internal static List<UsageLimit> VisibleLimits(UsageAccount a, bool geminiThirdParty, DateTime now)
     {
-        var limits = !geminiThirdParty && a.Id == AiAccounts.DefaultGemini
+        var limits = !geminiThirdParty && (a.Id == AiAccounts.DefaultGemini || a.OtherPc && a.Kind == "gemini")
             ? a.Limits.Where(l => l.Model is null).ToList()
             : a.Limits;
         return limits.ConvertAll(l => l.Resets is { } r && r <= now ? l with { Percent = 0, Resets = null } : l);
@@ -71,11 +72,17 @@ internal static class AiUsage
         {
             var now = DateTime.Now;
             bool thirdParty = madeUp is not null || Settings.Current.GeminiThirdPartyUsage;
-            // the API keys' balance cards after the accounts' (the recording mode's made-up cards have none)
-            var source = madeUp ?? AiAccounts.All.Where(a => !a.Hidden).Select(a => known.GetValueOrDefault(a.Id)).OfType<UsageAccount>().Concat(ApiBalances.Cards);
+            // the other PCs' accounts after this PC's, then the API keys' balance cards (the recording mode's made-up
+            // cards have neither)
+            var own = AiAccounts.All.Where(a => !a.Hidden).Select(a => known.GetValueOrDefault(a.Id)).OfType<UsageAccount>().ToList();
+            var source = madeUp ?? own.Concat(OtherPc(own)).Concat(ApiBalances.Cards);
             return source.Select(a => a with { Limits = VisibleLimits(a, thirdParty, now) }).ToList();
         }
     }
+
+    /// The 다른 PC 계정 cards beside this PC's `own` ones; none while T3's switches are off.
+    private static List<UsageAccount> OtherPc(List<UsageAccount> own) =>
+        T3Usage.On ? T3OtherPc.Cards(linked, AiAccounts.All, own.Exists(c => AiAccounts.Find(c.Id)?.Kind == "gemini")) : new List<UsageAccount>();
 
     /// The timer (Host, once): the first look a little after start, then every Settings.UsageMinutes. It runs only
     /// while someone needs the numbers (Wanted), checked again at each settings save.
@@ -190,7 +197,9 @@ internal static class AiUsage
         var now = DateTime.Now;
         var shown = AiAccounts.All.Where(a => !a.Hidden).ToList();
         // the accounts T3 reports (설정 > AI 'T3에서 사용량 받기'): T3's numbers at every pass, no CLI of Bloom's for them
-        var fromT3 = T3Usage.Cards(shown);
+        var instances = T3Usage.Read();
+        var fromT3 = T3Usage.Match(instances, shown);
+        linked = instances.Where(i => i.Linked is not null).ToList();
         foreach (var a in shown)
             if (fromT3.TryGetValue(a.Id, out var card))
                 // T3 names no plan for some sign-ins: the one Bloom saw last stays on the card
@@ -205,7 +214,7 @@ internal static class AiUsage
         var g = Task.Run(() => Each(due.Where(a => a.Kind == "chatgpt").ToList(), chatgpt));
         var m = Task.Run(() => Each(due.Where(a => a.Kind == "gemini").ToList(), gemini));
         var b = Task.Run(() => Balances()); // the API keys' balances beside them: one HTTPS request each, no CLI
-        if (await c | await g | await m | await b | fromT3.Count > 0) Fetched = DateTime.Now;
+        if (await c | await g | await m | await b | fromT3.Count > 0 | linked.Count > 0) Fetched = DateTime.Now;
     }
 
     /// The accounts a pass asks: none T3 reports (`fromT3`); the default ones every pass, the added ones when `all` or

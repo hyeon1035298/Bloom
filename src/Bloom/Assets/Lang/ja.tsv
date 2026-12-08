@@ -3405,3 +3405,5 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
+Needs refresh	要更新
+Received {0}. Updates while T3 runs on both PCs	{0}に取得しました。両方の PC で T3 が起動していれば更新されます。
