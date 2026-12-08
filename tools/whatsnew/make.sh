@@ -84,5 +84,12 @@ case "$1" in
   for lang in ko en; do
     python "$here/fade.py" "$LIVE_BEFORE" "$LIVE_SHOTS/$lang/screen.png" "$out/translate-$lang.webp" --border FF3B3B
   done ;;
+1.14.0)
+  # Google Lens over three blocks of the OCR sample sheet (Japanese, Chinese, Thai), before and after: run a dev build
+  #   Bloom.exe --data <scratch> --no-hook --no-tray --lang ko|en --qa-lens <dir> <three.png>   (its lens-three.png),
+  #   and the same picture with the area's original pixels pasted 24 px in as $LENS_SHOTS/$lang/before.png
+  for lang in ko en; do
+    python "$here/fade.py" "$LENS_SHOTS/$lang/before.png" "$LENS_SHOTS/$lang/lens-three.png" "$out/lens-$lang.webp"
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac
