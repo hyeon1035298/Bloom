@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.14.3
+
+- Fixed: Usage now includes the cost of Claude Fable 5.2, Claude Mythos 5.2, GPT-6.2 Astra and GPT-6.2 Sol, and counts GPT-5.6 Sol at its current price.
+
+### 한국어
+
+- 고침: 사용량 비용에 Claude Fable 5.2, Claude Mythos 5.2, GPT-6.2 Astra, GPT-6.2 Sol 사용분도 들어가고, GPT-5.6 Sol은 지금 가격으로 계산합니다.
+
 ## 1.14.2
 
 - Fixed: In Bloom Lens, reading a screen with multiple languages again no longer leaves any out when the recognition language is set to Auto.

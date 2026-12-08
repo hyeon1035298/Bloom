@@ -20,7 +20,7 @@ namespace Bloom.Ai;
 internal static class TokenPrices
 {
     /// When the built-in table was checked against the providers' pages.
-    public const string Checked = "2026-11-02";
+    public const string Checked = "2026-12-09";
 
     /// Prompts longer than this (input_tokens) cost more on OpenAI's newer models: input and cache 2×, output 1.5×.
     private const long OpenAiLongAbove = 272_000;
@@ -31,6 +31,8 @@ internal static class TokenPrices
     /// models with no cache-write price pay their input price). Both checked on Checked.
     private static readonly Dictionary<string, TokenPrice> BuiltIn = new(StringComparer.Ordinal)
     {
+        ["claude-fable-5-2"] = Us(8, 10, 16, 0.20, 40) with { Fast = new(16, 20, 32, 0.40, 80) },
+        ["claude-mythos-5-2"] = Us(8, 10, 16, 0.20, 40) with { Fast = new(16, 20, 32, 0.40, 80) },
         ["claude-fable-5-1"] = Us(10, 12.50, 20, 0.25, 50),
         ["claude-mythos-5-1"] = Us(10, 12.50, 20, 0.25, 50),
         ["claude-fable-5"] = Us(10, 12.50, 20, 1, 50),
@@ -54,12 +56,14 @@ internal static class TokenPrices
         ["claude-haiku-4-5"] = new(1, 1.25, 2, 0.10, 5),
         ["claude-3-5-haiku"] = new(0.80, 1, 1.60, 0.08, 4),
 
+        ["gpt-6.2-astra"] = OpenAi(8, 10, 20, 0.40, 40, longer: true),
+        ["gpt-6.2-sol"] = OpenAi(2, 2.50, 5, 0.10, 10, longer: true),
         ["gpt-6-astra"] = OpenAi(10, 12.50, 25, 1, 50, longer: true),
         ["gpt-6.1-sol"] = OpenAi(2, 2.50, 5, 0.10, 10, longer: true),
         ["gpt-6-sol"] = OpenAi(2, 2.50, 5, 0.20, 10, longer: true),
         ["gpt-6.1-terra"] = OpenAi(1, 1.25, 2.50, 0.05, 5, longer: true),
         ["gpt-6-luna"] = OpenAi(0.10, 0.125, 0.25, 0.01, 0.50, longer: true),
-        ["gpt-5.6-sol"] = OpenAi(4, 5, 10, 0.40, 20, longer: true),
+        ["gpt-5.6-sol"] = OpenAi(5, 6.25, 12.50, 0.50, 30, longer: true),
         ["gpt-5.6-terra"] = OpenAi(2, 2.50, 5, 0.20, 12, longer: true),
         ["gpt-5.6-luna"] = OpenAi(0.20, 0.25, 0.50, 0.02, 1.20, longer: true),
         ["gpt-5.5"] = OpenAi(5, 5, 5, 0.50, 30, longer: true),
