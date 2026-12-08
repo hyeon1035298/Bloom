@@ -55,6 +55,8 @@ internal static partial class Captures
                 RapidOcr.Release();
                 log.AppendLine($"  let go: {Memory()}");
             }
+            await Task.Delay(3000); // the heap hands back freed pages a little later
+            log.AppendLine($"  3 s later: {Memory()}");
 
             log.AppendLine($"\nsheet {sw}x{sh}, block {bw}x{bh}, Windows recognizers: {string.Join(", ", WinOcr.Languages())}");
             var rows = new List<string>();

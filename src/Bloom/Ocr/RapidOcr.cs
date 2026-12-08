@@ -73,7 +73,9 @@ internal static class RapidOcr
         }
     }
 
-    /// Lets the models go (their memory with them); the next reading loads them again.
+    /// Lets the models go (their memory with them), and ONNX Runtime's environment, which the next session creates
+    /// again: it holds ~5 MB of its own (measured: private bytes 3 to 9 MB lower once it went). The next reading
+    /// loads it all again.
     public static void Release()
     {
         lock (Gate)
@@ -82,6 +84,7 @@ internal static class RapidOcr
             detector = null;
             recognizer?.Dispose();
             recognizer = null;
+            if (OrtEnv.IsCreated) OrtEnv.Instance().Dispose();
         }
     }
 
@@ -163,8 +166,11 @@ internal static class RapidOcr
                 InterOpNumThreads = 1,
                 ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
                 GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-                // as RapidOCR: no arena, so what a large picture took goes back when the run ends
+                // as RapidOCR: no arena. With it a block read in ~55 ms instead of ~65 but the process held 180 MB
+                // more, and 800 MB after one full screen, until the session went (measured)
                 EnableCpuMemArena = false,
+                // planned buffers per input size: costs no memory once a run ends, ~65 ms a block against ~100 without
+                EnableMemoryPattern = true,
                 LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL,
             };
             return new InferenceSession(path, options);
