@@ -129,7 +129,8 @@ internal sealed partial class Host
             if (kind == "translate")
             {
                 Window.Dismiss();
-                new Ocr.TranslateWindow(this, l.Rect, r.Text, false).Show();
+                // with the area's pixels and the reading's lines: the translation can lie over the text (제자리 번역)
+                new Ocr.TranslateWindow(this, l.Rect, r.Text, false, new Ocr.OcrReading(r, l.Pixels(), (double)w / l.Rect.Width)).Show();
                 return;
             }
             LastOcr = r;

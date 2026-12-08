@@ -135,7 +135,8 @@ internal sealed class Settings
     public string TranslateClaudeModel { get; set; } = "haiku"; // a Claude model as AiModel holds one; Haiku by default, the lightest
     public string TranslateClaudeEffort { get; set; } = "fast"; // fast (thinking off) … max; Haiku has none
     public string TranslateGptEffort { get; set; } = "minimal"; // fitted to the model's lowest it takes
-    public string TranslateTo { get; set; } = "auto"; // auto (Korean → English, else → Korean; Translator.TargetFor) | ko | en | ja | zh
+    public string TranslateTo { get; set; } = "auto"; // auto (Korean → English, else → Korean; Translator.TargetFor) | an OcrLanguages tag
+    public bool TranslateCover { get; set; } = true; // 제자리 번역: the translation over the original text (번역 창's 덮기, D)
     public double LiveSeconds { get; set; } = 1.5; // realtime translation: how often the area is read
     // 알림: Claude Code / Codex turns and plan limits as cards in a screen corner (App\Notices.cs)
     public bool Notices { get; set; } = true;

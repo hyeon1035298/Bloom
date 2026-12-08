@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Core;
+using Bloom.Ocr;
 
 namespace Bloom.Ai;
 
@@ -14,7 +15,10 @@ namespace Bloom.Ai;
 /// for translation, with the user's key. Every call counts against the user's plan.
 internal static class Translator
 {
-    public static readonly (string value, string label)[] Targets = { ("auto", Tr("자동", "Auto")), ("ko", Tr("한국어", "Korean")), ("en", Tr("영어", "English")), ("ja", Tr("일본어", "Japanese")), ("zh", Tr("중국어", "Chinese")) };
+    /// What translation can turn text into: 자동, then the languages the screen OCR reads (one list for both chips of the
+    /// translation window and for 설정).
+    public static readonly (string value, string label)[] Targets =
+        new[] { (OcrLanguages.Auto, Tr("자동", "Auto")) }.Concat(OcrLanguages.All.Select(l => (l.Tag, l.Name))).ToArray();
 
     /// The side translation and AI 빠른 동작 use: the setting's, with omp only while it is on this PC and API only while an
     /// API model can be used (else Claude).
@@ -94,9 +98,10 @@ internal static class Translator
 
     /// "auto": text in the interface's language goes to another one (Korean ↔ English; Japanese and Chinese → English),
     /// anything else to the interface's language.
+    /// A language picked by its tag is that language ("en-US" English); a tag no longer in the list counts as "auto".
     public static string TargetFor(string text, string setting)
     {
-        if (setting != "auto") return setting;
+        if (OcrLanguages.Find(setting) is { } picked) return picked.Tag;
         int hangul = 0, latin = 0, kana = 0, han = 0, letters = 0;
         foreach (char c in text)
         {
@@ -116,27 +121,34 @@ internal static class Translator
         };
     }
 
-    /// A language code's English name, for the prompts.
-    public static string LanguageName(string code) => code switch { "en" => "English", "ja" => "Japanese", "zh" => "Simplified Chinese", _ => "Korean" };
+    /// A language code's English name, for the prompts (Chinese is written in simplified characters; Korean for a code
+    /// not in the list).
+    public static string LanguageName(string code) => OcrLanguages.Find(code) is { } l ? l.Tag == "zh" ? "Simplified Chinese" : l.English : "Korean";
 
-    public static string TargetName(string t) => t switch { "en" => Tr("영어", "English"), "ja" => Tr("일본어", "Japanese"), "zh" => Tr("중국어", "Chinese"), _ => Tr("한국어", "Korean") };
+    public static string TargetName(string t) => OcrLanguages.Find(t)?.Name ?? Tr("한국어", "Korean");
 
-    private static string Prompt(string target) =>
+    private static string Prompt(string target, bool numbered) =>
         $"You translate text that was read from the user's screen by OCR. Translate it into {LanguageName(target)}. " +
         "Fix obvious OCR mistakes (broken words, wrong letters) silently. Keep the line structure when it carries meaning (lists, dialogue, UI labels); join lines that are one sentence. " +
-        "Output only the translation — no notes, quotes, or explanations. If the text is already in the target language, output it cleaned up.";
+        "Output only the translation — no notes, quotes, or explanations. If the text is already in the target language, output it cleaned up." +
+        (numbered
+            ? $" The text comes in numbered segments, each under a marker such as {TranslateSegments.Marker(1)} on a line of its own. Translate each segment on its own and " +
+              "put its marker, exactly as given and on a line of its own, before its translation, in the same order. Never merge, split, drop or add segments or markers."
+            : "");
 
-    /// → (translation, null) or (null, error).
-    public static async Task<(string? text, string? error)> Run(string text, string provider, string target, CancellationToken ct)
+    /// → (translation, null) or (null, error). `numbered`: the text is TranslateSegments.Join's, and so is the answer.
+    public static async Task<(string? text, string? error)> Run(string text, string provider, string target, CancellationToken ct, bool numbered = false)
     {
         text = text.Trim();
         if (text.Length > 6000) text = text[..6000];
+        string prompt = Prompt(target, numbered);
+        string name = "translate-" + target + (numbered ? "-numbered" : ""); // one instructions file a prompt (Codex)
         if (provider == "chatgpt")
         {
-            var answer = await GptCatalog.ResolveAsync(() => OneShot.Ask(Prompt(target), text, provider,
-                Model(provider), Effort(provider), "translate-" + target, ct), ct);
+            var answer = await GptCatalog.ResolveAsync(() => OneShot.Ask(prompt, text, provider,
+                Model(provider), Effort(provider), name, ct), ct);
             return await answer;
         }
-        return await OneShot.Ask(Prompt(target), text, provider, Model(provider), Effort(provider), "translate-" + target, ct);
+        return await OneShot.Ask(prompt, text, provider, Model(provider), Effort(provider), name, ct);
     }
 }

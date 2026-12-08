@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -23,8 +24,9 @@ namespace Bloom.Ocr;
 /// Live: the same screen area is read again every LiveSeconds (Windows OCR, local) and only text
 /// that changed and then held still for one more reading is sent for translation — each send is one
 /// Claude / ChatGPT call, counted in the footer. The panel is left out of screen captures, so it can
-/// sit over the text it translates.
-internal sealed class TranslateWindow : Window
+/// sit over the text it translates. With an area, the translation also lies over the original text
+/// (제자리 번역, TranslateWindow.Covers.cs), and live translation draws a line round the area.
+internal sealed partial class TranslateWindow : Window
 {
     private readonly Host host;
     private readonly ScreenRect area;
@@ -36,15 +38,18 @@ internal sealed class TranslateWindow : Window
     private readonly StackPanel actionsBar = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
     private readonly WorkLine work = new();
     private readonly DispatcherTimer tick = new();
+    private readonly LanguageMenu menu = new();
     private CancellationTokenSource? running;
     private string text = ""; // what is being shown translated
     private string seen = ""; // the last reading
     private string? lastPixels;
     private byte[]? grabbed; // the area's pixels: one array, filled again by every reading
+    private string? readIn; // the language the last reading was read in (OcrOutput.Language)
     private int calls;
     private bool paused, reading;
+    private bool settleNow; // the reading language changed: the next reading is translated without waiting for a second
 
-    public TranslateWindow(Host host, ScreenRect area, string? text, bool live)
+    public TranslateWindow(Host host, ScreenRect area, string? text, bool live, OcrReading? first = null)
     {
         this.host = host;
         this.area = area;
@@ -128,9 +133,14 @@ internal sealed class TranslateWindow : Window
         var footLine = new SmoothBorder { Background = Theme.P.Line };
         Grid.SetRow(footLine, 3);
         grid.Children.Add(footLine);
+        // the status cut short before the buttons in a narrow panel, never under them
         var foot = new Grid { Margin = new Thickness(14, 0, 10, 0) };
+        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         status = Theme.T("", 11.5, Theme.P.TextFaint);
+        status.TextTrimming = TextTrimming.CharacterEllipsis;
         foot.Children.Add(status);
+        Grid.SetColumn(actionsBar, 1);
         foot.Children.Add(actionsBar);
         Grid.SetRow(foot, 4);
         grid.Children.Add(foot);
@@ -141,6 +151,7 @@ internal sealed class TranslateWindow : Window
         tick.Interval = TimeSpan.FromSeconds(Math.Clamp(Settings.Current.LiveSeconds, 0.8, 10));
         tick.Tick += async (_, _) => await Read();
         PreviewKeyDown += OnKey;
+        menu.Closed += MenuClosed;
         SourceInitialized += (_, _) =>
         {
             IntPtr h = new WindowInteropHelper(this).Handle;
@@ -150,6 +161,7 @@ internal sealed class TranslateWindow : Window
             Paint();
             Glass.CloakFirstFrame(this);
             if (Left > -30000) Place(h); // QA pictures stay off-screen
+            ShowOverlay(); // shown before the panel: the panel stays above it
         };
         Theme.Changed += Paint;
         Closed += (_, _) =>
@@ -157,9 +169,12 @@ internal sealed class TranslateWindow : Window
             Theme.Changed -= Paint;
             tick.Stop();
             running?.Cancel();
+            menu.Close();
+            overlay?.Close();
         };
+        if (first is not null) Take(first);
         Chrome();
-        if (text is not null) _ = Translate(text);
+        if (text is not null) _ = Translate(text, readBlocks);
         if (live)
         {
             status.Text = Tr("화면을 읽는 중…", "Reading screen…");
@@ -214,16 +229,6 @@ internal sealed class TranslateWindow : Window
             Chrome();
             Again();
         }));
-        string to = Settings.Current.TranslateTo;
-        var targetChip = Chip(to == "auto" ? Tr("→ 자동", "→ Auto") : "→ " + Translator.TargetName(to), Tr("번역할 언어 (자동: 한국어는 영어로, 다른 언어는 한국어로)", "Target language (Auto: Korean to English, other languages to Korean)"), () =>
-        {
-            var list = Translator.Targets.Select(t => t.value).ToList();
-            Settings.Current.TranslateTo = list[(list.IndexOf(Settings.Current.TranslateTo) + 1) % list.Count];
-            Settings.Save();
-            Chrome();
-            Again();
-        });
-        targetChip.Margin = new Thickness(6, 0, 0, 0);
         var levels = Translator.Levels(provider);
         if (levels.Length > 0 && Translator.Effort(provider) is { } effort)
         {
@@ -236,9 +241,10 @@ internal sealed class TranslateWindow : Window
             levelChip.Margin = new Thickness(6, 0, 0, 0);
             chips.Children.Add(levelChip);
         }
-        chips.Children.Add(targetChip);
+        LanguageChips();
 
         actionsBar.Children.Clear();
+        if (!area.IsEmpty) actionsBar.Children.Add(CoverButton());
         actionsBar.Children.Add(Button(Tr("복사", "Copy"), "Ctrl+C", Copy));
         if (live) actionsBar.Children.Add(Button(paused ? Tr("다시 읽기", "Resume") : Tr("멈춤", "Pause"), "Space", TogglePause));
         else actionsBar.Children.Add(Button(Tr("다시 번역", "Retranslate"), "Ctrl+R", Again));
@@ -279,38 +285,50 @@ internal sealed class TranslateWindow : Window
     private void Status(string? note = null)
     {
         string who = Translator.Who(Translator.Provider());
-        status.Text = note ?? (calls == 1 ? Tr($"{who} · 호출 1회", $"{who} · 1 call") : Tr($"{who} · 호출 {calls}회", $"{who} · {calls} calls")) + (live ? paused ? Tr(" · 멈춤", " · Paused") : Tr($" · {tick.Interval.TotalSeconds:0.#}초마다 읽기", $" · Reading every {tick.Interval.TotalSeconds:0.#}s") : "");
+        // the language read before how often (it changes; the line is cut at its end in a narrow panel)
+        string read = OcrLanguages.Find(readIn) is { } l ? " · " + Tr($"{l.Name}로 읽음", $"Read in {l.Name}") : "";
+        status.Text = note ?? (calls == 1 ? Tr($"{who} · 호출 1회", $"{who} · 1 call") : Tr($"{who} · 호출 {calls}회", $"{who} · {calls} calls")) + read + (live ? paused ? Tr(" · 멈춤", " · Paused") : Tr($" · {tick.Interval.TotalSeconds:0.#}초마다 읽기", $" · Reading every {tick.Interval.TotalSeconds:0.#}s") : "");
     }
 
     // ── work ────────────────────────────────────────────────────────────────────────────────────
-    private async Task Translate(string what)
+    /// `blocks`: the reading's blocks, sent as numbered pieces in the same one call so each comes back for its cover.
+    private async Task Translate(string what, IReadOnlyList<CoverBlock>? blocks)
     {
         running?.Cancel();
         var cts = running = new CancellationTokenSource();
         text = what;
+        Covering(blocks);
         source.Text = Hangul.KeepAll(what);
         work.Working = true;
         Status(Tr("번역 중…", "Translating…"));
         string provider = Translator.Provider();
         string target = Translator.TargetFor(what, Settings.Current.TranslateTo);
+        bool numbered = blocks is { Count: > 0 };
+        string ask = numbered ? TranslateSegments.Join(blocks!.Select(b => b.Source).ToList()) : what;
         calls++;
-        var (result, error) = await Translator.Run(what, provider, target, cts.Token);
+        var (result, error) = QaTranslate is { } fake ? await fake(ask) : await Translator.Run(ask, provider, target, cts.Token, numbered);
         if (cts.IsCancellationRequested) return;
         work.Working = false;
-        if (result is not null) output.Text = Hangul.KeepAll(result); // Korean words stay whole when it wraps
+        if (result is not null)
+        {
+            var parts = numbered ? TranslateSegments.Split(result, blocks!.Count) : null;
+            // Korean words stay whole when it wraps; pieces that didn't come back whole show here without covers
+            output.Text = Hangul.KeepAll(parts is not null ? string.Join("\n", parts) : numbered ? TranslateSegments.Strip(result) : result);
+            Covered(parts);
+        }
         else if (error is { Length: > 0 }) output.Text = Hangul.KeepAll(error);
         Status();
     }
 
     private void Again()
     {
-        if (text.Length > 0) _ = Translate(text);
+        if (text.Length > 0) _ = Translate(text, textBlocks);
     }
 
     /// Live: read the area; translate what changed once it reads the same twice in a row.
     private async Task Read()
     {
-        if (paused || reading) return;
+        if (paused || reading || QaTranslate is not null) return;
         reading = true;
         try
         {
@@ -327,17 +345,32 @@ internal sealed class TranslateWindow : Window
             {
                 // something moved: read it; it is translated once a later reading finds it unchanged
                 lastPixels = sig;
+                Moved(); // the covers lay over what was there: off until the new translation (or the same text) is in
                 // not made ready yet when a resume cleared lastPixels while this grab was out
                 var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
-                var r = await WinOcr.Recognize(big, w, h, host.OcrLanguage());
+                var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
                 if (r is null) return;
-                bool settled = Normalize(r.Text) == Normalize(seen);
+                // the lines of the picture the OCR read (maybe twice the area's size), the colours of the area's own pixels
+                double scale = (double)w / rect.Width;
+                readBlocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, pixels, rect.Width, rect.Height));
+                if (readIn != r.Language)
+                {
+                    readIn = r.Language;
+                    if (!work.Working) Status();
+                }
+                bool settled = settleNow || Normalize(r.Text) == Normalize(seen);
+                settleNow = false;
                 seen = r.Text.Trim();
                 if (!settled) return;
             }
-            if (Normalize(seen).Length < 2 || Normalize(seen) == Normalize(text)) return;
+            if (Normalize(seen).Length < 2) return;
+            if (Normalize(seen) == Normalize(text))
+            {
+                Recover(); // the same text where it was or moved: its translation back on it
+                return;
+            }
             if (work.Working) return; // one call at a time; the next reading picks up what is new
-            await Translate(seen);
+            await Translate(seen, readBlocks);
         }
         catch (Exception e)
         {
@@ -355,9 +388,13 @@ internal sealed class TranslateWindow : Window
     private static (string sig, (byte[] bgra, int width, int height, double scale)? ocr)? Sample(ScreenRect rect, string? before, ref byte[]? pixels)
     {
         if (!ScreenGrab.Grab(rect, ref pixels)) return null;
-        string sig = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels.AsSpan(0, rect.Width * rect.Height * 4)));
+        string sig = Hash(pixels, rect);
         return (sig, sig == before ? null : ForOcr(pixels, rect));
     }
+
+    /// The area's pixels (the first Width × Height × 4 bytes of `pixels`) as one hash: what tells a change of the screen.
+    private static string Hash(byte[] pixels, ScreenRect rect) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels.AsSpan(0, rect.Width * rect.Height * 4)));
 
     /// The grabbed pixels as the OCR takes them: upscaled, or a copy of the area's own when they are read at their size
     /// (the array they were grabbed into is filled again by the next reading, and may be longer than the area).
@@ -372,7 +409,11 @@ internal sealed class TranslateWindow : Window
     private void TogglePause()
     {
         paused = !paused;
-        if (paused) tick.Stop();
+        if (paused)
+        {
+            tick.Stop();
+            Moved(); // nothing reads the screen now: what the covers lie on may change unseen
+        }
         else
         {
             lastPixels = null;
@@ -389,6 +430,7 @@ internal sealed class TranslateWindow : Window
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        if (menu.IsOpen) return; // its search line has the keys (Esc closes the list, not the window)
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         switch (e.Key)
         {
@@ -403,6 +445,9 @@ internal sealed class TranslateWindow : Window
                 break;
             case Key.Space when live:
                 TogglePause();
+                break;
+            case Key.D when !area.IsEmpty && Keyboard.Modifiers == ModifierKeys.None:
+                ToggleCover();
                 break;
             default:
                 return;
