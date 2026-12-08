@@ -312,6 +312,7 @@ internal sealed partial class TranslateWindow : Window
         if (result is not null)
         {
             var pieces = numbered ? TranslateSegments.Pieces(result, blocks!.Count) : null;
+            if (pieces is not null) Log.Write($"translate: {pieces.Count(p => p is not null)} of {pieces.Length} pieces back");
             // Korean words stay whole when it wraps; when a piece didn't come back whole the answer shows here as it came
             // (its pieces that did come back still cover their blocks)
             bool whole = pieces is not null && pieces.All(p => p is not null);
@@ -371,7 +372,11 @@ internal sealed partial class TranslateWindow : Window
                 // not made ready yet when a resume cleared lastPixels while this grab was out
                 var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
                 var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
-                if (r is null) return;
+                if (r is null)
+                {
+                    lastPixels = null; // read again next time: the covers it took off come back only with a reading
+                    return;
+                }
                 // the lines of the picture the OCR read (maybe twice the area's size), the colours of the area's own pixels
                 double scale = (double)w / rect.Width;
                 var blocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, pixels, rect.Width, rect.Height));

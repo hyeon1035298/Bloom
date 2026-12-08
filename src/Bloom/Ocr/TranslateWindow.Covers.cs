@@ -134,18 +134,36 @@ internal sealed partial class TranslateWindow
         Covers();
     }
 
+    private string? coverState; // the last state Covers logged: a line only when it changes
+
     private void Covers()
     {
         if (overlay is null) return;
         if (!Settings.Current.TranslateCover || paused || readBlocks is not { } b)
         {
             overlay.ClearCovers();
+            Note(!Settings.Current.TranslateCover ? "off" : paused ? "paused" : "no reading");
             return;
         }
         var list = new List<(CoverBlock block, string text)>();
+        int matched = 0;
         for (int i = 0; i < b.Count; i++)
-            if (!touched.Contains(i) && known.TryGetValue(Normalize(b[i].Source), out var t)) list.Add((b[i], t));
+            if (known.TryGetValue(Normalize(b[i].Source), out var t))
+            {
+                matched++;
+                if (!touched.Contains(i)) list.Add((b[i], t));
+            }
         overlay.SetCovers(list);
+        // counts and places only, no text: what tells why a cover is missing on someone's screen
+        string first = list.Count > 0 ? $", first {CoverBlocks.Cover(list[0].block, area.Width, area.Height)} back {list[0].block.Back} fore {list[0].block.Fore}" : "";
+        Note($"{b.Count} blocks, {matched} known, {touched.Count} changed, {list.Count} shown in {overlay.ActualWidth:0}x{overlay.ActualHeight:0}{first}");
+    }
+
+    private void Note(string state)
+    {
+        if (state == coverState) return;
+        coverState = state;
+        Log.Write("translate covers: " + state);
     }
 
     private void ToggleCover()
