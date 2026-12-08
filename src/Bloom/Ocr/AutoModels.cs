@@ -7,7 +7,8 @@ namespace Bloom.Ocr;
 /// The 자동 reading language with RapidOCR: the text picks the recognition model, not only Bloom's or Windows' language.
 /// A reading starts with one model; when most of its lines score low the picture is in another script, and those lines
 /// are read again with the other models, each line keeping the best. The model that won most lines is read with first
-/// next time, so a page in another script is read again only once. Measured on screen samples: a model reading its own script scores 0.93 and up, another script mostly under 0.77; the Korean model reads English
+/// next time, so a page in another script is read again only once; on a page in more than one script the other models
+/// that won lines read its unsure lines again each time (RapidOcr). Measured on screen samples: a model reading its own script scores 0.93 and up, another script mostly under 0.77; the Korean model reads English
 /// at 0.93 or more, so a Korean and English screen is never read twice.
 internal static class AutoModels
 {

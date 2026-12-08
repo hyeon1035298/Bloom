@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.14.2
+
+- Fixed: In Bloom Lens, reading a screen with multiple languages again no longer leaves any out when the recognition language is set to Auto.
+
+### 한국어
+
+- 고침: Bloom Lens에서 인식 언어가 자동일 때 여러 언어가 섞인 화면을 다시 읽어도 일부 언어가 빠지지 않습니다.
+
 ## 1.14.1
 
 - Translation: Google Lens keeps working without a Bloom update when its access key changes.

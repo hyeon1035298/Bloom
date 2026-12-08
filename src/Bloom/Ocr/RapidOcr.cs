@@ -55,6 +55,11 @@ internal static class RapidOcr
     /// The model that read most lines of the last automatic reading, where the next one starts (AutoModels).
     private static string? remembered;
 
+    /// The other models that won lines of the last automatic reading (a page in more than one script): the next reading
+    /// reads its unsure lines with them even when they are too few to look foreign, or the smaller script would be lost
+    /// once the reading starts with the remembered model.
+    private static string[] alsoWon = [];
+
     /// The full path of a model file.
     public static string PathOf(string file) => Path.Combine(AppContext.BaseDirectory, Folder, file);
 
@@ -86,6 +91,7 @@ internal static class RapidOcr
             recognizers.ForEach(r => r.Dispose());
             recognizers.Clear();
             remembered = null;
+            alsoWon = [];
             if (OrtEnv.IsCreated) OrtEnv.Instance().Dispose();
         }
     }
@@ -137,34 +143,33 @@ internal static class RapidOcr
     }
 
     /// An automatic reading's lines (`texts`, read with `first`) read again with the other models when most of them are
-    /// unsure, each unsure line keeping its best reading (in place). Remembers and returns the model most lines were
-    /// read with.
+    /// unsure (or with the models that also won lines last time), each unsure line keeping its best reading (in place).
+    /// Remembers and returns the model most lines were read with.
     private static string ReadAgain(byte[] px, int pw, List<PixelBox> boxes, (string text, float score)[] texts, string first, string own)
     {
         var models = new string[boxes.Count];
         Array.Fill(models, first);
         var trust = new float[boxes.Count];
         for (int i = 0; i < boxes.Count; i++) trust[i] = AutoModels.Trust(texts[i], boxes[i]);
-        if (AutoModels.LooksForeign(trust))
+        var others = AutoModels.LooksForeign(trust) ? AutoModels.Others(first, own) : alsoWon.Where(m => m != first);
+        foreach (string model in others)
         {
-            foreach (string model in AutoModels.Others(first, own))
+            var unsure = Enumerable.Range(0, boxes.Count).Where(i => trust[i] < AutoModels.Sure).ToList();
+            if (unsure.Count == 0) break;
+            var again = Recognizer(model).Read(px, pw, unsure.ConvertAll(i => boxes[i]));
+            for (int k = 0; k < unsure.Count; k++)
             {
-                var unsure = Enumerable.Range(0, boxes.Count).Where(i => trust[i] < AutoModels.Sure).ToList();
-                if (unsure.Count == 0) break;
-                var again = Recognizer(model).Read(px, pw, unsure.ConvertAll(i => boxes[i]));
-                for (int k = 0; k < unsure.Count; k++)
-                {
-                    int i = unsure[k];
-                    float t = AutoModels.Trust(again[k], boxes[i]);
-                    if (t <= trust[i]) continue;
-                    texts[i] = again[k];
-                    trust[i] = t;
-                    models[i] = model;
-                }
+                int i = unsure[k];
+                float t = AutoModels.Trust(again[k], boxes[i]);
+                if (t <= trust[i]) continue;
+                texts[i] = again[k];
+                trust[i] = t;
+                models[i] = model;
             }
         }
         string winner = AutoModels.Winner(models, first);
         remembered = winner == own ? null : winner;
+        alsoWon = models.Distinct().Where(m => m != winner).ToArray();
         return winner;
     }
 
