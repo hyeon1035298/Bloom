@@ -61,6 +61,9 @@
     <!-- the RapidOCR models (third_party\RapidOCR: PaddleOCR's PP-OCRv5 as RapidOCR converted them to ONNX, Apache-2.0) in
          Ocr\ beside Bloom.exe; Ocr\RapidOcr.cs loads them, tools\package.ps1 checks they are there -->
     <None Include="..\..\third_party\RapidOCR\*.onnx;..\..\third_party\RapidOCR\License.txt" Link="Ocr\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- ONNX Runtime's MIT license and its third-party notices (third_party\OnnxRuntime, from the NuGet package as
+         published), beside the models: the package itself puts only onnxruntime.dll in the output -->
+    <None Include="..\..\third_party\OnnxRuntime\License.txt;..\..\third_party\OnnxRuntime\ThirdPartyNotices.txt" Link="Ocr\OnnxRuntime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

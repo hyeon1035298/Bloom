@@ -172,9 +172,6 @@ Antigravity threads are view-only. Please type directly in T3	Antigravity スレ
 Could not identify the T3 thread's model, so the message was not sent	T3 スレッドのモデルを確認できなかったため送信しませんでした
 Auto	自動
 Korean	韓国語
-English	英語
-Japanese	日本語
-Chinese	中国語
 {0}d	{0}日
 {0}h	{0}時間
 {0} min	{0}分
@@ -1502,6 +1499,17 @@ Create Color Palette · Including drawings	カラー パレットを作成 · �
 Save Image…	画像を保存…
 Record Screen · Record this area as a video	画面録画 · この領域を動画として録画します
 Cancel (Esc)	キャンセル (Esc)
+Search languages	言語を検索
+No matching language	該当する言語がありません
+English	英語
+Japanese	日本語
+Chinese	中国語
+Thai	タイ語
+French	フランス語
+German	ドイツ語
+Spanish	スペイン語
+Italian	イタリア語
+Portuguese	ポルトガル語
 Bloom Screen Pin	Bloom 画面固定
 Drag to move · Wheel to resize · Ctrl+Wheel opacity · 0 original size · Double-click · Esc to close · Right-click menu	ドラッグで移動 · ホイールでサイズ変更 · Ctrl+ホイールで透明度 · 0 で元のサイズ · ダブルクリック · Esc で閉じる · 右クリック メニュー
 Copy Image	画像をコピー
@@ -1515,19 +1523,24 @@ Recording microphone	マイクを録音中
 Start Recording	録画開始
 Start (Enter) · Recording starts in 3 seconds	開始 (Enter) · 3秒後に録画を開始します
 {0}  ·  Esc to cancel	{0}  ·  Esc でキャンセル
+Cover	重ねて表示
+Show the translation over the original text	元の文字の上に翻訳を重ねて表示
+Reading Language	読み取る言語
+Target Language	翻訳先の言語
+Target language (Auto: Korean to English, other languages to Korean)	翻訳先の言語（自動: 韓国語は英語へ、その他は韓国語へ）
+PC language	PCの言語
+Reading screen…	画面を読み取り中…
 Bloom Live Translation	Bloom リアルタイム翻訳
 Bloom Translation	Bloom 翻訳
 Live Translation	リアルタイム翻訳
 Translation	翻訳
-Reading screen…	画面を読み取り中…
 Change translation engine (also saved to Settings)	翻訳エンジンを変更（設定にも保存されます）
-→ Auto	→ 自動
-Target language (Auto: Korean to English, other languages to Korean)	翻訳先の言語（自動: 韓国語は英語へ、その他は韓国語へ）
 Thinking: {0}	思考 {0}
 Thinking level (higher levels are slower and use more quota · also saved to Settings)	思考レベル（高いほど低速になり使用量が増えます · 設定にも保存されます）
 Resume	再開
 Pause	一時停止
 Retranslate	再翻訳
+Read in {0}	{0}で読み取り
 {0} · 1 call	{0} · 呼び出し 1 回
 {0} · {1} calls	{0} · 呼び出し {1} 回
  · Paused	 · 一時停止中
@@ -2946,7 +2959,6 @@ Lighter models are faster and use less quota	軽量なモデルほど高速で�
 Lighter models are faster · Leave blank for omp default model	軽量なモデルほど高速です · 空欄にすると omp のデフォルトモデル
 Lighter models are faster and cost less	軽量なモデルほど高速でコストを抑えられます
 Lower levels are faster and use less quota. You can also change this in the translation window.	低いほど高速で使用量を抑えられます。翻訳ウィンドウでも変更できます。
-Target Language	翻訳先の言語
 Auto: Korean to English, other languages to Korean	自動: 韓国語は英語へ、その他は韓国語へ
 Live Translation Interval	リアルタイム翻訳の間隔
 How often the screen is re-read (reading uses no quota · translates only when text changes and settles)	画面を再読み取りする間隔 (読み取りは使用量なし · 文字が変わり落ち着いてから翻訳)
@@ -3016,6 +3028,10 @@ Copy recognized text immediately	認識したテキストをすぐコピー
 When off, select in the launcher before copying	オフにするとランチャーで選択してからコピーします
 Open Windows language settings	Windows の言語設定を開く
 No OCR languages installed. Add one in Windows language settings.	認識言語がインストールされていません。Windows の言語設定から追加してください。
+OCR engine	OCRエンジン
+Reads with the recognition languages installed in Windows	Windowsにインストールされた言語で読み取ります
+Reads with the engine built into Bloom. Falls back to Windows OCR when it can't read	Bloom内蔵のエンジンで読み取ります。読み取れないときはWindows OCRを使います
+Auto reads {0}	自動では{0}を読み取ります
 No OCR languages installed · Add one in Windows language settings	認識言語なし · Windows の言語設定から追加してください
 Installed recognizers: {0}	インストール済みの認識言語: {0}
 Sound when finished	終了時のサウンド

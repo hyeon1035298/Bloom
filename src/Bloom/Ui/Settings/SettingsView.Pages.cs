@@ -687,14 +687,14 @@ internal sealed partial class SettingsView
         More("ocr", filter, new()
         {
             (s.OcrEngine != Defaults.OcrEngine, () =>
-                Choice(Tr("OCR 엔진", "OCR engine"), windowsOcr ? Tr("Windows에 설치된 인식 언어로 읽습니다", "Reads with the recognition languages installed in Windows") : Tr("Bloom에 들어 있는 엔진으로 읽습니다. 못 읽으면 Windows OCR로 읽습니다", "Reads with the engine built into Bloom. Falls back to Windows OCR when it can't read"),
+                Choice(Tr("OCR 엔진", "OCR engine"), windowsOcr ? Tr("Windows에 설치된 언어로 읽습니다", "Reads with the recognition languages installed in Windows") : Tr("Bloom 자체 엔진으로 읽고, 못 읽으면 Windows OCR을 씁니다","Reads with the engine built into Bloom. Falls back to Windows OCR when it can't read"),
                     new[] { (Ocr.Ocr.RapidEngine, "RapidOCR"), (Ocr.Ocr.WindowsEngine, "Windows OCR") }, s.OcrEngine, v =>
                     {
                         s.OcrEngine = v;
                         RebuildSoon(); // the language line and the hint follow the engine
                     }, filter)),
             (s.OcrLanguage != Defaults.OcrLanguage, () =>
-                Choice(Tr("인식 언어", "Recognition language"), !windowsOcr ? Tr($"자동이면 {autoName}", $"Auto reads {autoName}") : langs.Count == 0 ? Tr("설치된 인식 언어 없음 · Windows 언어 설정에서 추가하세요", "No OCR languages installed · Add one in Windows language settings") : Tr($"설치된 인식기: {string.Join(", ", langs)}", $"Installed recognizers: {string.Join(", ", langs)}"),
+                Choice(Tr("읽을 언어", "Reading Language"), !windowsOcr ? Tr($"자동이면 {autoName}", $"Auto reads {autoName}") : langs.Count == 0 ? Tr("설치된 인식 언어 없음 · Windows 언어 설정에서 추가하세요", "No OCR languages installed · Add one in Windows language settings") : Tr($"설치된 인식기: {string.Join(", ", langs)}", $"Installed recognizers: {string.Join(", ", langs)}"),
                     new[] { (Ocr.OcrLanguages.Auto, Tr("자동", "Auto")) }.Concat(Ocr.OcrLanguages.All.Select(l => (l.Tag, l.Name))).ToArray(),
                     Ocr.OcrLanguages.Find(s.OcrLanguage)?.Tag ?? Ocr.OcrLanguages.Auto, v => s.OcrLanguage = v, filter)),
         });

@@ -172,9 +172,6 @@ Antigravity threads are view-only. Please type directly in T3	Antigravity 线程
 Could not identify the T3 thread's model, so the message was not sent	无法确认 T3 线程的模型，未发送消息
 Auto	自动
 Korean	韩语
-English	英语
-Japanese	日语
-Chinese	中文
 {0}d	{0}天
 {0}h	{0} 小时
 {0} min	{0} 分钟
@@ -1502,6 +1499,17 @@ Create Color Palette · Including drawings	生成调色板 · 包含绘制内容
 Save Image…	保存图像…
 Record Screen · Record this area as a video	屏幕录制 · 将此区域录制为视频
 Cancel (Esc)	取消 (Esc)
+Search languages	搜索语言
+No matching language	没有匹配的语言
+English	英语
+Japanese	日语
+Chinese	中文
+Thai	泰语
+French	法语
+German	德语
+Spanish	西班牙语
+Italian	意大利语
+Portuguese	葡萄牙语
 Bloom Screen Pin	Bloom 屏幕贴图
 Drag to move · Wheel to resize · Ctrl+Wheel opacity · 0 original size · Double-click · Esc to close · Right-click menu	拖动移动 · 滚轮缩放 · Ctrl+滚轮透明度 · 0 原始大小 · 双击 · Esc 关闭 · 右键菜单
 Copy Image	复制图像
@@ -1515,19 +1523,24 @@ Recording microphone	正在录制麦克风
 Start Recording	开始录制
 Start (Enter) · Recording starts in 3 seconds	开始 (Enter) · 3 秒后开始录制
 {0}  ·  Esc to cancel	{0}  ·  Esc 取消
+Cover	覆盖原文
+Show the translation over the original text	在原文上覆盖显示翻译
+Reading Language	识别语言
+Target Language	目标语言
+Target language (Auto: Korean to English, other languages to Korean)	目标语言（自动：韩语译为英语，其他语言译为韩语）
+PC language	电脑语言
+Reading screen…	正在读取屏幕…
 Bloom Live Translation	Bloom 实时翻译
 Bloom Translation	Bloom 翻译
 Live Translation	实时翻译
 Translation	翻译
-Reading screen…	正在读取屏幕…
 Change translation engine (also saved to Settings)	切换翻译引擎（同时保存至设置）
-→ Auto	→ 自动
-Target language (Auto: Korean to English, other languages to Korean)	目标语言（自动：韩语译为英语，其他语言译为韩语）
 Thinking: {0}	思考 {0}
 Thinking level (higher levels are slower and use more quota · also saved to Settings)	思考深度（越高越慢且消耗更多额度 · 同时保存至设置）
 Resume	继续
 Pause	暂停
 Retranslate	重新翻译
+Read in {0}	已按{0}识别
 {0} · 1 call	{0} · 调用 1 次
 {0} · {1} calls	{0} · 调用 {1} 次
  · Paused	 · 已暂停
@@ -2946,7 +2959,6 @@ Lighter models are faster and use less quota	模型越轻量，速度越快且�
 Lighter models are faster · Leave blank for omp default model	模型越轻量速度越快 · 留空则使用 omp 默认模型
 Lighter models are faster and cost less	模型越轻量，速度越快且费用越低
 Lower levels are faster and use less quota. You can also change this in the translation window.	档位越低，速度越快且消耗用量越少。也可在翻译窗口中更改。
-Target Language	目标语言
 Auto: Korean to English, other languages to Korean	自动：韩语译为英语，其他语言译为韩语
 Live Translation Interval	实时翻译间隔
 How often the screen is re-read (reading uses no quota · translates only when text changes and settles)	重新识别屏幕的间隔（识别不消耗用量 · 仅在文字变化并稳定后才翻译）
@@ -3016,6 +3028,10 @@ Copy recognized text immediately	立即复制识别的文字
 When off, select in the launcher before copying	关闭后需在启动器中选择后再复制
 Open Windows language settings	打开 Windows 语言设置
 No OCR languages installed. Add one in Windows language settings.	未安装识别语言。请在 Windows 语言设置中添加。
+OCR engine	OCR 引擎
+Reads with the recognition languages installed in Windows	使用 Windows 已安装的语言识别
+Reads with the engine built into Bloom. Falls back to Windows OCR when it can't read	使用 Bloom 内置引擎识别，无法识别时改用 Windows OCR
+Auto reads {0}	自动时按{0}识别
 No OCR languages installed · Add one in Windows language settings	未安装识别语言 · 请在 Windows 语言设置中添加
 Installed recognizers: {0}	已安装的识别器：{0}
 Sound when finished	结束时播放声音

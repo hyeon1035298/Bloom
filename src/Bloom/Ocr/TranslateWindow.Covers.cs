@@ -166,7 +166,7 @@ internal sealed partial class TranslateWindow
             Margin = new Thickness(0, 0, 6, 0),
         };
         b.Children.Insert(0, dot);
-        b.ToolTip = Tr("번역을 원래 글자 위에 덮어 보여 주기", "Show the translation over the original text");
+        b.ToolTip = Tr("원래 글자 위에 번역 덮어 보기", "Show the translation over the original text");
         return b;
     }
 
