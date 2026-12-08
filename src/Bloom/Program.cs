@@ -124,6 +124,14 @@ internal static class Program
                     opt.OcrSheet = new[] { args[i + 1], args[i + 2] };
                     i += 2;
                     break;
+                case "--qa-live" when i + 2 < args.Length:
+                    opt.LiveRect = args[i + 1].Split(',').Select(int.Parse).ToArray();
+                    opt.LiveDir = args[i + 2];
+                    i += 2;
+                    break;
+                case "--qa-live-seconds" when i + 1 < args.Length:
+                    opt.LiveSeconds = int.Parse(args[++i]);
+                    break;
                 case "--qa-translate":
                     opt.QaTranslate = true;
                     break;

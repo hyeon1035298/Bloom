@@ -183,6 +183,11 @@ internal sealed partial class Host
             _ = Opt.OcrSheet is [var png, var truth] ? Captures.OcrBench(this, png, truth, Opt.OcrFile) : Captures.OcrTest(this, Opt.OcrFile, Opt.QaTranslate);
             return true;
         }
+        if (Opt is { LiveDir: { } liveDir, LiveRect: [var lx, var ly, var lw, var lh] })
+        {
+            _ = Captures.LiveTranslate(this, new Ocr.ScreenRect(lx, ly, lw, lh), liveDir, Opt.LiveSeconds);
+            return true;
+        }
         if (Opt.PasteFile is not null)
         {
             _ = Captures.Paste(this, Opt.PasteFile, Opt.Display ?? 2);

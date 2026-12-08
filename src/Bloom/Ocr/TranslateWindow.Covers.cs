@@ -194,6 +194,12 @@ internal sealed partial class TranslateWindow
         return b;
     }
 
+    /// QA: no more readings; the covers stay as they are.
+    public void StopForQa() => tick.Stop();
+
+    /// QA: the blocks' texts and the translations kept for them, and the panel's.
+    public string KnownForQa => string.Join("\n", known.Select(k => $"{k.Key} => {k.Value}")) + "\n-- panel\n" + output.Text;
+
     /// QA: the overlay as it is now (null without an area).
     public TranslateOverlay? OverlayForQa => overlay;
 

@@ -23,6 +23,8 @@ internal sealed class Options
     public string? QaSet; // --capture: "new" = only the newest screens
     public string? PasteFile; // --qa-paste: paste into a test window of our own
     public string? OcrFile; // --qa-ocr: read a drawn picture back
+    public string? LiveDir; public int[]? LiveRect; // --qa-live <x,y,w,h> <dir>: 실시간 번역 over that area of the screen (Captures.LiveTranslate)
+    public int LiveSeconds = 40; // --qa-live-seconds <n>
     public bool QaTranslate; // --qa-translate: and translate one line with each engine
     public string[]? OcrSheet; // --qa-ocr <out.txt> --qa-ocr-sheet <png> <truth.json>: both OCR engines on a sample sheet instead (Captures.OcrBench)
     public string? SpaceDir, SpacePath; // --qa-space <dir> --qa-space-path <folder>
@@ -38,7 +40,7 @@ internal sealed class Options
     /// the Bloom one of them starts to reset or restart it (`--unattended`). Nothing of it is activated or takes the
     /// foreground (Native.Unattended). `--demo` alone is recorded by a person.
     public bool Unattended => CaptureDir is not null || GlassFile is not null || ChromeDir is not null || ChatFile is not null || WarmFile is not null
-        || PasteFile is not null || OcrFile is not null || SpaceDir is not null || MeasureSeconds is not null || SummonRounds is not null
+        || PasteFile is not null || OcrFile is not null || LiveDir is not null || SpaceDir is not null || MeasureSeconds is not null || SummonRounds is not null
         || ResponsiveRounds is not null || MdBenchFile is not null || AfterUnattended;
 }
 
