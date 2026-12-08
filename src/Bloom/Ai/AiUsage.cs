@@ -52,6 +52,11 @@ internal static class AiUsage
         AiAccounts.Find(a.Id)?.Alias is { Length: > 0 } alias ? alias
         : all.Count(o => o.Name == a.Name) > 1 && a.Who is { Length: > 0 } mail ? mail : null;
 
+    /// The line under a card's name when the cards beside it have one (HomeViews): its e-mail, or for Gemini, whose
+    /// Antigravity CLI tells no e-mail, the app its account is signed in to; null = none.
+    public static string? Line(UsageAccount a) =>
+        a.Who is { Length: > 0 } mail ? mail : a.Id == AiAccounts.DefaultGemini ? "Antigravity" : null;
+
     /// Filters a card's limits for display and zeroes out any whose reset time has already passed.
     internal static List<UsageLimit> VisibleLimits(UsageAccount a, bool geminiThirdParty, DateTime now)
     {

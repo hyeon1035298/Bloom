@@ -354,6 +354,16 @@ internal static class Notices
         Card(Settings.Current.NoticeDone && !OnRunCard(t.Key), new Notice("done", Head(t.Tool, Tr("작업 완료", "Completed")), t.Title, Tr($"소요 시간 {Span(took)}", $"Duration: {Span(took)}"), Click: Jump(t)), true);
     }
 
+    /// A 디자인 실험실 run that ended while the AI chat window wasn't in front (ChatWindow): 작업 완료 or 실패 (with the
+    /// run's own error) under 작업 완료's switch; a click opens the experiment.
+    public static void LabEnded(bool ok, string title, string? error, TimeSpan took, Action open)
+    {
+        QaResults?.Add((ok ? "✓ " : "✕ ") + title);
+        if (!Settings.Current.Notices) return;
+        string detail = !ok && error is { Length: > 0 } e ? e : Tr($"소요 시간 {Span(took)}", $"Duration: {Span(took)}");
+        Card(Settings.Current.NoticeDone, new Notice(ok ? "done" : "limit", Head(Tr("디자인 실험실", "Design Lab"), ok ? Tr("작업 완료", "Completed") : Tr("실패", "Failed")), title, detail, Click: open), ok);
+    }
+
     /// The click of a turn's card: to the window its CLI runs in, or with 카드를 누르면 at 작업표시줄 AI 패널 to its chat
     /// in the taskbar add-on (TaskbarChat), the window while the add-on can't show it. A headless run (a program's
     /// `claude -p`, `codex exec`) has no session window, and a turn whose process isn't known only closes.
@@ -447,6 +457,9 @@ internal static class Notices
 
     /// QA runs (`--qa-set datawipe`): the result cards' lines, in order.
     internal static List<string>? QaResults;
+
+    /// QA runs: the cards shown now, as a picture.
+    internal static void CaptureForQa(string file) => window?.Capture(file);
 
     /// A new Bloom is downloaded (Updates): it goes in at the next start, or now with 다시 시작해서 업데이트 (the same as
     /// 설정 > 정보's); a card without a sound.

@@ -195,7 +195,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
         LabStore.Changed += OnLabChanged;
         Core.Settings.Saved += OnSettingsSaved;
         StateChanged += (_, _) => KeepState();
-        Closing += (_, _) => KeepBounds();
+        Closing += (_, e) =>
+        {
+            KeepBounds();
+            HideWhileLabWorks(e);
+        };
         Closed += (_, _) =>
         {
             CloseLab();

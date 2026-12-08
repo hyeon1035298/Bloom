@@ -23,6 +23,12 @@ internal static class RunCardPictures
         ("bottomLeft", 0, 2), ("bottomCenter", 1, 2), ("bottomRight", 2, 2),
     ];
 
+    /// The place that follows the taskbar (the add-on's default): the centre across the monitor from it.
+    public const string Away = "awayFromTaskbar";
+
+    /// The place `Away` stands for on that monitor now, as the add-on works it out (rc::AwayFrom).
+    public static string AwayOn(Screen? screen) => Native.TaskbarEdge.AtTop(screen) ? "bottomCenter" : "topCenter";
+
     /// The monitor's number in a value ("display2" → 2), 0 for "primary" or anything else.
     public static int Number(string value) =>
         value.StartsWith("display", StringComparison.Ordinal) && int.TryParse(value.AsSpan(7), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;

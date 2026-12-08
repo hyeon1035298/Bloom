@@ -24,23 +24,24 @@ internal static class ImagePromptAi
         _ => "English",
     };
 
-    /// → the answer, or (null, error); (null, null) when cancelled. `grid`: the reference with its 10 % grid.
-    public static async Task<(PromptAnswer? answer, string? error)> Analyze(LabAiChoice ai, string reference, string grid, ReferenceMeasure? measure, string? example, bool character, CancellationToken ct)
+    /// → the answer, or (null, error); (null, null) when cancelled. `grid`: the reference with its 10 % grid. `step`: the
+    /// 실험 채팅 step the call shows in.
+    public static async Task<(PromptAnswer? answer, string? error)> Analyze(LabAiChoice ai, string reference, string grid, ReferenceMeasure? measure, string? example, CancellationToken ct, LabStep? step = null)
     {
-        var (text, error) = await LabAi.Ask(LabPrompts.Get(AnalyzePrompt), AnalyzeText(measure, example, character), new[] { reference, grid }, ai, ct);
+        var (text, error) = await LabAi.Ask(LabPrompts.Get(AnalyzePrompt), AnalyzeText(measure, example), new[] { reference, grid }, ai, ct, step);
         return Read(text, error);
     }
 
     /// → the revised prompts with the AI's short reply, or (null, error); (null, null) when cancelled. `attached`: pictures
     /// the user sent along with the words.
-    public static async Task<(PromptAnswer? answer, string? error)> Revise(LabAiChoice ai, ImagePromptDoc doc, string request, string reference, IReadOnlyList<string> attached, CancellationToken ct)
+    public static async Task<(PromptAnswer? answer, string? error)> Revise(LabAiChoice ai, ImagePromptDoc doc, string request, string reference, IReadOnlyList<string> attached, CancellationToken ct, LabStep? step = null)
     {
-        var (text, error) = await LabAi.Ask(LabPrompts.Get(RevisePrompt), ReviseText(doc, request), attached.Prepend(reference).ToList(), ai, ct);
+        var (text, error) = await LabAi.Ask(LabPrompts.Get(RevisePrompt), ReviseText(doc, request), attached.Prepend(reference).ToList(), ai, ct, step);
         return Read(text, error);
     }
 
-    /// The user text of the first question: what the pictures are, the measured colours, the example and the character.
-    public static string AnalyzeText(ReferenceMeasure? measure, string? example, bool character)
+    /// The user text of the first question: what the pictures are, the measured colours and the example.
+    public static string AnalyzeText(ReferenceMeasure? measure, string? example)
     {
         var sb = new StringBuilder();
         sb.AppendLine("Picture 1 is the reference. Picture 2 is the same picture with a 10 % grid (marks 10 to 90 along the top and the left edge).");
@@ -49,7 +50,6 @@ internal static class ImagePromptAi
             sb.Append($"Measured on the reference ({measure.Width} x {measure.Height} px), share of the picture: ");
             sb.AppendLine(string.Join(", ", measure.Palette.Select(c => $"{c.Hex} {c.Share.ToString("P0", CultureInfo.InvariantCulture).Replace(" ", "")}")));
         }
-        sb.AppendLine(character ? "A character picture will be attached when the picture is drawn: L5 is `the attached character`." : "There is no character picture: L5 is an empty string.");
         if (!string.IsNullOrWhiteSpace(example)) sb.AppendLine().AppendLine("The user's example prompt (find its rules and follow them):").AppendLine(example.Trim());
         sb.AppendLine().Append("Write `title` and the layer `name` labels in ").Append(Language).Append('.');
         return sb.ToString();

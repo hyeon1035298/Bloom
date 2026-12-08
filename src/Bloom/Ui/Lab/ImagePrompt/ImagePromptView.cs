@@ -11,12 +11,12 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The screen of Image to Prompt: the start panel (reference picture, example prompt, character picture, model, 반복 횟수),
+/// The screen of Image to Prompt: the start panel (reference picture, example prompt, model, 반복 횟수),
 /// then the result (the reference with its measured colours, the prompts as one line or layers, drawing from them). The
 /// reference is measured on this PC, the AI is asked once for the prompts, and a reopened session reads what was saved.
 internal sealed class ImagePromptView : LabView
 {
-    private const string ReferenceOption = "reference", CharacterOption = "character", ExampleOption = "example";
+    private const string ReferenceOption = "reference", ExampleOption = "example";
     private const string PromptsResult = "prompt", GridResult = "grid";
     private const int TitleMax = 40;
     private static readonly Thickness StartMargin = new(32, 28, 32, 0);
@@ -52,7 +52,8 @@ internal sealed class ImagePromptView : LabView
         run = source;
         try
         {
-            var (answer, error) = await ImagePromptAi.Revise(Session.Ai, doc, text, ReferenceFile, files.Where(PictureFiles.IsPicture).ToList(), source.Token);
+            var (answer, error) = await ImagePromptAi.Revise(Session.Ai, doc, text, ReferenceFile, files.Where(PictureFiles.IsPicture).ToList(), source.Token,
+                LabChat.Of(Session).Begin(Tr("고쳐 쓰기", "Revise"), Session.Ai));
             source.Token.ThrowIfCancellationRequested();
             if (answer is null) return error;
             doc.Take(answer);
@@ -68,10 +69,6 @@ internal sealed class ImagePromptView : LabView
     }
 
     private string ReferenceFile => Session.Options.TryGetValue(ReferenceOption, out string? rel) ? Path.Combine(Session.Folder, rel) : "";
-
-    private string? CharacterFile => Session.Options.TryGetValue(CharacterOption, out string? rel) && File.Exists(Path.Combine(Session.Folder, rel)) ? Path.Combine(Session.Folder, rel) : null;
-
-    private bool HasCharacter => Session.Options.ContainsKey(CharacterOption);
 
     private void ShowStart()
     {
@@ -115,7 +112,6 @@ internal sealed class ImagePromptView : LabView
             return;
         }
         Session.Options[ReferenceOption] = rel;
-        if (start.Character is { } character && PictureFiles.AddTo(Session, character) is { } characterRel) Session.Options[CharacterOption] = characterRel;
         if (start.Example.Length > 0) Session.Options[ExampleOption] = start.Example;
         string stem = Path.GetFileNameWithoutExtension(file);
         Session.Title = stem.Length > TitleMax ? stem[..TitleMax] : stem;
@@ -149,6 +145,8 @@ internal sealed class ImagePromptView : LabView
         pane!.ShowRunning(DateTime.Now);
         again.Opacity = 0.45;
         string? failure = null;
+        var chat = LabChat.Of(Session);
+        chat.NewRun();
         try
         {
             string reference = ReferenceFile;
@@ -157,7 +155,7 @@ internal sealed class ImagePromptView : LabView
             string grid = Path.Combine(Session.Folder, LabStore.OutputsDir, "grid.png");
             if (!GridCopy.Write(reference, grid)) throw new IOException(Tr("이미지를 읽지 못했습니다.", "Could not read the picture."));
             string? example = Session.Options.GetValueOrDefault(ExampleOption);
-            var (answer, error) = await ImagePromptAi.Analyze(Session.Ai, reference, grid, measure, example, HasCharacter, token);
+            var (answer, error) = await ImagePromptAi.Analyze(Session.Ai, reference, grid, measure, example, token, chat.Begin(Tr("분석", "Analyze"), Session.Ai));
             token.ThrowIfCancellationRequested();
             if (answer is null) failure = error ?? Tr("AI가 답하지 않았습니다. 다시 시도하세요.", "The AI did not respond. Please try again.");
             else Keep(answer, grid);
@@ -180,6 +178,7 @@ internal sealed class ImagePromptView : LabView
             Session.Status = LabStatus.Failed;
             Session.Error = failure;
             pane.ShowFailure(failure);
+            chat.Reply(failure, failed: true);
         }
         else if (Session.Status == LabStatus.Stopped) pane.ShowFailure(Tr("정지됨. 다시 시도하세요.", "Stopped. Please try again."));
         Host.Saved(Session);
@@ -218,7 +217,7 @@ internal sealed class ImagePromptView : LabView
         try
         {
             error = engine == "chatgpt"
-                ? await ImagePromptDrawer.WithChatGpt(Session, prompt, CharacterFile, Added, source.Token)
+                ? await ImagePromptDrawer.WithChatGpt(Session, prompt, Added, source.Token)
                 : await ImagePromptDrawer.WithClaude(Session, doc, prompt, ReferenceFile, Session.Rounds, Added, source.Token);
             if (source.IsCancellationRequested) error = null;
         }
@@ -228,6 +227,7 @@ internal sealed class ImagePromptView : LabView
             run = null;
         }
         pane.SetDrawing(null, error);
+        LabChat.Of(Session).Reply(error, failed: true);
         Host.Saved(Session);
     }
 }

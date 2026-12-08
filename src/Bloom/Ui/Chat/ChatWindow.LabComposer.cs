@@ -14,33 +14,33 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The composer under an experiment's result: one line in the chat composer's look with the session's model (and its
-/// level) as chips, 📎 and the send key. What is sent goes to the screen (LabView.FollowUp), which asks the session's AI
-/// with the result in hand and changes the result in place; its short reply shows over the line. While the screen runs
-/// or answers, the send key is ■ (중지). Hidden while the screen has nothing to be asked (LabView.FollowUpHint null).
+/// The composer of a started experiment, at the foot of its 실험 채팅 (under the screen when the chat is folded away in a
+/// narrow window): the chat composer's look with the session's model (and its level) as chips, 📎 and the send key. What
+/// is sent goes into the chat and to the screen (LabView.FollowUp), which asks the session's AI with the result in hand
+/// and changes the result in place; its short reply follows in the chat. While the screen runs or answers, the send key
+/// is ■ (중지). Hidden while the screen has nothing to be asked (LabView.FollowUpHint null).
 internal sealed partial class ChatWindow
 {
     private readonly StackPanel labFoot = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel labChips = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    private readonly WrapPanel labPending = new() { Margin = new Thickness(24, 0, 24, 2), Visibility = Visibility.Collapsed };
+    private readonly WrapPanel labPending = new() { Visibility = Visibility.Collapsed };
     private readonly List<string> labFiles = new();
-    private readonly TextBlock labReply = Theme.T("", 12.5, Theme.P.TextDim, Theme.Regular, false);
+    private readonly Grid labRow = new();
     private TextBox labInput = null!;
     private TextBlock labHint = null!, labSendIcon = null!;
     private SmoothBorder labFootCard = null!, labSendKey = null!;
+    private FrameworkElement labField = null!, labAttach = null!;
     private CancellationTokenSource? labCts;
+    private bool labFootInChat;
 
     /// The line's height with one line of words in it.
     private const double LabLineHeight = 48;
 
+    /// Around the composer in the chat's column.
+    private const double LabChatFootInset = 10;
+
     private FrameworkElement BuildLabComposer()
     {
-        labReply.TextWrapping = TextWrapping.Wrap;
-        labReply.Margin = new Thickness(26, 6, 26, 4);
-        labReply.MaxWidth = layout.Read;
-        labReply.Visibility = Visibility.Collapsed;
-        labFoot.Children.Add(labReply);
-        labPending.MaxWidth = layout.Read;
         labFoot.Children.Add(labPending);
 
         labInput = new TextBox
@@ -65,23 +65,24 @@ internal sealed partial class ChatWindow
         labHint.IsHitTestVisible = false;
         labHint.VerticalAlignment = VerticalAlignment.Center;
         labHint.Margin = new Thickness(0, 0, 0, 1);
-        var field = new Grid { Margin = new Thickness(0, 0, 8, 0) };
+        var field = new Grid();
         field.Children.Add(labHint);
         field.Children.Add(labInput);
+        labField = field;
 
-        var row = new Grid { MinHeight = LabLineHeight - 2, Margin = new Thickness(14, 0, 8, 0) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(field);
-        Grid.SetColumn(labChips, 1);
-        row.Children.Add(labChips);
+        labRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        labRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        labRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        labRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        labRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        labRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        labRow.Children.Add(field);
+        labRow.Children.Add(labChips);
         var attach = SmallButton(G.Attach, Tr("파일 · 사진 첨부 (Ctrl+O)", "Attach files or images (Ctrl+O)"), _ => LabPickFiles());
         attach.Width = attach.Height = 30;
         attach.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(attach, 2);
-        row.Children.Add(attach);
+        labAttach = attach;
+        labRow.Children.Add(attach);
         labSendIcon = Theme.Glyph(SendArrow, 13, Theme.P.Solid);
         labSendIcon.HorizontalAlignment = HorizontalAlignment.Center;
         labSendIcon.VerticalAlignment = VerticalAlignment.Center;
@@ -91,8 +92,7 @@ internal sealed partial class ChatWindow
             LabSend();
             e.Handled = true;
         };
-        Grid.SetColumn(labSendKey, 3);
-        row.Children.Add(labSendKey);
+        labRow.Children.Add(labSendKey);
 
         labFootCard = new SmoothBorder
         {
@@ -100,13 +100,12 @@ internal sealed partial class ChatWindow
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
             Role = () => Radii.Card(12),
-            Margin = new Thickness(24, 4, 24, 14),
-            MaxWidth = layout.Read,
-            Child = row,
+            Child = labRow,
             Cursor = Cursors.IBeam,
         };
         labFootCard.MouseLeftButtonDown += (_, _) => labInput.Focus();
         labFoot.Children.Add(labFootCard);
+        ArrangeLabComposer(false);
 
         labInput.TextChanged += (_, _) => labHint.Visibility = labInput.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         // Ctrl+V of files or a picture is the window's (LabKey), here as anywhere on the lab side
@@ -118,6 +117,44 @@ internal sealed partial class ChatWindow
             e.Handled = true;
         };
         return labFoot;
+    }
+
+    /// The composer's parts for where it stands: in the chat's narrow column the words have the first line and the chips,
+    /// 📎 and the send key go under them; under the screen all are on one line as wide as the reading line.
+    private void ArrangeLabComposer(bool inChat)
+    {
+        labFootInChat = inChat;
+        static void Place(UIElement e, int row, int column, int span = 1)
+        {
+            Grid.SetRow(e, row);
+            Grid.SetColumn(e, column);
+            Grid.SetColumnSpan(e, span);
+        }
+        if (inChat)
+        {
+            Place(labField, 0, 0, 4);
+            labField.Margin = new Thickness(0, 0, 0, 8);
+            Place(labChips, 1, 0);
+            labChips.HorizontalAlignment = HorizontalAlignment.Left;
+            Place(labAttach, 1, 2);
+            Place(labSendKey, 1, 3);
+            labRow.MinHeight = 0;
+            labRow.Margin = new Thickness(12, 10, 8, 8);
+            labFootCard.Margin = new Thickness(LabChatFootInset, 4, LabChatFootInset, LabChatFootInset);
+            labPending.Margin = new Thickness(LabChatFootInset, 0, LabChatFootInset, 2);
+            labFootCard.MaxWidth = labPending.MaxWidth = double.PositiveInfinity;
+            return;
+        }
+        Place(labField, 0, 0);
+        labField.Margin = new Thickness(0, 0, 8, 0);
+        Place(labChips, 0, 1);
+        Place(labAttach, 0, 2);
+        Place(labSendKey, 0, 3);
+        labRow.MinHeight = LabLineHeight - 2;
+        labRow.Margin = new Thickness(14, 0, 8, 0);
+        labFootCard.Margin = new Thickness(24, 4, 24, 14);
+        labPending.Margin = new Thickness(24, 0, 24, 2);
+        labFootCard.MaxWidth = labPending.MaxWidth = layout.Read;
     }
 
     /// The composer as the screen is: shown while it can be asked, its words, the session's model chips, ■ while busy.
@@ -169,23 +206,23 @@ internal sealed partial class ChatWindow
         labFiles.Clear();
         ShowLabFiles();
         labInput.Clear();
-        Reply(null);
+        var chat = LabChat.Of(v.Session);
+        chat.User(text, files);
         using var cts = new CancellationTokenSource();
         labCts = cts;
         PaintLabComposer();
         try
         {
-            string? said = await v.FollowUp(text, files, cts.Token);
-            if (ReferenceEquals(v, labView)) Reply(said);
+            chat.Reply(await v.FollowUp(text, files, cts.Token));
         }
         catch (OperationCanceledException)
         {
-            // 중지: the screen keeps what it had
+            // 중지: the screen keeps what it had, the chat shows the step stopped
         }
         catch (Exception e)
         {
             Log.Error("lab follow-up", e);
-            if (ReferenceEquals(v, labView)) Reply(Tr("AI에게 보내지 못했습니다. 다시 시도하세요.", "Could not send to the AI. Please try again."), true);
+            chat.Reply(Tr("AI에게 보내지 못했습니다. 다시 시도하세요.", "Could not send to the AI. Please try again."), failed: true);
         }
         finally
         {
@@ -200,14 +237,6 @@ internal sealed partial class ChatWindow
         labCts?.Cancel();
         labView?.Stop();
         PaintLabComposer();
-    }
-
-    /// The screen's short reply over the line (null clears it); `failed` in the danger colour.
-    private void Reply(string? text, bool failed = false)
-    {
-        labReply.Text = text ?? "";
-        labReply.Foreground = failed ? Theme.P.Danger : Theme.P.TextDim;
-        labReply.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// The files waiting for the next words, as small chips with ✕.

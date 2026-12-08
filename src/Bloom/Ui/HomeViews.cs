@@ -27,7 +27,7 @@ internal static class HomeViews
             return none;
         }
         var grid = new Grid { Margin = new Thickness(16, 0, 16, 6) };
-        // the cards' heads are as tall as the tallest (Shared): one card's badge under its name no longer moves its bars
+        // the cards' heads are as tall as the tallest (Shared): one card's line under its name no longer moves its bars
         // below the others'
         Grid.SetIsSharedSizeScope(grid, true);
         int columns = Math.Min(accounts.Count, PerRow);
@@ -35,11 +35,13 @@ internal static class HomeViews
         // 홈 편집's tools move and rename accounts: an API key's balance card and another PC's account (T3OtherPc) are none,
         // and stay where they are
         var movable = accounts.Where(Movable).ToList();
+        // when some cards say whose account they are, every card that can says it too: no head is left with an empty line
+        bool lines = accounts.Any(a => Core.AiAccounts.Find(a.Id)?.Alias is not { Length: > 0 } && AiUsage.Who(a, accounts) is not null);
         for (int i = 0; i < accounts.Count; i++)
         {
             if (i % PerRow == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var a = accounts[i];
-            var card = Card(a, AiUsage.Who(a, accounts), edit is { } e && Movable(a) ? CardTools(movable, movable.IndexOf(a), e) : null, openAccounts);
+            var card = Card(a, AiUsage.Who(a, accounts) ?? (lines ? AiUsage.Line(a) : null), edit is { } e && Movable(a) ? CardTools(movable, movable.IndexOf(a), e) : null, openAccounts);
             card.Margin = new Thickness(4, i >= PerRow ? 8 : 0, 4, 0);
             Grid.SetColumn(card, i % PerRow);
             Grid.SetRow(card, i / PerRow);
@@ -320,7 +322,7 @@ internal static class HomeViews
         int page = pages.Count > 1 && CardPages.TryGetValue(a.Id, out int saved) && saved >= 0 && saved < pages.Count ? saved : 0;
 
         var stack = new StackPanel();
-        // [mark][name] … [plan badge][pager][age], the badge under the name when both don't fit (CardHead)
+        // [mark][name] … [plan badge][pager][age] on one line, the name ending in … when it doesn't fit (CardHead)
         // another PC's account: its kind's company logo (it has no AiAccount, so no logo of the user's)
         string? logo = account is not null ? Ai.UsageIcons.Shown(account) : a.OtherPc && a.Kind is { } kind ? Ai.OfficialLogos.For(kind) : null;
         var mark = UsageLogo.Mark(logo, UsageLogo.Letter(a.Name, account?.Kind ?? a.Kind), 16);

@@ -57,8 +57,7 @@ internal sealed partial class ChatWindow
             sideColumn.Width = new GridLength(layout.Side);
             chat.ReadWidth = layout.Read;
             composerCard.MaxWidth = layout.Read;
-            labFootCard.MaxWidth = layout.Read;
-            labReply.MaxWidth = layout.Read;
+            if (!labFootInChat) labFootCard.MaxWidth = labPending.MaxWidth = layout.Read;
             PaintAccount(); // its usage bar is drawn to the list's width
             if (labSide) LayoutLab(); // 새 실험's cards are drawn for the step
         }

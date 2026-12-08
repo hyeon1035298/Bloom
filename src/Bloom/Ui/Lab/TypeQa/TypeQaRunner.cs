@@ -25,6 +25,9 @@ internal sealed class TypeQaRunner
 
     private readonly LabSession session;
     private readonly Action<string> status;
+
+    /// 실험 채팅: each measuring and each AI call a step, each correction round under its 보정 mark.
+    private readonly LabChat chat;
     private TypeQaQuestions? questions;
 
     /// `status`: a short line for what is under way (on the caller's context).
@@ -32,6 +35,7 @@ internal sealed class TypeQaRunner
     {
         this.session = session;
         this.status = status;
+        chat = LabChat.Of(session);
     }
 
     /// Measures the input and runs the correction rounds Session.Rounds asks for. Null when done, else what to show (the
@@ -40,10 +44,13 @@ internal sealed class TypeQaRunner
     {
         string mode = TypeQaSessionState.Mode(session);
         var files = TypeQaSessionState.Files(session);
+        chat.NewRun();
         status(Tr("재는 중", "Measuring"));
+        var measuring = chat.Begin(Tr("측정", "Measure"));
         var run = await TypeQaEngine.Run(await Args(mode, files, ct), Path.Combine(TypeQaSessionState.RoundDir(session, 0), ReportDir), ct);
-        if (!run.Ok || run.Report is null) return Refused(run);
+        if (!run.Ok || run.Report is null) return Failed(measuring, Refused(run));
         TypeQaSessionState.AddRound(session, 0, -1, run.Report, files[0]);
+        measuring.End(LabStatus.Done, note: Fixes(0));
         if (!await Corrects(ct)) return null;
         for (int n = 1; n <= session.Rounds; n++)
         {
@@ -70,6 +77,7 @@ internal sealed class TypeQaRunner
         if (rounds.Count == 0) return Tr("잰 결과가 없습니다", "Nothing measured yet");
         var from = rounds[TypeQaSessionState.Best(rounds)];
         string dir = TypeQaSessionState.RoundDir(session, n);
+        chat.Mark(Tr($"보정 {n}", $"Correction {n}"));
         status(Tr($"보정 {n}, 글자를 나누는 중", $"Correction {n}, splitting glyphs"));
         var source = TypeQaRun.Read(TypeQaRun.Done, "", "", Path.GetDirectoryName(from.Report)!);
         var pieces = await TypeQaEngine.Pieces(source, Path.Combine(dir, PiecesDir), ct);
@@ -77,22 +85,36 @@ internal sealed class TypeQaRunner
         {
             status(Tr($"보정 {n}, AI에게 묻는 중", $"Correction {n}, asking the AI"));
             string summary = await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(from.Report)!, TypeQaRun.SummaryFile), ct);
-            var (answer, error) = await LabAi.Ask(LabPrompts.Get(PromptName), Prompt(pieces, summary, null), [from.Picture], session.Ai, ct);
+            var (answer, error) = await LabAi.Ask(LabPrompts.Get(PromptName), Prompt(pieces, summary, null), [from.Picture], session.Ai, ct, chat.Begin(Tr("옮길 글자 고르기", "Choose letters"), session.Ai));
             ct.ThrowIfCancellationRequested();
             if (error is not null) return error;
             moves = TypeQaMoves.Parse(answer, pieces.Pieces);
         }
         if (moves.Count == 0) return Tr($"보정 {n}에서 AI가 옮길 글자를 주지 않았습니다. 다시 시도하세요.", $"In correction {n}, the AI suggested no glyphs to move. Please try again.");
         status(Tr($"보정 {n}, 글자를 옮겨 그리는 중", $"Correction {n}, redrawing"));
+        var measuring = chat.Begin(Tr("옮기고 다시 측정하기", "Move and measure"));
         string after = await TypeQaEngine.Place(pieces, TypeQaMoves.ToJson(moves), Path.Combine(dir, AfterPng), ct);
         status(Tr($"보정 {n}, 다시 재는 중", $"Correction {n}, measuring again"));
         var files = TypeQaSessionState.Files(session);
         files[0] = after;
         var run = await TypeQaEngine.Run(await Args(TypeQaMode.Glyphs, files, ct), Path.Combine(dir, ReportDir), ct);
-        if (!run.Ok || run.Report is null) return Tr($"보정 {n}에서 마치지 못했습니다. {Refused(run)}", $"Correction {n} did not finish. {Refused(run)}");
+        if (!run.Ok || run.Report is null) return Failed(measuring, Tr($"보정 {n}에서 마치지 못했습니다. {Refused(run)}", $"Correction {n} did not finish. {Refused(run)}"));
         TypeQaSessionState.AddRound(session, n, from.Number, run.Report, after);
+        measuring.End(LabStatus.Done, note: Fixes(n));
         return null;
     }
+
+    /// A measuring step that ended without a report → `why`, which it shows.
+    private static string Failed(LabStep step, string why)
+    {
+        step.End(LabStatus.Failed, why);
+        return why;
+    }
+
+    /// "수정 3": what round `n` left to fix, for its step, in the result panel's words.
+    private string? Fixes(int n) => TypeQaSessionState.Rounds(session).FirstOrDefault(r => r.Number == n) is { } round
+        ? $"{TypeQaVerdict.Name(TypeQaVerdict.Fix)} {round.Parsed.Fixes}"
+        : null;
 
     /// A follow-up's question for the AI about the result round: the report and the glyphs, the user's words last.
     /// `pieces`: the result round's glyphs when the session moves glyphs (Pieces), else null.
@@ -101,7 +123,7 @@ internal sealed class TypeQaRunner
         string summary = await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(result.Report)!, TypeQaRun.SummaryFile), ct);
         var images = new List<string> { result.Picture };
         images.AddRange(files);
-        return await LabAi.Ask(LabPrompts.Get(PromptName), Prompt(pieces, summary, question), images, session.Ai, ct);
+        return await LabAi.Ask(LabPrompts.Get(PromptName), Prompt(pieces, summary, question), images, session.Ai, ct, chat.Begin(Tr("답하기", "Answer"), session.Ai));
     }
 
     /// The glyphs of the result round as the follow-up's moves read them (null when the session moves none).

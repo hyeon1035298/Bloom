@@ -53,6 +53,42 @@ internal static class LabStreamJson
         return result is { Length: > 0 } ? (result, failed) : (lastAssistant, false);
     }
 
+    /// A piece of the answer in one output line of `--include-partial-messages`: a `content_block_delta`'s text
+    /// (`text_delta`) or thinking (`thinking_delta`), or an empty piece where a text or thinking block starts. Null for
+    /// any other line.
+    public static (bool thinking, string text)? Piece(string line)
+    {
+        if (!line.Contains("\"stream_event\"", StringComparison.Ordinal)) return null; // most lines, without parsing them
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            if (!doc.RootElement.TryGetProperty("event", out var e) || !e.TryGetProperty("type", out var t)) return null;
+            switch (t.GetString())
+            {
+                case "content_block_delta" when e.TryGetProperty("delta", out var delta) && delta.TryGetProperty("type", out var dt):
+                    return dt.GetString() switch
+                    {
+                        "text_delta" when delta.TryGetProperty("text", out var text) => (false, text.GetString() ?? ""),
+                        "thinking_delta" when delta.TryGetProperty("thinking", out var thought) => (true, thought.GetString() ?? ""),
+                        _ => null,
+                    };
+                case "content_block_start" when e.TryGetProperty("content_block", out var block) && block.TryGetProperty("type", out var bt):
+                    return bt.GetString() switch
+                    {
+                        "text" => (false, ""),
+                        "thinking" or "redacted_thinking" => (true, ""),
+                        _ => null,
+                    };
+                default:
+                    return null;
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static string AssistantText(JsonElement message)
     {
         if (!message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array) return "";

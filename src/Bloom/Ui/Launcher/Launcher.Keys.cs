@@ -1,7 +1,9 @@
 using System;
 using System.Linq;
+using System.Windows;
 using System.Windows.Input;
 using Bloom.App;
+using Bloom.Core;
 using Bloom.Search;
 
 namespace Bloom.Ui;
@@ -383,5 +385,14 @@ internal sealed partial class Launcher
                 e.Handled = true;
                 break;
         }
+    }
+
+    /// Words with line breaks pasted on the search line or in 빠른 AI keep every line, shown on one line with ↵
+    /// (FoldedLines); other views' fields take the first line as a one-line box does.
+    private void OnBoxPaste(object sender, DataObjectPastingEventArgs e)
+    {
+        if (Mode is not (Mode.Root or Mode.Chat)) return;
+        if (e.SourceDataObject.GetData(DataFormats.UnicodeText) is not string text) return;
+        if (FoldedLines.Paste(box, text)) e.CancelCommand();
     }
 }

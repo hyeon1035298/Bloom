@@ -86,7 +86,7 @@ internal sealed class NoticeWindow : Window
     private Win32.WinEventProc? onMoved; // held here: the hook calls it
 
     /// The place picked in 설정 > 알림 as fractions (NoticePlacement).
-    public static (double X, double Y) Spot => NoticePlacement.Of(Settings.Current.NoticeSpot, Settings.Current.NoticeX, Settings.Current.NoticeY);
+    public static (double X, double Y) Spot => NoticePlacement.Of(Settings.Current.NoticeSpot, Settings.Current.NoticeX, Settings.Current.NoticeY, NoticeIsland.TaskbarAtTop);
 
     private static bool AtTop => NoticePlacement.AtTop(Spot.Y);
 

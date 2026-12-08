@@ -136,6 +136,7 @@ internal static class Win32
     /// Lets another process (`pid`, -1: any) take the foreground: never from a run with no one there.
     public static bool AllowSetForegroundWindow(int pid) => !Unattended.Holds("AllowSetForegroundWindow") && AllowSetForegroundWindowRaw(pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string? cls, string? name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? cls, string? name);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] public static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
     [DllImport("user32.dll")] public static extern bool LockWorkStation();

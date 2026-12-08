@@ -73,6 +73,7 @@ internal static class LabStore
         if (s.Folder.Length == 0) return;
         DataWipe.Delete(s.Folder);
         lock (Live) Live.Remove(Path.GetFullPath(s.Folder));
+        LabChat.Forget(s.Folder);
         RaiseChanged();
     }
 
@@ -86,6 +87,7 @@ internal static class LabStore
             if (!Directory.Exists(folder)) removed++;
         }
         lock (Live) Live.Clear();
+        LabChat.Forget(null);
         RaiseChanged();
         return removed;
     }

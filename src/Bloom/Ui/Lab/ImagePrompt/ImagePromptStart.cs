@@ -10,19 +10,17 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The start panel of Image to Prompt: the reference picture (required: dropped, pasted or chosen), an example prompt and
-/// a character picture (both optional), the AI's model and level, 반복 횟수 and 시작, which waits for a picture and says
-/// so. It holds what was entered; the view takes it when 시작 is pressed.
+/// The start panel of Image to Prompt: the reference picture (required: dropped, pasted or chosen), an example prompt
+/// (optional), the AI's model and level, 반복 횟수 and 시작, which waits for a picture and says so. It holds what was entered; the view takes it when 시작 is pressed.
 internal sealed class ImagePromptStart : Grid
 {
-    private const double FormWidth = 380, ColumnGap = 28, ZoneHeight = 400, ExampleHeight = 96, CharacterHeight = 58;
+    private const double FormWidth = 380, ColumnGap = 28, ZoneHeight = 400, ExampleHeight = 96;
     private const char PictureGlyph = (char)0xE91B; // Segoe Fluent Icons: Photo
 
     private readonly LabSession session;
     private readonly Window owner;
     private readonly Border zone = new() { Height = ZoneHeight, AllowDrop = true, Background = Brushes.Transparent };
     private readonly TextBox example;
-    private readonly Border character = new() { Height = CharacterHeight, AllowDrop = true, Background = Brushes.Transparent, Cursor = Cursors.Hand };
     private readonly TextBlock reason = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular);
     private readonly SmoothBorder start;
 
@@ -66,17 +64,6 @@ internal sealed class ImagePromptStart : Grid
         exampleBox.Children.Add(example);
         var well = new SmoothBorder { Role = () => Radii.Control(8, ExampleHeight), Background = Theme.P.Well, Height = ExampleHeight, Padding = new Thickness(11, 9, 11, 9), Child = exampleBox };
 
-        LabDrop.Wire(character, HasPicture, files =>
-        {
-            SetCharacter(PictureFiles.Only(files)[0]);
-            return true;
-        });
-        character.MouseLeftButtonUp += (_, e) =>
-        {
-            if (Character is null) PickCharacter();
-            e.Handled = true;
-        };
-
         start = ActionButton.Make(Tr("시작", "Start"), true, () =>
         {
             if (Reference is not null) StartRequested?.Invoke();
@@ -102,10 +89,6 @@ internal sealed class ImagePromptStart : Grid
         var form = new StackPanel();
         form.Children.Add(Heading(Tr("예시 프롬프트", "Example prompt")));
         form.Children.Add(well);
-        var characterHead = Heading(Tr("캐릭터 이미지", "Character picture"));
-        characterHead.Margin = new Thickness(0, 16, 0, 8);
-        form.Children.Add(characterHead);
-        form.Children.Add(character);
         var chips = new LabAiChips(session) { Margin = new Thickness(0, 16, 0, 0) };
         form.Children.Add(chips);
         form.Children.Add(roundsRow);
@@ -118,7 +101,6 @@ internal sealed class ImagePromptStart : Grid
         Children.Add(form);
 
         PaintZone();
-        PaintCharacter();
         PaintStart();
     }
 
@@ -126,8 +108,6 @@ internal sealed class ImagePromptStart : Grid
     public event Action? StartRequested;
 
     public string? Reference { get; private set; }
-
-    public string? Character { get; private set; }
 
     public string Example => example.Text.Trim();
 
@@ -141,20 +121,9 @@ internal sealed class ImagePromptStart : Grid
         return true;
     }
 
-    private void SetCharacter(string file)
-    {
-        Character = file;
-        PaintCharacter();
-    }
-
     private void PickReference()
     {
         if (Pick(Tr("레퍼런스 이미지", "Reference picture")) is { } file) SetReference(new[] { file });
-    }
-
-    private void PickCharacter()
-    {
-        if (Pick(Tr("캐릭터 이미지", "Character picture")) is { } file) SetCharacter(file);
     }
 
     private string? Pick(string title) => LabFileDialog.Open(owner, title, PictureFiles.Filter);
@@ -195,44 +164,6 @@ internal sealed class ImagePromptStart : Grid
         zone.Child = inner;
     }
 
-    private void PaintCharacter()
-    {
-        var inner = new Grid();
-        if (Character is null)
-        {
-            inner.Children.Add(HomeViews.Dashes(Theme.P.Line));
-            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(Theme.Glyph(G.Add, 11, Theme.P.TextDim));
-            var text = Theme.T(Tr("L5 인물 자리에 넣기", "Put in the L5 figure slot"), 12, Theme.P.TextDim, Theme.Regular, false);
-            text.Margin = new Thickness(8, 0, 0, 0);
-            row.Children.Add(text);
-            inner.Children.Add(row);
-        }
-        else
-        {
-            inner.Children.Add(new SmoothBorder { Role = () => Radii.Control(8, CharacterHeight), Background = Theme.P.Card });
-            var row = new Grid { Margin = new Thickness(8, 0, 4, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var thumb = new ReferencePicture(Character) { Height = CharacterHeight - 16, VerticalAlignment = VerticalAlignment.Center };
-            var name = Theme.T(System.IO.Path.GetFileName(Character), 12, Theme.P.Text, Theme.Regular);
-            name.Margin = new Thickness(10, 0, 8, 0);
-            Grid.SetColumn(name, 1);
-            var remove = new LabGhostButton(G.Close, Tr("빼기", "Remove"), () =>
-            {
-                Character = null;
-                PaintCharacter();
-            });
-            Grid.SetColumn(remove, 2);
-            row.Children.Add(thumb);
-            row.Children.Add(name);
-            row.Children.Add(remove);
-            inner.Children.Add(row);
-        }
-        character.Child = inner;
-    }
-
     /// 시작 is faint until a picture is in, and the line beside it says why.
     private void PaintStart()
     {
@@ -242,7 +173,7 @@ internal sealed class ImagePromptStart : Grid
         reason.Text = ready ? "" : Tr("시작하려면 이미지를 넣으세요", "Add a picture to start");
     }
 
-    /// A field's name with the small 선택 tag beside it (both fields it heads are optional).
+    /// A field's name with the small 선택 tag beside it (the field it heads is optional).
     private static FrameworkElement Heading(string text)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };

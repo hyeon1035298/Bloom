@@ -164,6 +164,10 @@ Creating thread in T3…	正在 T3 中创建线程…
 Could not reach T3 to create a thread.	无法连接到 T3，未能创建线程。
 T3 could not create the thread. Send the same message again to retry the request.	T3 未能创建线程。重新发送相同内容将使用同一请求重试。
 {0} more tool(s) used	还使用了 {0} 个工具
+'Use T3 Code for AI chat' is off, so nothing was sent. Turn it on in Settings > AI or pick another model.	'AI 聊天使用 T3 Code' 已关闭，消息未发送。请在设置 > AI 中开启，或选择其他模型。
+T3 could not finish the reply	T3 未能完成回复
+T3 did not start replying. Check the thread in T3 Code.	T3 没有开始回复。请在 T3 Code 中查看线程。
+Your next message will be sent as the answer to this question.	下一条消息会作为这个问题的回答。
 Antigravity threads are view-only. Please type directly in T3	Antigravity 线程仅限查看。请直接在 T3 中输入
 Could not identify the T3 thread's model, so the message was not sent	无法确认 T3 线程的模型，未发送消息
 Auto	自动
@@ -396,6 +400,8 @@ This question has already ended	该提问已结束
 Failed to send	发送失败
 Question	提问
 Completed	已完成
+Design Lab	设计实验室
+Failed	失败
 Limit reset	额度已恢复
 {0} limit has reset	{0}额度已重置
 Limit Reached	额度用尽
@@ -656,6 +662,8 @@ Recent Files	最近文件
 Recently copied	最近复制
 Ctrl+Alt+V All	Ctrl+Alt+V 全部
 Recent AI chats	最近 AI 聊天
+Drop here, or select this row and press Ctrl+V	拖放到这里，或选中此行按 Ctrl+V
+New experiment	新建实验
 History	历史记录
 No matching notifications	无匹配通知
 Task completions, limits, pending approvals, and custom command outputs appear here	任务完成、额度提醒、待批准项及自定义命令结果将汇总于此
@@ -818,7 +826,6 @@ Working	处理中
 Running ‘{0}’… Step {1}	正在执行‘{0}’… 第 {1} 步
 Running ‘{0}’…	正在执行‘{0}’…
 ‘{0}’ Result	‘{0}’结果
-Failed	失败
 Action	操作
 Length	长度
 {0} → {1} chars	{0} 字 → {1} 字
@@ -1079,6 +1086,8 @@ Give me a script that counts them by hour too	再给我一个按小时统计条�
 A script that counts the ERROR lines by hour.\n\n```python\nfrom collections import Counter\nimport re\n\nhours = Counter()\nwith open("server.log", encoding="utf-8") as f:\n    for line in f:\n        if " ERROR " in line:\n            m = re.match(r"\\d{4}-\\d{2}-\\d{2} (\\d{2}):", line)\n            if m:\n                hours[m.group(1)] += 1\n\nfor hour, n in sorted(hours.items()):\n    print(f"{hour}h  {n:>5}")\n```\n\nRun it next to server.log: 03 comes out on top.	这是按小时统计 ERROR 行的脚本。\n\n```python\nfrom collections import Counter\nimport re\n\nhours = Counter()\nwith open("server.log", encoding="utf-8") as f:\n    for line in f:\n        if " ERROR " in line:\n            m = re.match(r"\\d{4}-\\d{2}-\\d{2} (\\d{2}):", line)\n            if m:\n                hours[m.group(1)] += 1\n\nfor hour, n in sorted(hours.items()):\n    print(f"{hour}h  {n:>5}")\n```\n\n放在与 server.log 相同的文件夹中运行，03 点数量最多。
 Save the result as a CSV	把结果保存为 CSV
 Saved the counts by hour as a CSV. Twelve rows; 03 has 1,482.	已将每小时条数保存为 CSV。共 12 行，03 点为 1,482 条。
+{0} to fix	需修改 {0} 处
+Passed	已通过
 Log analysis	日志分析
 Find when the errors piled up in yesterday's server log	找出昨天服务器日志中错误集中的时间段
 62% of the errors fall between 3 and 4 am.	62% 的错误集中在凌晨 3 点到 4 点之间。
@@ -1379,6 +1388,7 @@ Recent notes · Click to open in Notes window · New note	最近笔记 · 点击
 Player	播放器
 Now playing track and playback controls · Shows media from other apps when Bloom is idle	当前播放曲目及上一首、播放、下一首 · Bloom 未播放时显示其他应用的曲目
 List of Bloom features and commands	Bloom 功能列表
+Start buttons for the four experiments and recent ones	四个实验的开始按钮和最近实验
 Empty Note	空白笔记
 Search Result Order	搜索结果顺序
 Top 9 matches from apps, commands, Windows settings, folders, site shortcuts and custom commands	应用、命令、Windows 设置、文件夹、网站快捷方式和自定义命令中最匹配的 9 项
@@ -1396,10 +1406,14 @@ Reminder	提醒
 0s	0秒
 Cannot draw pictures in recording mode	录制模式下无法绘制图片
 ChatGPT did not make a picture. Please try again.	ChatGPT 未能生成图片。请重试。
-No picture within {0} minutes. Please try again.	{0} 分钟内未生成图片。请重试。
+Couldn't reach the AI. Please try again.	未能获取 AI 回复，请重试。
 Design Lab is not available in recording mode	录制模式下无法使用设计实验室
-No response for {0} minutes. Please try again.	{0} 分钟内无响应。请重试。
 The instructions are too long for omp. Pick another AI.	指令过长，无法发送给 omp。请选择其他 AI。
+Round {0}	第 {0} 轮
+Run again	重新运行
+Thinking	思考中
+Writing	编写中
+Using tools	正在使用工具
 Pictures	图片
 Could not open the page.	无法打开页面。
 Could not find Edge, Chrome or a similar browser.	找不到 Edge、Chrome 等浏览器。
@@ -1424,6 +1438,9 @@ Could not read the AI's answer. Please try again.	无法读取 AI 的回复。�
 Cannot draw without a ChatGPT account	未连接 ChatGPT 账号，无法绘制
 Cannot draw without Claude Code	未安装 Claude Code，无法绘制
 Cannot draw without Edge or Chrome	未安装 Edge 或 Chrome，无法绘制
+Draw with ChatGPT	用 ChatGPT 绘制
+Draw	绘制
+Redraw	重绘
 The AI did not return drawing code. Please try again.	AI 未返回绘图代码。请重试。
 Only PNG, JPG, GIF and WebP pictures can be used.	仅支持 PNG、JPG、GIF 和 WebP 图片。
 Videos	视频
@@ -1436,6 +1453,10 @@ Finish Extract Taste first.	请先完成 Extract Taste。
 The AI did not return a file.	AI 未返回文件。
 The AI did not return the canvas file. Please try again.	AI 未返回画布文件。请重试。
 The AI did not return a fixed file.	AI 未返回修改后的文件。
+Measure	测量
+Write	编写
+Check	检查
+Fix	修改
 Could not download the Type QA engine. Check your internet connection and try again.	无法下载 Type QA 引擎。请检查网络连接后重试。
 The downloaded Type QA engine file is not valid.	下载的 Type QA 引擎文件无效。
 Could not install the Type QA engine. Check disk space and permissions.	无法安装 Type QA 引擎。请检查磁盘空间和权限。
@@ -1562,7 +1583,6 @@ Exchange rate updated just now	刚刚更新的汇率
 Exchange rate from {0}h ago	{0} 小时前的汇率
 Exchange rate from {0}d ago	{0} 天前的汇率
 Claude · ChatGPT chat window · Continue past conversations	Claude · ChatGPT 对话窗口 · 继续历史对话
-Design Lab	设计实验室
 Continue past conversations	继续历史对话
 Search Files	文件搜索
 Open the Everything window	打开 Everything 窗口
@@ -1816,7 +1836,6 @@ Auto-saved · {0}	已自动保存 · {0}
 Unsaved Changes	未保存的修改
 Your edits have not been saved to the file yet. Saving will overwrite the file with this text.	修改尚未保存到文件。保存后将用当前内容覆盖文件。
 Don't save	不保存
-Restore	还原
 Checking AI usage…	正在查询 AI 用量…
 Failed to fetch usage · Check your Claude Code, Codex, or Antigravity CLI sign-in and click ↻ to retry	获取用量失败 · 请检查 Claude Code、Codex 或 Antigravity CLI 的登录状态，并点击 ↻ 重试
 Click to switch model group	点击切换模型分组
@@ -1826,6 +1845,10 @@ Move later	后移
 Change display name	修改显示名称
 Item count ({0}–{1})	显示数量 ({0}–{1})
 Show fewer	减少数量
+1 column	1列
+{0} columns	{0}列
+Columns	列
+Window too narrow, showing {0}	窗口较窄，显示为{0}列
 {0} ago	{0}前
 Last updated	上次更新时间
 Signed out — could not fetch usage	登录已失效，无法获取用量
@@ -2006,19 +2029,19 @@ Add a note	补充说明
 Start thread	创建新线程
 Starting…	创建中…
 Lab	实验室
-New experiment	新建实验
 New experiment (Ctrl+N)	新建实验 (Ctrl+N)
 Search experiments	搜索实验
 Search chats and threads	搜索对话和线程
 New chat (Ctrl+N)	新建对话 (Ctrl+N)
+This address can't be used here.	此页面无法使用该地址。
 No experiments yet. Start with New experiment.	暂无实验记录。点击新建实验开始。
 No matching experiments	没有匹配的实验
-Untitled experiment	未命名实验
 More	更多
 Delete experiment	删除实验
 Click again to delete.	再次点击即可删除。
 Click again to delete this experiment.	再点一次即可删除此实验。
 Delete	删除
+Close chat	关闭对话
 These files cannot be used here	无法在此界面使用这些文件
 Model for this experiment	此实验的模型
 Thinking level	思考级别
@@ -2094,9 +2117,10 @@ Apply	应用
 min	分钟
 hr	小时
 days	天
-Drag to resize columns · Double-click to reset	拖动以调整两列宽度 · 双击恢复默认
+Drag to resize columns, double-click to even them out	拖动调整列宽，双击均分宽度
 Combine with Ctrl · Alt · Shift · Win	请与 Ctrl · Alt · Shift · Win 组合使用
 Press a different key combination	请按其他组合键
+Set	设置
 Esc to cancel · Backspace to clear	Esc 取消 · Backspace 清除
 Click to change	点击修改
 Select all	全选
@@ -2106,8 +2130,19 @@ Result · Enter to copy	结果 · 按 Enter 复制
 Expand	展开方式
 Collapse	折叠
 Refresh	刷新
+Restore	还原
 Thinking {0}	思考 {0}
+No chat history	没有对话记录
+{0} failed	{0}失败
+{0} stopped	{0}已停止
+{0} done	{0}完成
+Response	回复
+Output just now	刚刚有输出
+Last output {0}s ago	{0} 秒前有输出
+Last output {0}m ago	{0} 分钟前有输出
 Could not read the picture.	无法读取图片。
+Drop or paste to open a new experiment, plus recent ones	拖放或粘贴即可打开新实验，并显示最近实验
+Untitled experiment	未命名实验
 Picture	图片
 Picture, font file	图片、字体文件
 URL, picture, video	URL、图片、视频
@@ -2147,11 +2182,12 @@ Drop a picture here	将图片拖放到此处
 Paste with Ctrl+V or drop a PNG, JPG or WebP file	按 Ctrl+V 粘贴，或拖放 PNG、JPG、WebP 文件
 Choose a file	选择文件
 Change picture	更换图片
+The AI is choosing a device and background	AI 正在选择设备和背景
 No answer from the AI	未收到 AI 回复
+Choose frame	选择设备框
 Stopped	已停止
 Could not get the picture	无法获取图片
 Could not read the picture	无法读取图片
-The AI is choosing a device and background	AI 正在选择设备和背景
 Click to copy	点击复制
 Click to copy hex	点击复制 hex
 Picture {0}	图片 {0}
@@ -2164,25 +2200,22 @@ Layers	分层
 The AI is writing the prompts	AI 正在编写提示词
 Retry	重试
 Draw from this prompt	用此提示词绘制
-Draw	绘制
 Paste a prompt you usually use to match its style	粘贴常用提示词即可匹配其风格
 How many times Claude compares its drawing with the reference and redraws it	用 Claude 绘制时，对比参考图片并重绘的次数
 Example prompt	示例提示词
-Character picture	角色图片
 Not suited for photos, people or real textures	不适合照片、人物或真实质感
 Reference picture	参考图片
 Drop a reference picture here	将参考图片拖放到此处
 Paste with Ctrl+V, or one PNG, JPG or WebP	按 Ctrl+V 粘贴，或放一张 PNG、JPG、WebP
 Choose file	选择文件
-Put in the L5 figure slot	放入 L5 人物位
 Optional	可选
-Run again	重新运行
+Revise	改写
 Prompts updated.	提示词已更新。
 Stopped. Please try again.	已停止。请重试。
+Analyze	分析
 The AI did not respond. Please try again.	AI 未响应。请重试。
 ChatGPT is drawing	ChatGPT 正在绘制
 Claude is drawing in code	Claude 正在用代码绘制
-Filled when a character picture is added	添加角色图片后自动填入
 Click to collapse	点击折叠
 Drop a video here	将视频拖放到此处
 Paste with Ctrl+V, or {0}	按 Ctrl+V 粘贴，或 {0}
@@ -2191,10 +2224,6 @@ Could not draw the preview. Open it in the browser.	无法生成预览。请在�
 Rules	规则
 Type scale	字号层级
 Quick Ag	汉字 Ag
-Measure	测量
-Write	编写
-Check	检查
-Fix	修改
 How many times the AI may fix what the check finds	AI 修复检查所发现问题的最大次数
 Drop or choose a picture below	在下方拖放或选择图片
 Drop or choose a video below	在下方拖放或选择视频
@@ -2230,10 +2259,13 @@ Measuring	测量中
 Nothing measured yet	暂无测量结果
 Correction {0}, splitting glyphs	校正 {0}，正在拆分字符
 Correction {0}, asking the AI	校正 {0}，正在询问 AI
+Choose letters	选择文字
 In correction {0}, the AI suggested no glyphs to move. Please try again.	校正 {0} 中 AI 未给出要移动的字符。请重试。
 Correction {0}, redrawing	校正 {0}，正在移动并重绘
+Move and measure	移动并重测
 Correction {0}, measuring again	校正 {0}，正在重新测量
 Correction {0} did not finish. {1}	校正 {0} 未能完成。{1}
+Answer	回答
 Type QA ended with an error (code {0})	Type QA 出错退出 (代码 {0})
 Font files	字体文件
 One PNG or JPG at original size	一张原尺寸 PNG 或 JPG
@@ -2257,7 +2289,6 @@ Add a font file to start	添加字体文件即可开始
 Questions to answer 	待回答的问题 
 To fix	待修正
 To check	待确认
-Passed	已通过
 Measured	已测量
 Remove from Favorites	从收藏夹中移除
 Add to Favorites folder…	移入收藏夹文件夹…
@@ -2505,15 +2536,13 @@ Could not save the refreshed sign-in for this account yet. Try again shortly.	�
 Checking for {0} updates	正在检查 {0} 的新版本
 GitHub Releases	GitHub Releases
 Downloading {0}	正在下载 {0}
-Download	下载
 Failed to download {0}	{0} 下载失败
 Retry Download	重新下载
-Download {0} {1}	下载 {0} {1}
-Downloaded from GitHub Releases, verified by Bloom, and installed	从 GitHub Releases 下载，经 Bloom 校验后安装
-Download {0}	下载 {0}
 Report an Issue on GitHub	在 GitHub 上报告问题
 Opens an issue in this add-on's repository · Version and status are pre-filled	在此插件仓库中新建 Issue · 自动预填版本和状态信息
 Open Issue	新建 Issue
+Download	下载
+Downloaded from GitHub Releases, verified by Bloom, and installed	从 GitHub Releases 下载，经 Bloom 校验后安装
 Check your internet connection and try downloading again	请检查网络连接后重新下载
 No release is available for download yet	暂无可下载的发布版本
 The downloaded file did not match the release checksum and was not installed	下载的文件与发布信息不一致，未执行安装
@@ -2545,7 +2574,6 @@ Add by Name	按名称添加
 Invalid name	名称无效
 Must be a file name ending with {0}	仅支持以 {0} 结尾的文件名
 Already in the list	已在列表中
-Off · Click to set shortcut	已关闭 · 点击设置快捷键
 Click and press another key combination, or press Delete to clear	点击并按下其他按键组合，按 Delete 清除
 Shortcut already used by Bloom	Bloom 已占用的快捷键
 Appears here once the add-on has run	插件运行一次后将在此显示
@@ -2738,8 +2766,7 @@ omp Installation Guide	omp 安装指南
 omp Path	omp 路径
 Leave blank to search in PATH	留空则在 PATH 中查找
 omp Model List · {0}	omp 模型列表 · {0} 个
-Press Enter to close	按 Enter 关闭
-omp models shown in the model menu · Press Enter to edit	在模型菜单中显示的 omp 模型 · 按 Enter 编辑
+omp models shown in the model menu	模型菜单中显示的 omp 模型
 Replies using the default model configured in omp	使用 omp 中设置的默认模型回复
 omp Model List	omp 模型列表
  · Not in omp list (kept as-is)	 · 不在 omp 列表中（保留原样）
@@ -2830,7 +2857,7 @@ Browser for Opening Links	打开链接的浏览器
 Choose from browsers installed on this PC · Opens web searches and links directly in this browser	从此电脑已安装的浏览器中选择 · 直接使用该浏览器打开网页搜索和链接
 Download Site Icons	下载网站图标
 Downloads each shortcut's icon once from that site and keeps it on this PC	从快捷方式网站下载一次图标，并保存在这台电脑上
-Keyword + Space + query (e.g. yt cat) · {0} shortcuts · Press Enter to manage in Launcher	缩写词 + 空格 + 搜索词（如 yt 猫） · {0} 个 · 按 Enter 在启动器中管理
+Keyword + Space + query (e.g. yt cat), {0} shortcuts, manage in the launcher	关键词 + 空格 + 搜索词（如 yt 猫），共 {0} 个，在启动器中管理
 Favorite Icons	收藏夹图标
 Icon Style	图标样式
 Glyph icon background	图形图标背景
@@ -2882,6 +2909,7 @@ Select an app · folder · command · window layout in Launcher and press Ctrl+K
 Click to change · Backspace to clear	点击更改 · 按 Backspace 清除
 AI Chat opened with Tab, translation, and AI Quick Actions	按 Tab 打开的 AI 聊天、翻译与 AI 快捷操作
 AI for New Chats	新对话的 AI
+omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, and Ctrl+M switches the model.	omp 是 oh-my-pi 的 CLI。按 Ctrl+Shift+M 切换 AI，按 Ctrl+M 切换模型。
 Ctrl+Shift+M to switch AI · Ctrl+M to select model	按 Ctrl+Shift+M 切换 AI · 按 Ctrl+M 选择模型
 Claude Code Installation Guide	Claude Code 安装指南
 Codex Installation Guide	Codex 安装指南
@@ -2891,6 +2919,10 @@ Generate Chat Titles with AI	使用 AI 生成对话标题
 Generates a title from the conversation content. Updates only when starting a new task.	根据对话内容自动生成标题，仅在开始新任务时更新。
 T3 Code Connection	连接 T3 Code
 Send to T3 Code threads, answer questions, and stop runs from work cards and the taskbar add-on	从工作卡片和任务栏插件向 T3 Code 线程发送消息、回答问题及停止运行
+Use T3 Code for AI chat	AI 聊天使用 T3 Code
+New chats and Quick AI run as T3 Code threads. As in T3 Code, they can edit files and run commands without asking	新对话和快速 AI 会作为 T3 Code 线程运行。和 T3 Code 一样，它们可以不经询问直接修改文件或运行命令
+Usage from T3 Code	从 T3 Code 获取用量
+Shows the limits T3 Code reports for the accounts it uses, and Bloom does not check them itself	T3 Code 使用的账户会显示 T3 提供的限额，Bloom 不再单独检查
 Other AIs & Advanced	其他 AI 与高级设置
 Chat Memory Unload Timeout	对话内存释放时间
  · Uses ChatGPT sign-in	 · 使用 ChatGPT 登录
@@ -2925,7 +2957,7 @@ How often the screen is re-read (reading uses no quota · translates only when t
 PC Actions · MCP	电脑操作 · MCP
 Launch apps, organize files, and use timers on this PC from AI Chat	在 AI 聊天中运行此电脑上的应用、整理文件和使用计时器
 Enabled Chats	适用的对话
-~+250–500 tokens per request	每次请求约 +250~500 Token
+Click to turn on or off. When on, a chat uses about 250–500 more tokens per request.	点击开启或关闭。开启的对话每次请求会多用约 250~500 个 token。
 Permissions	权限
 Files · Commands · Other MCP tools apply only to API chats	文件 · 命令 · 其他 MCP 工具仅适用于 API 对话
 Ask Every Time	每次询问
@@ -2994,6 +3026,7 @@ Task Notifications	任务通知
 Show corner cards when AI tasks start, finish, or await approval	在屏幕角落以卡片形式提示 AI 任务的开始、完成与等待批准
 On · Uses ~1 MB of memory	已开启 · 内存占用约 +1 MB
 Off — no cards or sounds · Uses ~1 MB of memory when enabled	已关闭 — 无通知和声音 · 开启后内存占用约 +1 MB
+Center near taskbar	任务栏一侧居中
 Top left	左上
 Top center	顶部居中
 Top right	右上
@@ -3036,7 +3069,7 @@ Opens that session's chat in the taskbar usage popup	在任务栏用量弹窗中
 Version, updates, and help	版本、更新与帮助
 Version	版本
 Release notes	更新日志
-Loads release notes from GitHub · Also shown once on first launch after an update · Press Enter to view	从 GitHub 加载各版本更新内容 · 更新后首次启动时也会显示一次 · 按 Enter 查看
+Loads release notes from GitHub. Also shown once on first launch after an update.	从 GitHub 获取各版本更新记录。更新后首次打开时也会显示一次。
 Bloom is MIT licensed · Taskbar add-on PillTaskbar is a separate GPL-3.0 program	Bloom 采用 MIT 许可证 · 任务栏扩展 PillTaskbar 是采用 GPL-3.0 许可证的独立程序
 Help	帮助
 Report an issue	报告问题
@@ -3046,11 +3079,11 @@ Paste into the opened page (Ctrl+V)	请粘贴到打开的页面中 (Ctrl+V)
 Never unload · Uses 150–300 MB per active chat	不释放 · 每个对话占用 150~300 MB
 Unloads memory for chats inactive for {0} · Keeps history · Next reply takes a few extra seconds · 0 to never unload	释放闲置达 {0} 的对话内存 · 保留聊天记录 · 下次首次回复会慢几秒 · 设为 0 则不释放
 Auto-update is available when Bloom is installed via the installer · Open releases page	通过安装程序安装的 Bloom 支持自动更新 · 打开版本发布页面
-Up to date · Press Enter to check for updates	已是最新版本 · 按 Enter 检查更新
+Up to date, check for updates	已是最新版本，可检查更新
 Downloading new version ({0})…	正在下载新版本 ({0})…
 New version {0} ready · Click to restart	新版本 {0} 已就绪 · 点击重启
 Update check failed · Check your internet connection and try again	检查更新失败 · 请检查网络连接后重试
-Press Enter to check for Bloom and add-on updates from GitHub Releases	按 Enter 检查 Bloom 及扩展组件的更新，从 GitHub Releases 查找新版本
+Checks for Bloom and add-on updates on GitHub Releases.	在 GitHub Releases 检查 Bloom 和插件的更新。
 Check for updates on startup	启动时检查更新
 Checks once after launch · Downloads new versions and applies them on next launch	启动后检查一次 · 下载新版本并在下次启动时应用
 Press Ctrl+K › ‘Play in Mini Player’ on an audio file in search results. Audio files are only read, never modified.	在文件搜索结果的音频文件上按 Ctrl+K › 选择“在迷你播放器中播放”。音乐文件仅作只读访问。
@@ -3113,6 +3146,9 @@ Show taskbar on	呼出任务栏方式
 Show on island	灵动岛显示内容
 Opacity on hover	鼠标悬停时透明度
 0 keeps it solid; 100 makes it fully transparent	0 为不透明，100 为完全透明
+Font	字体
+Used for the island's clock and text.	用于灵动岛的时钟和文字。
+Not installed	未安装
 Island color	灵动岛颜色
 {0} modified	已修改 {0} 项
 Disconnected	未连接
@@ -3142,6 +3178,7 @@ Details	详细
 Feature disabled · Enable in Features	功能已关闭 · 请在“功能”中开启
 Already in use by another app — press a different combination	已被其他应用占用 — 请按其他组合键
 No matching settings	未找到相关设置
+Tools & Add-ons	工具与插件
 Drag to reorder	拖动以调整顺序
 Move Up (Ctrl+↑)	上移 (Ctrl+↑)
 Move Down (Ctrl+↓)	下移 (Ctrl+↓)
@@ -3245,6 +3282,25 @@ No active timers or reminders	暂无进行中的计时器或提醒
 Detach from launcher	从启动器分离
 Always on top	始终置顶
 Attach to launcher	吸附到启动器
+Home Columns	主页分列
+Choose how many columns to use for home blocks.	选择主页区块按几列排列。
+Blocks stacked	区块上下排列
+2 columns	2列
+Blocks side by side	区块左右并排
+3 columns	3列
+Widens the launcher	启动器会变宽
+You can change this anytime in Edit Home.	随时可以在编辑主页中修改。
+Run four design experiments with your AI subscription.	用 AI 订阅即可运行四个设计实验。
+Turns an image into layer prompts	将图片转为图层提示词
+Measures spacing and size	测量字距和字号
+Pulls colors, fonts, and rules	提取颜色、字体和规则
+Puts a screenshot in a device frame	将截图套入设备边框
+Where to open	打开位置
+AI chat	AI 聊天
+‘Lab’ tab	“实验室”标签页
+Search ‘Design Lab’	搜索“设计实验室”
+‘Send to Design Lab’	“发送到设计实验室”
+Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.	在编辑主页中用“+ 添加区块”就能把实验室区块放到主页。
 Add features to Windows. Selected add-ons are downloaded when you finish.	为 Windows 增添功能。开启的插件将在完成时下载。
 You can turn them off anytime in Settings.	随时可在设置中关闭。
 Turned on	已开启
@@ -3315,10 +3371,10 @@ Arrange windows	并排摆放窗口
 Features on Home	主页常用功能
 Turned-on features appear right when you open Bloom.	开启的功能会在打开 Bloom 时直接显示。
 Home row	主页显示
+An administrator prompt appears once when you finish.	完成时会弹出一次管理员确认窗口。
 Later in the launcher, press Ctrl+K to remove items or drag to reorder.	之后可在启动器中按 Ctrl+K 移除，或拖动调整顺序。
 AI Apps	AI 程序
 Chat and translate using the AI apps found on this PC.	使用检测到的 AI 进行聊天和翻译。
-Not installed	未安装
 Install guide ↗	安装指南 ↗
 Translation & quick AI actions	翻译与 AI 快捷操作
 Sign in with your own account in each app.	请在各程序中使用自己的账号登录。
@@ -3334,53 +3390,5 @@ What's this error?	这报错啥意思
 Path not found.	提示找不到路径
 Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
-Drop here, or select this row and press Ctrl+V	拖放到这里，或选中此行按 Ctrl+V
-Start buttons for the four experiments and recent ones	四个实验的开始按钮和最近实验
-1 column	1列
-{0} columns	{0}列
-Columns	列
-Window too narrow, showing {0}	窗口较窄，显示为{0}列
-This address can't be used here.	此页面无法使用该地址。
-Drag to resize columns, double-click to even them out	拖动调整列宽，双击均分宽度
-Set	设置
-Drop or paste to open a new experiment, plus recent ones	拖放或粘贴即可打开新实验，并显示最近实验
-omp models shown in the model menu	模型菜单中显示的 omp 模型
-Keyword + Space + query (e.g. yt cat), {0} shortcuts, manage in the launcher	关键词 + 空格 + 搜索词（如 yt 猫），共 {0} 个，在启动器中管理
-omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, and Ctrl+M switches the model.	omp 是 oh-my-pi 的 CLI。按 Ctrl+Shift+M 切换 AI，按 Ctrl+M 切换模型。
-Click to turn on or off. When on, a chat uses about 250–500 more tokens per request.	点击开启或关闭。开启的对话每次请求会多用约 250~500 个 token。
-Loads release notes from GitHub. Also shown once on first launch after an update.	从 GitHub 获取各版本更新记录。更新后首次打开时也会显示一次。
-Up to date, check for updates	已是最新版本，可检查更新
-Checks for Bloom and add-on updates on GitHub Releases.	在 GitHub Releases 检查 Bloom 和插件的更新。
-Font	字体
-Used for the island's clock and text.	用于灵动岛的时钟和文字。
-Tools & Add-ons	工具与插件
-Home Columns	主页分列
-Choose how many columns to use for home blocks.	选择主页区块按几列排列。
-Blocks stacked	区块上下排列
-2 columns	2列
-Blocks side by side	区块左右并排
-3 columns	3列
-Widens the launcher	启动器会变宽
-You can change this anytime in Edit Home.	随时可以在编辑主页中修改。
-Run four design experiments with your AI subscription.	用 AI 订阅即可运行四个设计实验。
-Turns an image into layer prompts	将图片转为图层提示词
-Measures spacing and size	测量字距和字号
-Pulls colors, fonts, and rules	提取颜色、字体和规则
-Puts a screenshot in a device frame	将截图套入设备边框
-Where to open	打开位置
-AI chat	AI 聊天
-‘Lab’ tab	“实验室”标签页
-Search ‘Design Lab’	搜索“设计实验室”
-‘Send to Design Lab’	“发送到设计实验室”
-Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.	在编辑主页中用“+ 添加区块”就能把实验室区块放到主页。
-An administrator prompt appears once when you finish.	完成时会弹出一次管理员确认窗口。
-Use T3 Code for AI chat	AI 聊天使用 T3 Code
-New chats and Quick AI run as T3 Code threads. As in T3 Code, they can edit files and run commands without asking	新对话和快速 AI 会作为 T3 Code 线程运行。和 T3 Code 一样，它们可以不经询问直接修改文件或运行命令
-Usage from T3 Code	从 T3 Code 获取用量
-Shows the limits T3 Code reports for the accounts it uses, and Bloom does not check them itself	T3 Code 使用的账户会显示 T3 提供的限额，Bloom 不再单独检查
-'Use T3 Code for AI chat' is off, so nothing was sent. Turn it on in Settings > AI or pick another model.	'AI 聊天使用 T3 Code' 已关闭，消息未发送。请在设置 > AI 中开启，或选择其他模型。
-T3 could not finish the reply	T3 未能完成回复
-T3 did not start replying. Check the thread in T3 Code.	T3 没有开始回复。请在 T3 Code 中查看线程。
-Your next message will be sent as the answer to this question.	下一条消息会作为这个问题的回答。
 Needs refresh	待更新
 Received {0}. Updates while T3 runs on both PCs	{0} 获取。两台 PC 都开着 T3 时会自动更新。

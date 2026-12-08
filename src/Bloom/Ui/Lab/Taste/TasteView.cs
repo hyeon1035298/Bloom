@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 using Bloom.Lab;
 using Bloom.Search;
 
@@ -17,6 +18,11 @@ namespace Bloom.Ui;
 internal sealed class TasteView : LabView
 {
     private const double MaxContentWidth = 1480, SideMargin = 24, TopMargin = 22, DropMaxWidth = 760, Gap = 10, HintHeight = 18;
+
+    /// The working panel sits this far under the stage line; its picture is decoded no wider than twice its 360 px.
+    private const double WorkingTop = 48;
+
+    private const int ThumbDecodeWidth = 720;
     private static readonly Thickness PageMargin = new(SideMargin, TopMargin, SideMargin, SideMargin);
 
     private readonly TasteStartRow row;
@@ -24,6 +30,7 @@ internal sealed class TasteView : LabView
     private readonly TasteDropZone drop = new();
     private readonly TextBlock hint = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular, false);
     private readonly StackPanel body = new();
+    private readonly LabWorkingPanel working = new() { Margin = new Thickness(0, WorkingTop, 0, 0) };
     private readonly TasteRunner runner;
     private readonly LabGhostButton openButton, againButton;
     private TasteProgress progress;
@@ -115,6 +122,7 @@ internal sealed class TasteView : LabView
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         stop = linked;
         running = true;
+        working.Show(InputPicture(), DateTime.Now);
         Host.Relayout(this);
         try
         {
@@ -123,6 +131,7 @@ internal sealed class TasteView : LabView
         finally
         {
             running = false;
+            working.Rest();
             stop = null;
             Draw();
             Host.Relayout(this);
@@ -191,6 +200,7 @@ internal sealed class TasteView : LabView
         using var linked = new CancellationTokenSource();
         stop = linked;
         running = true;
+        working.Show(source == TasteSource.Picture ? PictureFiles.Load(input, ThumbDecodeWidth) : null, DateTime.Now);
         Host.Relayout(this);
         try
         {
@@ -199,6 +209,7 @@ internal sealed class TasteView : LabView
         finally
         {
             running = false;
+            working.Rest();
             stop = null;
             Draw();
             Host.Relayout(this);
@@ -220,8 +231,15 @@ internal sealed class TasteView : LabView
             }
             return;
         }
-        if (!running && CanvasExists) body.Children.Add(new TasteResultView(runner.Summary, Preview(), Copy, OpenCanvas));
+        if (running) body.Children.Add(working);
+        else if (CanvasExists) body.Children.Add(new TasteResultView(runner.Summary, Preview(), Copy, OpenCanvas));
     }
+
+    /// The picture a run works on, for the working panel: the input image (an address or a video shows none).
+    private BitmapSource? InputPicture() =>
+        TasteSources.FromKey(Session.Options.GetValueOrDefault("source")) == TasteSource.Picture && Session.Inputs.FirstOrDefault() is { } rel
+            ? PictureFiles.Load(Path.Combine(Session.Folder, rel), ThumbDecodeWidth)
+            : null;
 
     private string? Preview() => File.Exists(TasteFiles.Preview(Session)) ? TasteFiles.Preview(Session) : null;
 

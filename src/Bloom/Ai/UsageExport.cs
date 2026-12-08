@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bloom.Core;
@@ -12,7 +14,9 @@ namespace Bloom.Ai;
 /// `%LOCALAPPDATA%\Bloom\export\ai-usage.json`, the numbers the home shows. It is written when a look has ended (and when
 /// something the file shows was changed), never while one runs, and not again when nothing but the time of writing would
 /// differ. A reader that watches the folder wakes only for that. The file has percentages used, reset times and the
-/// sign-in state; never an e-mail, a token or a folder, and the account's name only as the user wrote it (✎).
+/// sign-in state; never an e-mail, a token or a folder, and the account's name only as the user wrote it (✎, or T3's
+/// name for another PC's account). The 다른 PC 계정 cards (T3OtherPc) come after this PC's accounts, so the taskbar
+/// shows them too.
 internal static class UsageExport
 {
     private const string Rel = @"export\ai-usage.json";
@@ -72,10 +76,18 @@ internal static class UsageExport
         var accounts = new List<Entry>();
         foreach (var c in cards)
         {
-            if (c.Balance is not null || AiAccounts.Find(c.Id) is not { } a) continue; // an API key's card has no limits
-            int every = a.IsDefault ? (s.UsageMinutes == 5 ? 5 : 10) : AiUsage.ExtraMinutes;
+            if (c.Balance is not null) continue; // an API key's card has no limits
             var taken = new HashSet<string>();
             var limits = Ordered(c.Limits).ConvertAll(l => new Cap(l.WindowMins, l.Percent, l.Resets is { } r ? Unix(r) : null, Key(l, taken), l.Title));
+            if (c.OtherPc && c.Kind is { } kind)
+            {
+                // another PC's account has no AiAccount: no alias, taskbar pick or logo of the user's, its company's logo
+                // as on its card, and an added account's pace (the taskbar dims a number older than twice that)
+                accounts.Add(new Entry(OtherPcId(c.Id), kind, c.Name, c.Plan, null, false, Unix(c.Fetched), AiUsage.ExtraMinutes, limits, null, OfficialLogos.For(kind)));
+                continue;
+            }
+            if (AiAccounts.Find(c.Id) is not { } a) continue;
+            int every = a.IsDefault ? (s.UsageMinutes == 5 ? 5 : 10) : AiUsage.ExtraMinutes;
             // the taskbar's pick only while the account still has that limit; the logo the account shows (UsageIcons.Shown)
             string? bar = a.Bar is { } b && limits.Exists(l => l.Key == b) ? b : null;
             string? icon = UsageIcons.Shown(a);
@@ -132,6 +144,11 @@ internal static class UsageExport
     }
 
     private static long Unix(DateTime t) => new DateTimeOffset(t).ToUnixTimeSeconds();
+
+    /// An other-PC card's id in the file: "other-" and a hash of its card id. The card id holds T3's instance id, which
+    /// can be a sign-in's name; the hash stays the same while the PC and the instance do (the taskbar keys its view by it).
+    internal static string OtherPcId(string cardId) =>
+        "other-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(cardId)))[..12];
 
     // The file's shape (v 1); the names follow Json.Options (camelCase, null left out).
     private sealed record Snapshot(int V, string App, long WrittenAt, bool Online, string Show, List<Entry> Accounts, string? Tag);

@@ -6,19 +6,14 @@ using System.Windows.Controls;
 namespace Bloom.Ui;
 
 /// A usage card's top line (HomeViews.Card): its mark and name at the left, the plan badge and what else there is (the
-/// pager, the age) at the right, each in the middle of the line's height. When the name and the badge don't both fit
-/// whole, the badge goes under the name instead, so the name is cut only when it alone is wider than its room (three
-/// cards in a 360 px home column cut "Claude" to "Cl…" beside "Ultra").
+/// pager, the age) at the right, each in the middle of the line's height. The line is always one line, so the cards in a
+/// row keep their usage lines level: in a narrow card the name gives way and ends in "…", the badge stays whole.
 internal sealed class CardHead : Panel
 {
-    /// The space between the name's line and the badge under it.
-    private const double UnderGap = 2;
-
     private readonly UIElement mark;
     private readonly TextBlock name;
     private readonly FrameworkElement? badge;
     private readonly UIElement[] after;
-    private bool under;
 
     public CardHead(UIElement mark, TextBlock name, FrameworkElement? badge, params UIElement?[] after)
     {
@@ -32,43 +27,36 @@ internal sealed class CardHead : Panel
         foreach (var a in this.after) Children.Add(a);
     }
 
-    private double Side => mark.DesiredSize.Width + after.Sum(a => a.DesiredSize.Width);
+    private double Side => mark.DesiredSize.Width + (badge?.DesiredSize.Width ?? 0) + after.Sum(a => a.DesiredSize.Width);
 
     private double Line => Math.Max(name.DesiredSize.Height,
-        Math.Max(mark.DesiredSize.Height, Math.Max(under ? 0 : badge?.DesiredSize.Height ?? 0, after.Select(a => a.DesiredSize.Height).DefaultIfEmpty(0).Max())));
+        Math.Max(mark.DesiredSize.Height, Math.Max(badge?.DesiredSize.Height ?? 0, after.Select(a => a.DesiredSize.Height).DefaultIfEmpty(0).Max())));
 
     protected override Size MeasureOverride(Size available)
     {
         var free = new Size(double.PositiveInfinity, double.PositiveInfinity);
         foreach (UIElement c in InternalChildren) c.Measure(free);
-        double badgeWidth = badge?.DesiredSize.Width ?? 0, whole = name.DesiredSize.Width;
+        double whole = name.DesiredSize.Width;
         double room = double.IsFinite(available.Width) ? Math.Max(0, available.Width - Side) : double.PositiveInfinity;
-        under = badge is not null && whole + badgeWidth > room;
-        name.Measure(new Size(Math.Max(0, Math.Min(whole, under ? room : room - badgeWidth)), double.PositiveInfinity));
-        double width = double.IsFinite(available.Width) ? available.Width : Side + whole + badgeWidth;
-        return new Size(width, Line + (under ? UnderGap + badge!.DesiredSize.Height : 0));
+        name.Measure(new Size(Math.Min(whole, room), double.PositiveInfinity));
+        double width = double.IsFinite(available.Width) ? available.Width : Side + whole;
+        return new Size(width, Line);
     }
 
     protected override Size ArrangeOverride(Size final)
     {
         double line = Line;
-        void Put(UIElement e, double x, double y) => e.Arrange(new Rect(x, y, e.DesiredSize.Width, e.DesiredSize.Height));
-        double Mid(UIElement e) => (line - e.DesiredSize.Height) / 2;
+        void Put(UIElement e, double x) => e.Arrange(new Rect(x, (line - e.DesiredSize.Height) / 2, e.DesiredSize.Width, e.DesiredSize.Height));
 
-        Put(mark, 0, Mid(mark));
-        double nameX = mark.DesiredSize.Width;
-        Put(name, nameX, Mid(name));
+        Put(mark, 0);
+        Put(name, mark.DesiredSize.Width);
         double right = final.Width;
         for (int i = after.Length - 1; i >= 0; i--)
         {
             right -= after[i].DesiredSize.Width;
-            Put(after[i], right, Mid(after[i]));
+            Put(after[i], right);
         }
-        if (badge is null) return final;
-        if (under) // its own left margin (the gap from the name beside it) hangs left of the name's edge
-            Put(badge, nameX - badge.Margin.Left, line + UnderGap);
-        else
-            Put(badge, right - badge.DesiredSize.Width, Mid(badge));
+        if (badge is not null) Put(badge, right - badge.DesiredSize.Width);
         return final;
     }
 }

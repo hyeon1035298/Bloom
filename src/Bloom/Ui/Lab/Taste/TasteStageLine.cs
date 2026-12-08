@@ -2,18 +2,17 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Bloom.Lab;
 using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// 측정 → 쓰기 → 검사 → 고치기: a tick for each stage done, a pulsing ring on the one running, a red or amber mark on the one a
+/// 측정 → 쓰기 → 검사 → 고치기: a tick for each stage done, a turning ring on the one running, a red or amber mark on the one a
 /// run failed or was stopped at, and beside 고치기 the round and what the check said.
 internal sealed class TasteStageLine : SmoothBorder
 {
-    private const double Ring = 18, PulseSeconds = 0.9, ConnectorOpacity = 0.55;
+    private const double Ring = 18, ConnectorOpacity = 0.55;
 
     public TasteStageLine()
     {
@@ -61,7 +60,7 @@ internal sealed class TasteStageLine : SmoothBorder
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(Mark(state, stopped));
         bool on = state != TasteStepState.Pending;
-        var label = Theme.T(Label(stage), 12.5, on ? Theme.P.Text : Theme.P.TextFaint, Theme.Regular, false);
+        var label = Theme.T(stage.Name(), 12.5, on ? Theme.P.Text : Theme.P.TextFaint, Theme.Regular, false);
         label.Margin = new Thickness(7, 0, 0, 0);
         row.Children.Add(label);
         if (progress.Note(stage) is { } note)
@@ -73,14 +72,6 @@ internal sealed class TasteStageLine : SmoothBorder
         return row;
     }
 
-    private static string Label(TasteStage stage) => stage switch
-    {
-        TasteStage.Measure => Tr("측정", "Measure"),
-        TasteStage.Write => Tr("쓰기", "Write"),
-        TasteStage.Check => Tr("검사", "Check"),
-        _ => Tr("고치기", "Fix"),
-    };
-
     private static FrameworkElement Mark(TasteStepState state, bool stopped)
     {
         var holder = new Grid { Width = Ring, Height = Ring };
@@ -91,11 +82,8 @@ internal sealed class TasteStageLine : SmoothBorder
                 holder.Children.Add(Theme.Glyph(G.Check, 9, Theme.P.AccentInk));
                 break;
             case TasteStepState.Running:
-                var ring = new Ellipse { Stroke = Theme.P.Accent, StrokeThickness = 1.5, Margin = new Thickness(0.75) };
-                var dot = new Ellipse { Fill = Theme.P.Accent, Width = 6, Height = 6 };
-                holder.Children.Add(ring);
-                holder.Children.Add(dot);
-                holder.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.45, TimeSpan.FromSeconds(PulseSeconds)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+                holder.Children.Add(new WorkRing(Ring, 1.5, Theme.P.Accent));
+                holder.Children.Add(new Ellipse { Fill = Theme.P.Accent, Width = 6, Height = 6 });
                 break;
             case TasteStepState.Failed:
                 var fill = stopped ? Theme.P.Warn : Theme.P.DangerFill;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -8,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Bloom.App;
 using Bloom.Core;
 using Bloom.Lab;
@@ -17,11 +19,13 @@ namespace Bloom.Ui;
 
 /// The chat window's lab side (디자인 실험실, while Settings.LabOn): the [대화 | 실험실] switch over the list turns the
 /// list to + 새 실험 and the sessions by kind (LabSideList), and the page to an experiment's screen (a LabView of
-/// LabViews). 새 실험 shows the four kinds as cards over the picked kind's start panel; once started the screen has the
-/// page to itself under a bar with its name, its kind, its own tools and ⋯. A session is made when 새 실험 shows (the
-/// view needs its folder for inputs) and deleted again if it is left with nothing in it. A screen whose run goes on
-/// keeps running when another is opened (its row keeps its dot) until it ends or the window closes. The window is the
-/// views' ILabHost.
+/// LabViews). 새 실험 shows the four kinds as cards over the picked kind's start panel; once started the page is the
+/// experiment's 실험 채팅 (LabChatPanel, with the composer at its foot) on the left and the screen on the right, under a
+/// bar with its name, its kind, its own tools and ⋯. In a window too narrow for both the chat folds away and the bar's
+/// 채팅 opens it over the screen's left side. A session is made when 새 실험 shows (the view needs its folder for
+/// inputs) and deleted again if it is left with nothing in it. A screen whose run goes on keeps running when another is
+/// opened (its row keeps its dot) until it ends; closing the window while one runs only hides it (HideWhileLabWorks).
+/// The window is the views' ILabHost.
 internal sealed partial class ChatWindow : ILabHost
 {
     private bool labSide, labSwept, labFresh;
@@ -30,9 +34,16 @@ internal sealed partial class ChatWindow : ILabHost
     private List<LabSession> labSessions = new();
     private readonly Dictionary<string, LabView> labRunning = new();
     private readonly Grid labArea = new() { Visibility = Visibility.Collapsed };
+    private readonly LabChatPanel labChat = new();
     private Segmented sideSwitch = null!;
     private FrameworkElement sideSwitchRow = null!, newExperimentKey = null!;
     private string? labRenaming;
+
+    /// Whether the page shows the chat beside the screen (wide enough), and, when it doesn't, whether 채팅 opened it.
+    private bool labSplit, labChatOpen;
+
+    /// The narrowest the screen gets beside the chat; narrower, the chat folds away.
+    private const double LabScreenLeast = 760;
 
     private const string ChatSideKey = "chat", LabSideKey = "lab";
 
@@ -150,7 +161,6 @@ internal sealed partial class ChatWindow : ILabHost
     private void ShowView(LabView view)
     {
         labView = view;
-        Reply(null);
         labFiles.Clear();
         ShowLabFiles();
         LayoutLab();
@@ -172,7 +182,8 @@ internal sealed partial class ChatWindow : ILabHost
         if (LabSideList.Untouched(v.Session)) LabStore.Delete(v.Session);
     }
 
-    /// The window closes: every screen stops (their sessions are saved as stopped), an empty 새 실험 session goes.
+    /// The window closes for good (nothing runs, or Bloom quits): every screen stops (their sessions are saved as
+    /// stopped), an empty 새 실험 session goes.
     private void CloseLab()
     {
         LeaveView();
@@ -180,13 +191,85 @@ internal sealed partial class ChatWindow : ILabHost
         labRunning.Clear();
     }
 
-    /// The page as the screen is: before its start under 새 실험's kind cards, after it on its own.
+    /// An experiment runs (on screen or left running off it) or the composer's question to a result is being answered.
+    private bool LabWorking => labCts is not null || labView?.Busy == true || labRunning.Values.Any(v => v.Busy);
+
+    /// Ticks while the window is hidden by HideWhileLabWorks: it closes for good once nothing runs.
+    private DispatcherTimer? labHiddenWatch;
+
+    /// The window closing (✕, Alt+F4) while an experiment runs only hides it: the run goes on and saves its result, the
+    /// window comes back as it was left (Reopen), and once nothing runs any more it closes for good. Quitting Bloom still
+    /// stops the runs (CloseLab).
+    private void HideWhileLabWorks(CancelEventArgs e)
+    {
+        if (host.Quitting || !LabWorking) return;
+        e.Cancel = true;
+        Hide();
+        if (labHiddenWatch is null)
+        {
+            labHiddenWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            labHiddenWatch.Tick += (_, _) =>
+            {
+                if (LabWorking) return;
+                labHiddenWatch.Stop();
+                Close();
+            };
+        }
+        labHiddenWatch.Start();
+    }
+
+    /// Opened again (Host) while hidden by HideWhileLabWorks: it shows as it was left.
+    public void Reopen()
+    {
+        if (labHiddenWatch is not { IsEnabled: true } watch) return;
+        watch.Stop();
+        Show();
+    }
+
+    /// The page as the screen is: before its start under 새 실험's kind cards, after it beside its 실험 채팅 (over its
+    /// left side from the bar's 채팅 in a narrow window).
     private void LayoutLab()
     {
         labArea.Children.Clear();
-        if (labView is not { } v) return;
+        labArea.ColumnDefinitions.Clear();
+        labArea.SizeChanged -= OnLabAreaSize;
+        labArea.SizeChanged += OnLabAreaSize;
+        var v = labView;
+        if (v is not { Started: true })
+        {
+            labSplit = false;
+            labChat.Show(null);
+            PlaceLabFoot(false);
+        }
+        if (v is null) return;
         if (v.Parent is Panel was) was.Children.Remove(v);
-        if (!labFresh || v.Started)
+        if (v.Started)
+        {
+            v.Margin = new Thickness();
+            labChat.Show(LabChat.Of(v.Session));
+            labSplit = LabFitsChat();
+            labChat.Visibility = labSplit || labChatOpen ? Visibility.Visible : Visibility.Collapsed;
+            if (labSplit)
+            {
+                labArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabChatPanel.ColumnWidth) });
+                labArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                labChat.Width = double.NaN;
+                labChat.Background = null;
+                Grid.SetColumn(v, 1);
+            }
+            else
+            {
+                labChat.Width = LabChatPanel.ColumnWidth;
+                labChat.Background = Theme.P.Popup; // over the screen
+                Grid.SetColumn(v, 0);
+            }
+            labChat.HorizontalAlignment = labSplit ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+            labArea.Children.Add(v);
+            labArea.Children.Add(labChat);
+            PlaceLabFoot(labSplit || labChatOpen);
+            return;
+        }
+        if (!labFresh)
         {
             v.Margin = new Thickness();
             labArea.Children.Add(v);
@@ -201,18 +284,50 @@ internal sealed partial class ChatWindow : ILabHost
         var inset = v.StartInset;
         v.Margin = new Thickness(-inset.Left, NewGap - inset.Top, -inset.Right, 0);
         Grid.SetRow(v, 1);
+        Grid.SetColumn(v, 0);
         page.Children.Add(v);
         labArea.Children.Add(page);
-        labArea.SizeChanged -= OnLabAreaSize;
-        labArea.SizeChanged += OnLabAreaSize;
     }
 
     private double NewTop() => Math.Min(NewTopMost, labArea.ActualHeight * NewTopShare);
 
+    /// The page holds the chat beside a screen of at least LabScreenLeast (a page not laid out yet is taken as wide).
+    private bool LabFitsChat() => labArea.ActualWidth <= 0 || labArea.ActualWidth - LabChatPanel.ColumnWidth >= LabScreenLeast;
+
     private void OnLabAreaSize(object sender, SizeChangedEventArgs e)
     {
         if (labArea.Children.Count == 1 && labArea.Children[0] is Grid { MaxWidth: NewWidth } page) page.Margin = new Thickness(32, NewTop(), 32, 0);
+        if (labView is { Started: true } && LabFitsChat() != labSplit)
+        {
+            LayoutLab();
+            if (labSide) Header(); // 채팅 shows on the bar only while the chat is folded away
+        }
     }
+
+    /// 채팅 on the bar (a narrow window): the chat opens over the screen's left side, or folds away again.
+    private void ToggleLabChat()
+    {
+        labChatOpen = !labChatOpen;
+        LayoutLab();
+        if (labSide) Header();
+        PaintLabComposer();
+        if (labChatOpen) labInput.Focus();
+    }
+
+    /// The composer at the foot of the chat, or under the screen (the window's own row) while the chat is folded away.
+    private void PlaceLabFoot(bool inChat)
+    {
+        labFootHome ??= labFoot.Parent as Panel;
+        if (inChat == labFootInChat && labFoot.Parent is not null) return;
+        if (labFoot.Parent is Panel holder) holder.Children.Remove(labFoot);
+        else if (labChat.Foot == labFoot) labChat.Foot = null;
+        if (inChat) labChat.Foot = labFoot;
+        else labFootHome?.Children.Add(labFoot);
+        ArrangeLabComposer(inChat);
+    }
+
+    /// The window's row the composer was made in.
+    private Panel? labFootHome;
 
     /// A kind on 새 실험: its glyph, what it takes in, its name and what it does; the picked one ringed in the accent.
     private SmoothBorder KindCard(LabKind kind, bool on)
@@ -338,6 +453,9 @@ internal sealed partial class ChatWindow : ILabHost
 
     private bool LabBusy(LabSession s) => labRunning.ContainsKey(s.Id) || (labView?.Session.Id == s.Id && labView.Busy) || s.Status == LabStatus.Running;
 
+    /// The turning ring before a running experiment in the list.
+    private const double BusyRing = 10;
+
     /// One session on one line, as a conversation's: a ring while it runs, its name, its model and when it was made; ⋯
     /// and 지우기 (two clicks) under the pointer.
     private SmoothBorder LabItem(LabSession s)
@@ -351,7 +469,7 @@ internal sealed partial class ChatWindow : ILabHost
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (busy)
-            g.Children.Add(new Ellipse { Width = 7, Height = 7, Stroke = mark, StrokeThickness = 1.6, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, ToolTip = Tr("실행 중", "Running") });
+            g.Children.Add(new WorkRing(BusyRing, 1.6, mark) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, ToolTip = Tr("실행 중", "Running") });
         FrameworkElement title = labRenaming == s.Id ? LabRenameBox(s) : Theme.T(SessionTitle(s), 13, ink, on ? Theme.Semi : Theme.Regular);
         title.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(title, 1);
@@ -529,7 +647,7 @@ internal sealed partial class ChatWindow : ILabHost
     // ── the bar and the keys ────────────────────────────────────────────────────────────────────
 
     /// The lab's bar: 새 실험 before a start; after it the session's name, its kind faint after it, the screen's own
-    /// tools and ⋯.
+    /// tools, 채팅 while the chat is folded away, and ⋯.
     private void LabHeader()
     {
         titleBadge.Content = null;
@@ -548,6 +666,12 @@ internal sealed partial class ChatWindow : ILabHost
             if (tool.Parent is Panel was) was.Children.Remove(tool);
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(tool, true);
             tools.Children.Add(tool);
+        }
+        if (v.Started && !labSplit)
+        {
+            var chatKey = new LabGhostButton(G.Chat, labChatOpen ? Tr("채팅 닫기", "Close chat") : Tr("채팅", "Chat"), ToggleLabChat);
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(chatKey, true);
+            tools.Children.Add(chatKey);
         }
         tools.Children.Add(SmallButton(More, Tr("더보기", "More"), b => menu.Open(LabActions(v.Session, b), b)));
     }
@@ -620,8 +744,10 @@ internal sealed partial class ChatWindow : ILabHost
     void ILabHost.Saved(LabSession session)
     {
         LabStore.Save(session); // LabStore.Changed builds the list again
+        LabEndCard(session);
         if (labView?.Session.Id == session.Id)
         {
+            if (labView.Started && labChat.Parent is null) LayoutLab(); // it has just started: the chat comes beside it
             if (labSide) Header();
             PaintLabComposer();
         }
@@ -632,6 +758,27 @@ internal sealed partial class ChatWindow : ILabHost
             off.Dispose();
             if (labSide) BuildList();
         }
+    }
+
+    /// When each run seen running (ILabHost.Saved) started, by session.
+    private readonly Dictionary<string, DateTime> labRunsSince = new();
+
+    /// A run that ended done or failed while the window isn't in front (hidden by HideWhileLabWorks, down, or behind
+    /// another window) gets a card (Notices.LabEnded) whose click opens the experiment; one stopped by hand gets none.
+    private void LabEndCard(LabSession s)
+    {
+        if (s.Status == LabStatus.Running)
+        {
+            labRunsSince.TryAdd(s.Id, DateTime.UtcNow);
+            return;
+        }
+        if (!labRunsSince.Remove(s.Id, out var since) || s.Status is not (LabStatus.Done or LabStatus.Failed)) return;
+        if (IsVisible && IsActive && WindowState != WindowState.Minimized) return;
+        string id = s.Id;
+        Notices.LabEnded(s.Status == LabStatus.Done, LabHomeBlocks.Title(s), s.Error, DateTime.UtcNow - since, () =>
+        {
+            if (LabStore.All().FirstOrDefault(x => x.Id == id) is { } saved) host.OpenExperiment(saved);
+        });
     }
 
     void ILabHost.Relayout(LabView view)
@@ -647,6 +794,23 @@ internal sealed partial class ChatWindow : ILabHost
 
     // ── QA ──────────────────────────────────────────────────────────────────────────────────────
     internal void OpenSessionForQa(LabSession s) => OpenSession(s);
+
+    /// A screen made by the QA (a run that only says it runs) shown as a listed session's would be.
+    internal void ShowViewForQa(LabView view)
+    {
+        if (!labSide) SetSide(true, show: false);
+        LeaveView();
+        labFresh = false;
+        ShowView(view);
+    }
+
+    /// 채팅 on the bar pressed; every ended step of the chat opened.
+    internal void ToggleLabChatForQa() => ToggleLabChat();
+
+    internal void OpenLabStepsForQa() => labChat.OpenAllForQa();
+
+    /// The chat beside the screen (not folded away) and the composer at its foot.
+    internal (bool split, bool chatShown, bool footInChat) LabChatForQa => (labSplit, labChat.IsVisible, labFootInChat);
 
     /// The bar's tools as they read: a lab button's word, another's tip.
     internal IEnumerable<string> LabBarForQa => tools.Children.OfType<FrameworkElement>().Select(t => t is LabGhostButton b ? b.Label : t.ToolTip?.ToString() ?? "?");

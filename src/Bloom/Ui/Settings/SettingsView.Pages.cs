@@ -715,6 +715,7 @@ internal sealed partial class SettingsView
         Header(Tr("표시", "Display"), null, (Tr("미리 보기", "Preview"), () => Notices.Preview()));
         var spots = new List<(string, string, string?)>
         {
+            (NoticePlacement.TaskbarCenter, Tr("작업표시줄 쪽 가운데", "Center near taskbar"), null),
             ("top-left", Tr("왼쪽 위", "Top left"), null), ("top-center", Tr("가운데 위", "Top center"), null), ("top-right", Tr("오른쪽 위", "Top right"), null),
             ("bottom-left", Tr("왼쪽 아래", "Bottom left"), null), ("bottom-center", Tr("가운데 아래", "Bottom center"), null), ("bottom-right", Tr("오른쪽 아래", "Bottom right"), null),
         };

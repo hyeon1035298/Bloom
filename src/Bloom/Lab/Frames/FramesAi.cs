@@ -16,16 +16,17 @@ internal static class FramesAi
     public static string Instructions() => LabPrompts.Get("frames").Replace(DevicesMark, DeviceList());
 
     /// The first draft for `picture` (its size in pixels is told to the AI): (settings, reason, null), (null, null, why not), or all null when stopped.
-    public static Task<(FramesSettings? settings, string? reason, string? error)> Draft(string picture, int width, int height, FramesSettings current, LabAiChoice ai, CancellationToken ct) =>
-        Ask(picture, $"The picture is {width} x {height} px. Choose the frame. {ReasonLanguage()}", current, ai, ct);
+    /// `step`: the 실험 채팅 step the call shows in.
+    public static Task<(FramesSettings? settings, string? reason, string? error)> Draft(string picture, int width, int height, FramesSettings current, LabAiChoice ai, CancellationToken ct, LabStep? step = null) =>
+        Ask(picture, $"The picture is {width} x {height} px. Choose the frame. {ReasonLanguage()}", current, ai, step, ct);
 
     /// The settings after `request` is applied to `current`.
-    public static Task<(FramesSettings? settings, string? reason, string? error)> Revise(string picture, string request, FramesSettings current, LabAiChoice ai, CancellationToken ct) =>
-        Ask(picture, $"Current settings: {current.ToAnswerJson()}\nRequest: {request}\n{ReasonLanguage()}", current, ai, ct);
+    public static Task<(FramesSettings? settings, string? reason, string? error)> Revise(string picture, string request, FramesSettings current, LabAiChoice ai, CancellationToken ct, LabStep? step = null) =>
+        Ask(picture, $"Current settings: {current.ToAnswerJson()}\nRequest: {request}\n{ReasonLanguage()}", current, ai, step, ct);
 
-    private static async Task<(FramesSettings? settings, string? reason, string? error)> Ask(string picture, string text, FramesSettings current, LabAiChoice ai, CancellationToken ct)
+    private static async Task<(FramesSettings? settings, string? reason, string? error)> Ask(string picture, string text, FramesSettings current, LabAiChoice ai, LabStep? step, CancellationToken ct)
     {
-        var (answer, error) = await LabAi.Ask(Instructions(), text, new[] { picture }, ai, ct);
+        var (answer, error) = await LabAi.Ask(Instructions(), text, new[] { picture }, ai, ct, step);
         if (answer is null) return (null, null, error);
         return FramesAnswer.Parse(answer, current);
     }

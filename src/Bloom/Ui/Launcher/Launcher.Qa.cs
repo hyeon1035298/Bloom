@@ -17,4 +17,13 @@ internal sealed partial class Launcher
     internal string QaQueryText => box.Text;
     internal bool QaHasResult(string id) => rows.Exists(row => row.Item?.Id == id);
     internal void QaQuery(string text) => box.Text = text;
+
+    /// A paste of `text` as Ctrl+V makes one (the box's Pasting handlers first), without the system clipboard.
+    internal void QaPaste(string text)
+    {
+        box.Focus();
+        var e = new System.Windows.DataObjectPastingEventArgs(new System.Windows.DataObject(System.Windows.DataFormats.UnicodeText, text), false, System.Windows.DataFormats.UnicodeText);
+        box.RaiseEvent(e);
+        if (!e.CommandCancelled) box.SelectedText = text;
+    }
 }

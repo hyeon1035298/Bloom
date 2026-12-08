@@ -72,6 +72,9 @@ internal static class NoticeIsland
     /// The primary monitor's taskbar window (zero when there is none).
     public static IntPtr TaskbarWindow => Win32.FindWindow("Shell_TrayWnd", null);
 
+    /// Whether the main monitor's taskbar lies along its top (NoticePlacement.TaskbarCenter); in QA, the bottom.
+    public static bool TaskbarAtTop() => Fake is null && TaskbarEdge.AtTop((MonitorNames.Screen?)null);
+
     private static Rect? Bar(Win32.RECT monitor, double scale)
     {
         IntPtr h = TaskbarWindow;

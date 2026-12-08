@@ -2,6 +2,58 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.12.0
+
+[![Design Lab with Experiment chat on the left, showing AI text appearing live, finished steps collapsed, and follow-up requests and replies.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.12.0/labchat-en.webp)](bloom://settings/ai)
+
+- Design Lab: Starting an experiment opens Experiment chat on the left and your work on the right. AI steps appear live, finished steps collapse, and you can send follow-ups in chat.
+- Design Lab: Removed the time limit so longer experiments can finish.
+- Design Lab: Experiments keep running if you close the AI chat window and are still there when you reopen it. A Task Notifications card pops up if one finishes while you're not looking.
+- Fixed: Using Design Lab no longer leaves windowless Edge entries in Alt+Tab.
+- Launcher: Pasting multiple lines into the Search bar or Quick AI no longer cuts off after the first line. Line breaks show as spaces so everything fits on one line, and Quick AI keeps the line breaks when you send.
+- AI chat: Removed the logo and 'AI chat' text above the conversation list.
+- Alt+Tab per monitor add-on: Apps with floating tool windows like Unity are no longer missing from Bloom's switcher.
+- Alt+Tab per monitor add-on: Renamed the Appearance options to 'Windows default', 'Bloom previews', and 'Bloom icons' so they are easier to tell apart.
+
+### 한국어
+
+[![디자인 실험실 왼쪽 실험 채팅에 AI가 쓰는 글이 실시간으로 올라오고, 끝난 단계는 접히며, 이어서 보낸 요청과 답이 쌓이는 모습](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.12.0/labchat-ko.webp)](bloom://settings/ai)
+
+- 디자인 실험실: 실험을 시작하면 왼쪽에 실험 채팅, 오른쪽에 작업물이 나옵니다. AI 작업 단계가 실시간으로 보이고 끝난 단계는 접히며, 추가 요청도 채팅으로 보낼 수 있습니다.
+- 디자인 실험실: 시간 제한을 없애 오래 걸리는 실험도 끝까지 진행됩니다.
+- 디자인 실험실: 실험 중에 AI 채팅 창을 닫아도 계속 진행되고, 다시 열면 그대로 보입니다. 창을 보지 않는 사이 끝나면 작업 알림 카드가 뜹니다.
+- 고침: 디자인 실험실을 쓴 뒤 Alt+Tab에 창 없는 Edge 항목이 남지 않습니다.
+- 런처: 검색 줄과 빠른 AI에 여러 줄을 붙여 넣어도 잘리지 않고, 줄바꿈이 띄어쓰기로 보여 한 줄에 다 들어옵니다. 빠른 AI로 보낸 메시지에는 줄바꿈이 그대로 남습니다.
+- AI 채팅: 대화 목록 위의 로고와 ‘AI 채팅’ 글자를 뺐습니다.
+- 모니터별 Alt+Tab 애드온: Unity처럼 도구 창이 떠 있는 앱도 Bloom 전환기에서 빠지지 않습니다.
+- 모니터별 Alt+Tab 애드온: 모양 선택지 이름을 ‘Windows 기본’, ‘Bloom 미리보기’, ‘Bloom 아이콘’으로 바꿔 구분하기 쉬워졌습니다.
+
+## 1.11.0
+
+[![A notification card at the bottom center when the taskbar is at the bottom, and at the top center when it is at the top.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.11.0/notices-en.webp)](bloom://settings/notices)
+
+- Fixed: Finished task cards no longer stay on screen when your PC clock is behind.
+- Task Notifications: Added 'Center near taskbar' to Position as the default for new installs. Notifications appear at the top or bottom center on the same side as your taskbar.
+- Design Lab: While an experiment runs, the list and results area show a spinner, and Extract Taste and Device Frames also show a moving line and elapsed time. The spinner and line stay still when 'Animations' is set to 'Reduced' or 'Off'.
+- Design Lab: Removed the character image field from Image to Prompt.
+- Usage: On narrow cards, long names now shorten with … so the plan stays on the same line.
+- Usage: The Gemini card now shows Antigravity where other cards show the account.
+- Task Cards add-on: Cards keep showing as working while a background command is still running after a turn ends.
+- Task Cards add-on: Added 'Center opposite taskbar' to Position as the default for new installs. Cards appear at the top or bottom center on the opposite side from your taskbar.
+
+### 한국어
+
+[![작업표시줄이 아래에 있는 화면에서는 아래 가운데, 위에 있는 화면에서는 위 가운데에 알림 카드가 뜬 모습](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.11.0/notices-ko.webp)](bloom://settings/notices)
+
+- 고침: PC 시계가 늦어도 끝난 작업 카드가 화면에 남지 않습니다.
+- 작업 알림: 위치에 ‘작업표시줄 쪽 가운데’가 생겼고, 새로 설치하면 이 위치가 기본입니다. 작업표시줄이 위에 있으면 위 가운데, 아래에 있으면 아래 가운데에 뜹니다.
+- 디자인 실험실: 실험이 진행되는 동안 목록과 결과 칸에 도는 고리가 보이고, Extract Taste와 Device Frames는 움직이는 선과 걸린 시간도 함께 보여 줍니다. ‘애니메이션’을 ‘줄이기’나 ‘끄기’로 두면 멈춰 있습니다.
+- 디자인 실험실: Image to Prompt에서 캐릭터 그림 넣는 칸을 뺐습니다.
+- 사용량: 좁은 카드에서 이름이 길면 끝을 …로 줄이고, 요금제 표시는 같은 줄에 그대로 둡니다.
+- 사용량: Gemini 카드에서는 다른 카드의 계정 자리에 Antigravity가 나옵니다.
+- 작업 카드 애드온: 턴이 끝나도 백그라운드 명령이 도는 동안에는 카드가 작업 중으로 남습니다.
+- 작업 카드 애드온: 자리에 ‘작업표시줄 반대쪽 가운데’가 생겼고, 새로 설치하면 이 자리가 기본입니다. 작업표시줄이 아래에 있으면 위 가운데, 위에 있으면 아래 가운데에 뜹니다.
+
 ## 1.10.0
 
 [![The New experiment screen in the Lab tab of the AI chat window, showing four experiment cards side by side for Image to Prompt, Type QA, Extract Taste, and Device Frames](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.10.0/lab-en.webp)](bloom://settings/ai)

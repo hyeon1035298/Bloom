@@ -833,7 +833,7 @@ internal sealed partial class Host
         t ??= Chats.New();
         if (!Window.IsVisible) SummonInto(Mode.Chat);
         Window.ShowChat(t);
-        Chats.Send(t, text, quick: true); // 빠른 AI
+        Chats.Send(t, FoldedLines.Unfold(text), quick: true); // 빠른 AI; a pasted text's lines come back
     }
 
     public void DeleteThread(ChatThread t) => DeleteThreads(new[] { t });
@@ -894,7 +894,11 @@ internal sealed partial class Host
     {
         EcoMode.Off();
         Window.Dismiss();
-        if (chatWindow is not null) return chatWindow;
+        if (chatWindow is not null)
+        {
+            chatWindow.Reopen(); // hidden while an experiment ran (ChatWindow.HideWhileLabWorks)
+            return chatWindow;
+        }
         var last = Settings.Current.TabContinuesLastThread ? Recent(Chats.Latest) : null;
         chatWindow = new ChatWindow(this, t ?? last ?? Chats.New());
         chatWindow.Closed += (_, _) =>
