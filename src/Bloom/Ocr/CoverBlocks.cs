@@ -21,6 +21,9 @@ internal static class CoverBlocks
     /// Lines of one block are about one size: a title over its text is a block of its own, with its own size.
     private const double MaxHeightRatio = 1.35;
 
+    /// Lines this much apart in size (box heights) join only when no more than TitleGap line heights apart.
+    private const double SizeStep = 1.2, TitleGap = 0.4;
+
     /// A line goes on a block whose left edge is within this many line heights of its own, or that it overlaps.
     private const double EdgeSlack = 1.5;
 
@@ -69,9 +72,12 @@ internal static class CoverBlocks
             foreach (var g in groups)
             {
                 var last = g[^1].box;
-                double h = Math.Max(last.Height, line.box.Height);
-                if (h / Math.Min(last.Height, line.box.Height) > MaxHeightRatio) continue;
+                double h = Math.Max(last.Height, line.box.Height), small = Math.Min(last.Height, line.box.Height);
+                if (h / small > MaxHeightRatio) continue;
                 double gap = line.box.Top - last.Bottom;
+                // a title a little larger than its text and set apart from it (the boxes hide some of the size: a 20 px
+                // title over 14 px text was 27 over 21) is a block of its own; lines of one paragraph sit closer
+                if (h / small > SizeStep && gap > TitleGap * small) continue;
                 if (line.box.Top < last.Top + last.Height / 2 || gap > MaxGap * h) continue; // on the same row, or too far below
                 var all = Union(g);
                 bool lined = Math.Abs(line.box.Left - all.Left) <= EdgeSlack * h || (line.box.Left < all.Right && line.box.Right > all.Left);
