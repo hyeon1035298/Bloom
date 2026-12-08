@@ -273,9 +273,9 @@ Drag to select an area to record	拖动以选择要录制的区域
 Drag to select an area to create a color palette	拖动以选择要生成调色板的区域
 Drag to select an area — then choose an action	拖动以选择区域 — 选择后再指定操作
 Text Recognition Failed	文字识别失败
-Check your installed recognition languages	请检查已安装的识别语言
-Recognition Language Settings	识别语言设置
-Recognition language	识别语言
+Check the OCR engine and the reading language	请检查 OCR 引擎和识别语言
+OCR Settings	OCR 设置
+Reading Language	识别语言
 No text recognized	未识别出文字
 Recognized and copied {0} line(s)	已识别并复制 {0} 行
 Recognized {0} line(s)	已识别 {0} 行
@@ -1525,7 +1525,6 @@ Start (Enter) · Recording starts in 3 seconds	开始 (Enter) · 3 秒后开始�
 {0}  ·  Esc to cancel	{0}  ·  Esc 取消
 Cover	覆盖原文
 Show the translation over the original text	在原文上覆盖显示翻译
-Reading Language	识别语言
 Target Language	目标语言
 Target language (Auto: Korean to English, other languages to Korean)	目标语言（自动：韩语译为英语，其他语言译为韩语）
 PC language	电脑语言

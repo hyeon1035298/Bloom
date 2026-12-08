@@ -122,7 +122,7 @@ internal sealed partial class Host
             {
                 Summon();
                 if (r is null)
-                    Notices.Result(false, "Bloom Lens", Tr("글자 인식 실패", "Text Recognition Failed"), Tr("설치된 인식 언어를 확인하세요", "Check your installed recognition languages"), Tr("인식 언어 설정", "Recognition Language Settings"), () => OpenSettings("tools", Tr("인식 언어", "Recognition language")));
+                    Notices.Result(false, "Bloom Lens", Tr("글자 인식 실패", "Text Recognition Failed"), Tr("OCR 엔진과 읽을 언어를 확인하세요", "Check the OCR engine and the reading language"), Tr("OCR 설정", "OCR Settings"), () => OpenSettings("tools", Tr("읽을 언어", "Reading Language")));
                 else Window.ShowToast(Tr("인식된 글자 없음", "No text recognized"));
                 return;
             }

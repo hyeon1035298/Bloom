@@ -273,9 +273,9 @@ Drag to select an area to record	ドラッグして録画する領域を選択�
 Drag to select an area to create a color palette	ドラッグしてパレットを作成する領域を選択してください
 Drag to select an area — then choose an action	ドラッグして領域を選択してください — 選択後に操作を選べます
 Text Recognition Failed	文字認識に失敗
-Check your installed recognition languages	インストールされている認識言語を確認してください
-Recognition Language Settings	認識言語の設定
-Recognition language	認識言語
+Check the OCR engine and the reading language	OCRエンジンと読み取る言語を確認してください
+OCR Settings	OCR設定
+Reading Language	読み取る言語
 No text recognized	文字が認識されませんでした
 Recognized and copied {0} line(s)	{0} 行を認識してコピーしました
 Recognized {0} line(s)	{0} 行を認識しました
@@ -1525,7 +1525,6 @@ Start (Enter) · Recording starts in 3 seconds	開始 (Enter) · 3秒後に録�
 {0}  ·  Esc to cancel	{0}  ·  Esc でキャンセル
 Cover	重ねて表示
 Show the translation over the original text	元の文字の上に翻訳を重ねて表示
-Reading Language	読み取る言語
 Target Language	翻訳先の言語
 Target language (Auto: Korean to English, other languages to Korean)	翻訳先の言語（自動: 韓国語は英語へ、その他は韓国語へ）
 PC language	PCの言語

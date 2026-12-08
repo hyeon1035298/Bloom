@@ -62,7 +62,7 @@ internal static partial class Captures
         await cw.Dispatcher.InvokeAsync(() => Shots.Save((FrameworkElement)cw.Content, Path.Combine(dir, $"{l}-x1-confirm.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         cw.Close();
         var nw = new NoticeWindow { Offscreen = true };
-        nw.Add(new Notice("limit", "Bloom Lens", Tr("글자 인식 실패", "Text Recognition Failed"), Tr("설치된 인식 언어를 확인하세요", "Check your installed recognition languages"), ActionText: Tr("인식 언어 설정", "Recognition Language Settings"), Action: () => { }));
+        nw.Add(new Notice("limit", "Bloom Lens", Tr("글자 인식 실패", "Text Recognition Failed"), Tr("OCR 엔진과 읽을 언어를 확인하세요", "Check the OCR engine and the reading language"), ActionText: Tr("OCR 설정", "OCR Settings"), Action: () => { }));
         await Task.Delay(400);
         await nw.Dispatcher.InvokeAsync(() => nw.Capture(Path.Combine(dir, $"{l}-x2-notice-action.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         nw.Close();
