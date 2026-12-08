@@ -340,7 +340,7 @@ Bloom 安装包内含 voidtools 签名的原版 Everything 1.4 ([voidtools.com](
 
 Bloom Lens 的文字识别使用 PaddlePaddle 的 PaddleOCR PP-OCRv5 模型。Bloom 原样内置了 RapidOCR 转为 ONNX 并发布的文件，通过 Microsoft 的 ONNX Runtime 运行。模型采用 Apache-2.0 许可证，ONNX Runtime 采用 MIT 许可证，都不包含在 Bloom 的 MIT 许可证中。许可证全文见 Bloom 安装目录下的 `Ocr\License.txt` 和 `Ocr\OnnxRuntime`，以及 [third_party/RapidOCR](third_party/RapidOCR) 和 [third_party/OnnxRuntime](third_party/OnnxRuntime)。
 
-使用 Google 智能镜头翻译时，程序会将翻译区域的画面图片发送到 Chrome 智能镜头叠加层使用的地址。构建请求和读取返回结果均由 Bloom 自行完成，参考了 Chromium 的 lens_server_proto (BSD-3-Clause) 消息格式以及 Bropines 开发的 chrome-lens-py (MIT) 所用的请求方式。Bloom 不包含两者的任何代码，各自的许可证文本位于 [third_party/GoogleLens](third_party/GoogleLens)。Google 智能镜头是 Google 的服务，Bloom 与 Google 没有关联。
+使用 Google 智能镜头翻译时，程序会将翻译区域的画面图片发送到 Chrome 智能镜头叠加层使用的地址。构建请求和读取返回结果均由 Bloom 自行完成，参考了 Chromium 的 lens_server_proto (BSD-3-Clause) 消息格式以及 Bropines 开发的 chrome-lens-py (MIT) 所用的请求方式。Bloom 不包含两者的任何代码，各自的许可证文本位于 [third_party/GoogleLens](third_party/GoogleLens)。Google 智能镜头是 Google 的服务，Bloom 与 Google 没有关联。随请求发送的访问密钥不在 Bloom 的代码中，首次使用 Google 智能镜头时会从 GitHub 上的 chrome-lens-py 源码读取。
 
 设计实验室的 Extract Taste 采用了 Julien Thibeaut 的 extract-taste 页面脚本和画布模板，Device Frames 则按同一作者 device-frames 里给出的尺寸绘制。两者均使用 MIT 许可证，完整文本位于 [third_party/ExtractTaste](third_party/ExtractTaste) 和 [third_party/DeviceFrames](third_party/DeviceFrames)。
 

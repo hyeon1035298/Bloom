@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.14.1
+
+- Translation: Google Lens keeps working without a Bloom update when its access key changes.
+
+### 한국어
+
+- 번역: Google 렌즈는 접속 키가 바뀌어도 Bloom 업데이트 없이 계속 쓸 수 있습니다.
+
 ## 1.14.0
 
 [![Three blocks of Japanese, Chinese, and Thai text fade into the same blocks covered by their translations, with the translation window below showing the Google Lens chip.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.14.0/lens-en.webp)](bloom://settings/tools)

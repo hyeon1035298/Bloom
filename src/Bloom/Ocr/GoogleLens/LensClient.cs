@@ -13,16 +13,13 @@ using Bloom.Core;
 namespace Bloom.Ocr.GoogleLens;
 
 /// 번역 방식 'Google 렌즈': the area's picture sent where Chrome's Lens overlay sends it, read and translated there in
-/// one call. Google offers no public interface for this; it is the address, key and headers Chrome uses, as
+/// one call. Google offers no public interface for this; it is the address, key (LensKey) and headers Chrome uses, as
 /// chrome-lens-py (MIT) sends them, so it can stop working or be refused at any time (the user is told so once, before
 /// the first use). No login, no cookie: the picture and the languages are all that is sent. When this breaks, the
 /// constants here are the one place to change.
 internal static class LensClient
 {
     public const string Address = "https://lensfrontend-pa.googleapis.com/v1/crupload";
-
-    /// The key Chrome's Lens overlay sends (public, the same in every Chrome; unchanged since at least 2025-06).
-    private const string Key = "removed-from-history";
 
     /// Chrome on Windows, as the requests the address expects come from.
     private const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -72,6 +69,7 @@ internal static class LensClient
 
     private static async Task<byte[]> Send(byte[] body, CancellationToken ct)
     {
+        string key = await LensKey.Get(Http, ct).ConfigureAwait(false);
         for (int attempt = 0; ; attempt++)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -80,7 +78,7 @@ internal static class LensClient
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
             request.Headers.TryAddWithoutValidation("User-Agent", Agent);
             request.Headers.TryAddWithoutValidation("Accept", "*/*");
-            request.Headers.TryAddWithoutValidation("X-Goog-Api-Key", Key);
+            request.Headers.TryAddWithoutValidation("X-Goog-Api-Key", key);
             HttpResponseMessage response;
             try
             {
@@ -108,6 +106,8 @@ internal static class LensClient
                         throw new LensException("answer cut short", e);
                     }
                 }
+                // a key it no longer takes (400 "API key not valid", 401, 403): read it again for the next call
+                if (code is 400 or 401 or 403) LensKey.Refused(key);
                 if (attempt >= Retries || code is not (429 or 500 or 502 or 503 or 504)) throw new LensException("refused: HTTP " + code);
                 var wait = response.Headers.RetryAfter?.Delta ?? FirstWait * Math.Pow(2, attempt);
                 Log.Write($"lens: HTTP {code}, again in {wait.TotalSeconds:0.#} s");

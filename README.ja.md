@@ -340,7 +340,7 @@ Bloom のインストーラーには、voidtools による Everything 1.4 ([void
 
 Bloom Lensの文字読み取りには、PaddlePaddleのPaddleOCR PP-OCRv5モデルを使っています。RapidOCRがONNXに変換して公開したファイルをそのまま同梱し、MicrosoftのONNX Runtimeで実行しています。モデルはApache-2.0、ONNX RuntimeはMITライセンスです。どちらもBloomのMITライセンスには含まれません。ライセンス全文は、Bloomのインストールフォルダ内の`Ocr\License.txt`と`Ocr\OnnxRuntime`のほか、[third_party/RapidOCR](third_party/RapidOCR)と[third_party/OnnxRuntime](third_party/OnnxRuntime)にもあります。
 
-Google レンズでの翻訳では、翻訳範囲の画面の画像を Chrome のレンズオーバーレイが使うアドレスに送信します。リクエストの作成と応答の読み取りは Bloom 自身で行っており、Chromium の lens_server_proto (BSD-3-Clause) のメッセージ形式と、Bropines による chrome-lens-py (MIT) のリクエスト形式を参考にしています。どちらのコードも含まれておらず、それぞれのライセンス全文は [third_party/GoogleLens](third_party/GoogleLens) にあります。Google レンズは Google のサービスであり、Bloom は Google とは関係ありません。
+Google レンズでの翻訳では、翻訳範囲の画面の画像を Chrome のレンズオーバーレイが使うアドレスに送信します。リクエストの作成と応答の読み取りは Bloom 自身で行っており、Chromium の lens_server_proto (BSD-3-Clause) のメッセージ形式と、Bropines による chrome-lens-py (MIT) のリクエスト形式を参考にしています。どちらのコードも含まれておらず、それぞれのライセンス全文は [third_party/GoogleLens](third_party/GoogleLens) にあります。Google レンズは Google のサービスであり、Bloom は Google とは関係ありません。リクエストで送るアクセスキーは Bloom のコードには含めず、Google レンズを初めて使うときに GitHub にある chrome-lens-py のソースコードから読み込みます。
 
 デザインラボの Extract Taste は Julien Thibeaut の extract-taste から取り入れたページスクリプトとキャンバステンプレートを使い、Device Frames は同じ作者の device-frames にある寸法に沿って描きます。どちらも MIT ライセンスで、全文は [third_party/ExtractTaste](third_party/ExtractTaste) と [third_party/DeviceFrames](third_party/DeviceFrames) にあります。
 

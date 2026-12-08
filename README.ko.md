@@ -333,7 +333,7 @@ Bloom 설치 파일에는 voidtools가 서명한 Everything 1.4([voidtools.com](
 
 Bloom Lens의 글자 읽기에는 PaddlePaddle의 PaddleOCR PP-OCRv5 모델을 씁니다. RapidOCR가 ONNX로 바꿔 공개한 파일을 수정 없이 넣었고, Microsoft의 ONNX Runtime으로 실행합니다. 모델은 Apache-2.0, ONNX Runtime은 MIT 라이선스입니다. 둘 다 Bloom의 MIT 라이선스에는 포함되지 않습니다. 라이선스 전문은 Bloom 설치 폴더의 `Ocr\License.txt`, `Ocr\OnnxRuntime`과 [third_party/RapidOCR](third_party/RapidOCR), [third_party/OnnxRuntime](third_party/OnnxRuntime)에 있습니다.
 
-Google 렌즈 번역은 번역 범위의 화면 이미지를 Chrome의 렌즈 오버레이가 쓰는 주소로 보냅니다. 요청을 만들고 응답을 읽는 과정은 Bloom이 직접 처리하며, Chromium의 lens_server_proto (BSD-3-Clause) 메시지 형식과 Bropines의 chrome-lens-py (MIT) 요청 방식을 참고했습니다. 두 프로젝트의 코드는 포함하지 않았으며, 라이선스 전문은 [third_party/GoogleLens](third_party/GoogleLens)에 있습니다. Google 렌즈는 Google의 서비스이며, Bloom은 Google과 관련이 없습니다.
+Google 렌즈 번역은 번역 범위의 화면 이미지를 Chrome의 렌즈 오버레이가 쓰는 주소로 보냅니다. 요청을 만들고 응답을 읽는 과정은 Bloom이 직접 처리하며, Chromium의 lens_server_proto (BSD-3-Clause) 메시지 형식과 Bropines의 chrome-lens-py (MIT) 요청 방식을 참고했습니다. 두 프로젝트의 코드는 포함하지 않았으며, 라이선스 전문은 [third_party/GoogleLens](third_party/GoogleLens)에 있습니다. Google 렌즈는 Google의 서비스이며, Bloom은 Google과 관련이 없습니다. 요청과 함께 보내는 접속 키는 Bloom 코드에 두지 않고, Google 렌즈를 처음 쓸 때 GitHub의 chrome-lens-py 소스에서 읽어 옵니다.
 
 디자인 실험실의 Extract Taste는 Julien Thibeaut의 extract-taste에서 가져온 페이지 스크립트와 캔버스 틀을 쓰고, Device Frames는 같은 저자의 device-frames에 적힌 치수를 따라 그립니다. 둘 다 MIT 라이선스이고, 전문은 [third_party/ExtractTaste](third_party/ExtractTaste)와 [third_party/DeviceFrames](third_party/DeviceFrames)에 있습니다.
 
