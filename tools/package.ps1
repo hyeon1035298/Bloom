@@ -57,6 +57,8 @@ if ((Get-FileHash -LiteralPath (Join-Path $root 'third_party\Everything\License.
 # the built-in OCR (Ocr\RapidOcr.cs): ONNX Runtime's native library beside Bloom.exe, and in Ocr\ every model and the
 # license of third_party\RapidOCR, byte for byte (Bloom falls back to Windows OCR without them: a build must not)
 if (-not (Test-Path -LiteralPath (Join-Path $out 'onnxruntime.dll'))) { throw 'missing onnxruntime.dll' }
+# ONNX Runtime's import libraries are for C++ builds only (Bloom.csproj, BloomNoImportLibs)
+if (Get-ChildItem -LiteralPath $out -Filter '*.lib' -File) { throw 'import libraries (*.lib) in the output' }
 $ocrFrom = Join-Path $root 'third_party\RapidOCR'
 $ocrFiles = @(Get-ChildItem -LiteralPath $ocrFrom -File | Where-Object { $_.Extension -eq '.onnx' -or $_.Name -eq 'License.txt' })
 if (@($ocrFiles | Where-Object { $_.Extension -eq '.onnx' }).Count -ne 5) { throw 'third_party\RapidOCR should hold 5 models' }

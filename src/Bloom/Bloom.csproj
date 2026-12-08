@@ -112,4 +112,13 @@ foreach (var file in Files)
     </ItemGroup>
   </Target>
 
+  <!-- ONNX Runtime's package also puts its import libraries (*.lib, 22 MB of them the Azure provider's) beside the dll;
+       they are for linking C++ against it, never read at run time: left out of the output and the setup -->
+  <Target Name="BloomNoImportLibs" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.lib'" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(Extension)' == '.lib'" />
+    </ItemGroup>
+  </Target>
+
 </Project>
