@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Bloom.Ocr;
@@ -8,8 +9,8 @@ namespace Bloom.Ocr;
 /// The built-in OCR: PaddleOCR's PP-OCRv5 mobile models (RapidOCR's ONNX copies, Ocr\ beside Bloom.exe) run by ONNX
 /// Runtime on the CPU. The steps and numbers are RapidOCR 3.10's (Python) but for the detection size (RapidOcrDetector)
 /// and the angle classifier, left out: screen text is upright. It runs in the OCR reader process (OcrReader), never in
-/// Bloom's own. One reading at a time; the models load on first use, at most the detection one and one recognition
-/// one, and go with the reader process.
+/// Bloom's own. One reading at a time; the models load on first use, at most the detection one and KeptRecognizers
+/// recognition ones, and go with the reader process.
 internal static class RapidOcr
 {
     /// The models' folder beside Bloom.exe.
@@ -41,19 +42,36 @@ internal static class RapidOcr
     /// ~100 ms with 1, ~60 with 2 and ~45 with 4 (measured); 2 keeps most of the gain.
     public const int Threads = 2;
 
+    /// Recognition models kept loaded (13 to 19 MB each): the one read with and the one before it, so a page in another
+    /// script and the automatic language's own model don't load in turn.
+    public const int KeptRecognizers = 2;
+
     private static readonly object Gate = new();
     private static RapidOcrDetector? detector;
-    private static RapidOcrRecognizer? recognizer;
+    private static readonly List<RapidOcrRecognizer> recognizers = new(); // the last used first
     private static readonly HashSet<string> Broken = new(StringComparer.OrdinalIgnoreCase);
+
+    /// The model that read most lines of the last automatic reading, where the next one starts (AutoModels).
+    private static string? remembered;
 
     /// The full path of a model file.
     public static string PathOf(string file) => Path.Combine(AppContext.BaseDirectory, Folder, file);
 
     /// The text in `bgra` (w x h) read with `language`'s model, lines in that picture's pixels; empty when there is
-    /// none. Throws when a model is missing or won't load (then not tried again this run) or a run fails.
-    public static OcrOutput Read(byte[] bgra, int w, int h, OcrLanguage language)
+    /// none. `automatic`: `language` is the 자동 choice, and the text may pick other models (AutoModels). Throws when a
+    /// model is missing or won't load (then not tried again this run) or a run fails.
+    public static OcrOutput Read(byte[] bgra, int w, int h, OcrLanguage language, bool automatic = false)
     {
-        lock (Gate) return Run(bgra, w, h, language);
+        lock (Gate) return Run(bgra, w, h, language, automatic);
+    }
+
+    /// The models loaded now, the last used first (tests).
+    public static IReadOnlyList<string> LoadedRecognizers
+    {
+        get
+        {
+            lock (Gate) return recognizers.ConvertAll(r => r.Model);
+        }
     }
 
     /// Lets the models go and ONNX Runtime's environment with them (the tests: the reader process just ends). The next
@@ -64,8 +82,9 @@ internal static class RapidOcr
         {
             detector?.Dispose();
             detector = null;
-            recognizer?.Dispose();
-            recognizer = null;
+            recognizers.ForEach(r => r.Dispose());
+            recognizers.Clear();
+            remembered = null;
             if (OrtEnv.IsCreated) OrtEnv.Instance().Dispose();
         }
     }
@@ -75,19 +94,15 @@ internal static class RapidOcr
     {
         get
         {
-            lock (Gate) return detector is not null || recognizer is not null;
+            lock (Gate) return detector is not null || recognizers.Count > 0;
         }
     }
 
-    private static OcrOutput Run(byte[] bgra, int w, int h, OcrLanguage language)
+    private static OcrOutput Run(byte[] bgra, int w, int h, OcrLanguage language, bool automatic)
     {
         var det = detector ??= new RapidOcrDetector(Open(DetectionFile));
-        if (recognizer?.Model != language.Model)
-        {
-            recognizer?.Dispose();
-            recognizer = null;
-            recognizer = new RapidOcrRecognizer(language.Model, Open(RecognitionFile(language.Model)));
-        }
+        string first = automatic && remembered is { } r ? r : language.Model;
+        var rec = Recognizer(first); // before anything is found: a missing model throws even for an empty picture
 
         // RapidOCR's preprocess_img and apply_vertical_padding; the boxes come back through both
         var (px, pw, ph) = Bounded(bgra, w, h);
@@ -101,9 +116,11 @@ internal static class RapidOcr
 
         var boxes = det.Find(px, pw, padded);
         var read = new List<(PixelBox, string)>();
+        string readWith = first;
         if (boxes.Count > 0)
         {
-            var texts = recognizer.Read(px, pw, boxes);
+            var texts = rec.Read(px, pw, boxes);
+            if (automatic) readWith = ReadAgain(px, pw, boxes, texts, first, language.Model);
             double sx = w / (double)pw, sy = h / (double)ph;
             for (int i = 0; i < boxes.Count; i++)
             {
@@ -114,7 +131,60 @@ internal static class RapidOcr
             }
         }
         var lines = TextLines.Merge(read);
-        return new OcrOutput(string.Join("\n", lines.ConvertAll(l => l.Text)), lines, language.Tag);
+        string all = string.Join("\n", lines.ConvertAll(l => l.Text));
+        return new OcrOutput(all, lines, automatic ? AutoModels.LanguageOf(readWith, language, all).Tag : language.Tag);
+    }
+
+    /// An automatic reading's lines (`texts`, read with `first`) read again with the other models when most of them are
+    /// unsure, each unsure line keeping its best reading (in place). Remembers and returns the model most lines were
+    /// read with.
+    private static string ReadAgain(byte[] px, int pw, List<PixelBox> boxes, (string text, float score)[] texts, string first, string own)
+    {
+        var models = new string[boxes.Count];
+        Array.Fill(models, first);
+        var trust = new float[boxes.Count];
+        for (int i = 0; i < boxes.Count; i++) trust[i] = AutoModels.Trust(texts[i], boxes[i]);
+        if (AutoModels.LooksForeign(trust))
+        {
+            foreach (string model in AutoModels.Others(first, own))
+            {
+                var unsure = Enumerable.Range(0, boxes.Count).Where(i => trust[i] < AutoModels.Sure).ToList();
+                if (unsure.Count == 0) break;
+                var again = Recognizer(model).Read(px, pw, unsure.ConvertAll(i => boxes[i]));
+                for (int k = 0; k < unsure.Count; k++)
+                {
+                    int i = unsure[k];
+                    float t = AutoModels.Trust(again[k], boxes[i]);
+                    if (t <= trust[i]) continue;
+                    texts[i] = again[k];
+                    trust[i] = t;
+                    models[i] = model;
+                }
+            }
+        }
+        string winner = AutoModels.Winner(models, first);
+        remembered = winner == own ? null : winner;
+        return winner;
+    }
+
+    /// The recognition model `model`, loaded if it isn't; the one used longest ago goes past KeptRecognizers.
+    private static RapidOcrRecognizer Recognizer(string model)
+    {
+        int at = recognizers.FindIndex(r => r.Model == model);
+        RapidOcrRecognizer rec;
+        if (at >= 0)
+        {
+            rec = recognizers[at];
+            recognizers.RemoveAt(at);
+        }
+        else rec = new RapidOcrRecognizer(model, Open(RecognitionFile(model)));
+        recognizers.Insert(0, rec);
+        while (recognizers.Count > KeptRecognizers)
+        {
+            recognizers[^1].Dispose();
+            recognizers.RemoveAt(recognizers.Count - 1);
+        }
+        return rec;
     }
 
     /// A box edge of the prepared picture in the given one's pixels (map_boxes_to_original).

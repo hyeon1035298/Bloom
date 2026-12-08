@@ -6,7 +6,8 @@ using System.Text.Json;
 namespace Bloom.Ocr;
 
 /// What Bloom and its OCR reader process (OcrReader) say over the child's stdin and stdout, binary and little-endian:
-///   request  int32 width, int32 height, string language tag, width * height * 4 bytes BGRA
+///   request  int32 width, int32 height, string language tag, byte automatic (1: the tag is the 자동 choice and the
+///            text may pick other models), width * height * 4 bytes BGRA
 ///   reply    byte 0 + string OcrOutput as JSON, or byte 1 + string error ("<type>: <message>")
 /// A string is an int32 byte count and that many bytes of UTF-8. Anything else is malformed (InvalidDataException).
 internal static class OcrReaderProtocol
@@ -19,7 +20,7 @@ internal static class OcrReaderProtocol
 
     private const byte Ok = 0, Failed = 1;
 
-    public static void WriteRequest(Stream s, string language, int width, int height, byte[] bgra)
+    public static void WriteRequest(Stream s, string language, int width, int height, byte[] bgra, bool automatic = false)
     {
         if (width <= 0 || height <= 0 || (long)width * height > MaxPixels) throw new ArgumentOutOfRangeException(nameof(width), $"{width} x {height}");
         if (bgra.Length < width * height * 4) throw new ArgumentException("fewer pixels than width x height", nameof(bgra));
@@ -27,12 +28,13 @@ internal static class OcrReaderProtocol
         w.Write(width);
         w.Write(height);
         WriteString(w, language);
+        w.Write(automatic);
         w.Write(bgra, 0, width * height * 4);
         w.Flush();
     }
 
     /// The next request, or null when the stream ended before one began (Bloom closed it).
-    public static (string language, int width, int height, byte[] bgra)? ReadRequest(Stream s)
+    public static (string language, int width, int height, byte[] bgra, bool automatic)? ReadRequest(Stream s)
     {
         var r = new BinaryReader(s, Encoding.UTF8, leaveOpen: true);
         int width;
@@ -47,8 +49,10 @@ internal static class OcrReaderProtocol
         int height = r.ReadInt32();
         if (width <= 0 || height <= 0 || (long)width * height > MaxPixels) throw new InvalidDataException($"picture {width} x {height}");
         string language = ReadString(r);
+        byte flag = r.ReadByte();
+        if (flag > 1) throw new InvalidDataException($"automatic {flag}");
         byte[] bgra = ReadExactly(r, width * height * 4);
-        return (language, width, height, bgra);
+        return (language, width, height, bgra, flag == 1);
     }
 
     public static void WriteReply(Stream s, OcrOutput output) => Reply(s, Ok, JsonSerializer.Serialize(output));

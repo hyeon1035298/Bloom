@@ -40,7 +40,7 @@ internal static class OcrReader
                 OcrOutput reading;
                 try
                 {
-                    reading = RapidOcr.Read(r.bgra, r.width, r.height, OcrLanguages.Find(r.language) ?? Ocr.Automatic("en", "en"));
+                    reading = RapidOcr.Read(r.bgra, r.width, r.height, OcrLanguages.Find(r.language) ?? Ocr.Automatic("en", "en"), r.automatic);
                 }
                 catch (Exception e)
                 {

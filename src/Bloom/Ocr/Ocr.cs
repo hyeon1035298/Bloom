@@ -32,7 +32,7 @@ internal static class Ocr
         {
             try
             {
-                return await OcrReaderProcess.Read(bgra, width, height, Pick(language)).ConfigureAwait(false);
+                return await OcrReaderProcess.Read(bgra, width, height, Pick(language), OcrLanguages.Find(language) is null).ConfigureAwait(false);
             }
             catch (Exception e)
             {

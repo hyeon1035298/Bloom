@@ -3030,7 +3030,7 @@ No OCR languages installed. Add one in Windows language settings.	未安装识�
 OCR engine	OCR 引擎
 Reads with the recognition languages installed in Windows	使用 Windows 已安装的语言识别
 Reads with the engine built into Bloom. Falls back to Windows OCR when it can't read	使用 Bloom 内置引擎识别，无法识别时改用 Windows OCR
-Auto reads {0}	自动时按{0}识别
+Auto reads in {0} first, then rereads other text in its own language	自动时先按{0}识别，遇到其他语言会按对应语言重新识别
 No OCR languages installed · Add one in Windows language settings	未安装识别语言 · 请在 Windows 语言设置中添加
 Installed recognizers: {0}	已安装的识别器：{0}
 Sound when finished	结束时播放声音

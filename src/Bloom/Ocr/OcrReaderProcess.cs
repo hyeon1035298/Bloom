@@ -19,6 +19,10 @@ internal static class OcrReaderProcess
     /// The longest a reading may take, as WinOcr's (a full 4K screen takes ~1 s).
     public static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(15);
 
+    /// An automatic reading may read its lines with every recognition model (AutoModels), once for a page in another
+    /// script: that much longer.
+    public static readonly TimeSpan AutoReadTimeout = ReadTimeout * AutoModels.Models.Count;
+
     /// A reader idle this long is let go before the next request rather than sent one.
     private static readonly TimeSpan StartMargin = TimeSpan.FromSeconds(5);
 
@@ -46,8 +50,9 @@ internal static class OcrReaderProcess
         }
     }
 
-    /// The text in `bgra` (w x h) as the reader reads it with `language`'s model.
-    public static async Task<OcrOutput> Read(byte[] bgra, int w, int h, OcrLanguage language)
+    /// The text in `bgra` (w x h) as the reader reads it with `language`'s model; `automatic`: `language` is the 자동
+    /// choice, and the text may pick other models (AutoModels).
+    public static async Task<OcrOutput> Read(byte[] bgra, int w, int h, OcrLanguage language, bool automatic = false)
     {
         await Turn.WaitAsync().ConfigureAwait(false);
         try
@@ -59,10 +64,10 @@ internal static class OcrReaderProcess
                 Process p = Ready();
                 exchange = Task.Run(() =>
                 {
-                    OcrReaderProtocol.WriteRequest(p.StandardInput.BaseStream, language.Tag, w, h, bgra);
+                    OcrReaderProtocol.WriteRequest(p.StandardInput.BaseStream, language.Tag, w, h, bgra, automatic);
                     return OcrReaderProtocol.ReadReply(p.StandardOutput.BaseStream);
                 });
-                reading = await exchange.WaitAsync(ReadTimeout).ConfigureAwait(false);
+                reading = await exchange.WaitAsync(automatic ? AutoReadTimeout : ReadTimeout).ConfigureAwait(false);
             }
             catch (OcrReaderException)
             {

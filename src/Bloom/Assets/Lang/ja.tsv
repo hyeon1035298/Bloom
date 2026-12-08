@@ -3030,7 +3030,7 @@ No OCR languages installed. Add one in Windows language settings.	認識言語�
 OCR engine	OCRエンジン
 Reads with the recognition languages installed in Windows	Windowsにインストールされた言語で読み取ります
 Reads with the engine built into Bloom. Falls back to Windows OCR when it can't read	Bloom内蔵のエンジンで読み取ります。読み取れないときはWindows OCRを使います
-Auto reads {0}	自動では{0}を読み取ります
+Auto reads in {0} first, then rereads other text in its own language	自動ではまず{0}で読み取り、他の言語はその言語で読み直します
 No OCR languages installed · Add one in Windows language settings	認識言語なし · Windows の言語設定から追加してください
 Installed recognizers: {0}	インストール済みの認識言語: {0}
 Sound when finished	終了時のサウンド
