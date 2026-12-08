@@ -329,6 +329,8 @@ Bloom은 MIT 라이선스입니다([LICENSE](LICENSE)).
 
 Bloom 설치 파일에는 voidtools가 서명한 Everything 1.4([voidtools.com](https://www.voidtools.com/))가 원본 그대로 들어 있습니다. 설치된 Everything이 실행 중이 아닐 때 Bloom이 이 프로그램으로 파일을 찾습니다. Everything은 MIT 라이선스를 따르는 voidtools의 별도 프로그램이고, 그 안의 PCRE는 BSD-3-Clause입니다. 라이선스 전문은 Bloom 설치 폴더의 `Everything\License.txt`와 [third_party/Everything](third_party/Everything)에 있습니다.
 
+Bloom Lens의 글자 읽기에는 PaddlePaddle의 PaddleOCR PP-OCRv5 모델을 씁니다. RapidOCR가 ONNX로 바꿔 공개한 파일을 수정 없이 넣었고, Microsoft의 ONNX Runtime으로 실행합니다. 모델은 Apache-2.0, ONNX Runtime은 MIT 라이선스입니다. 둘 다 Bloom의 MIT 라이선스에는 포함되지 않습니다. 라이선스 전문은 Bloom 설치 폴더의 `Ocr\License.txt`, `Ocr\OnnxRuntime`과 [third_party/RapidOCR](third_party/RapidOCR), [third_party/OnnxRuntime](third_party/OnnxRuntime)에 있습니다.
+
 디자인 실험실의 Extract Taste는 Julien Thibeaut의 extract-taste에서 가져온 페이지 스크립트와 캔버스 틀을 쓰고, Device Frames는 같은 저자의 device-frames에 적힌 치수를 따라 그립니다. 둘 다 MIT 라이선스이고, 전문은 [third_party/ExtractTaste](third_party/ExtractTaste)와 [third_party/DeviceFrames](third_party/DeviceFrames)에 있습니다.
 
 AI 사용량에 나오는 OpenAI와 Anthropic 로고는 각 회사의 상표이며 MIT 라이선스에 포함되지 않습니다.

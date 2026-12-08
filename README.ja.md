@@ -336,6 +336,8 @@ Bloom は MIT ライセンスです。[LICENSE](LICENSE) を参照してくだ�
 
 Bloom のインストーラーには、voidtools による Everything 1.4 ([voidtools.com](https://www.voidtools.com/)) が voidtools の署名のまま改変なしで同梱されています。インストール済みの Everything が実行中でない場合、Bloom はこれを使ってファイルを検索します。Everything は MIT ライセンスの下で提供される voidtools の別プログラムであり、内部に含まれる PCRE ライブラリは BSD-3-Clause です。ライセンス全文は Bloom のインストールフォルダ内の `Everything\License.txt` と [third_party/Everything](third_party/Everything) にあります。
 
+Bloom Lensの文字読み取りには、PaddlePaddleのPaddleOCR PP-OCRv5モデルを使っています。RapidOCRがONNXに変換して公開したファイルをそのまま同梱し、MicrosoftのONNX Runtimeで実行しています。モデルはApache-2.0、ONNX RuntimeはMITライセンスです。どちらもBloomのMITライセンスには含まれません。ライセンス全文は、Bloomのインストールフォルダ内の`Ocr\License.txt`と`Ocr\OnnxRuntime`のほか、[third_party/RapidOCR](third_party/RapidOCR)と[third_party/OnnxRuntime](third_party/OnnxRuntime)にもあります。
+
 デザインラボの Extract Taste は Julien Thibeaut の extract-taste から取り入れたページスクリプトとキャンバステンプレートを使い、Device Frames は同じ作者の device-frames にある寸法に沿って描きます。どちらも MIT ライセンスで、全文は [third_party/ExtractTaste](third_party/ExtractTaste) と [third_party/DeviceFrames](third_party/DeviceFrames) にあります。
 
 `src/Bloom/Assets/Logos` にある OpenAI と Anthropic のロゴは各社の商標で、MIT ライセンスの対象外です。Bloom は AI の使用量のアカウントがどのサービスのものかを示すためだけに表示しています。

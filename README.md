@@ -336,6 +336,8 @@ The taskbar add-on PillTaskbar ([source](https://github.com/hyeon1035298/PillTas
 
 The setup includes Everything 1.4 by voidtools ([voidtools.com](https://www.voidtools.com/)), unmodified and signed by voidtools. Bloom uses it to find files when your installed Everything is not running. Everything is a separate program by voidtools under the MIT license, and the PCRE library inside it is under BSD-3-Clause. The full text is in `Everything\License.txt` in Bloom's install folder and in [third_party/Everything](third_party/Everything).
 
+Bloom Lens uses PaddlePaddle's PaddleOCR PP-OCRv5 model to read text. It includes the unmodified ONNX files converted by RapidOCR and runs them with Microsoft's ONNX Runtime. The model is under Apache-2.0, and ONNX Runtime is under the MIT license. Neither is covered by Bloom's MIT license. The full text is in `Ocr\License.txt` and `Ocr\OnnxRuntime` in Bloom's install folder, and in [third_party/RapidOCR](third_party/RapidOCR) and [third_party/OnnxRuntime](third_party/OnnxRuntime).
+
 Design Lab's Extract Taste uses the page script and canvas template from Julien Thibeaut's extract-taste, and Device Frames draws using the dimensions from the same author's device-frames. Both are under the MIT license, and the full license texts are in [third_party/ExtractTaste](third_party/ExtractTaste) and [third_party/DeviceFrames](third_party/DeviceFrames).
 
 The OpenAI and Anthropic logos in `src/Bloom/Assets/Logos` are trademarks of their owners and are not covered by the MIT license. Bloom shows them only to mark which service an AI usage account belongs to.

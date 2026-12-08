@@ -77,5 +77,12 @@ case "$1" in
   for lang in ko en; do
     node "$here/capture.mjs" dew "$out/dew-$lang.webp" --lang $lang
   done ;;
+1.13.0)
+  # Live Translation over a page, before and after: take the pictures first with a dev build over a page on the screen,
+  #   Bloom.exe --data <folder whose settings.json has ocrLanguage zh and translateTo ko or en> --no-hook --no-tray \
+  #     --qa-live <x,y,w,h> <out dir>   (its screen.png), and the area as it was in $LIVE_BEFORE
+  for lang in ko en; do
+    python "$here/fade.py" "$LIVE_BEFORE" "$LIVE_SHOTS/$lang/screen.png" "$out/translate-$lang.webp" --border FF3B3B
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac
