@@ -127,6 +127,28 @@ internal static class CoverBlocks
         return new Int32Rect(x0, y0, Math.Max(0, x1 - x0), Math.Max(0, y1 - y0));
     }
 
+    /// The blocks (indices into `blocks`) whose covers lie on pixels that differ between `before` and `now` (the area's
+    /// pixels, `width` × `height`, each at least that long): what a cover hides there may have changed, while the rest of
+    /// the area changing (a clock, a hover, an animation beside the text) leaves the other covers right.
+    public static HashSet<int> Touched(IReadOnlyList<CoverBlock> blocks, byte[] before, byte[] now, int width, int height)
+    {
+        var hit = new HashSet<int>();
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            var c = Cover(blocks[i], width, height);
+            for (int y = c.Y; y < c.Y + c.Height; y++)
+            {
+                int at = (y * width + c.X) * 4, n = c.Width * 4;
+                if (!before.AsSpan(at, n).SequenceEqual(now.AsSpan(at, n)))
+                {
+                    hit.Add(i);
+                    break;
+                }
+            }
+        }
+        return hit;
+    }
+
     /// The block with its colours from `bgra` (the area's pixels): the background is the most common colour in a thin
     /// ring just outside its cover (the cover's own edge when it reaches the area's), the text the colour inside its
     /// lines that is farthest from that background.

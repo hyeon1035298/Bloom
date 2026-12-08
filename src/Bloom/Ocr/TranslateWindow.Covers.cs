@@ -13,11 +13,12 @@ using Bloom.Ui;
 namespace Bloom.Ocr;
 
 /// 제자리 번역 and 번역 범위 테두리: the overlay over the area (TranslateOverlay), the blocks a reading's lines make
-/// (CoverBlocks), and when their covers show. A translation's pieces come back block by block (TranslateSegments);
-/// the covers show while 덮기 (D) is on, the pieces match their blocks, and the screen under them is the one they were
-/// read from: live, a change of the area's pixels takes them off until the new translation is in (or the same text
-/// is read again, wherever it moved), and a pause takes them off as nothing watches the screen then; 한 번 번역's come
-/// off at the first change of the area (Watch), until its reading language is changed and it reads the area again.
+/// (CoverBlocks), and when their covers show. A translation's pieces come back block by block (TranslateSegments) and
+/// are kept by the block's text, so a block gets its cover wherever a reading finds that text again (the page scrolled,
+/// the same words came back). A cover shows while 덮기 (D) is on and the pixels it lies on are the ones its block was read
+/// from: a change there takes it off until a reading puts it back, and a change anywhere else in the area (a clock, a
+/// hover, an animation) leaves it as it is. A pause takes them all off, as nothing watches the screen then; 한 번 번역
+/// reads the area once, so a cover it takes off stays off until the pixels under it are back as they were.
 internal sealed partial class TranslateWindow
 {
     /// QA: answers in place of the AI, given what would be sent (no call made, nothing of the user's plan spent); while
@@ -25,10 +26,12 @@ internal sealed partial class TranslateWindow
     internal static Func<string, Task<(string? text, string? error)>>? QaTranslate;
 
     private TranslateOverlay? overlay;
-    private IReadOnlyList<CoverBlock>? readBlocks; // the last reading's blocks
-    private IReadOnlyList<CoverBlock>? textBlocks; // the blocks of what is shown translated, where its covers go
-    private string[]? parts; // its translation block by block; null when it didn't come back in its pieces
-    private bool stale; // the screen under the covers may have changed since they were read
+    private IReadOnlyList<CoverBlock>? readBlocks; // the blocks on the screen: the last reading's
+    private byte[]? readPixels; // the area's pixels they were read from (a copy, Width × Height × 4)
+    private readonly HashSet<int> touched = new(); // readBlocks whose pixels changed since: no cover until read again
+    private IReadOnlyList<CoverBlock>? textBlocks; // the blocks of what is shown translated (sent again by 다시 번역)
+    private readonly Dictionary<string, string> known = new(); // a block's text (Normalize) → its translation in this target
+    private readonly HashSet<string> asked = new(); // block texts already sent in this target: never sent again on their own
 
     /// The area with its line (live) and its covers, shown before the panel so the panel stays above it.
     private void ShowOverlay()
@@ -44,38 +47,52 @@ internal sealed partial class TranslateWindow
     {
         readIn = first.Ocr.Language;
         if (area.IsEmpty || first.Pixels.Length < area.Width * area.Height * 4) return;
-        readBlocks = CoverBlocks.Make(first.Ocr.Lines, first.Scale, first.Pixels, area.Width, area.Height);
+        Have(CoverBlocks.Make(first.Ocr.Lines, first.Scale, first.Pixels, area.Width, area.Height), first.Pixels);
     }
 
-    /// A translation of `blocks` starts: no covers until its pieces are in. Blocks of a new reading lie on the screen as
-    /// it is; the same blocks again (다시 번역, another target) keep whether the screen has moved off them since.
-    private void Covering(IReadOnlyList<CoverBlock>? blocks)
+    /// A reading's blocks and the pixels they were read from (copied: the array a live reading grabs into is filled
+    /// again by the next one) are what the covers lie on now.
+    private void Have(IReadOnlyList<CoverBlock> blocks, byte[] pixels)
     {
-        if (!ReferenceEquals(blocks, textBlocks)) stale = false;
-        textBlocks = blocks;
-        parts = null;
-        watch?.Stop();
+        int n = area.Width * area.Height * 4;
+        if (readPixels?.Length != n) readPixels = new byte[n];
+        Array.Copy(pixels, readPixels, n);
+        readBlocks = blocks;
+        touched.Clear();
         Covers();
     }
 
-    /// Its pieces came back (null: not in pieces that match the blocks, so no covers).
-    private void Covered(string[]? pieces)
+    /// A translation of `blocks` came back in `pieces` (null ones didn't come back whole): each kept by its block's text.
+    private void Learned(IReadOnlyList<CoverBlock>? blocks, string?[]? pieces)
     {
-        parts = pieces;
+        if (blocks is null || pieces is null) return;
+        for (int i = 0; i < blocks.Count && i < pieces.Length; i++)
+            if (pieces[i] is { } p) known[Normalize(blocks[i].Source)] = p;
         Covers();
-        if (pieces is not null && !live && !stale) Watch();
+        if (!live) Watch();
     }
 
-    // 한 번 번역 reads the area once: while its covers are up, the area's pixels are looked at every LiveSeconds (no OCR,
-    // no call) and the first change takes them off, as live translation's next reading would
+    /// The translations so far are of another target, engine or thinking level: none shown or kept.
+    private void Forget()
+    {
+        known.Clear();
+        asked.Clear();
+        Covers();
+    }
+
+    /// Blocks of the reading that are new to this target: sent once, with the rest of `blocks` (one call, every piece
+    /// in it, so each cover's words are of one translation).
+    private bool Unasked(IReadOnlyList<CoverBlock> blocks) =>
+        blocks.Any(b => Normalize(b.Source) is { Length: >= 2 } s && !known.ContainsKey(s) && !asked.Contains(s));
+
+    // 한 번 번역 reads the area once: while its covers are up, the area's pixels are compared every LiveSeconds with the
+    // ones it read (no OCR, no call), and a cover whose pixels differ comes off until they are back
     private DispatcherTimer? watch;
-    private string? watchSig;
     private byte[]? watchPixels;
     private bool looking;
 
     private void Watch()
     {
-        watchSig = null; // the screen as it is once the covers are up
         if (watch is null)
         {
             watch = new DispatcherTimer { Interval = tick.Interval };
@@ -87,26 +104,22 @@ internal sealed partial class TranslateWindow
 
     private async Task Look()
     {
-        if (looking) return;
+        if (looking || readBlocks is not { } blocks || readPixels is not { } was) return;
         looking = true;
         try
         {
             ScreenRect rect = area;
             byte[]? kept = watchPixels;
-            var (sig, px) = await Task.Run(() =>
+            var (hit, px) = await Task.Run(() =>
             {
                 byte[]? b = kept;
-                return ScreenGrab.Grab(rect, ref b) ? (Hash(b, rect), b) : ((string?)null, b);
+                return ScreenGrab.Grab(rect, ref b) ? (CoverBlocks.Touched(blocks, was, b!, rect.Width, rect.Height), b) : ((HashSet<int>?)null, b);
             });
             watchPixels = px;
-            if (sig is null) return;
-            if (watchSig is null) watchSig = sig;
-            else if (sig != watchSig)
-            {
-                watch?.Stop();
-                watchPixels = null;
-                Moved();
-            }
+            if (hit is null || !ReferenceEquals(blocks, readBlocks) || hit.SetEquals(touched)) return;
+            touched.Clear();
+            touched.UnionWith(hit);
+            Covers();
         }
         finally
         {
@@ -114,32 +127,25 @@ internal sealed partial class TranslateWindow
         }
     }
 
-    /// The screen under the covers may change unseen: off.
-    private void Moved()
+    /// The screen under every cover may change unseen (a pause, a reading in another language): all off until read.
+    private void Unseen()
     {
-        if (stale) return;
-        stale = true;
-        Covers();
-    }
-
-    /// Read again and the text is what is shown translated: its pieces back on, over the new reading's blocks (the text
-    /// may have moved) when they are the same blocks.
-    private void Recover()
-    {
-        if (!stale || parts is null || textBlocks is not { } was || readBlocks is not { } now || now.Count != was.Count) return;
-        for (int i = 0; i < now.Count; i++)
-            if (Normalize(now[i].Source) != Normalize(was[i].Source)) return;
-        textBlocks = now;
-        stale = false;
+        if (readBlocks is { } b) touched.UnionWith(Enumerable.Range(0, b.Count));
         Covers();
     }
 
     private void Covers()
     {
         if (overlay is null) return;
-        if (Settings.Current.TranslateCover && !paused && !stale && parts is { } p && textBlocks is { } b && p.Length == b.Count)
-            overlay.SetCovers(b.Zip(p, (block, piece) => (block, piece)).ToList());
-        else overlay.ClearCovers();
+        if (!Settings.Current.TranslateCover || paused || readBlocks is not { } b)
+        {
+            overlay.ClearCovers();
+            return;
+        }
+        var list = new List<(CoverBlock block, string text)>();
+        for (int i = 0; i < b.Count; i++)
+            if (!touched.Contains(i) && known.TryGetValue(Normalize(b[i].Source), out var t)) list.Add((b[i], t));
+        overlay.SetCovers(list);
     }
 
     private void ToggleCover()

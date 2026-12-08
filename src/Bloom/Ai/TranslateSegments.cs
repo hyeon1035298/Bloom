@@ -31,18 +31,31 @@ internal static partial class TranslateSegments
     /// marker are left out.
     public static string[]? Split(string answer, int count)
     {
-        if (count <= 0) return null;
+        var parts = Pieces(answer, count);
+        return parts.Length > 0 && parts.All(p => p is not null) ? parts.Select(p => p!).ToArray() : null;
+    }
+
+    /// The answer cut back into `count` pieces as far as it holds them: piece n is the text under marker n when the
+    /// marker after it is n + 1 (or, for the last, when none follows), so a dropped or merged marker costs only the pieces
+    /// round it; the others are null (and all of them when `count` is 0).
+    public static string?[] Pieces(string answer, int count)
+    {
+        var parts = new string?[Math.Max(0, count)];
         var marks = MarkerLine().Matches(answer);
-        if (marks.Count != count) return null;
-        var parts = new string[count];
-        for (int i = 0; i < count; i++)
+        var given = new bool[parts.Length];
+        for (int i = 0; i < marks.Count; i++)
         {
-            if (!int.TryParse(marks[i].Groups[1].Value, out int n) || n != i + 1) return null;
+            if (!int.TryParse(marks[i].Groups[1].Value, out int n) || n < 1 || n > parts.Length) continue;
+            bool again = given[n - 1];
+            given[n - 1] = true;
+            int next = i + 1 < marks.Count && int.TryParse(marks[i + 1].Groups[1].Value, out int m) ? m : 0;
+            // a marker past the last piece after it: the piece may go on into it
+            bool closed = i + 1 < marks.Count ? next == n + 1 && next <= parts.Length : n == parts.Length;
             int from = marks[i].Index + marks[i].Length;
-            int to = i + 1 < count ? marks[i + 1].Index : answer.Length;
+            int to = i + 1 < marks.Count ? marks[i + 1].Index : answer.Length;
             string part = answer[from..to].Trim();
-            if (part.Length == 0) return null;
-            parts[i] = part;
+            // a number given twice is no one's piece
+            parts[n - 1] = closed && !again && part.Length > 0 ? part : null;
         }
         return parts;
     }

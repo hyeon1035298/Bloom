@@ -118,14 +118,13 @@ internal sealed partial class TranslateWindow
         if (live)
         {
             lastPixels = null;
-            seen = "";
             settleNow = true;
             await Read();
             return;
         }
         try
         {
-            Moved();
+            Unseen();
             Status(Tr("화면을 읽는 중…", "Reading screen…"));
             ScreenRect rect = area;
             var px = await Task.Run(() => ScreenGrab.Grab(rect));
@@ -142,8 +141,9 @@ internal sealed partial class TranslateWindow
                 return;
             }
             readIn = r.Language;
-            readBlocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, px, rect.Width, rect.Height));
-            await Translate(r.Text.Trim(), readBlocks);
+            var blocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, px, rect.Width, rect.Height));
+            Have(blocks, px);
+            await Translate(r.Text.Trim(), blocks);
         }
         catch (Exception e)
         {

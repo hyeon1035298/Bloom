@@ -41,7 +41,6 @@ internal sealed partial class TranslateWindow : Window
     private readonly LanguageMenu menu = new();
     private CancellationTokenSource? running;
     private string text = ""; // what is being shown translated
-    private string seen = ""; // the last reading
     private string? lastPixels;
     private byte[]? grabbed; // the area's pixels: one array, filled again by every reading
     private string? readIn; // the language the last reading was read in (OcrOutput.Language)
@@ -297,7 +296,8 @@ internal sealed partial class TranslateWindow : Window
         running?.Cancel();
         var cts = running = new CancellationTokenSource();
         text = what;
-        Covering(blocks);
+        textBlocks = blocks;
+        foreach (var b in blocks ?? []) asked.Add(Normalize(b.Source));
         source.Text = Hangul.KeepAll(what);
         work.Working = true;
         Status(Tr("번역 중…", "Translating…"));
@@ -311,21 +311,34 @@ internal sealed partial class TranslateWindow : Window
         work.Working = false;
         if (result is not null)
         {
-            var parts = numbered ? TranslateSegments.Split(result, blocks!.Count) : null;
-            // Korean words stay whole when it wraps; pieces that didn't come back whole show here without covers
-            output.Text = Hangul.KeepAll(parts is not null ? string.Join("\n", parts) : numbered ? TranslateSegments.Strip(result) : result);
-            Covered(parts);
+            var pieces = numbered ? TranslateSegments.Pieces(result, blocks!.Count) : null;
+            // Korean words stay whole when it wraps; when a piece didn't come back whole the answer shows here as it came
+            // (its pieces that did come back still cover their blocks)
+            bool whole = pieces is not null && pieces.All(p => p is not null);
+            output.Text = Hangul.KeepAll(whole ? string.Join("\n", pieces!) : numbered ? TranslateSegments.Strip(result) : result);
+            Learned(blocks, pieces);
+            if (live && readBlocks is { Count: > 0 } all)
+            {
+                // live sends only the blocks new to it: the panel shows the whole area, each block's translation so far
+                source.Text = Hangul.KeepAll(string.Join("\n", all.Select(b => b.Source)));
+                output.Text = Hangul.KeepAll(string.Join("\n", all.Select(b => known.GetValueOrDefault(Normalize(b.Source))).OfType<string>()));
+            }
         }
         else if (error is { Length: > 0 }) output.Text = Hangul.KeepAll(error);
         Status();
     }
 
+    /// 다시 번역, or another target, engine or thinking level: what is shown translated, translated afresh (live, every
+    /// block of the last reading).
     private void Again()
     {
-        if (text.Length > 0) _ = Translate(text, textBlocks);
+        Forget();
+        if (live && readBlocks is { Count: > 0 } all) _ = Translate(string.Join("\n", all.Select(b => b.Source)), all);
+        else if (text.Length > 0) _ = Translate(text, textBlocks);
     }
 
-    /// Live: read the area; translate what changed once it reads the same twice in a row.
+    /// Live: read the area when its pixels change; translate the blocks not yet translated once two readings in a row
+    /// find them.
     private async Task Read()
     {
         if (paused || reading || QaTranslate is not null) return;
@@ -341,36 +354,44 @@ internal sealed partial class TranslateWindow : Window
             grabbed = pixels;
             if (grab is null || pixels is null) return;
             var (sig, ocr) = grab.Value;
+            IReadOnlyList<CoverBlock>? steady;
             if (sig != lastPixels)
             {
-                // something moved: read it; it is translated once a later reading finds it unchanged
+                // something moved: the covers over it come off at once, the others stay; then it is read
                 lastPixels = sig;
-                Moved(); // the covers lay over what was there: off until the new translation (or the same text) is in
+                if (readBlocks is { } was && readPixels is { } old)
+                {
+                    var hit = await Task.Run(() => CoverBlocks.Touched(was, old, pixels, rect.Width, rect.Height));
+                    if (ReferenceEquals(was, readBlocks))
+                    {
+                        touched.UnionWith(hit);
+                        Covers();
+                    }
+                }
                 // not made ready yet when a resume cleared lastPixels while this grab was out
                 var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
                 var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
                 if (r is null) return;
                 // the lines of the picture the OCR read (maybe twice the area's size), the colours of the area's own pixels
                 double scale = (double)w / rect.Width;
-                readBlocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, pixels, rect.Width, rect.Height));
+                var blocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, pixels, rect.Width, rect.Height));
+                var last = readBlocks;
+                Have(blocks, pixels); // the covers of the blocks still there, where they are now
                 if (readIn != r.Language)
                 {
                     readIn = r.Language;
                     if (!work.Working) Status();
                 }
-                bool settled = settleNow || Normalize(r.Text) == Normalize(seen);
+                // a block is sent once two readings in a row find it: text still being typed, or a clock, never is
+                var before2 = last?.Select(b => Normalize(b.Source)).ToHashSet();
+                steady = settleNow ? blocks : before2 is null ? null : blocks.Where(b => before2.Contains(Normalize(b.Source))).ToList();
                 settleNow = false;
-                seen = r.Text.Trim();
-                if (!settled) return;
             }
-            if (Normalize(seen).Length < 2) return;
-            if (Normalize(seen) == Normalize(text))
-            {
-                Recover(); // the same text where it was or moved: its translation back on it
-                return;
-            }
-            if (work.Working) return; // one call at a time; the next reading picks up what is new
-            await Translate(seen, readBlocks);
+            else steady = readBlocks; // unchanged since it was read: all of it holds still
+            // one call at a time, with only the blocks not yet translated; the next reading picks up what is new
+            if (steady is null || work.Working || !Unasked(steady)) return;
+            var send = steady.Where(b => !known.ContainsKey(Normalize(b.Source)) && !asked.Contains(Normalize(b.Source))).ToList();
+            await Translate(string.Join("\n", send.Select(b => b.Source)), send);
         }
         catch (Exception e)
         {
@@ -412,11 +433,12 @@ internal sealed partial class TranslateWindow : Window
         if (paused)
         {
             tick.Stop();
-            Moved(); // nothing reads the screen now: what the covers lie on may change unseen
+            Covers(); // nothing reads the screen now: what the covers lie on may change unseen
         }
         else
         {
             lastPixels = null;
+            Unseen(); // back once the first reading finds their text where it is now
             tick.Start();
         }
         Chrome();
