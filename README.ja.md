@@ -223,6 +223,8 @@ Bloom の AI は、この PC にインストールしてサインイン済みの
 
 AI に届くのは自分が送ったものだけです。質問、添付ファイル、Bloom Lens で選んだ画面の範囲、翻訳するテキスト、PC のツールが返した結果がそれにあたります。Claude がファイルを読み書きするのは、そのチャットのフォルダー (`%LOCALAPPDATA%\Bloom\ai\files\<chat>`) の中だけです。Codex と omp は自分ではファイルを扱わないため、テキストの添付はメッセージに入れ、作られたファイルは回答から保存します。
 
+翻訳方法に Google レンズを選ぶと、どのアカウントにもログインせず、翻訳範囲の画面の画像が AI の代わりに Google へ送信されます。
+
 <details>
 <summary>PC の操作、MCP サーバー、使用量の取得、トークンの記録、更新の確認</summary>
 
@@ -337,6 +339,8 @@ Bloom は MIT ライセンスです。[LICENSE](LICENSE) を参照してくだ�
 Bloom のインストーラーには、voidtools による Everything 1.4 ([voidtools.com](https://www.voidtools.com/)) が voidtools の署名のまま改変なしで同梱されています。インストール済みの Everything が実行中でない場合、Bloom はこれを使ってファイルを検索します。Everything は MIT ライセンスの下で提供される voidtools の別プログラムであり、内部に含まれる PCRE ライブラリは BSD-3-Clause です。ライセンス全文は Bloom のインストールフォルダ内の `Everything\License.txt` と [third_party/Everything](third_party/Everything) にあります。
 
 Bloom Lensの文字読み取りには、PaddlePaddleのPaddleOCR PP-OCRv5モデルを使っています。RapidOCRがONNXに変換して公開したファイルをそのまま同梱し、MicrosoftのONNX Runtimeで実行しています。モデルはApache-2.0、ONNX RuntimeはMITライセンスです。どちらもBloomのMITライセンスには含まれません。ライセンス全文は、Bloomのインストールフォルダ内の`Ocr\License.txt`と`Ocr\OnnxRuntime`のほか、[third_party/RapidOCR](third_party/RapidOCR)と[third_party/OnnxRuntime](third_party/OnnxRuntime)にもあります。
+
+Google レンズでの翻訳では、翻訳範囲の画面の画像を Chrome のレンズオーバーレイが使うアドレスに送信します。リクエストの作成と応答の読み取りは Bloom 自身で行っており、Chromium の lens_server_proto (BSD-3-Clause) のメッセージ形式と、Bropines による chrome-lens-py (MIT) のリクエスト形式を参考にしています。どちらのコードも含まれておらず、それぞれのライセンス全文は [third_party/GoogleLens](third_party/GoogleLens) にあります。Google レンズは Google のサービスであり、Bloom は Google とは関係ありません。
 
 デザインラボの Extract Taste は Julien Thibeaut の extract-taste から取り入れたページスクリプトとキャンバステンプレートを使い、Device Frames は同じ作者の device-frames にある寸法に沿って描きます。どちらも MIT ライセンスで、全文は [third_party/ExtractTaste](third_party/ExtractTaste) と [third_party/DeviceFrames](third_party/DeviceFrames) にあります。
 

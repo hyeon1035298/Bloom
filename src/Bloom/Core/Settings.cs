@@ -138,6 +138,8 @@ internal sealed class Settings
     public string TranslateGptEffort { get; set; } = "minimal"; // fitted to the model's lowest it takes
     public string TranslateTo { get; set; } = "auto"; // auto (Korean → English, else → Korean; Translator.TargetFor) | an OcrLanguages tag
     public bool TranslateCover { get; set; } = true; // 제자리 번역: the translation over the original text (번역 창's 덮기, D)
+    public string TranslateWay { get; set; } = "ai"; // 번역 방식: ai (the OCR's text to the AI) | lens (the picture to Google Lens; Ocr.GoogleLens)
+    public bool LensConsent { get; set; } // Google 렌즈's risks shown and agreed to (LensConsent), asked once
     public double LiveSeconds { get; set; } = 1.5; // realtime translation: how often the area is read
     // 알림: Claude Code / Codex turns and plan limits as cards in a screen corner (App\Notices.cs)
     public bool Notices { get; set; } = true;

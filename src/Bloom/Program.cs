@@ -132,6 +132,10 @@ internal static class Program
                 case "--qa-live-seconds" when i + 1 < args.Length:
                     opt.LiveSeconds = int.Parse(args[++i]);
                     break;
+                case "--qa-lens" when i + 2 < args.Length:
+                    opt.LensQa = args[(i + 1)..].TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+                    i += opt.LensQa.Length;
+                    break;
                 case "--qa-translate":
                     opt.QaTranslate = true;
                     break;

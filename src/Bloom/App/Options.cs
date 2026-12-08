@@ -28,6 +28,7 @@ internal sealed class Options
     public bool QaTranslate; // --qa-translate: and translate one line with each engine
     public string[]? OcrSheet; // --qa-ocr <out.txt> --qa-ocr-sheet <png> <truth.json>: both OCR engines on a sample sheet instead (Captures.OcrBench)
     public string? SpaceDir, SpacePath; // --qa-space <dir> --qa-space-path <folder>
+    public string[]? LensQa; // --qa-lens <dir> <png>…: each picture translated by Google Lens and by the AI for real (Captures.LensQa)
     public string? Lang; // --lang ko|en: this run's language whatever the settings say (dev, QA)
     public int? MeasureSeconds; // --qa-measure <s>: run as usual (notice cards off-screen, no sounds), write memory.txt, quit
     public int? SummonRounds; // --qa-summon <n>: n cold + warm openings timed (SummonBench), summon.txt, quit
@@ -41,7 +42,7 @@ internal sealed class Options
     /// foreground (Native.Unattended). `--demo` alone is recorded by a person.
     public bool Unattended => CaptureDir is not null || GlassFile is not null || ChromeDir is not null || ChatFile is not null || WarmFile is not null
         || PasteFile is not null || OcrFile is not null || LiveDir is not null || SpaceDir is not null || MeasureSeconds is not null || SummonRounds is not null
-        || ResponsiveRounds is not null || MdBenchFile is not null || AfterUnattended;
+        || ResponsiveRounds is not null || MdBenchFile is not null || LensQa is not null || AfterUnattended;
 }
 
 /// Owns the services and the window and carries out commands.

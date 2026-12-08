@@ -223,6 +223,8 @@ Bloom's AI uses the official CLIs installed and signed in on this PC, or API key
 
 Only what you send reaches the AI, which means your question, attached files, the screen area picked with Bloom Lens, the text to translate and what the PC tool returns. Claude reads and writes files only inside that chat's folder (`%LOCALAPPDATA%\Bloom\ai\files\<chat>`). Codex and omp don't handle files themselves, so text attachments go in the message and files they make are saved from the answer.
 
+If you choose Google Lens as the translation method, an image of the translation area is sent to Google instead of the AI, without signing in to any account.
+
 <details>
 <summary>PC actions, MCP servers, usage lookups, token logs and update checks</summary>
 
@@ -337,6 +339,8 @@ The taskbar add-on PillTaskbar ([source](https://github.com/hyeon1035298/PillTas
 The setup includes Everything 1.4 by voidtools ([voidtools.com](https://www.voidtools.com/)), unmodified and signed by voidtools. Bloom uses it to find files when your installed Everything is not running. Everything is a separate program by voidtools under the MIT license, and the PCRE library inside it is under BSD-3-Clause. The full text is in `Everything\License.txt` in Bloom's install folder and in [third_party/Everything](third_party/Everything).
 
 Bloom Lens uses PaddlePaddle's PaddleOCR PP-OCRv5 model to read text. It includes the unmodified ONNX files converted by RapidOCR and runs them with Microsoft's ONNX Runtime. The model is under Apache-2.0, and ONNX Runtime is under the MIT license. Neither is covered by Bloom's MIT license. The full text is in `Ocr\License.txt` and `Ocr\OnnxRuntime` in Bloom's install folder, and in [third_party/RapidOCR](third_party/RapidOCR) and [third_party/OnnxRuntime](third_party/OnnxRuntime).
+
+Google Lens translation sends an image of the translation area to the same address Chrome's Lens overlay uses. Bloom builds the request and reads the response itself, following the message formats in Chromium's lens_server_proto (BSD-3-Clause) and the request used in chrome-lens-py by Bropines (MIT). No code from either project is included, and both license texts are in [third_party/GoogleLens](third_party/GoogleLens). Google Lens is a Google service, and Bloom is not affiliated with Google.
 
 Design Lab's Extract Taste uses the page script and canvas template from Julien Thibeaut's extract-taste, and Device Frames draws using the dimensions from the same author's device-frames. Both are under the MIT license, and the full license texts are in [third_party/ExtractTaste](third_party/ExtractTaste) and [third_party/DeviceFrames](third_party/DeviceFrames).
 

@@ -32,6 +32,15 @@ internal sealed partial class TranslateWindow
     private IReadOnlyList<CoverBlock>? textBlocks; // the blocks of what is shown translated (sent again by 다시 번역)
     private readonly Dictionary<string, string> known = new(); // a block's text (Normalize) → its translation in this target
     private readonly HashSet<string> asked = new(); // block texts already sent in this target: never sent again on their own
+    private readonly HashSet<string> retried = new(); // asked texts whose translation didn't come back, let go once
+
+    /// Sent blocks whose translation didn't come back (the call failed, or its piece was lost): asked again by the next
+    /// reading, once each, so a block the model keeps dropping doesn't cost a call every reading.
+    private void Unask(IEnumerable<CoverBlock> sent)
+    {
+        foreach (var b in sent)
+            if (Normalize(b.Source) is var s && !known.ContainsKey(s) && retried.Add(s)) asked.Remove(s);
+    }
 
     /// The area with its line (live) and its covers, shown before the panel so the panel stays above it.
     private void ShowOverlay()
@@ -129,6 +138,7 @@ internal sealed partial class TranslateWindow
     {
         known.Clear();
         asked.Clear();
+        retried.Clear();
         Covers();
     }
 
@@ -145,6 +155,7 @@ internal sealed partial class TranslateWindow
 
     private void Watch()
     {
+        if (closed) return; // an answer that came after the window closed: nothing to watch for
         if (watch is null)
         {
             watch = new DispatcherTimer { Interval = tick.Interval };
@@ -191,10 +202,10 @@ internal sealed partial class TranslateWindow
     private void Covers()
     {
         if (overlay is null) return;
-        if (!Settings.Current.TranslateCover || paused || readBlocks is not { } b)
+        if (!CoverOn || paused || readBlocks is not { } b)
         {
             overlay.ClearCovers();
-            Note(!Settings.Current.TranslateCover ? "off" : paused ? "paused" : "no reading");
+            Note(!CoverOn ? "off" : paused ? "paused" : "no reading");
             return;
         }
         var list = new List<(CoverBlock block, string text)>();
@@ -218,6 +229,9 @@ internal sealed partial class TranslateWindow
         coverState = state;
         Log.Write("translate covers: " + state);
     }
+
+    /// Live translation always covers: its panel shows no translation of its own. 한 번 번역 follows 덮기 (D).
+    private bool CoverOn => live || Settings.Current.TranslateCover;
 
     private void ToggleCover()
     {
@@ -255,6 +269,12 @@ internal sealed partial class TranslateWindow
 
     /// QA: the blocks' texts and the translations kept for them, and the panel's.
     public string KnownForQa => string.Join("\n", known.Select(k => $"{k.Key} => {k.Value}")) + "\n-- panel\n" + output.Text;
+
+    /// QA: the first 한 번 번역 of a picture given (null without one), to wait for it.
+    public Task? OnceForQa { get; private set; }
+
+    /// QA: the status line as it reads now.
+    public string StatusForQa => status.Text;
 
     /// QA: the overlay as it is now (null without an area).
     public TranslateOverlay? OverlayForQa => overlay;

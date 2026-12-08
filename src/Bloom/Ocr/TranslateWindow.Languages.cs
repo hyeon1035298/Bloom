@@ -119,6 +119,7 @@ internal sealed partial class TranslateWindow
         {
             lastPixels = null;
             settleNow = true;
+            readGen++;
             await Read();
             return;
         }
@@ -133,17 +134,7 @@ internal sealed partial class TranslateWindow
                 Status();
                 return;
             }
-            var (big, w, h, scale) = await Task.Run(() => ScreenGrab.ForOcr(px, rect.Width, rect.Height));
-            var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
-            if (r is null || r.Text.Trim().Length == 0)
-            {
-                Status(Tr("인식된 글자 없음", "No text recognized"));
-                return;
-            }
-            readIn = r.Language;
-            var blocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, px, rect.Width, rect.Height));
-            Have(blocks, px);
-            await Translate(r.Text.Trim(), blocks);
+            await Once(px);
         }
         catch (Exception e)
         {

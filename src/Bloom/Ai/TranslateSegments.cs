@@ -26,6 +26,19 @@ internal static partial class TranslateSegments
         return sb.ToString();
     }
 
+    /// How many of `pieces`, from the first, Join puts in at most `most` characters (at least one: a longer one is cut
+    /// by the call as any text is).
+    public static int Fitting(IReadOnlyList<string> pieces, int most)
+    {
+        int length = 0;
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            length += (i > 0 ? 1 : 0) + Marker(i + 1).Length + 1 + pieces[i].Trim().Length;
+            if (length > most) return Math.Max(1, i);
+        }
+        return pieces.Count;
+    }
+
     /// The answer cut back into `count` pieces; null unless it holds exactly markers 1 … count in order, each followed by
     /// some text (a piece dropped, merged or added means the pieces no longer match their places). Words before the first
     /// marker are left out.

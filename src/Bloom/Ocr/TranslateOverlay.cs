@@ -140,6 +140,9 @@ internal sealed class TranslateOverlay : Window
         covers.BeginAnimation(OpacityProperty, new DoubleAnimation(shown ? 1 : 0, shown ? FadeIn : FadeOut));
     }
 
+    /// QA: how much the covers show now (0 faded out, 1 in).
+    public double CoversOpacityForQa => covers.Opacity;
+
     public bool CoversShown
     {
         get => covers.Visibility == Visibility.Visible;

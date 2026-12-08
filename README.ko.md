@@ -226,6 +226,8 @@ AI 기능은 이 PC에 설치하고 로그인한 공식 CLI를 씁니다. 로그
 
 AI에게는 사용자가 직접 보낸 것(질문, 첨부한 파일, Bloom Lens로 고른 화면, 번역할 글)과 PC 작업 도구가 돌려준 결과만 전달됩니다. Claude는 대화별 폴더 `%LOCALAPPDATA%\Bloom\ai\files\<대화>` 안에서 파일을 읽고 씁니다. ChatGPT(Codex)와 omp에서는 텍스트 첨부를 메시지에 넣고, 만든 파일은 답에서 꺼내 저장합니다.
 
+번역 방식으로 Google 렌즈를 고르면 계정에 로그인하지 않고 번역 범위의 화면 이미지를 AI 대신 Google로 보냅니다.
+
 ### PC 작업과 승인
 
 Bloom은 이 PC 안에서만 열리는 MCP 서버(`Bloom.exe --mcp`, 이 Windows 사용자만 여는 named pipe)로 `pc` 도구 하나를 AI에게 줍니다. 할 수 있는 일은 5묶음이고, 설정 › PC 작업 · MCP에서 묶음마다 켜고 끕니다.
@@ -330,6 +332,8 @@ Bloom은 MIT 라이선스입니다([LICENSE](LICENSE)).
 Bloom 설치 파일에는 voidtools가 서명한 Everything 1.4([voidtools.com](https://www.voidtools.com/))가 원본 그대로 들어 있습니다. 설치된 Everything이 실행 중이 아닐 때 Bloom이 이 프로그램으로 파일을 찾습니다. Everything은 MIT 라이선스를 따르는 voidtools의 별도 프로그램이고, 그 안의 PCRE는 BSD-3-Clause입니다. 라이선스 전문은 Bloom 설치 폴더의 `Everything\License.txt`와 [third_party/Everything](third_party/Everything)에 있습니다.
 
 Bloom Lens의 글자 읽기에는 PaddlePaddle의 PaddleOCR PP-OCRv5 모델을 씁니다. RapidOCR가 ONNX로 바꿔 공개한 파일을 수정 없이 넣었고, Microsoft의 ONNX Runtime으로 실행합니다. 모델은 Apache-2.0, ONNX Runtime은 MIT 라이선스입니다. 둘 다 Bloom의 MIT 라이선스에는 포함되지 않습니다. 라이선스 전문은 Bloom 설치 폴더의 `Ocr\License.txt`, `Ocr\OnnxRuntime`과 [third_party/RapidOCR](third_party/RapidOCR), [third_party/OnnxRuntime](third_party/OnnxRuntime)에 있습니다.
+
+Google 렌즈 번역은 번역 범위의 화면 이미지를 Chrome의 렌즈 오버레이가 쓰는 주소로 보냅니다. 요청을 만들고 응답을 읽는 과정은 Bloom이 직접 처리하며, Chromium의 lens_server_proto (BSD-3-Clause) 메시지 형식과 Bropines의 chrome-lens-py (MIT) 요청 방식을 참고했습니다. 두 프로젝트의 코드는 포함하지 않았으며, 라이선스 전문은 [third_party/GoogleLens](third_party/GoogleLens)에 있습니다. Google 렌즈는 Google의 서비스이며, Bloom은 Google과 관련이 없습니다.
 
 디자인 실험실의 Extract Taste는 Julien Thibeaut의 extract-taste에서 가져온 페이지 스크립트와 캔버스 틀을 쓰고, Device Frames는 같은 저자의 device-frames에 적힌 치수를 따라 그립니다. 둘 다 MIT 라이선스이고, 전문은 [third_party/ExtractTaste](third_party/ExtractTaste)와 [third_party/DeviceFrames](third_party/DeviceFrames)에 있습니다.
 

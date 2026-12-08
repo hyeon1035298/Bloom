@@ -116,6 +116,13 @@ internal sealed partial class Host
                     await SearchImage(l);
                     return;
             }
+            if (kind == "translate" && Ocr.TranslateWindow.LensWay)
+            {
+                // Google Lens reads the picture itself: no reading here first
+                Window.Dismiss();
+                new Ocr.TranslateWindow(this, l.Rect, null, false, picture: l.Pixels()).Show();
+                return;
+            }
             var (px, w, h, _) = Ocr.ScreenGrab.ForOcr(l.Pixels(), l.Rect.Width, l.Rect.Height);
             var r = await Ocr.Ocr.Recognize(px, w, h, OcrLanguage());
             if (r is null || r.Text.Trim().Length == 0)

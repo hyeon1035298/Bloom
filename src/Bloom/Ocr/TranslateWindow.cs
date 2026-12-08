@@ -42,22 +42,28 @@ internal sealed partial class TranslateWindow : Window
     private CancellationTokenSource? running;
     private string text = ""; // what is being shown translated
     private string? lastPixels;
+    private bool closed;
     private byte[]? grabbed; // the area's pixels: one array, filled again by every reading
     private string? readIn; // the language the last reading was read in (OcrOutput.Language)
     private int calls;
     private bool paused, reading;
+    private int readGen; // live: counts the times the area is to be read afresh (another reading language, way or target)
     private bool settleNow; // the reading language changed: the next reading is translated without waiting for a second
 
-    public TranslateWindow(Host host, ScreenRect area, string? text, bool live, OcrReading? first = null)
+    /// `text` translated by the AI (with `first`, the OCR's reading it came from), or `picture`, the area's pixels, read
+    /// and translated whichever way is set (Google 렌즈 needs no reading first); live reads the area itself.
+    public TranslateWindow(Host host, ScreenRect area, string? text, bool live, OcrReading? first = null, byte[]? picture = null)
     {
         this.host = host;
         this.area = area;
         this.live = live;
         Title = live ? Tr("Bloom 실시간 번역", "Bloom Live Translation") : Tr("Bloom 번역", "Bloom Translation");
-        Width = 440;
-        Height = 260;
-        MinWidth = 300;
-        MinHeight = 150;
+        // live is its head alone: the translation lies over the text, and the panel only says how it goes
+        Width = live ? LiveWidth : 440;
+        Height = live ? LiveHeight : 260;
+        MinWidth = live ? LiveMinWidth : 300;
+        MinHeight = live ? LiveHeight : 150;
+        if (live) MaxHeight = LiveHeight;
         Topmost = true;
         ShowInTaskbar = false;
         ShowActivated = !live;
@@ -69,13 +75,16 @@ internal sealed partial class TranslateWindow : Window
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 40, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
 
         var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeadHeight) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+        if (!live)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+        }
 
-        // head: what it is, the engine, the target, close
+        // head: what it is, the way and the engine, the languages, close (live: the status between, pause among the chips)
         var head = new Grid { Margin = new Thickness(14, 0, 8, 0) };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -125,24 +134,36 @@ internal sealed partial class TranslateWindow : Window
         var body = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
         body.Children.Add(output);
         body.Children.Add(source);
-        var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Template = Launcher.ThinScroll(), Focusable = false };
-        Grid.SetRow(scroll, 2);
-        grid.Children.Add(scroll);
-
-        var footLine = new SmoothBorder { Background = Theme.P.Line };
-        Grid.SetRow(footLine, 3);
-        grid.Children.Add(footLine);
-        // the status cut short before the buttons in a narrow panel, never under them
-        var foot = new Grid { Margin = new Thickness(14, 0, 10, 0) };
-        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         status = Theme.T("", 11.5, Theme.P.TextFaint);
         status.TextTrimming = TextTrimming.CharacterEllipsis;
-        foot.Children.Add(status);
-        Grid.SetColumn(actionsBar, 1);
-        foot.Children.Add(actionsBar);
-        Grid.SetRow(foot, 4);
-        grid.Children.Add(foot);
+        if (live)
+        {
+            // one row: the status cut short between the name and the chips, on the name's baseline (its smaller letters
+            // centred on their own sit StatusDrop px above it)
+            status.VerticalAlignment = VerticalAlignment.Center;
+            status.Margin = new Thickness(10, 2 * StatusDrop, 8, 0);
+            Grid.SetColumn(status, 1);
+            head.Children.Add(status);
+        }
+        else
+        {
+            var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Template = Launcher.ThinScroll(), Focusable = false };
+            Grid.SetRow(scroll, 2);
+            grid.Children.Add(scroll);
+
+            var footLine = new SmoothBorder { Background = Theme.P.Line };
+            Grid.SetRow(footLine, 3);
+            grid.Children.Add(footLine);
+            // the status cut short before the buttons in a narrow panel, never under them
+            var foot = new Grid { Margin = new Thickness(14, 0, 10, 0) };
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            foot.Children.Add(status);
+            Grid.SetColumn(actionsBar, 1);
+            foot.Children.Add(actionsBar);
+            Grid.SetRow(foot, 4);
+            grid.Children.Add(foot);
+        }
 
         frame = new SmoothBorder { Child = grid };
         Content = frame;
@@ -165,6 +186,7 @@ internal sealed partial class TranslateWindow : Window
         Theme.Changed += Paint;
         Closed += (_, _) =>
         {
+            closed = true;
             Theme.Changed -= Paint;
             tick.Stop();
             running?.Cancel();
@@ -174,6 +196,7 @@ internal sealed partial class TranslateWindow : Window
         if (first is not null) Take(first);
         Chrome();
         if (text is not null) _ = Translate(text, readBlocks);
+        else if (picture is not null && !area.IsEmpty) OnceForQa = Once(picture);
         if (live)
         {
             status.Text = Tr("화면을 읽는 중…", "Reading screen…");
@@ -206,7 +229,7 @@ internal sealed partial class TranslateWindow : Window
             Win32.SetWindowPos(h, Win32.HWND_TOPMOST, wa.Left + (wa.Right - wa.Left - cw) / 2, wa.Top + (wa.Bottom - wa.Top - ch) / 3, cw, ch, 0);
             return;
         }
-        int w = (int)Math.Round(Math.Clamp(area.Width / s, 340, 620) * s);
+        int w = (int)Math.Round((live ? Width : Math.Clamp(area.Width / s, 340, 620)) * s);
         int hgt = (int)Math.Round(Height * s);
         int gap = (int)(8 * s);
         int x = Math.Clamp(area.X, wa.Left, Math.Max(wa.Left, wa.Right - w));
@@ -220,33 +243,50 @@ internal sealed partial class TranslateWindow : Window
     private void Chrome()
     {
         chips.Children.Clear();
+        // the way first (only with an area: Google Lens reads a picture); the AI's engine and thinking level in 한 번 번역
+        // while the AI translates (live keeps its row to the way, the languages and 멈춤; the status names the engine)
+        if (!area.IsEmpty)
+            chips.Children.Add(Chip(WayName(UseLens), Tr("번역 방식 바꾸기 (AI 또는 Google 렌즈, 설정에도 저장됩니다)", "Switch translation method (AI or Google Lens, also saved in Settings)"), ToggleWay));
         string provider = Translator.Provider();
-        chips.Children.Add(Chip(Translator.Label(provider), Tr("번역 엔진 바꾸기 (설정에도 저장됩니다)", "Change translation engine (also saved to Settings)"), () =>
+        if (!live && !UseLens)
         {
-            Settings.Current.TranslateProvider = AiModels.Next(Translator.Providers(), provider);
-            Settings.Save();
-            Chrome();
-            Again();
-        }));
-        var levels = Translator.Levels(provider);
-        if (levels.Length > 0 && Translator.Effort(provider) is { } effort)
-        {
-            var levelChip = Chip(Tr($"생각 {AiModels.EffortName(effort)}", $"Thinking: {AiModels.EffortName(effort)}"), Tr("생각 수준 (높을수록 느리고 사용량이 많습니다 · 설정에도 저장됩니다)", "Thinking level (higher levels are slower and use more quota · also saved to Settings)"), () =>
+            var engineChip = Chip(Translator.Label(provider), Tr("번역 엔진 바꾸기 (설정에도 저장됩니다)", "Change translation engine (also saved to Settings)"), () =>
             {
-                Translator.SetEffort(provider, AiModels.Next(levels, effort));
+                Settings.Current.TranslateProvider = AiModels.Next(Translator.Providers(), provider);
+                Settings.Save();
                 Chrome();
                 Again();
             });
-            levelChip.Margin = new Thickness(6, 0, 0, 0);
-            chips.Children.Add(levelChip);
+            if (chips.Children.Count > 0) engineChip.Margin = new Thickness(6, 0, 0, 0);
+            chips.Children.Add(engineChip);
+            var levels = Translator.Levels(provider);
+            if (levels.Length > 0 && Translator.Effort(provider) is { } effort)
+            {
+                var levelChip = Chip(Tr($"생각 {AiModels.EffortName(effort)}", $"Thinking: {AiModels.EffortName(effort)}"), Tr("생각 수준 (높을수록 느리고 사용량이 많습니다 · 설정에도 저장됩니다)", "Thinking level (higher levels are slower and use more quota · also saved to Settings)"), () =>
+                {
+                    Translator.SetEffort(provider, AiModels.Next(levels, effort));
+                    Chrome();
+                    Again();
+                });
+                levelChip.Margin = new Thickness(6, 0, 0, 0);
+                chips.Children.Add(levelChip);
+            }
         }
         LanguageChips();
 
         actionsBar.Children.Clear();
-        if (!area.IsEmpty) actionsBar.Children.Add(CoverButton());
-        actionsBar.Children.Add(Button(Tr("복사", "Copy"), "Ctrl+C", Copy));
-        if (live) actionsBar.Children.Add(Button(paused ? Tr("다시 읽기", "Resume") : Tr("멈춤", "Pause"), "Space", TogglePause));
-        else actionsBar.Children.Add(Button(Tr("다시 번역", "Retranslate"), "Ctrl+R", Again));
+        if (live)
+        {
+            var pause = Button(paused ? Tr("다시 읽기", "Resume") : Tr("멈춤", "Pause"), "Space", TogglePause);
+            WindowChrome.SetIsHitTestVisibleInChrome(pause, true);
+            chips.Children.Add(pause);
+        }
+        else
+        {
+            if (!area.IsEmpty) actionsBar.Children.Add(CoverButton());
+            actionsBar.Children.Add(Button(Tr("복사", "Copy"), "Ctrl+C", Copy));
+            actionsBar.Children.Add(Button(Tr("다시 번역", "Retranslate"), "Ctrl+R", Again));
+        }
         Status();
     }
 
@@ -283,11 +323,18 @@ internal sealed partial class TranslateWindow : Window
 
     private void Status(string? note = null)
     {
-        string who = Translator.Who(Translator.Provider());
-        // the language read before how often (it changes; the line is cut at its end in a narrow panel)
+        // the language read before how often (it changes; the line is cut at its end in a narrow panel, whole in its tip)
         string read = OcrLanguages.Find(readIn) is { } l ? " · " + Tr($"{l.Name}로 읽음", $"Read in {l.Name}") : "";
-        status.Text = note ?? (calls == 1 ? Tr($"{who} · 호출 1회", $"{who} · 1 call") : Tr($"{who} · 호출 {calls}회", $"{who} · {calls} calls")) + read + (live ? paused ? Tr(" · 멈춤", " · Paused") : Tr($" · {tick.Interval.TotalSeconds:0.#}초마다 읽기", $" · Reading every {tick.Interval.TotalSeconds:0.#}s") : "");
+        status.Text = note ?? WhoAndCalls() + read + (live ? paused ? Tr(" · 멈춤", " · Paused") : Tr($" · {tick.Interval.TotalSeconds:0.#}초마다 읽기", $" · Reading every {tick.Interval.TotalSeconds:0.#}s") : "");
+        status.ToolTip = status.Text;
     }
+
+    /// The live panel's size: its head and the line under it, wide enough for the chips and some of the status.
+    private const double HeadHeight = 40, LiveHeight = HeadHeight + 1, LiveWidth = 620, LiveMinWidth = 480;
+
+    /// How far the live row's status is moved down onto the name's baseline (DIPs; its top margin is twice this, as it is
+    /// centred).
+    private const double StatusDrop = 2;
 
     // ── work ────────────────────────────────────────────────────────────────────────────────────
     /// `blocks`: the reading's blocks, sent as numbered pieces in the same one call so each comes back for its cover.
@@ -297,13 +344,16 @@ internal sealed partial class TranslateWindow : Window
         var cts = running = new CancellationTokenSource();
         text = what;
         textBlocks = blocks;
+        bool numbered = blocks is { Count: > 0 };
+        // as many blocks as one call takes whole (Translator.MostText): a marker is never cut; live sends the rest with
+        // the next reading
+        if (numbered) blocks = blocks!.Take(TranslateSegments.Fitting(blocks!.Select(b => b.Source).ToList(), Translator.MostText)).ToList();
         foreach (var b in blocks ?? []) asked.Add(Normalize(b.Source));
         source.Text = Hangul.KeepAll(what);
         work.Working = true;
         Status(Tr("번역 중…", "Translating…"));
         string provider = Translator.Provider();
         string target = Translator.TargetFor(what, Settings.Current.TranslateTo);
-        bool numbered = blocks is { Count: > 0 };
         string ask = numbered ? TranslateSegments.Join(blocks!.Select(b => b.Source).ToList()) : what;
         calls++;
         var (result, error) = QaTranslate is { } fake ? await fake(ask) : await Translator.Run(ask, provider, target, cts.Token, numbered);
@@ -318,6 +368,7 @@ internal sealed partial class TranslateWindow : Window
             bool whole = pieces is not null && pieces.All(p => p is not null);
             output.Text = Hangul.KeepAll(whole ? string.Join("\n", pieces!) : numbered ? TranslateSegments.Strip(result) : result);
             Learned(blocks, pieces);
+            if (pieces is not null) Unask(blocks!.Where((_, i) => pieces[i] is null));
             if (live && readBlocks is { Count: > 0 } all)
             {
                 // live sends only the blocks new to it: the panel shows the whole area, each block's translation so far
@@ -325,7 +376,18 @@ internal sealed partial class TranslateWindow : Window
                 output.Text = Hangul.KeepAll(string.Join("\n", all.Select(b => known.GetValueOrDefault(Normalize(b.Source))).OfType<string>()));
             }
         }
-        else if (error is { Length: > 0 }) output.Text = Hangul.KeepAll(error);
+        else Unask(blocks ?? []);
+        if (result is null && error is { Length: > 0 })
+        {
+            output.Text = Hangul.KeepAll(error);
+            if (live)
+            {
+                // no panel for it: its first line on the status line, the whole in the line's tip
+                Status(error.Split('\n')[0]);
+                status.ToolTip = error;
+                return;
+            }
+        }
         Status();
     }
 
@@ -333,6 +395,11 @@ internal sealed partial class TranslateWindow : Window
     /// block of the last reading).
     private void Again()
     {
+        if (UseLens)
+        {
+            Afresh(); // Lens reads and translates in one call: the picture goes again
+            return;
+        }
         Forget();
         if (live && readBlocks is { Count: > 0 } all) _ = Translate(string.Join("\n", all.Select(b => b.Source)), all);
         else if (text.Length > 0) _ = Translate(text, textBlocks);
@@ -355,23 +422,26 @@ internal sealed partial class TranslateWindow : Window
             grabbed = pixels;
             if (grab is null || pixels is null) return;
             var (sig, ocr) = grab.Value;
+            if (UseLens)
+            {
+                await LiveLens(sig, pixels, rect);
+                return;
+            }
             IReadOnlyList<CoverBlock>? steady;
             if (sig != lastPixels)
             {
                 // something moved: the covers over it come off at once, the others stay; then it is read
                 lastPixels = sig;
-                if (readBlocks is { } was && readPixels is { } old)
-                {
-                    var hit = await Task.Run(() => CoverBlocks.Touched(was, old, pixels, rect.Width, rect.Height));
-                    if (ReferenceEquals(was, readBlocks))
-                    {
-                        touched.UnionWith(hit);
-                        Covers();
-                    }
-                }
+                await TakeOffChanged(pixels, rect);
                 // not made ready yet when a resume cleared lastPixels while this grab was out
                 var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
+                int gen = readGen;
                 var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
+                if (gen != readGen)
+                {
+                    lastPixels = null; // read in the language before: the next reading is the one to settle on
+                    return;
+                }
                 if (r is null)
                 {
                     lastPixels = null; // read again next time: the covers it took off come back only with a reading
@@ -464,7 +534,7 @@ internal sealed partial class TranslateWindow : Window
             case Key.Escape:
                 Close();
                 break;
-            case Key.C when ctrl:
+            case Key.C when ctrl && !live:
                 Copy();
                 break;
             case Key.R when ctrl && !live:
@@ -473,7 +543,7 @@ internal sealed partial class TranslateWindow : Window
             case Key.Space when live:
                 TogglePause();
                 break;
-            case Key.D when !area.IsEmpty && Keyboard.Modifiers == ModifierKeys.None:
+            case Key.D when !live && !area.IsEmpty && Keyboard.Modifiers == ModifierKeys.None:
                 ToggleCover();
                 break;
             default:

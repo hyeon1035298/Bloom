@@ -42,9 +42,10 @@ internal static class RapidOcr
     /// ~100 ms with 1, ~60 with 2 and ~45 with 4 (measured); 2 keeps most of the gain.
     public const int Threads = 2;
 
-    /// Recognition models kept loaded (13 to 19 MB each): the one read with and the one before it, so a page in another
-    /// script and the automatic language's own model don't load in turn.
-    public const int KeptRecognizers = 2;
+    /// Recognition models kept loaded (13 to 19 MB each): all of them, as 자동 may read one page with each (unsure text
+    /// no other model reads better is read again with every one, reading after reading; with fewer kept each of those
+    /// readings loaded them from disk again). Only the reader process holds them, and it ends when idle.
+    public static readonly int KeptRecognizers = AutoModels.Models.Count;
 
     private static readonly object Gate = new();
     private static RapidOcrDetector? detector;

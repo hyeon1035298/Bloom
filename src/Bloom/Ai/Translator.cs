@@ -136,11 +136,14 @@ internal static class Translator
               "put its marker, exactly as given and on a line of its own, before its translation, in the same order. Never merge, split, drop or add segments or markers."
             : "");
 
+    /// The most text one call sends (characters); the rest is cut off.
+    public const int MostText = 6000;
+
     /// → (translation, null) or (null, error). `numbered`: the text is TranslateSegments.Join's, and so is the answer.
     public static async Task<(string? text, string? error)> Run(string text, string provider, string target, CancellationToken ct, bool numbered = false)
     {
         text = text.Trim();
-        if (text.Length > 6000) text = text[..6000];
+        if (text.Length > MostText) text = text[..MostText];
         string prompt = Prompt(target, numbered);
         string name = "translate-" + target + (numbered ? "-numbered" : ""); // one instructions file a prompt (Codex)
         if (provider == "chatgpt")

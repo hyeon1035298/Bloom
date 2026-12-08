@@ -54,6 +54,8 @@ internal static class OcrReaderProcess
     /// choice, and the text may pick other models (AutoModels).
     public static async Task<OcrOutput> Read(byte[] bgra, int w, int h, OcrLanguage language, bool automatic = false)
     {
+        // a picture the request can't carry is this reading's alone: the reader is not blamed for it
+        if (w <= 0 || h <= 0 || (long)w * h > OcrReaderProtocol.MaxPixels) throw new ArgumentOutOfRangeException(nameof(w), $"{w} x {h}");
         await Turn.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -61,7 +63,8 @@ internal static class OcrReaderProcess
             OcrOutput reading;
             try
             {
-                Process p = Ready();
+                // off the caller's thread (often the UI's): starting it, or waiting up to 5 s for the old one to end
+                Process p = await Task.Run(Ready).ConfigureAwait(false);
                 exchange = Task.Run(() =>
                 {
                     OcrReaderProtocol.WriteRequest(p.StandardInput.BaseStream, language.Tag, w, h, bgra, automatic);

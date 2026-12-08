@@ -3407,3 +3407,15 @@ Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
 Needs refresh	待更新
 Received {0}. Updates while T3 runs on both PCs	{0} 获取。两台 PC 都开着 T3 时会自动更新。
+Translating with Google Lens…	Google 智能镜头翻译中…
+Google Lens · 1 call	Google 智能镜头 · 1 次调用
+Google Lens · {0} calls	Google 智能镜头 · {0} 次调用
+Google Lens unavailable, translated with AI	Google 智能镜头不可用，已改用 AI 翻译
+Switch translation method (AI or Google Lens, also saved in Settings)	切换翻译方式（AI 或 Google 智能镜头，也会保存到设置）
+Translate with Google Lens	使用 Google 智能镜头翻译
+Sends the translation area to Google Lens to read and translate it. Check these points before using it.	会将翻译区域的画面发送到 Google 智能镜头进行识别和翻译。使用前请先了解以下几点。
+An image of the translation area is sent to Google.	翻译区域的画面图片会发送到 Google。
+Google does not publicly offer this method, and its terms do not allow this use.	这不是 Google 公开提供的方式，也不符合 Google 的使用条款。
+Google may stop this from working without notice, and frequent use can temporarily block your IP.	Google 可能不经通知就停用此方式，频繁使用还可能导致 IP 被暂时封禁。
+It works without signing in to a Google account, and no account details are sent.	发送时无需登录 Google 账号，也不会附带任何账号信息。
+Use Google Lens	使用 Google 智能镜头

@@ -178,6 +178,11 @@ internal sealed partial class Host
             _ = Captures.Space(this, Opt.SpaceDir, Opt.SpacePath ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
             return true;
         }
+        if (Opt.LensQa is [var lensDir, .. var lensPngs])
+        {
+            _ = Captures.LensQa(this, lensDir, lensPngs);
+            return true;
+        }
         if (Opt.OcrFile is not null)
         {
             _ = Opt.OcrSheet is [var png, var truth] ? Captures.OcrBench(this, png, truth, Opt.OcrFile) : Captures.OcrTest(this, Opt.OcrFile, Opt.QaTranslate);

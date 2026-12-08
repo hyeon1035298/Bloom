@@ -223,6 +223,8 @@ Bloom 的 AI 使用本机已安装并登录的官方 CLI，或你添加的 API �
 
 发送给 AI 的只有你发出的内容，也就是你的问题、附件、用 Bloom Lens 选中的屏幕区域、要翻译的文字，以及电脑工具返回的结果。Claude 只在该聊天的文件夹（`%LOCALAPPDATA%\Bloom\ai\files\<chat>`）内读写文件。Codex 和 omp 不直接处理文件，所以文本附件会放进消息里，它们生成的文件从回答中取出保存。
 
+如果选择 Google 智能镜头作为翻译方式，翻译区域的画面图片会发送给 Google 而不是 AI，且不会登录任何账号。
+
 <details>
 <summary>电脑操作、MCP 服务器、用量查询、token 日志和检查更新</summary>
 
@@ -337,6 +339,8 @@ Bloom 采用 MIT 许可证，详见 [LICENSE](LICENSE)。
 Bloom 安装包内含 voidtools 签名的原版 Everything 1.4 ([voidtools.com](https://www.voidtools.com/))，未经修改。当已安装的 Everything 未运行时，Bloom 会使用它来搜索文件。Everything 是 voidtools 提供的独立程序，采用 MIT 许可证，其内置的 PCRE 库采用 BSD-3-Clause 许可证。完整许可证文本位于 Bloom 安装目录中的 `Everything\License.txt` 以及 [third_party/Everything](third_party/Everything)。
 
 Bloom Lens 的文字识别使用 PaddlePaddle 的 PaddleOCR PP-OCRv5 模型。Bloom 原样内置了 RapidOCR 转为 ONNX 并发布的文件，通过 Microsoft 的 ONNX Runtime 运行。模型采用 Apache-2.0 许可证，ONNX Runtime 采用 MIT 许可证，都不包含在 Bloom 的 MIT 许可证中。许可证全文见 Bloom 安装目录下的 `Ocr\License.txt` 和 `Ocr\OnnxRuntime`，以及 [third_party/RapidOCR](third_party/RapidOCR) 和 [third_party/OnnxRuntime](third_party/OnnxRuntime)。
+
+使用 Google 智能镜头翻译时，程序会将翻译区域的画面图片发送到 Chrome 智能镜头叠加层使用的地址。构建请求和读取返回结果均由 Bloom 自行完成，参考了 Chromium 的 lens_server_proto (BSD-3-Clause) 消息格式以及 Bropines 开发的 chrome-lens-py (MIT) 所用的请求方式。Bloom 不包含两者的任何代码，各自的许可证文本位于 [third_party/GoogleLens](third_party/GoogleLens)。Google 智能镜头是 Google 的服务，Bloom 与 Google 没有关联。
 
 设计实验室的 Extract Taste 采用了 Julien Thibeaut 的 extract-taste 页面脚本和画布模板，Device Frames 则按同一作者 device-frames 里给出的尺寸绘制。两者均使用 MIT 许可证，完整文本位于 [third_party/ExtractTaste](third_party/ExtractTaste) 和 [third_party/DeviceFrames](third_party/DeviceFrames)。
 

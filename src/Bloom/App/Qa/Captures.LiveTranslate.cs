@@ -31,13 +31,22 @@ internal static partial class Captures
             if (tw.OverlayForQa is { } ov)
             {
                 Win32.SetWindowDisplayAffinity(new WindowInteropHelper(ov).Handle, 0);
+                var panel = new WindowInteropHelper(tw).Handle;
+                Win32.SetWindowDisplayAffinity(panel, 0);
                 await Task.Delay(500);
                 var b = ov.Bounds;
-                void Shot(string name)
+                void Shot(string name, ScreenRect? r = null)
                 {
-                    if (ScreenGrab.Grab(b) is { } shot) LivePng(BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Bgra32, null, shot, b.Width * 4), Path.Combine(dir, name));
+                    var at = r ?? b;
+                    if (ScreenGrab.Grab(at) is { } shot) LivePng(BitmapSource.Create(at.Width, at.Height, 96, 96, PixelFormats.Bgra32, null, shot, at.Width * 4), Path.Combine(dir, name));
                 }
                 Shot("screen.png");
+                // the area and the panel together, as the person in front of the screen sees them
+                if (Win32.GetWindowRect(panel, out var p))
+                {
+                    int x0 = Math.Min(b.X, p.Left), y0 = Math.Min(b.Y, p.Top), x1 = Math.Max(b.X + b.Width, p.Right), y1 = Math.Max(b.Y + b.Height, p.Bottom);
+                    Shot("full.png", new ScreenRect(x0, y0, x1 - x0, y1 - y0));
+                }
                 // the wheel turned over the area (as the raw input gives it): faded out at once, back once it rests
                 tw.WheelForQa(new Win32.POINT { X = area.X + area.Width / 2, Y = area.Y + area.Height / 2 }, 120);
                 await Task.Delay(300);
