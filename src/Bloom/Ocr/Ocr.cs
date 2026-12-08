@@ -8,8 +8,10 @@ using Bloom.Core;
 namespace Bloom.Ocr;
 
 /// The one door to the screen OCR: Lens, the pinned picture and translation all read through here. The engine is the
-/// setting's (OcrEngine): the built-in RapidOCR, or Windows' own OCR. RapidOCR falls back to Windows' for a reading it
-/// can't do (a model missing or not loading, a failed run), logged the first time.
+/// setting's (OcrEngine): the built-in RapidOCR, read in its own process (OcrReaderProcess) so none of ONNX Runtime
+/// stays in Bloom, or Windows' own OCR. RapidOCR falls back to Windows' for a reading it can't do (a model missing, a
+/// failed run, the reader stuck or gone), logged the first time, and for the rest of the run once it failed
+/// OcrReaderProcess.MaxFailures times in a row.
 internal static class Ocr
 {
     public const string RapidEngine = "rapid";
@@ -23,22 +25,21 @@ internal static class Ocr
 
     /// The text in a BGRA picture, line by line with where each line is (pixels of that picture); null when nothing could
     /// read it. `language` is an OcrLanguages tag, or null/"auto" for the automatic choice.
-    public static Task<OcrOutput?> Recognize(byte[] bgra, int width, int height, string? language)
+    public static async Task<OcrOutput?> Recognize(byte[] bgra, int width, int height, string? language)
     {
-        if (Settings.Current.OcrEngine == WindowsEngine) return Task.Run(() => WithWindows(bgra, width, height, language, false));
-        var pick = Pick(language);
-        return Task.Run(async () =>
+        if (Settings.Current.OcrEngine == WindowsEngine) return await Task.Run(() => WithWindows(bgra, width, height, language, false));
+        if (!OcrReaderProcess.GaveUp)
         {
             try
             {
-                return RapidOcr.Read(bgra, width, height, pick);
+                return await OcrReaderProcess.Read(bgra, width, height, Pick(language)).ConfigureAwait(false);
             }
             catch (Exception e)
             {
-                if (Interlocked.Exchange(ref logged, 1) == 0) Log.Error("ocr rapid, reading with Windows OCR", e);
-                return await WithWindows(bgra, width, height, language, true);
+                if (Interlocked.Exchange(ref logged, 1) == 0) Log.Error("ocr reader, reading with Windows OCR", e);
             }
-        });
+        }
+        return await Task.Run(() => WithWindows(bgra, width, height, language, true));
     }
 
     /// The language a setting reads with: the one it names, or for "auto" (and anything not in the list) the automatic

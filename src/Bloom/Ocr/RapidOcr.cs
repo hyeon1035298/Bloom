@@ -1,17 +1,15 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Threading;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Bloom.Ocr;
 
 /// The built-in OCR: PaddleOCR's PP-OCRv5 mobile models (RapidOCR's ONNX copies, Ocr\ beside Bloom.exe) run by ONNX
 /// Runtime on the CPU. The steps and numbers are RapidOCR 3.10's (Python) but for the detection size (RapidOcrDetector)
-/// and the angle classifier, left out: screen text is upright. One reading at a time; the models load on first use,
-/// at most the detection one and one recognition one, and go after a minute unused (live translation reads every
-/// second or two, so they stay while it runs).
+/// and the angle classifier, left out: screen text is upright. It runs in the OCR reader process (OcrReader), never in
+/// Bloom's own. One reading at a time; the models load on first use, at most the detection one and one recognition
+/// one, and go with the reader process.
 internal static class RapidOcr
 {
     /// The models' folder beside Bloom.exe.
@@ -39,17 +37,13 @@ internal static class RapidOcr
 
     private const double WideRatio = 8;
 
-    /// How long the models stay loaded after the last reading.
-    public static readonly TimeSpan IdleRelease = TimeSpan.FromSeconds(60);
-
-    /// ONNX Runtime threads per reading (the QA bench changes it). Bloom waits in the background, so a modest number:
-    /// a 900 x 200 block read in ~100 ms with 1, ~60 with 2 and ~45 with 4 (measured); 2 keeps most of the gain.
-    public static int Threads { get; set; } = 2;
+    /// ONNX Runtime threads per reading. Bloom waits in the background, so a modest number: a 900 x 200 block read in
+    /// ~100 ms with 1, ~60 with 2 and ~45 with 4 (measured); 2 keeps most of the gain.
+    public const int Threads = 2;
 
     private static readonly object Gate = new();
     private static RapidOcrDetector? detector;
     private static RapidOcrRecognizer? recognizer;
-    private static Timer? idle;
     private static readonly HashSet<string> Broken = new(StringComparer.OrdinalIgnoreCase);
 
     /// The full path of a model file.
@@ -59,23 +53,11 @@ internal static class RapidOcr
     /// none. Throws when a model is missing or won't load (then not tried again this run) or a run fails.
     public static OcrOutput Read(byte[] bgra, int w, int h, OcrLanguage language)
     {
-        lock (Gate)
-        {
-            try
-            {
-                return Run(bgra, w, h, language);
-            }
-            finally
-            {
-                idle ??= new Timer(_ => Release());
-                idle.Change(IdleRelease, Timeout.InfiniteTimeSpan);
-            }
-        }
+        lock (Gate) return Run(bgra, w, h, language);
     }
 
-    /// Lets the models go (their memory with them), and ONNX Runtime's environment, which the next session creates
-    /// again: it holds ~5 MB of its own (measured: private bytes 3 to 9 MB lower once it went). The next reading
-    /// loads it all again.
+    /// Lets the models go and ONNX Runtime's environment with them (the tests: the reader process just ends). The next
+    /// reading loads it all again.
     public static void Release()
     {
         lock (Gate)
@@ -87,9 +69,6 @@ internal static class RapidOcr
             if (OrtEnv.IsCreated) OrtEnv.Instance().Dispose();
         }
     }
-
-    /// How long the last reading's detection step took (the QA bench).
-    public static double LastDetectionMs { get; private set; }
 
     /// Whether models are loaded now (tests, measuring).
     public static bool Loaded
@@ -120,9 +99,7 @@ internal static class RapidOcr
         }
         int padded = ph + 2 * pad;
 
-        long started = Stopwatch.GetTimestamp();
         var boxes = det.Find(px, pw, padded);
-        LastDetectionMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var read = new List<(PixelBox, string)>();
         if (boxes.Count > 0)
         {
