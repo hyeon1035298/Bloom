@@ -34,6 +34,8 @@ internal static class Program
     ///       mini player — handed to the running Bloom, else Bloom starts in the tray with it open, without the launcher).
     ///       --record <x> <y> <w> <h> <file.mp4> <-|sys|mic|sys+mic> (started by a Bloom that records the screen: the
     ///       recording in a process of its own, driven over stdin/stdout; nothing else starts).
+    ///       --ocr-reader <pid> (started by a Bloom that reads screen text: RapidOCR in a process of its own, driven over
+    ///       stdin/stdout, ending with that Bloom or a minute unused; nothing else starts).
     ///       --everything-run <Everything.exe> <args…> (started by Bloom: that Everything started, then this process ends,
     ///       so Everything does not run as Bloom's child; nothing else starts).
     [STAThread]
@@ -52,6 +54,8 @@ internal static class Program
         if (args.Length >= 1 && args[0] == App.ClaudeApprovalHook.Arg) return App.ClaudeApprovalHook.Run(args);
         // a screen recording (Ocr\ScreenRecorder.cs): its frames, encoder and sound live and die with this process
         if (args.Length >= 1 && args[0] == Ocr.ScreenRecorder.Arg) return Ocr.ScreenRecorder.Run(args);
+        // the OCR reader (Ocr\OcrReader.cs): ONNX Runtime and the models live and die with this process
+        if (args.Length >= 1 && args[0] == Ocr.OcrReader.Arg) return Ocr.OcrReader.Run(args);
         // the embedded Everything's start (Search\EmbeddedEverything.cs): this process is only the go-between
         if (args.Length >= 2 && args[0] == Search.EmbeddedEverything.RunArg) return Search.EmbeddedEverything.RunDetached(args[1..]);
         // the setup's install / update / uninstall steps start Bloom with their own arguments and end in Run. A downloaded
@@ -115,6 +119,10 @@ internal static class Program
                     break;
                 case "--qa-ocr" when i + 1 < args.Length:
                     opt.OcrFile = args[++i];
+                    break;
+                case "--qa-ocr-sheet" when i + 2 < args.Length:
+                    opt.OcrSheet = new[] { args[i + 1], args[i + 2] };
+                    i += 2;
                     break;
                 case "--qa-translate":
                     opt.QaTranslate = true;

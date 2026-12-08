@@ -678,14 +678,25 @@ internal sealed partial class SettingsView
         Header("Bloom Lens", null, (Tr("단축키", "Shortcuts"), () => Go("shortcuts")));
         FeatureGate(filter, "lens");
         SwitchRow(Tr("읽은 글자 바로 복사", "Copy recognized text immediately"), Tr("끄면 런처에서 고른 뒤에 복사합니다", "When off, select in the launcher before copying"), s.OcrCopy, v => s.OcrCopy = v, filter);
-        var langs = collected is null ? Ocr.WinOcr.Languages() : [];
-        if (langs.Count == 0 && collected is null)
+        // Windows' recognizers matter only with its engine: the hint to install one, and what its language list says
+        bool windowsOcr = s.OcrEngine == Ocr.Ocr.WindowsEngine;
+        var langs = windowsOcr && collected is null ? Ocr.WinOcr.Languages() : [];
+        if (windowsOcr && langs.Count == 0 && collected is null)
             Add(Tr("Windows 언어 설정 열기", "Open Windows language settings"), Tr("설치된 인식 언어가 없습니다. Windows 언어 설정에서 추가하세요.", "No OCR languages installed. Add one in Windows language settings."), null, () => Launch.Open("ms-settings:regionlanguage"), null, filter);
+        string autoName = Ocr.Ocr.Pick(null).Name;
         More("ocr", filter, new()
         {
+            (s.OcrEngine != Defaults.OcrEngine, () =>
+                Choice(Tr("OCR 엔진", "OCR engine"), windowsOcr ? Tr("Windows에 설치된 인식 언어로 읽습니다", "Reads with the recognition languages installed in Windows") : Tr("Bloom에 들어 있는 엔진으로 읽습니다. 못 읽으면 Windows OCR로 읽습니다", "Reads with the engine built into Bloom. Falls back to Windows OCR when it can't read"),
+                    new[] { (Ocr.Ocr.RapidEngine, "RapidOCR"), (Ocr.Ocr.WindowsEngine, "Windows OCR") }, s.OcrEngine, v =>
+                    {
+                        s.OcrEngine = v;
+                        RebuildSoon(); // the language line and the hint follow the engine
+                    }, filter)),
             (s.OcrLanguage != Defaults.OcrLanguage, () =>
-                Choice(Tr("인식 언어", "Recognition language"), langs.Count == 0 ? Tr("설치된 인식 언어 없음 · Windows 언어 설정에서 추가하세요", "No OCR languages installed · Add one in Windows language settings") : Tr($"설치된 인식기: {string.Join(", ", langs)}", $"Installed recognizers: {string.Join(", ", langs)}"),
-                    new[] { ("auto", Tr("자동", "Auto")) }.Concat(langs.Select(l => (l, LangName(l)))).ToArray(), s.OcrLanguage, v => s.OcrLanguage = v, filter)),
+                Choice(Tr("인식 언어", "Recognition language"), !windowsOcr ? Tr($"자동이면 {autoName}", $"Auto reads {autoName}") : langs.Count == 0 ? Tr("설치된 인식 언어 없음 · Windows 언어 설정에서 추가하세요", "No OCR languages installed · Add one in Windows language settings") : Tr($"설치된 인식기: {string.Join(", ", langs)}", $"Installed recognizers: {string.Join(", ", langs)}"),
+                    new[] { (Ocr.OcrLanguages.Auto, Tr("자동", "Auto")) }.Concat(Ocr.OcrLanguages.All.Select(l => (l.Tag, l.Name))).ToArray(),
+                    Ocr.OcrLanguages.Find(s.OcrLanguage)?.Tag ?? Ocr.OcrLanguages.Auto, v => s.OcrLanguage = v, filter)),
         });
 
         Header(Tr("타이머 · 알림", "Timers · Reminders"));

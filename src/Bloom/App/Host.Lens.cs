@@ -13,11 +13,11 @@ namespace Bloom.App;
 /// Bloom Lens: picking an area of the screen and what is done with it.
 internal sealed partial class Host
 {
-    /// The recognizer language from the settings (null = the user's own languages).
+    /// The reading language from the settings (null = the automatic one, Ocr.Automatic).
     public string? OcrLanguage() => Settings.Current.OcrLanguage is { Length: > 0 } l && l != "auto" ? l : null;
 
     /// Screen text: pick an area, then read it (text), translate it once (translate) or keep
-    /// translating it (live). Reading is Windows' own OCR; only translating calls Claude / ChatGPT.
+    /// translating it (live). Reading stays on the PC (Ocr.Recognize); only translating calls Claude / ChatGPT.
     /// The area picked last (Bloom Lens): where it is, its pixels, its PNG (for the preview and the AI).
     public LensShot? LastLens { get; private set; }
 
@@ -117,7 +117,7 @@ internal sealed partial class Host
                     return;
             }
             var (px, w, h, _) = Ocr.ScreenGrab.ForOcr(l.Pixels(), l.Rect.Width, l.Rect.Height);
-            var r = await Ocr.WinOcr.Recognize(px, w, h, OcrLanguage());
+            var r = await Ocr.Ocr.Recognize(px, w, h, OcrLanguage());
             if (r is null || r.Text.Trim().Length == 0)
             {
                 Summon();

@@ -147,15 +147,12 @@ internal static unsafe class WinOcr
         }
     }
 
-    // kana, CJK ideographs, full-width forms, CJK punctuation
-    private static bool Wide(char c) => c is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '＀' and <= '￯' or >= '　' and <= '〿';
-
     private static string JoinCjk(string s)
     {
         var sb = new System.Text.StringBuilder(s.Length);
         for (int i = 0; i < s.Length; i++)
         {
-            if (s[i] == ' ' && i > 0 && i + 1 < s.Length && (Wide(s[i - 1]) || Wide(s[i + 1]))) continue;
+            if (s[i] == ' ' && i > 0 && i + 1 < s.Length && (TextLines.Wide(s[i - 1]) || TextLines.Wide(s[i + 1]))) continue;
             sb.Append(s[i]);
         }
         return sb.ToString();

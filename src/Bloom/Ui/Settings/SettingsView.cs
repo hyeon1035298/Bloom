@@ -1199,15 +1199,6 @@ internal sealed partial class SettingsView : ScrollViewer
         if (orderKeys.FirstOrDefault(kv => kv.Value.list.Id == id && kv.Value.key == key) is { Value.list: not null } at) Select(at.Key);
     }
 
-    private static string LangName(string tag) => tag.Split('-')[0] switch
-    {
-        "ko" => Tr("한국어", "Korean"),
-        "ja" => Tr("일본어", "Japanese"),
-        "en" => Tr("영어", "English"),
-        "zh" => Tr("중국어", "Chinese"),
-        _ => tag,
-    };
-
     /// `scroll`: brings the row into view (not for one the keyboard is already inside, which the focus scrolls to itself).
     private void Select(int i, bool scroll = true)
     {

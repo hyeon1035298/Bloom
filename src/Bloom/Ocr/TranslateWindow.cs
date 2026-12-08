@@ -329,7 +329,7 @@ internal sealed class TranslateWindow : Window
                 lastPixels = sig;
                 // not made ready yet when a resume cleared lastPixels while this grab was out
                 var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
-                var r = await WinOcr.Recognize(big, w, h, host.OcrLanguage());
+                var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
                 if (r is null) return;
                 bool settled = Normalize(r.Text) == Normalize(seen);
                 seen = r.Text.Trim();

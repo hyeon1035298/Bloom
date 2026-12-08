@@ -180,7 +180,7 @@ internal sealed partial class Host
         }
         if (Opt.OcrFile is not null)
         {
-            _ = Captures.OcrTest(this, Opt.OcrFile, Opt.QaTranslate);
+            _ = Opt.OcrSheet is [var png, var truth] ? Captures.OcrBench(this, png, truth, Opt.OcrFile) : Captures.OcrTest(this, Opt.OcrFile, Opt.QaTranslate);
             return true;
         }
         if (Opt.PasteFile is not null)

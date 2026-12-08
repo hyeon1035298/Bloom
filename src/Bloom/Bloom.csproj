@@ -2,8 +2,9 @@
 
   <!-- Bloom: a native (WPF) launcher — apps, files (Everything), calculator, AI chat (Claude Code / Codex CLIs),
        clipboard history, quick searches, screen OCR + translation, timers and reminders, a colour picker, a disk map. No WebView, and
-       one NuGet package, Velopack (the setup file and updates from GitHub Releases, App\Updates.cs): Everything is spoken over its
-       WM_COPYDATA IPC; searches and links are handed to the browser. -->
+       two NuGet packages: Velopack (the setup file and updates from GitHub Releases, App\Updates.cs) and ONNX Runtime (CPU only,
+       the built-in RapidOCR, Ocr\RapidOcr.cs). Everything is spoken over its WM_COPYDATA IPC; searches and links are handed to the
+       browser. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -57,10 +58,14 @@
     <!-- the embedded Everything (third_party\Everything: voidtools' signed exe and its license, byte for byte) in
          Everything\ beside Bloom.exe; Search\EmbeddedEverything.cs runs a copy of it, tools\package.ps1 checks both -->
     <None Include="..\..\third_party\Everything\Everything.exe;..\..\third_party\Everything\License.txt" Link="Everything\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- the RapidOCR models (third_party\RapidOCR: PaddleOCR's PP-OCRv5 as RapidOCR converted them to ONNX, Apache-2.0) in
+         Ocr\ beside Bloom.exe; Ocr\RapidOcr.cs loads them, tools\package.ps1 checks they are there -->
+    <None Include="..\..\third_party\RapidOCR\*.onnx;..\..\third_party\RapidOCR\License.txt" Link="Ocr\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>
 
   <!-- The text files marked Gzip="true" above go into the dll gzipped, under the same names (Core\EmbeddedFile.cs unpacks
