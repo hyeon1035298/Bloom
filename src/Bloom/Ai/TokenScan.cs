@@ -19,7 +19,8 @@ namespace Bloom.Ai;
 /// -wal together (new rows sit in the -wal until SQLite moves them over); one that changed is read whole again, the keys
 /// of the calls counted before adding nothing. The files are read newest first, so the last days fill first
 /// in a long first count. Between two files, at most every AskEvery, Wanted is asked (no: the pass stops there) and,
-/// during the first count, Progress is told; Checkpoint saves every SaveEvery or SaveBytes of it. The first count is
+/// during the first count, Progress is told; Checkpoint saves every SaveEvery or SaveBytes of it, and so of a later pass
+/// that meets SaveBytes or more of files new to it. The first count is
 /// over once every file was tried: one that can't be read now (tried again next pass) or a line too long to keep
 /// (LogLines) does not hold it open.
 internal sealed class TokenScan
@@ -42,7 +43,7 @@ internal sealed class TokenScan
     /// During the first count: the share of the bytes to read that has been read, 0…1.
     public Action<double>? Progress { get; init; }
 
-    /// During the first count: the index is whole between two files, save it now.
+    /// During the first count, or a pass with SaveBytes of files new to it: the index is whole between two files, save it now.
     public Action? Checkpoint { get; init; }
 
     /// The sums changed.
@@ -238,6 +239,9 @@ internal sealed class TokenScan
         work.Sort((a, b) => b.Found.Mtime.CompareTo(a.Found.Mtime));
 
         bool first = !index.Complete;
+        // a large new log folder after the first count (an account added, T3 linked) is saved as it goes too, so a pass
+        // broken off there need not read it all again
+        bool checkpoints = first || work.Where(w => !index.Files.ContainsKey(w.Id)).Sum(w => w.Found.Size) >= SaveBytes;
         long toRead = Math.Max(1, work.Sum(w => w.Found.Size - w.File.Offset));
         var lines = new LogLines();
         var asked = -AskEvery; // the first file asks at once
@@ -256,7 +260,7 @@ internal sealed class TokenScan
                 if (first) Progress?.Invoke(Math.Min(1, (double)(lines.Bytes + databases) / toRead));
             }
             Read(id, state, f, lines);
-            if (first && Checkpoint is not null && (clock.Elapsed - saved >= SaveEvery || lines.Bytes + databases - savedBytes >= SaveBytes))
+            if (checkpoints && Checkpoint is not null && (clock.Elapsed - saved >= SaveEvery || lines.Bytes + databases - savedBytes >= SaveBytes))
             {
                 index.Roll();
                 Checkpoint();
