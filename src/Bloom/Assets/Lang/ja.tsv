@@ -761,7 +761,6 @@ Start a new Image to Prompt or Device Frames experiment with this region	この�
 Choose	選ぶ
 Select another region	別の領域を選択
 Recognized Text	読み取った文字
-{0} lines · Windows OCR · Recognized on device	{0}行 · Windows OCR · PC内で認識完了
 Lines	行数
 {0} lines	{0}行
 Language	言語
@@ -1965,7 +1964,6 @@ Cache hit {0}	キャッシュヒット {0}
 Cache write	キャッシュ書き込み
 Cache read	キャッシュ読み取り
 Output	出力
-No Claude Code · Codex logs	Claude Code · Codex の履歴なし
 Counting…	集計中…
 No logs for this period	この期間の履歴はありません
 24h	24時間
@@ -3424,3 +3422,7 @@ was	元
 notepad	メモ帳
 Pick any	複数選択可
 Not connected	未接続
+{0} lines · {1} · Recognized on device	{0}行 · {1} · PC内で認識完了
+No Claude Code · Codex · Antigravity logs	Claude Code · Codex · Antigravity の履歴なし
+Something went wrong during Image to Prompt. Please try again.	Image to Prompt の途中で問題が起きました。もう一度お試しください。
+Could not move note to Recycle Bin	メモをごみ箱に移動できませんでした

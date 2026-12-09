@@ -761,7 +761,6 @@ Start a new Image to Prompt or Device Frames experiment with this region	用这�
 Choose	选择
 Select another region	选择其他区域
 Recognized Text	识别出的文字
-{0} lines · Windows OCR · Recognized on device	{0} 行 · Windows OCR · 本地识别完成
 Lines	行数
 {0} lines	{0} 行
 Language	语言
@@ -1965,7 +1964,6 @@ Cache hit {0}	缓存命中 {0}
 Cache write	缓存写入
 Cache read	缓存读取
 Output	输出
-No Claude Code · Codex logs	无 Claude Code · Codex 记录
 Counting…	正在统计…
 No logs for this period	该时段无记录
 24h	24 小时
@@ -3424,3 +3422,7 @@ was	原为
 notepad	记事本
 Pick any	可多选
 Not connected	未连接
+{0} lines · {1} · Recognized on device	{0} 行 · {1} · 本地识别完成
+No Claude Code · Codex · Antigravity logs	无 Claude Code · Codex · Antigravity 记录
+Something went wrong during Image to Prompt. Please try again.	进行 Image to Prompt 时出错。请重试。
+Could not move note to Recycle Bin	无法将笔记移至回收站
