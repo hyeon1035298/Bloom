@@ -88,18 +88,19 @@ internal sealed partial class Launcher
             e.Handled = true;
             return;
         }
-        if (key == Key.Escape && HomeEditing && Mode == Mode.Root && Engine.CloseCommandCards()) // “+ 명령 추가”'s cards too
+        // 홈 편집's Escs act on the home only: with a line typed, Esc clears it first (below)
+        if (key == Key.Escape && HomeEditing && Mode == Mode.Root && box.Text.Length == 0 && Engine.CloseCommandCards()) // “+ 명령 추가”'s cards too
         {
             e.Handled = true;
             return;
         }
-        if (key == Key.Escape && HomeEditing && Mode == Mode.Root && addOpen is { } col) // the open cards close first
+        if (key == Key.Escape && HomeEditing && Mode == Mode.Root && box.Text.Length == 0 && addOpen is { } col) // the open cards close first
         {
             e.Handled = true;
             ToggleAdd(col);
             return;
         }
-        if (key == Key.Escape && HomeEditing && Mode == Mode.Root) // in a form (✎ on a usage card) Esc leaves the form first
+        if (key == Key.Escape && HomeEditing && Mode == Mode.Root && box.Text.Length == 0) // in a form (✎ on a usage card) Esc leaves the form first
         {
             e.Handled = true;
             ToggleHomeEdit();
