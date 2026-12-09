@@ -37,7 +37,8 @@ internal sealed class PreparedAttachments : IDisposable
                     string name = Path.GetFileNameWithoutExtension(source), ext = Path.GetExtension(source);
                     target = Path.Combine(into, name + ext);
                     for (int n = 2; File.Exists(target); n++) target = Path.Combine(into, $"{name} ({n}){ext}");
-                    using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
+                    // read as Explorer copies: a document another app has open for writing (Word, Excel) is still attached
+                    using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, true))
                     using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
                     {
                         batch.Files.Add(target);
