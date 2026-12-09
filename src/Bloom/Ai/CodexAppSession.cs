@@ -318,24 +318,18 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
 
     // ── what the thread starts with ─────────────────────────────────────────────────────────────
 
-    /// The thread's MCP servers: Bloom's own (설정 > PC 작업) and each other server switched on behind Bloom's relay, as
-    /// CodexSession gives them. Every name is taken as it is given out, so a name met again (the same server name from two
-    /// sources, or one that is another's name with "_bloom" added) gets "_bloom" added until it is free: none is written over.
+    /// The thread's MCP servers: Bloom's own (설정 > PC 작업) and each other server switched on behind Bloom's relay, under
+    /// the names CodexSession.Relayed gives them (names Codex takes; one met again gets "_bloom" added until it is free:
+    /// none is written over).
     internal static JsonObject Servers((string command, string pipe, string hint)? tools, (string command, string pipe)? relay,
         List<McpServerDef>? extra, string conversation)
     {
         var servers = new JsonObject();
-        var taken = new HashSet<string>(StringComparer.Ordinal);
-        string Key(string name)
-        {
-            while (!taken.Add(name)) name += "_bloom";
-            return name;
-        }
         if (tools is { } t)
-            servers[Key("bloom")] = Server(t.command, new JsonArray("--mcp", t.pipe, conversation), 20);
+            servers["bloom"] = Server(t.command, new JsonArray("--mcp", t.pipe, conversation), 20);
         if (extra is not null && relay is { } r)
-            foreach (var d in extra.Where(d => d.Stdio && d.Name != "bloom"))
-                servers[Key(d.Name)] = Server(r.command, new JsonArray("--mcp-proxy", r.pipe, conversation, d.Source, d.Name), 30);
+            foreach (var (name, d) in CodexSession.Relayed(extra))
+                servers[name] = Server(r.command, new JsonArray("--mcp-proxy", r.pipe, conversation, d.Source, d.Name), 30);
         return servers;
     }
 

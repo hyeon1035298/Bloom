@@ -235,10 +235,10 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
                 }
             // the other servers switched on: each started through Bloom's proxy, which asks in the chat before a call
             // (web-address servers can't be put behind it, so ChatGPT goes without them)
-            if (plan.ReadMcp?.Invoke().Where(d => d.Stdio && d.Name != "bloom").ToList() is { Count: > 0 } extra && plan.Relay is { } relay)
-                foreach (var d in extra)
+            if (plan.ReadMcp?.Invoke() is { } extra && plan.Relay is { } relay)
+                foreach (var (name, d) in Relayed(extra))
                 {
-                    string key = "mcp_servers." + TomlKey(d.Name);
+                    string key = "mcp_servers." + name;
                     foreach (string c in new[]
                     {
                         $"{key}.command={Toml(relay.command)}",
@@ -372,8 +372,23 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
         TryDeleteInstructions(instructionFile);
     }
 
-    /// A TOML key: bare when it can be ("files-mcp"), else quoted.
-    private static string TomlKey(string k) => k.Length > 0 && k.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? k : "\"" + k.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    /// The other servers switched on that go behind Bloom's relay (those started on this PC; "bloom" is Bloom's own), each
+    /// with its name for Codex: OmpMcp.Key's letters, digits, "_" and "-", the only ones Codex takes in a server's name
+    /// (so it is a bare TOML key too). A name met again (Bloom's own, the same name from another source, two names that
+    /// read the same so, or one that is another's with "_bloom" added) gets "_bloom" added until it is free: none is
+    /// written over. The relay is still told each server's own name (CodexAppSession gives the same names).
+    internal static List<(string Name, McpServerDef Def)> Relayed(IEnumerable<McpServerDef> extra)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal) { "bloom" };
+        var named = new List<(string, McpServerDef)>();
+        foreach (var d in extra.Where(d => d.Stdio && d.Name != "bloom"))
+        {
+            string name = OmpMcp.Key(d.Name);
+            while (!taken.Add(name)) name += "_bloom";
+            named.Add((name, d));
+        }
+        return named;
+    }
 
     /// A TOML string for a -c value: a literal one (backslashes stay) unless it holds a quote.
     private static string Toml(string s) => s.Contains('\'') ? "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"" : "'" + s + "'";
