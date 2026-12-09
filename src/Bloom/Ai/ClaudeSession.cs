@@ -25,6 +25,7 @@ internal sealed class ClaudeSession : IChatSession
     private readonly object gate = new();
     private int reqCounter;
     private long turn;
+    private long stopTurn; // the turn a stop was asked for (Interrupt); turns count from 1, so 0 is none
     private bool ending, stopped;
     private readonly InputDeliveryWatchdog interruptWatch = new();
 
@@ -316,6 +317,7 @@ internal sealed class ClaudeSession : IChatSession
         {
             if (cli is not { } process || !Alive || !Busy) return;
             long version = turn;
+            stopTurn = turn;
             string id = "int" + Interlocked.Increment(ref reqCounter);
             var delivered = process.Input.EnqueueTracked(_ => JsonSerializer.Serialize(new { type = "control_request", request_id = id, request = new { subtype = "interrupt" } }));
             _ = interruptWatch.Watch(delivered, () =>
@@ -414,6 +416,8 @@ internal sealed class ClaudeSession : IChatSession
                 break;
             case "result":
                 interruptWatch.Cancel();
+                bool stopAsked; // read before Busy lets the next turn start
+                lock (gate) stopAsked = stopTurn == turn;
                 Busy = false;
                 LastUsed = DateTime.UtcNow;
                 if (r.TryGetProperty("usage", out var u))
@@ -426,7 +430,9 @@ internal sealed class ClaudeSession : IChatSession
                     string msg = Str(r, "result");
                     if (msg.Length == 0 && r.TryGetProperty("errors", out var errs) && errs.ValueKind == JsonValueKind.Array)
                         msg = string.Join("\n", errs.EnumerateArray().Select(e => e.ToString()));
-                    TurnEnded?.Invoke(false, msg.Length > 0 ? AiErrors.Head(msg, AiErrors.ShownChars) : sub);
+                    // a turn the user stopped ends as an error (error_during_execution): it is said as stopped, as the
+                    // other chats say it
+                    TurnEnded?.Invoke(false, stopAsked ? AiErrors.Stopped : msg.Length > 0 ? AiErrors.Head(msg, AiErrors.ShownChars) : sub);
                 }
                 else TurnEnded?.Invoke(true, null);
                 break;
