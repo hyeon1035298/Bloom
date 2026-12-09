@@ -7,8 +7,8 @@ namespace Bloom.Ai;
 /// at its comment (a # outside quotes), blank ones left out, and a value that is an array or inline table still open at
 /// its line's end (`args = [`, its items on the next lines) joined with the lines after it until it closes. A table
 /// header is never joined: its brackets are its own. A """ or ''' string over several lines is text: no bracket, = or #
-/// in it counts, and a line inside it is given trimmed as a line of its own (a #-leading one left out) and never starts a
-/// join.
+/// in it counts, and the lines inside it (the one that closes it too) are left out, so that none reads as a key or as a
+/// table's header; the line that opens it is given.
 internal static class TomlLines
 {
     public static IEnumerable<string> Of(string text)
@@ -22,12 +22,7 @@ internal static class TomlLines
             string line = Cut(raw.Trim(), ref multi, out int opened, out int value);
             if (open.Length == 0)
             {
-                if (line.Length == 0) continue;
-                if (inString)
-                {
-                    if (line[0] != '#') yield return line;
-                    continue;
-                }
+                if (inString || line.Length == 0) continue;
                 if (opened <= 0 || line[0] == '[' || value < 0 || line[value..].TrimStart() is not ['[' or '{', ..])
                 {
                     yield return line;
