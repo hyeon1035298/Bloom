@@ -303,6 +303,8 @@ internal static class ScreenGrab
             // another app came forward (Alt+Tab): give up rather than leave a frozen screen behind
             if (from is null && !w.IsMouseOver && Win32.GetForegroundWindow() is var fg && !IsOurs(fg)) finish(null);
         };
+        // closed some other way (Alt+F4): the pick ends too, or Bloom Lens would wait for it until Bloom quits
+        w.Closed += (_, _) => finish(null);
         return w;
     }
 
