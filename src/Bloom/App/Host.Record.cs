@@ -50,6 +50,7 @@ internal sealed partial class Host
         private RecorderProcess? process;
         private string? file;
         private Step step = Step.Menu;
+        private bool barClosed; // the bar is gone already: Close has no bar to fade out
 
         public RecordSession(Host host, ScreenRect area)
         {
@@ -59,19 +60,34 @@ internal sealed partial class Host
             var s = Settings.Current;
             frame = new RecordingFrame(area);
             frame.Show(Theme.P.Accent.Color);
-            var surface = RecordSurface.Find(area);
-            bar = new RecordBar(surface, area, surface.Kind == RecordSurfaceKind.Island ? IslandInk() : Theme.P, s.RecordSystemAudio, s.RecordMic);
-            bar.StartClicked += () => _ = Start();
-            bar.CancelClicked += Finish;
-            bar.StopClicked += Finish;
-            bar.SoundsChanged += (system, mic) =>
+            try
             {
-                s.RecordSystemAudio = system;
-                s.RecordMic = mic;
-                Settings.Save();
-            };
-            bar.Show();
-            Unattended.Activate(bar); // Enter starts, Esc cancels
+                var surface = RecordSurface.Find(area);
+                bar = new RecordBar(surface, area, surface.Kind == RecordSurfaceKind.Island ? IslandInk() : Theme.P, s.RecordSystemAudio, s.RecordMic);
+                bar.StartClicked += () => _ = Start();
+                bar.CancelClicked += Finish;
+                bar.StopClicked += Finish;
+                bar.SoundsChanged += (system, mic) =>
+                {
+                    s.RecordSystemAudio = system;
+                    s.RecordMic = mic;
+                    Settings.Save();
+                };
+                // closed some other way (Alt+F4 while it has the keyboard): nothing recorded yet, so the session ends
+                // as 취소 ends it, and the dimmed screen goes with it
+                bar.Closed += (_, _) =>
+                {
+                    barClosed = true;
+                    if (step is Step.Menu or Step.Counting) Finish();
+                };
+                bar.Show();
+                Unattended.Activate(bar); // Enter starts, Esc cancels
+            }
+            catch
+            {
+                frame.Close(); // no bar to end it with: the dimmed screen would stay over every app
+                throw;
+            }
         }
 
         /// The island's own colours (its 색 setting, black by default), whatever Bloom's theme.
@@ -191,7 +207,7 @@ internal sealed partial class Host
             if (step == Step.Done) return;
             step = Step.Done;
             frame.Close();
-            await bar.Leave();
+            if (!barClosed) await bar.Leave();
             process?.Dispose();
             if (ReferenceEquals(host.recording, this)) host.recording = null;
             host.SyncEco(); // its windows went before it ended
