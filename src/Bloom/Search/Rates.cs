@@ -13,8 +13,10 @@ internal static class Rates
 {
     private const string Url = "https://open.er-api.com/v6/latest/USD";
     private const int MaxBody = 256 * 1024; // the answer is a few KB of rates: anything far larger is not it
+    // after a failed fetch (offline, blocked): not asked again for this long, so each key typed doesn't send one
+    private static readonly TimeSpan RetryUnreachable = TimeSpan.FromMinutes(10);
     private static Dictionary<string, double>? rates;
-    private static DateTime fetchedUtc;
+    private static DateTime fetchedUtc, failedUtc;
     private static int fetching;
 
     public static event Action? Updated;
@@ -56,6 +58,7 @@ internal static class Rates
     public static void EnsureFresh()
     {
         if (rates is { Count: > 0 } && DateTime.UtcNow - fetchedUtc < TimeSpan.FromHours(12)) return;
+        if (DateTime.UtcNow - failedUtc < RetryUnreachable) return;
         if (System.Threading.Interlocked.Exchange(ref fetching, 1) == 1) return;
         Task.Run(async () =>
         {
@@ -75,6 +78,7 @@ internal static class Rates
             }
             catch (Exception e)
             {
+                failedUtc = DateTime.UtcNow;
                 Log.Error("rates", e);
             }
             finally
