@@ -192,12 +192,13 @@ internal static class AiUsage
     private static async Task Pass(bool all)
     {
         Restart();
-        var (claudeCli, codexCli, agyCli) = Find();
+        // the CLI lookups and T3's cache are disk work (a PATH entry on a lost network share can take seconds): on a pool
+        // thread, their results used back here on the UI thread
+        var ((claudeCli, codexCli, agyCli), instances) = await Task.Run(() => (Find(), T3Usage.Read()));
         available = claudeCli is not null || codexCli is not null || agyCli is not null; // installed or removed since the last look
         var now = DateTime.Now;
         var shown = AiAccounts.All.Where(a => !a.Hidden).ToList();
         // the accounts T3 reports (설정 > AI 'T3에서 사용량 받기'): T3's numbers at every pass, no CLI of Bloom's for them
-        var instances = T3Usage.Read();
         var fromT3 = T3Usage.Match(instances, shown);
         linked = instances.Where(i => i.Linked is not null).ToList();
         foreach (var a in shown)
