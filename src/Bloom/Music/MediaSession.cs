@@ -45,7 +45,7 @@ internal static class MediaSession
     }
 
     /// The player's session, or null: none (it is off, or it tells Windows nothing).
-    public static Task<MediaNow?> ReadAsync(string way) => Task.Run(() => Safe(() => Sessions().Find(s => Matches(way, s.App))));
+    public static Task<MediaNow?> ReadAsync(string way) => Task.Run(() => Safe(() => First(id => Matches(way, id))));
 
     /// Every session Windows lists (QA: which players tell Windows about themselves).
     public static Task<List<MediaNow>> AllAsync() => Task.Run(() => Safe(Sessions) ?? new List<MediaNow>());
@@ -372,6 +372,26 @@ internal static class MediaSession
             }
         }
         return list;
+    }
+
+    /// The first session `whose` app id it is, described; null: none. Only that one is described (each other session
+    /// costs one call for its id, not the several of Describe).
+    private static MediaNow? First(Func<string, bool> whose)
+    {
+        var sessions = Open();
+        try
+        {
+            foreach (var session in sessions)
+            {
+                session.get_SourceAppUserModelId(out IntPtr id);
+                if (whose(Text(id))) return Describe(session);
+            }
+            return null;
+        }
+        finally
+        {
+            foreach (var session in sessions) Marshal.ReleaseComObject(session);
+        }
     }
 
     private static List<ISession> Open()
