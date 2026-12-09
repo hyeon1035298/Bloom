@@ -250,11 +250,10 @@ internal static unsafe class SystemControl
             IntPtr op = Keep(release, Call(statics, First)); // GetRadiosAsync
             if (!Await(op, 5000)) return default;
             IntPtr view = Keep(release, Results(op));
-            foreach (IntPtr r in Items(view))
-            {
-                Keep(release, r);
+            var radios = Items(view);
+            foreach (IntPtr r in radios) Keep(release, r); // every one comes AddRef'd: all are released, not only those up to the match
+            foreach (IntPtr r in radios)
                 if (GetInt(r, First + 5) == kind) return use(r); // get_Kind
-            }
             return default;
         }
         finally
