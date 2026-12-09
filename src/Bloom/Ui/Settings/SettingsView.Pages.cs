@@ -214,7 +214,7 @@ internal sealed partial class SettingsView
                 await host.Engine.DrawAllIcons((d, n, bad) =>
                 {
                     drawing = d < n ? Tr($"그리는 중… {d}/{n}", $"Generating… {d}/{n}") + (bad > 0 ? Tr($" · 실패 {bad}", $" · {bad} failed") : "") : null;
-                    if (IsLoaded) Build(lastFilter);
+                    Follow(() => true, true); // not under a field being typed in or a slider held on another page
                     host.Window.Refresh(true);
                 });
             }
@@ -225,7 +225,7 @@ internal sealed partial class SettingsView
             finally
             {
                 drawing = null;
-                if (IsLoaded) Build(lastFilter);
+                Follow(() => true, true);
             }
         }, null, filter);
         if (monos > 0)

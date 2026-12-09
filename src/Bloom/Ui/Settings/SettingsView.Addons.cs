@@ -117,7 +117,7 @@ internal sealed partial class SettingsView
             failed = (await AddonHub.LookNow(views.Select(v => v.Addon))).Select(read => !read).ToArray();
         addonCheck = AddonCheckText(views.Select((v, i) => new AddonChecked(v.Name, before[i], v.Addon.Manifest?.Version,
             IsNewer(v.Addon) ? v.Addon.Offer()?.Version : null, failed[i])).ToList(), addonUpdating);
-        Build(lastFilter);
+        Follow(() => true, true); // the page may be in use by now: not under a field being typed in or the mouse held
     }
 
     /// What the button found: the add-ons now on a newer version; the ones whose download (after 업데이트, `updated`) or
