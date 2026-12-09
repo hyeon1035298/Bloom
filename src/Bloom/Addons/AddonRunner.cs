@@ -12,6 +12,7 @@ namespace Bloom.Addons;
 /// unexpected end (twice, 5 s then 30 s later) but never after a code that says why it stopped (10-15), except 14, and
 /// stopped through its named Stop event. A Bloom that quits only lets go of it: the host watches Bloom's process and
 /// unloads by itself a little after Bloom is gone, unless a new Bloom (a restart, an update) takes it over in that time.
+/// The new Bloom's start then hands its command line to that host and ends with 0, and that host is watched in its place.
 internal sealed class AddonRunner : IDisposable
 {
     public static readonly TimeSpan[] Retries = { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30) };
@@ -37,7 +38,8 @@ internal sealed class AddonRunner : IDisposable
     private bool stopping, disposed;
 
     /// `otherHost`: the process id of a host this runner did not start (one a quitting Bloom left running, which this
-    /// Bloom's start handed over to), for Stop to wait on. `lead`: arguments before the protocol's (a test's stand-in).
+    /// Bloom's start handed over to), for Stop to wait on and to be watched once a start has handed over to it (HandedTo).
+    /// `lead`: arguments before the protocol's (a test's stand-in).
     public AddonRunner(string exe, string stopEvent, Func<int?>? otherHost = null, TimeSpan[]? retries = null, TimeSpan? stopWait = null, IReadOnlyList<string>? lead = null, TimeSpan? downloadRetry = null)
     {
         this.exe = exe;
@@ -168,8 +170,43 @@ internal sealed class AddonRunner : IDisposable
                     else GaveUp = true;
                 }
             }
+            // the host it handed over to serves this Bloom now: its end is met with these same rules
+            else if (!stopping && !disposed && HandedTo() is { } other)
+            {
+                process = other;
+                Log.Write($"add-on host handed over to pid {other.Id}: watching it");
+            }
         }
         Raise();
+    }
+
+    /// The host otherHost names, which a start that ended with 0 handed its command line to: watched from here on as if
+    /// this runner had started it (Ended, Stop, Dispose). Null when there is none, or it can't be opened.
+    private Process? HandedTo()
+    {
+        if (otherHost?.Invoke() is not { } pid) return null;
+        Process? p = null;
+        try
+        {
+            p = Process.GetProcessById(pid);
+            _ = p.SafeHandle; // held from here on: its id can't go to another program
+            // asked again with the handle held: a live process otherHost no longer names took the id before it was held. One
+            // that has ended since is still the host, taken all the same: its end is raised as soon as events are on.
+            if (otherHost() != pid && !p.HasExited) return null;
+            var taken = p;
+            taken.Exited += (_, _) => Ended(taken);
+            taken.EnableRaisingEvents = true;
+            p = null;
+            return taken;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return null; // gone already, or not this Bloom's to open
+        }
+        finally
+        {
+            p?.Dispose();
+        }
     }
 
     private void Again()
