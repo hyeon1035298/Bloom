@@ -456,7 +456,7 @@ internal sealed partial class T3Chats
         if (echoes.TryGetValue(id, out var sent))
         {
             // an echo goes once T3 has the message (a user message after those there were when it was sent), or after a while
-            sent.RemoveAll(e => DateTime.UtcNow - e.At > TimeSpan.FromMinutes(2) || fresh.Where(m => m.Role == "user").Skip(e.UsersBefore).Any(m => m.Text.Trim() == e.Text.Trim()));
+            sent.RemoveAll(e => DateTime.UtcNow - e.At > TimeSpan.FromMinutes(2) || fresh.Where(m => m.Role == "user").Skip(e.UsersBefore).Any(m => Carries(m, e)));
             foreach (var e in sent)
             {
                 fresh.Add(new ChatMessage { Role = "user", Text = e.Text, Files = e.Files });
@@ -480,6 +480,12 @@ internal sealed partial class T3Chats
         }
         if (T3Mirror.Apply(t.Messages, fresh)) updated(t);
     }
+
+    /// T3's user message `m` is the one sent (`e`): the same words, or, where T3 cut it short (the mirror's text ends in
+    /// …, Sent is the part T3 gave), the words sent start with that part.
+    private static bool Carries(ChatMessage m, Echo e) =>
+        m.Text.Trim() == e.Text.Trim()
+        || (m.Text.EndsWith('…') && m.Sent is { } part && e.Text.TrimStart().StartsWith(part.Trim(), StringComparison.Ordinal));
 
     // ── what the user does ─────────────────────────────────────────────────────────────────────
 
