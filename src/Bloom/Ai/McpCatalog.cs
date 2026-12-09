@@ -169,10 +169,8 @@ internal static class McpCatalog
         var list = new List<McpServerDef>();
         var tables = new Dictionary<string, TomlServer>();
         string? name = null, section = null; // section: the sub-table being read (env, http_headers, env_http_headers)
-        foreach (string raw in text.Split('\n'))
+        foreach (string line in TomlLines.Of(text))
         {
-            string line = raw.Trim();
-            if (line.Length == 0 || line[0] == '#') continue;
             if (line[0] == '[')
             {
                 string head = line.Trim('[', ']').Trim();

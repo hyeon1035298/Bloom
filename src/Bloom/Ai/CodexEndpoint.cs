@@ -30,10 +30,8 @@ internal static class CodexEndpoint
         string? provider = null, table = null;
         // the providers' urls, met before or after model_provider: the matching one is looked up at the end
         var urls = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string raw in toml.Split('\n'))
+        foreach (string line in TomlLines.Of(toml))
         {
-            string line = raw.Trim();
-            if (line.Length == 0 || line[0] == '#') continue;
             if (line[0] == '[')
             {
                 table = line.StartsWith("[[", StringComparison.Ordinal) ? "" : Unquote(line.Trim('[', ']').Trim());
