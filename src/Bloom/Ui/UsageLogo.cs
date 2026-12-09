@@ -51,8 +51,7 @@ internal static class UsageLogo
         try
         {
             if (File.Exists(file))
-                src = file.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? Svg(File.ReadAllText(file))
-                    : BitmapFrame.Create(new Uri(file), BitmapCreateOptions.IgnoreImageCache, BitmapCacheOption.OnLoad);
+                src = file.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? Svg(File.ReadAllText(file)) : Bitmap(file);
             src?.Freeze();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or XmlException or FormatException or InvalidOperationException)
@@ -64,6 +63,31 @@ internal static class UsageLogo
         Cache[file] = read;
         return read;
     }
+
+    /// A .png or .ico read no larger than BitmapPixels on its longer side (a smaller one as it is): the cache keeps the
+    /// logo for as long as Bloom runs, and a picked file may be thousands of pixels wide.
+    private static BitmapImage Bitmap(string file)
+    {
+        int width, height;
+        using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            var frame = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0]; // its header only
+            (width, height) = (frame.PixelWidth, frame.PixelHeight);
+        }
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+        if (width >= height && width > BitmapPixels) image.DecodePixelWidth = BitmapPixels;
+        else if (height > width && height > BitmapPixels) image.DecodePixelHeight = BitmapPixels;
+        image.UriSource = new Uri(file);
+        image.EndInit();
+        return image;
+    }
+
+    /// The most pixels a bitmap logo is kept at: the largest it is drawn is 20 (설정 > AI 계정), which at Bloom's largest
+    /// size (150%) and 400% display scaling is 120 pixels.
+    private const int BitmapPixels = 128;
 
     /// Every shape, or every pixel that is more than half there, of one grey: black, grey or white, one of them.
     internal static bool OneGrey(ImageSource src)
