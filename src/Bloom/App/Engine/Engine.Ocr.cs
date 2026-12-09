@@ -68,7 +68,8 @@ internal sealed partial class Engine
 
     public List<Section> OcrView()
     {
-        var s = new Section(Tr("읽은 글자", "Recognized Text"), host.LastOcr is { } o ? Tr($"{o.Lines.Count}줄 · Windows OCR · PC 안에서 인식 완료", $"{o.Lines.Count} lines · Windows OCR · Recognized on device") : null);
+        string engine = host.LastOcr?.Engine == Ocr.Ocr.WindowsEngine ? "Windows OCR" : "RapidOCR"; // the engine that read it, named as in 설정
+        var s = new Section(Tr("읽은 글자", "Recognized Text"), host.LastOcr is { } o ? Tr($"{o.Lines.Count}줄 · {engine} · PC 안에서 인식 완료", $"{o.Lines.Count} lines · {engine} · Recognized on device") : null);
         if (host.LastOcr is not { } r)
         {
             s.Items.Add(new ResultItem { Id = "ocr:none", Kind = ItemKind.Info, Title = Tr("인식된 글자 없음", "No text recognized"), Icon = IconSpec.Of(G.Info) });

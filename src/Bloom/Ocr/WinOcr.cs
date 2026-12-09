@@ -10,7 +10,8 @@ namespace Bloom.Ocr;
 /// One recognized line and where it is in the picture (pixels).
 internal sealed record OcrLine(string Text, double X, double Y, double Width, double Height);
 
-internal sealed record OcrOutput(string Text, List<OcrLine> Lines, string Language);
+/// `Engine`: what read it (Ocr.RapidEngine or Ocr.WindowsEngine).
+internal sealed record OcrOutput(string Text, List<OcrLine> Lines, string Language, string Engine = Ocr.RapidEngine);
 
 /// Windows' own OCR (Windows.Media.Ocr) through Native\WinRt (no projection packages).
 /// Everything runs on one MTA thread of its own; nothing leaves the PC.
@@ -139,7 +140,7 @@ internal static unsafe class WinOcr
             for (int i = 0; i < lines.Count; i++)
                 if (cjk) lines[i] = lines[i] with { Text = JoinCjk(lines[i].Text) };
             string joined = lines.Count > 0 ? string.Join("\n", lines.ConvertAll(l => l.Text)) : text;
-            return new OcrOutput(joined, lines, used);
+            return new OcrOutput(joined, lines, used, Ocr.WindowsEngine);
         }
         finally
         {
