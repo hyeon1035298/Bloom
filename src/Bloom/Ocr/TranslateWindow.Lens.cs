@@ -76,6 +76,7 @@ internal sealed partial class TranslateWindow
             if (UseLens && await ByLens(px)) return;
             Status(Tr("화면을 읽는 중…", "Reading screen…"));
             var (big, w, h, scale) = await Task.Run(() => ScreenGrab.ForOcr(px, area.Width, area.Height));
+            if (closed) return;
             var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
             if (r is null || r.Text.Trim().Length == 0)
             {
@@ -117,6 +118,7 @@ internal sealed partial class TranslateWindow
         var px = pixels.AsSpan(0, rect.Width * rect.Height * 4).ToArray(); // the grab's array is filled again by the next reading
         if (await ByLens(px)) return;
         var (big, w, h, _) = await Task.Run(() => ScreenGrab.ForOcr(px, rect.Width, rect.Height));
+        if (closed) return;
         var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
         if (r is null)
         {
@@ -135,6 +137,7 @@ internal sealed partial class TranslateWindow
     /// covers lie on. False when Lens could not be used (logged, and the status line will say the AI made it).
     private async Task<bool> ByLens(byte[] px)
     {
+        if (closed) return true; // the window closed meanwhile: nothing is sent, nor read the AI way
         running?.Cancel();
         var cts = running = new CancellationTokenSource();
         work.Working = true;

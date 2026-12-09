@@ -91,6 +91,7 @@ internal sealed partial class TranslateWindow
     /// The wheel rested: the covers over pixels that changed since they were read stay off, the rest come back.
     private async Task AfterWheel()
     {
+        if (closed) return; // the wheel rested after the window closed: the screen isn't read
         int gen = wheelGen;
         if (readBlocks is { } blocks && readPixels is { } was)
         {

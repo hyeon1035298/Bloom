@@ -203,7 +203,7 @@ internal sealed partial class TranslateWindow : Window
             Loaded += async (_, _) =>
             {
                 await Read();
-                tick.Start();
+                if (!closed) tick.Start(); // closed during the first reading: nothing reads the screen after it
             };
         }
     }
@@ -340,6 +340,7 @@ internal sealed partial class TranslateWindow : Window
     /// `blocks`: the reading's blocks, sent as numbered pieces in the same one call so each comes back for its cover.
     private async Task Translate(string what, IReadOnlyList<CoverBlock>? blocks)
     {
+        if (closed) return; // a reading that ended after the window closed: nothing is sent
         running?.Cancel();
         var cts = running = new CancellationTokenSource();
         text = what;
@@ -409,7 +410,7 @@ internal sealed partial class TranslateWindow : Window
     /// find them.
     private async Task Read()
     {
-        if (paused || reading || QaTranslate is not null) return;
+        if (closed || paused || reading || QaTranslate is not null) return;
         reading = true;
         try
         {
@@ -420,7 +421,7 @@ internal sealed partial class TranslateWindow : Window
             byte[]? pixels = grabbed;
             var grab = await Task.Run(() => Sample(rect, before, ref pixels));
             grabbed = pixels;
-            if (grab is null || pixels is null) return;
+            if (closed || grab is null || pixels is null) return; // closed meanwhile: nothing more is read or sent
             var (sig, ocr) = grab.Value;
             if (UseLens)
             {
@@ -435,6 +436,7 @@ internal sealed partial class TranslateWindow : Window
                 await TakeOffChanged(pixels, rect);
                 // not made ready yet when a resume cleared lastPixels while this grab was out
                 var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
+                if (closed) return;
                 int gen = readGen;
                 var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
                 if (gen != readGen)
