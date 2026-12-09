@@ -55,6 +55,8 @@ internal static partial class T3Threads
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or DllNotFoundException or EntryPointNotFoundException)
         {
+            // T3 holds the file for a moment (busy, locked): nothing this time, the next ask reads again
+            if (e is InvalidDataException held && Native.SystemSqlite.InUse(held)) return T3Family.None;
             // asked every few seconds while a card shows: another T3 version's tables are logged once
             if (!kinFailed) Log.Error("t3 kin", e);
             kinFailed = true;
