@@ -39,12 +39,9 @@ internal static class UsageExport
             _ = AiUsage.Refresh(all: false);
             return;
         }
-        lock (Gate)
-        {
-            last = null;
-            queued = null;
-        }
+        lock (Gate) queued = null;
         saver.Flush(); // waits for a write under way, so it can't bring the file back after it goes
+        lock (Gate) last = null; // after the wait: a write that was under way remembered the file that now goes
         try
         {
             File.Delete(Path.Combine(Paths.Local, Rel));
@@ -78,7 +75,9 @@ internal static class UsageExport
         string body = JsonSerializer.Serialize(snapshot, Compact);
         lock (Gate)
         {
-            if (body == last) return;
+            // compared with the newest snapshot still waiting, else with what was written: a change back to the file's
+            // text while another one waits (a refused write) replaces the waiting one instead of leaving it to the next try
+            if (body == (queued?.Body ?? last)) return;
             queued = new Queued(body, JsonSerializer.Serialize(snapshot with { WrittenAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }, Compact));
         }
         saver.Touch();
