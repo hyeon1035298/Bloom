@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -26,6 +27,10 @@ internal sealed class PlayerTool : ITool
     private readonly ScrollViewer scroll;
     private readonly StackPanel list = new() { Margin = new Thickness(6, 2, 6, 8) };
     private string listKey = "";
+    private int listVersion = -1, listIndex = -1;
+
+    /// The queue's rows as drawn: each one's song and the panel with its title and artist.
+    private readonly List<(Track song, StackPanel text)> queueRows = new();
 
     // ── 재생목록 ──
     private readonly StackPanel shelf = new() { Margin = new Thickness(6, 2, 6, 8) };
@@ -458,15 +463,30 @@ internal sealed class PlayerTool : ITool
         ShowTab();
     }
 
-    /// The queue (direct): the songs, the one on marked; a click plays it, ✕ takes it out. Only rebuilt when it changed.
+    /// The queue (direct): the songs, the one on marked; a click plays it, ✕ takes it out. Only redrawn when it changed:
+    /// the same number of songs with the same one on (tags read as they come) only has the changed rows' words redone.
     private void FillQueue()
     {
         var q = MusicPlayer.Queue;
         bool direct = !MusicPlayer.External;
-        string key = direct ? q.Index + "|" + string.Join("\n", q.Items.ConvertAll(t => t.Path + "|" + t.Title + "|" + t.Artist)) : MusicPlayer.Way;
-        if (key == listKey) return;
+        string key = MusicPlayer.Way;
+        if (key == listKey && (!direct || q.Version == listVersion)) return;
+        bool words = key == listKey && direct && queueRows.Count > 0 && queueRows.Count == q.Items.Count && q.Index == listIndex;
         listKey = key;
+        listVersion = q.Version;
+        listIndex = q.Index;
+        if (words)
+        {
+            for (int i = 0; i < queueRows.Count; i++)
+            {
+                if (ReferenceEquals(queueRows[i].song, q.Items[i])) continue;
+                SongWords(queueRows[i].text, q.Items[i], i == q.Index);
+                queueRows[i] = (q.Items[i], queueRows[i].text);
+            }
+            return;
+        }
         list.Children.Clear();
+        queueRows.Clear();
         if (!direct)
         {
             queueTitle.Text = Tr("대기열", "Queue");
@@ -491,8 +511,8 @@ internal sealed class PlayerTool : ITool
             var mark = on ? Theme.Glyph(PlayerGlyph.Play, 9, Theme.P.Accent) : (UIElement)Theme.T((i + 1).ToString(), 10.5, Theme.P.TextFaint, null, false);
             row.Children.Add(mark);
             var text = new StackPanel();
-            text.Children.Add(Theme.T(t.Title, 13, on ? Theme.P.AccentText : Theme.P.Text, on ? Theme.Semi : Theme.Regular));
-            if (t.Artist.Length > 0) text.Children.Add(Theme.T(t.Artist, 11, Theme.P.TextFaint));
+            SongWords(text, t, on);
+            queueRows.Add((t, text));
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
             if (!on)
@@ -504,6 +524,14 @@ internal sealed class PlayerTool : ITool
             }
             list.Children.Add(ToolUi.Row(row, () => MusicPlayer.PlayAt(at)));
         }
+    }
+
+    /// A queue row's title and the artist under it (the song on in the accent).
+    private static void SongWords(StackPanel text, Track t, bool on)
+    {
+        text.Children.Clear();
+        text.Children.Add(Theme.T(t.Title, 13, on ? Theme.P.AccentText : Theme.P.Text, on ? Theme.Semi : Theme.Regular));
+        if (t.Artist.Length > 0) text.Children.Add(Theme.T(t.Artist, 11, Theme.P.TextFaint));
     }
 
     // ── 재생목록 ────────────────────────────────────────────────────────────────────────────────

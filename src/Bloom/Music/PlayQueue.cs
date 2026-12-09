@@ -19,8 +19,22 @@ internal sealed class PlayQueue
 
     public PlayQueue(Random? random = null) => this.random = random ?? Random.Shared;
 
+    private int index = -1;
+
     /// The song that is on (or was last on); -1 before the first.
-    public int Index { get; set; } = -1;
+    public int Index
+    {
+        get => index;
+        set
+        {
+            if (value == index) return;
+            index = value;
+            Version++;
+        }
+    }
+
+    /// Moves on with every change to the songs or the song that is on (a view compares it instead of every song).
+    public int Version { get; private set; }
 
     public Track? Current => Index >= 0 && Index < Items.Count ? Items[Index] : null;
 
@@ -79,6 +93,7 @@ internal sealed class PlayQueue
     {
         at = Math.Clamp(at, 0, Items.Count);
         Items.Insert(at, t);
+        Version++;
         if (at <= Index) Index++;
         if (order is null) return at;
         for (int k = 0; k < order.Count; k++)
@@ -103,6 +118,7 @@ internal sealed class PlayQueue
         {
             if (!ReferenceEquals(Items[i], old)) continue;
             Items[i] = now;
+            Version++;
             return true;
         }
         return false;
@@ -113,6 +129,7 @@ internal sealed class PlayQueue
     {
         if (i < 0 || i >= Items.Count || i == Index) return false;
         Items.RemoveAt(i);
+        Version++;
         if (i < Index) Index--;
         if (order is not null)
         {
@@ -126,6 +143,7 @@ internal sealed class PlayQueue
     public void Clear()
     {
         Items.Clear();
+        Version++;
         Index = -1;
         if (order is not null) order = new List<int>();
     }
