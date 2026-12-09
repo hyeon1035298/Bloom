@@ -185,7 +185,7 @@ internal sealed class DocFile : IDisposable
             watcher.Created += Poke;
             watcher.Deleted += Poke;
             watcher.Renamed += Poke;
-            watcher.Error += (_, _) => settle?.Change(200, Timeout.Infinite); // events lost: a look all the same
+            watcher.Error += (_, _) => SettleSoon(); // events lost: a look all the same
             watcher.EnableRaisingEvents = true;
         }
         catch (Exception e) when (e is IOException or ArgumentException or PlatformNotSupportedException or UnauthorizedAccessException)
@@ -196,7 +196,22 @@ internal sealed class DocFile : IDisposable
         }
     }
 
-    private void Poke(object? sender, FileSystemEventArgs e) => settle?.Change(200, Timeout.Infinite);
+    private void Poke(object? sender, FileSystemEventArgs e) => SettleSoon();
+
+    /// On the watcher's thread: a look shortly. An event that lands while Dispose runs on the UI thread finds the timer
+    /// already disposed and does nothing.
+    private void SettleSoon()
+    {
+        if (settle is not { } timer) return;
+        try
+        {
+            timer.Change(200, Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
+            // the document closed meanwhile: nothing to look at
+        }
+    }
 
     public void Dispose()
     {
