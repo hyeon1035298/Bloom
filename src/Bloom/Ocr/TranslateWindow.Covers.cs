@@ -272,9 +272,15 @@ internal sealed partial class TranslateWindow
     {
         Settings.Current.TranslateCover = !Settings.Current.TranslateCover;
         Settings.Save();
-        WatchCovers();
-        Covers();
-        Chrome();
+        // the other 한 번 번역 windows share the setting and follow it at once: one that stopped watching when it went
+        // off (Look) would otherwise show no cover, and a filled dot, once it is back on
+        var open = Application.Current?.Windows.OfType<TranslateWindow>().Where(w => w != this && !w.live && !w.area.IsEmpty && !w.closed).ToList() ?? [];
+        foreach (var w in open.Prepend(this))
+        {
+            w.WatchCovers();
+            w.Covers();
+            w.Chrome();
+        }
     }
 
     /// 덮기 at the foot: a dot filled while it is on.
