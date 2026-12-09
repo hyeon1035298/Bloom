@@ -12,8 +12,8 @@ namespace Bloom.Ui;
 /// A Markdown text to write in and to read (메모, 문서): the editor or the drawn view (MdView), a 보기 / 편집 button
 /// for the host's head, checklist boxes that tick in the source, and Ctrl+wheel (Ctrl+0: back to 14) for the text size
 /// every pane shares (Settings.MdTextSize), shown for a moment as "글자 크기 n". It keeps nothing itself: its owner
-/// holds the text and saves it — Edited hands every change over (typing, a box ticked), Text brings the owner's
-/// changes from elsewhere back in.
+/// holds the text and saves it — Edited tells of every change (typing, a box ticked; Text reads it), Text brings the
+/// owner's changes from elsewhere back in.
 internal sealed class MdPane : Grid, IComposerHost
 {
     /// Longer than this (characters) the text is not drawn: it stays in the editor.
@@ -34,8 +34,9 @@ internal sealed class MdPane : Grid, IComposerHost
     private bool inView, quiet;
     private int wheel; // a fine wheel's turns, until they make a step
 
-    /// The text as it is now, typed or ticked; the owner keeps it (and saves it).
-    public event Action<string>? Edited;
+    /// The text changed, typed or ticked; the owner reads Text when it keeps it (not handed over: reading a TextBox's
+    /// Text copies the whole document, on every keystroke).
+    public event Action? Edited;
 
     /// 보기 ↔ 편집.
     public event Action? ModeChanged;
@@ -80,7 +81,7 @@ internal sealed class MdPane : Grid, IComposerHost
         editor.CaretIndex = text.Length;
         editor.TextChanged += (_, _) =>
         {
-            if (!quiet) Edited?.Invoke(editor.Text);
+            if (!quiet) Edited?.Invoke();
         };
         Children.Add(editor);
         view = new MdView { Visibility = Visibility.Collapsed, OpenLink = url => OpenLink(url), Toggle = readOnly ? null : Toggle };
@@ -240,7 +241,7 @@ internal sealed class MdPane : Grid, IComposerHost
         }
         bool current = now == rendered;
         Put(next);
-        Edited?.Invoke(next);
+        Edited?.Invoke();
         if (current) rendered = next; // only the box changed: the view already shows it
         else Redraw();
         return true;

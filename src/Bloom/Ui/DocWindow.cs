@@ -250,7 +250,7 @@ internal sealed class DocWindow : Window
     private MdPane NewPane(DocText t)
     {
         var p = new MdPane(t.Text, !t.Large, Path.GetDirectoryName(FilePath), t.ReadOnly is not null, true) { OpenLink = Follow };
-        p.Edited += _ => Typed();
+        p.Edited += Typed;
         return p;
     }
 

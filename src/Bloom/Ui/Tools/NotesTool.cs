@@ -125,7 +125,7 @@ internal sealed class NotesTool : ITool
             var p = new MdPane(n.Text, false, null, false, false);
             p.OpenLink = url => DocWindow.FollowLink(url, null, p); // a note has no folder: absolute links only
             pane = p;
-            pane.Edited += Typed;
+            pane.Edited += () => Typed(p.Text);
             page.Children.Insert(0, pane);
             modeSlot.Child = pane.ToggleButton;
             saved.Text = Tr($"자동 저장 · {ToolUi.Ago(n.UpdatedAt)}", $"Auto-saved · {ToolUi.Ago(n.UpdatedAt)}");
