@@ -72,7 +72,7 @@ internal sealed partial class SettingsView
         int notes = Notes.Current.Items.Count;
         Clearable("notes", Tr("메모", "Notes"), live ? Tr($"메모 {notes}개", $"{notes} notes") : Tr("메모", "Notes"), notes == 0,
             Tr($"메모 {notes}개를 휴지통으로 보냅니다. 휴지통에서 복원할 수 있습니다.", $"Move {notes} notes to the Recycle Bin. You can restore them from the Recycle Bin."),
-            Done(() => Notes.DeleteAll()), filter, trash: true);
+            () => Task.FromResult(Notes.DeleteAll()), filter, trash: true);
         int timers = Timers.Current.Items.Count;
         Clearable("timers", Tr("타이머 · 알림", "Timers · Reminders"), live ? Tr($"진행 중 {timers}개", $"{timers} active") : Tr("진행 중인 타이머와 알림", "Active timers and reminders"), timers == 0,
             Tr($"진행 중인 타이머와 알림 {timers}개를 취소합니다. 되돌릴 수 없습니다.", $"Cancel {timers} active timers and reminders. This cannot be undone."),

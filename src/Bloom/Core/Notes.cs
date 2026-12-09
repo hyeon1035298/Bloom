@@ -83,11 +83,18 @@ internal sealed class Notes
         Touch(n);
     }
 
-    /// The note leaves the list; its text goes to the Recycle Bin as "<title>.txt" (an empty note just goes).
-    public static void Delete(Note n)
+    /// What sends a note's text file to the Recycle Bin (true: it went there); a test puts in one that takes it or
+    /// refuses, so a test never reaches the real Recycle Bin.
+    internal static Func<string, bool> ToRecycleBin { get; set; } = file => Native.ShellFiles.Recycle(file, IntPtr.Zero);
+
+    /// The note leaves the list once its text is in the Recycle Bin as "<title>.txt" (an empty note just goes) → whether
+    /// it went. When the Recycle Bin did not take the text (the file not written, the shell's warning declined), the note
+    /// stays: the Recycle Bin is the only copy a deleted note keeps.
+    public static bool Delete(Note n)
     {
         if (n.Text.Trim().Length > 0)
         {
+            bool recycled = false;
             try
             {
                 string dir = Path.Combine(Path.GetTempPath(), "Bloom notes");
@@ -95,24 +102,22 @@ internal sealed class Notes
                 string name = string.Concat(n.Title.Take(40).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
                 string file = Path.Combine(dir, (name.Length > 0 ? name : "note") + " " + n.Id[..4] + ".txt");
                 File.WriteAllText(file, n.Text);
-                if (!Native.ShellFiles.Recycle(file, IntPtr.Zero)) File.Delete(file);
+                recycled = ToRecycleBin(file);
+                if (!recycled) File.Delete(file);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Log.Error("note to the recycle bin", e);
             }
+            if (!recycled) return false;
         }
         Current.Items.Remove(n);
         Touch(null);
+        return true;
     }
 
-    /// 설정 > 데이터 > 메모: every note goes as Delete sends one (its text to the Recycle Bin) → how many went.
-    public static int DeleteAll()
-    {
-        var all = Current.Items.ToList();
-        foreach (var n in all) Delete(n);
-        return all.Count;
-    }
+    /// 설정 > 데이터 > 메모: every note goes as Delete sends one (its text to the Recycle Bin) → how many stayed.
+    public static int DeleteAll() => Current.Items.ToList().Count(n => !Delete(n));
 
     private static void Touch(Note? n)
     {

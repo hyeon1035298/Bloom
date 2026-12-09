@@ -2,6 +2,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Bloom.App;
 using Bloom.Core;
 using Bloom.Search;
 
@@ -66,7 +67,7 @@ internal sealed class NotesTool : ITool
         backButton = ToolUi.Button('', Tr("메모 목록", "Notes list"), () => Open(null));
         deleteButton = ToolUi.Button(G.Delete, Tr("이 메모 지우기 (휴지통으로)", "Delete this note (to Recycle Bin)"), () =>
         {
-            if (note is { } n) Notes.Delete(n);
+            if (note is { } n && !Delete(n)) return; // not in the Recycle Bin: the note stays open
             note = null;
             Open(null);
         });
@@ -135,6 +136,14 @@ internal sealed class NotesTool : ITool
         saved.Text = Tr("저장됨", "Saved");
     }
 
+    /// 지우기: the note goes to the Recycle Bin (Notes.Delete); one the Recycle Bin did not take stays, and a card says so.
+    private static bool Delete(Note n)
+    {
+        if (Notes.Delete(n)) return true;
+        Notices.Result(false, Tr("메모", "Notes"), Tr("메모를 휴지통으로 옮기지 못함", "Could not move note to Recycle Bin"), Tr("다시 시도하세요", "Please try again"));
+        return false;
+    }
+
     private static System.Collections.Generic.IEnumerable<Note> Matching(string q)
     {
         var query = new Query(q);
@@ -173,7 +182,7 @@ internal sealed class NotesTool : ITool
             g.Children.Add(text);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var pin = ToolUi.Button(n.Pinned ? '' : '', n.Pinned ? Tr("고정 풀기", "Unpin") : Tr("맨 위에 고정", "Pin to top"), () => Notes.SetPinned(n, !n.Pinned), n.Pinned ? Theme.P.Accent : null);
-            var delete = ToolUi.Button(G.Delete, Tr("지우기 (휴지통으로)", "Delete (to Recycle Bin)"), () => Notes.Delete(n));
+            var delete = ToolUi.Button(G.Delete, Tr("지우기 (휴지통으로)", "Delete (to Recycle Bin)"), () => Delete(n));
             // a pinned note shows its pin; the rest of the buttons come under the mouse
             delete.Visibility = Visibility.Hidden;
             if (!n.Pinned) pin.Visibility = Visibility.Hidden;
