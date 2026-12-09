@@ -306,13 +306,17 @@ internal sealed partial class SettingsView
                 running?.Close();
                 var taken = v.List(key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                var windowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // a program with a window of its own
                 foreach (var p in System.Diagnostics.Process.GetProcesses())
                     using (p)
                     {
                         string exe = ListEntry(p.ProcessName + ".exe", suffix);
-                        if (exe.Length > 0 && p.SessionId != 0 && !taken.Contains(exe)) names.Add(exe);
+                        if (exe.Length == 0 || p.SessionId == 0 || taken.Contains(exe)) continue;
+                        names.Add(exe);
+                        if (!windowed.Contains(exe) && p.MainWindowHandle != IntPtr.Zero) windowed.Add(exe);
                     }
-                var items = names.Take(40).Select(n => new ActionItem
+                // the programs one sees first (stable sort: each part stays by name), then the background ones
+                var items = names.OrderBy(n => !windowed.Contains(n)).Take(40).Select(n => new ActionItem
                 {
                     Title = n,
                     Glyph = G.App,
