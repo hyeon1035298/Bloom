@@ -89,8 +89,9 @@ internal sealed class SeekBar : Grid
 
     private void Paint()
     {
-        double w = ActualWidth;
-        fill.Width = Math.Max(0, w * value);
+        double w = ActualWidth, pixels = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        // whole device pixels: SmoothBorder keeps a shape per size, so a playing song makes one per pixel, not one per tick
+        fill.Width = Math.Max(0, Math.Round(w * value * pixels) / pixels);
         thumb.Margin = new Thickness(Math.Clamp(w * value - 5, 0, Math.Max(0, w - 10)), 0, 0, 0);
     }
 
