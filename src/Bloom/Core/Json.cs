@@ -155,13 +155,14 @@ internal static class Json
 
     /// Save for a Saver: true when the file was written or another try can't help, so the saver stops trying. A file
     /// that did not read at start waits for a new Load, and a value that can't be made into JSON fails the same way
-    /// every time (logged once per change).
-    internal static bool SaveSettled<T>(string file, T value)
+    /// every time (logged once per change). The value is made into JSON under the store's `gate` and written outside it,
+    /// so the store's readers don't wait for the disk; the saver runs one write at a time, so they land in order.
+    internal static bool SaveSettled<T>(string file, T value, object gate)
     {
         byte[] json;
         try
         {
-            json = JsonSerializer.SerializeToUtf8Bytes(value, Options);
+            lock (gate) json = JsonSerializer.SerializeToUtf8Bytes(value, Options);
         }
         catch (Exception e)
         {

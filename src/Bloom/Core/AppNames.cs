@@ -16,10 +16,7 @@ internal sealed class AppNames
     {
         saver?.Dispose();
         Current = Json.Load<AppNames>(Paths.In("names.json"));
-        saver = new Saver(() =>
-        {
-            lock (gate) return Json.SaveSettled(Paths.In("names.json"), Current);
-        });
+        saver = new Saver(() => Json.SaveSettled(Paths.In("names.json"), Current, gate));
     }
 
     public static int Count
