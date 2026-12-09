@@ -57,7 +57,14 @@ internal static class PictureFiles
             }
             finally
             {
-                Directory.Delete(temp, true);
+                try
+                {
+                    Directory.Delete(temp, true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Log.Error("lab picture in: temp", e); // the copy is in the session already: only the temp folder stays
+                }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
