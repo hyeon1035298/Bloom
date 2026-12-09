@@ -11,6 +11,10 @@ internal sealed record ApiRequest(ApiProvider Provider, string Key, string Model
     public IReadOnlyList<ApiTool> Tools { get; init; } = [];
     public bool TakesTools { get; init; } = true;
 
+    /// The pictures read so far, by path, for the model calls of one answer (ApiTurn), which send the same ones again;
+    /// null: each body reads them.
+    public Dictionary<string, ApiImage>? Pictures { get; init; }
+
     /// The model answering, as the reasoning it gives back is marked (ApiMessage.From): "<provider>:<model>".
     public string Source => Provider.Id + ":" + Model;
 }

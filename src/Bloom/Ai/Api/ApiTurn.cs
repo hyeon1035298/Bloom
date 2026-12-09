@@ -27,6 +27,7 @@ internal static class ApiTurn
         var text = new StringBuilder();
         ApiTokens? used = null; // every call's counts together: the answer's
         if (tools is not null) request = request with { Tools = tools.Tools };
+        request = request with { Pictures = new() }; // each picture read once for all of this answer's calls
         var clock = Stopwatch.StartNew();
         int calls = 0;
         for (int step = 0; step < maxSteps; step++)

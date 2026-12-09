@@ -49,7 +49,7 @@ internal sealed class MessagesWire : IApiWire
             var parts = m.Role == ApiMessage.User && results is not null ? results : new JsonArray();
             if (!ReferenceEquals(parts, results)) messages.Add(new JsonObject { ["role"] = m.Role, ["content"] = parts });
             results = null;
-            foreach (var image in ApiImage.Load(m.Images))
+            foreach (var image in ApiImage.Load(m.Images, request.Pictures))
                 parts.Add(new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = image.MediaType, ["data"] = image.Data } });
             // an empty text block is refused: a turn that only calls tools has none
             if (m.Text.Length > 0 || m.Calls.Count == 0) parts.Add(new JsonObject { ["type"] = "text", ["text"] = m.Text });

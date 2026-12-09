@@ -59,7 +59,7 @@ internal sealed class ChatCompletionsWire : IApiWire
                 messages.Add(turn);
                 continue;
             }
-            var images = ApiImage.Load(m.Images);
+            var images = ApiImage.Load(m.Images, request.Pictures);
             if (images.Count == 0)
             {
                 messages.Add(new JsonObject { ["role"] = m.Role, ["content"] = m.Text });

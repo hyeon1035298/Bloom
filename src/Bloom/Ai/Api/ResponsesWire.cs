@@ -35,7 +35,7 @@ internal sealed class ResponsesWire : IApiWire
             if (m.Text.Length > 0 || m.Calls.Count == 0)
             {
                 var parts = new JsonArray { new JsonObject { ["type"] = user ? "input_text" : "output_text", ["text"] = m.Text } };
-                foreach (var image in ApiImage.Load(m.Images)) parts.Add(new JsonObject { ["type"] = "input_image", ["image_url"] = image.DataUrl });
+                foreach (var image in ApiImage.Load(m.Images, request.Pictures)) parts.Add(new JsonObject { ["type"] = "input_image", ["image_url"] = image.DataUrl });
                 items.Add(new JsonObject { ["role"] = m.Role, ["content"] = parts });
             }
             foreach (var c in m.Calls) items.Add(new JsonObject { ["type"] = "function_call", ["call_id"] = c.Id, ["name"] = c.Name, ["arguments"] = ApiJson.SendableArguments(c.Arguments) });
