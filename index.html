@@ -79,25 +79,21 @@ section[tabindex="-1"]:focus { outline: none; }
 
 .wrap { width: min(100%, var(--wrap)); margin-inline: auto; padding-inline: var(--gutter); }
 
-/* Section heads: a white line, then a grey line at the same size. */
 .head { text-align: center; font-size: clamp(22px, 2.2vw, 28px); line-height: 1.3; letter-spacing: -0.02em; font-weight: 640; }
 .head span { display: block; color: var(--color-muted); font-weight: 500; }
 .head--left { text-align: left; }
 .head--lg { font-size: clamp(28px, 3.4vw, 42px); line-height: 1.2; }
-/* Key notation that is not a control: flat, so it never looks pressable. */
 .kbd {
   display: inline-grid; place-items: center; min-width: 1.9em; height: 1.9em; padding: 0 0.5em;
   border-radius: calc(6px * var(--k)); background: var(--color-raised);
   color: var(--color-muted); font: 600 max(12px, 0.8em)/1 var(--font-sans);
 }
 @media (pointer: coarse) { .only-fine { display: none; } }
-/* The Win key as the Windows mark: four squares, cap height, sitting on the baseline. */
 .winkey { display: inline-block; }
 .winkey svg { display: block; width: 0.7em; height: 0.7em; fill: currentColor; }
 h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0.04em; }
 .kbd .winkey svg { width: 1.05em; height: 1.05em; }
 
-/* Keys as Bloom draws its own hints: a small flat grey box. A pressed key lightens. */
 .cap {
   display: inline-grid; place-items: center; min-width: 2em; height: 2em; padding: 0 0.55em;
   border-radius: calc(6px * var(--k)); background: var(--color-raised); color: var(--color-text);
@@ -107,7 +103,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .cap.is-down { background: var(--color-raised-2); transform: scale(0.94); }
 .keys { display: inline-flex; gap: 0.36em; align-items: center; }
 
-/* One button style: light, glossy, ringed. */
 .btn {
   display: inline-flex; align-items: center; gap: 12px;
   padding: 12px 20px; border: 0; border-radius: var(--radius-btn);
@@ -126,14 +121,12 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .textlink:hover { color: var(--color-text); }
 .textlink::after { content: " ›"; content: " ›" / ""; }
 
-/* Cards: hairline edge, a faint top light. */
 .card {
   border: 1px solid var(--color-line); border-radius: var(--radius-card);
   background: linear-gradient(var(--color-surface), var(--color-bg-2));
   box-shadow: inset 0 1px 0 var(--color-line);
 }
 
-/* ---------- nav ---------- */
 .nav { position: fixed; top: 16px; left: 0; right: 0; z-index: 40; padding-inline: var(--gutter); }
 .nav__bar {
   width: min(100%, calc(var(--wrap) - 2 * var(--gutter)) ); margin-inline: auto;
@@ -168,9 +161,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
   html:not(.js) .nav__bar { height: auto; padding-block: 12px; row-gap: 8px; }
 }
 
-/* ---------- hero ---------- */
 .hero { position: relative; z-index: 2; min-height: max(640px, 100svh); display: grid; place-items: center; overflow: clip; isolation: isolate; }
-/* The light fades to nothing at the section edge, so the clip never cuts a lit band. */
 .beams { position: absolute; inset: 0 -10%; z-index: -1; pointer-events: none;
   -webkit-mask-image: radial-gradient(closest-side, var(--color-dust) 30%, var(--color-transparent));
   mask-image: radial-gradient(closest-side, var(--color-dust) 30%, var(--color-transparent)); }
@@ -196,7 +187,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .hero__actions { margin-top: 40px; display: flex; justify-content: center; align-items: center; gap: 24px; flex-wrap: wrap; }
 .hero__small { margin-top: 20px; font-size: 14px; line-height: 1.8; color: var(--color-faint); }
 .beacon { position: relative; width: min(640px, 100%); margin: 40px auto 0; text-align: left; }
-/* The launcher as Bloom draws it: search row, a result, a footer with the key hints. */
 .launcher {
   overflow: hidden; border-radius: calc(16px * var(--k)); background: var(--color-surface-2);
   box-shadow: 0 0 0 1px var(--color-line-2), 0 0 60px 8px var(--color-glow), 0 0 180px 48px var(--color-beam-soft);
@@ -220,12 +210,10 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 @media (max-width: 560px) { .beacon__q { white-space: normal; line-height: 1.4; min-height: 2.8em; display: flex; align-items: center; } }
 .beacon__out b { color: var(--color-text); font-weight: 600; }
 
-/* ---------- scattered windows: pieces of the app floating at different depths ---------- */
 .opening { position: relative; }
 .scatter { position: absolute; left: 0; right: 0; top: 0; height: max(640px, 100svh); z-index: 1; pointer-events: none; }
 .float { position: absolute; width: min(var(--w), 26vw); }
 .float__in { --d: 0.5; }
-/* A piece is a crop of a real app board: size and position place the crop window. */
 .float__card {
   aspect-ratio: var(--ar);
   background: var(--color-surface) var(--src) no-repeat;
@@ -238,7 +226,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 @media (max-width: 900px) { .float[data-wide] { display: none; } }
 @media (max-width: 560px) { .float { display: none; } }
 
-/* ---------- showcase: the real screen + a dock ---------- */
 .show { position: relative; z-index: 3; padding-block: clamp(80px, 11vh, 128px); }
 .show .head { margin-bottom: 48px; }
 .show__frame {
@@ -288,7 +275,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .dock__label { margin-top: 24px; text-align: center; font-size: 17px; color: var(--color-muted); min-height: 3.2em; max-width: 46ch; }
 .dock__label b { color: var(--color-text); font-weight: 640; }
 
-/* ---------- search line ---------- */
 .srch__grid { margin-top: 56px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--gap); align-items: stretch; }
 .ko { padding: 40px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 24px; }
 .ko__label { color: var(--color-muted); font-size: 14px; }
@@ -308,7 +294,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .lines small { display: block; color: var(--color-muted); font-size: 13px; font-weight: 400; }
 @media (max-width: 900px) { .srch__grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---------- shared for the four feature sections ---------- */
 .sec { padding-block: clamp(80px, 11vh, 128px); position: relative; }
 .sec__note { margin-top: 24px; text-align: center; color: var(--color-faint); font-size: 14px; }
 .win {
@@ -316,7 +301,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
   box-shadow: 0 0 0 1px var(--color-line-2), 0 0 80px -20px var(--color-glow), 0 40px 100px -40px var(--color-shade);
 }
 
-/* ---------- quick AI (pinned) ---------- */
 .qa__stage { max-width: 880px; margin: 48px auto 0; }
 .qa__bar { display: flex; align-items: center; gap: 16px; padding: 24px 28px; border-bottom: 1px solid var(--color-line); }
 .qa__bar svg { flex: none; color: var(--color-muted); }
@@ -334,7 +318,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .qa__foot .keys { font-size: 13px; }
 .qa__foot span.is-lit { color: var(--color-text); }
 
-/* ---------- AI links ---------- */
 .link__map { position: relative; margin-top: 48px; }
 .link__wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .link__wires path { fill: none; stroke: var(--color-line-2); stroke-width: 1.5; }
@@ -342,18 +325,15 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .link__part { position: relative; z-index: 1; }
 .link__label { margin-bottom: 16px; font-size: 15px; font-weight: 640; color: var(--color-text); text-align: left; }
 .link__label small { margin-left: 8px; color: var(--color-muted); font-size: 14px; font-weight: 500; }
-/* Sources: small outlined chips in one row. */
 .link__from { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; text-align: left; }
 .node { padding: 16px; border-radius: calc(14px * var(--k)); border: 1px solid var(--color-line-2); }
 .node b { display: block; font-weight: 640; }
 .node small { display: block; color: var(--color-muted); font-size: 13px; margin-top: 2px; }
-/* Where the wires meet: one point of light, not a logo. */
 .hub { position: relative; z-index: 1; width: 48px; height: 48px; margin: 72px auto; display: grid; place-items: center; }
 .hub i { width: 12px; height: 12px; border-radius: 50%; background: var(--color-text); box-shadow: 0 0 24px 6px var(--color-glow); }
 .hub::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--color-line-2); }
 .has-motion .hub::before { animation: ring 2.8s var(--ease-out) infinite; }
 @keyframes ring { from { transform: scale(0.7); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
-/* What Bloom does: bigger panels, each with a piece of the real UI on top. */
 .link__does { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; text-align: left; }
 .does { padding: 8px 8px 24px; }
 .does b { display: block; margin: 20px 16px 0; font-size: 19px; font-weight: 640; }
@@ -380,15 +360,10 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 }
 @media (max-width: 640px) { .link__does { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---------- asks before changing: its own section after the links, laid out like the showcase and the add-ons ---------- */
 .ask__shot { margin-top: 48px; padding: 8px; }
-/* Bloom Space Cleaner: its own section after Lens, the whole capture in the showcase's frame */
 .space__shot { margin-top: 48px; }
 .space__screen { aspect-ratio: 16 / 10; border-radius: var(--radius-frame); overflow: hidden; background: var(--color-surface); }
 .space__screen img { display: block; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1); }
-/* The approval at about its real size: the conversation window from its top bar down to the pending line, cut out of the
-   full capture, with the window running on past the bottom edge. The crop box is in capture pixels (1600 × 1000);
-   every language's capture puts the window in the same place. */
 .ask__view {
   --cx: 518; --cy: 178; --cw: 1024; --ch: 500;
   position: relative; overflow: hidden; aspect-ratio: var(--cw) / var(--ch);
@@ -399,10 +374,8 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
   width: calc(1600 / var(--cw) * 100%);
   transform: translate(calc(var(--cx) / -16 * 1%), calc(var(--cy) / -10 * 1%));
 }
-/* phones: only the reply, the approval card and the pending line, so the buttons stay readable */
 @media (max-width: 640px) { .ask__view { --cx: 548; --cy: 366; --cw: 520; --ch: 290; } }
 
-/* ---------- Bloom Lens ---------- */
 .lens__grid { margin-top: 56px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
 .lens__screen { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius-frame); overflow: hidden; background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-line-2); }
 .lens__screen::before { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--color-bg-2), var(--color-surface)); }
@@ -450,12 +423,10 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .lens__keys .keys { font-size: 12px; }
 @media (max-width: 900px) { .lens__grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---------- usage and token cost ---------- */
 .usage__grid { margin-top: 56px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap); }
 .panel { padding: 28px; }
 .panel__h { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 15px; color: var(--color-muted); font-weight: 600; }
 .acct + .acct { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--color-line); }
-/* Side by side the two panels share a height: the meters spread down the shorter one so it does not end half empty. */
 .usage .panel:first-child { display: flex; flex-direction: column; }
 .usage .panel:first-child .acct { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
 .acct__name { margin-top: 16px; font-size: 18px; font-weight: 640; display: flex; justify-content: space-between; gap: 12px; }
@@ -476,7 +447,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .chart__axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: 13px; color: var(--color-faint); }
 @media (max-width: 900px) { .usage__grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---------- notes ---------- */
 .notes { padding-block: clamp(64px, 9vh, 104px); }
 .notes__grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 72px); }
 .acc details { border-bottom: 1px solid var(--color-line); }
@@ -496,22 +466,69 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 @media (max-width: 900px) { .notes__grid { grid-template-columns: minmax(0, 1fr); } }
 
 
-/* ---------- add-ons ---------- */
 .addons { padding-block: clamp(80px, 11vh, 128px); }
 .addons__row { margin-top: 48px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); }
 .addon { padding: 32px; grid-column: span 2; }
-.addon:nth-child(-n+2) { grid-column: span 3; }
 .addon h3 { font-size: 19px; }
 .addon p { margin-top: 8px; color: var(--color-muted); }
 .addon a { display: inline-block; margin-top: 16px; font-size: 15px; }
-/* the moving picture from the 1.0.0 notes on top of each card, edge to edge inside the card's padding */
 .addon__pic { margin: -16px -16px 24px; aspect-ratio: 960 / 400; overflow: hidden; border-radius: calc(var(--radius-card) - 16px); background: var(--color-bg-2); box-shadow: 0 0 0 1px var(--color-line); }
 .addon__pic img { display: block; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1); }
 .addons__note { margin-top: 24px; text-align: center; font-size: 14px; color: var(--color-faint); }
-@media (max-width: 1000px) { .addons__row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .addon, .addon:nth-child(-n+2) { grid-column: auto; } .addon:last-child { grid-column: 1 / -1; } }
+@media (max-width: 1000px) { .addons__row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .addon { grid-column: auto; } }
 @media (max-width: 760px) { .addons__row { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---------- close ---------- */
+.pics { margin-top: var(--gap); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.head + .pics { margin-top: 48px; }
+.pics--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pics .addon { grid-column: auto; }
+.addon__pic { aspect-ratio: var(--ar, 960 / 400); }
+.addon__pic--low { background: var(--color-surface-2); }
+.addon__pic--low img {
+  object-fit: contain; object-position: 50% 100%;
+  -webkit-mask-image: linear-gradient(var(--color-transparent) 9%, var(--color-dust) 15%);
+  mask-image: linear-gradient(var(--color-transparent) 9%, var(--color-dust) 15%);
+}
+.addon--wide { margin-top: var(--gap); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px clamp(32px, 4vw, 48px); align-items: start; }
+.lens .addon--wide { margin-top: 48px; }
+.addon--wide .addon__pic { margin-right: 0; }
+.addon--wide .lines { padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+.addon--wide .lines li { display: block; padding: 20px 0; }
+.addon--wide .lines li:nth-child(-n+2) { padding-top: 0; }
+.addon--wide .lines li:nth-last-child(-n+2) { padding-bottom: 0; border-bottom: 0; }
+.addon--wide .lines b { font-weight: 640; }
+@media (min-width: 640.1px) {
+  .srch .addon--wide .lines { grid-auto-flow: column; grid-template-rows: auto auto; }
+  .srch .addon--wide .lines li:nth-child(2) { padding: 20px 0 0; border-bottom: 0; }
+  .srch .addon--wide .lines li:nth-child(3) { padding: 0 0 20px; border-bottom: 1px solid var(--color-line); }
+}
+.style .ask__view { --cx: 96; --cy: 88; --cw: 1416; --ch: 840; }
+.facts { margin-top: var(--gap); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+.facts--2 { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.facts .node small, .addon--wide .lines small { margin-top: 4px; font-size: 14px; }
+.addon p, .facts .node small, .addon--wide .lines small, .does small, .dock__label { text-wrap: pretty; }
+@media (min-width: 761px) and (max-width: 1000px) {
+  .pics--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pics--3 .addon:last-child { grid-column: 1 / -1; display: grid; grid-template: 1fr auto auto 1fr / repeat(2, minmax(0, 1fr)); column-gap: calc(var(--gap) + 64px); }
+  .pics--3 .addon:last-child .addon__pic { grid-row: 1 / -1; margin-bottom: -16px; }
+  .pics--3 .addon:last-child h3 { grid-area: 2 / 2; }
+  .pics--3 .addon:last-child p { grid-area: 3 / 2; }
+}
+@media (max-width: 960px) {
+  .facts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .facts .node:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  .addon--wide { grid-template-columns: minmax(0, 1fr); }
+  .addon--wide .addon__pic { margin-right: -16px; }
+}
+@media (max-width: 760px) { .pics { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .facts, .addon--wide .lines { grid-template-columns: minmax(0, 1fr); }
+  .addon--wide .lines li:nth-child(2) { padding-top: 20px; }
+  .addon--wide .lines li:nth-last-child(2) { padding-bottom: 20px; border-bottom: 1px solid var(--color-line); }
+}
+
 .close { position: relative; overflow: clip; isolation: isolate; padding-block: clamp(120px, 18vh, 200px); text-align: center; }
 .close h2 { font-size: clamp(2.6rem, 6vw, 5rem); line-height: 1.06; letter-spacing: -0.03em; word-spacing: -0.04em; font-weight: 680; }
 .close h2 > span:not(.winkey) { display: block; }
@@ -531,7 +548,6 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .close__note { font-size: 15px; color: var(--color-muted); max-width: 48ch; }
 .close__note b { color: var(--color-text); font-weight: 600; }
 
-/* ---------- download: a small panel by the button, the setup file or one PowerShell line ---------- */
 .dl {
   position: fixed; z-index: 60; left: 0; top: 0; width: min(440px, calc(100% - 32px)); padding: 6px; text-align: left;
   border: 1px solid var(--color-line-2); border-radius: calc(16px * var(--k)); background: var(--color-bg-2);
@@ -581,7 +597,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 @keyframes dl-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 @keyframes dl-up { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 
-/* ---------- footer ---------- */
 .foot { padding-block: 40px 48px; }
 .foot__in { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; font-size: 14px; color: var(--color-faint); }
 .foot__brand { display: flex; align-items: center; gap: 12px; color: var(--color-text); font-weight: 600; font-size: 15px; }
@@ -594,7 +609,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
   *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
-/* G2 corners: continuous curvature (superellipse) as in the app; plain round corners where unsupported. */
 @supports (corner-shape: squircle) {
   :root { --k: 1.5; }
   *, *::before, *::after { corner-shape: squircle; }
@@ -608,10 +622,8 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 <link rel="alternate" hreflang="x-default" href="https://hyeon1035298.github.io/Bloom/">
 <script>try { var l = localStorage.getItem('bloom.lang'); if (l === 'en' || l === 'ja' || l === 'zh') location.replace(l + '/' + location.hash); } catch (e) {}</script>
 <style>
-/* ---------- language: a switch in the nav, a picker on the first visit, CJK type ---------- */
 :lang(ja) { --font-sans: "Wanted Sans Variable", "Wanted Sans", "Yu Gothic UI", "Yu Gothic", "Hiragino Sans", "Noto Sans JP", "Meiryo", system-ui, sans-serif; }
 :lang(zh-CN) { --font-sans: "Wanted Sans Variable", "Wanted Sans", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
-/* Chinese and Japanese have no spaces to break at, and tight tracking crowds the ideographs */
 :lang(ja) body, :lang(zh-CN) body { word-break: normal; line-break: strict; }
 :lang(ja) :is(.head, .hero h1, .ko__out, .qa__q, .tile b, .close h2),
 :lang(zh-CN) :is(.head, .hero h1, .ko__out, .qa__q, .tile b, .close h2) { letter-spacing: 0; word-spacing: 0; }
@@ -698,18 +710,16 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 <main id="top">
  <div class="opening">
 
-  <!-- pieces of the app, scattered at depth (d: 1 = near, 0 = far) -->
   <div class="scatter" aria-hidden="true">
-    <div class="float" style="--w:260px;left:6%;top:18%"><div class="float__in" style="--d:.6"><div class="float__card" style="--src:url(assets/hero-ai.webp);--ar:404/99;--bs:396.04%;--bp:5.52% 23.1%"></div></div></div>
-    <div class="float" data-wide style="--w:300px;left:18%;top:11%"><div class="float__in" style="--d:.42"><div class="float__card" style="--src:url(assets/hero-addons.webp);--ar:380/52;--bs:421.05%;--bp:85.74% 70.04%"></div></div></div>
-    <div class="float" data-wide style="--w:220px;left:2%;top:42%"><div class="float__in" style="--d:.28"><div class="float__card" style="--src:url(assets/lens.webp);--ar:408/256;--bs:392.16%;--bp:5.37% 20.77%"></div></div></div>
-    <div class="float" data-wide style="--w:420px;left:4%;top:70%"><div class="float__in" style="--d:.82"><div class="float__card" style="--src:url(assets/hero-ai.webp);--ar:1030/156;--bs:155.34%;--bp:97.54% 61.50%"></div></div></div>
-    <div class="float" style="--w:340px;right:3%;top:15%"><div class="float__in" style="--d:.9"><div class="float__card" style="--src:url(assets/lens.webp);--ar:720/425;--bs:222.22%;--bp:86.36% 93.07%"></div></div></div>
-    <div class="float" data-wide style="--w:280px;right:8%;top:52%"><div class="float__in" style="--d:.5"><div class="float__card" style="--src:url(assets/search.webp);--ar:408/76;--bs:392.16%;--bp:5.37% 26.93%"></div></div></div>
-    <div class="float" data-wide style="--w:250px;right:1%;top:69%"><div class="float__in" style="--d:.32"><div class="float__card" style="--src:url(assets/hero-space.webp);--ar:796/452;--bs:201.01%;--bp:9.45% 41.61%"></div></div></div>
+    <div class="float" style="--w:260px;left:6%;top:18%"><div class="float__in" style="--d:.6"><div class="float__card" style="--src:url(assets/float-0.webp);--ar:520/128;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" data-wide="" style="--w:300px;left:18%;top:11%"><div class="float__in" style="--d:.42"><div class="float__card" style="--src:url(assets/float-1.webp);--ar:600/82;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" data-wide="" style="--w:220px;left:2%;top:42%"><div class="float__in" style="--d:.28"><div class="float__card" style="--src:url(assets/float-2.webp);--ar:440/276;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" data-wide="" style="--w:420px;left:4%;top:70%"><div class="float__in" style="--d:.82"><div class="float__card" style="--src:url(assets/float-3.webp);--ar:840/127;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" style="--w:340px;right:3%;top:15%"><div class="float__in" style="--d:.9"><div class="float__card" style="--src:url(assets/float-4.webp);--ar:680/401;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" data-wide="" style="--w:280px;right:8%;top:52%"><div class="float__in" style="--d:.5"><div class="float__card" style="--src:url(assets/float-5.webp);--ar:560/75;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" data-wide="" style="--w:250px;right:1%;top:69%"><div class="float__in" style="--d:.32"><div class="float__card" style="--src:url(assets/float-6.webp);--ar:500/284;--bs:100%;--bp:0% 0%"></div></div></div>
   </div>
 
-  <!-- hero -->
   <section class="hero" aria-labelledby="hero-title">
     <div class="beams" aria-hidden="true">
       <i class="beam" style="--h:90px;--y:-260px;--o:.14;--b:34px"></i>
@@ -742,13 +752,12 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     </div>
   </section>
 
-  <!-- showcase -->
   <section class="show" id="screens" aria-labelledby="show-title">
     <div class="wrap">
       <h2 id="show-title" class="head">런처 하나에 다 담았습니다.<span>홈 화면, 도구 창, 창 배치, 설정까지 한곳에서</span></h2>
       <div class="show__frame">
         <div class="screens">
-          <img class="is-on" data-fill data-screen="home" src="assets/home.webp" srcset="assets/home-1000.webp 1000w, assets/home.webp 1560w" sizes="(max-width: 1100px) 92vw, 1040px" width="1560" height="975" alt="Bloom 홈 화면. 검색줄 아래에 AI 사용량 카드, 플레이어, 도구 단추, 이번 주 달력" fetchpriority="high">
+          <img class="is-on" data-fill data-screen="home" src="assets/home.webp" srcset="assets/home-1000.webp 1000w, assets/home.webp 1560w" sizes="(max-width: 1100px) 92vw, 1040px" width="1560" height="975" alt="두 열로 나뉜 Bloom 홈 화면. 왼쪽에 AI 사용량 카드, 플레이어, 도구 버튼, 이번 주 달력, 명령 목록, 오른쪽에 토큰 사용량, 토큰 그래프, 세션별 사용량, 모델별 사용량이 놓인 모습" fetchpriority="high">
           <img data-screen="tools" src="assets/tools.webp" srcset="assets/tools-1000.webp 1000w, assets/tools.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="런처 옆에 붙은 메모 창과 아래의 계산기 창" loading="lazy">
           <img data-screen="more" src="assets/more.webp" srcset="assets/more-1000.webp 1000w, assets/more.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="창 배치 목록과 경로, 날짜, 세계 시간, 앱 설치 입력 예시" loading="lazy">
           <img data-screen="settings" src="assets/settings.webp" srcset="assets/settings-1000.webp 1000w, assets/settings.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="설정의 일반 페이지와 데이터 페이지" loading="lazy">
@@ -763,7 +772,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       </div>
       <div class="dock-wrap">
         <div class="dock" role="group" aria-label="화면 고르기">
-          <button type="button" aria-pressed="true" data-show="home" data-label="<b>홈.</b> 남은 AI 사용량과 토큰, 이번 주 일정, 자주 쓰는 도구를 한눈에" aria-label="홈" title="홈">
+          <button type="button" aria-pressed="true" data-show="home" data-label="<b>홈.</b> 남은 AI 사용량과 토큰, 이번 주 일정, 자주 쓰는 도구를 1열, 2열, 3열로 나눠 한눈에" aria-label="홈" title="홈">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>
           </button>
           <button type="button" aria-pressed="false" data-show="tools" data-label="<b>도구 창.</b> 런처 옆에 자석처럼 붙어 함께 움직이는 메모, 타이머, 계산기, 클립보드 기록" aria-label="도구 창" title="도구 창">
@@ -772,20 +781,36 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <button type="button" aria-pressed="false" data-show="more" data-label="<b>경로, 창 배치, 날짜.</b> 왼쪽 절반, 100일 뒤, 설치 vlc처럼 적어 바로 실행" aria-label="경로, 창 배치, 날짜" title="경로, 창 배치, 날짜">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/></svg>
           </button>
-          <button type="button" aria-pressed="false" data-show="settings" data-label="<b>설정.</b> 강조색, 크기, 애니메이션과 저장된 데이터를 한곳에서 관리" aria-label="설정" title="설정">
+          <button type="button" aria-pressed="false" data-show="settings" data-label="<b>설정.</b> 스타일과 강조색, 크기, 애니메이션, 저장된 데이터를 한곳에서 관리" aria-label="설정" title="설정">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
           </button>
         </div>
-        <p class="dock__label" aria-live="polite" data-dock-label><b>홈.</b> 남은 AI 사용량과 토큰, 이번 주 일정, 자주 쓰는 도구를 한눈에</p>
+        <p class="dock__label" aria-live="polite" data-dock-label><b>홈.</b> 남은 AI 사용량과 토큰, 이번 주 일정, 자주 쓰는 도구를 1열, 2열, 3열로 나눠 한눈에</p>
       </div>
     </div>
   </section>
  </div>
 
-  <!-- quick AI (pinned) -->
+  <section class="sec style" id="style" aria-labelledby="style-title">
+    <div class="wrap">
+      <h2 id="style-title" class="head">창과 메뉴를 젖빛 유리로.<span>스타일을 ‘이슬’로 고르면 런처와 설정, 메뉴, 애드온이 한 번에 바뀝니다.</span></h2>
+      <div class="card ask__shot">
+        <div class="ask__view">
+          <img src="assets/dew.webp" srcset="assets/dew-1000.webp 1000w, assets/dew.webp 1600w" sizes="(max-width: 1100px) 104vw, 1230px" width="1600" height="1000" alt="이슬 스타일로 바꾼 어두운 테마와 밝은 테마의 런처와 설정 창" loading="lazy">
+        </div>
+      </div>
+      <div class="facts">
+        <div class="node"><b>젖빛 유리와 알약 검색창</b><small>창과 메뉴는 모서리가 둥근 젖빛 유리로, 검색창은 알약 모양으로 바뀝니다.</small></div>
+        <div class="node"><b>밝은 테마와 어두운 테마</b><small>두 테마 모두 쓸 수 있고, 고른 줄은 강조색으로 채워집니다.</small></div>
+        <div class="node"><b>애드온도 같은 모양</b><small>작업표시줄, 모니터별 Alt+Tab, 작업 카드 같은 애드온도 이 유리 모양을 따릅니다.</small></div>
+      </div>
+      <p class="sec__note">설정 › 일반 › 모양 › 스타일에서 고를 수 있습니다. 기본 스타일의 창도 같은 유리 효과를 씁니다.</p>
+    </div>
+  </section>
+
   <section class="sec qa" id="quick" aria-labelledby="qa-title">
     <div class="wrap">
-      <h2 id="qa-title" class="head head--lg">적던 줄에서 바로 질문.<span>검색줄에 적은 글 그대로 Tab만 눌러 AI에게 물어보세요.</span></h2>
+      <h2 id="qa-title" class="head head--lg">검색창에서 바로 질문.<span>검색줄에 적은 글 그대로 Tab만 눌러 AI에게 물어보세요.</span></h2>
       <div class="qa__stage win">
         <div class="qa__bar">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -806,7 +831,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     </div>
   </section>
 
-  <!-- AI links -->
   <section class="sec link" id="ai" aria-labelledby="link-title">
     <div class="wrap">
       <h2 id="link-title" class="head head--lg">쓰던 AI를 그대로 연결합니다.<span>이 PC에 로그인된 Claude&nbsp;Code와 Codex, 또는 직접 넣은 API 키로 바로 사용</span></h2>
@@ -830,7 +854,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
                 <p class="mini__row"><span>옮기기</span><code>견적서_1007.pdf → Documents</code></p>
                 <p class="mini__btns"><i>허용</i><i>항상 허용</i><i>거절</i></p>
               </div>
-              <b>PC 작업</b><small>파일 정리나 앱 실행, 허용 확인 후 실행</small>
+              <b>PC 작업</b><small>파일 정리나 앱 실행, 확인이 필요한 작업은 먼저 묻고 실행</small>
             </div>
             <div class="card does">
               <div class="mini" aria-hidden="true">
@@ -859,7 +883,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     </div>
   </section>
 
-  <!-- asks before changing -->
   <section class="sec ask" id="ask" aria-labelledby="ask-title">
     <div class="wrap">
       <h2 id="ask-title" class="head">AI를 활용한 워크플로우 최적화.<span>파일 정리부터 메모, 타이머, 일정까지 다양한 PC 작업을 한 번에 맡기세요.</span></h2>
@@ -868,11 +891,22 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <img src="assets/ai.webp" srcset="assets/ai-1000.webp 1000w, assets/ai.webp 1600w" sizes="(max-width: 640px) 270vw, (max-width: 1100px) 141vw, 1600px" width="1600" height="1000" alt="견적서 PDF를 문서 폴더로 옮기기 전에 허용과 거절을 묻는 승인 카드" loading="lazy">
         </div>
       </div>
+      <div class="pics">
+        <div class="card addon">
+          <div class="addon__pic"><img src="assets/clips/question-ko.webp" width="960" height="400" alt="터미널의 Claude Code가 질문 두 개를 띄우고, Bloom 알림 카드에서 클릭해 답하면 그 답이 터미널로 전달되는 모습" loading="lazy"></div>
+          <h3>질문에는 카드에서 바로 답하기</h3>
+          <p>설정 › 작업 알림에서 ‘알림 카드에서 승인’을 켜면 Claude&nbsp;Code의 승인 요청과 질문이 알림 카드로 뜹니다. 선택지를 고르거나 답을 직접 적으면 Claude&nbsp;Code로 바로 전달됩니다.</p>
+        </div>
+        <div class="card addon">
+          <div class="addon__pic"><img src="assets/clips/auto-ko.webp" width="960" height="400" alt="‘자동’ 설정에서 PC 작업이 새로 받거나 만든 파일을 실행할 때만 먼저 묻는 모습" loading="lazy"></div>
+          <h3>묻는 일은 꼭 필요할 때만</h3>
+          <p>PC 작업 권한의 기본값인 ‘자동’에서는 파일 정리나 앱 실행 같은 작업은 바로 처리하고, 새로 받거나 만든 파일을 실행할 때와 클립보드를 읽을 때만 먼저 묻습니다. ‘매번 묻기’로 바꾸면 위 화면처럼 작업마다 승인 카드가 뜹니다.</p>
+        </div>
+      </div>
       <p class="sec__note">API 키는 Windows가 암호화해 이 PC에만 보관합니다.</p>
     </div>
   </section>
 
-  <!-- Bloom Lens -->
   <section class="sec lens" id="lens" aria-labelledby="lens-title">
     <div class="wrap">
       <h2 id="lens-title" class="head head--left">화면 어디든 골라서 바로.<span>마우스로 고른 자리에서 AI에게 묻고, 번역하고, 글자를 꺼내 보세요.</span></h2>
@@ -898,12 +932,12 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
               <p class="en">The meeting has moved to Friday at 3 PM. Please bring the updated slides.</p>
             </div>
             <div class="card lens__panel" role="tabpanel" tabindex="0" id="lp-3" aria-labelledby="lt-3" hidden>
-              <h3>글자 복사, Windows OCR</h3>
+              <h3>글자 복사, 이 PC에서 인식</h3>
               <p>The meeting has moved to Friday at 3 PM.<br>Please bring the updated slides.</p>
               <p class="status">클립보드에 복사됨</p>
             </div>
           </div>
-          <p class="lens__more"><span data-n="4"><span class="cap">4</span>실시간 번역</span><span data-n="5"><span class="cap">5</span>화면에 고정</span><span data-n="6"><span class="cap">6</span>캡처</span><span data-n="7"><span class="cap">7</span>컬러 팔레트</span></p>
+          <p class="lens__more"><span data-n="4"><span class="cap">4</span>실시간 번역</span><span data-n="5"><span class="cap">5</span>화면에 고정</span><span data-n="6"><span class="cap">6</span>캡처</span><span data-n="7"><span class="cap">7</span>컬러 팔레트</span><span data-n="8"><span class="cap">8</span>화면 녹화</span><span data-n="9"><span class="cap">9</span>구글 이미지 검색</span></p>
           <ul class="lens__keys">
             <li><span class="keys"><kbd class="kbd">Ctrl</kbd><kbd class="kbd">Alt</kbd><kbd class="kbd">L</kbd></span>영역 고르기</li>
             <li><span class="keys"><kbd class="kbd">Ctrl</kbd><kbd class="kbd">Alt</kbd><kbd class="kbd">T</kbd></span>바로 번역</li>
@@ -911,11 +945,22 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           </ul>
         </div>
       </div>
+      <div class="card addon addon--wide">
+        <div>
+          <div class="addon__pic" style="--ar:792/342"><img src="assets/clips/translate-ko.webp" width="792" height="342" alt="빨간 테두리 안의 중국어 쇼핑 화면에서 원래 글자가 배경색으로 가려지고 그 자리에 한국어 번역이 표시되는 모습" loading="lazy"></div>
+          <h3>번역은 원래 글자 자리에</h3>
+        </div>
+        <ul class="lines">
+          <li><b>덮기</b><small>덮기(D)를 켜 두면 원래 글자를 배경색으로 가리고 그 자리에 번역을 보여 줍니다.</small></li>
+          <li><b>실시간 번역</b><small>읽고 있는 영역을 빨간 테두리로 표시하고, 화면에서 바뀐 부분만 다시 번역합니다.</small></li>
+          <li><b>번역 방식</b><small>번역 창 맨 앞 버튼에서 AI와 Google 렌즈 중 하나를 고릅니다. Google 렌즈를 고르면 계정에 로그인하지 않고 선택한 영역의 이미지를 Google로 보냅니다.</small></li>
+          <li><b>자체 OCR 엔진</b><small>한국어, 일본어, 중국어 같은 화면 글자를 더 정확하게 읽습니다. 인식 언어를 ‘자동’으로 두면 여러 언어가 섞인 화면도 알아서 구분해 읽습니다.</small></li>
+        </ul>
+      </div>
       <p class="sec__note">데모 화면 예시입니다.<span class="only-fine"> 숫자 키를 직접 눌러 보세요.</span></p>
     </div>
   </section>
 
-  <!-- Bloom Space Cleaner -->
   <section class="sec space" id="space" aria-labelledby="space-title">
     <div class="wrap">
       <h2 id="space-title" class="head">큰 파일은 지도로 찾기.<span>디스크를 크기만큼의 블록으로 나눠 보고, 안 쓰는 큰 파일은 바로 휴지통으로 보내세요.</span></h2>
@@ -928,7 +973,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     </div>
   </section>
 
-  <!-- usage and token cost -->
   <section class="sec usage" id="usage" aria-labelledby="usage-title">
     <div class="wrap">
       <h2 id="usage-title" class="head head--left">남은 한도와 쓴 토큰을 한눈에.<span>계정별 남은 한도와 API 요금 기준 토큰 환산액을 홈 화면에서 바로 확인하세요.</span></h2>
@@ -952,11 +996,10 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <p class="chart__axis"><span>30일 전</span><span>오늘</span></p>
         </div>
       </div>
-      <p class="sec__note">위 숫자는 데모 예시이며, 실제 결제 금액이 아니라 같은 토큰을 API 요금으로 계산한 참고 금액입니다.<br>토큰 블록은 기본적으로 꺼져 있고, 켜 두더라도 대화 내용은 빼고 이 PC의 Claude&nbsp;Code·Codex 기록만 셉니다.</p>
+      <p class="sec__note">위 숫자는 데모 예시이며, 실제 결제 금액이 아니라 같은 토큰을 API 요금으로 계산한 참고 금액입니다.<br>토큰 블록은 기본적으로 꺼져 있습니다. 켜면 이 PC에 남은 Claude&nbsp;Code, Codex, Antigravity 사용 기록만 계산하고, 대화 내용은 저장하지 않습니다.<br>AI 사용량 블록에서는 Claude와 ChatGPT 계정별 한도를 확인할 수 있고, Antigravity CLI에 로그인되어 있으면 Gemini 사용량 카드도 함께 보입니다.</p>
     </div>
   </section>
 
-  <!-- search line -->
   <section class="sec srch" id="search" aria-labelledby="srch-title">
     <div class="wrap">
       <h2 id="srch-title" class="head head--left">입력창에 쓰기만 하면 됩니다.<span>한/영 오타, 초성, 계산식, 단위 변환, 알림까지 한 줄에서 끝</span></h2>
@@ -986,11 +1029,51 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           </ul>
         </div>
       </div>
+      <div class="card addon addon--wide">
+        <div>
+          <div class="addon__pic" style="--ar:760/476"><img src="assets/clips/find-ko.webp" width="760" height="476" alt="n과 스페이스를 입력하면 네이버 바로 가기가 네이버 아이콘과 함께 뜨고, 릴리스 노트를 입력하면 Chrome 북마크가 검색되며, Alt를 누르면 결과 옆에 1부터 5까지 번호가 표시되는 모습" loading="lazy"></div>
+          <h3>북마크와 파일도 같은 줄에서</h3>
+        </div>
+        <ul class="lines">
+          <li><b>북마크</b><small>Chrome, Edge, 웨일 같은 Chromium 브라우저의 북마크가 사이트 아이콘과 함께 검색 결과에 나옵니다.</small></li>
+          <li><b>파일 찾기</b><small>voidtools의 Everything이 Bloom에 들어 있어 따로 설치하지 않아도 파일을 이름으로 바로 찾을 수 있습니다. 처음에는 사용자 폴더만 찾고, ‘모든 드라이브 빠르게 찾기’를 눌러 관리자 승인을 한 번 하면 PC의 고정 NTFS 드라이브 전체를 찾습니다.</small></li>
+          <li><b>번호로 바로 실행</b><small>Alt+1부터 Alt+9까지 단축키로 위쪽 결과를 바로 실행합니다. Alt를 누르고 있으면 각 결과 옆에 번호가 보입니다.</small></li>
+          <li><b>검색 결과 순서</b><small>설정 › 런처 › 검색 결과 순서에서 런처에 나오는 칸의 순서를 끌어서 바꿀 수 있습니다.</small></li>
+        </ul>
+      </div>
       <p class="sec__note">빈 검색줄에 ?만 적어 보세요. Bloom이 알아듣는 표현을 종류별로 보여 줍니다.</p>
     </div>
   </section>
 
-  <!-- add-ons -->
+  <section class="sec more" id="more" aria-labelledby="more-title">
+    <div class="wrap">
+      <h2 id="more-title" class="head">더 가볍게, 더 편하게.<span>백그라운드 부담은 줄이고, 자주 쓰는 글과 알림은 더 가까이</span></h2>
+      <div class="pics pics--3">
+        <div class="card addon">
+          <div class="addon__pic" style="--ar:960/440"><img src="assets/clips/lighter-ko.webp" width="960" height="440" alt="대기 중 메모리와 CPU 사용량이 줄고 런처가 더 빠르게 열리는 모습을 비교한 그림" loading="lazy"></div>
+          <h3>더 가벼워진 Bloom</h3>
+          <p>백그라운드 메모리와 CPU 사용량이 줄고, 런처가 더 빠르게 열립니다. 애드온의 용량과 메모리 부담도 함께 줄었습니다.</p>
+        </div>
+        <div class="card addon">
+          <div class="addon__pic addon__pic--low" style="--ar:960/440"><img src="assets/clips/snippets-ko.webp" width="960" height="400" alt="Ctrl+Alt+V로 클립보드를 열고, ‘상용구’ 탭에서 저장해 둔 글을 눌러 앞의 메일에 붙여 넣는 모습" loading="lazy"></div>
+          <h3>상용구</h3>
+          <p>자주 쓰는 문구를 클립보드 화면(Ctrl+Alt+V)의 ‘상용구’ 탭에 저장해 두고, 클릭하거나 Enter를 눌러 바로 앞 창에 붙여 넣습니다.</p>
+        </div>
+        <div class="card addon">
+          <div class="addon__pic" style="--ar:960/440"><img src="assets/clips/notices-ko.webp" width="960" height="440" alt="작업표시줄이 아래에 있는 화면에서는 아래 가운데, 위에 있는 화면에서는 위 가운데에 알림 카드가 뜬 모습" loading="lazy"></div>
+          <h3>작업표시줄 쪽에 뜨는 알림</h3>
+          <p>새로 설치하면 작업 알림 카드가 작업표시줄 쪽 가운데에 뜹니다. 위치는 설정 › 작업 알림에서 바꿀 수 있습니다.</p>
+        </div>
+      </div>
+      <div class="facts facts--2">
+        <div class="node"><b>처음 실행 안내</b><small>처음 켜면 Bloom 여는 법부터 스타일, 홈, AI, 애드온까지 차례로 고르며 익힐 수 있습니다. 런처에서 ‘Bloom 둘러보기’를 찾으면 언제든 다시 볼 수 있습니다.</small></div>
+        <div class="node"><b>AI 채팅 창</b><small>창이 전체 크기로 열리고, 오른쪽에 이 대화의 질문 목록이 보입니다. Claude 모델 목록은 Claude&nbsp;Code를 따르며, Fable도 고를 수 있습니다.</small></div>
+        <div class="node"><b>찾기 쉬운 설정</b><small>누르면 열리는 줄 끝에 ›가 붙고, 기능마다 세부 설정 맨 위에서 바로 켜고 끌 수 있습니다. 설정 창의 찾기 칸에 페이지 이름을 적으면 해당 페이지 항목이 먼저 나옵니다.</small></div>
+        <div class="node"><b>나눠 쓰는 홈</b><small>홈 편집(Ctrl+E)에서 홈을 1열, 2열, 3열로 나눌 수 있습니다.</small></div>
+      </div>
+    </div>
+  </section>
+
   <section class="addons" id="addons" aria-labelledby="addons-title">
     <div class="wrap">
       <h2 id="addons-title" class="head">필요한 것만 골라 더하기.<span>Bloom이 받아서 확인하고 실행하는 공식 애드온</span></h2>
@@ -998,7 +1081,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
         <div class="card addon">
           <div class="addon__pic"><img src="assets/addons/taskbar.webp" width="960" height="400" alt="위 끝의 아일랜드가 알약 작업표시줄로 펼쳐지고, 폴더를 열어 안의 앱을 켭니다" loading="lazy"></div>
           <h3>작업표시줄</h3>
-          <p>Windows 11 작업표시줄을 가운데 뜬 유리 알약 모양으로 바꿉니다. 앱 아이콘을 겹쳐 끌면 폴더로 묶을 수 있습니다.</p>
+          <p>Windows 11 작업표시줄을 가운데 떠 있는 유리 알약 모양으로 바꿉니다. 앱 아이콘을 겹쳐 끌면 폴더로 묶을 수 있고, 모니터마다 위, 아래, 왼쪽, 오른쪽 원하는 가장자리에 둘 수 있습니다.</p>
           <a class="textlink" href="https://github.com/hyeon1035298/PillTaskbar_BloomAddon">PillTaskbar 소스</a>
         </div>
         <div class="card addon">
@@ -1025,12 +1108,17 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <p>시계 옆 커피잔을 켜 두면 PC와 화면이 잠들지 않습니다. 끌 때까지 또는 정한 시간만큼 켜 둡니다.</p>
           <a class="textlink" href="https://github.com/hyeon1035298/KeepAwake_BloomAddon">KeepAwake 소스</a>
         </div>
+        <div class="card addon">
+          <div class="addon__pic"><img src="assets/addons/runcard-ko.webp" width="960" height="400" alt="작업 카드가 승인 요청으로 펼쳐지고, ‘허용’을 누르면 터미널로 이동하지 않고 Claude Code에 바로 답하는 모습" loading="lazy"></div>
+          <h3>작업 카드</h3>
+          <p>Claude&nbsp;Code 세션마다 지금 하는 일과 단계를 카드로 띄우고, 승인과 질문에 카드에서 바로 답합니다.</p>
+          <a class="textlink" href="https://github.com/hyeon1035298/RunCard_BloomAddon">RunCard 소스</a>
+        </div>
       </div>
-      <p class="addons__note">설정 › 애드온에서 버튼 하나로 받으며, 내장된 해시와 일치할 때만 설치됩니다.</p>
+      <p class="addons__note">설정 › 애드온에서 버튼 하나로 내려받을 수 있고, 각 애드온의 GitHub 릴리스에 적힌 SHA-256 값과 일치할 때만 설치됩니다.</p>
     </div>
   </section>
 
-  <!-- notes -->
   <section class="notes" aria-labelledby="notes-title">
     <div class="wrap notes__grid">
       <h2 id="notes-title" class="head head--left">받기 전에.<span>설치와 개인정보에 관한 네 가지 안내</span></h2>
@@ -1045,7 +1133,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
         </details>
         <details>
           <summary>AI에게 전달되는 것<span class="plus" aria-hidden="true">+</span></summary>
-          <div class="body"><p>직접 보낸 질문과 첨부 파일, Bloom Lens로 고른 화면, 번역할 글, PC 작업 도구의 결과만 전달됩니다.</p><p>API 키는 Windows가 암호화해 이 PC에만 보관하며, 해당 서비스로 요청할 때만 쓰입니다.</p></div>
+          <div class="body"><p>직접 보낸 질문과 첨부 파일, Bloom Lens로 고른 화면, 번역할 글, PC 작업 도구의 결과만 전달됩니다.</p><p>API 키는 Windows가 암호화해 이 PC에만 보관하며, 해당 서비스로 요청할 때만 쓰입니다.</p><p>번역 방식으로 Google 렌즈를 고르면 계정에 로그인하지 않고 번역 범위의 화면 이미지를 AI 대신 Google로 보냅니다. Google 렌즈를 쓸 수 없으면 그 번역은 AI가 대신합니다.</p></div>
         </details>
         <details>
           <summary>업데이트와 제거<span class="plus" aria-hidden="true">+</span></summary>
@@ -1055,7 +1143,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     </div>
   </section>
 
-  <!-- close -->
   <section class="close" aria-labelledby="close-title">
     <div class="beams" aria-hidden="true">
       <i class="beam" style="--h:110px;--y:-120px;--o:.18;--b:36px"></i>
@@ -1078,7 +1165,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 <footer class="foot">
   <div class="wrap foot__in">
     <span class="foot__brand"><img src="assets/mark.png" alt="" width="28" height="28">Bloom</span>
-    <span>MIT 라이선스. Anthropic 및 OpenAI와 관련 없는 독립 오픈 소스 프로젝트입니다.</span>
+    <span>MIT 라이선스. Anthropic, OpenAI, voidtools와 관련 없는 독립 오픈 소스 프로젝트입니다.</span>
     <nav class="foot__links" aria-label="바깥 링크">
       <a href="https://github.com/hyeon1035298/Bloom">GitHub</a>
       <a href="https://github.com/hyeon1035298/Bloom/releases">릴리스</a>
@@ -1146,7 +1233,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     });
   });
 
-  // nav switch
   var btn = document.querySelector('.lang__btn'), menu = document.getElementById('lang-menu');
   function closeMenu() { if (!menu.hidden) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } }
   btn.addEventListener('click', function (e) {
@@ -1156,7 +1242,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
   });
   document.addEventListener('click', function (e) { if (!menu.contains(e.target)) closeMenu(); });
 
-  // first visit: ask once, suggest the browser's language
   var pick = document.getElementById('lang-pick');
   function close() {
     if (pick.hidden) return;
@@ -1194,7 +1279,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
 
-  // Copy button.
   $$('[data-copy]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var text = document.getElementById(btn.dataset.copy).textContent;
@@ -1207,7 +1291,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     });
   });
 
-  // Nav: a menu on narrow screens, and the section in view marked.
   var nav = $('.nav'), menu = $('.nav__menu');
   menu.addEventListener('click', function () { var open = nav.classList.toggle('is-open'); menu.setAttribute('aria-expanded', String(open)); });
   var closeMenu = function () { nav.classList.remove('is-open'); menu.setAttribute('aria-expanded', 'false'); };
@@ -1225,7 +1308,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     $$('main section').forEach(function (t) { spy.observe(t); });
   }
 
-  // Phones and Macs cannot run the installer: the buttons share or copy the page link instead.
   if (!/Windows NT/i.test(navigator.userAgent)) {
     $$('[data-dl]').forEach(function (a) {
       var label = $('[data-dl-label]', a), small = a.classList.contains('btn--small');
@@ -1242,8 +1324,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       });
     });
   } else {
-    // On Windows a button opens the install panel instead: the setup file, or the PowerShell line with a copy button.
-    // The small nav button drops it below itself; the big centred buttons open it in the middle over a dimmed page.
     var dl = $('#dl'), dlBack = $('.dl-back'), dlFrom = null;
     var centred = function () { return dl.classList.contains('is-center'); };
     var placeDl = function () {
@@ -1283,7 +1363,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     addEventListener('keydown', function (e) {
       if (!dlFrom) return;
       if (e.key === 'Escape') { closeDl(true); return; }
-      // the centred panel keeps Tab inside itself
       if (e.key !== 'Tab' || !centred()) return;
       var f = $$('a[href], button', dl), first = f[0], last = f[f.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -1295,7 +1374,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     addEventListener('resize', placeDl);
   }
 
-  // Dock: switch the screen in the frame.
   var label = $('[data-dock-label]');
   $$('.dock button').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -1305,7 +1383,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     });
   });
 
-  // Bloom Lens tabs: click or arrow keys; autoplay (motion only) stops once a tab is chosen.
   var tabs = $$('.lens [role="tab"]'), lensAuto = true, lensTurns = 0;
   function pick(t, focus) {
     tabs.forEach(function (o) {
@@ -1324,13 +1401,12 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     });
   });
   tabs[0].parentNode.addEventListener('focusin', function () { lensAuto = false; });
-  // As in Bloom Lens, the number keys pick what to do while the section is on screen.
   var lensSeen = false;
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(function (es) { lensSeen = es[0].isIntersecting; }, { threshold: 0.4 }).observe($('.lens__grid'));
   }
   addEventListener('keydown', function (e) {
-    if (!lensSeen || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable || !/^[1-7]$/.test(e.key)) return;
+    if (!lensSeen || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable || !/^[1-9]$/.test(e.key)) return;
     var t = $('.lens [role="tab"][data-n="' + e.key + '"]');
     if (t) { lensAuto = false; pick(t); return; }
     var more = $('.lens__more [data-n="' + e.key + '"]');
@@ -1340,7 +1416,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
   if (!window.gsap || reduce) { document.documentElement.classList.remove('has-motion'); return; }
   gsap.registerPlugin(ScrollTrigger);
 
-  // Smooth scroll on GSAP's ticker.
   if (window.Lenis) {
     var lenis = new Lenis({ lerp: 0.1 });
     lenis.on('scroll', ScrollTrigger.update);
@@ -1363,14 +1438,12 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     if (!ctx.conditions.motion) return;
     var wide = ctx.conditions.wide;
 
-    // Opening titles.
     if (!introDone) gsap.timeline({ defaults: { ease: 'expo.out' } })
       .from('.beam', { opacity: 0, xPercent: -12, duration: 2, stagger: 0.12 }, 0)
       .from('.hero h1 .line > span', { yPercent: 110, duration: 1.2, stagger: 0.1 }, 0.15)
       .from('.beacon, .hero__lede, .hero__note, .hero__actions, .hero__small', { y: 16, opacity: 0, duration: 1, stagger: 0.08 }, 0.4)
       .from('.nav__bar', { y: -24, opacity: 0, duration: 1 }, 0.3);
 
-    // Hero beacon: the search line is the light source.
     var bBar = $('[data-beacon]'), bQ = $('[data-beacon-q]'), bTab = $('[data-beacon-tab]'), bOut = $('[data-beacon-out] b'), bRow = $('[data-beacon-out]');
     var asks = [
       ['내일 오후 3시 회의 잡아 줘', 'Bloom 캘린더에 저장'],
@@ -1390,13 +1463,11 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
         .to({}, { duration: 2.2 });
     });
 
-    // Light beams drift along their own angle.
     $$('.beam').forEach(function (b, i) {
       gsap.to(b, { x: (i % 2 ? -1 : 1) * 60, y: (i % 2 ? -1 : 1) * 54, duration: 7 + i * 1.3, ease: 'sine.inOut', yoyo: true, repeat: -1 });
     });
     gsap.to('.hero .beams', { opacity: 0.3, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
 
-    // Dust: white specks drifting up.
     var cv = $('.dust'), c2 = cv.getContext('2d'), dots = [], dpr = Math.min(devicePixelRatio || 1, 2);
     function size() { cv.width = cv.offsetWidth * dpr; cv.height = cv.offsetHeight * dpr; }
     size(); addEventListener('resize', size);
@@ -1416,7 +1487,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     }
     if (wide) gsap.ticker.add(drawDots);
 
-    // The live search line types real inputs.
     var demo = [
       ['5km to mi', '3.11 mi', '단위'],
       ['견적서', '견적서_1007.pdf', '파일'],
@@ -1436,7 +1506,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     });
     ScrollTrigger.create({ trigger: '.show', start: 'top bottom', end: 'bottom top', onToggle: function (s) { s.isActive ? typing.play() : typing.pause(); } });
 
-    // Scattered windows: arrive by depth, bob, follow the pointer, scatter on scroll.
     var floats = $$('.float'), depth = function (f) { return parseFloat(f.firstElementChild.style.getPropertyValue('--d')) || 0.5; };
     floats.forEach(function (f, i) {
       var d = depth(f), card = f.querySelector('.float__card'), side = f.style.left ? -1 : 1;
@@ -1457,16 +1526,13 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       addEventListener('pointermove', onMove);
     }
 
-    // The heading rises first; the app frame then grows into place as it scrolls in.
     gsap.fromTo('.show__frame', { opacity: 0, y: 80, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, ease: 'power2.out',
       scrollTrigger: { trigger: '.show__frame', start: 'top 95%', end: 'top 40%', scrub: 0.6 } });
 
-    // Text and cards rise once on entry.
-    $$('.head, .card, .acc details, .dock-wrap, .close h2, .close__row').forEach(function (el) {
+    $$('.head, .card, .facts .node, .acc details, .dock-wrap, .close h2, .close__row').forEach(function (el) {
       gsap.from(el, { y: 32, opacity: 0, duration: 1, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 90%', once: true } });
     });
 
-    // Search line: each jamo presses the key it sits on, and the letters rise into Chrome.
     var koOut = $('[data-ko-out]');
     koOut.innerHTML = Array.from(koOut.textContent).map(function (ch) { return '<span class="l">' + ch + '</span>'; }).join('');
     var koCaps = $$('.ko .pair .cap'), koJamo = $$('.ko .pair__j'), koLetters = $$('.l', koOut);
@@ -1483,10 +1549,8 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     ko.to({}, { duration: 1.2 });
     ScrollTrigger.create({ trigger: '.ko', start: 'top 80%', end: 'bottom 10%', onToggle: function (s) { s.isActive ? ko.play() : ko.pause(); } });
 
-    // Quick AI: the question types, Tab goes down, the answer streams in.
     var qaQ = $('[data-qa-q]'), qaText = Array.from(qaQ.textContent), aEl = $('[data-qa-a]'), tabCap = $('[data-qa-tab]');
     var hints = $$('[data-qa-hint]'), bar = $('.qa__bar');
-    // Wrap the answer's words so they can arrive one by one.
     if (!aEl.querySelector('.w')) (function wrap(node) {
       Array.prototype.slice.call(node.childNodes).forEach(function (n) {
         if (n.nodeType === 3) {
@@ -1507,8 +1571,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       gsap.set(words, { opacity: 0.08 });
       gsap.set(who, { opacity: 0 });
       qaQ.textContent = '';
-      // Plays on its own once the window is in view and pauses when it leaves, like the search-line demo; no pin, so the section flows like the rest.
-      // Longer translations type and stream faster, so every language finishes in about the same time.
       var typed = 0.4 + Math.min(qaText.length * 0.1, 1.8), tabAt = typed + 0.35, step = Math.min(0.16, 3.2 / words.length);
       var qa = gsap.timeline({ paused: true });
       qa.to(q, { n: qaText.length, duration: typed - 0.4, ease: 'none', onUpdate: function () { qaQ.textContent = qaText.slice(0, Math.round(q.n)).join(''); } }, 0.4)
@@ -1516,7 +1578,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
         .to(words, { opacity: 1, duration: 0.3, stagger: step, ease: 'none' }, tabAt + 0.7);
       var aEnd = tabAt + 0.7 + words.length * step;
       hints.forEach(function (h, k) { qa.add(function () { h.classList.add('is-lit'); }, aEnd + 0.3 + k * 0.4); });
-      // Tab is held down for a moment between the question and the answer.
       qa.eventCallback('onUpdate', function () {
         var t = qa.time();
         tabCap.classList.toggle('is-down', t > tabAt && t < tabAt + 0.45);
@@ -1525,7 +1586,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       ScrollTrigger.create({ trigger: '.qa__stage', start: 'top 75%', end: 'bottom 15%', onToggle: function (s) { s.isActive ? qa.play() : qa.pause(); } });
     }
 
-    // AI links: wires from each source to Bloom and from Bloom to each use, with light running along them.
     var map = $('[data-link]'), svg = $('.link__wires'), hub = $('[data-hub]'), paths = [], runners = [];
     var NS = 'http://www.w3.org/2000/svg';
     function wire() {
@@ -1564,7 +1624,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     }
     gsap.ticker.add(run);
 
-    // Bloom Lens: the selection is drawn, then the result cards take turns.
     gsap.from('[data-lens-sel]', { scaleX: 0.05, scaleY: 0.05, opacity: 0, duration: 1.1, ease: 'expo.out',
       scrollTrigger: { trigger: '.lens__screen', start: 'top 70%', once: true } });
     var lensTimer = null;
@@ -1578,7 +1637,6 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
         }, 3800);
       } });
 
-    // Usage: meters fill, the cost counts up, the chart grows.
     gsap.from('.usage .meter__fill', { scaleX: 0, duration: 1.4, ease: 'power3.out', stagger: 0.08,
       scrollTrigger: { trigger: '.usage__grid', start: 'top 75%', once: true } });
     gsap.from('.chart i', { scaleY: 0, duration: 1, ease: 'power3.out', stagger: 0.025,
