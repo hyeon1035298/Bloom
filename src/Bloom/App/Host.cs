@@ -641,29 +641,43 @@ internal sealed partial class Host
     }
 
     /// 설정 › 일반 › 관리자 앱 위에서도 Win 키: on installs the helper (UAC), off stops and removes it (UAC). Returns
-    /// the switch's state after: a declined or failed install leaves it off.
+    /// the switch's state after: a declined or failed install leaves it off. A switch pressed again while one runs
+    /// gets the state as it is; the settings page is built again once it ends (it may have been built anew while
+    /// Windows asked, with a switch the caller does not hold).
     public async System.Threading.Tasks.Task<bool> SetWinKeyAdmin(bool on, System.Windows.Window? owner)
     {
-        if (on)
+        if (winKeyAdminBusy) return Settings.Current.WinKeyAdmin;
+        winKeyAdminBusy = true;
+        try
         {
-            var r = await ElevatedWinKey.RunElevated("--install");
-            if (r != ElevatedWinKey.Elevated.Done)
+            if (on)
             {
-                if (r == ElevatedWinKey.Elevated.Failed) TellWinKeyInstallFailed(owner);
-                return false;
+                var r = await ElevatedWinKey.RunElevated("--install");
+                if (r != ElevatedWinKey.Elevated.Done)
+                {
+                    if (r == ElevatedWinKey.Elevated.Failed) TellWinKeyInstallFailed(owner);
+                    return false;
+                }
+                Settings.Current.WinKeyAdmin = true;
+                Settings.Save();
+                ApplyHotkeys();
+                return true;
             }
-            Settings.Current.WinKeyAdmin = true;
+            Settings.Current.WinKeyAdmin = false;
             Settings.Save();
-            ApplyHotkeys();
-            return true;
+            ApplyHotkeys(); // the helper is told to stop before it is removed
+            if (await ElevatedWinKey.RunElevated("--remove") != ElevatedWinKey.Elevated.Done)
+                ConfirmWindow.Tell(owner, WinKeyLeftTitle, Tr("관리자 승인을 받지 못해 도우미가 설치된 상태로 남았습니다. 꺼진 동안에는 동작하지 않습니다. Windows 설정 › 앱에서 ‘Bloom Win-key helper’를 삭제할 수 있습니다.", "The helper remains installed because administrator approval was not granted. It will not run while turned off. You can uninstall ‘Bloom Win-key helper’ in Windows Settings › Apps."));
+            return false;
         }
-        Settings.Current.WinKeyAdmin = false;
-        Settings.Save();
-        ApplyHotkeys(); // the helper is told to stop before it is removed
-        if (await ElevatedWinKey.RunElevated("--remove") != ElevatedWinKey.Elevated.Done)
-            ConfirmWindow.Tell(owner, WinKeyLeftTitle, Tr("관리자 승인을 받지 못해 도우미가 설치된 상태로 남았습니다. 꺼진 동안에는 동작하지 않습니다. Windows 설정 › 앱에서 ‘Bloom Win-key helper’를 삭제할 수 있습니다.", "The helper remains installed because administrator approval was not granted. It will not run while turned off. You can uninstall ‘Bloom Win-key helper’ in Windows Settings › Apps."));
-        return false;
+        finally
+        {
+            winKeyAdminBusy = false;
+            settingsWindow?.Refresh();
+        }
     }
+
+    private bool winKeyAdminBusy; // SetWinKeyAdmin is waiting on Windows' prompt
 
     private static string WinKeyLeftTitle => Tr("Win 키 도우미 유지됨", "Win-Key Helper Still Installed");
 
