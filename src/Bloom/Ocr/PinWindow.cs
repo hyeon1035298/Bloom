@@ -24,6 +24,7 @@ internal sealed class PinWindow : Window
     private readonly WriteableBitmap picture; // the only copy of the pixels this window keeps
     private readonly PopupMenu menu = new();
     private double scale = 1;
+    private bool placing; // the first Place is moving the pin onto the area: a change of scale on the way is its own
 
     public PinWindow(Host host, LensShot shot)
     {
@@ -57,7 +58,18 @@ internal sealed class PinWindow : Window
         SourceInitialized += (_, _) =>
         {
             Glass.ToolWindow(this);
+            placing = true;
             Place(area.X, area.Y);
+            placing = false;
+        };
+        // brought onto the area's monitor from one of another scale, WPF resizes the pin by the ratio: back to the area's
+        // size, once (dragged to another monitor later, it keeps its size in DIPs as WPF sizes it, and a put-back done
+        // once can't go back and forth between two monitors)
+        DpiChanged += (_, _) =>
+        {
+            if (!placing) return;
+            placing = false;
+            Dispatcher.BeginInvoke(() => Place(area.X, area.Y));
         };
         // the closed window's last frame goes first, then the picture's native buffers now rather than at some GC
         Closed += (_, _) =>

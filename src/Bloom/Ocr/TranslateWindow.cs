@@ -49,6 +49,8 @@ internal sealed partial class TranslateWindow : Window
     private bool paused, reading;
     private int readGen; // live: counts the times the area is to be read afresh (another reading language, way or target)
     private bool settleNow; // the reading language changed: the next reading is translated without waiting for a second
+    private bool placing; // the first Place is moving the panel: a change of scale on the way is its own
+    private ScreenRect placed; // where Place put the panel (physical pixels)
 
     /// `text` translated by the AI (with `first`, the OCR's reading it came from), or `picture`, the area's pixels, read
     /// and translated whichever way is set (Google 렌즈 needs no reading first); live reads the area itself.
@@ -180,8 +182,22 @@ internal sealed partial class TranslateWindow : Window
             Win32.HideFromCapture(h);
             Paint();
             Glass.CloakFirstFrame(this);
-            if (Left > -30000) Place(h); // QA pictures stay off-screen
+            if (Left > -30000) // QA pictures stay off-screen
+            {
+                placing = true;
+                Place(h);
+                placing = false;
+            }
             ShowOverlay(); // shown before the panel: the panel stays above it
+        };
+        // Place sizes the panel for the area's monitor; brought there from a monitor of another scale, WPF resizes it by
+        // the ratio as well: put back where Place put it, once (dragged to another monitor later, it keeps its size in
+        // DIPs as WPF sizes it, and a put-back done once can't go back and forth between two monitors)
+        DpiChanged += (_, _) =>
+        {
+            if (!placing) return;
+            placing = false;
+            Dispatcher.BeginInvoke(() => Win32.SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, placed.X, placed.Y, placed.Width, placed.Height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE));
         };
         Theme.Changed += Paint;
         Closed += (_, _) =>
@@ -226,7 +242,8 @@ internal sealed partial class TranslateWindow : Window
         {
             // no area (from the OCR view): in the middle of the screen with the mouse
             int cw = (int)Math.Round(Width * s), ch = (int)Math.Round(Height * s);
-            Win32.SetWindowPos(h, Win32.HWND_TOPMOST, wa.Left + (wa.Right - wa.Left - cw) / 2, wa.Top + (wa.Bottom - wa.Top - ch) / 3, cw, ch, 0);
+            placed = new ScreenRect(wa.Left + (wa.Right - wa.Left - cw) / 2, wa.Top + (wa.Bottom - wa.Top - ch) / 3, cw, ch);
+            Win32.SetWindowPos(h, Win32.HWND_TOPMOST, placed.X, placed.Y, cw, ch, 0);
             return;
         }
         int w = (int)Math.Round((live ? Width : Math.Clamp(area.Width / s, 340, 620)) * s);
@@ -236,6 +253,7 @@ internal sealed partial class TranslateWindow : Window
         int y = area.Y + area.Height + gap;
         if (y + hgt > wa.Bottom) y = area.Y - hgt - gap;
         if (y < wa.Top) y = Math.Max(wa.Top, area.Y + area.Height - hgt);
+        placed = new ScreenRect(x, y, w, hgt);
         Win32.SetWindowPos(h, Win32.HWND_TOPMOST, x, y, w, hgt, live ? Win32.SWP_NOACTIVATE : 0);
     }
 
