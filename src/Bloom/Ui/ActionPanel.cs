@@ -208,6 +208,13 @@ internal sealed class ActionPanel : SmoothBorder
             rows.Add((r, a));
             listPanel.Children.Add(r);
         }
+        if (rows.Count == 0 && !q.IsEmpty)
+        {
+            // a faint line, so a filter that matches nothing doesn't read as an empty panel
+            var none = Theme.T(Tr("검색 결과 없음", "No results found"), 12, Theme.P.TextFaint, Theme.Regular, false);
+            none.Margin = new Thickness(16, 6, 16, 6);
+            listPanel.Children.Add(none);
+        }
         sel = 0;
         Paint();
     }
