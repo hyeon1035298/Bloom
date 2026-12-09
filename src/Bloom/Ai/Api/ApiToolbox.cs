@@ -464,7 +464,9 @@ internal sealed class ApiToolbox
             using var stream = new FileStream(file.Handle, FileAccess.ReadWrite, 1);
             var bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
-            string text = new UTF8Encoding(false).GetString(bytes);
+            // strict: a file in another encoding (a legacy code page) read loosely would be written back with its other
+            // characters replaced
+            string text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
             int at = text.IndexOf(oldText, StringComparison.Ordinal);
             if (at < 0) return ("old_text is not in the file; read it again and copy the text exactly.", true);
             if (text.IndexOf(oldText, at + oldText.Length, StringComparison.Ordinal) >= 0) return ("old_text occurs more than once; include more of the text around it.", true);
@@ -472,6 +474,10 @@ internal sealed class ApiToolbox
             stream.SetLength(0);
             stream.Write(new UTF8Encoding(false).GetBytes(text[..at] + newText + text[(at + oldText.Length)..]));
             return ($"Edited {full}.", false);
+        }
+        catch (DecoderFallbackException)
+        {
+            return ($"{full} is not UTF-8 text, so it was not edited.", true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
