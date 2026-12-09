@@ -113,6 +113,8 @@ internal static class McpCatalog
         {
             if (!File.Exists(path)) return list;
             using var doc = JsonDocument.Parse(Read(path), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            // some other JSON file (a list, a bare value: a wrong file picked) has no servers; asking it for a property throws
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return list;
             projects?.AddRange(ProjectFiles(doc.RootElement));
             if (!doc.RootElement.TryGetProperty(key, out var servers) || servers.ValueKind != JsonValueKind.Object) return list;
             foreach (var s in servers.EnumerateObject())
