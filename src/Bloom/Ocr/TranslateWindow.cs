@@ -343,53 +343,69 @@ internal sealed partial class TranslateWindow : Window
         if (closed) return; // a reading that ended after the window closed: nothing is sent
         running?.Cancel();
         var cts = running = new CancellationTokenSource();
-        text = what;
-        textBlocks = blocks;
-        bool numbered = blocks is { Count: > 0 };
-        // as many blocks as one call takes whole (Translator.MostText): a marker is never cut; live sends the rest with
-        // the next reading
-        if (numbered) blocks = blocks!.Take(TranslateSegments.Fitting(blocks!.Select(b => b.Source).ToList(), Translator.MostText)).ToList();
-        foreach (var b in blocks ?? []) asked.Add(Normalize(b.Source));
-        source.Text = Hangul.KeepAll(what);
-        work.Working = true;
-        Status(Tr("번역 중…", "Translating…"));
-        string provider = Translator.Provider();
-        string target = Translator.TargetFor(what, Settings.Current.TranslateTo);
-        string ask = numbered ? TranslateSegments.Join(blocks!.Select(b => b.Source).ToList()) : what;
-        calls++;
-        var (result, error) = QaTranslate is { } fake ? await fake(ask) : await Translator.Run(ask, provider, target, cts.Token, numbered);
-        if (cts.IsCancellationRequested) return;
-        work.Working = false;
-        if (result is not null)
+        try
         {
-            var pieces = numbered ? TranslateSegments.Pieces(result, blocks!.Count) : null;
-            if (pieces is not null) Log.Write($"translate: {pieces.Count(p => p is not null)} of {pieces.Length} pieces back");
-            // Korean words stay whole when it wraps; when a piece didn't come back whole the answer shows here as it came
-            // (its pieces that did come back still cover their blocks)
-            bool whole = pieces is not null && pieces.All(p => p is not null);
-            output.Text = Hangul.KeepAll(whole ? string.Join("\n", pieces!) : numbered ? TranslateSegments.Strip(result) : result);
-            Learned(blocks, pieces);
-            if (pieces is not null) Unask(blocks!.Where((_, i) => pieces[i] is null));
-            if (live && readBlocks is { Count: > 0 } all)
+            text = what;
+            textBlocks = blocks;
+            bool numbered = blocks is { Count: > 0 };
+            // as many blocks as one call takes whole (Translator.MostText): a marker is never cut; live sends the rest
+            // with the next reading
+            if (numbered) blocks = blocks!.Take(TranslateSegments.Fitting(blocks!.Select(b => b.Source).ToList(), Translator.MostText)).ToList();
+            foreach (var b in blocks ?? []) asked.Add(Normalize(b.Source));
+            source.Text = Hangul.KeepAll(what);
+            work.Working = true;
+            Status(Tr("번역 중…", "Translating…"));
+            string provider = Translator.Provider();
+            string target = Translator.TargetFor(what, Settings.Current.TranslateTo);
+            string ask = numbered ? TranslateSegments.Join(blocks!.Select(b => b.Source).ToList()) : what;
+            calls++;
+            var (result, error) = QaTranslate is { } fake ? await fake(ask) : await Translator.Run(ask, provider, target, cts.Token, numbered);
+            if (cts.IsCancellationRequested) return;
+            work.Working = false;
+            if (result is not null)
             {
-                // live sends only the blocks new to it: the panel shows the whole area, each block's translation so far
-                source.Text = Hangul.KeepAll(string.Join("\n", all.Select(b => b.Source)));
-                output.Text = Hangul.KeepAll(string.Join("\n", all.Select(b => known.GetValueOrDefault(Normalize(b.Source))).OfType<string>()));
+                var pieces = numbered ? TranslateSegments.Pieces(result, blocks!.Count) : null;
+                if (pieces is not null) Log.Write($"translate: {pieces.Count(p => p is not null)} of {pieces.Length} pieces back");
+                // Korean words stay whole when it wraps; when a piece didn't come back whole the answer shows here as it
+                // came (its pieces that did come back still cover their blocks)
+                bool whole = pieces is not null && pieces.All(p => p is not null);
+                output.Text = Hangul.KeepAll(whole ? string.Join("\n", pieces!) : numbered ? TranslateSegments.Strip(result) : result);
+                Learned(blocks, pieces);
+                if (pieces is not null) Unask(blocks!.Where((_, i) => pieces[i] is null));
+                if (live && readBlocks is { Count: > 0 } all)
+                {
+                    // live sends only the blocks new to it: the panel shows the whole area, each block's translation
+                    // so far
+                    source.Text = Hangul.KeepAll(string.Join("\n", all.Select(b => b.Source)));
+                    output.Text = Hangul.KeepAll(string.Join("\n", all.Select(b => known.GetValueOrDefault(Normalize(b.Source))).OfType<string>()));
+                }
             }
+            else Unask(blocks ?? []);
+            if (result is null && error is { Length: > 0 })
+            {
+                output.Text = Hangul.KeepAll(error);
+                if (live)
+                {
+                    // no panel for it: its first line on the status line, the whole in the line's tip
+                    Status(error.Split('\n')[0]);
+                    status.ToolTip = error;
+                    return;
+                }
+            }
+            Status();
         }
-        else Unask(blocks ?? []);
-        if (result is null && error is { Length: > 0 })
+        catch (Exception) when (cts.IsCancellationRequested)
         {
-            output.Text = Hangul.KeepAll(error);
-            if (live)
-            {
-                // no panel for it: its first line on the status line, the whole in the line's tip
-                Status(error.Split('\n')[0]);
-                status.ToolTip = error;
-                return;
-            }
+            // closed, or another call took over
         }
-        Status();
+        catch (Exception e)
+        {
+            // nobody waits for this task (live reads on meanwhile): logged here, and the next reading may send again
+            Log.Error("translate", e);
+            if (!ReferenceEquals(running, cts)) return;
+            work.Working = false;
+            Status();
+        }
     }
 
     /// 다시 번역, or another target, engine or thinking level: what is shown translated, translated afresh (live, every
@@ -468,7 +484,9 @@ internal sealed partial class TranslateWindow : Window
             // one call at a time, with only the blocks not yet translated; the next reading picks up what is new
             if (steady is null || work.Working || !Unasked(steady)) return;
             var send = steady.Where(b => !known.ContainsKey(Normalize(b.Source)) && !asked.Contains(Normalize(b.Source))).ToList();
-            await Translate(string.Join("\n", send.Select(b => b.Source)), send);
+            // not waited for: the area is read on while the answer is on its way, so a change takes its covers off and
+            // the answer's covers go where the last reading found their text
+            _ = Translate(string.Join("\n", send.Select(b => b.Source)), send);
         }
         catch (Exception e)
         {
