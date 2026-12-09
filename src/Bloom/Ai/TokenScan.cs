@@ -10,11 +10,14 @@ using Bloom.Core;
 namespace Bloom.Ai;
 
 /// One pass over the logs into a TokenIndex, on the thread that calls Run. The roots are each account's Claude Code
-/// projects folder and Codex sessions and archived_sessions folders (Roots), met once each by their real path; a folder
-/// below them that is a link is not gone into. A file whose size and time are as last seen is not opened; one that grew
-/// is read from its offset; one that shrank is read again from the start (its keys keep it from counting twice). A Codex
-/// rollout is followed by its thread's uuid: moved to archived_sessions with its time unchanged, or compressed to .zst
-/// (never read: no zstd reader), only its path changes. The files are read newest first, so the last days fill first
+/// projects folder and Codex sessions and archived_sessions folders, and Antigravity's conversations folders (Roots),
+/// met once each by their real path; a folder below them that is a link is not gone into. A file whose size and time are
+/// as last seen is not opened; one that grew is read from its offset; one that shrank is read again from the start (its
+/// keys keep it from counting twice). A Codex rollout is followed by its thread's uuid: moved to archived_sessions with
+/// its time unchanged, or compressed to .zst (never read: no zstd reader), only its path changes. An Antigravity
+/// conversation (a database, AntigravityLog) is followed by its uuid too, its size and time those of the .db and its
+/// -wal together (new rows sit in the -wal until SQLite moves them over); one that changed is read whole again, the keys
+/// of the calls counted before adding nothing. The files are read newest first, so the last days fill first
 /// in a long first count. Between two files, at most every AskEvery, Wanted is asked (no: the pass stops there) and,
 /// during the first count, Progress is told; Checkpoint saves every SaveEvery or SaveBytes of it. The first count is
 /// over once every file was tried: one that can't be read now (tried again next pass) or a line too long to keep
@@ -25,9 +28,9 @@ internal sealed class TokenScan
     public const long SaveBytes = 500L << 20;
 
     private readonly TokenIndex index;
-    private readonly IReadOnlyList<(bool Codex, string Folder)> roots;
+    private readonly IReadOnlyList<(TokenSource Source, string Folder)> roots;
 
-    public TokenScan(TokenIndex index, IReadOnlyList<(bool Codex, string Folder)> roots)
+    public TokenScan(TokenIndex index, IReadOnlyList<(TokenSource Source, string Folder)> roots)
     {
         this.index = index;
         this.roots = roots;
@@ -63,41 +66,57 @@ internal sealed class TokenScan
     /// A file or a name file couldn't be read: the next pass tries it again, whatever the listing says.
     public bool Missed { get; private set; }
 
-    /// A file as the folder listing tells it (Mtime: UTC ticks).
-    private readonly record struct Found(string Path, long Size, long Mtime, bool Codex, bool Zst);
+    /// A file as the folder listing tells it (Mtime: UTC ticks). Wal: an Antigravity database's -wal (Run adds it to its
+    /// .db; Path is the .db's).
+    private readonly record struct Found(string Path, long Size, long Mtime, TokenSource Source, bool Zst, bool Wal = false);
 
-    /// The log folders of these accounts ((Kind "claude" or "chatgpt", home folder)) that are there, each once by its
-    /// real path (a folder reached through a link is the folder it leads to).
-    public static List<(bool Codex, string Folder)> Roots(IEnumerable<(string Kind, string Home)> homes)
+    /// The log folders of these accounts ((Kind "claude" or "chatgpt", home folder)) and the Antigravity folders
+    /// (AntigravityLog.Folders) that are there, each once by its real path (a folder reached through a link is the
+    /// folder it leads to).
+    public static List<(TokenSource Source, string Folder)> Roots(IEnumerable<(string Kind, string Home)> homes, IEnumerable<string>? antigravity = null)
     {
-        var list = new List<(bool, string)>();
+        var list = new List<(TokenSource, string)>();
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(TokenSource source, string folder)
+        {
+            if (!Directory.Exists(folder)) return;
+            string real = Path.TrimEndingDirectorySeparator(RealPath.Final(folder) ?? Path.GetFullPath(folder));
+            if (known.Add(real)) list.Add((source, real));
+        }
         foreach (var (kind, home) in homes)
         {
             bool codex = kind == "chatgpt";
             foreach (string sub in codex ? new[] { "sessions", "archived_sessions" } : ["projects"])
-            {
-                string folder = Path.Combine(home, sub);
-                if (!Directory.Exists(folder)) continue;
-                string real = Path.TrimEndingDirectorySeparator(RealPath.Final(folder) ?? Path.GetFullPath(folder));
-                if (known.Add(real)) list.Add((codex, real));
-            }
+                Add(codex ? TokenSource.Codex : TokenSource.Claude, Path.Combine(home, sub));
         }
+        foreach (string folder in antigravity ?? []) Add(TokenSource.Antigravity, folder);
         return list;
     }
 
-    /// How the index knows a file: a Claude Code log by its path, a Codex rollout by its thread's uuid.
-    public static string Id(bool codex, string path)
+    /// How the index knows a file: a Claude Code log by its path, a Codex rollout by its thread's uuid ("x|<uuid>"), an
+    /// Antigravity conversation by its file's name, its uuid ("a|<uuid>"; its -wal is known as the same).
+    public static string Id(TokenSource source, string path)
     {
-        if (!codex) return path;
         string name = Path.GetFileName(path);
-        name = name.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
-        name = name.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) ? name[..^6] : name;
-        return "x|" + (name.Length >= 36 ? name[^36..] : name);
+        switch (source)
+        {
+            case TokenSource.Codex:
+                name = name.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+                name = name.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) ? name[..^6] : name;
+                return "x|" + (name.Length >= 36 ? name[^36..] : name);
+            case TokenSource.Antigravity:
+                name = name.EndsWith(WalTail, StringComparison.OrdinalIgnoreCase) ? name[..^WalTail.Length] : name;
+                return "a|" + (name.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ? name[..^3] : name);
+            default:
+                return path;
+        }
     }
 
+    /// The tail of SQLite's write-ahead log beside a database.
+    private const string WalTail = "-wal";
+
     /// The print of the logs as they are now (TokenPrint), the way Run lists them; null when a folder couldn't be listed.
-    public static TokenPrint? Look(IReadOnlyList<(bool Codex, string Folder)> roots)
+    public static TokenPrint? Look(IReadOnlyList<(TokenSource Source, string Folder)> roots)
     {
         var print = new TokenPrint();
         try
@@ -114,7 +133,7 @@ internal sealed class TokenScan
     }
 
     /// The Codex name files as they are (ReadNames reads them again when they change).
-    private static void AddNames(ref TokenPrint print, IReadOnlyList<(bool Codex, string Folder)> roots)
+    private static void AddNames(ref TokenPrint print, IReadOnlyList<(TokenSource Source, string Folder)> roots)
     {
         foreach (string path in NameFiles(roots))
         {
@@ -125,8 +144,8 @@ internal sealed class TokenScan
     }
 
     /// Each Codex home's session_index.jsonl, beside its sessions folders.
-    private static IEnumerable<string> NameFiles(IReadOnlyList<(bool Codex, string Folder)> roots) =>
-        roots.Where(r => r.Codex).Select(r => Path.GetDirectoryName(r.Folder)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+    private static IEnumerable<string> NameFiles(IReadOnlyList<(TokenSource Source, string Folder)> roots) =>
+        roots.Where(r => r.Source == TokenSource.Codex).Select(r => Path.GetDirectoryName(r.Folder)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(home => Path.Combine(home, "session_index.jsonl"));
 
     public void Run()
@@ -141,7 +160,12 @@ internal sealed class TokenScan
                 foreach (var f in Files(root))
                 {
                     print.Add(f.Path, f.Size, f.Mtime);
-                    string id = Id(f.Codex, f.Path);
+                    string id = Id(f.Source, f.Path);
+                    if (f.Source == TokenSource.Antigravity)
+                    {
+                        Join(present, id, f);
+                        continue;
+                    }
                     // the same thread twice (being compressed or moved): the plain file, else the newer one
                     if (present.TryGetValue(id, out var had) && (had.Zst == f.Zst ? had.Mtime >= f.Mtime : f.Zst)) continue;
                     present[id] = f;
@@ -164,6 +188,7 @@ internal sealed class TokenScan
         var work = new List<(string Id, TokenFile File, Found Found)>();
         foreach (var (id, f) in present)
         {
+            if (f.Wal) continue; // a -wal with no database left: nothing to open (what was counted stays)
             index.Files.TryGetValue(id, out var state);
             if (f.Zst)
             {
@@ -177,7 +202,7 @@ internal sealed class TokenScan
             }
             if (state is null)
             {
-                work.Add((id, new TokenFile { Path = f.Path, Thread = f.Codex ? id[2..] : null }, f));
+                work.Add((id, new TokenFile { Path = f.Path, Thread = f.Source == TokenSource.Codex ? id[2..] : null }, f));
                 continue;
             }
             if (!SamePath(state.Path, f.Path))
@@ -191,6 +216,11 @@ internal sealed class TokenScan
                 }
             }
             else if (state.Size == f.Size && state.Mtime == f.Mtime) continue;
+            if (f.Source == TokenSource.Antigravity)
+            {
+                work.Add((id, state, f)); // a database changes in place, at any size: read whole (Offset stays 0)
+                continue;
+            }
             if (f.Size < state.Offset) state.Restart();
             if (f.Size == state.Offset)
             {
@@ -218,17 +248,17 @@ internal sealed class TokenScan
                     Stopped = true;
                     break;
                 }
-                if (first) Progress?.Invoke(Math.Min(1, (double)lines.Bytes / toRead));
+                if (first) Progress?.Invoke(Math.Min(1, (double)(lines.Bytes + databases) / toRead));
             }
             Read(id, state, f, lines);
-            if (first && Checkpoint is not null && (clock.Elapsed - saved >= SaveEvery || lines.Bytes - savedBytes >= SaveBytes))
+            if (first && Checkpoint is not null && (clock.Elapsed - saved >= SaveEvery || lines.Bytes + databases - savedBytes >= SaveBytes))
             {
                 index.Roll();
                 Checkpoint();
-                (saved, savedBytes) = (clock.Elapsed, lines.Bytes);
+                (saved, savedBytes) = (clock.Elapsed, lines.Bytes + databases);
             }
         }
-        BytesRead = lines.Bytes;
+        BytesRead = lines.Bytes + databases;
         if (!Stopped || codexRead) ReadNames(); // a pass stopped after a rollout too: the next one may not read it
         if (!Stopped && !index.Complete)
         {
@@ -246,15 +276,21 @@ internal sealed class TokenScan
     /// thread once the file is read.
     private void Read(string id, TokenFile state, Found f, LogLines lines)
     {
+        if (f.Source == TokenSource.Antigravity)
+        {
+            ReadConversation(id, state, f);
+            return;
+        }
+        bool codex = f.Source == TokenSource.Codex;
         var written = new DateTime(f.Mtime, DateTimeKind.Utc);
-        string? named = f.Codex ? null : UuidName(f.Path);
-        var strings = f.Codex ? null : new ClaudeLog.Strings();
+        string? named = codex ? null : UuidName(f.Path);
+        var strings = codex ? null : new ClaudeLog.Strings();
         try
         {
             long offset = lines.Read(f.Path, state.Offset, (line, at) =>
             {
                 TokenCall call;
-                if (f.Codex)
+                if (codex)
                 {
                     if (CodexLog.Parse(line, state, at) is not { } read) return;
                     call = read;
@@ -267,8 +303,7 @@ internal sealed class TokenScan
                         && (named is null || session == named) && index.Title("claude", session, t.Title, t.Custom, written)) Changed = true;
                     return;
                 }
-                if (TokenPrices.IsLong(call.Model, call.Counts)) call = call with { Variant = call.Variant | TokenVariant.Long };
-                if (index.Add(call)) Changed = true;
+                Count(call);
             });
             (state.Offset, state.Size, state.Mtime) = (offset, f.Size, f.Mtime);
             if (state.Met)
@@ -279,7 +314,7 @@ internal sealed class TokenScan
             index.Files[id] = state;
             Dirty = true;
             FilesRead++;
-            if (f.Codex) codexRead = true;
+            if (codex) codexRead = true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -290,6 +325,59 @@ internal sealed class TokenScan
         {
             index.EndFile();
         }
+    }
+
+    /// A call into the index, marked Long when its prompt is over its price's LongAbove.
+    private void Count(TokenCall call)
+    {
+        if (TokenPrices.IsLong(call.Provider, call.Model, call.Counts)) call = call with { Variant = call.Variant | TokenVariant.Long };
+        if (index.Add(call)) Changed = true;
+    }
+
+    /// The bytes of the Antigravity databases read whole this pass (the share read counts them as read).
+    private long databases;
+
+    /// Reads one Antigravity conversation whole into the index (AntigravityLog). One Antigravity holds is tried again
+    /// next pass; one that is damaged, or whose blobs can't be read, counts nothing until it changes (logged).
+    private void ReadConversation(string id, TokenFile state, Found f)
+    {
+        try
+        {
+            foreach (var call in AntigravityLog.Read(f.Path) ?? []) Count(call);
+            Done();
+        }
+        catch (InvalidDataException e) when (!Native.SystemSqlite.InUse(e))
+        {
+            Log.Error("token count: " + Path.GetFileName(f.Path), e);
+            Done();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Missed = true;
+            Log.Error("token count: " + Path.GetFileName(f.Path), e);
+        }
+        finally
+        {
+            index.EndFile();
+        }
+
+        void Done()
+        {
+            (state.Offset, state.Size, state.Mtime) = (0, f.Size, f.Mtime);
+            index.Files[id] = state;
+            Dirty = true;
+            FilesRead++;
+            databases += f.Size;
+        }
+    }
+
+    /// An Antigravity file met in the listing, into `present`: a -wal joins its database (sizes added, the later time),
+    /// read as one; a conversation of the same uuid in another folder is left (its calls carry the same keys).
+    private static void Join(Dictionary<string, Found> present, string id, Found f)
+    {
+        var db = f.Wal ? f with { Path = f.Path[..^WalTail.Length] } : f;
+        if (!present.TryGetValue(id, out var had)) present[id] = db;
+        else if (SamePath(had.Path, db.Path)) present[id] = had with { Size = had.Size + db.Size, Mtime = Math.Max(had.Mtime, db.Mtime), Wal = had.Wal && db.Wal };
     }
 
     /// The longest line looked at for a session title (Claude Code writes them short, its type first).
@@ -358,16 +446,23 @@ internal sealed class TokenScan
 
     private static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    /// The root's log files: *.jsonl for Claude Code, rollout-*.jsonl[.zst] for Codex; no folder that is a link is gone into.
-    private static FileSystemEnumerable<Found> Files((bool Codex, string Folder) root)
+    /// The root's log files: *.jsonl for Claude Code, rollout-*.jsonl[.zst] for Codex, *.db and *.db-wal for Antigravity;
+    /// no folder that is a link is gone into.
+    private static FileSystemEnumerable<Found> Files((TokenSource Source, string Folder) root)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
-        bool codex = root.Codex;
+        var source = root.Source;
         var files = new FileSystemEnumerable<Found>(root.Folder,
-            (ref FileSystemEntry e) => new Found(e.ToFullPath(), e.Length, e.LastWriteTimeUtc.UtcTicks, codex, e.FileName.EndsWith(".zst", StringComparison.OrdinalIgnoreCase)), options);
-        if (codex) files.ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && e.FileName.StartsWith("rollout-", StringComparison.OrdinalIgnoreCase)
-            && (e.FileName.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) || e.FileName.EndsWith(".jsonl.zst", StringComparison.OrdinalIgnoreCase));
-        else files.ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && e.FileName.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase);
+            (ref FileSystemEntry e) => new Found(e.ToFullPath(), e.Length, e.LastWriteTimeUtc.UtcTicks, source, e.FileName.EndsWith(".zst", StringComparison.OrdinalIgnoreCase),
+                e.FileName.EndsWith(WalTail, StringComparison.OrdinalIgnoreCase)), options);
+        files.ShouldIncludePredicate = source switch
+        {
+            TokenSource.Codex => (ref FileSystemEntry e) => !e.IsDirectory && e.FileName.StartsWith("rollout-", StringComparison.OrdinalIgnoreCase)
+                && (e.FileName.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) || e.FileName.EndsWith(".jsonl.zst", StringComparison.OrdinalIgnoreCase)),
+            TokenSource.Antigravity => (ref FileSystemEntry e) => !e.IsDirectory
+                && (e.FileName.EndsWith(".db", StringComparison.OrdinalIgnoreCase) || e.FileName.EndsWith(".db" + WalTail, StringComparison.OrdinalIgnoreCase)),
+            _ => (ref FileSystemEntry e) => !e.IsDirectory && e.FileName.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase),
+        };
         return files;
     }
 

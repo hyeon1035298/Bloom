@@ -14,8 +14,9 @@ internal static class TokenQuery
     /// The All period goes by day up to this many days, by month after.
     public const int AllDays = 60;
 
-    /// `buckets` summed for `period` as it stands at `now` (UTC) in `zone`; `price` gives a model's price or null.
-    public static TokenView Make(IReadOnlyList<TokenBucket> buckets, Func<string, TokenPrice?> price, TokenPeriod period, DateTime now, TimeZoneInfo zone)
+    /// `buckets` summed for `period` as it stands at `now` (UTC) in `zone`; `price` gives a model's price (by its
+    /// provider and name) or null.
+    public static TokenView Make(IReadOnlyList<TokenBucket> buckets, Func<string, string, TokenPrice?> price, TokenPeriod period, DateTime now, TimeZoneInfo zone)
     {
         now = DateTime.SpecifyKind(now, DateTimeKind.Utc);
         var local = TimeZoneInfo.ConvertTimeFromUtc(now, zone);
@@ -64,7 +65,7 @@ internal static class TokenQuery
 
         var bars = new TokenCounts[starts.Count];
         var barCost = new double[starts.Count];
-        var prices = new Dictionary<string, TokenPrice?>(StringComparer.Ordinal);
+        var prices = new Dictionary<(string Provider, string Model), TokenPrice?>();
         var names = new Dictionary<string, string>(StringComparer.Ordinal); // a model's name without its date tail
         var models = new Dictionary<(string Provider, string Model), ModelSum>();
         var sessions = new Dictionary<TokenSessionInfo, SessionSum>(ReferenceEqualityComparer.Instance);
@@ -76,7 +77,7 @@ internal static class TokenQuery
             int i = starts.BinarySearch(b.Hour);
             if (i < 0) i = ~i - 1;
             if (i < 0) i = 0; // the first week starts before `from`; nothing before `from` gets here
-            if (!prices.TryGetValue(b.Model, out var p)) prices[b.Model] = p = price(b.Model);
+            if (!prices.TryGetValue((b.Provider, b.Model), out var p)) prices[(b.Provider, b.Model)] = p = price(b.Provider, b.Model);
             if (!names.TryGetValue(b.Model, out string? name)) names[b.Model] = name = TokenPrices.WithoutDate(b.Model);
             double c = p?.Cost(b.Counts, b.Variant) ?? 0;
             int effort = (int)b.Variant.Effort();

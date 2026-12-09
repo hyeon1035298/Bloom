@@ -548,8 +548,14 @@ internal static class TokenViews
             : Tr($"가격 없는 모델 {v.Unpriced}개 · 환산액에 안 들어간 토큰 {tokens}", $"{v.Unpriced} unpriced models · {tokens} tokens excluded from estimate");
     }
 
-    /// "Claude Code" or "Codex" for a model's provider.
-    private static string Source(string provider) => provider == "codex" ? "Codex" : provider == "claude" ? "Claude Code" : provider;
+    /// "Claude Code", "Codex" or "Antigravity" (product names, the same in every language) for a model's provider.
+    private static string Source(string provider) => provider switch
+    {
+        "codex" => "Codex",
+        "claude" => "Claude Code",
+        AntigravityLog.Provider => "Antigravity",
+        _ => provider,
+    };
 
     /// A model's name as people say it: "claude-opus-5-5" → "Opus 5.5", "claude-haiku-4-5" → "Haiku 4.5"; any other
     /// name as the log has it.

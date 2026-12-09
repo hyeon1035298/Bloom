@@ -7,7 +7,8 @@ using System.Text;
 namespace Bloom.Native;
 
 /// Windows' own SQLite (winsqlite3.dll, no package), for reading another program's database: Windows' notification
-/// store (WindowsToasts), T3 Code's list of threads (Ai.T3Threads) and a browser's site icons (Browser.ProfileFavicons).
+/// store (WindowsToasts), T3 Code's list of threads (Ai.T3Threads), a browser's site icons (Browser.ProfileFavicons) and
+/// Antigravity's conversations (Ai.AntigravityLog).
 /// Read only, never written.
 internal static partial class SystemSqlite
 {
@@ -137,6 +138,15 @@ internal static partial class SystemSqlite
         var bytes = new byte[size];
         Marshal.Copy(blob, bytes, 0, size);
         return bytes;
+    }
+
+    /// A blob column's bytes where SQLite keeps them, not copied (a conversation's blobs run to megabytes): valid only
+    /// inside the row callback; empty for NULL or an empty blob.
+    public static unsafe ReadOnlySpan<byte> BlobSpan(IntPtr row, int col)
+    {
+        IntPtr blob = sqlite3_column_blob(row, col);
+        int size = sqlite3_column_bytes(row, col);
+        return blob == IntPtr.Zero || size <= 0 ? [] : new ReadOnlySpan<byte>((void*)blob, size);
     }
 
     [LibraryImport("winsqlite3.dll", StringMarshalling = StringMarshalling.Utf8)] private static partial int sqlite3_open_v2(string file, out IntPtr db, int flags, IntPtr vfs);

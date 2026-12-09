@@ -12,7 +12,7 @@ namespace Bloom.Ai;
 /// (t3code://threads/<environment>/<thread>, the scheme T3 registers). Read on a click, never on a poll.
 internal static partial class T3Threads
 {
-    private static string UserData => Path.Combine(Paths.Home, ".t3", "userdata");
+    private static string UserData => T3Settings.UserData;
 
     [GeneratedRegex(@"^[0-9A-Za-z-]{8,64}$")]
     private static partial Regex SessionId();

@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.14.4
+
+- Usage: Token counts now also include Claude Code and Codex accounts used in T3 Code, and Antigravity.
+
+### 한국어
+
+- 사용량: 토큰 집계에 T3 Code에서 쓰는 Claude Code와 Codex 계정, Antigravity도 들어갑니다.
+
 ## 1.14.3
 
 - Fixed: Usage now includes the cost of Claude Fable 5.2, Claude Mythos 5.2, GPT-6.2 Astra and GPT-6.2 Sol, and counts GPT-5.6 Sol at its current price.

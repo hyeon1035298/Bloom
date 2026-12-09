@@ -3,13 +3,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Bloom.Core;
 
 namespace Bloom.Ai;
 
 /// API prices per model (USD per 1M tokens): a built-in table checked on Checked, under the user's own prices.json.
 /// A model is looked up by its name in lower case, with a "[1m]"-like tail and a -YYYYMMDD date tail taken off
-/// (Normalize). A built-in row is used only for that exact name (a new model never silently gets an older one's price);
+/// (Normalize). A built-in row is used only for that exact name (a new model never silently gets an older one's price;
+/// an Antigravity name with no row of its own is priced as the model it is a variant of, AntigravityRate);
 /// a row of the user's ending in '*' covers every name starting with what is before it. A model with no row has no price:
 /// its tokens and calls are counted, its cost is not guessed. A cost is worked out when shown, so a new price needs no
 /// log read again.
@@ -17,7 +19,7 @@ namespace Bloom.Ai;
 /// prices.json: {"version":1,"models":{"<name or prefix*>":{"input":..,"cacheWrite":..,"cacheWriteLong":..,"cacheRead":..,
 /// "output":..,"fast":{..},"longAbove":..,"long":{..},"usMarkup":true}}}. A field left out keeps the built-in row's of the
 /// same name, else is 0 (free: "chatgpt-web/*" at 0 makes what a subscription paid for cost $0).
-internal static class TokenPrices
+internal static partial class TokenPrices
 {
     /// When the built-in table was checked against the providers' pages.
     public const string Checked = "2026-12-09";
@@ -25,10 +27,15 @@ internal static class TokenPrices
     /// Prompts longer than this (input_tokens) cost more on OpenAI's newer models: input and cache 2×, output 1.5×.
     private const long OpenAiLongAbove = 272_000;
 
+    /// Prompts longer than this cost more on Google's Pro models.
+    private const long GoogleLongAbove = 200_000;
+
     /// Anthropic: https://platform.claude.com/docs/en/about-claude/pricing (input, 5-minute write, 1-hour write, cache
     /// read, output; fast mode and the 1.1× US markup from the same page, cache multipliers on top of fast mode's price).
     /// OpenAI: https://developers.openai.com/api/docs/pricing (input, 30-minute write, 12-hour write, cache read, output;
-    /// models with no cache-write price pay their input price). Both checked on Checked.
+    /// models with no cache-write price pay their input price). Google: https://aistudio.google.com/docs/pricing (input,
+    /// cache read, output; Google charges no cache writes apart, so they pay the input price; a stored cache's hourly
+    /// fee is not in the logs and not counted). All checked on Checked.
     private static readonly Dictionary<string, TokenPrice> BuiltIn = new(StringComparer.Ordinal)
     {
         ["claude-fable-5-2"] = Us(8, 10, 16, 0.20, 40) with { Fast = new(16, 20, 32, 0.40, 80) },
@@ -72,6 +79,17 @@ internal static class TokenPrices
         ["gpt-5.2"] = OpenAi(1.75, 1.75, 1.75, 0.175, 14, longer: false),
         ["gpt-5.1"] = OpenAi(1.25, 1.25, 1.25, 0.125, 10, longer: false),
         ["gpt-5"] = OpenAi(1.25, 1.25, 1.25, 0.125, 10, longer: false),
+
+        ["gemini-4-carbon"] = Google(4, 0.20, 20),
+        ["gemini-4-argon"] = Google(4, 0.20, 20),
+        ["gemini-4-neon"] = Google(3, 0.15, 15),
+        ["gemini-4-hydrogen"] = Google(1.50, 0.075, 7.50),
+        ["gemini-3.8-flash"] = Google(0.75, 0.075, 3.75),
+        ["gemini-3.6-flash"] = Google(0.75, 0.075, 3.75),
+        ["gemini-3-flash-preview"] = Google(0.50, 0.05, 3),
+        ["gemini-3.5-flash-lite"] = Google(0.30, 0.03, 2.50),
+        ["gemini-3.1-flash-lite"] = Google(0.25, 0.025, 1.50),
+        ["gemini-3.1-pro-preview"] = Google(2, 0.20, 12) with { LongAbove = GoogleLongAbove, Long = Google(4, 0.40, 18) },
     };
 
     private static readonly TokenPrice Zero = new(0, 0, 0, 0, 0);
@@ -105,8 +123,34 @@ internal static class TokenPrices
         return BuiltIn.GetValueOrDefault(name);
     }
 
+    /// The price of `model` as `provider`'s logs name it (TokenBucket.Provider): an Antigravity name with no row of its
+    /// own takes the row of the model it is a variant of (AntigravityRate); any other name as Of.
+    public static TokenPrice? Of(string provider, string model) =>
+        Of(model) ?? (provider == AntigravityLog.Provider && AntigravityRate(Normalize(model)) is var rate && rate != Normalize(model) ? Of(rate) : null);
+
     /// The call is over its model's LongAbove (judged when it is counted: a new LongAbove holds for the calls after it).
-    public static bool IsLong(string model, TokenCounts counts) => Of(model)?.LongAbove is { } above && counts.Prompt > above;
+    public static bool IsLong(string provider, string model, TokenCounts counts) => Of(provider, model)?.LongAbove is { } above && counts.Prompt > above;
+
+    /// The model an Antigravity name is priced as, as T3 Code prices it (antigravityUsageReader.ts antigravityRateModel):
+    /// an effort or routing tail off ("gemini-4-argon-high" → "gemini-4-argon", "claude-opus-4-6-thinking" →
+    /// "claude-opus-4-6"), the orchestrators as the model they run on, Gemini 3 Flash's routing names as Gemini 3.5
+    /// Flash. Only Antigravity's names go through it: a new model of another provider never gets an older one's price.
+    internal static string AntigravityRate(string model)
+    {
+        if (AntigravityLog.FlashRouting().IsMatch(model)) return "gemini-3.5-flash";
+        switch (model)
+        {
+            case "gemini-3.7-flash-safety-le": return "gemini-3.7-flash";
+            case "gemini-pro-orchestrator-neon": return "gemini-4-neon";
+            case "gemini-pro-orchestrator-argon" or "gemini-pro-orchestrator-g1-pro": return "gemini-4-argon";
+            case "gemini-pro-orchestrator": return "gemini-4-carbon";
+        }
+        string rate = AntigravityTail().Replace(model, "", 1);
+        return rate == "gemini-3-flash" ? "gemini-3-flash-preview" : rate;
+    }
+
+    [GeneratedRegex(@"-(?:extra-low|low|medium|high|tiered|control|thinking|agent|orchestrator|trial|n|r)\z")]
+    private static partial Regex AntigravityTail();
 
     /// The name prices are looked up by: lower case, without a "[...]" tail or a -YYYYMMDD date tail.
     public static string Normalize(string model)
@@ -200,6 +244,9 @@ internal static class TokenPrices
 
     /// An Anthropic model of 4.6 or later: US-only inference costs 1.1×.
     private static TokenPrice Us(double input, double write5m, double write1h, double read, double output) => new(input, write5m, write1h, read, output) { UsMarkup = true };
+
+    /// A Google model: input, cache read, output (cache writes at the input price).
+    private static TokenPrice Google(double input, double read, double output) => new(input, input, input, read, output);
 
     /// An OpenAI model; `longer`: a prompt over OpenAiLongAbove pays 2× for input and cache, 1.5× for output.
     private static TokenPrice OpenAi(double input, double write, double writeLong, double read, double output, bool longer) =>

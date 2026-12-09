@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 using Bloom.Core;
 
 namespace Bloom.Ai;
@@ -52,49 +51,7 @@ internal static partial class T3Threads
         }
     }
 
-    private static readonly object driversGate = new();
-    private static (DateTime Stamp, Dictionary<string, string> Drivers)? drivers; // (driversGate)
-
-    /// The driver T3's settings give the provider instance `instance`; null when they name none. Read again only when
-    /// the file changed (the composer asks on every key).
-    private static string? InstanceDriver(string instance)
-    {
-        string file = Path.Combine(UserData, "settings.json");
-        try
-        {
-            DateTime stamp = File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MinValue;
-            lock (driversGate)
-            {
-                if (drivers is not { } known || known.Stamp != stamp)
-                {
-                    known = (stamp, stamp == DateTime.MinValue ? new() : Drivers(File.ReadAllText(file)));
-                    drivers = known;
-                }
-                return known.Drivers.GetValueOrDefault(instance);
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    /// T3's settings → each provider instance's driver (`providerInstances.<id>.driver`); none for a broken file.
-    internal static Dictionary<string, string> Drivers(string settings)
-    {
-        var all = new Dictionary<string, string>(StringComparer.Ordinal);
-        try
-        {
-            using var doc = JsonDocument.Parse(settings);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("providerInstances", out var instances) && instances.ValueKind == JsonValueKind.Object)
-                foreach (var i in instances.EnumerateObject())
-                    if (i.Value.ValueKind == JsonValueKind.Object && i.Value.TryGetProperty("driver", out var d) && d.ValueKind == JsonValueKind.String && d.GetString() is { Length: > 0 } driver)
-                        all[i.Name] = driver;
-        }
-        catch (JsonException)
-        {
-            /* T3 writing it, or another shape: by the ids alone */
-        }
-        return all;
-    }
+    /// The driver T3's settings give the provider instance `instance` (T3Settings, read again only when the file
+    /// changed); null when they name none, T3 is writing them or they are of another shape: then by the id alone.
+    private static string? InstanceDriver(string instance) => T3Settings.Instances().GetValueOrDefault(instance)?.Driver;
 }

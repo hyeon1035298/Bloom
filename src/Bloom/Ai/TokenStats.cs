@@ -8,9 +8,10 @@ using Bloom.Core;
 
 namespace Bloom.Ai;
 
-/// The token blocks' numbers, counted from the Claude Code and Codex logs of every account (Core\AiAccounts) into an
-/// index of hourly sums (%LOCALAPPDATA%\Bloom\tokens); no message text is kept. Passes run on a background thread of
-/// low priority, only while a block wants them.
+/// The token blocks' numbers, counted from the Claude Code and Codex logs of every account (Core\AiAccounts) and of the
+/// accounts T3 Code counts (T3Settings.UsageHomes, while 'T3 Code 연결' is on), and from Antigravity's conversations
+/// (AntigravityLog), into an index of hourly sums (%LOCALAPPDATA%\Bloom\tokens); no message text is kept. Passes run
+/// on a background thread of low priority, only while a block wants them.
 ///
 /// A pass (TokenScan) loads the index, reads what the logs added since, saves and lets go of it: only the sums stay in
 /// memory (`buckets`), handed to the UI thread, where everything else here lives. Query sums them for a period without
@@ -49,7 +50,7 @@ internal static class TokenStats
     /// When the last pass ended, local time; null before the first.
     public static DateTime? Counted { get; private set; }
 
-    /// The last pass found no Claude Code or Codex log folder.
+    /// The last pass found no Claude Code, Codex or Antigravity log folder.
     public static bool NoLogs { get; private set; }
 
     private static string IndexPath => Paths.InLocal(Path.Combine("tokens", "index.bin"));
@@ -142,8 +143,9 @@ internal static class TokenStats
     private static bool BlocksWant() => Blocks.Any(k => Home.Of(k) is { On: true, Collapsed: false });
 
     /// What one pass is to do, fixed on the UI thread: the accounts' log homes, the generation it counts for, whether
-    /// the index goes first (Reset), whether any block wants the numbers.
-    internal sealed record Job(List<(string Kind, string Home)> Homes, int Generation, bool Forget, bool Wanted);
+    /// the index goes first (Reset), whether any block wants the numbers, whether 설정 > AI 'T3 Code 연결' is on (T3's
+    /// homes and Antigravity profiles are counted too: Pass reads them on the counting thread).
+    internal sealed record Job(List<(string Kind, string Home)> Homes, int Generation, bool Forget, bool Wanted, bool T3 = false);
 
     private static void Run()
     {
@@ -178,7 +180,7 @@ internal static class TokenStats
             running = again = false;
             return null;
         }
-        var job = new Job(Homes(), generation, forget, wanted);
+        var job = new Job(Homes(), generation, forget, wanted, Settings.Current.T3Link);
         again = forget = false;
         return job;
     }
@@ -201,7 +203,9 @@ internal static class TokenStats
             if (job.Forget) Delete(path);
             if (!job.Wanted) return false;
             bool prices = TokenPrices.Reload();
-            var roots = TokenScan.Roots(job.Homes);
+            // Bloom's accounts first, then the Claude Code and Codex homes T3 counts (the same folder counted once, by its
+            // real path) and Antigravity's folders
+            var roots = TokenScan.Roots(job.Homes.Concat(T3Settings.UsageHomes(job.T3)), AntigravityLog.Folders(job.T3));
             // no log written, moved or gone since the last whole pass, and the prices as they were: nothing to read, so the
             // index isn't loaded at all (a pass ends as one that found nothing new)
             if (!job.Forget && !prices && lastPrint is { } last && TokenScan.Look(roots) == last)
