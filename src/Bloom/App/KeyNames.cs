@@ -46,6 +46,7 @@ internal static class KeyNames
     /// The key of a name (Name's inverse), or null.
     public static Key? Of(string name)
     {
+        if (name.Length == 0) return null; // "ctrl+alt+" in a settings file edited by hand
         if (name.Length == 1 && name[0] is >= 'a' and <= 'z') return Key.A + (name[0] - 'a');
         if (name.Length == 1 && name[0] is >= '0' and <= '9') return Key.D0 + (name[0] - '0');
         if (name.Length == 4 && name.StartsWith("num", StringComparison.Ordinal) && name[3] is >= '0' and <= '9') return Key.NumPad0 + (name[3] - '0');
@@ -65,6 +66,7 @@ internal static class KeyNames
     /// What a name looks like on a key cap: "PrintScreen", "Num +", "F13", "M".
     public static string Label(string name)
     {
+        if (name.Length == 0) return name;
         if (Named.FirstOrDefault(n => n.name == name) is { name: not null } n) return n.label;
         if (name.Length == 1) return name.ToUpperInvariant();
         if (name.Length == 4 && name.StartsWith("num", StringComparison.Ordinal)) return "Num " + name[3];

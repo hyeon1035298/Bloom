@@ -158,7 +158,7 @@ internal sealed class Hotkeys : IDisposable
         if (string.IsNullOrWhiteSpace(combo) || combo == "off") return null;
         uint mods = 0, vk = 0;
         string? key = null;
-        foreach (string part in combo.ToLowerInvariant().Split('+'))
+        foreach (string part in combo.ToLowerInvariant().Split('+', StringSplitOptions.RemoveEmptyEntries))
         {
             switch (part)
             {

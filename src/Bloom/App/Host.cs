@@ -277,7 +277,7 @@ internal sealed partial class Host
         if (Opt.SummonRounds is { } rounds) _ = SummonBench.Run(this, ui, rounds);
         if (!Opt.Demo) Optional("clipboard", Clipboard.Start); // recording mode: the PC's clipboard stays out, the samples stay in
         Shortcuts = new Hotkeys();
-        ApplyHotkeys();
+        Optional("hotkeys", ApplyHotkeys); // a shortcut Windows can't take (a settings file edited by hand) leaves the rest running
         if (!Opt.NoTray)
         {
             tray = new Tray();
