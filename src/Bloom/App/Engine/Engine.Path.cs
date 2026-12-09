@@ -8,14 +8,20 @@ namespace Bloom.App;
 internal sealed partial class Engine
 {
     private readonly PathLookup pathLookup;
+    private readonly PathLookup stepPaths = new(); // the paths saved lines look up (Root's `lookup`), apart from the launcher's
     public event Action<string>? PathReady { add => pathLookup.Updated += value; remove => pathLookup.Updated -= value; }
-    public void ClosePathLookup() => pathLookup.Dispose();
 
-    private Section RootPath(string full)
+    public void ClosePathLookup()
+    {
+        pathLookup.Dispose();
+        stepPaths.Dispose();
+    }
+
+    private Section RootPath(string full, PathLookup paths)
     {
         // UNC is an open-as-typed action: never probe even an unavailable server.
-        if (PathInput.IsNetwork(full)) pathLookup.Clear();
-        var p = PathInput.IsNetwork(full) ? PathInput.ReadExpanded(full) : pathLookup.Read(full);
+        if (PathInput.IsNetwork(full)) paths.Clear();
+        var p = PathInput.IsNetwork(full) ? PathInput.ReadExpanded(full) : paths.Read(full);
         if (p is null)
             return new Section(Tr("경로", "Path"))
             {

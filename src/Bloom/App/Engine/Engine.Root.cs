@@ -14,13 +14,16 @@ internal sealed partial class Engine
 {
     // ── root ────────────────────────────────────────────────────────────────────────────────────
     /// What the launcher lists for a typed line. `ordered: false` keeps the default 검색 결과 순서: what runs a saved line
-    /// (a chain's step, the AI's run_line) must not change when the user moves a section in 설정.
-    public List<Section> Root(string text, bool ordered = true)
+    /// (a chain's step, the AI's run_line) must not change when the user moves a section in 설정. `lookup`: what runs
+    /// a saved line looks it up without touching what the launcher shows (its provider's question, its typed path).
+    public List<Section> Root(string text, bool ordered = true, bool lookup = false)
     {
         var sections = new List<Section>();
         var q = new Query(text);
         // an external provider's keyword ("ff 보고서") wins over everything, quicklinks like "g" included: it answers alone
-        if (!q.IsEmpty && RootProvider(text) is { } provided)
+        // (a lookup asks it nothing, so a provider's line has nothing to run)
+        if (!q.IsEmpty && lookup && Providers.Match(text) is not null) return sections;
+        if (!q.IsEmpty && !lookup && RootProvider(text) is { } provided)
         {
             sections.Add(provided);
             return sections;
@@ -28,10 +31,10 @@ internal sealed partial class Engine
         // a typed path answers alone: the folder, what is in it, Tab to go in
         if (PathInput.Expand(text) is { } full && full.Contains('\\'))
         {
-            sections.Add(RootPath(full));
+            sections.Add(RootPath(full, lookup ? stepPaths : pathLookup));
             return sections;
         }
-        pathLookup.Clear();
+        if (!lookup) pathLookup.Clear();
         if (q.IsEmpty) return RootEmpty(sections);
         if (q.Lower == Expressions.Key) return RootGuide(); // 쓸 수 있는 표현
         // a feature switched off in 설정 > 기능 answers nothing here (Features)

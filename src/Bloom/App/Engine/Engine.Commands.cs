@@ -171,7 +171,7 @@ internal sealed partial class Engine
     private (Action? run, string? title) Step(string step, int depth)
     {
         if (UserCommands.Typed(step) is { } typed) return (() => host.RunMine(typed.command, typed.input, depth: depth + 1), typed.command.Name);
-        foreach (var s in Root(step, ordered: false))
+        foreach (var s in Root(step, ordered: false, lookup: true))
         {
             if (s.Fallback) continue;
             foreach (var item in s.Items)
