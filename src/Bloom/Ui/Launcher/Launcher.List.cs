@@ -134,7 +134,8 @@ internal sealed partial class Launcher
     /// Rows built at once; a longer list gets the rest in bounded Background slices, so input can run between them
     /// (a row costs 1–2 ms: the emoji view's 88 took ~200 ms in one go). The kept row is always among the first ones.
     /// While the launcher opens, only what a screen holds comes first (ScreenRows) and the rest waits for it to be on
-    /// screen (afterReveal): built first, they held the reveal back by their own time and a second layout pass.
+    /// screen (afterReveal): built first, they held the reveal back by their own time and a second layout pass. So
+    /// does a list that shows from its top (each letter typed draws it anew): the rows below the fold come in slices.
     private const int FirstRows = 24;
 
     /// The rows the list shows at once (its height as last laid out, over a row's 42 px), one more for a part shown:
@@ -204,7 +205,8 @@ internal sealed partial class Launcher
             // the list as steps in order (a section's start, then its rows), so the late rows land where they belong
             var steps = new List<(Action run, bool row)>();
             Panel into = list;
-            int first = opening ? ScreenRows() : FirstRows, need = first, counted = 0;
+            // no row kept and no view held: the list shows from its top, so the first screen is all it needs at once
+            int first = opening || (keepId is null && !keepScroll) ? ScreenRows() : FirstRows, need = first, counted = 0;
             int columns = HomeLaidOut(), column = 0;
             var holders = new UIElement?[shown.Count];
             var starts = new int[shown.Count];
