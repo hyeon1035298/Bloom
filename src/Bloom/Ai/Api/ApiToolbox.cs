@@ -464,6 +464,7 @@ internal sealed class ApiToolbox
     {
         var (file, why) = ForWriting(held, full, really, mustExist: true);
         if (file is null) return (why, true);
+        bool utf16 = false;
         try
         {
             if (file.IsDirectory) return ($"{full} is a folder.", true);
@@ -471,6 +472,7 @@ internal sealed class ApiToolbox
             using var stream = new FileStream(file.Handle, FileAccess.ReadWrite, 1);
             var bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
+            utf16 = bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..];
             // strict: a file in another encoding (a legacy code page) read loosely would be written back with its other
             // characters replaced
             string text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
@@ -484,8 +486,11 @@ internal sealed class ApiToolbox
         }
         catch (DecoderFallbackException)
         {
-            // the model's usual next step is to write the whole text it read: that would lose the same characters
-            return ($"{full} is not UTF-8 text, so it was not edited. Do not write it again with {WriteFile} either: the characters {ReadFile} showed as � would be lost.", true);
+            // the model's usual next step is to write the whole text it read: that would lose the characters read loosely.
+            // Not so for a UTF-16 file, which the read gave whole (its byte order mark): writing that text keeps it
+            return (utf16
+                ? $"{full} is not UTF-8 text, so it was not edited."
+                : $"{full} is not UTF-8 text, so it was not edited. Do not write it again with {WriteFile} either: the characters {ReadFile} showed as � would be lost.", true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
