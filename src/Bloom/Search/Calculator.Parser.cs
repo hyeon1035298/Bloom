@@ -100,7 +100,8 @@ internal static partial class Calculator
         private bool StartsOperand()
         {
             var t = Peek;
-            if (t.Type == T.Num || t.Is("(")) return true;
+            // a bare number never starts one: "2024 03" or "010 1234 5678" is a name or a number typed to find, not a product
+            if (t.Is("(")) return true;
             if (t.Type != T.Ident) return false;
             if (Consts.ContainsKey(t.S)) return true;
             // a function only when called ("min(…)", "sqrt 16"); a bare "min" is the unit
