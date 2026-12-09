@@ -209,8 +209,13 @@ internal sealed partial class TranslateWindow
         if (readBlocks is not { } was || readPixels is not { } old) return true;
         var hit = await Task.Run(() => CoverBlocks.Touched(was, old, pixels, rect.Width, rect.Height));
         if (!ReferenceEquals(was, readBlocks)) return true;
-        touched.UnionWith(hit);
-        Covers();
+        if (!touched.IsSupersetOf(hit))
+        {
+            // drawn again only when a cover comes off: every cover is made and fitted anew (a clock beside them changes
+            // the area every reading)
+            touched.UnionWith(hit);
+            Covers();
+        }
         return was.Count == 0 || hit.Count > 0;
     }
 
