@@ -608,15 +608,19 @@ internal sealed partial class SettingsView
             (Tr("목록 다시 읽기", "Reload list"), () =>
             {
                 mcpFound = null;
+                mcpReading = null;
                 Build(lastFilter);
             }
         ));
         // read where each program keeps them (Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Codex, files
-        // brought in), once per opening of this page
-        mcpFound ??= collected is null ? McpCatalog.Found(s.McpFiles) : []; // collecting reads no program's settings files
-        if (mcpFound.Count == 0 && collected is null)
+        // brought in), once per opening of this page, off the UI thread (ReadMcp)
+        if (collected is not null) mcpFound ??= []; // collecting reads no program's settings files
+        else if (mcpFound is null && mcpReading is null) ReadMcp(s.McpFiles.ToArray());
+        if (mcpFound is null)
+            Add(Tr("불러오는 중…", "Loading…"), null, null, null, null, filter);
+        else if (mcpFound.Count == 0 && collected is null)
             Add(Tr("등록된 서버 없음", "No servers registered"), Tr("Claude Code · Claude Desktop · Cursor · VS Code · Windsurf · Codex에 등록한 MCP가 여기 표시됩니다", "MCP servers registered in Claude Code · Claude Desktop · Cursor · VS Code · Windsurf · Codex appear here"), null, null, null, filter);
-        foreach (var d in mcpFound)
+        foreach (var d in mcpFound ?? [])
         {
             string key = d.Key;
             string where = McpCatalog.Label(d.Source) + (d.Stdio ? Tr(" · 이 PC에서 실행", " · Runs on this PC") : Tr(" · 웹 주소 · ChatGPT에서 사용 불가", " · Web URL · Unavailable in ChatGPT"));
@@ -634,8 +638,25 @@ internal sealed partial class SettingsView
             if (!s.McpFiles.Contains(dlg.FileName, StringComparer.OrdinalIgnoreCase)) s.McpFiles.Add(dlg.FileName);
             Settings.Save();
             mcpFound = null;
+            mcpReading = null;
             Build(lastFilter);
         }, null, filter);
+    }
+
+    /// The MCP servers on this PC, read off the UI thread (a file, or a project folder of Claude Code's, that answers slowly
+    /// would hold the window); the page is built again where it is scrolled to once they have come. A read that a newer
+    /// one replaced is dropped.
+    private void ReadMcp(string[] files)
+    {
+        bool demo = Demo.On;
+        var reading = mcpReading = System.Threading.Tasks.Task.Run(() => McpCatalog.Found(files, demo));
+        _ = reading.ContinueWith(t => Dispatcher.BeginInvoke(() =>
+        {
+            if (mcpReading != reading) return;
+            mcpReading = null;
+            mcpFound = t.Result;
+            if (IsLoaded && (current == "mcp" || lastFilter.Length > 0)) RebuildInPlace();
+        }), System.Threading.Tasks.TaskScheduler.Default);
     }
 
     private void PageFeatures(Settings s, string filter)

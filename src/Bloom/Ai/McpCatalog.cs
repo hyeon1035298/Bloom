@@ -35,8 +35,9 @@ internal static class McpCatalog
     {
         if (demo ?? Demo.On) return new(); // recording mode: this PC's servers stay out
         var all = new List<McpServerDef>();
-        foreach (var k in Known) all.AddRange(FromJson(k.path(), k.id, k.key));
-        foreach (string f in ProjectFiles().Concat(files).Distinct(StringComparer.OrdinalIgnoreCase)) all.AddRange(FromJson(f, f, "mcpServers"));
+        var projects = new List<string>(); // read from ~/.claude.json as its own servers are: the file is parsed once
+        foreach (var k in Known) all.AddRange(FromJson(k.path(), k.id, k.key, k.id == "claude" ? projects : null));
+        foreach (string f in projects.Concat(files).Distinct(StringComparer.OrdinalIgnoreCase)) all.AddRange(FromJson(f, f, "mcpServers"));
         all.AddRange(FromToml(CodexFile));
         return all.Where(s => s.Name != "bloom")
             .GroupBy(s => s.Name + "|" + (s.Command ?? s.Url) + "|" + string.Join(" ", s.Args), StringComparer.OrdinalIgnoreCase)
@@ -58,18 +59,18 @@ internal static class McpCatalog
         : Array.Find(Known, k => k.id == source) is { id: not null } k ? k.label
         : Path.GetFileName(Path.GetDirectoryName(source) ?? source) + " · .mcp.json";
 
-    /// The .mcp.json at the root of each project Claude Code has opened (its ~/.claude.json "projects").
-    private static List<string> ProjectFiles()
+    /// The .mcp.json at the root of each project Claude Code has opened (`root`: its ~/.claude.json, whose "projects" list
+    /// them). A project not on a local drive is passed over, told from its path's text alone (RealPath.Kind): looking for
+    /// a file there could wait on the network.
+    private static List<string> ProjectFiles(JsonElement root)
     {
         var files = new List<string>();
         try
         {
-            string path = Path.Combine(Home, ".claude.json");
-            if (!File.Exists(path)) return files;
-            using var doc = JsonDocument.Parse(Read(path), new JsonDocumentOptions { AllowTrailingCommas = true });
-            if (!doc.RootElement.TryGetProperty("projects", out var projects) || projects.ValueKind != JsonValueKind.Object) return files;
+            if (!root.TryGetProperty("projects", out var projects) || projects.ValueKind != JsonValueKind.Object) return files;
             foreach (var p in projects.EnumerateObject())
             {
+                if (RealPath.Kind(p.Name) != PathKind.Local) continue;
                 string file = Path.Combine(p.Name, ".mcp.json");
                 if (File.Exists(file)) files.Add(Path.GetFullPath(file));
             }
@@ -104,13 +105,15 @@ internal static class McpCatalog
         return sr.ReadToEnd();
     }
 
-    private static List<McpServerDef> FromJson(string path, string source, string key)
+    /// `projects`: given for ~/.claude.json, its projects' .mcp.json files are added to it (ProjectFiles).
+    private static List<McpServerDef> FromJson(string path, string source, string key, List<string>? projects = null)
     {
         var list = new List<McpServerDef>();
         try
         {
             if (!File.Exists(path)) return list;
             using var doc = JsonDocument.Parse(Read(path), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            projects?.AddRange(ProjectFiles(doc.RootElement));
             if (!doc.RootElement.TryGetProperty(key, out var servers) || servers.ValueKind != JsonValueKind.Object) return list;
             foreach (var s in servers.EnumerateObject())
             {

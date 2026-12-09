@@ -33,6 +33,7 @@ internal sealed partial class SettingsView : ScrollViewer
     private bool redrawOwed; // something outside moved while a field was typed in or the mouse held (Follow)
     private bool rebuildQueued; // RebuildSoon's build is on its way
     private List<Ai.McpServerDef>? mcpFound; // 설정 > PC 작업 · MCP: the servers found on this PC, read once a visit
+    private System.Threading.Tasks.Task<List<Ai.McpServerDef>>? mcpReading; // the read of mcpFound under way (ReadMcp)
     /// Where a page found a program on the PC (a CLI, a player), by what it asked for (Found): looked up once while the
     /// window stays in front, again when it comes back (Redraw), so one installed meanwhile shows.
     private readonly Dictionary<string, string?> programs = new();
