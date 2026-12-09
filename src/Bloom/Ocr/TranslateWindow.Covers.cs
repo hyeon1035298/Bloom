@@ -272,32 +272,43 @@ internal sealed partial class TranslateWindow
     {
         Settings.Current.TranslateCover = !Settings.Current.TranslateCover;
         Settings.Save();
+        WatchCovers();
+        Covers();
+        Chrome();
         // the other 한 번 번역 windows share the setting and follow it at once: one that stopped watching when it went
-        // off (Look) would otherwise show no cover, and a filled dot, once it is back on
-        var open = Application.Current?.Windows.OfType<TranslateWindow>().Where(w => w != this && !w.live && !w.area.IsEmpty && !w.closed).ToList() ?? [];
-        foreach (var w in open.Prepend(this))
+        // off (Look) would otherwise show no cover, and a filled dot, once it is back on. Of their panel only the dot
+        // is drawn again: Chrome would put the idle line over what their status says (a translation under way)
+        foreach (var w in Application.Current?.Windows.OfType<TranslateWindow>().Where(w => w != this && !w.live && !w.area.IsEmpty && !w.closed).ToList() ?? [])
         {
             w.WatchCovers();
             w.Covers();
-            w.Chrome();
+            w.CoverDot();
         }
+    }
+
+    private Ellipse? coverDot; // 덮기's dot, as Chrome last put it at the foot
+
+    private void CoverDot()
+    {
+        if (coverDot is not { } dot) return;
+        bool on = Settings.Current.TranslateCover;
+        dot.Fill = on ? Theme.P.Accent : Brushes.Transparent;
+        dot.Stroke = on ? null : Theme.P.TextFaint;
     }
 
     /// 덮기 at the foot: a dot filled while it is on.
     private FrameworkElement CoverButton()
     {
-        bool on = Settings.Current.TranslateCover;
         var b = (Panel)Button(Tr("덮기", "Cover"), "D", ToggleCover);
-        var dot = new Ellipse
+        var dot = coverDot = new Ellipse
         {
             Width = 6,
             Height = 6,
-            Fill = on ? Theme.P.Accent : Brushes.Transparent,
-            Stroke = on ? null : Theme.P.TextFaint,
             StrokeThickness = 1,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 6, 0),
         };
+        CoverDot();
         b.Children.Insert(0, dot);
         b.ToolTip = Tr("원래 글자 위에 번역 덮어 보기", "Show the translation over the original text");
         return b;
