@@ -154,21 +154,32 @@ internal static partial class WindowsToasts
         return false;
     }
 
-    /// The newest notification's id, and the toasts after `after` (none when after is -1), oldest first, at most 4.
-    private static (long newest, List<Toast> found) Since(long after)
+    /// How long after it arrived a notification still comes as a card. One that came without a banner (방해 금지, an app's
+    /// banners off, a quiet one) waits in the store, unread, until the next banner's signal: older than this it is left
+    /// in the notification center. Not a few seconds: Windows shows the banners held behind one another one at a time,
+    /// some seconds late.
+    internal static readonly TimeSpan Recent = TimeSpan.FromSeconds(45);
+
+    private static (long newest, List<Toast> found) Since(long after) => Since(Store, after, DateTime.UtcNow);
+
+    /// The newest notification's id in `store`, and the toasts after `after` (none when after is -1) that arrived within
+    /// Recent before `now`: the newest 4 of them, oldest first.
+    internal static (long newest, List<Toast> found) Since(string store, long after, DateTime now)
     {
         var found = new List<Toast>();
         long newest = -1;
-        bool opened = Native.SystemSqlite.ReadOnly(Store, db =>
+        long from = (now - Recent).ToFileTimeUtc(); // ArrivalTime is a FILETIME
+        bool opened = Native.SystemSqlite.ReadOnly(store, db =>
         {
             Native.SystemSqlite.Query(db, "select max(Id) from Notification", s => newest = Native.SystemSqlite.Int64(s, 0));
             if (after < 0 || newest <= after) return;
             Native.SystemSqlite.Query(db, "select h.PrimaryId, n.Payload from Notification n join NotificationHandler h on h.RecordId = n.HandlerId " +
-                                          $"where n.Id > {after} and n.Type = 'toast' order by n.Id limit 4", s =>
+                                          $"where n.Id > {after} and n.Type = 'toast' and n.ArrivalTime >= {from} order by n.Id desc limit 4", s =>
             {
                 if (Parse(Native.SystemSqlite.Text(s, 0) ?? "", Native.SystemSqlite.BlobText(s, 1)) is { } t) found.Add(t);
             });
         });
+        found.Reverse();
         return (opened ? newest : -1, found);
     }
 
