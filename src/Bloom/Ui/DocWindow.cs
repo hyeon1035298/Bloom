@@ -43,7 +43,7 @@ internal sealed class DocWindow : Window
     private int edits, savedEdits; // changes made here, and how many of them the file has
     private int letGo = -1, rescued = -1; // the edits 저장 안 함 let go of, and the ones last kept in a recovery copy
     private bool paused, force, quitting, closed;
-    private int looks; // Outside's looks at the disk started: only the latest one's answer is taken
+    private int looks; // Outside's looks at the disk started, and 다시 읽기 / 고친 내용 저장: only the latest look's answer is taken
     private readonly SnapMaxButton snap;
     private string barFor = ""; // "" | "changed" (another program's change) | "gone" (deleted or moved)
 
@@ -376,6 +376,7 @@ internal sealed class DocWindow : Window
     {
         var t = file.Read();
         if (t.Hash.Length == 0) return; // couldn't be read: the bar stays
+        looks++; // a look at the disk still on its way began before this read: dropped (a later write brings its own)
         Ask("");
         Take(t);
     }
@@ -383,6 +384,9 @@ internal sealed class DocWindow : Window
     /// 고친 내용 저장: what is written here goes to the file, over another program's change or where the file was.
     private void SaveMine()
     {
+        // a look at the disk still on its way began before this write and would take what was there: dropped (the
+        // watcher looks again after the write)
+        looks++;
         force = true;
         saver.Flush();
     }
