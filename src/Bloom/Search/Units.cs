@@ -105,7 +105,8 @@ internal static class Units
     {
         string k = s.ToLowerInvariant().Trim();
         if (CurrencyMap.TryGetValue(k, out string? c)) return c;
-        if (k.Length == 3 && Rates.Known(k.ToUpperInvariant())) return k.ToUpperInvariant();
+        // any three-letter code in the rates, unless it is a unit's word ("cup" is a volume, not the Cuban peso)
+        if (k.Length == 3 && !Map.ContainsKey(k) && Rates.Known(k.ToUpperInvariant())) return k.ToUpperInvariant();
         return null;
     }
 
