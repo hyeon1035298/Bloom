@@ -246,18 +246,30 @@ internal static class Markdown
             Cursor = Cursors.Hand,
             Margin = new Thickness(0, -MdMetrics.CopyOutTop, -MdMetrics.CopyOutRight, 0),
         };
+        DispatcherTimer? copied = null; // one per button: a second click shows 복사 완료 for the whole time again
         copy.MouseLeftButtonUp += (_, e) =>
         {
-            Search.Launch.Copy(code);
-            copyText.Text = Tr("복사 완료", "Copied");
-            var t = new DispatcherTimer { Interval = MdMetrics.CopiedFor };
-            t.Tick += (_, _) =>
-            {
-                t.Stop();
-                copyText.Text = Tr("복사", "Copy");
-            };
-            t.Start();
             e.Handled = true;
+            if (!Search.Launch.Copy(code))
+            {
+                copied?.Stop();
+                copyText.Text = Tr("복사", "Copy");
+                CopyFailed(copy);
+                return;
+            }
+            copyText.Text = Tr("복사 완료", "Copied");
+            if (copied is null)
+            {
+                var t = new DispatcherTimer { Interval = MdMetrics.CopiedFor };
+                t.Tick += (_, _) =>
+                {
+                    t.Stop();
+                    copyText.Text = Tr("복사", "Copy");
+                };
+                copied = t;
+            }
+            copied.Stop();
+            copied.Start();
         };
         grid.Children.Add(copy);
         return new SmoothBorder
@@ -267,6 +279,18 @@ internal static class Markdown
             Padding = new Thickness(MdMetrics.CodeLeft, MdMetrics.CodeTop, MdMetrics.CodeRight, MdMetrics.CodeBottom),
             Child = grid,
         };
+    }
+
+    /// A code block's 복사 that couldn't have the clipboard (another app kept holding it): the conversation or pane
+    /// `from` sits in says so.
+    internal static void CopyFailed(DependencyObject from)
+    {
+        for (DependencyObject? d = VisualTreeHelper.GetParent(from); d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is IComposerHost host)
+            {
+                host.ShowToast(Search.Launch.Copied(false, ""));
+                return;
+            }
     }
 
     private static Table Table(MdBlock t, Ctx ctx)

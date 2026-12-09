@@ -71,10 +71,10 @@ internal sealed class CalcTool : ITool
     {
         if (Calculator.Evaluate(input.Text) is not { } a) return;
         string copy = a.Copy.Length > 0 ? a.Copy : a.Value;
-        Launch.Copy(copy);
+        bool ok = Launch.Copy(copy);
         lines.Insert(0, (a.Expr, a.Value, copy));
         if (lines.Count > 30) lines.RemoveAt(lines.Count - 1);
-        detail.Text = Tr("복사 완료", "Copied");
+        detail.Text = Launch.Copied(ok, Tr("복사 완료", "Copied"));
         input.SelectAll();
         Fill();
     }
@@ -97,8 +97,7 @@ internal sealed class CalcTool : ITool
             g.Children.Add(sub);
             var row = ToolUi.Row(g, () =>
             {
-                Launch.Copy(copy);
-                detail.Text = Tr($"복사 완료 · {value}", $"Copied · {value}");
+                detail.Text = Launch.Copied(Launch.Copy(copy), Tr($"복사 완료 · {value}", $"Copied · {value}"));
             });
             row.ToolTip = Tr("눌러서 복사", "Click to copy");
             history.Children.Add(row);

@@ -276,7 +276,12 @@ internal sealed partial class MdSurface
         var b = spot.Owner;
         if (b.Block.Kind == MdKind.Code)
         {
-            Search.Launch.Copy(b.Block.Code);
+            if (!Search.Launch.Copy(b.Block.Code))
+            {
+                CopiedOver();
+                Markdown.CopyFailed(this);
+                return;
+            }
             if (copiedBox is { } before && before != b) CopiedOver();
             copiedBox = b;
             b.Copied = true;
