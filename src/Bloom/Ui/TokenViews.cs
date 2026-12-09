@@ -429,7 +429,7 @@ internal static class TokenViews
         return stack;
     }
 
-    private static string NoLogsWords => Tr("Claude Code · Codex 기록 없음", "No Claude Code · Codex logs");
+    private static string NoLogsWords => Tr("Claude Code · Codex · Antigravity 기록 없음", "No Claude Code · Codex · Antigravity logs");
 
     private static string Nothing(bool counting) => counting ? Tr("세는 중…", "Counting…") : Tr("이 기간의 기록 없음", "No logs for this period");
 
