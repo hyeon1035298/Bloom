@@ -266,7 +266,6 @@ internal sealed partial class Chats
         }
         if (shutdown || t.Busy) return;
         Task deletion = Task.WhenAll(WhenDeleted(t), WhenFinished(t));
-        if (!Threads.Contains(t)) Threads.Insert(0, t);
         if (t.Messages.Count == 0) t.Title = TitleOf(text, pageTitle ?? (files is { Count: > 0 } ? Path.GetFileName(files[0]) : null));
         // an omp chat's slash command goes to omp as it is (omp reads one only at the very start of the message) when it is
         // read-only; one that would change the omp shared with every other session is answered here; any other "/word" is a message
@@ -901,16 +900,15 @@ internal sealed partial class Chats
     private void Touch(ChatThread t)
     {
         t.Updated = Now;
-        Threads.Remove(t);
+        bool added = !Threads.Remove(t); // its first message (Send), or a recorded answer in a new conversation (Record)
         Threads.Insert(0, t);
         Save(t);
-        // keep the newest 100 conversations outside groups (one put in a group stays until it is deleted)
-        while (Threads.Count(x => x.Group is null) > 100)
-        {
-            var old = Threads.Last(x => x.Group is null);
-            if (old.Busy) break;
-            Delete(old);
-        }
+        // keep the newest 100 conversations outside groups (one put in a group stays until it is deleted): only one new to
+        // the list makes room, in the oldest one's place, so ones that came out of a group (deleted, or taken or dragged
+        // out of it) stay past the cap rather than going with the next message
+        if (!added || t.Group is not null || Threads.Count(x => x.Group is null) <= 100) return;
+        var old = Threads.Last(x => x.Group is null);
+        if (!old.Busy) Delete(old);
     }
 
     /// A conversation went on in T3 thread `threadId`: its line shows after the messages it has now.
