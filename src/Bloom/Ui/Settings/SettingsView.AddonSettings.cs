@@ -307,13 +307,22 @@ internal sealed partial class SettingsView
                 var taken = v.List(key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
                 var windowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // a program with a window of its own
+                // processes with a visible, unowned top-level window (what Process.MainWindowHandle looks for), in one
+                // pass: MainWindowHandle walks every window again for each process it is asked about
+                var shown = new HashSet<uint>();
+                Native.Win32.EnumWindows((h, _) =>
+                {
+                    if (Native.Win32.IsWindowVisible(h) && Native.Win32.GetWindow(h, 4 /* GW_OWNER */) == IntPtr.Zero
+                        && Native.Win32.GetWindowThreadProcessId(h, out uint pid) != 0) shown.Add(pid);
+                    return true;
+                }, IntPtr.Zero);
                 foreach (var p in System.Diagnostics.Process.GetProcesses())
                     using (p)
                     {
                         string exe = ListEntry(p.ProcessName + ".exe", suffix);
                         if (exe.Length == 0 || p.SessionId == 0 || taken.Contains(exe)) continue;
                         names.Add(exe);
-                        if (!windowed.Contains(exe) && p.MainWindowHandle != IntPtr.Zero) windowed.Add(exe);
+                        if (shown.Contains((uint)p.Id)) windowed.Add(exe);
                     }
                 // the programs one sees first (stable sort: each part stays by name), then the background ones
                 var items = names.OrderBy(n => !windowed.Contains(n)).Take(40).Select(n => new ActionItem
