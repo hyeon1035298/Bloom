@@ -112,6 +112,7 @@ internal sealed partial class ChatWindow
         goWords.VerticalAlignment = VerticalAlignment.Center;
         var go = new SmoothBorder { Height = 30, CornerRadius = Radii.Control(8, 30), Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), Background = Theme.P.Text, Child = goWords, Cursor = Cursors.Hand, ToolTip = "Ctrl+Enter" };
         bool going = false;
+        var sheet = new Grid();
         async void Go()
         {
             if (going || model is null) return;
@@ -120,6 +121,7 @@ internal sealed partial class ChatWindow
             go.Opacity = 0.6;
             error.Visibility = Visibility.Collapsed;
             var (chat, id, why) = await T3.Handoff(from, project, model, extra.Text.Trim());
+            if (!ReferenceEquals(handoff, sheet)) return; // this card was closed meanwhile (취소, Esc): another card or none is open
             if (id is null)
             {
                 going = false;
@@ -159,7 +161,7 @@ internal sealed partial class ChatWindow
             CloseHandoff();
             e.Handled = true;
         };
-        handoff = new Grid();
+        handoff = sheet;
         handoff.Children.Add(scrim);
         handoff.Children.Add(box);
         handoff.PreviewKeyDown += (_, e) =>
