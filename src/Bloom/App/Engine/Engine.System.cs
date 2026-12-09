@@ -185,6 +185,7 @@ internal sealed partial class Engine
                 break;
             case "sys:bluetooth":
             case "sys:wifi":
+                RefreshRadios(); // wherever the row is built (the root search, a favorite), not in 시스템 only
                 int kind = id == "sys:bluetooth" ? SystemControl.Bluetooth : SystemControl.Wifi;
                 bool? on = id == "sys:bluetooth" ? bluetooth : wifi;
                 item.Subtitle = radiosAt == 0 ? Tr("확인하는 중…", "Checking…") : on is null ? Tr("이 PC에서 사용 불가", "Not available on this PC") : null;
@@ -194,9 +195,11 @@ internal sealed partial class Engine
                     item.Run = async () =>
                     {
                         Usage.Touch(id);
-                        bool ok = await SystemControl.SetRadio(kind, !radioOn);
+                        // the other way from where the radio is now: the row may show what was read before it was switched
+                        bool to = !(await SystemControl.Radio(kind) ?? radioOn);
+                        bool ok = await SystemControl.SetRadio(kind, to);
                         radiosAt = 0;
-                        Done(ok, Switched(t, !radioOn));
+                        Done(ok, Switched(t, to));
                     };
                 break;
             case "sys:hidden":
