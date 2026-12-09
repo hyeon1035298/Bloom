@@ -625,9 +625,13 @@ internal static class T3Agent
     private static async Task<JsonNode> Tool(T3Session s, string name, JsonObject arguments, CancellationToken ct)
     {
         if (Refusal(name, arguments) is { } why) throw new NotSent(why);
-        var (result, _) = await Mcp(s.Origin, s.Token, s.Mcp, "tools/call", new JsonObject { ["name"] = name, ["arguments"] = arguments }, ct);
+        var (result, _) = await Mcp(s.Origin, s.Token, s.Mcp, "tools/call", ToolCall(name, arguments), ct);
         return ToolResult(result ?? throw new InvalidOperationException(name + ": no result"), name);
     }
+
+    /// The `tools/call` parameters for `name`. The arguments go in as a copy: a JSON node has one parent, and Signed
+    /// gives the caller's object again when it repeats a call from a new sign-in.
+    internal static JsonObject ToolCall(string name, JsonObject arguments) => new() { ["name"] = name, ["arguments"] = arguments.DeepClone() };
 
     internal static JsonNode ToolResult(JsonNode result, string name)
     {
