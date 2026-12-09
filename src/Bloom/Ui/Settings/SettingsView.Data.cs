@@ -39,7 +39,6 @@ internal sealed partial class SettingsView
             dataSizes = null; // measured again at the next visit
             return;
         }
-        if (collected is null && dataSizes is null && !dataMeasuring) MeasureData();
         var added = Host.AddedHomes();
         bool live = collected is null; // collecting reads no disk and no counts
 
@@ -212,6 +211,8 @@ internal sealed partial class SettingsView
             DataButton(Tr("초기화…", "Reset…"), ResetBloom), ResetBloom, null, filter);
         Add(Tr("Bloom 삭제", "Uninstall Bloom"), Tr("이 PC에서 Bloom을 삭제합니다. 데이터를 남길지 고릅니다", "Uninstall Bloom from this PC. You can choose whether to keep your data"),
             DataButton(Tr("삭제…", "Uninstall…"), UninstallBloom), UninstallBloom, null, filter);
+        // the sizes for the page, or for a filter that lists any of its lines (not on every word typed elsewhere)
+        if (collected is null && dataSizes is null && !dataMeasuring && (filter.Length == 0 || hits.ContainsKey("data"))) MeasureData();
     }
 
     private void ResetBloom()
