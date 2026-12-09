@@ -173,22 +173,23 @@ internal sealed class Addon
 
     /// Reads its latest release and, when that is one to download (Offer), downloads it, checks it and puts it in as this
     /// add-on's source: Fetch shows it busy at once, the rest runs on a worker thread. A new version is put to work at once
-    /// while the add-on is on: its host, when one runs, is stopped and started again from it.
-    public Task Update(HttpClient http)
+    /// while the add-on is on: its host, when one runs, is stopped and started again from it. `resetSafeMode`: that start
+    /// also clears the record of Explorer's crashes (the switch just turned on, AddonHub.Bring).
+    public Task Update(HttpClient http, bool resetSafeMode = false)
     {
         if (Catalog is not { } c || store.DownloadRoot is not { } root || !Fetch.Begin()) return Task.CompletedTask;
         AddonHub.Notify();
-        return Task.Run(() => Updated(http, c, root));
+        return Task.Run(() => Updated(http, c, root, resetSafeMode));
     }
 
-    private async Task Updated(HttpClient http, AddonCatalog.Entry c, string root)
+    private async Task Updated(HttpClient http, AddonCatalog.Entry c, string root, bool resetSafeMode)
     {
         AddonFailure? failed = null;
         try
         {
             LookedWithin(TimeSpan.Zero);
             Latest = await AddonLatest.Fetch(http, c).ConfigureAwait(false);
-            if (Offer() is { } e) await Fetched(http, e, root).ConfigureAwait(false);
+            if (Offer() is { } e) await Fetched(http, e, root, resetSafeMode).ConfigureAwait(false);
         }
         catch (AddonDownloadException x)
         {
@@ -235,7 +236,7 @@ internal sealed class Addon
         return read;
     }
 
-    private async Task Fetched(HttpClient http, AddonRelease e, string root)
+    private async Task Fetched(HttpClient http, AddonRelease e, string root, bool resetSafeMode)
     {
         await AddonDownload.Install(http, e, root, commit =>
         {
@@ -256,7 +257,7 @@ internal sealed class Addon
             Log.Write($"add-on {Id}: from {was} to {e.Version} now");
             Stop();
         }
-        Start();
+        Start(resetSafeMode);
     }
 
     public string DataDir => store.DataDir(Id);
@@ -694,7 +695,8 @@ internal static class AddonHub
     /// off and on is how people try to bring it back, and the record would stop it again at once.
     private static async Task Bring(Addon a, bool fresh)
     {
-        if (fresh || a.Manifest is null || a.Broken) await Update(a).ConfigureAwait(false);
+        // a newer release found here starts in Update, before the start below: it clears the record too
+        if (fresh || a.Manifest is null || a.Broken) await a.Update(Http, resetSafeMode: fresh).ConfigureAwait(false);
         a.Start(resetSafeMode: fresh);
     }
 
