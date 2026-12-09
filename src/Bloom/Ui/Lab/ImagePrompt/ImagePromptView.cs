@@ -168,6 +168,12 @@ internal sealed class ImagePromptView : LabView
         {
             failure = e.Message;
         }
+        catch (Exception e)
+        {
+            // anything else still ends the run as failed, not left running
+            Log.Error("image prompt run", e);
+            failure = Tr("Image to Prompt 중 문제가 생겼습니다. 다시 시도하세요.", "Something went wrong during Image to Prompt. Please try again.");
+        }
         finally
         {
             run = null;
