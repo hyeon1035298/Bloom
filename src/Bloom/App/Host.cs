@@ -1038,6 +1038,7 @@ internal sealed partial class Host
     {
         Quitting = true;
         Log.Write("quit");
+        Step("signals", Program.StopListening); // another start now waits for this one to end instead of telling it (Program.Main)
         EcoMode.Off(); // the saving below runs at full speed
         Step("schedule", StopSchedule);
         stalls?.Dispose(); // the saving and shutting down below may hold the UI thread on purpose

@@ -299,9 +299,24 @@ internal static class Program
         if (!first && opt.Autostart) return 0;
         if (!first)
         {
+            // the running Bloom is told. One still starting has no signals yet and one quitting has closed them (Host.Quit):
+            // tried again until the signal is there, or until that Bloom lets go of the mutex, which this start then takes
+            // to go on as the first
+            const int SignalWaitMs = 15000, SignalRetryMs = 150;
             string signal = quit ? ".Quit" : opt.Settings ? ".Settings" : ".Show";
-            if (EventWaitHandle.TryOpenExisting(@"Local\" + id + signal, out var h)) h.Set();
-            return 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!first)
+            {
+                if (EventWaitHandle.TryOpenExisting(@"Local\" + id + signal, out var h))
+                {
+                    h.Set();
+                    h.Dispose();
+                    return 0;
+                }
+                if (clock.ElapsedMilliseconds > SignalWaitMs) return 0;
+                Thread.Sleep(SignalRetryMs);
+                first = Take(mutex);
+            }
         }
         if (quit) return 0; // nothing running: never start just to quit
         if (export is not null)
@@ -542,5 +557,17 @@ internal static class Program
         var ev = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name);
         var wait = ThreadPool.RegisterWaitForSingleObject(ev, (_, _) => Application.Current?.Dispatcher.BeginInvoke(act), null, Timeout.Infinite, executeOnlyOnce: false);
         signals.Add((ev, wait));
+    }
+
+    /// Bloom is ending: the signals close first, so another start no longer finds them and waits for the mutex instead
+    /// of telling a Bloom that is going away.
+    internal static void StopListening()
+    {
+        foreach (var (ev, wait) in signals)
+        {
+            wait.Unregister(null);
+            ev.Dispose();
+        }
+        signals.Clear();
     }
 }
