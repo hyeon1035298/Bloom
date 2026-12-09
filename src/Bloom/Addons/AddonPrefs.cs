@@ -14,7 +14,8 @@ namespace Bloom.Addons;
 /// writing, the file is read fresh, the waiting changes are put in and the whole is written by rename, so the add-on's
 /// other fields (and what it wrote in the meantime) stay. A run of changes is written at most ten times a second. While the
 /// file is there but cannot be read, nothing is written (that would put only the waiting changes in place of the add-on's
-/// fields): the changes wait and the write is tried again a second later.
+/// fields): the changes wait and the write is tried again a second later. A write that fails keeps them waiting the
+/// same way.
 internal sealed class AddonPrefs
 {
     private readonly string file;
@@ -23,6 +24,7 @@ internal sealed class AddonPrefs
     private JsonObject now = new();
     private (DateTime time, long length) seen;
     private bool unread; // the last read of an existing file failed
+    private bool unwritten; // the last write failed
     private Timer? timer;
 
     private static readonly TimeSpan RetryEvery = TimeSpan.FromSeconds(1);
@@ -68,17 +70,20 @@ internal sealed class AddonPrefs
                 timer = new Timer(_ => Flush(), null, RetryEvery, Timeout.InfiniteTimeSpan);
                 return;
             }
-            pending.Clear();
             string text = now.ToJsonString();
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 AtomicFile.Write(file, stream => stream.Write(Encoding.UTF8.GetBytes(text)));
+                pending.Clear();
+                unwritten = false;
                 seen = Stamp();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Log.Error("add-on prefs " + Path.GetFileName(file), e);
+                if (!unwritten) Log.Error("add-on prefs " + Path.GetFileName(file), e); // once per run of failures
+                unwritten = true;
+                timer = new Timer(_ => Flush(), null, RetryEvery, Timeout.InfiniteTimeSpan);
             }
         }
     }
