@@ -87,12 +87,19 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
         {
             Theme.Changed -= Repaint;
             Theme.Changed += Repaint;
-            MdPictures.Open(this);
+            if (IsVisible) MdPictures.Open(this);
         };
         Unloaded += (_, _) =>
         {
             Theme.Changed -= Repaint;
             MdPictures.Closed(this);
+        };
+        // counted open only while shown: a collapsed view (a note's editor) or a hidden window keeps no cache alive; the
+        // pictures it drew stay with its blocks, so it draws them again when shown
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) MdPictures.Open(this);
+            else MdPictures.Closed(this);
         };
         edge.Tick += (_, _) => Carry();
         copiedTimer.Tick += (_, _) => CopiedOver();
