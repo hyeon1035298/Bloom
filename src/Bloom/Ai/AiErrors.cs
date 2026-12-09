@@ -10,6 +10,7 @@ namespace Bloom.Ai;
 internal static class AiErrors
 {
     public static string Stopped => Tr("답변 중지됨", "Response stopped");
+    public static string SessionEnded => Tr("세션 종료 · 답변 중지됨", "Session ended · Response stopped");
     public static string ClaudeMissing => Tr("Claude Code를 찾을 수 없습니다. 설치 후 로그인하세요.", "Claude Code not found. Please install it and sign in.");
     public static string CodexMissing => Tr("Codex를 찾을 수 없습니다. 설치 후 로그인하세요.", "Codex not found. Please install it and sign in.");
     public static string OmpMissing => Tr("omp를 찾을 수 없습니다. PATH에 omp가 있는지 확인하거나 설정에서 경로를 지정하세요.", "omp not found. Make sure omp is in your PATH or set its path in Settings.");
@@ -63,7 +64,7 @@ internal static class AiErrors
     private static string Details(string message) => message.Length > 0 ? "\n\n" + Tr($"오류 내용: {message}", $"Error details: {message}") : "";
 
     /// Bloom's own texts pass through Friendly unchanged.
-    private static bool Own(string e) => new[] { Stopped, ClaudeMissing, CodexMissing, OmpMissing, OmpStartFailed, OmpNoAnswer, ClaudeStartFailed, StartFailed, ClaudeNoAnswer, CodexNoAnswer, Failed, TimedOut, SignInChanged }.Contains(e);
+    private static bool Own(string e) => new[] { Stopped, SessionEnded, ClaudeMissing, CodexMissing, OmpMissing, OmpStartFailed, OmpNoAnswer, ClaudeStartFailed, StartFailed, ClaudeNoAnswer, CodexNoAnswer, Failed, TimedOut, SignInChanged }.Contains(e);
 
     /// An omp error in words: it signs in with `omp login`, a usage limit is its provider's; anything else as Friendly.
     public static string Omp(string e, bool details = false)

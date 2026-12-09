@@ -171,7 +171,7 @@ internal sealed partial class Chats
         if (!pending && !removed && !completing) return;
         s?.Dispose();
         if (answered is not null) Complete(t, answered.Answer, answered.Ok, answered.Error);
-        else if (t.Busy) Finish(t, t.Messages[^1], false, Tr("세션 종료 · 답변 중지됨", "Session ended · Response stopped"), collectFiles, immediate: true);
+        else if (t.Busy) Finish(t, t.Messages[^1], false, AiErrors.SessionEnded, collectFiles, immediate: true);
         SessionsChanged?.Invoke();
     }
 
