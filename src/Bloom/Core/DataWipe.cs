@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Bloom.Lab;
 
 namespace Bloom.Core;
 
@@ -196,7 +197,9 @@ internal static class DataParts
     public static string[] Chats => new[] { Paths.In("chats"), Paths.In("chat-groups.json"), L(@"ai\files"), L(@"ai\paste"), L(@"ai\omp-sessions"), L(@"ai\omp-work") };
     public static string[] Clipboard => new[] { L("clipboard") };
     public static string[] Lens => new[] { L("lens") };
-    public static string[] Lab => new[] { L("lab") };
+    /// The Lab's session folders of every kind and the headless browser's profile; the downloaded Type QA engine
+    /// (lab\engines) stays.
+    public static string[] Lab => Enum.GetValues<LabKind>().Select(k => L(Path.Combine("lab", k.Key()))).Append(L(@"lab\browser-profile")).ToArray();
     public static string[] Playlists => new[] { Paths.In("playlists") };
     public static string Recovered => Paths.In("recovered");
     public static string[] Logs => new[] { Paths.In("log.txt"), Paths.In("log.old.txt"), Paths.In("memory.txt") };
