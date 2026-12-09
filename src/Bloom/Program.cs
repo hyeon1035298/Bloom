@@ -356,6 +356,10 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("fatal " + e.ExceptionObject);
         // WPF shuts Bloom down right after this: the document windows must not stop to ask while Windows signs out
         app.SessionEnding += (_, _) => host.EndingSession();
+        // Bloom opened twice in a row: the second start waits for the show signal (above) and sets it just after this
+        // start opened the launcher, which that signal must not close again. A later signal toggles the launcher.
+        const int OwnOpeningGraceMs = 3000;
+        System.Diagnostics.Stopwatch? opened = null; // since this start opened the launcher
         app.Startup += (_, _) =>
         {
             // first: a start handing a file over waits for this pipe; what it hands over opens once the start is done
@@ -363,7 +367,11 @@ internal static class Program
             SettingsHandoff.Listen(SettingsHandoff.Pipe, key => app.Dispatcher.InvokeAsync(() => host.OpenSettingsAt(key)).Task);
             // the other starts' signals before the start itself: a start that fails part way can still be shown, opened
             // on 설정 or quit (the launcher not made yet: show and 설정 do nothing, quit just ends)
-            Listen(id + ".Show", () => host.Summon());
+            Listen(id + ".Show", () =>
+            {
+                if (host.Window is { IsVisible: true, IsActive: true } && opened is { ElapsedMilliseconds: < OwnOpeningGraceMs }) return;
+                host.Summon();
+            });
             Listen(id + ".Settings", host.OpenSettings);
             Listen(id + ".Quit", () => // a script waits on it (install.ps1): nothing asks
             {
@@ -373,6 +381,8 @@ internal static class Program
             try
             {
                 host.Start();
+                // the start opens the launcher at once (StartQueue); a key's or another start's opening waits for this to end
+                if (host.Window is { IsVisible: true }) opened = System.Diagnostics.Stopwatch.StartNew();
             }
             catch (Exception e)
             {
