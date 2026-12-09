@@ -103,7 +103,7 @@ internal sealed class ChatView : Grid, IComposerHost
     private static SmoothBorder FileChip(string path, bool open)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        var icon = Icons.Build(IconSpec.Shell(path), 16);
+        var icon = Icons.Build(ChipIcon(path), 16);
         icon.Margin = new Thickness(0, 0, 7, 0);
         sp.Children.Add(icon);
         var name = Theme.T(Path.GetFileName(path), 12, Theme.P.Text, Theme.Medium);
@@ -137,6 +137,20 @@ internal sealed class ChatView : Grid, IComposerHost
             };
         }
         return chip;
+    }
+
+    /// The kinds of file whose icon is the file's own (a program's, a shortcut's target's, an icon file's picture).
+    private static readonly HashSet<string> OwnIcons = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".dll", ".scr", ".cpl", ".ico", ".icl", ".cur", ".ani", ".lnk", ".url", ".website", ".appref-ms",
+    };
+
+    /// A chip's icon: one per kind of file (each sent file sits in a folder of its own, so keyed by path it would be
+    /// read from the shell again for every file), the file's own for the kinds that have one.
+    private static IconSpec ChipIcon(string path)
+    {
+        string ext = Path.GetExtension(path);
+        return ext.Length == 0 || OwnIcons.Contains(ext) ? IconSpec.Shell(path) : IconSpec.Shell(path, "ext:" + ext.ToLowerInvariant());
     }
 
     /// 열기 on a file the AI made: a document opens; a file that would run something (a script, a program, a shortcut) is
