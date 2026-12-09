@@ -48,6 +48,9 @@ internal sealed class ClipboardHistory : IDisposable
     private Task work = Task.CompletedTask; // the copies' entries being made, one after another (Capture)
     private int busyTries;
     private static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(150), BusyRetry = TimeSpan.FromMilliseconds(40);
+    // Every save writes the whole history again (sealed, flushed to disk): copies a few seconds apart share one. Bloom
+    // ending flushes what waits (Dispose, Flush)
+    private const int SaveDelayMs = 3000;
 
     /// Raised on the UI thread when the list changed.
     public event Action? Changed;
@@ -57,7 +60,7 @@ internal sealed class ClipboardHistory : IDisposable
         this.ui = ui;
         // recording off: the history (decrypting up to a few MB) waits until something asks for it
         if (Settings.Current.ClipHistory) _ = Data;
-        saver = new Saver(Save, 600);
+        saver = new Saver(Save, SaveDelayMs);
         settle = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = SettleTime };
         settle.Tick += (_, _) =>
         {
