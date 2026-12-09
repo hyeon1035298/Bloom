@@ -24,8 +24,9 @@ internal static class SettingsTransfer
     // an export leaves them out. The add-ons switched on (addonsOn) and their accepted notices (addonsConfirmed) likewise:
     // an add-on runs a separate program that loads code into explorer, and only a switch flipped on this PC starts it.
     // The mini player's programs (foobarPath, musicBeePath) are run when a song plays, and JRiver's address and user get
-    // the password stored on this PC: a file from elsewhere must not point either somewhere else
-    internal static readonly string[] Local = { "claudePath", "codexPath", "ompPath", "agyPath", "onboarded", "tutorialSeen", "aiAccounts", "claudeChatAccount", "gptChatAccount", "permissions", "apiFileTools", "mcpOn", "mcpFiles", "addonsOn", "addonsConfirmed", "foobarPath", "musicBeePath", "jriverAddress", "jriverUser" };
+    // the password stored on this PC: a file from elsewhere must not point either somewhere else. winKeyAdmin says whether
+    // the Win-key helper is installed here: a file from a PC without it would stop this PC's helper
+    internal static readonly string[] Local = { "claudePath", "codexPath", "ompPath", "agyPath", "onboarded", "tutorialSeen", "aiAccounts", "claudeChatAccount", "gptChatAccount", "permissions", "apiFileTools", "mcpOn", "mcpFiles", "addonsOn", "addonsConfirmed", "foobarPath", "musicBeePath", "jriverAddress", "jriverUser", "winKeyAdmin" };
 
     private const string Manifest = "bloom-settings.json";
 
