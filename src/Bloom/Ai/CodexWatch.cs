@@ -37,6 +37,9 @@ internal sealed partial class CodexWatch
 
     private string[] homes = [];
     private readonly Dictionary<string, Thread> threads = new(StringComparer.OrdinalIgnoreCase);
+    // the logs found to be Bloom's own runs or subagents (Skip): not followed, their names kept, while a scan still lists
+    // them, so it passes them over
+    private HashSet<string> skipped = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> names = new();
     private readonly Dictionary<string, long> indexOffsets = new(StringComparer.OrdinalIgnoreCase); // a folder → how far its session_index.jsonl is read
     private DateTime lastScan, homesAt;
@@ -82,11 +85,20 @@ internal sealed partial class CodexWatch
         foreach (string home in homes) ReadNames(home);
         var now = DateTime.Now;
         var list = new List<AgentTask>();
+        List<string>? never = null;
         foreach (var (file, t) in threads)
         {
             Follow(file, t);
-            if (t.TurnOpen && !t.Subagent && !AgentText.IsBloomRun(t.Cwd) && now - t.LastEvent < Stale) list.Add(Task(file, t));
+            if (t.Skip) (never ??= []).Add(file);
+            else if (t.TurnOpen && !t.Subagent && !AgentText.IsBloomRun(t.Cwd) && now - t.LastEvent < Stale) list.Add(Task(file, t));
         }
+        // a log that is never news is let go once it is known: only its name stays, so it is not looked at again
+        if (never is not null)
+            foreach (string file in never)
+            {
+                threads.Remove(file);
+                skipped.Add(file);
+            }
         return list;
     }
 
@@ -100,6 +112,7 @@ internal sealed partial class CodexWatch
             homesAt = lastScan;
         }
         var today = DateTime.Today;
+        var stillSkipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (home, day) in homes.SelectMany(h => new[] { (h, today), (h, today.AddDays(-1)) }))
         {
             string dir = Path.Combine(home, "sessions", day.Year.ToString(CultureInfo.InvariantCulture), day.Month.ToString("00", CultureInfo.InvariantCulture), day.Day.ToString("00", CultureInfo.InvariantCulture));
@@ -107,16 +120,19 @@ internal sealed partial class CodexWatch
             try
             {
                 foreach (var f in new DirectoryInfo(dir).EnumerateFiles("rollout-*.jsonl"))
-                    if (!threads.ContainsKey(f.FullName) && DateTime.UtcNow - f.LastWriteTimeUtc < Recent) threads[f.FullName] = new Thread();
+                    if (skipped.Contains(f.FullName)) stillSkipped.Add(f.FullName);
+                    else if (!threads.ContainsKey(f.FullName) && DateTime.UtcNow - f.LastWriteTimeUtc < Recent) threads[f.FullName] = new Thread();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 /* the next scan */
             }
         }
+        skipped = stillSkipped; // a day's folder no longer listed takes its names with it
         foreach (var (file, t) in threads.ToList())
-            // one look per file: a log that is gone reads as written in 1601
-            if (!t.TurnOpen && t.Offset >= 0 && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > Recent) threads.Remove(file);
+            // one look per file: a log that is gone reads as written in 1601. A turn left open goes too: Poll stopped
+            // listing it after Stale, and a log written again is found anew by the scan
+            if (t.Offset >= 0 && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > Recent) threads.Remove(file);
     }
 
     /// What the log got since the last look (whole lines only).
