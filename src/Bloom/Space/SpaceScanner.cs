@@ -275,7 +275,8 @@ internal sealed class SpaceScanner
         dir.Grow(total, files.Count);
     }
 
-    /// The drives worth showing: fixed and removable ones that are ready.
+    /// The drives worth showing: fixed and removable ones that are ready. The type comes first, so a network or an empty
+    /// optical drive is never asked whether it is ready (a disconnected one can take seconds to answer).
     public static List<DriveInfo> Drives() =>
-        DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable).ToList();
+        DriveInfo.GetDrives().Where(d => d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady).ToList();
 }
