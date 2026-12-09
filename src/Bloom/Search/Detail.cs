@@ -88,11 +88,32 @@ internal sealed class Detail
             var buf = new byte[6 * 1024];
             int n = fs.Read(buf, 0, buf.Length);
             if (Array.IndexOf(buf, (byte)0, 0, n) >= 0) return null; // binary after all
-            return new System.Text.UTF8Encoding(false, false).GetString(buf, 0, n);
+            try
+            {
+                // a character cut at the 6 KB mark is left off, so it doesn't turn a UTF-8 file into a code page one
+                return new System.Text.UTF8Encoding(false, true).GetString(buf, 0, n - Unfinished(buf, n));
+            }
+            catch (System.Text.DecoderFallbackException)
+            {
+                return Bloom.Core.DocFile.Legacy().GetString(buf, 0, n);
+            }
         }
         catch
         {
             return null;
         }
+    }
+
+    /// How many of the last bytes are the start of a UTF-8 character the end cuts off (0 to 3).
+    private static int Unfinished(byte[] buf, int n)
+    {
+        for (int k = 1; k <= 3 && k <= n; k++)
+        {
+            byte b = buf[n - k];
+            if ((b & 0xC0) == 0x80) continue; // a continuation byte: look further back for the lead
+            int length = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
+            return length > k ? k : 0;
+        }
+        return 0;
     }
 }

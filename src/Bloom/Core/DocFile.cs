@@ -403,7 +403,7 @@ internal sealed class DocFile : IDisposable
     private static Encoding Lenient(Encoding enc) => enc is UnicodeEncoding u ? new UnicodeEncoding(u.GetPreamble() is [0xFE, ..], true, false) : new UTF8Encoding(enc.GetPreamble().Length > 0, false);
 
     /// The PC's legacy code page (CP949 on a Korean Windows), to show a file written in it.
-    private static Encoding Legacy()
+    internal static Encoding Legacy()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         int acp = GetACP();
