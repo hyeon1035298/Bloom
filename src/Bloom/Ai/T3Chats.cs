@@ -481,11 +481,12 @@ internal sealed partial class T3Chats
         if (T3Mirror.Apply(t.Messages, fresh)) updated(t);
     }
 
-    /// T3's user message `m` is the one sent (`e`): the same words, or, where T3 cut it short (the mirror's text ends in
-    /// …, Sent is the part T3 gave), the words sent start with that part.
+    /// T3's user message `m` is the one sent (`e`): the same words, or, where T3 cut it short (the mirror's text is then
+    /// the part T3 gave, Sent, with … after it), the words sent start with that part. A message that ends in … by itself
+    /// was not cut (its text is Sent), so it carries only its own words, not a later message that starts with them.
     private static bool Carries(ChatMessage m, Echo e) =>
         m.Text.Trim() == e.Text.Trim()
-        || (m.Text.EndsWith('…') && m.Sent is { } part && e.Text.TrimStart().StartsWith(part.Trim(), StringComparison.Ordinal));
+        || (m.Sent is { } part && m.Text != part && part.Trim() is { Length: > 0 } head && e.Text.TrimStart().StartsWith(head, StringComparison.Ordinal));
 
     // ── what the user does ─────────────────────────────────────────────────────────────────────
 
