@@ -28,8 +28,8 @@ internal sealed class ConfirmWindow : Window
             SizeToContent = SizeToContent.Height;
         }
         ResizeMode = ResizeMode.NoResize;
-        ShowInTaskbar = owner is null;
         if (owner is { IsVisible: true }) Owner = owner;
+        ShowInTaskbar = Owner is null; // a hidden owner isn't taken: the question then needs a taskbar button of its own to be found
         WindowStartupLocation = Owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
         UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
