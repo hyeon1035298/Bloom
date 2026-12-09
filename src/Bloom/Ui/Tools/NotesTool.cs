@@ -44,6 +44,11 @@ internal sealed class NotesTool : ITool
         Grid.SetRow(scroll, 1);
         listPage.Children.Add(scroll);
         search.TextChanged += (_, _) => Fill();
+        // shown again (a docked tool hides with the launcher): the list's "5분 전" counted from now
+        view.IsVisibleChanged += (_, _) =>
+        {
+            if (view.IsVisible && note is null) Fill();
+        };
         search.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != System.Windows.Input.Key.Enter) return;

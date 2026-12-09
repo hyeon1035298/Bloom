@@ -45,6 +45,11 @@ internal sealed class ClipTool : ITool
         Grid.SetRow(scroll, 2);
         view.Children.Add(scroll);
         search.TextChanged += (_, _) => Fill();
+        // shown again (a docked tool hides with the launcher): "5분 전" counted from now
+        view.IsVisibleChanged += (_, _) =>
+        {
+            if (view.IsVisible) Fill();
+        };
         host.Clipboard.Changed += OnChanged;
         Fill();
     }
