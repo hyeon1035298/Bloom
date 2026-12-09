@@ -50,7 +50,7 @@ internal sealed partial class SettingsView
 
     private void ProgramRow(string way, string name, string path, string filter)
     {
-        string found = collected is not null || path.Length > 0 ? "" : MusicPlayer.FindExe(way) ?? "";
+        string found = collected is not null || path.Length > 0 ? "" : Found("player|" + way, () => MusicPlayer.FindExe(way)) ?? "";
         string sub = path.Length > 0 ? Tr($"{path} · 클릭하여 바꾸기", $"{path} · Click to change")
             : found.Length > 0 ? Tr($"자동으로 찾음: {found} · 다른 곳에 있다면 클릭하여 경로 입력", $"Auto-detected: {found} · Click to enter path if installed elsewhere")
             : Tr("찾지 못함 · 클릭하여 .exe 경로 입력", "Not found · Click to enter .exe path");

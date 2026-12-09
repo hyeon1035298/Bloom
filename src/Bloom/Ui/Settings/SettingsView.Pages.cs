@@ -373,7 +373,7 @@ internal sealed partial class SettingsView
     {
         if (!Page("ai", Tr("AI 채팅", "AI Chat"), G.Chat, Tr("Tab으로 여는 AI 채팅과 번역, AI 빠른 동작", "AI Chat opened with Tab, translation, and AI Quick Actions"), filter)) return;
         List<string> apiIds = collected is null ? ApiCatalog.Ids() : []; // collecting reads no keys
-        string? omp = collected is null ? OmpCli.FindCli(s.OmpPath) : null; // collecting looks nowhere on the PC
+        string? omp = collected is null ? Found("omp|" + s.OmpPath, () => OmpCli.FindCli(s.OmpPath)) : null; // collecting looks nowhere on the PC
         if (omp is not null) OmpCatalog.Ensure(); // the list from `omp models` arrives once (OnCatalog builds the page again)
         var sides = new List<(string, string)> { ("claude", "Claude"), ("chatgpt", "ChatGPT") };
         // omp is one to pick when it is on this PC (or already picked: new chats then say it is missing, AiErrors.OmpMissing)
@@ -381,8 +381,8 @@ internal sealed partial class SettingsView
         // the API side stays listed while chosen, also with no model left: new chats then say so (AiModels.ApiDefault)
         if (apiIds.Count > 0 || s.AiProvider == "api") sides.Add(("api", "API"));
         string side = s.AiProvider is "chatgpt" or "omp" or "api" ? s.AiProvider : "claude";
-        string? cli = collected is null ? ClaudeSession.FindCli(s.ClaudePath) : null;
-        string? codex = collected is null ? CodexSession.FindCli(s.CodexPath) : null;
+        string? cli = collected is null ? Found("claude|" + s.ClaudePath, () => ClaudeSession.FindCli(s.ClaudePath)) : null;
+        string? codex = collected is null ? Found("codex|" + s.CodexPath, () => CodexSession.FindCli(s.CodexPath)) : null;
 
         Header(Tr("기본", "Default"));
         FeatureGate(filter, "chat");
@@ -561,7 +561,7 @@ internal sealed partial class SettingsView
             }),
             ("ChatGPT", s.AiToolsGpt, v => s.AiToolsGpt = v),
         };
-        if (collected is not null || OmpCli.FindCli(s.OmpPath) is not null) // no omp here: nothing to switch
+        if (collected is not null || Found("omp|" + s.OmpPath, () => OmpCli.FindCli(s.OmpPath)) is not null) // no omp here: nothing to switch
             chats.Add(("omp", s.AiToolsOmp, v =>
             {
                 s.AiToolsOmp = v;

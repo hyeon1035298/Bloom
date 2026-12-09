@@ -52,7 +52,7 @@ internal sealed partial class SettingsView
             }, null, filter);
         }
         Header("Gemini");
-        string? agy = collected is null ? AntigravityUsage.FindCli(s.AgyPath) : null;
+        string? agy = collected is null ? Found("agy|" + s.AgyPath, () => AntigravityUsage.FindCli(s.AgyPath)) : null;
         if (collected is null && agy is not null && AiAccounts.Find(AiAccounts.DefaultGemini) is { } gemini)
         {
             string status = AiUsage.Failed(gemini.Id) ? AiAccounts.NeedsSignIn(gemini, true) : Tr("기본 계정 · Antigravity CLI의 로그인", "Default account · Antigravity CLI sign-in");

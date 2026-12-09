@@ -87,7 +87,7 @@ internal sealed partial class SettingsView
     private void TaskbarLook(AddonSchema schema, AddonValues v, string filter)
     {
         Header(Tr("작업표시줄 모양", "Taskbar Appearance"));
-        Block(AddonPreviews.Taskbar(v), filter, false);
+        Block(AddonPreviews.Taskbar(v, Screens()), filter, false);
         string size = SizeNow(v);
         var sizes = Sizes.Select(p => (p.key, p.key switch { "s" => Tr("작게", "Small"), "m" => Tr("보통", "Normal"), _ => Tr("크게", "Large") })).ToList();
         if (size == "custom") sizes.Add(("custom", Tr("직접", "Custom")));
@@ -132,7 +132,7 @@ internal sealed partial class SettingsView
         string title = Tr("화면의 어디에", "Position on screen"), sub = Tr("모니터의 가장자리를 누르면 작업표시줄이 그쪽으로 옮겨집니다", "Click a monitor's edge to move its taskbar there");
         if (Record(title, sub, filter)) return;
         var records = schema[key] is null ? [] : v.Records(key);
-        var screens = Native.MonitorNames.Read().Where(s => s.Width > 0 && s.Height > 0).ToList();
+        var screens = Screens().Where(s => s.Width > 0 && s.Height > 0).ToList();
         string? Find(string id) => records.FirstOrDefault(r => string.Equals(r.id, id, StringComparison.OrdinalIgnoreCase)).id;
         string? Direct(Native.MonitorNames.Screen s) => Find(s.Id) ?? Find("DISPLAY" + s.Number.ToString(CultureInfo.InvariantCulture));
         // a record under an id derived another way (one side fell back to the GDI name, or read a cloned output through
@@ -525,7 +525,7 @@ internal sealed partial class SettingsView
                 if (item.Monitors)
                 {
                     // a monitor choice: each number with the name its monitor gives, read now
-                    var screens = Native.MonitorNames.Read();
+                    var screens = Screens();
                     options = options.Select(o => (o.Value, parts: (o.parts.name, detail: MonitorDetail(o.Value, screens) ?? o.parts.detail))).ToArray();
                 }
                 var pictures = options.Select(o => AddonPictures.Option(schema, key, o.Value)).ToArray();

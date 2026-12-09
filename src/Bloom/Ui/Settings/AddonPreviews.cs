@@ -41,10 +41,11 @@ internal static class AddonPreviews
     // ── 작업표시줄 ──────────────────────────────────────────────────────────────────────────────
     /// The taskbar as its values draw it: its size, background, start button, edge and alignment, the tray icons on,
     /// now playing, AI usage and the clock, on a plain desktop. The pill follows Bloom's light or dark like the add-on,
-    /// and the main monitor's edge: on the left or right a column down the desk's side, its pieces stacked.
-    public static FrameworkElement Taskbar(AddonValues v)
+    /// and the main monitor's edge (of `screens`, the monitors connected now): on the left or right a column down the
+    /// desk's side, its pieces stacked.
+    public static FrameworkElement Taskbar(AddonValues v, IReadOnlyList<Native.MonitorNames.Screen> screens)
     {
-        int edge = MainEdge(v);
+        int edge = MainEdge(v, screens);
         bool side = edge is 3 or 4;
         bool dark = Theme.P.Dark;
         int height = 48, icon = 24, spacing = 20;
@@ -155,7 +156,7 @@ internal static class AddonPreviews
 
     /// The edge of the main monitor's taskbar (1 top, 2 bottom, 3 left, 4 right): its own in pill.monitorEdges when the
     /// add-on can use it, else the common one (TaskbarMap.EdgeOf).
-    private static int MainEdge(AddonValues v) => TaskbarMap.EdgeOf(v, Native.MonitorNames.Read().FirstOrDefault(s => s.Primary)?.Id);
+    private static int MainEdge(AddonValues v, IReadOnlyList<Native.MonitorNames.Screen> screens) => TaskbarMap.EdgeOf(v, screens.FirstOrDefault(s => s.Primary)?.Id);
 
     /// "21:41", or "오후 9:41" / "9:41 PM" on a 12-hour clock.
     private static string Clock(bool twelve) => twelve ? Tr("오후 9:41", "9:41 PM") : "21:41";

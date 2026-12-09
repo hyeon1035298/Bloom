@@ -33,6 +33,10 @@ internal sealed partial class SettingsView : ScrollViewer
     private bool redrawOwed; // something outside moved while a field was typed in or the mouse held (Follow)
     private bool rebuildQueued; // RebuildSoon's build is on its way
     private List<Ai.McpServerDef>? mcpFound; // 설정 > PC 작업 · MCP: the servers found on this PC, read once a visit
+    /// Where a page found a program on the PC (a CLI, a player), by what it asked for (Found): looked up once while the
+    /// window stays in front, again when it comes back (Redraw), so one installed meanwhile shows.
+    private readonly Dictionary<string, string?> programs = new();
+    private IReadOnlyList<Native.MonitorNames.Screen>? screensNow; // the monitors, read once a build (Screens)
 
     /// Collect mode (SettingsCatalog): the lines the pages add are recorded here as text instead of built as rows.
     private List<SettingsCatalog.Line>? collected;
@@ -103,8 +107,23 @@ internal sealed partial class SettingsView : ScrollViewer
     private void OnAddons() => Follow(() => current == "addons" || current.StartsWith("addon:", StringComparison.Ordinal) || lastFilter.Length > 0, true);
 
     /// The window came back to the front: whatever moved meanwhile, where the page is scrolled to, held back like the
-    /// rest under a field being typed in.
-    internal void Redraw() => Follow(() => true, true);
+    /// rest under a field being typed in; the programs found are looked for again.
+    internal void Redraw()
+    {
+        programs.Clear();
+        Follow(() => true, true);
+    }
+
+    /// A program a page looks for on the PC (`key` names it and what was asked), from the last look while the window
+    /// stays in front (Redraw drops them).
+    private string? Found(string key, Func<string?> find)
+    {
+        if (!programs.TryGetValue(key, out string? path)) programs[key] = path = find();
+        return path;
+    }
+
+    /// The monitors connected now, read once a build however many lines show them.
+    private IReadOnlyList<Native.MonitorNames.Screen> Screens() => screensNow ??= Native.MonitorNames.Read();
 
     /// Something outside moved what a page shows: the page follows while `shows` (built again where it is scrolled to
     /// when `inPlace`), but not under a field being typed in or the mouse held (the redraw would drop the text or the
@@ -760,6 +779,7 @@ internal sealed partial class SettingsView : ScrollViewer
         int keep = filter == lastFilter ? sel : 0;
         lastFilter = filter;
         redrawOwed = false; // this build shows what moved
+        screensNow = null;
         foreach (var dd in dropdowns) dd.Close();
         dropdowns.Clear();
         stack.Children.Clear();
@@ -882,6 +902,7 @@ internal sealed partial class SettingsView : ScrollViewer
     private List<SettingsCatalog.Line> Collect(Action<Settings, string> build)
     {
         collected = new();
+        screensNow = null;
         build(Settings.Current, "");
         return collected;
     }

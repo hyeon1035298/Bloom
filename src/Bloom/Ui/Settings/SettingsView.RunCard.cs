@@ -19,7 +19,7 @@ internal sealed partial class SettingsView
         string key = item.Key, title = item.Name.Shown;
         string? sub = item.About?.Shown;
         if (Record(title, sub, filter)) return true;
-        var screens = Native.MonitorNames.Read();
+        var screens = Screens();
         if (screens.Count == 0) return false;
         string value = v.Text(key);
         var chosen = RunCardPictures.Chosen(value, screens);
@@ -48,7 +48,7 @@ internal sealed partial class SettingsView
         string? sub = item.About?.Shown;
         if (Record(title, sub, filter)) return;
         var places = RunCardPictures.Places.Select(p => p.value).ToArray();
-        var screens = Native.MonitorNames.Read();
+        var screens = Screens();
         var screen = RunCardPictures.Chosen(v.Text("card.monitor"), screens) ?? screens.FirstOrDefault(s => s.Primary);
         string value = v.Text(key);
         bool away = value == RunCardPictures.Away;
