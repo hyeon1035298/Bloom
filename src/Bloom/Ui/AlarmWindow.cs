@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Media;
 using System.Windows;
@@ -14,7 +15,7 @@ namespace Bloom.Ui;
 /// focus from what the user is doing), a sound every few seconds for half a minute, 끄기 / 5분 뒤 다시.
 internal sealed class AlarmWindow : Window
 {
-    private static int open; // stacked cards move up
+    private static readonly HashSet<int> slots = new(); // the places the open cards stack in (0 at the bottom)
 
     /// The room round the card for its shadow (dip): the default style's.
     private const double Room = 10;
@@ -82,7 +83,7 @@ internal sealed class AlarmWindow : Window
         DewCard.Follow(card);
         Content = card;
 
-        int slot = open++;
+        int slot = TakeSlot(slots);
         Loaded += (_, _) =>
         {
             var wa = SystemParameters.WorkArea;
@@ -97,7 +98,7 @@ internal sealed class AlarmWindow : Window
         Closed += (_, _) =>
         {
             ring.Stop();
-            open = Math.Max(0, open - 1);
+            slots.Remove(slot);
         };
         if (sound)
         {
@@ -112,6 +113,15 @@ internal sealed class AlarmWindow : Window
                 ring.Start();
             };
         }
+    }
+
+    /// The lowest place no open card holds, taken: a card closed under others leaves its place to the next one
+    /// instead of the next one landing on a card still open.
+    internal static int TakeSlot(ISet<int> taken)
+    {
+        int slot = 0;
+        while (!taken.Add(slot)) slot++;
+        return slot;
     }
 
     private static void Chime()
