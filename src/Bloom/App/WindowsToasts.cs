@@ -157,18 +157,26 @@ internal static partial class WindowsToasts
     /// How long after it arrived a notification still comes as a card. One that came without a banner (방해 금지, an app's
     /// banners off, a quiet one) waits in the store, unread, until the next banner's signal: older than this it is left
     /// in the notification center. Not a few seconds: Windows shows the banners held behind one another one at a time,
-    /// some seconds late.
+    /// some seconds late. The time a banner stays up is added to it (BannerTime): a notification that comes while the
+    /// banners fill their place is signalled only once one of them leaves.
     internal static readonly TimeSpan Recent = TimeSpan.FromSeconds(45);
 
-    private static (long newest, List<Toast> found) Since(long after) => Since(Store, after, DateTime.UtcNow);
+    private static (long newest, List<Toast> found) Since(long after) => Since(Store, after, DateTime.UtcNow, Recent + BannerTime());
+
+    /// How long Windows keeps a banner up (its 접근성 setting, 5 seconds to 5 minutes); Windows' usual 5 seconds when it
+    /// can't be read.
+    private static TimeSpan BannerTime() =>
+        TimeSpan.FromSeconds(SystemParametersInfo(SpiGetMessageDuration, 0, out uint seconds, 0) && seconds is > 0 and <= LongestBanner ? seconds : UsualBanner);
+
+    private const uint SpiGetMessageDuration = 0x2016, UsualBanner = 5, LongestBanner = 300;
 
     /// The newest notification's id in `store`, and the toasts after `after` (none when after is -1) that arrived within
-    /// Recent before `now`: the newest 4 of them, oldest first.
-    internal static (long newest, List<Toast> found) Since(string store, long after, DateTime now)
+    /// `within` (Recent when not given) before `now`: the newest 4 of them, oldest first.
+    internal static (long newest, List<Toast> found) Since(string store, long after, DateTime now, TimeSpan? within = null)
     {
         var found = new List<Toast>();
         long newest = -1;
-        long from = (now - Recent).ToFileTimeUtc(); // ArrivalTime is a FILETIME
+        long from = (now - (within ?? Recent)).ToFileTimeUtc(); // ArrivalTime is a FILETIME
         bool opened = Native.SystemSqlite.ReadOnly(store, db =>
         {
             Native.SystemSqlite.Query(db, "select max(Id) from Notification", s => newest = Native.SystemSqlite.Int64(s, 0));
@@ -229,4 +237,5 @@ internal static partial class WindowsToasts
     [LibraryImport("user32.dll", EntryPoint = "GetPropW", StringMarshalling = StringMarshalling.Utf16)] private static partial IntPtr GetProp(IntPtr hwnd, string name);
     [LibraryImport("user32.dll", EntryPoint = "SetPropW", StringMarshalling = StringMarshalling.Utf16)][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetProp(IntPtr hwnd, string name, IntPtr data);
     [LibraryImport("user32.dll", EntryPoint = "RemovePropW", StringMarshalling = StringMarshalling.Utf16)] private static partial IntPtr RemoveProp(IntPtr hwnd, string name);
+    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SystemParametersInfo(uint action, uint param, out uint value, uint winIni);
 }
