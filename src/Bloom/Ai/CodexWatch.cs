@@ -130,9 +130,9 @@ internal sealed partial class CodexWatch
         }
         skipped = stillSkipped; // a day's folder no longer listed takes its names with it
         foreach (var (file, t) in threads.ToList())
-            // one look per file: a log that is gone reads as written in 1601. A turn left open goes too: Poll stopped
-            // listing it after Stale, and a log written again is found anew by the scan
-            if (t.Offset >= 0 && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > Recent) threads.Remove(file);
+            // one look per file: a log that is gone reads as written in 1601. A turn left open stays however quiet: it
+            // may wait on its person overnight, and a log found anew is read without news, so its end would go untold
+            if (!t.TurnOpen && t.Offset >= 0 && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > Recent) threads.Remove(file);
     }
 
     /// What the log got since the last look (whole lines only).
