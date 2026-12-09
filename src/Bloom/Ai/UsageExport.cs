@@ -21,7 +21,12 @@ internal static class UsageExport
 {
     private const string Rel = @"export\ai-usage.json";
     private static readonly JsonSerializerOptions Compact = new(Json.Options) { WriteIndented = false };
+    private static readonly object Gate = new(); // last and queued: the UI thread sets queued, the saver's worker writes it
     private static string? last; // what was written most recently, without the time: an unchanged one isn't written again
+    private static Queued? queued; // the newest snapshot not yet written
+
+    // A worker writes the file (no wait for the disk: the next look replaces it anyway); a refused write is tried again
+    private static readonly Saver saver = new(Commit, 0);
 
     public static bool On => Settings.Current.ExportUsage;
 
@@ -34,7 +39,12 @@ internal static class UsageExport
             _ = AiUsage.Refresh(all: false);
             return;
         }
-        last = null;
+        lock (Gate)
+        {
+            last = null;
+            queued = null;
+        }
+        saver.Flush(); // waits for a write under way, so it can't bring the file back after it goes
         try
         {
             File.Delete(Path.Combine(Paths.Local, Rel));
@@ -55,16 +65,39 @@ internal static class UsageExport
     /// when this run wrote it; a file from an earlier run already said so.
     public static void Closed()
     {
-        if (On && last is not null && !AiUsage.IsMadeUp) Write(false);
+        bool wrote;
+        lock (Gate) wrote = last is not null || queued is not null;
+        if (!On || !wrote || AiUsage.IsMadeUp) return;
+        Write(false);
+        saver.Flush(); // Bloom is ending: written now, not on a worker
     }
 
     private static void Write(bool online)
     {
         var snapshot = Make(AiUsage.Accounts, online, 0);
         string body = JsonSerializer.Serialize(snapshot, Compact);
-        if (body == last) return;
-        // remembered only once written: a refused write is tried again with the next change, not skipped as unchanged
-        if (Json.TrySaveText(Paths.InLocal(Rel), JsonSerializer.Serialize(snapshot with { WrittenAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }, Compact))) last = body;
+        lock (Gate)
+        {
+            if (body == last) return;
+            queued = new Queued(body, JsonSerializer.Serialize(snapshot with { WrittenAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }, Compact));
+        }
+        saver.Touch();
+    }
+
+    /// On the saver's worker: writes the newest snapshot. It is remembered only once written, so a refused write stays
+    /// pending for the saver's next try instead of being skipped as unchanged.
+    private static bool Commit()
+    {
+        Queued? q;
+        lock (Gate) q = queued;
+        if (q is null) return true;
+        if (!Json.TrySaveText(Paths.InLocal(Rel), q.Text, durable: false)) return false;
+        lock (Gate)
+        {
+            last = q.Body;
+            if (ReferenceEquals(queued, q)) queued = null;
+        }
+        return true;
     }
 
     /// The file's text for these cards (`now`: the time written, UTC seconds).
@@ -154,4 +187,7 @@ internal static class UsageExport
     private sealed record Snapshot(int V, string App, long WrittenAt, bool Online, string Show, List<Entry> Accounts, string? Tag);
     private sealed record Entry(string Id, string Kind, string Name, string? Plan, string? Label, bool SignedOut, long FetchedAt, int EveryMins, List<Cap> Limits, string? Bar, string? Icon);
     private sealed record Cap(int? Mins, double Used, long? ResetsAt, string? Key, string Name);
+
+    // A snapshot waiting for the worker: its text without the time (compared with the next one) and the file's text.
+    private sealed record Queued(string Body, string Text);
 }

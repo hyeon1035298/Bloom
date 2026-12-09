@@ -183,7 +183,8 @@ internal static class Json
     }
 
     /// SaveText that tells whether the file was written: false when it was refused (see Load) or the write failed.
-    internal static bool TrySaveText(string file, string text) => TryWrite(file, path => AtomicFile.WriteText(path, text, durable: true));
+    /// `durable` false for a file other programs read that the next write replaces anyway (see AtomicFile.WriteBytes).
+    internal static bool TrySaveText(string file, string text, bool durable = true) => TryWrite(file, path => AtomicFile.WriteText(path, text, durable));
 
     /// TrySaveText for JSON already made as UTF-8 (the same bytes WriteText writes for its text).
     internal static bool TrySaveBytes(string file, byte[] utf8) => TryWrite(file, path => AtomicFile.WriteBytes(path, utf8, durable: true));
