@@ -214,24 +214,20 @@ internal static class OneShot
             if (p is null) return (-1, "", AiErrors.StartFailed);
             var outTask = line is null ? p.StandardOutput.ReadToEndAsync(ct) : ReadLines(p.StandardOutput, line, ct);
             var errTask = p.StandardError.ReadToEndAsync(ct);
-            await p.StandardInput.WriteAsync(input);
-            p.StandardInput.Close();
+            // the limit and a cancel cover the input too: a CLI that stops before reading it all would hold the write up
+            // for good. The token stops a write that heeds it; ending the CLI then stops one that doesn't.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(limit ?? PlainTimeout);
             try
             {
+                using (timeout.Token.Register(static cli => Kill((Process)cli!), p))
+                    await p.StandardInput.WriteAsync(input.AsMemory(), timeout.Token);
+                p.StandardInput.Close();
                 await p.WaitForExitAsync(timeout.Token);
             }
-            catch (OperationCanceledException)
+            catch (Exception e) when (e is OperationCanceledException || (e is IOException && timeout.IsCancellationRequested))
             {
-                try
-                {
-                    p.Kill(true);
-                }
-                catch
-                {
-                    /* gone */
-                }
+                Kill(p);
                 return (-1, "", ct.IsCancellationRequested ? "" : timedOut ?? AiErrors.TimedOut);
             }
             return (p.ExitCode, await outTask, await errTask);
@@ -244,6 +240,19 @@ internal static class OneShot
         finally
         {
             p?.Dispose();
+        }
+    }
+
+    /// Ends the CLI and what it started.
+    private static void Kill(Process p)
+    {
+        try
+        {
+            p.Kill(true);
+        }
+        catch
+        {
+            /* gone */
         }
     }
 
