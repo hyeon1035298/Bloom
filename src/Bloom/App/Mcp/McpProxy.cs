@@ -46,16 +46,17 @@ internal static class McpProxy
         var bloomOut = new StreamWriter(link, utf8) { AutoFlush = true, NewLine = "\n" };
         bloomOut.WriteLine(JsonSerializer.Serialize(new { bloom_key = key, bloom_proxy = conversation }));
 
-        // Bloom.exe has no console of its own, so a console server started from here would open a window per server
-        var psi = new ProcessStartInfo(command) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardInputEncoding = utf8, StandardOutputEncoding = utf8 };
-        foreach (string a in def.Args) psi.ArgumentList.Add(a);
-        foreach (var (k, v) in def.Env) psi.Environment[k] = v;
         Process server;
         try
         {
+            // started as the API chats start theirs (McpLaunch): a bare `npx` is a .cmd, found on PATH and run through cmd.exe
+            var (file, arguments) = McpLaunch.Resolve(command, def.Args);
+            // Bloom.exe has no console of its own, so a console server started from here would open a window per server
+            var psi = new ProcessStartInfo(file, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardInputEncoding = utf8, StandardOutputEncoding = utf8 };
+            foreach (var (k, v) in def.Env) psi.Environment[k] = v;
             server = ChildProcess.Spawn(psi)!;
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception e) when (e is McpException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Console.Error.WriteLine($"Couldn't start {name}: {e.Message}");
             return 1;
