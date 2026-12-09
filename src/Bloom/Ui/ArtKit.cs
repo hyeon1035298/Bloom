@@ -27,6 +27,10 @@ internal static class ArtKit
         return Ch(24) | Ch(16) | Ch(8) | Ch(0);
     }
 
+    /// Brushes, pens and round pens kept up to this many each: the moving pictures mix new colours frame after frame, so
+    /// past it they all go and are made again as they are asked for.
+    private const int MaxKept = 1024;
+
     private static readonly Dictionary<uint, SolidColorBrush> brushes = new();
     private static readonly Dictionary<(uint, double), Pen> pens = new();
 
@@ -35,6 +39,7 @@ internal static class ArtKit
         if (brushes.TryGetValue(argb, out var b)) return b;
         b = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
         b.Freeze();
+        if (brushes.Count >= MaxKept) brushes.Clear();
         return brushes[argb] = b;
     }
 
@@ -43,6 +48,7 @@ internal static class ArtKit
         if (pens.TryGetValue((argb, thickness), out var p)) return p;
         p = new Pen(B(argb), thickness);
         p.Freeze();
+        if (pens.Count >= MaxKept) pens.Clear();
         return pens[(argb, thickness)] = p;
     }
 
@@ -54,6 +60,7 @@ internal static class ArtKit
         if (roundPens.TryGetValue((argb, thickness), out var p)) return p;
         p = new Pen(B(argb), thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         p.Freeze();
+        if (roundPens.Count >= MaxKept) roundPens.Clear();
         return roundPens[(argb, thickness)] = p;
     }
 
