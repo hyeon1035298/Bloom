@@ -308,6 +308,9 @@ internal sealed class Addon
         if (!AddonHub.Offered) return;
         lock (gate)
         {
+            // switched off while its latest release was read (Bring): Stop takes this lock too, so whichever of the two
+            // runs first, the add-on ends off
+            if (!On) return;
             if (Broken || Manifest is not { } m) return;
             try
             {
