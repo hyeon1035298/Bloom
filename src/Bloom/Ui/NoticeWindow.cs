@@ -308,13 +308,13 @@ internal sealed class NoticeWindow : Window
     /// One card as this window holds it, at the picked size, without its timer or click (the place picker's card).
     public static FrameworkElement Sheet(Notice n) => new Border
     {
-        Child = new StackPanel { Margin = new Thickness(0, StackEnd, 0, StackEnd), Children = { Face(n) } },
+        Child = new StackPanel { Margin = new Thickness(0, StackEnd, 0, StackEnd), Children = { Face(n, out _) } },
         LayoutTransform = new ScaleTransform(SizeScale, SizeScale),
     };
 
     private FrameworkElement Card(Notice n)
     {
-        var card = Face(n);
+        var card = Face(n, out var reply);
         card.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
@@ -332,12 +332,18 @@ internal sealed class NoticeWindow : Window
             card.MouseEnter += (_, _) => life.Stop();
             void Later()
             {
-                if (card.IsMouseOver || card.IsKeyboardFocusWithin) return; // pointed at, or typed in (a reply row)
+                // pointed at, typed in (a reply row), or its reply being sent or kept after a send that failed
+                if (card.IsMouseOver || card.IsKeyboardFocusWithin || reply?.Holding == true) return;
                 life.Interval = TimeSpan.FromSeconds(2);
                 life.Start();
             }
             card.MouseLeave += (_, _) => Later();
             card.LostKeyboardFocus += (_, _) => Dispatcher.BeginInvoke(Later); // the focus moved on: once it settled
+            if (reply is not null)
+                reply.Released += () =>
+                {
+                    if (!held && lives.ContainsKey(card)) Later(); // still up, and not waiting out the place picker
+                };
             card.Unloaded += (_, _) => Forget(card);
             lives[card] = life;
             if (!held) life.Start(); // a card that comes while held starts its time when it shows
@@ -345,8 +351,9 @@ internal sealed class NoticeWindow : Window
         return card;
     }
 
-    /// What a card looks like: the kind's glyph, the head, title, body, detail and buttons.
-    private static SmoothBorder Face(Notice n)
+    /// What a card looks like: the kind's glyph, the head, title, body, detail and buttons; `replyView`, a T3 session's
+    /// line to answer it, when it has one.
+    private static SmoothBorder Face(Notice n, out NoticeReplyView? replyView)
     {
         var tint = Tint(n.Kind);
         var icon = new SmoothBorder
@@ -413,7 +420,7 @@ internal sealed class NoticeWindow : Window
             button.Margin = new Thickness(0, 8, 0, 0);
             text.Children.Add(button);
         }
-        NoticeReplyView? replyView = n.Questions is null && n.Reply is { } reply ? new NoticeReplyView(reply, n.Buttons) : null; // its buttons under the line
+        replyView = n.Questions is null && n.Reply is { } reply ? new NoticeReplyView(reply, n.Buttons) : null; // its buttons under the line
         if (n.Questions is { } questions) text.Children.Add(NoticeQuestionsView.Build(questions, n.Buttons)); // its buttons after 답하기
         else if (replyView is not null) text.Children.Add(replyView);
         else if (n.Buttons is { Count: > 0 } choices)

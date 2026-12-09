@@ -22,7 +22,13 @@ internal sealed class NoticeReplyView : Border
     private readonly SmoothBorder well, send;
     private readonly StackPanel open;
     private UIElement? card;
-    private bool sending;
+    private bool sending, failed;
+
+    /// Its words are being sent, or a send failed and they are still in the line: the card stays up meanwhile.
+    public bool Holding => sending || (failed && box.Text.Length > 0);
+
+    /// Holding ended (the words went, or the ones that didn't were cleared): the card's time may run again.
+    public event Action? Released;
 
     public NoticeReplyView(Func<string, Task<(bool Ok, string Note)>> reply, IReadOnlyList<(string Text, Action Run)>? buttons)
     {
@@ -68,6 +74,11 @@ internal sealed class NoticeReplyView : Border
         box.TextChanged += (_, _) =>
         {
             hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+            if (failed && box.Text.Length == 0)
+            {
+                failed = false;
+                Released?.Invoke();
+            }
             Paint();
         };
         box.KeyDown += (_, e) =>
@@ -135,6 +146,7 @@ internal sealed class NoticeReplyView : Border
         string words = box.Text.Trim();
         if (sending || words.Length == 0) return;
         sending = true;
+        failed = false;
         box.IsReadOnly = true;
         Paint();
         (bool Ok, string Note) went;
@@ -148,6 +160,7 @@ internal sealed class NoticeReplyView : Border
             went = (false, Tr("보내지 못했어요", "Failed to send"));
         }
         sending = false;
+        failed = !went.Ok;
         box.IsReadOnly = false;
         note.Text = went.Note;
         note.Foreground = went.Ok ? Theme.P.Accent : Theme.P.Danger;
@@ -156,7 +169,8 @@ internal sealed class NoticeReplyView : Border
         {
             box.Clear();
             Leave();
+            Released?.Invoke();
         }
-        else Paint(); // the words stay, to send again
+        else Paint(); // the words stay, to send again, and hold the card
     }
 }
