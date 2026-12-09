@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Text.RegularExpressions;
 
 namespace Bloom.Ai;
@@ -35,20 +34,7 @@ internal static partial class AgentText
         return null;
     }
 
-    private static readonly Lazy<string> BloomDir = new(() => Folder(OneShot.WorkDir()));
-
-    /// Bloom's own CLI runs (AI chats, translation, the usage looks) work in OneShot.WorkDir: never news.
-    public static bool IsBloomRun(string? cwd) => !string.IsNullOrEmpty(cwd) && string.Equals(Folder(cwd), BloomDir.Value, StringComparison.OrdinalIgnoreCase);
-
-    private static string Folder(string path)
-    {
-        try
-        {
-            return Path.GetFullPath(path).TrimEnd('\\', '/');
-        }
-        catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException)
-        {
-            return path;
-        }
-    }
+    /// Bloom's own CLI runs (AI chats, each in its own folder there, translation, the usage looks) work in its AI folder
+    /// or below it: never news. The same rule as the usage's (TokenSessionInfo.IsBloom).
+    public static bool IsBloomRun(string? cwd) => TokenSessionInfo.IsBloom(cwd);
 }
