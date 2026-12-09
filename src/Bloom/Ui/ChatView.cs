@@ -490,8 +490,13 @@ internal sealed class ChatView : Grid, IComposerHost
         {
             var m = t.Messages[i];
             if (builtText.TryGetValue(m, out string? k) && k == Key(m)) continue;
+            if (!built.TryGetValue(m, out var old))
+            {
+                Show(t); // as many messages, but another one in place of one drawn: the whole thread again
+                return;
+            }
             var el = BuildOrSkip(m, t);
-            int at = stack.Children.IndexOf(built[m]);
+            int at = stack.Children.IndexOf(old);
             if (at < 0) continue;
             stack.Children.RemoveAt(at);
             stack.Children.Insert(at, el);
