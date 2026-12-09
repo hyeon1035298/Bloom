@@ -9,19 +9,18 @@ using Bloom.Core;
 namespace Bloom.Lab;
 
 /// Frames of a local video: it plays in a <video> of a page, each frame is sought, presented and shot as the page shows it
-/// (the viewport has the video's size, so a frame is as the video drew it, down to MaxWidth wide). A format the browser cannot
-/// decode ends in an BrowserException that says so.
+/// (the viewport has the video's size, so a frame is as the video drew it, down to MaxWidth wide). Only the moments `times`
+/// gives for the video's length (in seconds) are shot. A format the browser cannot decode ends in an BrowserException that
+/// says so.
 internal static class VideoFrameGrabber
 {
     private const int MaxWidth = 1920;
-    private const int MaxFrames = 300;
     private const int LoadMs = 15000, PresentMs = 400;
     private const string Host = "<!doctype html><meta charset=\"utf-8\"><body style=\"margin:0;background:#000;overflow:hidden\">";
 
-    public static async Task<IReadOnlyList<string>> Run(BrowserPage page, string video, double fps, string outDir)
+    public static async Task<IReadOnlyList<string>> Run(BrowserPage page, string video, Func<double, IReadOnlyList<double>> times, string outDir)
     {
         if (!File.Exists(video)) throw new FileNotFoundException("No such video.", video);
-        if (!(fps > 0)) throw new ArgumentOutOfRangeException(nameof(fps), "The frame rate must be above zero.");
         Directory.CreateDirectory(outDir);
         string folder = Path.Combine(Path.GetTempPath(), "bloom-lab-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -38,12 +37,12 @@ internal static class VideoFrameGrabber
             double duration = info.GetProperty("duration").GetDouble();
             await page.Viewport(width, height);
             await page.Evaluate($"(() => {{ const v = document.getElementById('v'); v.style.cssText = 'display:block;width:{width}px;height:{height}px'; }})()");
-            int count = (int)Math.Min(MaxFrames, Math.Max(1, Math.Ceiling(duration * fps)));
+            var at = times(duration);
             var frames = new List<string>();
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < at.Count; i++)
             {
                 // the last frame is the one just before the end: seeking to the end itself shows nothing new
-                double t = Math.Min(i / fps, Math.Max(0, duration - 0.001));
+                double t = Math.Min(at[i], Math.Max(0, duration - 0.001));
                 await page.Evaluate(BrowserScripts.Call("video-seek", t, PresentMs));
                 string file = Path.Combine(outDir, $"f-{i + 1:000}.png");
                 await page.Screenshot(file);

@@ -61,9 +61,10 @@ internal static class HeadlessBrowser
     public static Task<TasteCheck> Check(string indexHtml, string outDir, CancellationToken ct) =>
         BrowserHost.WithPage(page => TasteChecker.Run(page, indexHtml, outDir), ct);
 
-    /// The frames of the video file at `fps` into `outDir` as f-001.png, f-002.png, ... (at most 300), in order.
-    public static Task<IReadOnlyList<string>> VideoFrames(string video, double fps, string outDir, CancellationToken ct) =>
-        BrowserHost.WithPage(page => VideoFrameGrabber.Run(page, video, fps, outDir), ct);
+    /// The frames of the video file at the moments `times` gives for its length (in seconds) into `outDir` as f-001.png,
+    /// f-002.png, ..., in that order.
+    public static Task<IReadOnlyList<string>> VideoFrames(string video, Func<double, IReadOnlyList<double>> times, string outDir, CancellationToken ct) =>
+        BrowserHost.WithPage(page => VideoFrameGrabber.Run(page, video, times, outDir), ct);
 
     /// Closes the shared browser now (Bloom ends); a later call starts it again.
     public static void Stop() => BrowserHost.Stop();

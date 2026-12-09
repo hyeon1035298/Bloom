@@ -60,11 +60,17 @@ internal static class TasteMeasure
 
     private static async Task<TasteEvidence> Video(string file, string dir, CancellationToken ct)
     {
-        var frames = await HeadlessBrowser.VideoFrames(file, VideoFps, Path.Combine(dir, "frames"), ct);
-        var picked = Spread(frames.Count, VideoFramesMax);
-        var notes = picked.Select(i => $"frame at about {i / VideoFps:0.#} s of {frames.Count / VideoFps:0.#} s").ToList();
-        return new TasteEvidence(Path.GetFileName(file), picked.Select(i => frames[i]).ToList(), notes, "");
+        double length = 0;
+        IReadOnlyList<double> times = [];
+        var frames = await HeadlessBrowser.VideoFrames(file, d => times = FrameTimes(length = d), Path.Combine(dir, "frames"), ct);
+        var notes = times.Take(frames.Count).Select(t => $"frame at about {t:0.#} s of {length:0.#} s").ToList();
+        return new TasteEvidence(Path.GetFileName(file), frames, notes, "");
     }
+
+    /// The moments (in seconds) the frames of a video `length` seconds long are taken at: up to VideoFramesMax of its
+    /// seconds, spread evenly from the start to the end.
+    public static IReadOnlyList<double> FrameTimes(double length) =>
+        Spread((int)Math.Max(1, Math.Ceiling(length * VideoFps)), VideoFramesMax).Select(i => i / VideoFps).ToList();
 
     /// Up to `max` indexes spread evenly over `count` items, first and last included, ascending.
     public static IReadOnlyList<int> Spread(int count, int max)
