@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -19,6 +20,7 @@ internal sealed class ClipTool : ITool
     private readonly StackPanel list = new() { Margin = new Thickness(8, 4, 8, 8) };
     private readonly TextBox search;
     private readonly TextBlock note;
+    private DateTime filled; // when the list's times were written
 
     public string Key => "clipboard";
     public string Name => Tr("클립보드", "Clipboard");
@@ -46,10 +48,7 @@ internal sealed class ClipTool : ITool
         view.Children.Add(scroll);
         search.TextChanged += (_, _) => Fill();
         // shown again (a docked tool hides with the launcher): "5분 전" counted from now
-        view.IsVisibleChanged += (_, _) =>
-        {
-            if (view.IsVisible) Fill();
-        };
+        ToolUi.AgoWhenShown(view, () => filled, Fill);
         host.Clipboard.Changed += OnChanged;
         Fill();
     }
@@ -58,6 +57,7 @@ internal sealed class ClipTool : ITool
 
     private void Fill()
     {
+        filled = DateTime.Now;
         list.Children.Clear();
         if (!Settings.Current.ClipHistory)
         {

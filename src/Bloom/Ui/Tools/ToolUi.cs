@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Bloom.Ui;
 
@@ -136,5 +137,23 @@ internal static class ToolUi
         if (d.TotalHours < 1) return Tr($"{(int)d.TotalMinutes}분 전", $"{(int)d.TotalMinutes}m ago");
         if (at.Date == DateTime.Today) return at.ToString(Tr("tt h:mm", "h:mm tt"), Culture);
         return at.ToString(Tr("M월 d일", "MMM d"), Culture);
+    }
+
+    /// The finest step Ago shows: what it wrote can be out of date this long after.
+    public static readonly TimeSpan AgoStep = TimeSpan.FromMinutes(1);
+
+    /// A docked tool hides with the launcher and shows again as it was: when `view` shows at least AgoStep after its Ago
+    /// lines were written (`written`; null: none shown), `refresh` writes them again after the launcher's first frame
+    /// (Background), unless the view hid again or they were written meanwhile. Only the check runs on the way to showing.
+    public static void AgoWhenShown(FrameworkElement view, Func<DateTime?> written, Action refresh)
+    {
+        view.IsVisibleChanged += (_, _) =>
+        {
+            if (!view.IsVisible || written() is not { } at || DateTime.Now - at < AgoStep) return;
+            view.Dispatcher.BeginInvoke(() =>
+            {
+                if (view.IsVisible && written() == at) refresh();
+            }, DispatcherPriority.Background);
+        };
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,6 +24,7 @@ internal sealed class NotesTool : ITool
     private readonly TextBlock saved;
     private Note? note; // the open one; null: the list
     private MdPane? pane; // the open note's text
+    private DateTime? written; // when the list's or the open note's times were written (null: the line says 저장됨)
 
     public string Key => "notes";
     public string Name => Tr("메모", "Notes");
@@ -44,11 +46,12 @@ internal sealed class NotesTool : ITool
         Grid.SetRow(scroll, 1);
         listPage.Children.Add(scroll);
         search.TextChanged += (_, _) => Fill();
-        // shown again (a docked tool hides with the launcher): the list's "5분 전" counted from now
-        view.IsVisibleChanged += (_, _) =>
+        // shown again (a docked tool hides with the launcher): the list's or the open note's "5분 전" counted from now
+        ToolUi.AgoWhenShown(view, () => written, () =>
         {
-            if (view.IsVisible && note is null) Fill();
-        };
+            if (note is { } n) ShowKept(n);
+            else Fill();
+        });
         search.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != System.Windows.Input.Key.Enter) return;
@@ -128,9 +131,16 @@ internal sealed class NotesTool : ITool
             pane.Edited += () => Typed(p.Text);
             page.Children.Insert(0, pane);
             modeSlot.Child = pane.ToggleButton;
-            saved.Text = Tr($"자동 저장 · {ToolUi.Ago(n.UpdatedAt)}", $"Auto-saved · {ToolUi.Ago(n.UpdatedAt)}");
+            ShowKept(n);
         }
         FocusFirst();
+    }
+
+    /// The open note's line: when it was last kept.
+    private void ShowKept(Note n)
+    {
+        saved.Text = Tr($"자동 저장 · {ToolUi.Ago(n.UpdatedAt)}", $"Auto-saved · {ToolUi.Ago(n.UpdatedAt)}");
+        written = DateTime.Now;
     }
 
     /// The open note's text as typed (or a box ticked in 보기): kept.
@@ -139,6 +149,7 @@ internal sealed class NotesTool : ITool
         if (note is null) return;
         Notes.SetText(note, text);
         saved.Text = Tr("저장됨", "Saved");
+        written = null; // no time in the line
     }
 
     /// 지우기: the note goes to the Recycle Bin (Notes.Delete); one the Recycle Bin did not take stays, and a card says so.
@@ -165,6 +176,7 @@ internal sealed class NotesTool : ITool
 
     private void Fill()
     {
+        written = DateTime.Now;
         list.Children.Clear();
         string q = search.Text.Trim();
         var notes = (q.Length == 0 ? Notes.Ordered : Matching(q)).ToList();
