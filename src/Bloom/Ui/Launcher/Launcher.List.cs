@@ -50,9 +50,13 @@ internal sealed partial class Launcher
         {
             case Mode.Root:
                 sections = Engine.Root(text);
+                // the files that came for this line are drawn again with it, not asked for again: asked, they would leave
+                // the list (and the row picked among them the selection) until Everything answered once more
+                if (keep && lateFiles is { } files && lateFilesFor == text && Settings.Current.FilesInRoot) PutLate(files);
+                else lateFiles = null;
                 Render(sections, keepId, keepScroll: keep && select is null && HomeEditing && text.Length == 0);
                 debounce.Stop();
-                if (Settings.Current.FilesInRoot && text.Trim().Length >= 2) debounce.Start();
+                if (lateFiles is null && Settings.Current.FilesInRoot && text.Trim().Length >= 2) debounce.Start();
                 break;
             case Mode.Form:
                 if (form is not { } f) break;
@@ -74,6 +78,8 @@ internal sealed partial class Launcher
     }
 
     private bool slowBusy, slowAgain; // an Everything question is out; the text changed meanwhile (debounce)
+    private Section? lateFiles; // the root's files as they came, for the line in lateFilesFor
+    private string? lateFilesFor;
 
     /// The slow half of a refresh: Everything, one question at a time; the text typed meanwhile goes next.
     private async Task Slow()
@@ -100,7 +106,9 @@ internal sealed partial class Launcher
         {
             var files = await Engine.RootFiles(text);
             if (v != version || Mode != Mode.Root) return;
-            if (files is not null) InsertLate(files);
+            if (files is null) return;
+            (lateFiles, lateFilesFor) = (files, text);
+            InsertLate(files);
         }
         else if (Mode == Mode.Files)
         {
@@ -117,9 +125,11 @@ internal sealed partial class Launcher
     /// and the view where it was, moved only as far as that row needs to stay in sight when the section lands above it.
     private void InsertLate(Section s)
     {
-        sections.Insert(ResultOrder.InsertAt(sections, s.OrderKey ?? ResultOrder.Files, ResultOrder.Current()), s);
+        PutLate(s);
         Render(sections, Selected?.Id, keepScroll: true, followKept: true);
     }
+
+    private void PutLate(Section s) => sections.Insert(ResultOrder.InsertAt(sections, s.OrderKey ?? ResultOrder.Files, ResultOrder.Current()), s);
 
     /// Rows built at once; a longer list gets the rest in bounded Background slices, so input can run between them
     /// (a row costs 1–2 ms: the emoji view's 88 took ~200 ms in one go). The kept row is always among the first ones.

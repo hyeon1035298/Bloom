@@ -65,7 +65,20 @@ internal static class OpenWindows
         // programs that ended leave the name cache (pids are reused)
         foreach (uint pid in new List<uint>(programs.Keys))
             if (!seenPids.Contains(pid)) programs.Remove(pid);
-        return list;
+        return Kept(list, snapshot.Current);
+    }
+
+    /// The list just read, or `kept` when it names the same windows the same way (order, titles, programs, minimized):
+    /// the snapshot then stands, so no Updated draws the lists again for nothing.
+    internal static List<OpenWindow> Kept(List<OpenWindow> read, List<OpenWindow> kept)
+    {
+        if (read.Count != kept.Count) return read;
+        for (int i = 0; i < read.Count; i++)
+        {
+            OpenWindow a = read[i], b = kept[i];
+            if (a.Handle != b.Handle || a.Title != b.Title || a.Exe != b.Exe || a.App != b.App || a.Minimized != b.Minimized) return read;
+        }
+        return kept;
     }
 
     /// Forgets the list so the next one is read now (after closing a window).
