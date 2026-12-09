@@ -365,13 +365,40 @@ internal static class T3Agent
         {
             string file = Path.Combine(T3Home, "userdata", "server-runtime.json");
             if (!File.Exists(file)) return null;
-            using var doc = JsonDocument.Parse(File.ReadAllText(file));
-            return doc.RootElement.TryGetProperty("origin", out var o) && o.ValueKind == JsonValueKind.String && Uri.TryCreate(o.GetString(), UriKind.Absolute, out var u) && u.IsLoopback
-                ? u.GetLeftPart(UriPartial.Authority) : null;
+            return LiveOrigin(File.ReadAllText(file));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
+        }
+    }
+
+    /// The loopback address a runtime file names, while the process it names (`pid`) runs: a T3 that was killed leaves
+    /// its file behind. A file that names no process is taken as it is.
+    internal static string? LiveOrigin(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("pid", out var p) && p.ValueKind == JsonValueKind.Number && !(p.TryGetInt32(out int pid) && pid > 0 && Running(pid))) return null;
+        return root.TryGetProperty("origin", out var o) && o.ValueKind == JsonValueKind.String && Uri.TryCreate(o.GetString(), UriKind.Absolute, out var u) && u.IsLoopback
+            ? u.GetLeftPart(UriPartial.Authority) : null;
+    }
+
+    /// A process with this id runs; one Bloom may not look into counts, as in T3's own check.
+    private static bool Running(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return !p.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false; // no process has the id
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return true; // there, but closed to Bloom
         }
     }
 
