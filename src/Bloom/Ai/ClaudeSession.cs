@@ -25,7 +25,7 @@ internal sealed class ClaudeSession : IChatSession
     private readonly object gate = new();
     private int reqCounter;
     private long turn;
-    private long stopTurn; // the turn a stop was asked for (Interrupt); turns count from 1, so 0 is none
+    private long stopTurn = -1; // the turn a stop was asked for (Interrupt); -1 is none, as a result can come before turn 1
     private bool ending, stopped;
     private readonly InputDeliveryWatchdog interruptWatch = new();
 
