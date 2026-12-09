@@ -285,10 +285,13 @@ internal sealed partial class Host
             tray.OpenSettings += OpenSettings;
             tray.Quit += () => QuitForGood();
         }
-        if (Settings.Current.Autostart && !Paths.IsDev) RepairAutostart();
+        // settings.json was there but could not be read: this run has the defaults, which must not rewrite the Run
+        // entry, the logon task or the .md association the user's own settings decided
+        bool settingsUnread = Json.IsBlocked(Paths.In("settings.json"));
+        if (Settings.Current.Autostart && !Paths.IsDev && !settingsUnread) RepairAutostart();
         if (!Opt.Autostart) Optional("add-ons", () => Addons.AddonHub.Begin(autostart: false));
-        Optional("logon task", LogonTask.SyncLater);
-        RepairFileAssoc(); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
+        if (!settingsUnread) Optional("logon task", LogonTask.SyncLater);
+        if (!settingsUnread) RepairFileAssoc(); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
         if (!Opt.Demo) Optional("updates", () => Updates.Start(ui));
         Optional("everything", StartEverything); // 내장 Everything, when the user's own isn't running
         // UI-thread stalls go to the log; watched once start-up has settled, while a window shows
