@@ -494,13 +494,17 @@ internal sealed partial class Launcher : Window, IChatHost
         Opened();
     }
 
-    /// The opening is over (on screen, or hidden before that): the rows it held back come now.
+    /// The opening is over (on screen, or hidden before that): the rows it held back come now, and after them what the
+    /// attached tools left for then.
     private void Opened()
     {
         opening = false;
-        if (afterReveal is not { } rest) return;
-        afterReveal = null;
-        Dispatcher.BeginInvoke(rest, DispatcherPriority.Background);
+        if (afterReveal is { } rest)
+        {
+            afterReveal = null;
+            Dispatcher.BeginInvoke(rest, DispatcherPriority.Background);
+        }
+        host.Tools.LauncherOpened();
     }
 
     public void Dismiss()

@@ -475,6 +475,13 @@ internal sealed class ToolDock
         return cloaked;
     }
 
+    /// The opening is over: the attached tools that came back with the launcher bring what counts from now up to date
+    /// ("5분 전"), which waited so that it would not hold the opening back.
+    public void LauncherOpened()
+    {
+        foreach (var w in windows.Where(w => w.Edge is not null && w.IsVisible)) ToolUi.AgoAfterOpening(w.Tool.View);
+    }
+
     public void LauncherHidden()
     {
         foreach (var w in windows.Where(w => w.Edge is not null)) w.Hide();

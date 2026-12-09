@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -142,18 +143,24 @@ internal static class ToolUi
     /// The finest step Ago shows: what it wrote can be out of date this long after.
     public static readonly TimeSpan AgoStep = TimeSpan.FromMinutes(1);
 
-    /// A docked tool hides with the launcher and shows again as it was: when `view` shows at least AgoStep after its Ago
-    /// lines were written (`written`; null: none shown), `refresh` writes them again after the launcher's first frame
-    /// (Background), unless the view hid again or they were written meanwhile. Only the check runs on the way to showing.
-    public static void AgoWhenShown(FrameworkElement view, Func<DateTime?> written, Action refresh)
-    {
-        view.IsVisibleChanged += (_, _) =>
+    // each view's check of its Ago lines (AgoWhenShown), found by the view once an opening is over (AgoAfterOpening); a
+    // view that is let go takes its check with it
+    private static readonly ConditionalWeakTable<FrameworkElement, Action> agoChecks = new();
+
+    /// A docked tool hides with the launcher and shows again as it was: once the opening that showed `view` again is on
+    /// screen (AgoAfterOpening), `refresh` writes its Ago lines again when they were written at least AgoStep before
+    /// (`written`; null: none shown). Nothing runs on the way to showing: rows built then hold the opening back by
+    /// their own time.
+    public static void AgoWhenShown(FrameworkElement view, Func<DateTime?> written, Action refresh) =>
+        agoChecks.Add(view, () =>
         {
-            if (!view.IsVisible || written() is not { } at || DateTime.Now - at < AgoStep) return;
-            view.Dispatcher.BeginInvoke(() =>
-            {
-                if (view.IsVisible && written() == at) refresh();
-            }, DispatcherPriority.Background);
-        };
+            if (view.IsVisible && written() is { } at && DateTime.Now - at >= AgoStep) refresh();
+        });
+
+    /// The opening that showed `view` again is over: its Ago lines are looked at behind what the launcher itself left
+    /// for then (Background). A view with none (AgoWhenShown not asked) is left alone.
+    public static void AgoAfterOpening(FrameworkElement view)
+    {
+        if (agoChecks.TryGetValue(view, out var check)) view.Dispatcher.BeginInvoke(check, DispatcherPriority.Background);
     }
 }
