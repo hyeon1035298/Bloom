@@ -179,7 +179,6 @@ internal static partial class TokenPrices
             return false;
         }
         if (stamp == userStamp) return false;
-        userStamp = stamp;
         string? json = null;
         if (stamp != 0)
             try
@@ -188,8 +187,11 @@ internal static partial class TokenPrices
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                // held by an editor or a scanner for a moment: the rows stay as they were and the next pass reads it again
                 Log.Error("token prices", e);
+                return false;
             }
+        userStamp = stamp;
         var before = user;
         Use(json);
         return !(before.Exact.Count == 0 && before.Prefixes.Count == 0 && user.Exact.Count == 0 && user.Prefixes.Count == 0);
