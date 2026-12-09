@@ -74,8 +74,8 @@ internal sealed class CommandJob : IDisposable
         return new CommandJob(job);
     }
 
-    /// Puts a process just created, still suspended (ChildProcess), into the job: it has run nothing yet, so nothing it
-    /// starts can be outside the job.
+    /// Puts a process into the job. One just created and still suspended (ChildProcess) has run nothing yet, so nothing
+    /// it starts can be outside the job; one already running (CliProcess) leaves what it started before joining outside.
     public bool Add(IntPtr process) => AssignProcessToJobObject(job, process);
 
     /// Ends every process in the job, and waits (up to KillWait) until they are gone: termination only begins when
