@@ -293,6 +293,8 @@ internal static class AiUsage
             return;
         }
         failed.Remove(a.Id);
+        // a look that could not read the plan or the e-mail (the account file being written meanwhile) keeps the last ones
+        if (known.TryGetValue(a.Id, out var last)) r = r with { Plan = r.Plan ?? last.Plan, Who = r.Who ?? last.Who };
         known[a.Id] = r with { Id = a.Id };
         if (r.Who is { Length: > 0 } who && who != a.Email)
         {
