@@ -416,8 +416,11 @@ internal sealed partial class T3Chats
             int at = Rows.FindIndex(x => x.Id == row.Id);
             if (at >= 0 && Rows[at] != row)
             {
+                // a working thread's time moves on with every read, and its line shows no time while it works: the
+                // list is told only when what the line shows changed
+                bool shows = Rows[at] with { Updated = row.Updated } != row || !row.Active;
                 Rows[at] = row;
-                ListChanged?.Invoke();
+                if (shows) ListChanged?.Invoke();
             }
         }
         // more written than one page holds: on from the page's end; else from what T3 hasn't finished
