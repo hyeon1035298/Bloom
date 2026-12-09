@@ -131,6 +131,7 @@ internal sealed class TasteView : LabView
         finally
         {
             running = false;
+            Host.Saved(Session); // the runner's last save came while still busy: a screen left off-screen is let go now
             working.Rest();
             stop = null;
             Draw();
@@ -209,6 +210,7 @@ internal sealed class TasteView : LabView
         finally
         {
             running = false;
+            Host.Saved(Session); // the runner's last save came while still busy: a screen left off-screen is let go now
             working.Rest();
             stop = null;
             Draw();
