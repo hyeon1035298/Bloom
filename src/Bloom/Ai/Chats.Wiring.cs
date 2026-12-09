@@ -13,9 +13,14 @@ internal sealed partial class Chats
         bool IsCurrent() => sessions.TryGetValue(t.Id, out var current) && ReferenceEquals(current, s);
         ChatMessage? Current() => IsCurrent() && !finishing.ContainsKey(t.Id) && t.Messages.Count > 0 && t.Messages[^1].Role == "assistant" && t.Messages[^1].Streaming ? t.Messages[^1] : null;
         bool needBreak = false;
+        // a Claude session resumed by id says its id with each turn's start (init); one that ends on its own before it ever
+        // has could not resume it (Claude Code removes old sessions): Exited lets the conversation forget that id
+        string? resumed = provider == "claude" ? ResumeFor(t, provider, account.Id) : null;
+        bool begun = false;
         var events = new ChatEventPump(ui);
         s.SessionStarted += id => events.Post(() =>
         {
+            begun = true;
             if (!IsCurrent()) return;
             if (warm.TryGetValue(t.Id, out var waiting) && ReferenceEquals(waiting.Session, s))
             {
@@ -114,6 +119,13 @@ internal sealed partial class Chats
             // conversation is no longer tidying, and its gauge is told. Also when it was ended on purpose (세션 종료, idle,
             // EndAll take it out first); only a newer session the thread already has keeps its own flag
             if ((!sessions.TryGetValue(t.Id, out var taken) || ReferenceEquals(taken, s)) && compacting.Remove(t.Id)) UsageChanged?.Invoke(t);
+            // ended on its own (not taken out first) before its id came back: the next message starts a new session, given
+            // the conversation so far, rather than the same failing resume (a pre-started one too)
+            if (resumed is not null && !begun && IsCurrent() && t.SessionId == resumed)
+            {
+                t.SessionId = t.SessionProvider = t.SessionAccount = null;
+                Save(t);
+            }
             // a pre-started process that ended on its own (its sign-in changed) is dropped as any: it counts until it is gone
             if (warm.TryGetValue(t.Id, out var idleOne) && ReferenceEquals(idleOne.Session, s))
             {
