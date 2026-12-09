@@ -646,7 +646,7 @@ internal static class AddonHub
 
     private static Timer? daily;
 
-    /// Bloom starts: the add-ons switched on start on a worker thread, each with the version it has, and look for a new
+    /// Bloom starts: the add-ons switched on start on worker threads, each with the version it has, and look for a new
     /// release a little later and then once a day (one found is put to work at once, Addon.Update). `autostart`: started at
     /// sign-in (logged with the time since then, for comparing the ways Bloom is started at sign-in).
     public static void Begin(bool autostart)
@@ -660,12 +660,31 @@ internal static class AddonHub
             Log.Write("add-ons: Shift held at start, none started");
             return;
         }
-        _ = Task.Run(() => Task.WhenAll(All.Where(a => a.On).Select(async a =>
+        // the taskbar one first, here up to its first wait (a download when it has nothing to run yet), then the others
+        // side by side, each on a worker thread of its own: a start hashes its run copy and starts its host (0.2-0.4 s at
+        // a cold sign-in), so in a row the last would wait a second for the rest. Each start works in its own add-on's
+        // folders and under its own lock.
+        _ = Task.Run(() =>
+        {
+            var on = All.Where(a => a.On).ToList();
+            var first = on.Contains(Taskbar) ? BeginOne(Taskbar, autostart) : Task.CompletedTask;
+            return Task.WhenAll(on.Where(a => a != Taskbar).Select(a => Task.Run(() => BeginOne(a, autostart))).Prepend(first));
+        });
+    }
+
+    /// One add-on's start with Bloom: what goes wrong in it is logged, and the others start all the same.
+    private static async Task BeginOne(Addon a, bool autostart)
+    {
+        try
         {
             await Bring(a, fresh: false).ConfigureAwait(false);
             if (autostart)
                 Log.Write($"add-on {a.Id}: {(a.StartFailed ? "did not start" : "started")} from --autostart, {LogonTask.SinceSignIn()} after sign-in");
-        })));
+        }
+        catch (Exception e)
+        {
+            Log.Error("add-on " + a.Id, e);
+        }
     }
 
     /// The timer's look: every add-on switched on updates (not this run when Shift was held at the start).
