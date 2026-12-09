@@ -37,6 +37,21 @@ internal sealed partial class Engine
     private static long radiosAt; // when they were read last (0 = not yet)
     private static int radiosBusy;
 
+    /// The sound and dark-mode states as read last, for SysReadMs: their rows are built on the UI thread for each letter
+    /// that matches them in the root search, and each sound read opens the audio device anew. A switch reads anew (Done).
+    private const int SysReadMs = 1500;
+    private static readonly Dictionary<string, (object? value, long at)> sysReads = new();
+
+    private static T SysRead<T>(string id, Func<T> read)
+    {
+        long now = Environment.TickCount64;
+        lock (sysReads)
+            if (sysReads.TryGetValue(id, out var last) && now - last.at < SysReadMs) return (T)last.value!;
+        T value = read();
+        lock (sysReads) sysReads[id] = (value, now);
+        return value;
+    }
+
     public List<Section> SystemView(string text)
     {
         RefreshRadios();
@@ -80,7 +95,7 @@ internal sealed partial class Engine
             Id = "sys:setvolume",
             Kind = ItemKind.Toggle,
             Title = Tr($"볼륨을 {v}%로", $"Set volume to {v}%"),
-            Subtitle = SystemControl.Volume is { } now ? Tr($"지금 {now}%", $"Currently {now}%") : Tr("출력 장치 없음", "No output device"),
+            Subtitle = SysRead("sys:volume", () => SystemControl.Volume) is { } now ? Tr($"지금 {now}%", $"Currently {now}%") : Tr("출력 장치 없음", "No output device"),
             Icon = IconSpec.Of(''),
             PrimaryLabel = Tr("바꾸기", "Change"),
             Run = () => Done(SystemControl.SetVolume(v), Tr($"볼륨 {v}%", $"Volume {v}%")),
@@ -117,24 +132,24 @@ internal sealed partial class Engine
         switch (id)
         {
             case "sys:dark":
-                bool dark = SystemControl.DarkMode;
+                bool dark = SysRead(id, () => SystemControl.DarkMode);
                 item.Subtitle = Tr("Windows 앱과 작업 표시줄의 색", "Color theme for Windows apps and taskbar");
                 Switch(dark, SystemControl.SetDarkMode, Tr("다크로", "Switch to Dark"), Tr("라이트로", "Switch to Light"));
                 break;
             case "sys:mute":
-                var muted = SystemControl.Muted(false);
-                item.Subtitle = SystemControl.Volume is { } vol ? Tr($"볼륨 {vol}%", $"Volume {vol}%") : null;
+                var muted = SysRead(id, () => SystemControl.Muted(false));
+                item.Subtitle = SysRead("sys:volume", () => SystemControl.Volume) is { } vol ? Tr($"볼륨 {vol}%", $"Volume {vol}%") : null;
                 Switch(muted, m => SystemControl.SetMuted(false, m), Tr("소리 끄기", "Mute"), Tr("소리 켜기", "Unmute"));
                 item.Accessory = muted is null ? Tr("없음", "None") : muted.Value ? Tr("음소거", "Muted") : Tr("소리 켜짐", "Unmuted");
                 break;
             case "sys:mic":
-                var micMuted = SystemControl.Muted(true);
+                var micMuted = SysRead(id, () => SystemControl.Muted(true));
                 item.Subtitle = Tr("기본 마이크", "Default microphone");
                 Switch(micMuted, m => SystemControl.SetMuted(true, m), Tr("마이크 끄기", "Mute mic"), Tr("마이크 켜기", "Unmute mic"));
                 item.Accessory = micMuted is null ? Tr("없음", "None") : micMuted.Value ? Tr("음소거", "Muted") : Tr("켜짐", "On");
                 break;
             case "sys:volume":
-                int? v = SystemControl.Volume;
+                int? v = SysRead(id, () => SystemControl.Volume);
                 item.Accessory = v is null ? Tr("없음", "None") : $"{v}%";
                 item.Subtitle = Tr("Enter 10% 크게 · Ctrl+K 작게 · \"볼륨 30\"처럼 적어도 됩니다", "Enter +10% · Ctrl+K lower · Or type e.g. \"volume 30\"");
                 item.PrimaryLabel = Tr("크게", "Louder");
@@ -149,7 +164,7 @@ internal sealed partial class Engine
                 }
                 break;
             case "sys:output":
-                var outs = SystemControl.Outputs();
+                var outs = SysRead(id, SystemControl.Outputs);
                 var def = outs.Find(o => o.Default);
                 item.Subtitle = def?.Name ?? Tr("출력 장치 없음", "No output device");
                 item.Accessory = Tr($"{outs.Count}개", $"{outs.Count}");
@@ -231,6 +246,7 @@ internal sealed partial class Engine
     /// After a switch: a toast, and the rows show the new state.
     private void Done(bool ok, string what)
     {
+        lock (sysReads) sysReads.Clear();
         host.Window.ShowToast(ok ? what : Tr("설정을 바꾸지 못했습니다. 다시 시도하세요.", "Could not change the setting. Please try again."));
         host.Window.Refresh(true);
     }
