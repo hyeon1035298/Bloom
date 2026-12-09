@@ -16,7 +16,8 @@ namespace Bloom.Ocr;
 ///   Stop()    — finishes the file: RecordingResult(Ok, File, Duration, ErrorCode, Message). Waits up to `timeout`
 ///               (30 s by default), then kills it ("timeout"). Before Go it ends with no file ("cancelled").
 ///   Failed    — (code, message) when it reports an error or dies after Go and before Stop; on a thread-pool thread.
-///   Dispose() — closes its input (a started recording still finishes its file) and kills it if it is still there 15 s on.
+///   Dispose() — closes its input (a started recording still finishes its file; before Go it ends with no file,
+///               "cancelled") and kills it if it is still there 15 s on.
 /// A file left by a recorder that died (a crash, a kill) is deleted, unless it was there before Start.
 internal sealed class RecorderProcess : IDisposable
 {
@@ -196,6 +197,7 @@ internal sealed class RecorderProcess : IDisposable
 
     public void Dispose()
     {
+        stopping = true; // let go before Go: its end is "cancelled", not a recorder that failed
         if (process is null) return;
         try
         {
