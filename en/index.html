@@ -2,8 +2,8 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bloom: A Windows launcher in a single search line</title>
-<meta name="description" content="A free, open-source Windows launcher. Press the Win key to open a single search line for launching apps, calculations, finding files, and asking AI.">
+<title>Bloom: A Windows launcher with one search bar</title>
+<meta name="description" content="A free, open-source Windows launcher. Press the Win key to open one search bar for launching apps, calculations, finding files, and asking AI.">
 <link rel="icon" href="../assets/mark.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin="">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
@@ -141,7 +141,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .nav__links a:hover, .nav__links a[aria-current="true"] { color: var(--color-text); }
 .nav__menu { display: none; }
 .nav__end { justify-self: end; }
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .nav__bar { grid-template-columns: minmax(0, 1fr) auto auto; position: relative; }
   .nav__links {
     display: none; position: absolute; top: 72px; left: 0; right: 0; flex-direction: column; gap: 4px; padding: 12px;
@@ -506,6 +506,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .facts--2 { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .facts .node small, .addon--wide .lines small { margin-top: 4px; font-size: 14px; }
 .addon p, .facts .node small, .addon--wide .lines small, .does small, .dock__label { text-wrap: pretty; }
+.nav__end .btn { white-space: nowrap; }
 @media (min-width: 761px) and (max-width: 1000px) {
   .pics--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pics--3 .addon:last-child { grid-column: 1 / -1; display: grid; grid-template: 1fr auto auto 1fr / repeat(2, minmax(0, 1fr)); column-gap: calc(var(--gap) + 64px); }
@@ -670,7 +671,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 }
 .pick__list a:hover, .pick__list a:focus-visible { border-color: var(--color-line-2); background: var(--color-surface-2); outline: none; }
 .pick__list a.is-guess { border-color: rgba(255, 255, 255, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
-@media (max-width: 720px) { .lang__btn span { display: none; } .lang__btn { padding: 0 9px; } }
+@media (max-width: 960px) { .lang__btn span { display: none; } .lang__btn { padding: 0 9px; } }
 @media (prefers-reduced-motion: no-preference) {
   .pick:not([hidden]) { animation: pick-in 0.35s var(--ease-out); }
   .pick:not([hidden]) .pick__card { animation: pick-card 0.5s var(--ease-out); }
@@ -684,7 +685,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 <header class="nav">
   <div class="nav__bar">
     <a class="brand" href="#top" aria-label="Back to top of Bloom"><img src="../assets/mark.png" alt="" width="28" height="28">Bloom</a>
-    <nav class="nav__links" id="nav-links" aria-label="On this page"><a href="#quick">Quick AI</a> <a href="#ai">AI</a> <a href="#lens">Bloom Lens</a> <a href="#usage">Usage</a> <a href="#search">Search line</a> <a href="#addons">Add-ons</a></nav>
+    <nav class="nav__links" id="nav-links" aria-label="On this page"><a href="#quick">Quick AI</a> <a href="#ai">AI</a> <a href="#lens">Bloom Lens</a> <a href="#usage">Usage</a> <a href="#search">Search bar</a> <a href="#addons">Add-ons</a></nav>
     <button class="nav__menu" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button>
     <div class="nav__end"><div class="lang">
   <button class="lang__btn" type="button" aria-expanded="false" aria-controls="lang-menu" aria-label="Language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg><span>EN</span></button>
@@ -721,8 +722,8 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     </div>
     <canvas class="dust" aria-hidden="true"></canvas>
     <div class="wrap hero__in">
-      <h1 id="hero-title"><span class="line"><span>One <span class="winkey" role="img" aria-label="Win"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.4v7.4H0zM8.6 0H16v7.4H8.6zM0 8.6h7.4V16H0zM8.6 8.6H16V16H8.6z"></path></svg></span> key,</span></span><span class="line"><span>one search line.</span></span></h1>
-      <div class="beacon" role="group" aria-label="Search line example: Quick AI">
+      <h1 id="hero-title"><span class="line"><span>One <span class="winkey" role="img" aria-label="Win"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.4v7.4H0zM8.6 0H16v7.4H8.6zM0 8.6h7.4V16H0zM8.6 8.6H16V16H8.6z"></path></svg></span> key,</span></span><span class="line"><span>one search bar.</span></span></h1>
+      <div class="beacon" role="group" aria-label="Search bar example, Quick AI">
         <div class="launcher" data-beacon="">
           <div class="launcher__search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span class="beacon__q" data-beacon-q="">Schedule a meeting tomorrow at 3 PM</span><span class="live__caret" aria-hidden="true"></span></div>
           <div class="launcher__list"><div class="launcher__row is-on"><span class="launcher__ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"></path></svg></span><b>Ask AI</b><small>Claude · Sonnet</small></div></div>
@@ -730,7 +731,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
         </div>
         <p class="beacon__out" data-beacon-out=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg><b>Saved to Bloom Calendar</b></p>
       </div>
-      <p class="hero__lede">A launcher for Windows. Type in the search line and press Tab to get an instant answer from the Claude&nbsp;Code or Codex account signed in on this PC.</p>
+      <p class="hero__lede">A launcher for Windows. Type in the search bar and press Tab to get an instant answer from the Claude&nbsp;Code or Codex account signed in on this PC.</p>
       <p class="hero__note">App launching, calculations, and file search work right away without AI, or you can connect your own API key.</p>
       <div class="hero__actions">
         <a class="btn" data-dl="" href="https://github.com/hyeon1035298/Bloom/releases/latest/download/BloomLauncher-win-Setup.exe">
@@ -753,7 +754,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <img data-screen="more" src="../assets/en/more.webp" srcset="../assets/en/more-1000.webp 1000w, ../assets/en/more.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="Window layout list and input examples for paths, dates, world time, and app installation" loading="lazy">
           <img data-screen="settings" src="../assets/en/settings.webp" srcset="../assets/en/settings-1000.webp 1000w, ../assets/en/settings.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="General and Data pages in Settings" loading="lazy">
         </div>
-        <div class="live" role="group" aria-label="Search line example">
+        <div class="live" role="group" aria-label="Search bar example">
           <div class="live__item">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
             <span class="live__q"><span data-q="">5km to mi</span><span class="live__caret" aria-hidden="true"></span></span>
@@ -801,7 +802,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 
   <section class="sec qa" id="quick" aria-labelledby="qa-title">
     <div class="wrap">
-      <h2 id="qa-title" class="head head--lg">Ask right from the search line.<span>Just press Tab on whatever you typed in the search line to ask AI.</span></h2>
+      <h2 id="qa-title" class="head head--lg">Ask right from the search bar.<span>Just press Tab on whatever you typed in the search bar to ask AI.</span></h2>
       <div class="qa__stage win">
         <div class="qa__bar">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
@@ -951,7 +952,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <img src="../assets/en/space.webp" srcset="../assets/en/space-1000.webp 1000w, ../assets/en/space.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="Bloom Space Cleaner showing folder sizes as a block map alongside a list of large files" loading="lazy">
         </div>
       </div>
-      <p class="sec__note">Open Bloom Space Cleaner by typing space in the search line and pressing Enter.</p>
+      <p class="sec__note">Open Bloom Space Cleaner by typing space in the search bar and pressing Enter.</p>
     </div>
   </section>
 
@@ -1007,7 +1008,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       <div class="card addon addon--wide">
         <div>
           <div class="addon__pic" style="--ar:760/476"><img src="../assets/clips/find-en.webp" width="760" height="476" alt="Typing n and Space brings up the Naver shortcut with the Naver icon, typing release notes finds Chrome bookmarks, and holding Alt shows numbers 1 to 5 next to the results" loading="lazy"></div>
-          <h3>Bookmarks and files in the same search line</h3>
+          <h3>Bookmarks and files in the same search bar</h3>
         </div>
         <ul class="lines">
           <li><b>Bookmarks</b><small>Bookmarks from Chromium browsers like Chrome, Edge, and Whale show up in your results with their site icons.</small></li>
@@ -1016,7 +1017,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <li><b>Search result order</b><small>In Settings › Launcher › Search Result Order, you can drag to reorder the result sections shown in the launcher.</small></li>
         </ul>
       </div>
-      <p class="sec__note">Just type ? in an empty search line to see everything Bloom understands, sorted by category.</p>
+      <p class="sec__note">Just type ? in an empty search bar to see everything Bloom understands, sorted by category.</p>
     </div>
   </section>
 

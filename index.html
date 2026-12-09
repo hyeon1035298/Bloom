@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bloom: 검색줄 하나로 쓰는 Windows 런처</title>
-<meta name="description" content="Win 키 하나로 검색줄을 열어 앱 실행, 계산, 파일 찾기부터 AI 질문까지 한 줄에서 해결하는 무료 오픈 소스 Windows 런처입니다.">
+<title>Bloom: 검색창 하나로 쓰는 Windows 런처</title>
+<meta name="description" content="Win 키 하나로 검색창을 열어 앱 실행, 계산, 파일 찾기부터 AI 질문까지 한곳에서 해결하는 무료 오픈 소스 Windows 런처입니다.">
 <link rel="icon" href="assets/mark.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
@@ -142,7 +142,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .nav__links a:hover, .nav__links a[aria-current="true"] { color: var(--color-text); }
 .nav__menu { display: none; }
 .nav__end { justify-self: end; }
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .nav__bar { grid-template-columns: minmax(0, 1fr) auto auto; position: relative; }
   .nav__links {
     display: none; position: absolute; top: 72px; left: 0; right: 0; flex-direction: column; gap: 4px; padding: 12px;
@@ -507,6 +507,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .facts--2 { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .facts .node small, .addon--wide .lines small { margin-top: 4px; font-size: 14px; }
 .addon p, .facts .node small, .addon--wide .lines small, .does small, .dock__label { text-wrap: pretty; }
+.nav__end .btn { white-space: nowrap; }
 @media (min-width: 761px) and (max-width: 1000px) {
   .pics--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pics--3 .addon:last-child { grid-column: 1 / -1; display: grid; grid-template: 1fr auto auto 1fr / repeat(2, minmax(0, 1fr)); column-gap: calc(var(--gap) + 64px); }
@@ -672,7 +673,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 }
 .pick__list a:hover, .pick__list a:focus-visible { border-color: var(--color-line-2); background: var(--color-surface-2); outline: none; }
 .pick__list a.is-guess { border-color: rgba(255, 255, 255, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
-@media (max-width: 720px) { .lang__btn span { display: none; } .lang__btn { padding: 0 9px; } }
+@media (max-width: 960px) { .lang__btn span { display: none; } .lang__btn { padding: 0 9px; } }
 @media (prefers-reduced-motion: no-preference) {
   .pick:not([hidden]) { animation: pick-in 0.35s var(--ease-out); }
   .pick:not([hidden]) .pick__card { animation: pick-card 0.5s var(--ease-out); }
@@ -691,7 +692,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       <a href="#ai">AI 연동</a>
       <a href="#lens">Bloom Lens</a>
       <a href="#usage">사용량</a>
-      <a href="#search">검색줄</a>
+      <a href="#search">검색창</a>
       <a href="#addons">애드온</a>
     </nav>
     <button class="nav__menu" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="메뉴"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -730,8 +731,8 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     </div>
     <canvas class="dust" aria-hidden="true"></canvas>
     <div class="wrap hero__in">
-      <h1 id="hero-title"><span class="line"><span><span class="winkey" role="img" aria-label="Win"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.4v7.4H0zM8.6 0H16v7.4H8.6zM0 8.6h7.4V16H0zM8.6 8.6H16V16H8.6z"/></svg></span> 키 하나,</span></span><span class="line"><span>검색줄 한 줄.</span></span></h1>
-      <div class="beacon" role="group" aria-label="검색줄 예시: 빠른 AI">
+      <h1 id="hero-title"><span class="line"><span><span class="winkey" role="img" aria-label="Win"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.4v7.4H0zM8.6 0H16v7.4H8.6zM0 8.6h7.4V16H0zM8.6 8.6H16V16H8.6z"/></svg></span> 키 하나,</span></span><span class="line"><span>검색창 하나.</span></span></h1>
+      <div class="beacon" role="group" aria-label="검색창 예시, 빠른 AI">
         <div class="launcher" data-beacon>
           <div class="launcher__search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="beacon__q" data-beacon-q>내일 오후 3시 회의 잡아 줘</span><span class="live__caret" aria-hidden="true"></span></div>
           <div class="launcher__list"><div class="launcher__row is-on"><span class="launcher__ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span><b>AI에게 묻기</b><small>Claude · Sonnet</small></div></div>
@@ -739,7 +740,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
         </div>
         <p class="beacon__out" data-beacon-out><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><b>Bloom 캘린더에 저장</b></p>
       </div>
-      <p class="hero__lede">Windows용 런처입니다. 검색줄에 적고 Tab을 누르면, 이 PC에 로그인된 Claude&nbsp;Code나 Codex가 바로 답합니다.</p>
+      <p class="hero__lede">Windows용 런처입니다. 검색창에 적고 Tab을 누르면, 이 PC에 로그인된 Claude&nbsp;Code나 Codex가 바로 답합니다.</p>
       <p class="hero__note">AI 없이도 앱 실행, 계산, 파일 찾기는 바로 쓸 수 있고, API 키로 연결해도 됩니다.</p>
       <div class="hero__actions">
         <a class="btn" data-dl href="https://github.com/hyeon1035298/Bloom/releases/latest/download/BloomLauncher-win-Setup.exe">
@@ -762,7 +763,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <img data-screen="more" src="assets/more.webp" srcset="assets/more-1000.webp 1000w, assets/more.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="창 배치 목록과 경로, 날짜, 세계 시간, 앱 설치 입력 예시" loading="lazy">
           <img data-screen="settings" src="assets/settings.webp" srcset="assets/settings-1000.webp 1000w, assets/settings.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="설정의 일반 페이지와 데이터 페이지" loading="lazy">
         </div>
-        <div class="live" role="group" aria-label="검색줄 예시">
+        <div class="live" role="group" aria-label="검색창 예시">
           <div class="live__item">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <span class="live__q"><span data-q>5km to mi</span><span class="live__caret" aria-hidden="true"></span></span>
@@ -810,7 +811,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 
   <section class="sec qa" id="quick" aria-labelledby="qa-title">
     <div class="wrap">
-      <h2 id="qa-title" class="head head--lg">검색창에서 바로 질문.<span>검색줄에 적은 글 그대로 Tab만 눌러 AI에게 물어보세요.</span></h2>
+      <h2 id="qa-title" class="head head--lg">검색창에서 바로 질문.<span>검색창에 적은 글 그대로 Tab만 눌러 AI에게 물어보세요.</span></h2>
       <div class="qa__stage win">
         <div class="qa__bar">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -969,7 +970,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <img src="assets/space.webp" srcset="assets/space-1000.webp 1000w, assets/space.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="폴더 크기를 사각형 지도로 보여 주는 Bloom Space Cleaner와 큰 파일 목록" loading="lazy">
         </div>
       </div>
-      <p class="sec__note">Bloom Space Cleaner는 검색줄에 space를 적고 Enter를 누르면 열립니다.</p>
+      <p class="sec__note">Bloom Space Cleaner는 검색창에 space를 적고 Enter를 누르면 열립니다.</p>
     </div>
   </section>
 
@@ -1032,7 +1033,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       <div class="card addon addon--wide">
         <div>
           <div class="addon__pic" style="--ar:760/476"><img src="assets/clips/find-ko.webp" width="760" height="476" alt="n과 스페이스를 입력하면 네이버 바로 가기가 네이버 아이콘과 함께 뜨고, 릴리스 노트를 입력하면 Chrome 북마크가 검색되며, Alt를 누르면 결과 옆에 1부터 5까지 번호가 표시되는 모습" loading="lazy"></div>
-          <h3>북마크와 파일도 같은 줄에서</h3>
+          <h3>북마크와 파일도 같은 검색창에서</h3>
         </div>
         <ul class="lines">
           <li><b>북마크</b><small>Chrome, Edge, 웨일 같은 Chromium 브라우저의 북마크가 사이트 아이콘과 함께 검색 결과에 나옵니다.</small></li>
@@ -1041,7 +1042,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <li><b>검색 결과 순서</b><small>설정 › 런처 › 검색 결과 순서에서 런처에 나오는 칸의 순서를 끌어서 바꿀 수 있습니다.</small></li>
         </ul>
       </div>
-      <p class="sec__note">빈 검색줄에 ?만 적어 보세요. Bloom이 알아듣는 표현을 종류별로 보여 줍니다.</p>
+      <p class="sec__note">빈 검색창에 ?만 적어 보세요. Bloom이 알아듣는 표현을 종류별로 보여 줍니다.</p>
     </div>
   </section>
 

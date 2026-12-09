@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bloom：一行搜索栏搞定一切的 Windows 启动器</title>
-<meta name="description" content="一款免费开源的 Windows 启动器，按一下 Win 键即可打开搜索栏，在一行里搞定启动应用、计算、查找文件与 AI 提问。">
+<title>Bloom：一个搜索栏搞定一切的 Windows 启动器</title>
+<meta name="description" content="一款免费开源的 Windows 启动器，按一下 Win 键即可打开搜索栏，直接搞定启动应用、计算、查找文件与 AI 提问。">
 <link rel="icon" href="../assets/mark.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin="">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
@@ -141,7 +141,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .nav__links a:hover, .nav__links a[aria-current="true"] { color: var(--color-text); }
 .nav__menu { display: none; }
 .nav__end { justify-self: end; }
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .nav__bar { grid-template-columns: minmax(0, 1fr) auto auto; position: relative; }
   .nav__links {
     display: none; position: absolute; top: 72px; left: 0; right: 0; flex-direction: column; gap: 4px; padding: 12px;
@@ -506,6 +506,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .facts--2 { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .facts .node small, .addon--wide .lines small { margin-top: 4px; font-size: 14px; }
 .addon p, .facts .node small, .addon--wide .lines small, .does small, .dock__label { text-wrap: pretty; }
+.nav__end .btn { white-space: nowrap; }
 @media (min-width: 761px) and (max-width: 1000px) {
   .pics--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pics--3 .addon:last-child { grid-column: 1 / -1; display: grid; grid-template: 1fr auto auto 1fr / repeat(2, minmax(0, 1fr)); column-gap: calc(var(--gap) + 64px); }
@@ -670,7 +671,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 }
 .pick__list a:hover, .pick__list a:focus-visible { border-color: var(--color-line-2); background: var(--color-surface-2); outline: none; }
 .pick__list a.is-guess { border-color: rgba(255, 255, 255, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
-@media (max-width: 720px) { .lang__btn span { display: none; } .lang__btn { padding: 0 9px; } }
+@media (max-width: 960px) { .lang__btn span { display: none; } .lang__btn { padding: 0 9px; } }
 @media (prefers-reduced-motion: no-preference) {
   .pick:not([hidden]) { animation: pick-in 0.35s var(--ease-out); }
   .pick:not([hidden]) .pick__card { animation: pick-card 0.5s var(--ease-out); }
@@ -721,8 +722,8 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
     </div>
     <canvas class="dust" aria-hidden="true"></canvas>
     <div class="wrap hero__in">
-      <h1 id="hero-title"><span class="line"><span>一个 <span class="winkey" role="img" aria-label="Win"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.4v7.4H0zM8.6 0H16v7.4H8.6zM0 8.6h7.4V16H0zM8.6 8.6H16V16H8.6z"></path></svg></span> 键，</span></span><span class="line"><span>一行搜索栏。</span></span></h1>
-      <div class="beacon" role="group" aria-label="搜索栏示例：快速 AI">
+      <h1 id="hero-title"><span class="line"><span>一个 <span class="winkey" role="img" aria-label="Win"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.4v7.4H0zM8.6 0H16v7.4H8.6zM0 8.6h7.4V16H0zM8.6 8.6H16V16H8.6z"></path></svg></span> 键，</span></span><span class="line"><span>一个搜索栏。</span></span></h1>
+      <div class="beacon" role="group" aria-label="搜索栏示例，快速 AI">
         <div class="launcher" data-beacon="">
           <div class="launcher__search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span class="beacon__q" data-beacon-q="">帮我安排明天下午 3 点的会议</span><span class="live__caret" aria-hidden="true"></span></div>
           <div class="launcher__list"><div class="launcher__row is-on"><span class="launcher__ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"></path></svg></span><b>问 AI</b><small>Claude · Sonnet</small></div></div>
