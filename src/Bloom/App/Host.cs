@@ -546,13 +546,21 @@ internal sealed partial class Host
         Window.Summon(Opt.Display, mode, text);
     }
 
+    private int summonQueued; // 1 while a key's Summon waits for the UI thread
+
     /// A key's own Summon (hook thread or hotkey): the key is marked for SummonTrace, efficiency mode ends on this
-    /// thread already, the opening runs on the UI thread.
+    /// thread already, the opening runs on the UI thread. A tap while one still waits for a busy UI thread is dropped:
+    /// queued too, the second would close the launcher the first had just opened.
     private void SummonByKey()
     {
+        if (Interlocked.Exchange(ref summonQueued, 1) == 1) return;
         SummonTrace.Key();
         EcoMode.Off();
-        ui.BeginInvoke(Summon);
+        ui.BeginInvoke(() =>
+        {
+            Volatile.Write(ref summonQueued, 0);
+            Summon();
+        });
     }
 
     // ── hotkeys ─────────────────────────────────────────────────────────────────────────────────
@@ -1039,12 +1047,13 @@ internal sealed partial class Host
         Quitting = true;
         Log.Write("quit");
         Step("signals", Program.StopListening); // another start now waits for this one to end instead of telling it (Program.Main)
+        // the Win key goes back to Windows first: a tap while the saving below runs opens Start, not a launcher that is ending
+        Step("win key", () => winKey?.Dispose());
+        Step("win key helper", () => winKeyAdmin?.Dispose());
         EcoMode.Off(); // the saving below runs at full speed
         Step("schedule", StopSchedule);
         stalls?.Dispose(); // the saving and shutting down below may hold the UI thread on purpose
         WriteAndLetGo(save);
-        Step("win key", () => winKey?.Dispose());
-        Step("win key helper", () => winKeyAdmin?.Dispose());
         Step("toasts", WindowsToasts.Stop); // PillTaskbar shows Windows' banners again
         Step("run card", RunCardLink.Stop);
         Step("t3", T3Link.Stop);
