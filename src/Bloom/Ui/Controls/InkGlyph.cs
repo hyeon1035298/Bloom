@@ -99,15 +99,20 @@ internal sealed class InkGlyph : TextBlock
         if (shift.Y != dy) shift.Y = dy;
     }
 
-    /// The glyph's outline box in dips from its origin (kept per glyph and size).
+    /// The glyph's outline box in dips from its origin (kept per glyph and size, shared by every UI thread: the screen
+    /// capture builds its bar on a thread of its own).
     private Rect Outline()
     {
         var key = (FontFamily.Source, FontSize, Text);
-        if (Ink.TryGetValue(key, out var ink)) return ink;
+        lock (Ink)
+            if (Ink.TryGetValue(key, out var hit)) return hit;
         var ft = new FormattedText(Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily, FontStyle, FontWeight, FontStretch), FontSize, Brushes.Black, 1.0);
-        ink = ft.BuildGeometry(new Point(0, 0)).Bounds;
-        if (Ink.Count > 2000) Ink.Clear();
-        Ink[key] = ink;
+        var ink = ft.BuildGeometry(new Point(0, 0)).Bounds;
+        lock (Ink)
+        {
+            if (Ink.Count > 2000) Ink.Clear();
+            Ink[key] = ink;
+        }
         return ink;
     }
 }
