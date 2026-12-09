@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using Bloom.Ai;
@@ -275,6 +276,29 @@ internal sealed class BloomTools : IPcTools
 
     private Task<T> OnUi<T>(Func<T> f) => ui.InvokeAsync(f).Task;
 
+    /// A file action on a thread of its own, never the UI thread: a path on a sleeping NAS or a dropped mapped drive
+    /// answers only after Windows' network timeout. STA, as the shell's file operation may hand work to COM shell
+    /// extensions; not a background thread, so a Bloom quitting meanwhile still finishes what it started.
+    private static Task<string> OnFileThread(Func<string> f)
+    {
+        var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                done.SetResult(f());
+            }
+            catch (Exception e) // the call's error, as Call reports it
+            {
+                done.SetException(e);
+            }
+        })
+        { IsBackground = false, Name = "pc file action" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
     private static string FileName(string path) => Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } n ? n : path;
 
     /// " (C:\…\Downloads)": the folder a file is in, its end kept when the path is long.
@@ -289,7 +313,7 @@ internal sealed class BloomTools : IPcTools
         new("find_timers", "look", (q, _) => Look("timers", q), (_, _) => Tr("타이머 보기", "View timers")),
         new("find_commands", "look", (q, _) => Look("commands", q), (_, _) => Tr("사용자 명령 보기", "View custom commands")),
         new("find_notes", "look", (q, _) => OnUi(() => FindNotes(q)), (q, _) => Tr($"메모 찾기: {q}", $"Find notes: {q}").TrimEnd(' ', ':')),
-        new("open", "open", (q, _) => OnUi(() => Open(q)).Unwrap(), (q, _) => Runs(q) ? Tr($"파일 실행: {Clip(q)}", $"Run file: {Clip(q)}") : Tr($"열기: {Clip(q)}", $"Open: {Clip(q)}")),
+        new("open", "open", (q, _) => Open(q), (q, _) => Runs(q) ? Tr($"파일 실행: {Clip(q)}", $"Run file: {Clip(q)}") : Tr($"열기: {Clip(q)}", $"Open: {Clip(q)}")),
         new("run_line", "open", (q, _) => OnUi(() => RunLine(q)), (q, _) => Tr($"Bloom에서 실행: {Clip(q)}", $"Run in Bloom: {Clip(q)}")),
         new("run_command", "open", (q, to) => OnUi(() => RunCommand(q, to)), (q, to) => Tr($"사용자 명령 실행: {q} {Clip(to, 40)}", $"Run custom command: {q} {Clip(to, 40)}").Trim()),
         new("note", "bloom", (q, to) => OnUi(() => WriteNote(q, to)), (q, to) => to.Trim().Length > 0
@@ -297,10 +321,10 @@ internal sealed class BloomTools : IPcTools
             : Tr($"새 메모: {Clip(Line(q), 50)}", $"New note: {Clip(Line(q), 50)}")),
         new("timer", "bloom", (q, to) => OnUi(() => StartTimer(q, to)), (q, to) => Tr($"타이머: {q} {Clip(to, 30)}", $"Timer: {q} {Clip(to, 30)}").Trim()),
         new("event", "bloom", (q, to) => OnUi(() => AddEvent(q, to)), (q, to) => Tr($"일정: {to} {Clip(q, 40)}", $"Event: {to} {Clip(q, 40)}")),
-        new("rename", "files", (q, to) => OnUi(() => FileAct("rename", q, to)), (q, to) => Tr($"이름 바꾸기: {FileName(q)} → {Clip(to)}", $"Rename: {FileName(q)} → {Clip(to)}")),
-        new("move", "files", (q, to) => OnUi(() => FileAct("move", q, to)), (q, to) => Tr($"옮기기: {FileName(q)} → {Clip(to)}", $"Move: {FileName(q)} → {Clip(to)}")),
-        new("copy", "files", (q, to) => OnUi(() => FileAct("copy", q, to)), (q, to) => Tr($"복사: {FileName(q)} → {Clip(to)}", $"Copy: {FileName(q)} → {Clip(to)}")),
-        new("recycle", "files", (q, _) => OnUi(() => FileAct("recycle", q, "")), (q, _) => Tr($"휴지통으로: {FileName(q)}{InFolder(q)}", $"Move to Recycle Bin: {FileName(q)}{InFolder(q)}")),
+        new("rename", "files", (q, to) => OnFileThread(() => FileAct("rename", q, to)), (q, to) => Tr($"이름 바꾸기: {FileName(q)} → {Clip(to)}", $"Rename: {FileName(q)} → {Clip(to)}")),
+        new("move", "files", (q, to) => OnFileThread(() => FileAct("move", q, to)), (q, to) => Tr($"옮기기: {FileName(q)} → {Clip(to)}", $"Move: {FileName(q)} → {Clip(to)}")),
+        new("copy", "files", (q, to) => OnFileThread(() => FileAct("copy", q, to)), (q, to) => Tr($"복사: {FileName(q)} → {Clip(to)}", $"Copy: {FileName(q)} → {Clip(to)}")),
+        new("recycle", "files", (q, _) => OnFileThread(() => FileAct("recycle", q, "")), (q, _) => Tr($"휴지통으로: {FileName(q)}{InFolder(q)}", $"Move to Recycle Bin: {FileName(q)}{InFolder(q)}")),
         new("clip_read", "clip", (_, _) => OnUi(() => host.ClipText() is { Length: > 0 } t ? t : "No text on the clipboard."), (_, _) => Tr("클립보드 읽기", "Read clipboard")),
         new("clip_write", "clip", (q, _) => OnUi(() =>
         {
@@ -446,22 +470,31 @@ internal sealed class BloomTools : IPcTools
         return Directory.Exists(path) ? path : throw new ArgumentException($"There is no folder at {path}.");
     }
 
+    /// Whether the target is a file or folder is looked at off the UI thread (a path on a sleeping NAS or a dropped mapped
+    /// drive answers only after Windows' network timeout); the opening itself runs on it.
     private async Task<string> Open(string target)
     {
         target = target.Trim().Trim('"');
+        string path = Environment.ExpandEnvironmentVariables(target);
+        var (file, there) = Web.AsUrl(target) is null ? await Task.Run(() => File.Exists(path) ? (true, true) : (false, Directory.Exists(path))) : (false, false);
+        return await OnUi(() => Open(target, path, file, there)).Unwrap();
+    }
+
+    /// `file`: `path` is a file; `there`: a file or a folder.
+    private async Task<string> Open(string target, string path, bool file, bool there)
+    {
         if (Web.AsUrl(target) is { } url)
         {
             Web.Open(url);
             return $"Opened {url} in the browser.";
         }
-        string path = Environment.ExpandEnvironmentVariables(target);
         // a script or program in Bloom's AI folders was written by an AI: shown, never run (the user can run it from there)
-        if (Runs(target) && InAiFolder(path) && File.Exists(path))
+        if (Runs(target) && InAiFolder(path) && file)
         {
             Launch.Reveal(path);
             return $"Not run: {path} is a file an AI wrote that would run when opened. It is shown in its folder instead; the user can run it themselves.";
         }
-        if (File.Exists(path) || Directory.Exists(path)) return await Launch.Start(path) ? $"Opened {path}." : $"Couldn't open {path}.";
+        if (there) return await Launch.Start(path) ? $"Opened {path}." : $"Couldn't open {path}.";
         var q = new Query(target);
         var app = host.Apps.Apps.Select(x => (x, score: Matcher.Score(q, x.Match))).Where(x => x.score > 0).OrderByDescending(x => x.score).Select(x => x.x).FirstOrDefault();
         if (app is null) return $"No app, file or address matches \"{target}\".";
