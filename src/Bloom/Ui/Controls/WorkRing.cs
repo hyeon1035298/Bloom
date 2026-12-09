@@ -8,12 +8,15 @@ using System.Windows.Shapes;
 namespace Bloom.Ui;
 
 /// The small mark of something running: a faint ring with a quarter of it in `ink` going round. It turns only while on
-/// screen (a hidden window's animations still tick) and stands still where 설정 > 성능 keeps things from moving.
+/// screen (a hidden or minimized window's animations still tick) and stands still where 설정 > 성능 keeps things from
+/// moving.
 internal sealed class WorkRing : Grid
 {
     private const double TrackOpacity = 0.3, TurnMs = 1100;
 
     private readonly RotateTransform turn;
+    private readonly MinimizedWatch window;
+    private bool turning;
 
     public WorkRing(double size, double thickness, Brush ink)
     {
@@ -36,12 +39,17 @@ internal sealed class WorkRing : Grid
             Data = new PathGeometry([quarter]),
             RenderTransform = turn,
         });
+        window = new MinimizedWatch(this, Spin);
         IsVisibleChanged += (_, _) => Spin();
     }
 
+    /// Started or stopped as it comes on screen or leaves it; a window maximized or restored leaves a turning ring as it is.
     private void Spin()
     {
-        if (!IsVisible || !Motion.Moves)
+        bool go = IsVisible && !window.Minimized && Motion.Moves;
+        if (go == turning) return;
+        turning = go;
+        if (!go)
         {
             turn.BeginAnimation(RotateTransform.AngleProperty, null);
             return;

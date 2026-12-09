@@ -12,6 +12,7 @@ internal sealed class WorkLine : Canvas
 {
     private readonly Rectangle seg;
     private readonly TranslateTransform move = new();
+    private readonly MinimizedWatch window;
     private bool on;
 
     public WorkLine()
@@ -23,15 +24,21 @@ internal sealed class WorkLine : Canvas
         Children.Add(seg);
         SizeChanged += (_, _) =>
         {
-            if (on && IsVisible) Run();
+            if (on && OnScreen) Run();
         };
-        // a hidden window draws nothing, but its animations still tick: the sweep runs only while the line is on screen
-        IsVisibleChanged += (_, _) =>
-        {
-            if (!on) return;
-            if (IsVisible) Run();
-            else Rest();
-        };
+        // a hidden or minimized window draws nothing, but its animations still tick: the sweep runs only while the line
+        // is on screen, and a window maximized or restored leaves a running sweep as it is
+        IsVisibleChanged += (_, _) => Shown();
+        window = new MinimizedWatch(this, Shown);
+    }
+
+    private bool OnScreen => IsVisible && !window.Minimized;
+
+    private void Shown()
+    {
+        if (!on || OnScreen == (seg.Visibility == Visibility.Visible)) return;
+        if (OnScreen) Run();
+        else Rest();
     }
 
     public bool Working
@@ -41,7 +48,7 @@ internal sealed class WorkLine : Canvas
         {
             if (on == value) return;
             on = value;
-            if (on && IsVisible) Run();
+            if (on && OnScreen) Run();
             else Rest();
         }
     }
