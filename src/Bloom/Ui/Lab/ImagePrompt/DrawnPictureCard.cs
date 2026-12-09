@@ -16,6 +16,9 @@ internal sealed class DrawnPictureCard : StackPanel
 {
     private const double PictureHeight = 280, PictureWidthMax = 240;
 
+    /// The picture is decoded no wider than the card shows it at 200 % display scaling.
+    private const int DecodeWidth = (int)(PictureWidthMax * 2);
+
     private readonly string file;
     private readonly ILabHost host;
 
@@ -23,7 +26,7 @@ internal sealed class DrawnPictureCard : StackPanel
     {
         this.host = host;
         file = Path.Combine(session.Folder, result.Path);
-        var picture = new ReferencePicture(file) { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left, MaxHeight = PictureHeight, MaxWidth = PictureWidthMax };
+        var picture = new ReferencePicture(file, DecodeWidth) { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left, MaxHeight = PictureHeight, MaxWidth = PictureWidthMax };
         picture.MouseLeftButtonUp += (_, e) =>
         {
             host.Open(file);

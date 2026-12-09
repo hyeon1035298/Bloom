@@ -20,9 +20,10 @@ internal sealed class ReferencePicture : FrameworkElement
     private readonly BitmapSource? picture;
     private bool grid;
 
-    public ReferencePicture(string file)
+    /// `decodeWidth`: decoded no wider than this (a small place asks for less than DecodeWidthMax).
+    public ReferencePicture(string file, int decodeWidth = DecodeWidthMax)
     {
-        picture = PictureFiles.Load(file, DecodeWidthMax);
+        picture = PictureFiles.Load(file, decodeWidth);
         SnapsToDevicePixels = true;
     }
 
