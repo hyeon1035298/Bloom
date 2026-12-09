@@ -156,7 +156,8 @@ internal static partial class Calculator
     public static string? KoreanReading(double x)
     {
         double ax = Math.Abs(x);
-        if (En || ax < 10_000 || ax >= 1e20 || Math.Abs(x - Math.Round(x)) > 1e-9) return null;
+        // 9e18 stays under long.MaxValue (about 9.22e18), past which the cast below would saturate
+        if (En || ax < 10_000 || ax >= 9e18 || Math.Abs(x - Math.Round(x)) > 1e-9) return null;
         long n = (long)Math.Round(ax);
         var parts = new List<string>();
         long jo = n / 1_000_000_000_000, eok = n / 100_000_000 % 10_000, man = n / 10_000 % 10_000, rest = n % 10_000;
