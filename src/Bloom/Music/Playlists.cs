@@ -62,7 +62,8 @@ internal static class Playlists
         {
             Directory.CreateDirectory(Folder);
             string path = Path.Combine(Folder, file + ".m3u8");
-            File.WriteAllText(path, M3u.Write(tracks), new UTF8Encoding(false));
+            // staged and swapped in: a write that fails leaves the list of that name as it was
+            AtomicFile.WriteBytes(path, new UTF8Encoding(false).GetBytes(M3u.Write(tracks)), durable: true);
             return path;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
