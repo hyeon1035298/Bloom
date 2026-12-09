@@ -1233,7 +1233,7 @@ Bloom · Link	Bloom · 链接
 Link blocked	未打开链接
 Image {0}×{1}	图像 {0}×{1}
 {0} and {1} more	{0} 等共 {1} 项
-{0:#,0} chars · {1} lines	{0} 字 · {1} 行
+{0:#,0} chars · {1} lines	{0:#,0} 字 · {1} 行
 Sign-in required · Sign in to Codex	需要登录 · 请在 Codex 中登录
 Sign-in required · Sign in to Antigravity CLI	需要登录 · 请在 Antigravity CLI 中登录
 Sign-in required · Sign in to Claude Code	需要登录 · 请在 Claude Code 中登录
@@ -1543,7 +1543,7 @@ Read in {0}	已按{0}识别
 {0} · 1 call	{0} · 调用 1 次
 {0} · {1} calls	{0} · 调用 {1} 次
  · Paused	 · 已暂停
- · Reading every {0:0.#}s	 · 每 {0} 秒读取一次
+ · Reading every {0:0.#}s	 · 每 {0:0.#} 秒读取一次
 Translating…	正在翻译…
 No Input	无输入
 Minimum interval is 30 minutes	最短间隔为 30 分钟
@@ -1750,22 +1750,22 @@ Up (Backspace)	向上 (Backspace)
 Select Folder…	选择文件夹…
 Rescan (F5)	重新扫描 (F5)
 Large Files	大文件
-  ·  {0:#,0} files	  ·  {0} 个文件
+  ·  {0:#,0} files	  ·  {0:#,0} 个文件
 Scanning	正在扫描
 Scan complete	扫描完成
-{0} · {1} · {2:#,0} folders · {3:0.0}s · {4:#,0} unreadable folders	{0} · {1} · {2} 个文件夹 · {3} 秒 · {4} 个文件夹读取失败
-{0} · {1} · {2:#,0} folders · {3:0.0}s	{0} · {1} · {2} 个文件夹 · {3} 秒
+{0} · {1} · {2:#,0} folders · {3:0.0}s · {4:#,0} unreadable folders	{0} · {1} · {2:#,0} 个文件夹 · {3:0.0} 秒 · {4:#,0} 个文件夹读取失败
+{0} · {1} · {2:#,0} folders · {3:0.0}s	{0} · {1} · {2:#,0} 个文件夹 · {3:0.0} 秒
 {0}  {1}Free {2} / {3}	{0}  {1}可用空间 {2} / {3}
 Select Folder to Analyze Size	选择要查看大小的文件夹
 Large Files · in {0}	大文件 · 位于 {0}
 Open This Folder	进入此文件夹
 Show in Explorer	在资源管理器中显示
 Move to Recycle Bin…	移至回收站…
-Folder ‘{0}’ ({1:#,0} files, {2})	‘{0}’ 文件夹（{1} 个文件，{2}）
+Folder ‘{0}’ ({1:#,0} files, {2})	‘{0}’ 文件夹（{1:#,0} 个文件，{2}）
 {0} — Move to Recycle Bin	{0} — 移至回收站
 You can restore it from the Recycle Bin. If it is too large for the Recycle Bin, Windows will show a confirmation dialog.	您可以从回收站中还原。如果文件过大无法放入回收站，将会显示 Windows 确认对话框。
 Moved to Recycle Bin: {0}	已移至回收站：{0}
-{0:#,0} small files	{0} 个小文件
+{0:#,0} small files	{0:#,0} 个小文件
 Scanning…	正在读取…
 Search actions…	搜索操作…
 Open source {0}	开源 {0}
@@ -1805,7 +1805,7 @@ Save File	保存文件
 Continued in T3 · {0}	已在 T3 中继续 · {0}
 Open thread	打开线程
 Tokens: {0} in · {1} out	Token 输入 {0} · 输出 {1}
-Chat total: {0:N0} in · {1:N0} out tokens	当前对话总计：输入 {0} · 输出 {1} Token
+Chat total: {0:N0} in · {1:N0} out tokens	当前对话总计：输入 {0:N0} · 输出 {1:N0} Token
 Ask about this screen	询问关于此画面的问题
 Press Enter while empty to describe the screen · Uses 1 request per question	输入框为空时按 Enter 可描述画面 · 每次提问消耗 1 次额度
 Ask anything	有问题尽管问
@@ -1865,7 +1865,7 @@ Window too narrow, showing {0}	窗口较窄，显示为{0}列
 Last updated	上次更新时间
 Signed out — could not fetch usage	登录已失效，无法获取用量
 Sign In Again	重新登录
- · Resets {0:M/d HH:mm}	 · {0} 重置
+ · Resets {0:M/d HH:mm}	 · {0:M/d HH:mm} 重置
 Soon	即将
 Sun	日
 Mon	一
@@ -2011,7 +2011,7 @@ Message · Shift+Enter for a new line	输入消息 · Shift+Enter 换行
 Answer the question or send a follow-up	回答问题或继续发送消息
 Steer or add to the current turn	补充说明 · 将加入当前轮次
 Follow up in T3 thread	在 T3 线程中继续发送
-Context used: {0:0.#}% · omp automatically compacts the chat when it gets long	模型上下文占用 {0}% · 对话较长时 omp 会自动摘要压缩
+Context used: {0:0.#}% · omp automatically compacts the chat when it gets long	模型上下文占用 {0:0.#}% · 对话较长时 omp 会自动摘要压缩
 Context usage — shown after the next reply finishes · omp automatically compacts long chats	模型记忆的对话量 — 将在下次回复完成后显示 · 对话较长时 omp 会自动摘要压缩
 Compacting…	正在整理…
 Compact	整理
@@ -2413,7 +2413,7 @@ Reset to Default (App Icons Inside)	恢复默认 (显示内部应用图标)
 ‘{0}’ Icon	‘{0}’图标
 Select File for Folder Icon	选择用作文件夹图标的文件
 Images · Icons · Programs|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.ico;*.exe;*.lnk|All Files|*.*	图像 · 图标 · 程序|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.ico;*.exe;*.lnk|所有文件|*.*
-Size {0:0}%	大小 {0}%
+Size {0:0}%	大小 {0:0}%
 Dock Tool (Ctrl+J)	停靠工具 (Ctrl+J)
 Attach files or images — Ctrl+O, paste, or drag and drop	添加文件或图片 — Ctrl+O，也支持粘贴或拖放
 Settings (Ctrl+,)	设置 (Ctrl+,)
@@ -2846,7 +2846,7 @@ Renders the UI using the GPU. On some PCs, the screen may stutter or freeze for 
 Takes effect after restart	重启后生效
 Bloom needs to restart to apply the GPU rendering setting.	需要重启 Bloom 以应用 GPU 渲染设置。
 Current Bloom Memory Usage	Bloom 当前内存占用
-{0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0} MB · 全部关闭时约 80 MB，开启各项功能所增加的占用已在对应设置中注明
+{0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0:0} MB · 全部关闭时约 80 MB，开启各项功能所增加的占用已在对应设置中注明
 Launcher	启动器
 Home view when the search bar is empty, and search results	搜索栏为空时的主页与搜索结果
 Reorder by dragging, ▲▼, or Ctrl+↑↓	通过拖动、▲▼ 或 Ctrl+↑↓ 调整顺序
@@ -3419,3 +3419,8 @@ Google does not publicly offer this method, and its terms do not allow this use.
 Google may stop this from working without notice, and frequent use can temporarily block your IP.	Google 可能不经通知就停用此方式，频繁使用还可能导致 IP 被暂时封禁。
 It works without signing in to a Google account, and no account details are sent.	发送时无需登录 Google 账号，也不会附带任何账号信息。
 Use Google Lens	使用 Google 智能镜头
+tokens	Token
+was	原为
+notepad	记事本
+Pick any	可多选
+Not connected	未连接

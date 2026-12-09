@@ -222,11 +222,11 @@ internal static partial class Captures
     private static Notice SampleDone(string tool, string task, int minutes)
     {
         string took = Notices.Span(TimeSpan.FromMinutes(minutes));
-        return new Notice("done", $"{tool} · {Tr("작업 완료", "Done")}", task, Tr($"소요 시간 {took}", $"Duration: {took}"));
+        return new Notice("done", $"{tool} · {Tr("작업 완료", "Completed")}", task, Tr($"소요 시간 {took}", $"Duration: {took}"));
     }
 
     private static Notice SampleWaiting(string tool, string task, string key) =>
-        new("waiting", $"{tool} · {Tr("승인 대기", "Needs approval")}", task, Tr("승인 대기", "Awaiting approval"), key);
+        new("waiting", $"{tool} · {Tr("승인 대기", "Awaiting approval")}", task, Tr("승인 대기", "Awaiting approval"), key);
 
     // AskUserQuestion's card as ClaudeApprovals words it: one question to pick one, one to pick several
     private static Notice SampleQuestion() =>
@@ -249,7 +249,7 @@ internal static partial class Captures
     private static Notice SampleLimit(string who, string limit, int left, TimeSpan resets)
     {
         string when = Notices.Span(resets);
-        return new Notice("limit", $"{who} · {Tr("한도 임박", "Limit near")}", Tr($"{limit} 한도 {left}% 남음", $"{left}% of {limit} limit remaining"), Tr($"{when} 뒤 초기화", $"Resets in {when}"));
+        return new Notice("limit", $"{who} · {Tr("한도 임박", "Limit almost reached")}", Tr($"{limit} 한도 {left}% 남음", $"{left}% of {limit} limit remaining"), Tr($"{when} 뒤 초기화", $"Resets in {when}"));
     }
 
     private static Notice SampleRecover(string who, string limit) =>

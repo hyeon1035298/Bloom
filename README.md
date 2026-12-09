@@ -84,7 +84,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 - When the search line is empty, the home view appears below it with your favorites, AI usage, this week's schedule, timers, notes, and media player.
 - The AI usage block shows how much of your 5-hour and weekly quota is left for each Claude and ChatGPT account. You can add multiple accounts and monitor them side by side.
-- The token block counts your local Claude Code and Codex usage logs on this PC and estimates what those tokens would cost at standard API rates. It is off by default and can be turned on whenever you need it.
+- The token block counts your local Claude Code, Codex, and Antigravity usage logs on this PC and estimates what those tokens would cost at standard API rates. It is off by default and can be turned on whenever you need it.
 - Press Ctrl+E to rearrange blocks on the home view, hide ones you don't need, or bring them back.
 - In Edit Home (Ctrl+E), split the home into 1, 2, or 3 columns and add Design Lab blocks that start an experiment when you drop or paste a file on them.
 
@@ -92,7 +92,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 <img src="docs/media/en/lens.webp" alt="A Japanese message on the screen picked with Bloom Lens and translated into English on a card">
 
-- Press Bloom Lens (Ctrl+Alt+L), drag to select a region of the screen, and press a number key to choose what to do: `1` ask, `2` translate, `3` copy text, `4` live translation, `5` pin on screen, `6` capture, or `7` color palette.
+- Press Bloom Lens (Ctrl+Alt+L), drag to select a region of the screen, and press a number key to choose what to do, `1` ask, `2` translate, `3` copy text, `4` live translation, `5` pin on screen, `6` capture, `7` color palette, `8` screen recording, or `9` Google image search.
 - Frequently used actions—translate (Ctrl+Alt+T) and copy text (Ctrl+Alt+O)—also have their own direct shortcuts.
 - Use the color picker to sample any pixel on screen and see its HEX, RGB, and HSL values along with text contrast ratios.
 - The color palette extracts the dominant colors from the selected screen area, calculated locally on your PC without using AI.
@@ -134,7 +134,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 <img src="docs/media/en/addons.webp" alt="Settings › Add-ons with the taskbar folders editor and a preview of the pill taskbar">
 
-Add-ons are separate programs that you can download, verify, and run from within Bloom. Their code is not built into Bloom itself, and the five official add-ons currently available are released under GPL-3.0 in their own source repositories.
+Add-ons are separate programs that you can download, verify, and run from within Bloom. Their code is not built into Bloom itself, and the six official add-ons currently available are released under GPL-3.0 in their own source repositories.
 
 ### Taskbar (PillTaskbar)
 
@@ -174,10 +174,17 @@ When you use multiple monitors, pressing Alt+Tab opens the window switcher on th
 - Turn on the coffee cup next to the clock and the PC and screen stay awake.
 - Keep it on until you turn it off or for a set time. Right-click the cup to turn it on or off.
 
+### Task Cards
+
+<img src="docs/media/en/addon-runcard.webp" alt="Task Cards expanding with an approval prompt, where clicking 'Allow' answers Claude Code directly without switching to the terminal">
+
+- While Claude Code sessions are working, a small pill floats at the side of your screen for each one, showing what it's doing and how long it's been running. Hover over it to expand a card showing which step it's on and the recent steps.
+- When an approval request or a question from Claude comes in, the card expands on its own so you can approve it or pick an answer right there without switching to the terminal.
+
 ### How add-ons are installed
 
 - Download any add-on with a single button in Settings › Add-ons.
-- Bloom installs the downloaded file only if it matches the SHA-256 hash pinned in the app.
+- Bloom installs the downloaded file only if it matches the SHA-256 value listed in its GitHub release.
 - Newly downloaded add-ons start turned off, and turning one on first explains what the program does.
 - Bloom checks for updates to your add-ons when you turn them on and whenever Bloom starts.
 - If an add-on ever causes an issue, hold Shift while starting Bloom to skip all add-ons for that session.
@@ -205,7 +212,7 @@ Place your own add-on in `%LOCALAPPDATA%\Bloom\user-addons` and restart Bloom to
 | `Ctrl+Alt+C` | AI chat window |
 | `Ctrl+Alt+A` | AI actions |
 | `Ctrl+Alt+L` | Bloom Lens |
-| `1` … `7` | In Bloom Lens, ask AI, translate, copy text, live translation, pin, capture, color palette |
+| `1` … `9` | In Bloom Lens, ask AI, translate, copy text, live translation, pin, capture, color palette, screen recording, Google image search |
 | `←` `→` / `−` `+` / `Enter` | In the color palette, pick a color, fewer or more colors, copy the HEX |
 | `Ctrl+Alt+T` / `Ctrl+Alt+O` | Translate the screen, copy text from the screen |
 | `Ctrl+Alt+V` | Clipboard history |
@@ -223,7 +230,7 @@ Bloom's AI uses the official CLIs installed and signed in on this PC, or API key
 
 Only what you send reaches the AI, which means your question, attached files, the screen area picked with Bloom Lens, the text to translate and what the PC tool returns. Claude reads and writes files only inside that chat's folder (`%LOCALAPPDATA%\Bloom\ai\files\<chat>`). Codex and omp don't handle files themselves, so text attachments go in the message and files they make are saved from the answer.
 
-If you choose Google Lens as the translation method, an image of the translation area is sent to Google instead of the AI, without signing in to any account.
+If you choose Google Lens as the translation method, an image of the translation area is sent to Google instead of the AI, without signing in to any account. AI handles that translation if Google Lens is unavailable.
 
 <details>
 <summary>PC actions, MCP servers, usage lookups, token logs and update checks</summary>
@@ -256,7 +263,7 @@ Settings › AI accounts › Write the usage to a file (off at first) writes the
 
 Work notifications read the local Claude Code and Codex logs (`~/.claude/sessions`, `~/.codex/sessions`), and the logs stay on this PC.
 
-The token blocks read the Claude Code and Codex logs of every account on this PC. Bloom keeps only hourly sums per model, effort and session in `%LOCALAPPDATA%\Bloom\tokens`, with each session's title and the name of its last folder, never the messages or full paths. The first count reads all the logs once in the background, and later counts read only what was added. Claude Code deletes its logs after 30 days, so longer spans fill up from the day Bloom started counting. The cost is what the same tokens would cost at the providers' API prices, not what you paid, and Settings › AI accounts › Edit prices opens `prices.json` to change them.
+The token blocks read the Claude Code, Codex, and Antigravity logs of every account on this PC (for Antigravity, Bloom opens conversation files in folders starting with `antigravity` under `~\.gemini` read-only and reads only token counts, models, and timestamps). Bloom keeps only hourly sums per model, effort and session in `%LOCALAPPDATA%\Bloom\tokens`, with each session's title and the name of its last folder, never the messages or full paths. The first count reads all the logs once in the background, and later counts read only what was added. Claude Code deletes its logs after 30 days, so longer spans fill up from the day Bloom started counting. The cost is what the same tokens would cost at the providers' API prices, not what you paid, and Settings › AI accounts › Edit prices opens `prices.json` to change them.
 
 #### Update checks
 
@@ -280,7 +287,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom, Start 
 
 Data lives in `%APPDATA%\Bloom` and `%LOCALAPPDATA%\Bloom`. For development, `Bloom.exe --data <folder>` uses another data folder, and `--lang ko|en` fixes the language. Automatic updates need the setup install, so update a copy made with `tools\install.ps1` by hand.
 
-To make a release, raise `<Version>` in `src/Bloom/Bloom.csproj`, write what changed under `## <Version>` in `CHANGELOG.md`, push, then run Actions › Release › Run workflow on GitHub. It downloads and checks every add-on in `addons/catalog.json`, runs the tests, builds, packs the setup and update packages with [Velopack](https://velopack.io) and publishes them as `v<Version>`.
+To make a release, raise `<Version>` in `src/Bloom/Bloom.csproj`, write what changed under `## <Version>` in `CHANGELOG.md`, push, then run Actions › Release › Run workflow on GitHub. It downloads and checks every add-on in `addons/catalog.json`, builds, packs the setup and update packages with [Velopack](https://velopack.io), and publishes them as `v<Version>`. If any add-on fails the check, it does not publish a release.
 
 </details>
 

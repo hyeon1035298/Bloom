@@ -1,6 +1,7 @@
 """The Japanese and Chinese tables (src/Bloom/Assets/Lang/<code>.tsv) against the texts in the code.
 
   python tools/lang.py check          keys missing from each table, stale ones, and Tr calls the tables can't reach
+                                      (and translations that lost a hole's number or date format)
   python tools/lang.py todo ja [n]    the next n (default all) missing keys for a table: "key<TAB>Korean", in code order
   python tools/lang.py tidy           rewrite each table in code order, stale keys dropped
 
@@ -224,23 +225,16 @@ def code_calls():
                 continue
             path = os.path.join(dirpath, name)
             s = open(path, encoding='utf-8-sig').read()
-            k = 0
-            while True:
-                m = find_call(s, k)
-                if m is None:
-                    break
-                start = m
+            for start in call_starts(s):
                 a = s.index('(', start) + 1
                 comma = skip_expr(s, a, ',)')
                 if s[comma] != ',':
-                    k = comma
                     continue
                 end = skip_expr(s, comma + 1, ')')
                 ko_src, en_src = s[a:comma], s[comma + 1:end]
                 line = s.count('\n', 0, start) + 1
                 rel = rel_of(path)
                 calls.append((rel, line, parse_literal(ko_src), parse_literal(en_src), en_src.strip()))
-                k = a
             if rel_of(path) in DATA:
                 for m in ROW.finditer(s):
                     a = m.end() - 1
@@ -256,26 +250,59 @@ def rel_of(path):
     return os.path.relpath(path, SRC).replace('\\', '/')
 
 
-def find_call(s, k):
-    """The next Tr( outside strings and comments, from k."""
-    while k < len(s):
+def holes_of(s, i):
+    """(start, end) of each hole of the interpolated string literal at s[i]; none for other literals."""
+    j = i
+    while s[j] in '$@':
+        j += 1
+    if '$' not in s[i:j] or s[j] != '"' or s.startswith('"""', j):
+        return []
+    verbatim = '@' in s[i:j]
+    out = []
+    k = j + 1
+    while True:
+        c = s[k]
+        if c == '\\' and not verbatim:
+            k += 2
+        elif c == '"':
+            if verbatim and s[k + 1:k + 2] == '"':
+                k += 2
+            else:
+                return out
+        elif c == '{':
+            if s[k + 1] == '{':
+                k += 2
+            else:
+                end = skip_expr(s, k + 1, '}')
+                out.append((k + 1, end))
+                k = end + 1
+        else:
+            k += 1
+
+
+def call_starts(s, k=0, stop=None):
+    """Each Tr( outside strings and comments, in order, the ones inside an interpolated string's holes included."""
+    stop = len(s) if stop is None else stop
+    while k < stop:
         c = s[k]
         if c in '"\'' or (c in '$@' and s[k + 1:k + 2] in ('"', '$', '@')):
-            k = skip_string(s, k)
+            end = skip_string(s, k)
+            for a, b in holes_of(s, k):
+                yield from call_starts(s, a, b)
+            k = end
             continue
         if s.startswith('//', k):
             k = s.find('\n', k)
             if k < 0:
-                return None
+                return
             continue
         if s.startswith('/*', k):
             k = s.index('*/', k) + 2
             continue
         m = CALL.match(s, k)
         if m and (k == 0 or not (s[k - 1].isalnum() or s[k - 1] in '_.')):
-            return k
+            yield k
         k += 1
-    return None
 
 
 def keys():
@@ -324,6 +351,17 @@ def holes(s):
     return sorted(re.findall(r'(?<!\{)\{(\d+)', s.replace('{{', '')))
 
 
+def formats(s):
+    """Hole number -> its alignment and format (',5', ':0.0', ''), as written."""
+    return dict(re.findall(r'\{(\d+)((?:,[^:}]*)?(?::[^}]*)?)\}', s.replace('{{', '').replace('}}', '')))
+
+
+def lost_formats(key, value):
+    """The holes whose alignment or format the translation writes differently: {3:0.0} in the key, {3} in the table."""
+    want, have = formats(key), formats(value)
+    return [n for n, f in want.items() if f and n in have and have[n] != f]
+
+
 def main(argv):
     sys.stdout.reconfigure(encoding='utf-8')
     cmd = argv[1] if len(argv) > 1 else 'check'
@@ -335,9 +373,12 @@ def main(argv):
             missing = [k for k in found if k not in t]
             stale = [k for k in t if k not in found]
             bad = [k for k in t if k in found and not set(holes(t[k])) <= set(holes(k))]  # a translation may drop a hole (an English plural 's')
-            print('%s: %d translated, %d missing, %d stale, %d with holes the key lacks' % (code, len(t) - len(stale), len(missing), len(stale), len(bad)))
+            lost = [k for k in t if k in found and lost_formats(k, t[k])]
+            print('%s: %d translated, %d missing, %d stale, %d with holes the key lacks, %d with a hole format lost' % (code, len(t) - len(stale), len(missing), len(stale), len(bad), len(lost)))
             for k in bad[:20]:
                 print('  holes differ: %r -> %r' % (k, t[k]))
+            for k in lost[:20]:
+                print('  format lost: %r -> %r' % (k, t[k]))
         print('%d Tr calls with an English text the tables cannot key:' % len(dynamic))
         for d in dynamic:
             print('  ' + d)

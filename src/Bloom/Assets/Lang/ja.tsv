@@ -1233,7 +1233,7 @@ Bloom · Link	Bloom · リンク
 Link blocked	リンクを開きませんでした
 Image {0}×{1}	画像 {0}×{1}
 {0} and {1} more	{0} ほか {1} 件
-{0:#,0} chars · {1} lines	{0} 文字 · {1} 行
+{0:#,0} chars · {1} lines	{0:#,0} 文字 · {1} 行
 Sign-in required · Sign in to Codex	ログインが必要 · Codexでログインしてください
 Sign-in required · Sign in to Antigravity CLI	ログインが必要 · Antigravity CLI でログインしてください
 Sign-in required · Sign in to Claude Code	ログインが必要 · Claude Codeでログインしてください
@@ -1543,7 +1543,7 @@ Read in {0}	{0}で読み取り
 {0} · 1 call	{0} · 呼び出し 1 回
 {0} · {1} calls	{0} · 呼び出し {1} 回
  · Paused	 · 一時停止中
- · Reading every {0:0.#}s	 · {0}秒ごとに読み取り
+ · Reading every {0:0.#}s	 · {0:0.#}秒ごとに読み取り
 Translating…	翻訳中…
 No Input	入力なし
 Minimum interval is 30 minutes	最短の間隔は30分です
@@ -1750,22 +1750,22 @@ Up (Backspace)	上へ (Backspace)
 Select Folder…	フォルダーを選択…
 Rescan (F5)	再読み込み (F5)
 Large Files	大きいファイル
-  ·  {0:#,0} files	  ·  {0} 個のファイル
+  ·  {0:#,0} files	  ·  {0:#,0} 個のファイル
 Scanning	読み込み中
 Scan complete	読み込み完了
-{0} · {1} · {2:#,0} folders · {3:0.0}s · {4:#,0} unreadable folders	{0} · {1} · {2} フォルダー · {3}秒 · 読み取り失敗 {4} フォルダー
-{0} · {1} · {2:#,0} folders · {3:0.0}s	{0} · {1} · {2} フォルダー · {3}秒
+{0} · {1} · {2:#,0} folders · {3:0.0}s · {4:#,0} unreadable folders	{0} · {1} · {2:#,0} フォルダー · {3:0.0}秒 · 読み取り失敗 {4:#,0} フォルダー
+{0} · {1} · {2:#,0} folders · {3:0.0}s	{0} · {1} · {2:#,0} フォルダー · {3:0.0}秒
 {0}  {1}Free {2} / {3}	{0}  {1}空き領域 {2} / {3}
 Select Folder to Analyze Size	サイズを確認するフォルダー
 Large Files · in {0}	大きいファイル · {0} 内
 Open This Folder	このフォルダーに入る
 Show in Explorer	エクスプローラーで表示
 Move to Recycle Bin…	ごみ箱へ移動…
-Folder ‘{0}’ ({1:#,0} files, {2})	‘{0}’ フォルダー (ファイル {1} 個、{2})
+Folder ‘{0}’ ({1:#,0} files, {2})	‘{0}’ フォルダー (ファイル {1:#,0} 個、{2})
 {0} — Move to Recycle Bin	{0} — ごみ箱へ移動
 You can restore it from the Recycle Bin. If it is too large for the Recycle Bin, Windows will show a confirmation dialog.	ごみ箱から復元できます。サイズが大きすぎてごみ箱に入れられない場合は、Windows の確認ダイアログが表示されます。
 Moved to Recycle Bin: {0}	ごみ箱へ移動しました: {0}
-{0:#,0} small files	小さいファイル {0} 個
+{0:#,0} small files	小さいファイル {0:#,0} 個
 Scanning…	読み込み中…
 Search actions…	アクションを検索…
 Open source {0}	オープンソース {0}
@@ -1805,7 +1805,7 @@ Save File	ファイルを保存
 Continued in T3 · {0}	T3で続行 · {0}
 Open thread	スレッドを開く
 Tokens: {0} in · {1} out	トークン 入力 {0} · 出力 {1}
-Chat total: {0:N0} in · {1:N0} out tokens	このチャット合計: 入力 {0} · 出力 {1} トークン
+Chat total: {0:N0} in · {1:N0} out tokens	このチャット合計: 入力 {0:N0} · 出力 {1:N0} トークン
 Ask about this screen	この画面について質問する
 Press Enter while empty to describe the screen · Uses 1 request per question	未入力で Enter を押すと画面を説明 · 質問ごとに使用量 1 回
 Ask anything	何でも質問してください
@@ -1865,7 +1865,7 @@ Window too narrow, showing {0}	ウィンドウが狭いため{0}列で表示
 Last updated	最終更新
 Signed out — could not fetch usage	ログアウトされているため使用量を取得できませんでした
 Sign In Again	再ログイン
- · Resets {0:M/d HH:mm}	 · {0} リセット
+ · Resets {0:M/d HH:mm}	 · {0:M/d HH:mm} リセット
 Soon	まもなく
 Sun	日
 Mon	月
@@ -2011,7 +2011,7 @@ Message · Shift+Enter for a new line	メッセージを入力 · Shift+Enter �
 Answer the question or send a follow-up	質問に回答するか続きを送信
 Steer or add to the current turn	追加の指示 · 現在のターンに送ります
 Follow up in T3 thread	T3 スレッドに続けて送信
-Context used: {0:0.#}% · omp automatically compacts the chat when it gets long	モデルが記憶している会話 {0}% · 会話が長くなると omp が自動で要約します
+Context used: {0:0.#}% · omp automatically compacts the chat when it gets long	モデルが記憶している会話 {0:0.#}% · 会話が長くなると omp が自動で要約します
 Context usage — shown after the next reply finishes · omp automatically compacts long chats	モデルが記憶している会話の量 — 次の応答が完了すると表示されます · 会話が長くなると omp が自動で要約します
 Compacting…	要約中…
 Compact	要約
@@ -2413,7 +2413,7 @@ Reset to Default (App Icons Inside)	デフォルトに戻す (内部のアイコ
 ‘{0}’ Icon	‘{0}’ のアイコン
 Select File for Folder Icon	フォルダーアイコンに使用するファイル
 Images · Icons · Programs|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.ico;*.exe;*.lnk|All Files|*.*	画像 · アイコン · プログラム|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.ico;*.exe;*.lnk|すべてのファイル|*.*
-Size {0:0}%	サイズ {0}%
+Size {0:0}%	サイズ {0:0}%
 Dock Tool (Ctrl+J)	ツールを固定 (Ctrl+J)
 Attach files or images — Ctrl+O, paste, or drag and drop	ファイル · 画像を添付 — Ctrl+O、貼り付けやドラッグ＆ドロップも可能
 Settings (Ctrl+,)	設定 (Ctrl+,)
@@ -2846,7 +2846,7 @@ Renders the UI using the GPU. On some PCs, the screen may stutter or freeze for 
 Takes effect after restart	再起動後に反映されます
 Bloom needs to restart to apply the GPU rendering setting.	GPU 描画の設定を適用するには Bloom を再起動する必要があります。
 Current Bloom Memory Usage	現在の Bloom のメモリ使用量
-{0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0} MB · すべてオフの状態で約 80 MB、オンにしたときの増加量は各設定に記載されています
+{0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0:0} MB · すべてオフの状態で約 80 MB、オンにしたときの増加量は各設定に記載されています
 Launcher	ランチャー
 Home view when the search bar is empty, and search results	検索バーが空のときのホーム画面と検索結果
 Reorder by dragging, ▲▼, or Ctrl+↑↓	ドラッグ、▲▼、Ctrl+↑↓ で並び替え
@@ -3419,3 +3419,8 @@ Google does not publicly offer this method, and its terms do not allow this use.
 Google may stop this from working without notice, and frequent use can temporarily block your IP.	Google が予告なく遮断することがあり、頻繁に使うと IP が一時的にブロックされる場合があります。
 It works without signing in to a Google account, and no account details are sent.	Google アカウントにログインせずに送信し、アカウント情報は送りません。
 Use Google Lens	Google レンズを使用
+tokens	トークン
+was	元
+notepad	メモ帳
+Pick any	複数選択可
+Not connected	未接続

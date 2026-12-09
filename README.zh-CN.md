@@ -84,7 +84,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 - 当搜索栏为空时，下方会展开主页，集中显示收藏、AI 用量、本周日程、计时器、笔记和媒体播放器。
 - AI 用量块会按账户显示 Claude 和 ChatGPT 的 5 小时额度和每周额度还剩多少，支持添加多个账户同屏查看。
-- Token 块会统计这台电脑上 Claude Code 和 Codex 的本地使用记录，并按官方 API 价格折算出相当于多少费用。该区块默认关闭，需要时可以随时开启。
+- Token 块会统计这台电脑上 Claude Code、Codex 和 Antigravity 的本地使用记录，并按官方 API 价格折算出相当于多少费用。该区块默认关闭，需要时可以随时开启。
 - 按 Ctrl+E 可以自由调整主页各个区块的排列顺序，或者隐藏、恢复区块。
 - 在编辑主页（Ctrl+E）中，可将主页分为1列、2列或3列，还能添加设计实验室区块，拖放或粘贴文件即可直接开始实验。
 
@@ -92,7 +92,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 <img src="docs/media/zh/lens.webp" alt="用 Bloom Lens 选中屏幕上的英文消息，并翻译成中文的卡片">
 
-- 按下 Bloom Lens（Ctrl+Alt+L）并用鼠标框选屏幕区域后，按数字键即可选择操作：`1` 提问、`2` 翻译、`3` 复制文字、`4` 实时翻译、`5` 固定在屏幕上、`6` 截图、`7` 调色板。
+- 按下 Bloom Lens（Ctrl+Alt+L）并用鼠标框选屏幕区域后，按数字键即可选择操作，`1` 提问、`2` 翻译、`3` 复制文字、`4` 实时翻译、`5` 固定在屏幕上、`6` 截图、`7` 调色板、`8` 屏幕录制、`9` Google 图片搜索。
 - 最常用的翻译（Ctrl+Alt+T）和复制文字（Ctrl+Alt+O）还配有独立快捷键，按一下就能一步直达。
 - 用取色器点击屏幕上的任意颜色，即可查看 HEX、RGB、HSL 色值以及文字可读性（对比度）。
 - 调色板会从所选屏幕区域提取主要颜色，完全在这台电脑本地计算，不经过 AI。
@@ -134,7 +134,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 <img src="docs/media/zh/addons.webp" alt="设置 › 加载项 中的任务栏文件夹编辑器和胶囊任务栏预览">
 
-加载项是可以在 Bloom 内下载、校验并运行的独立程序。加载项的代码不包含在 Bloom 本体中，目前提供的 5 个官方加载项均采用 GPL-3.0 许可证，在各自的独立仓库中开源。
+加载项是可以在 Bloom 内下载、校验并运行的独立程序。加载项的代码不包含在 Bloom 本体中，目前提供的 6 个官方加载项均采用 GPL-3.0 许可证，在各自的独立仓库中开源。
 
 ### 任务栏（PillTaskbar）
 
@@ -174,10 +174,17 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - 打开时钟旁的咖啡杯，电脑和屏幕就不会休眠。
 - 可以一直开到关闭，也可以设定时间。右键点咖啡杯即可开关。
 
+### 任务卡片
+
+<img src="docs/media/zh/addon-runcard.webp" alt="任务卡片展开显示批准请求，点击“允许”后无需切回终端即可直接回复 Claude Code">
+
+- Claude Code 会话运行期间，每个会话都会在屏幕一侧浮起一个小胶囊，显示正在做的事和已用时间。鼠标悬停后会展开成卡片，显示当前是第几步以及最近的步骤。
+- 收到批准请求或 Claude 的提问时，卡片会自动展开，不用切回终端，直接在卡片里就能批准或选择回答。
+
 ### 加载项的安装方式
 
 - 在 设置 › 加载项 中点一下按钮即可轻松下载。
-- 只有当下载的文件与内置的 SHA-256 哈希值完全一致时才会执行安装。
+- 只有当下载的文件与各加载项 GitHub 发布版本中列出的 SHA-256 值完全一致时才会安装。
 - 新下载的加载项默认处于关闭状态，开启前会先向你说明它的具体作用。
 - 每次开启加载项以及启动 Bloom 时，都会检查是否有新版本。
 - 万一某个加载项引起问题，只需在启动 Bloom 时按住 Shift 键，当次运行就会跳过所有加载项。
@@ -205,7 +212,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 | `Ctrl+Alt+C` | AI 聊天窗口 |
 | `Ctrl+Alt+A` | AI 操作 |
 | `Ctrl+Alt+L` | Bloom Lens |
-| `1` … `7` | 在 Bloom Lens 中，问 AI、翻译、复制文字、实时翻译、固定到屏幕、截图、调色板 |
+| `1` … `9` | 在 Bloom Lens 中，问 AI、翻译、复制文字、实时翻译、固定到屏幕、截图、调色板、屏幕录制、Google 图片搜索 |
 | `←` `→` / `−` `+` / `Enter` | 在调色板中，选择颜色、减少或增加颜色、复制 HEX |
 | `Ctrl+Alt+T` / `Ctrl+Alt+O` | 翻译屏幕、复制屏幕上的文字 |
 | `Ctrl+Alt+V` | 剪贴板记录 |
@@ -223,7 +230,7 @@ Bloom 的 AI 使用本机已安装并登录的官方 CLI，或你添加的 API �
 
 发送给 AI 的只有你发出的内容，也就是你的问题、附件、用 Bloom Lens 选中的屏幕区域、要翻译的文字，以及电脑工具返回的结果。Claude 只在该聊天的文件夹（`%LOCALAPPDATA%\Bloom\ai\files\<chat>`）内读写文件。Codex 和 omp 不直接处理文件，所以文本附件会放进消息里，它们生成的文件从回答中取出保存。
 
-如果选择 Google 智能镜头作为翻译方式，翻译区域的画面图片会发送给 Google 而不是 AI，且不会登录任何账号。
+如果选择 Google 智能镜头作为翻译方式，翻译区域的画面图片会发送给 Google 而不是 AI，且不会登录任何账号。如果无法使用 Google 智能镜头，这次翻译会改由 AI 完成。
 
 <details>
 <summary>电脑操作、MCP 服务器、用量查询、token 日志和检查更新</summary>
@@ -256,7 +263,7 @@ AI 用量来自 `claude -p /usage`（不调用模型）和 `codex app-server` �
 
 工作通知读取本机的 Claude Code 和 Codex 日志（`~/.claude/sessions`、`~/.codex/sessions`），日志不会离开本机。
 
-token 区块读取本机所有账户的 Claude Code 和 Codex 日志。Bloom 只在 `%LOCALAPPDATA%\Bloom\tokens` 中保存按模型、effort 和会话的每小时合计，以及每个会话的标题和最后一级文件夹名，从不保存消息内容和完整路径。第一次统计在后台把所有日志读一遍，之后只读新增的部分。Claude Code 会删除 30 天前的日志，所以更长的时间范围从 Bloom 开始统计的那天起逐渐填满。金额是同样的 token 按各家 API 价格计算的结果，不是你实际支付的费用。设置 › AI 账户 › 编辑价格表 会打开 `prices.json`，可以修改价格。
+token 区块读取本机所有账户的 Claude Code、Codex 和 Antigravity 日志（Antigravity 读取 `~\.gemini` 下以 `antigravity` 开头的文件夹中的对话文件，以只读方式打开，只读取 token 数、模型和时间）。Bloom 只在 `%LOCALAPPDATA%\Bloom\tokens` 中保存按模型、effort 和会话的每小时合计，以及每个会话的标题和最后一级文件夹名，从不保存消息内容和完整路径。第一次统计在后台把所有日志读一遍，之后只读新增的部分。Claude Code 会删除 30 天前的日志，所以更长的时间范围从 Bloom 开始统计的那天起逐渐填满。金额是同样的 token 按各家 API 价格计算的结果，不是你实际支付的费用。设置 › AI 账户 › 编辑价格表 会打开 `prices.json`，可以修改价格。
 
 #### 检查更新
 
@@ -280,7 +287,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom，开�
 
 数据保存在 `%APPDATA%\Bloom` 和 `%LOCALAPPDATA%\Bloom`。开发时，`Bloom.exe --data <文件夹>` 使用另一个数据文件夹，`--lang ko|en` 固定界面语言。自动更新只适用于安装程序版本，用 `tools\install.ps1` 生成的副本需要手动更新。
 
-发布时，提高 `src/Bloom/Bloom.csproj` 中的 `<Version>`，在 `CHANGELOG.md` 的 `## <Version>` 下写明变更，推送后在 GitHub 运行 Actions › Release › Run workflow。它会下载并校验 `addons/catalog.json` 中的每个加载项，运行测试和构建，用 [Velopack](https://velopack.io) 打包安装程序和更新包，并以 `v<Version>` 发布。
+发布时，提高 `src/Bloom/Bloom.csproj` 中的 `<Version>`，在 `CHANGELOG.md` 的 `## <Version>` 下写明变更，推送后在 GitHub 运行 Actions › Release › Run workflow。它会下载并校验 `addons/catalog.json` 中的每个加载项，完成构建后用 [Velopack](https://velopack.io) 打包安装程序和更新包，并以 `v<Version>` 发布。如果有加载项未通过校验，就不会发布。
 
 </details>
 
