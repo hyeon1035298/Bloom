@@ -98,6 +98,7 @@ internal class SmoothBorder : Border, IStyled
     {
         dew = null;
         dewPicture = null;
+        dewDrawing = null;
         bool software = RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly || RenderCapability.Tier >> 16 == 0;
         if (software)
         {
@@ -108,10 +109,13 @@ internal class SmoothBorder : Border, IStyled
         else Effect = GpuShadow(blur, depth, opacity);
     }
 
-    // 이슬's shadow (LiftDew): its layers and the picture made for the size and corner built
+    // 이슬's shadow (LiftDew): its layers, the picture for the size and corner built, and the drawing it is drawn
+    // through (what the card has drawn holds that drawing, not the picture: emptied, it lets the picture go without the
+    // card being drawn again, which a closed popup never is)
     private DewShadow[]? dew;
     private (BitmapSource Picture, double Reach)? dewPicture;
     private (Size Size, double Radius) dewFor;
+    private DrawingGroup? dewDrawing;
 
     /// 이슬's long, soft, tinted shadow under a floating card (DewLook.Menu: a menu, the 더보기 panel), drawn from one
     /// picture made for the card's size (ShadowPicture), with the GPU or without: the frame's shadow is longer than
@@ -123,7 +127,23 @@ internal class SmoothBorder : Border, IStyled
         rings = null;
         if (!ReferenceEquals(dew, shadows)) dewPicture = null;
         dew = shadows;
+        IsVisibleChanged -= DewShown; // once, however often the look is given again
+        IsVisibleChanged += DewShown;
         InvalidateVisual();
+    }
+
+    /// Off screen (its popup closed, its panel or window hidden) a card lets go of its picture, so a closed menu holds
+    /// none (ShadowPicture keeps the few last used), and draws it again as it shows.
+    private void DewShown(object? sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (dew is null) return;
+        if (IsVisible)
+        {
+            InvalidateVisual();
+            return;
+        }
+        dewPicture = null;
+        dewDrawing?.Children.Clear();
     }
 
     /// Takes off the shadow Lift gave (a card set down after a drag).
@@ -131,6 +151,7 @@ internal class SmoothBorder : Border, IStyled
     {
         dew = null;
         dewPicture = null;
+        dewDrawing = null;
         soft = null;
         rings = null;
         Effect = null;
@@ -189,11 +210,13 @@ internal class SmoothBorder : Border, IStyled
         {
             if (dewPicture is null || dewFor != (size, CornerRadius.TopLeft))
             {
-                dewPicture = ShadowPicture.Make(size, CornerRadius.TopLeft, layers);
+                dewPicture = ShadowPicture.For(size, CornerRadius.TopLeft, layers);
                 dewFor = (size, CornerRadius.TopLeft);
             }
             var (picture, reach) = dewPicture.Value;
-            dc.DrawImage(picture, new Rect(-reach, -reach, picture.PixelWidth, picture.PixelHeight));
+            dewDrawing ??= new DrawingGroup();
+            using (var shadow = dewDrawing.Open()) shadow.DrawImage(picture, new Rect(-reach, -reach, picture.PixelWidth, picture.PixelHeight));
+            dc.DrawDrawing(dewDrawing);
         }
         if (OuterLine is { } outer) dc.DrawGeometry(null, OuterPen(outer), OuterPath(size, CornerRadius));
         if (Background is { } bg) dc.DrawGeometry(bg, null, fill);

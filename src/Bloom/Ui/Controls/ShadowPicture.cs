@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -9,9 +10,42 @@ namespace Bloom.Ui;
 /// draws them (CSS box-shadow: the card's shape moved down and blurred, each layer at its own opacity, the layers laid
 /// over one another). Each pixel's darkness comes from its distance to the card's rounded outline through a Gaussian
 /// step, which a straight edge's blur is exactly and a corner's nearly, so it falls off smoothly in 1 px steps instead
-/// of the rings' bands. Worked out once per card size; the card draws it under itself.
+/// of the rings' bands. Worked out once per card size and kept for the few sizes last asked for (For); the card draws
+/// it under itself.
 internal static class ShadowPicture
 {
+    /// How many pictures For keeps: the menus in use and a few heights of the 더보기 panel as its filter changes its
+    /// rows. One is up to about 1 MB (the panel at its tallest).
+    internal const int Kept = 8;
+
+    // the pictures last asked for, the most recently used last, each with what it was made from
+    private static readonly List<((Size Size, double Radius, DewShadow[] Shadows) Key, (BitmapSource Picture, double Reach) Made)> Recent = [];
+
+    /// Make's picture, made once for a size, corner and layers and shared (frozen) by every card that asks for the same
+    /// while it is among the Kept last used: a menu opened again, or the 더보기 panel back at a height it had, draws
+    /// without working it out again; the one used longest ago goes first. The layers are told apart by reference: they
+    /// are the looks' own arrays (DewLook, DewCard), never changed, as LiftDew takes them.
+    public static (BitmapSource Picture, double Reach) For(Size size, double radius, DewShadow[] shadows)
+    {
+        var key = (size, radius, shadows);
+        lock (Recent)
+            for (int i = 0; i < Recent.Count; i++)
+                if (Recent[i].Key == key)
+                {
+                    var hit = Recent[i];
+                    Recent.RemoveAt(i);
+                    Recent.Add(hit);
+                    return hit.Made;
+                }
+        var made = Make(size, radius, shadows); // outside the lock: a menu on the capture's own UI thread never waits for it
+        lock (Recent)
+        {
+            Recent.Add((key, made));
+            if (Recent.Count > Kept) Recent.RemoveAt(0);
+        }
+        return made;
+    }
+
     /// The picture for a card `size` (dip) with corner `radius` and the layers `shadows` (one colour: the first's), and
     /// how far it reaches past the card on every side (its top-left corner is at -reach, -reach).
     public static (BitmapSource Picture, double Reach) Make(Size size, double radius, DewShadow[] shadows)
