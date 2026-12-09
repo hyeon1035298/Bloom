@@ -25,6 +25,7 @@ internal sealed class SettingsWindow : Window
     private readonly Border name;
     private readonly RowDefinition band;
     private readonly DewWindowChrome chrome;
+    private bool filterQueued; // FilterSoon's build is on its way
 
     /// 이슬: the caption band (the window buttons' row, down to the search field) and, over the page, the strip left
     /// free of it to drag the window by; the page's title then lines up with the search field.
@@ -179,11 +180,13 @@ internal sealed class SettingsWindow : Window
         box.TextChanged += (_, _) =>
         {
             placeholder.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            view.Build(box.Text);
+            FilterSoon();
         };
         PreviewKeyDown += (_, e) =>
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            // the keys that act on the lines act on those of the filter typed so far
+            if (key is Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right or Key.Tab or Key.PageUp or Key.PageDown) FilterNow();
             if (key == Key.Escape)
             {
                 if (!view.HandleKey(key)) // an open list closes first
@@ -215,6 +218,23 @@ internal sealed class SettingsWindow : Window
             UiStyle.Changed -= OnStyle;
         };
         view.Build("");
+    }
+
+    /// The filter's lines once the dispatcher has taken in the keys typed meanwhile (Background priority): keys typed
+    /// faster than a build make one build, not one each.
+    private void FilterSoon()
+    {
+        if (filterQueued) return;
+        filterQueued = true;
+        Dispatcher.BeginInvoke(FilterNow, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    /// The filter's build on its way (FilterSoon), now.
+    private void FilterNow()
+    {
+        if (!filterQueued) return;
+        filterQueued = false;
+        view.Build(box.Text);
     }
 
     private void OnTheme()
