@@ -435,7 +435,8 @@ internal sealed partial class TranslateWindow : Window
             ScreenRect rect = area;
             string? before = lastPixels;
             byte[]? pixels = grabbed;
-            var grab = await Task.Run(() => Sample(rect, before, ref pixels));
+            bool forOcr = !UseLens; // Google Lens is sent the pixels as they are
+            var grab = await Task.Run(() => Sample(rect, before, forOcr, ref pixels));
             grabbed = pixels;
             if (closed || grab is null || pixels is null) return; // closed meanwhile: nothing more is read or sent
             var (sig, ocr) = grab.Value;
@@ -450,7 +451,8 @@ internal sealed partial class TranslateWindow : Window
                 // something moved: the covers over it come off at once, the others stay; then it is read
                 lastPixels = sig;
                 await TakeOffChanged(pixels, rect);
-                // not made ready yet when a resume cleared lastPixels while this grab was out
+                // not made ready yet when a resume cleared lastPixels while this grab was out, or when it was made for
+                // Google Lens and the way changed meanwhile
                 var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
                 if (closed) return;
                 int gen = readGen;
@@ -499,13 +501,13 @@ internal sealed partial class TranslateWindow : Window
     }
 
     /// The area's pixels into `pixels` (the array every reading fills again) and their hash, made ready for the OCR only
-    /// when they differ from `before`; null when the screen can't be read. Runs on a worker: touches nothing of the
-    /// window.
-    private static (string sig, (byte[] bgra, int width, int height, double scale)? ocr)? Sample(ScreenRect rect, string? before, ref byte[]? pixels)
+    /// when they differ from `before` and `forOcr` (the AI way: the OCR reads them); null when the screen can't be read.
+    /// Runs on a worker: touches nothing of the window.
+    private static (string sig, (byte[] bgra, int width, int height, double scale)? ocr)? Sample(ScreenRect rect, string? before, bool forOcr, ref byte[]? pixels)
     {
         if (!ScreenGrab.Grab(rect, ref pixels)) return null;
         string sig = Hash(pixels, rect);
-        return (sig, sig == before ? null : ForOcr(pixels, rect));
+        return (sig, sig == before || !forOcr ? null : ForOcr(pixels, rect));
     }
 
     /// The area's pixels (the first Width × Height × 4 bytes of `pixels`) as one hash: what tells a change of the screen.
