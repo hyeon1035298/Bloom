@@ -28,6 +28,7 @@ internal static partial class WindowsToasts
     private static uint bannerMsg, taskbarCreated;
     private static DispatcherTimer? settle;
     private static long seen = -1; // the newest notification already known; -1 until read once
+    private static DateTime lastRead; // when the read before this one began (UTC)
     private static int reading;
     private static bool again;
     private static readonly Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
@@ -111,14 +112,17 @@ internal static partial class WindowsToasts
         try
         {
             long from = seen;
-            var (newest, found) = await Task.Run(() => Since(from));
+            DateTime now = DateTime.UtcNow;
+            TimeSpan within = Window(now - lastRead, BannerTime());
+            lastRead = now;
+            var (newest, found) = await Task.Run(() => Since(from, within));
             if (newest < 0) return;
             if (seen < 0 || newest > seen) seen = newest;
             if (from < 0) return;
             if (found.Count == 0 && retry)
             {
                 await Task.Delay(300);
-                (newest, found) = await Task.Run(() => Since(from));
+                (newest, found) = await Task.Run(() => Since(from, within));
                 if (newest > seen) seen = newest;
             }
             foreach (var t in found)
@@ -157,11 +161,17 @@ internal static partial class WindowsToasts
     /// How long after it arrived a notification still comes as a card. One that came without a banner (방해 금지, an app's
     /// banners off, a quiet one) waits in the store, unread, until the next banner's signal: older than this it is left
     /// in the notification center. Not a few seconds: Windows shows the banners held behind one another one at a time,
-    /// some seconds late. The time a banner stays up is added to it (BannerTime): a notification that comes while the
+    /// some seconds late. The time a banner stays up is added to it (Window): a notification that comes while the
     /// banners fill their place is signalled only once one of them leaves.
     internal static readonly TimeSpan Recent = TimeSpan.FromSeconds(45);
 
-    private static (long newest, List<Toast> found) Since(long after) => Since(Store, after, DateTime.UtcNow, Recent + BannerTime());
+    /// How far back a read looks when it begins `sinceLast` after the one before it. A notification held behind a
+    /// banner is signalled as that banner leaves, and the banner's own signal was read no longer ago than it stayed
+    /// up: only then is `banner` added. After a longer quiet (방해 금지, a game) nothing waited behind a banner, so with
+    /// a long banner time set, what came without one still stays in the notification center.
+    internal static TimeSpan Window(TimeSpan sinceLast, TimeSpan banner) => sinceLast <= Recent + banner ? Recent + banner : Recent;
+
+    private static (long newest, List<Toast> found) Since(long after, TimeSpan within) => Since(Store, after, DateTime.UtcNow, within);
 
     /// How long Windows keeps a banner up (its 접근성 setting, 5 seconds to 5 minutes); Windows' usual 5 seconds when it
     /// can't be read.
