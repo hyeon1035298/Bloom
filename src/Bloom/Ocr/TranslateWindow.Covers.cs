@@ -194,7 +194,15 @@ internal sealed partial class TranslateWindow
 
     private async Task Look()
     {
-        if (!CoverOn || looking || readBlocks is not { } blocks || readPixels is not { } was) return;
+        if (!CoverOn)
+        {
+            // 덮기 was turned off in another 한 번 번역 window (they share the setting): this one stops watching and takes its
+            // covers off too, so none stays over text that changes unseen
+            WatchCovers();
+            Covers();
+            return;
+        }
+        if (looking || readBlocks is not { } blocks || readPixels is not { } was) return;
         looking = true;
         try
         {
