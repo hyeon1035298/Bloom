@@ -76,7 +76,8 @@ foreach ($f in $pdb) { Remove-Item -LiteralPath $f.FullName }
 # each add-on: only the files its addon.json lists, each with the SHA-256 it gives, and a host protocol this Bloom
 # speaks. LICENSE and SOURCE.txt are notices addon.json does not hash; they go along when the bundle has them.
 foreach ($a in @($Addon | Where-Object { $_ })) {
-    $manifest = Get-Content -LiteralPath (Join-Path $a 'addon.json') -Raw | ConvertFrom-Json
+    # addon.json is UTF-8 with no BOM; Windows PowerShell 5.1 reads that as the system code page unless told
+    $manifest = Get-Content -LiteralPath (Join-Path $a 'addon.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($manifest.id -notmatch '^[a-z0-9-]+$') { throw "add-on id '$($manifest.id)' is not lowercase letters, digits and -" }
     $known = [regex]::Match((Get-Content -LiteralPath (Join-Path $root 'src\Bloom\Addons\AddonProtocol.cs') -Raw), 'const int Version = (\d+);').Groups[1].Value
     if ($manifest.host.protocol -ne [int]$known) { throw "add-on host protocol $($manifest.host.protocol), this Bloom speaks $known" }
