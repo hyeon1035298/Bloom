@@ -13,7 +13,8 @@ namespace Bloom.Addons;
 /// The values the user changed for an add-on, as one flat map ("group.key" → number, true/false, text): kept with
 /// Bloom's settings (the user's file) and written for the runtime (values.json), which reads it again on each change.
 /// A value back at its default is dropped, so the runtime falls back to its own default for it. A run of changes (a
-/// slider being dragged) is written at most ten times a second. A setting the schema puts in a file of the add-on's own
+/// slider being dragged) is written to values.json at most ten times a second, and to the user's file, which is waited
+/// on until it is on the disk, once the run stops. A setting the schema puts in a file of the add-on's own
 /// (its window's settings) is read from and written to that file instead (AddonPrefs), default or not.
 internal sealed class AddonValues
 {
@@ -23,9 +24,13 @@ internal sealed class AddonValues
     private readonly object writeGate = new(); // Flush's, outside `gate`: Set never waits on a write
     private readonly Dictionary<string, AddonPrefs> files = new(StringComparer.OrdinalIgnoreCase);
     private JsonObject map = new();
-    private Timer? pending;
+    private Timer? pending, settle;
 
     public static readonly TimeSpan WriteEvery = TimeSpan.FromMilliseconds(100);
+
+    /// How long after the last change the user's file is written: once a run of changes has stopped, so the wait for the
+    /// disk comes once and not with each of values.json's writes.
+    public static readonly TimeSpan SaveAfter = TimeSpan.FromMilliseconds(400);
 
     public AddonValues(string userFile, string valuesFile, AddonSchema schema)
     {
@@ -155,7 +160,9 @@ internal sealed class AddonValues
         {
             if (schema[key] is { } item && Same(item, value)) map.Remove(key);
             else map[key] = value;
-            pending ??= new Timer(_ => Flush(), null, WriteEvery, Timeout.InfiniteTimeSpan);
+            pending ??= new Timer(_ => Write(user: false), null, WriteEvery, Timeout.InfiniteTimeSpan);
+            settle ??= new Timer(_ => Flush(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            settle.Change(SaveAfter, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -167,9 +174,13 @@ internal sealed class AddonValues
         _ => JsonNode.DeepEquals(item.Default, value),
     };
 
-    /// What is waiting goes to both files now. It runs from the timer, a theme change's worker and the UI at once: one
-    /// Flush at a time takes the values and writes them, so an older snapshot never lands after a newer one.
-    public void Flush()
+    /// What is waiting goes to both files now. It runs from the timers, a theme change's worker and the UI at once: one
+    /// write at a time takes the values and writes them, so an older snapshot never lands after a newer one.
+    public void Flush() => Write(user: true);
+
+    /// `user`: the user's file too, waited on until it is on the disk (values.json is made again from it at each start);
+    /// else values.json alone, while a run of changes goes on.
+    private void Write(bool user)
     {
         lock (writeGate)
         {
@@ -181,18 +192,25 @@ internal sealed class AddonValues
             {
                 pending?.Dispose();
                 pending = null;
+                if (user)
+                {
+                    settle?.Dispose();
+                    settle = null;
+                }
                 text = AddonHub.ValuesText(map);
             }
-            foreach (string file in new[] { userFile, valuesFile })
+            foreach (string file in user ? new[] { userFile, valuesFile } : new[] { valuesFile })
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                     if (File.Exists(file) && File.ReadAllText(file) == text) continue;
-                    AtomicFile.Write(file, stream =>
-                    {
-                        using var w = new StreamWriter(stream);
-                        w.Write(text);
-                    });
+                    if (file == userFile) AtomicFile.WriteText(file, text, durable: true);
+                    else
+                        AtomicFile.Write(file, stream =>
+                        {
+                            using var w = new StreamWriter(stream);
+                            w.Write(text);
+                        });
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
