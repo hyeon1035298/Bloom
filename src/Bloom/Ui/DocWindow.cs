@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -41,7 +42,8 @@ internal sealed class DocWindow : Window
     private DocText shown;
     private int edits, savedEdits; // changes made here, and how many of them the file has
     private int letGo = -1, rescued = -1; // the edits 저장 안 함 let go of, and the ones last kept in a recovery copy
-    private bool paused, force, quitting;
+    private bool paused, force, quitting, closed;
+    private int looks; // Outside's looks at the disk started: only the latest one's answer is taken
     private readonly SnapMaxButton snap;
     private string barFor = ""; // "" | "changed" (another program's change) | "gone" (deleted or moved)
 
@@ -172,6 +174,7 @@ internal sealed class DocWindow : Window
         Theme.Changed += Paint;
         Closed += (_, _) =>
         {
+            closed = true;
             Theme.Changed -= Paint;
             retry.Stop();
             saver.Dispose();
@@ -309,10 +312,21 @@ internal sealed class DocWindow : Window
         }
     }
 
-    /// Another program changed, moved or deleted the file (or a save of ours came back): what the disk holds now.
-    private void Outside()
+    /// Another program changed, moved or deleted the file (or a save of ours came back): what the disk holds now. The
+    /// file is read and hashed on a pool thread (a large one takes a while, and a save holds it meanwhile); what it says
+    /// is taken here, unless the window closed or a newer look started since.
+    private async void Outside()
     {
-        var (state, now) = file.Peek();
+        if (closed) return;
+        int look = ++looks;
+        var (state, now) = await Task.Run(file.Peek);
+        if (closed || look != looks) return;
+        Seen(state, now);
+    }
+
+    /// What a look at the disk found, taken.
+    private void Seen(DocState state, DocText? now)
+    {
         switch (state)
         {
             case DocState.Same:
@@ -492,8 +506,13 @@ internal sealed class DocWindow : Window
     /// QA: what Windows' hit test answers at the maximize button's middle (HTMAXBUTTON expected).
     internal int MaxHitForQa() => snap.HitForQa();
 
-    /// QA: as if another program had changed the file (the watcher's look, now).
-    internal void OutsideForQa() => Outside();
+    /// QA: as if another program had changed the file (the watcher's look, now and on this thread: taken on return).
+    internal void OutsideForQa()
+    {
+        looks++; // a look still on its way is dropped
+        var (state, now) = file.Peek();
+        Seen(state, now);
+    }
 
     /// QA: 다시 읽기.
     internal void ReloadForQa() => Reload();
