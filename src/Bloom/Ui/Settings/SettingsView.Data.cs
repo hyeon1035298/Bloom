@@ -149,11 +149,7 @@ internal sealed partial class SettingsView
         int accounts = AiAccounts.All.Count(a => !a.IsDefault);
         Clearable("accounts", Tr("추가한 AI 계정", "Added AI Accounts"), Tr($"계정 {accounts}개의 로그인", $"{accounts} account sign-ins"), accounts == 0,
             Tr($"Bloom에서 추가한 계정 {accounts}개에서 로그아웃하고 그 로그인 폴더를 휴지통으로 보냅니다. Claude Code와 Codex의 기본 계정은 그대로입니다.", $"Sign out of {accounts} accounts added in Bloom and move their sign-in folders to the Recycle Bin. Default accounts for Claude Code and Codex will remain untouched."),
-            async () =>
-            {
-                await host.SignOutAdded(TimeSpan.FromSeconds(45));
-                return 0;
-            }, filter, trash: true);
+            () => host.SignOutAdded(TimeSpan.FromSeconds(45)), filter, trash: true);
         int keys = live ? ApiProviders.All.Count(p => ApiKeys.Has(p.Id)) : 0; // collecting reads no keys
         Clearable("apikeys", Tr("API 키", "API Keys"), live ? Tr($"키 {keys}개", $"{keys} keys") : Tr("API 제공자의 키", "API provider keys"), keys == 0,
             Tr($"저장한 API 키 {keys}개를 지웁니다. API 대화와 API 번역을 쓰려면 키를 다시 넣어야 합니다. 되돌릴 수 없습니다.", $"Clear {keys} saved API keys. To use API chat and API translation, you will need to enter your keys again. This cannot be undone."),
@@ -259,8 +255,9 @@ internal sealed partial class SettingsView
         long? bytes = key is not null && dataSizes is { } d && d.TryGetValue(key, out long b) ? b : null;
         bool measuring = key is not null && dataSizes is null;
         bool none = empty ?? bytes is 0;
-        bool off = none || empty is null && measuring;
-        string sub = none ? Tr("없음", "None") : measuring ? Join(what, Tr("크기 계산 중", "Calculating size")) : bytes is { } size ? Join(what, Engine.Size(size)) : what;
+        bool wiping = dataWiping.Contains(key ?? title);
+        bool off = none || empty is null && measuring || wiping;
+        string sub = wiping ? Join(what, Tr("진행 중", "In progress")) : none ? Tr("없음", "None") : measuring ? Join(what, Tr("크기 계산 중", "Calculating size")) : bytes is { } size ? Join(what, Engine.Size(size)) : what;
         var act = DataButton(button, run);
         if (off)
         {
@@ -278,11 +275,17 @@ internal sealed partial class SettingsView
         Add(title, sub, control, off ? null : run, null, filter);
     }
 
-    /// Deletes (the user already said yes), measures again and says how it went: "{분류} 삭제 · {크기} 확보", "{분류}
-    /// 휴지통으로 이동", or what stayed and what to do. A failure is a card, never a crash.
+    private readonly HashSet<string> dataWiping = new(); // the lines whose Wipe runs, by key (or title): 진행 중, button off
+
+    /// Deletes (the user already said yes; its line says 진행 중 with its button off until then, so it can't run twice),
+    /// measures again and says how it went: "{분류} 삭제 · {크기} 확보", "{분류} 휴지통으로 이동", or what stayed and
+    /// what to do. A failure is a card, never a crash.
     private async void Wipe(string? key, string title, bool trash, Func<Task<int>> delete)
     {
         long? before = key is not null && dataSizes is { } d && d.TryGetValue(key, out long b) ? b : null;
+        string line = key ?? title;
+        dataWiping.Add(line);
+        DataRebuild();
         int left;
         try
         {
@@ -293,6 +296,7 @@ internal sealed partial class SettingsView
             Log.Error("data " + (key ?? title), e);
             left = 1;
         }
+        dataWiping.Remove(line);
         host.SaveAll(); // a store writes its emptied file some 400 ms later: now, so the size measured is the one left
         int run = ++dataRun;
         dataMeasuring = true;

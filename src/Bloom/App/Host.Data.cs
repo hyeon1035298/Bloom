@@ -63,7 +63,8 @@ internal sealed partial class Host
 
     /// 추가한 AI 계정, and the reset or the uninstall that deletes the data: AI chat goes back to the default accounts and
     /// every added account signs out in its own CLI (UsageLogin.SignOut ends the sign-in and sends the folder to the
-    /// Recycle Bin), each given `each` before the next starts. → how many there were.
+    /// Recycle Bin), each given `each` before the next starts. → how many folders are still there (a sign-out still
+    /// running, or a folder the Recycle Bin did not take).
     public async Task<int> SignOutAdded(TimeSpan each)
     {
         var added = AiAccounts.All.Where(a => !a.IsDefault).ToList();
@@ -77,7 +78,7 @@ internal sealed partial class Host
             var signOut = UsageLogin.SignOut(a);
             if (await Task.WhenAny(signOut, Task.Delay(each)) != signOut) Log.Write("ai sign-out: still running after the wait, going on");
         }
-        return added.Count;
+        return added.Count(a => Directory.Exists(a.Home));
     }
 
     /// 설정 기본값으로: pending writes saved first (SaveAll), settings.json written with only what Settings.Kept keeps,
