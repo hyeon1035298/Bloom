@@ -40,7 +40,8 @@ internal static class ChatAttach
                 return System.Windows.Clipboard.GetFileDropList().Cast<string>().ToList();
             if (System.Windows.Clipboard.ContainsImage() && !System.Windows.Clipboard.ContainsText() && System.Windows.Clipboard.GetImage() is { } img)
             {
-                string file = Paths.InLocal(Tr($@"ai\paste\붙여넣은 그림 {DateTime.Now:HHmmss}.png", $@"ai\paste\Pasted picture {DateTime.Now:HHmmss}.png"));
+                // to the millisecond: two pastes within one second are two files, not one written over
+                string file = Paths.InLocal(Tr($@"ai\paste\붙여넣은 그림 {DateTime.Now:HHmmss-fff}.png", $@"ai\paste\Pasted picture {DateTime.Now:HHmmss-fff}.png"));
                 using (var fs = File.Create(file))
                 {
                     var enc = new PngBitmapEncoder();
