@@ -141,6 +141,9 @@ internal sealed class ClaudeSession : IChatSession
         return $"<local_time>{now:yyyy-MM-dd HH:mm} ({now:dddd}), {TimeZoneInfo.Local.Id}</local_time>";
     }
 
+    /// How a line of type "user" starts on stream-json output (Claude Code writes the type first).
+    private const string ToolResultLine = "{\"type\":\"user\",";
+
     /// `ModelArg`: what --model gets (null: none, the account's default); `Fast`: thinking off, no --effort.
     private sealed record Startup(string? Cli, string Cwd, string Prompt, JsonElement? Server,
         Func<List<McpServerDef>>? ReadMcp, string? Resume, bool Auto, string? ModelArg, bool Fast);
@@ -238,7 +241,9 @@ internal sealed class ClaudeSession : IChatSession
                 }
             }, line =>
             {
-                if (line.Length > 0 && line[0] == '{') Handle(line, ref sawDelta);
+                // a tool's result comes back as a "user" line (a file read whole can be megabytes) that Handle has no use
+                // for: it is not parsed
+                if (line.Length > 0 && line[0] == '{' && !line.StartsWith(ToolResultLine, StringComparison.Ordinal)) Handle(line, ref sawDelta);
             }, Ended);
             if (started is null)
             {
