@@ -52,6 +52,13 @@ internal sealed class SeekBar : Grid
             UpdateThumb();
             e.Handled = true;
         };
+        LostMouseCapture += (_, _) =>
+        {
+            // the window lost the mouse mid-drag (Alt+Tab, the Win key): no release comes, so the drag ends here unchosen
+            dragging = false;
+            UpdateThumb();
+            Paint();
+        };
         IsEnabledChanged += (_, _) =>
         {
             Opacity = IsEnabled ? 1 : 0.55;
