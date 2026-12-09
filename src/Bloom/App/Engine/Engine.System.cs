@@ -276,7 +276,8 @@ internal sealed partial class Engine
             radiosBusy = 0;
             if (changed) _ = host.Window.Dispatcher.BeginInvoke(() =>
             {
-                if (host.Window.IsVisible && host.Window.Mode is Mode.System or Mode.Root) host.Window.Refresh(true);
+                // the launcher's own data refresh: it waits while a home block is held; a favorites folder shows the row too
+                if (host.Window.Mode is Mode.System or Mode.Root or Mode.Group) host.Window.DataChanged();
             });
         });
     }
