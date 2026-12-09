@@ -107,10 +107,11 @@ internal static unsafe class WinRt
         try
         {
             int status = 0;
-            for (int waited = 0; waited < timeoutMs; waited += 5)
+            long until = Environment.TickCount64 + timeoutMs; // by the clock: a Sleep(5) lasts a timer tick (~15.6 ms)
+            while (true)
             {
                 Check(((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)Slot(info, First + 1))(info, &status));
-                if (status != 0) break;
+                if (status != 0 || Environment.TickCount64 >= until) break;
                 Thread.Sleep(5);
             }
             return status == 1;
