@@ -90,8 +90,10 @@ internal sealed class Detail
             if (Array.IndexOf(buf, (byte)0, 0, n) >= 0) return null; // binary after all
             try
             {
-                // a character cut at the 6 KB mark is left off, so it doesn't turn a UTF-8 file into a code page one
-                return new System.Text.UTF8Encoding(false, true).GetString(buf, 0, n - Unfinished(buf, n));
+                // a character cut at the 6 KB mark is left off, so it doesn't turn a UTF-8 file into a code page one;
+                // a file that ends inside the buffer is read to its last byte, where a broken end is a code page's
+                int end = fs.Length > n ? n - Unfinished(buf, n) : n;
+                return new System.Text.UTF8Encoding(false, true).GetString(buf, 0, end);
             }
             catch (System.Text.DecoderFallbackException)
             {
