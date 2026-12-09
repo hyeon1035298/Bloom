@@ -381,8 +381,15 @@ internal sealed class ApiToolbox
             using var stream = new FileStream(file.Handle, FileAccess.Read, 1);
             var bytes = new byte[Math.Min(stream.Length, MaxRead * 4L)];
             int n = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
-            if (Array.IndexOf(bytes, (byte)0, 0, n) >= 0) return ($"{full} is not a text file.", true);
-            string text = Encoding.UTF8.GetString(bytes, 0, n);
+            // a UTF-16 byte order mark says the encoding (what PowerShell's > and Out-File write): its NULs are text
+            Encoding? utf16 = bytes.AsSpan(0, n) switch
+            {
+                [0xFF, 0xFE, ..] => Encoding.Unicode,
+                [0xFE, 0xFF, ..] => Encoding.BigEndianUnicode,
+                _ => null,
+            };
+            if (utf16 is null && Array.IndexOf(bytes, (byte)0, 0, n) >= 0) return ($"{full} is not a text file.", true);
+            string text = utf16 is null ? Encoding.UTF8.GetString(bytes, 0, n) : utf16.GetString(bytes, 2, n - 2);
             return text.Length > MaxRead || stream.Length > n ? (text[..Math.Min(text.Length, MaxRead)] + "\n… (the rest of the file is not shown)", false) : (text, false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
