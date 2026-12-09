@@ -484,7 +484,8 @@ internal sealed class ApiToolbox
         }
         catch (DecoderFallbackException)
         {
-            return ($"{full} is not UTF-8 text, so it was not edited.", true);
+            // the model's usual next step is to write the whole text it read: that would lose the same characters
+            return ($"{full} is not UTF-8 text, so it was not edited. Do not write it again with {WriteFile} either: the characters {ReadFile} showed as � would be lost.", true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
