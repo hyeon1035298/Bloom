@@ -120,7 +120,11 @@ internal sealed partial class Chats
                 DropWarm(t.Id);
                 return;
             }
-            if (sessions.TryGetValue(t.Id, out var cur) && ReferenceEquals(cur, s) && sessions.Remove(t.Id)) SessionsChanged?.Invoke();
+            if (sessions.TryGetValue(t.Id, out var cur) && ReferenceEquals(cur, s) && sessions.Remove(t.Id))
+            {
+                s.Dispose(); // one that ended on its own: what it kept (its MCP config file, the process handle) goes now
+                SessionsChanged?.Invoke();
+            }
         });
     }
 }
