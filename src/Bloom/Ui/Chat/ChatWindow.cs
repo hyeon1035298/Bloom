@@ -264,8 +264,9 @@ internal sealed partial class ChatWindow : Window, IChatHost
     {
         if (text is { Length: > 0 })
         {
-            input.Text = text;
-            input.CaretIndex = text.Length;
+            // the composer is shared by every conversation: what was already typed there stays, the draft goes under it
+            input.Text = input.Text.Length > 0 ? input.Text + Environment.NewLine + text : text;
+            input.CaretIndex = input.Text.Length;
         }
         if (more is { Count: > 0 }) Attach(more);
     }
