@@ -49,8 +49,34 @@ internal sealed partial class TranslateWindow
         overlay = new TranslateOverlay(area, border: live);
         overlay.Show();
         Covers();
-        WheelWatch.Add(wheel = OnWheel);
-        Closed += (_, _) => WheelWatch.Remove(wheel);
+        wheel = OnWheel;
+        WatchCovers();
+        Closed += (_, _) =>
+        {
+            if (coverWatched) WheelWatch.Remove(wheel);
+        };
+    }
+
+    private bool coverWatched; // OnWheel is among WheelWatch's listeners: 덮기 is on (always, live)
+
+    /// The wheel (and in 한 번 번역 the area, Watch) watched only while 덮기 is on: with it off no cover lies over the text,
+    /// and every mouse move would wake the UI thread for nothing. On again, the area is looked at at once, as it may have
+    /// changed unseen meanwhile.
+    private void WatchCovers()
+    {
+        if (wheel is null || CoverOn == coverWatched) return;
+        coverWatched = CoverOn;
+        if (!coverWatched)
+        {
+            WheelWatch.Remove(wheel);
+            watch?.Stop();
+            return;
+        }
+        WheelWatch.Add(wheel);
+        if (watch is null) return; // no translation back yet: Watch starts it
+        Unseen(); // no cover until a look finds its pixels as they were read
+        watch.Start();
+        _ = Look();
     }
 
     // the wheel turned over the area: the page under the covers is scrolling, and what it shows has to be seen to be
@@ -163,12 +189,12 @@ internal sealed partial class TranslateWindow
             watch.Tick += async (_, _) => await Look();
             Closed += (_, _) => watch.Stop();
         }
-        watch.Start();
+        if (CoverOn) watch.Start(); // 덮기 off: started when it is turned on (WatchCovers)
     }
 
     private async Task Look()
     {
-        if (looking || readBlocks is not { } blocks || readPixels is not { } was) return;
+        if (!CoverOn || looking || readBlocks is not { } blocks || readPixels is not { } was) return;
         looking = true;
         try
         {
@@ -238,6 +264,7 @@ internal sealed partial class TranslateWindow
     {
         Settings.Current.TranslateCover = !Settings.Current.TranslateCover;
         Settings.Save();
+        WatchCovers();
         Covers();
         Chrome();
     }
