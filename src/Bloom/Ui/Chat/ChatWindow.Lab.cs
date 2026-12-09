@@ -689,7 +689,7 @@ internal sealed partial class ChatWindow : ILabHost
             case Key.O when ctrl:
                 LabPickFiles();
                 return true;
-            case Key.Escape when labCts is not null || labView?.Busy == true:
+            case Key.Escape when (labCts is not null || labView?.Busy == true) && !find.IsKeyboardFocused: // the find box takes its own Esc first
                 LabStop();
                 return true;
             case Key.V when ctrl && !(Keyboard.FocusedElement is TextBox && ClipboardHasText()) && ChatAttach.FromClipboard() is { } pasted:
