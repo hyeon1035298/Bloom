@@ -61,13 +61,16 @@ internal static partial class SystemSqlite
         return sb.Append("?immutable=1").ToString();
     }
 
-    /// Each row of `sql`; InvalidDataException with SQLite's words when it doesn't prepare.
+    /// Each row of `sql`; InvalidDataException with SQLite's words when it doesn't prepare or a step fails (busy, locked,
+    /// damaged: the rows given so far are not all there are).
     public static void Query(IntPtr db, string sql, Action<IntPtr> row)
     {
         if (sqlite3_prepare_v2(db, sql, -1, out IntPtr s, IntPtr.Zero) is var rc and not 0) throw Failed(db, rc);
         try
         {
-            while (sqlite3_step(s) == Row) row(s);
+            int step;
+            while ((step = sqlite3_step(s)) == Row) row(s);
+            if (step != Done) throw Failed(db, step);
         }
         finally
         {
