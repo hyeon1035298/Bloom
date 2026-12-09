@@ -76,10 +76,15 @@ internal static class OtherApps
         int asked = had.song == song ? had.asked + 1 : 1;
         Arts[s.App] = (song, null, asked);
         var bytes = await MediaSession.ThumbnailAsync(s.App);
-        if (bytes is not null && Arts.TryGetValue(s.App, out var now) && now.song == song) Arts[s.App] = (song, Decode(bytes), asked);
+        if (bytes is null || !Still()) return;
+        var image = await Task.Run(() => Decode(bytes));
+        if (Still()) Arts[s.App] = (song, image, asked); // dropped when the song changed or the view closed meanwhile
+
+        bool Still() => Arts.TryGetValue(s.App, out var now) && now.song == song;
     }
 
-    /// The thumbnail's bytes as a picture ArtPixels high, or null (not a picture WPF reads).
+    /// The thumbnail's bytes as a picture ArtPixels high, or null (not a picture WPF reads). Off the UI thread: frozen,
+    /// so the UI thread can show it.
     private static ImageSource? Decode(byte[] bytes)
     {
         try
