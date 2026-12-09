@@ -101,7 +101,7 @@ internal sealed class TypeQaStartPanel : Grid
             var me = slot;
             slot.Changed += () =>
             {
-                if (me == s[0] && me.File is { } f && TypeQaMode.Asks(mode)) _ = ReadText(f);
+                if (me == s[0] && me.File is { } f && TypeQaMode.Asks(mode)) _ = ReadText(me, f);
                 _ = Refresh();
             };
         }
@@ -352,15 +352,16 @@ internal sealed class TypeQaStartPanel : Grid
         Started?.Invoke(new TypeQaStart(mode, Places().Select(s => s.File!).ToList(), given, text, Corrects(q) ? rounds : 0));
     }
 
-    /// Windows OCR's reading of the picture, one line per text line, in the text box while it is empty or still OCR's.
-    private async Task ReadText(string file)
+    /// Windows OCR's reading of the picture, one line per text line, in the text box while it is empty or still OCR's and
+    /// the picture is still the one in `slot` (a reading of one replaced meanwhile is dropped).
+    private async Task ReadText(TypeQaSlot slot, string file)
     {
         string current = answers.GetValueOrDefault(TypeQaArgs.TextId, "");
         if (current.Length > 0 && current != ocrText) return; // the user's own text stays
         var pixels = await Task.Run(() => Bgra(file));
         if (pixels is not { } p) return;
         var read = await Bloom.Ocr.WinOcr.Recognize(p.px, p.w, p.h, null);
-        if (read is null || read.Text.Trim().Length == 0) return;
+        if (read is null || read.Text.Trim().Length == 0 || slot.File != file) return;
         string lines = string.Join("\n", read.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
         if (answers.GetValueOrDefault(TypeQaArgs.TextId, "") is var now && now.Length > 0 && now != ocrText) return; // typed in meanwhile
         ocrText = lines;
