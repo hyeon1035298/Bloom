@@ -191,7 +191,7 @@ internal sealed class PreviewPane : Grid
             var b = new BitmapImage();
             b.BeginInit();
             b.CacheOption = BitmapCacheOption.OnLoad;
-            b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.IgnoreImageCache; // a file written again under the same name: read again, not WPF's cached decode
             b.DecodePixelWidth = DecodeWidth(w, h);
             b.UriSource = new Uri(path);
             b.EndInit();
