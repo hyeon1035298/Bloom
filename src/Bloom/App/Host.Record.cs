@@ -104,7 +104,17 @@ internal sealed partial class Host
         {
             if (step != Step.Menu) return;
             step = Step.Counting;
-            file = NewFile();
+            try
+            {
+                file = NewFile();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // no folder to record into: the session ends, rather than leave a bar that answers nothing
+                Log.Error("record", e);
+                _ = Close();
+                return;
+            }
             process = RecorderProcess.Start(area, file, bar.SystemAudio, bar.Mic);
             process.Failed += (code, message) => host.Window.Dispatcher.BeginInvoke(() => Fail(code, message));
             // a recorder that can't start (no sound device, no encoder) is told at once, not after the countdown

@@ -320,23 +320,33 @@ internal sealed partial class Host
         return n;
     }
 
+    /// The area's Lens copy written, and its path. When it can't be written (a full disk, a folder it may not write to)
+    /// the action goes on without it: the path is then of no file, as after 캡처 저장본 모두 삭제, and the shot keeps its
+    /// pixels (ReleaseLensPixels).
     private static string SaveLens(Ocr.ScreenRect rect, byte[] bgra)
     {
         string dir = LensDir;
-        Directory.CreateDirectory(dir);
         string file = Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".png");
-        var bmp = BitmapSource.Create(rect.Width, rect.Height, 96, 96, PixelFormats.Bgra32, null, bgra, rect.Width * 4);
-        var enc = new PngBitmapEncoder();
-        enc.Frames.Add(BitmapFrame.Create(bmp));
-        using (var fs = File.Create(file)) enc.Save(fs);
-        foreach (var old in new DirectoryInfo(dir).GetFiles("*.png").OrderByDescending(f => f.Name).Skip(LensKeep))
-            try
-            {
-                old.Delete();
-            }
-            catch (IOException)
-            {
-            }
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var bmp = BitmapSource.Create(rect.Width, rect.Height, 96, 96, PixelFormats.Bgra32, null, bgra, rect.Width * 4);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using (var fs = File.Create(file)) enc.Save(fs);
+            foreach (var old in new DirectoryInfo(dir).GetFiles("*.png").OrderByDescending(f => f.Name).Skip(LensKeep))
+                try
+                {
+                    old.Delete();
+                }
+                catch (IOException)
+                {
+                }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("lens copy", e);
+        }
         return file;
     }
 
