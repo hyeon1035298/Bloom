@@ -40,6 +40,7 @@ internal static partial class MusicPlayer
     private static TimeSpan length;
 
     /// Songs in a row that would not open: a queue where none opens stops instead of going round and round (반복).
+    /// Counted again from 0 when a song is chosen to play (Play, PlayAll, PlayAt, OpenHanded).
     private static int failedRun;
 
     // ── another player: what it last said ───────────────────────────────────────────────────────
@@ -212,6 +213,7 @@ internal static partial class MusicPlayer
             _ = Run(PlayerOp.Play, AudioFiles.Resolve(t.Path));
             return;
         }
+        failedRun = 0;
         Start(Queue.InsertNext(t));
         _ = Tag(new[] { t });
     }
@@ -244,6 +246,7 @@ internal static partial class MusicPlayer
         if (External) return;
         StopDirect();
         Queue.Clear();
+        failedRun = 0;
         Note = null;
         foreach (var t in tracks) Queue.Add(t);
         _ = Tag(tracks);
@@ -312,7 +315,11 @@ internal static partial class MusicPlayer
         int at = Queue.Insert(handedNext, t, true);
         handedNext = at + 1;
         _ = Tag(new[] { t });
-        if (!playing && !paused) Start(at); // the first was not played
+        if (!playing && !paused)
+        {
+            failedRun = 0;
+            Start(at); // the first was not played
+        }
         else Changed?.Invoke();
     }
 
@@ -391,6 +398,7 @@ internal static partial class MusicPlayer
             Skipped(new List<(Track, string)> { (Queue.Items[i], why) }, false);
             return;
         }
+        failedRun = 0;
         Start(i);
     }
 
