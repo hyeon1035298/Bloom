@@ -106,8 +106,8 @@ internal sealed class ActionPanel : SmoothBorder
         all = actions;
         pointer.Reset();
         heading.Text = title;
-        filter.Text = "";
-        Build();
+        if (filter.Text.Length > 0) filter.Text = ""; // its TextChanged builds the list
+        else Build();
         if (select > 0 && select < rows.Count)
         {
             sel = select;
