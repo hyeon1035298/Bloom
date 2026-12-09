@@ -262,9 +262,9 @@ internal static class AiUsage
         bool any = false;
         foreach (var a in accounts)
         {
-            // a sign-in runs in its folder: no CLI starts there on the old sign-in, and the account is not called signed
-            // out (AiUsage.SignedIn asks it once the sign-in ends)
-            if (UsageLogin.Open(a)) continue;
+            // a sign-in still waiting for its file runs in the folder: no CLI starts there on the old sign-in, and the
+            // account is not called signed out (AiUsage.SignedIn asks it once the file is written, its terminal open or not)
+            if (UsageLogin.SigningIn(a)) continue;
             UsageAccount? r = null;
             if (AiAccounts.SignedIn(a))
             {

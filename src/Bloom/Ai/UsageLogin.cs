@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -23,6 +24,13 @@ internal static class UsageLogin
 
     /// A sign-in runs for this account, or its terminal is still open.
     public static bool Open(AiAccount account) => Running == account.Id || LoginMarker.Alive(account.Home);
+
+    /// The folders whose sign-in wrote its file while the terminal stays open (Claude Code may stay open after its login).
+    private static readonly ConcurrentDictionary<string, byte> signedIn = new(StringComparer.OrdinalIgnoreCase);
+
+    /// A sign-in for this account has not written its file yet: it runs, or a terminal that did not sign in here is
+    /// open (one past the wait, or from before a restart). A usage look would run a CLI there on the old sign-in.
+    public static bool SigningIn(AiAccount account) => account.Home is { } home && !signedIn.ContainsKey(home) && Open(account);
 
     /// A sign-in started or ended.
     public static event Action? Changed;
@@ -72,6 +80,7 @@ internal static class UsageLogin
                 await Task.Delay(1500);
             if (!Fresh()) await Task.Delay(1000); // written just as the CLI ended
             if (!Fresh()) return Tr("로그인 안 됨 · 다시 시도하세요", "Not signed in · Please try again");
+            signedIn[account.Home] = 0; // set before SignedIn's look, which asks it while the terminal stays open
             AiUsage.SignedIn(account.Id);
             if (claude) ClaudeCatalog.SignedIn(account); // its own model list, read again
             return null;
@@ -87,6 +96,7 @@ internal static class UsageLogin
             if (p is { HasExited: false }) _ = Linger(account.Home, p);
             else
             {
+                signedIn.TryRemove(account.Home, out _);
                 LoginMarker.Unmark(account.Home);
                 p?.Dispose();
             }
@@ -174,6 +184,7 @@ internal static class UsageLogin
         }
         finally
         {
+            signedIn.TryRemove(home, out _);
             LoginMarker.Unmark(home);
             p.Dispose();
             Changed?.Invoke();
