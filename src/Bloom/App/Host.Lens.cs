@@ -327,6 +327,7 @@ internal sealed partial class Host
     {
         string dir = LensDir;
         string file = Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".png");
+        bool written = false;
         try
         {
             Directory.CreateDirectory(dir);
@@ -334,6 +335,7 @@ internal sealed partial class Host
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bmp));
             using (var fs = File.Create(file)) enc.Save(fs);
+            written = true;
             foreach (var old in new DirectoryInfo(dir).GetFiles("*.png").OrderByDescending(f => f.Name).Skip(LensKeep))
                 try
                 {
@@ -346,6 +348,16 @@ internal sealed partial class Host
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error("lens copy", e);
+            // a copy cut short (the disk filled as it was written) is no copy: left there it would pass for the picture,
+            // and the shot's pixels would be let go for it
+            if (!written)
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception left) when (left is IOException or UnauthorizedAccessException)
+                {
+                }
         }
         return file;
     }
