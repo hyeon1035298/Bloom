@@ -69,7 +69,8 @@ internal sealed class RangeSlider : StackPanel
             dragging = false;
             Picked?.Invoke(Low, High);
         };
-        Show(Math.Clamp(low, min, max - gap), Math.Clamp(high, low + gap, max));
+        int lo = Math.Clamp(low, min, max - gap); // the high knob is kept gap above the low one as placed, not as given (a low saved at max)
+        Show(lo, Math.Clamp(high, lo + gap, max));
     }
 
     /// LevelSlider's knob: a raised disc with the accent in its middle.
