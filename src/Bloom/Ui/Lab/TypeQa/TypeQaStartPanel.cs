@@ -24,6 +24,9 @@ internal sealed class TypeQaStartPanel : Grid
 
     private const int OptionColumns = 2;
 
+    /// The questions' loads by mode, kept for the whole run (Load).
+    private static readonly Dictionary<string, Task<TypeQaQuestions>> Loads = new(StringComparer.Ordinal);
+
     private readonly Dictionary<string, TypeQaQuestions> questions = new();
     private readonly Dictionary<string, string> answers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (Border well, TextBox box)> fields = new(StringComparer.Ordinal);
@@ -134,7 +137,7 @@ internal sealed class TypeQaStartPanel : Grid
             side.Children.Add(TypeQaLook.Text(Tr("질문을 불러오는 중", "Loading questions"), TypeQaLook.Small, Theme.P.TextFaint));
             try
             {
-                q = questions[asked] = await TypeQaEngine.Questions(asked, default);
+                q = questions[asked] = await Load(asked);
             }
             catch (InvalidOperationException e)
             {
@@ -162,6 +165,14 @@ internal sealed class TypeQaStartPanel : Grid
         }
         side.Children.Add(startHost);
         ShowStart();
+    }
+
+    /// The engine's questions of `mode`, asked once for the whole Bloom run (its version is fixed by this build, so they
+    /// never change): every panel and every Refresh waits on the same load; one that failed is asked again. UI thread only.
+    private static Task<TypeQaQuestions> Load(string mode)
+    {
+        if (Loads.TryGetValue(mode, out var load) && !load.IsFaulted && !load.IsCanceled) return load;
+        return Loads[mode] = TypeQaEngine.Questions(mode, default);
     }
 
     private void ShowStart()
