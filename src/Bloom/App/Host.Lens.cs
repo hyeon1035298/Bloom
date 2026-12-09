@@ -345,7 +345,8 @@ internal sealed partial class Host
                 {
                 }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        // InvalidOperationException: what the PNG encoder throws when a write to its stream fails part way
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             Log.Error("lens copy", e);
             // a copy cut short (the disk filled as it was written) is no copy: left there it would pass for the picture,
