@@ -21,7 +21,8 @@ internal sealed class T3Mirror
 
     public void Take(IEnumerable<T3Item> page)
     {
-        foreach (var i in page) items[i.Id] = i;
+        // a tool call or a note is kept as what its line reads (Named), not its whole text: the chat shows no more of it
+        foreach (var i in page) items[i.Id] = Kind(i.Type) is Part.Tool or Part.Other ? i with { Text = "", Title = Named(i) } : i;
     }
 
     /// The last position read; null before anything is.
@@ -119,21 +120,24 @@ internal sealed class T3Mirror
     private static string Whole(T3Item item) => item.Truncated ? item.Text.TrimEnd() + "…" : item.Text;
 
     /// One line for a tool call: its title, else the tool's name in its text, else its kind.
-    internal static string ToolLine(T3Item item)
+    internal static string ToolLine(T3Item item) => Named(item) is { } name ? ToolText.Line(name) : item.Type.Replace('_', ' ');
+
+    /// What names a tool call: its title, else the tool's name in its text; null when neither does.
+    private static string? Named(T3Item item)
     {
-        if (item.Title is { Length: > 0 } title) return ToolText.Line(title);
+        if (item.Title is { Length: > 0 } title) return title;
         if (item.Text.TrimStart().StartsWith('{'))
         {
             try
             {
-                if (JsonNode.Parse(item.Text) is JsonObject o && (o["toolName"] ?? o["command"]) is JsonValue v && v.TryGetValue(out string? name) && name.Length > 0) return ToolText.Line(name);
+                if (JsonNode.Parse(item.Text) is JsonObject o && (o["toolName"] ?? o["command"]) is JsonValue v && v.TryGetValue(out string? name) && name.Length > 0) return name;
             }
             catch (JsonException)
             {
                 // cut short (textTruncated) or not JSON: the kind says it
             }
         }
-        return item.Type.Replace('_', ' ');
+        return null;
     }
 
     /// `into` made to read as `fresh`, keeping the messages that are still the same ones (the chat view redraws only what
