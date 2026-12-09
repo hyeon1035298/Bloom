@@ -14,6 +14,11 @@ internal sealed class CliProcess : IDisposable
     /// How long a process whose input was closed gets to end on its own before it is ended with everything it started.
     private const int ExitGrace = 3000;
 
+    /// One job for every chat CLI, never closed here: Windows closes it when Bloom's process ends, however it ends (quit,
+    /// crash, Task Manager), and KILL_ON_JOB_CLOSE then ends the CLIs and what they started, a turn still going included.
+    /// Null when Windows refused one: the CLIs then run outside a job.
+    private static readonly Lazy<CommandJob?> BloomLifetime = new(CommandJob.Create);
+
     private readonly Process process;
     private readonly string name;
     private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -48,6 +53,9 @@ internal sealed class CliProcess : IDisposable
         bool reading = false;
         try
         {
+            // joined as soon as it runs (Process.Start can't create it suspended, as ChildProcess does): what it starts from
+            // then on, its MCP servers among them, joins with it; one that can't join runs as before
+            if (BloomLifetime.Value is { } job && !job.Add(p.Handle)) Log.Write($"{name}: pid {p.Id} not in Bloom's job");
             cli = new CliProcess(p, name);
             if (!publish(cli)) return null;
             cli.BeginReading(line, ended);
