@@ -67,6 +67,7 @@ internal static class McpProxy
         {
             lock (gate) stdout.WriteLine(line);
         }
+        int ending = 0; // 1 once the relay ends, from either side
         // the server's answers go straight back
         var down = new Thread(() =>
         {
@@ -79,6 +80,19 @@ internal static class McpProxy
             {
                 /* the server ended */
             }
+            // the server is gone while Codex's side is still open: the relay ends now, and with it its output, so Codex or
+            // omp sees the server gone at once instead of waiting out a call under way to its time limit (the loop below
+            // only sees it at Codex's next line)
+            if (Interlocked.Exchange(ref ending, 1) != 0) return;
+            try
+            {
+                server.Kill(true);
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                /* already gone */
+            }
+            lock (gate) Environment.Exit(0); // a line being written goes out whole first
         });
         down.IsBackground = true;
         down.Start();
@@ -109,6 +123,7 @@ internal static class McpProxy
         {
             /* Codex or Bloom went away */
         }
+        Volatile.Write(ref ending, 1);
         // the server goes (its last answers still get out), then the pipe
         try
         {
