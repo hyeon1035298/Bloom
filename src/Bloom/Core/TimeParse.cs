@@ -54,7 +54,14 @@ internal static partial class TimeParse
         {
             if (!double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double n)) continue;
             string u = m.Groups[2].Value.ToLowerInvariant();
-            length += u.StartsWith('시') || u.StartsWith('h') ? TimeSpan.FromHours(n) : u.StartsWith('분') || u.StartsWith('m') ? TimeSpan.FromMinutes(n) : TimeSpan.FromSeconds(n);
+            try
+            {
+                length += u.StartsWith('시') || u.StartsWith('h') ? TimeSpan.FromHours(n) : u.StartsWith('분') || u.StartsWith('m') ? TimeSpan.FromMinutes(n) : TimeSpan.FromSeconds(n);
+            }
+            catch (OverflowException)
+            {
+                return null; // past TimeSpan's range, far over the 7-day limit below
+            }
             rest = rest.Replace(m.Value, " ");
         }
 
