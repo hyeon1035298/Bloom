@@ -154,6 +154,7 @@ internal sealed class TokenScan
         var present = new Dictionary<string, Found>(StringComparer.OrdinalIgnoreCase);
         var print = new TokenPrint();
         bool listed = true;
+        var whole = new List<string>(roots.Count); // the roots listed through, each ending in a separator
         foreach (var root in roots)
             try
             {
@@ -170,6 +171,7 @@ internal sealed class TokenScan
                     if (present.TryGetValue(id, out var had) && (had.Zst == f.Zst ? had.Mtime >= f.Mtime : f.Zst)) continue;
                     present[id] = f;
                 }
+                whole.Add(Path.EndsInDirectorySeparator(root.Folder) ? root.Folder : root.Folder + Path.DirectorySeparatorChar);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -179,7 +181,10 @@ internal sealed class TokenScan
         AddNames(ref print, roots); // before reading: a name file written meanwhile changes the next print
         Print = listed ? print : null;
 
-        foreach (string gone in index.Files.Keys.Where(id => !present.ContainsKey(id)).ToList())
+        // a file is gone when its root was listed through without it; one under a root this pass lacks (an account or
+        // T3 switched off for a while, a folder that couldn't be listed) keeps its place for when the root is back
+        foreach (string gone in index.Files.Where(e => !present.ContainsKey(e.Key) && whole.Exists(r => e.Value.Path.StartsWith(r, StringComparison.OrdinalIgnoreCase)))
+            .Select(e => e.Key).ToList())
         {
             index.Files.Remove(gone); // its sums stay
             Dirty = true;
