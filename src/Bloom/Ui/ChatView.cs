@@ -146,11 +146,12 @@ internal sealed class ChatView : Grid, IComposerHost
     };
 
     /// A chip's icon: one per kind of file (each sent file sits in a folder of its own, so keyed by path it would be
-    /// read from the shell again for every file), the file's own for the kinds that have one.
+    /// read from the shell again for every file), the file's own for the kinds that have one. A missing file is keyed by
+    /// its path: the shell gives it no icon, and that empty icon would otherwise stand for its whole kind.
     private static IconSpec ChipIcon(string path)
     {
         string ext = Path.GetExtension(path);
-        return ext.Length == 0 || OwnIcons.Contains(ext) ? IconSpec.Shell(path) : IconSpec.Shell(path, "ext:" + ext.ToLowerInvariant());
+        return ext.Length == 0 || OwnIcons.Contains(ext) || !File.Exists(path) ? IconSpec.Shell(path) : IconSpec.Shell(path, "ext:" + ext.ToLowerInvariant());
     }
 
     /// 열기 on a file the AI made: a document opens; a file that would run something (a script, a program, a shortcut) is
