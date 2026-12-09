@@ -110,10 +110,12 @@ internal sealed partial class Chats
     private readonly Dictionary<string, Preparing> preparing = new();
     private readonly Dictionary<string, Task> deletingFiles = new();
     private readonly Dictionary<string, List<Task>> retiredPreparations = new();
-    private sealed class Finishing(ChatMessage answer, bool immediate)
+    private sealed class Finishing(ChatMessage answer, bool immediate, bool ok, string? error)
     {
         public readonly ChatMessage Answer = answer;
         public readonly bool Immediate = immediate;
+        public readonly bool Ok = ok; // how the turn itself ended, what a finish cut short (세션 종료) completes the answer with
+        public readonly string? Error = error;
         public readonly CancellationTokenSource Cancellation = new();
         public readonly TaskCompletionSource Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? SaveAsk; // the request id of the card asking whether to save the answer's file: blocks (AskToSave), while it waits
@@ -160,13 +162,16 @@ internal sealed partial class Chats
     {
         bool collectFiles = !preparing.TryGetValue(t.Id, out var preparation) || preparation.Sending;
         CancelPreStart(t);
+        // an answer already in, still being finished (its files, or the question about saving them), ends as its turn did
+        var answered = finishing.GetValueOrDefault(t.Id) is { Immediate: false } closing ? closing : null;
         bool completing = CancelFinish(t);
         if (completing) collectFiles = false;
         bool pending = CancelPreparation(t);
         bool removed = sessions.Remove(t.Id, out var s);
         if (!pending && !removed && !completing) return;
         s?.Dispose();
-        if (t.Busy) Finish(t, t.Messages[^1], false, Tr("세션 종료 · 답변 중지됨", "Session ended · Response stopped"), collectFiles, immediate: true);
+        if (answered is not null) Complete(t, answered.Answer, answered.Ok, answered.Error);
+        else if (t.Busy) Finish(t, t.Messages[^1], false, Tr("세션 종료 · 답변 중지됨", "Session ended · Response stopped"), collectFiles, immediate: true);
         SessionsChanged?.Invoke();
     }
 
@@ -617,7 +622,7 @@ internal sealed partial class Chats
             Complete(t, m, ok, error);
             return;
         }
-        var pending = new Finishing(m, immediate);
+        var pending = new Finishing(m, immediate, ok, error);
         finishing[t.Id] = pending;
         foreach (string id in outputWork.Where(pair => pair.Value.IsCompleted).Select(pair => pair.Key).ToArray()) outputWork.Remove(id);
         outputWork[t.Id] = pending.Completion.Task;
@@ -636,7 +641,7 @@ internal sealed partial class Chats
 
     /// What an answer's file: blocks wait on when 파일 쓰기 is 매번 묻기: a card listing the files (and which replace one),
     /// whose answer carries on with the finish — yes saves them, no leaves the blocks in the text. The finish stays open
-    /// meanwhile (a stop ends it, CancelFinish).
+    /// meanwhile (a stop answers no, Stop; the session's end or the chat's deletion ends it, CancelFinish).
     private void AskToSave(ChatThread t, Finishing pending, ChatOutputRequest request, bool ok, string? error)
     {
         var files = ChatOutput.FencedFiles(request.Text);
@@ -665,7 +670,7 @@ internal sealed partial class Chats
             pending.SaveAsk = null;
             _ = FinishOutput(t, pending, allow ? request : request with { Fenced = false }, ok, error);
         };
-        // a finish that ends here (a stop, the session's end, the chat deleted) completes at once: whatever waits for it goes on
+        // a finish that ends here (the session's end, the chat deleted) completes at once: whatever waits for it goes on
         pending.Cancellation.Token.Register(() => pending.Completion.TrySetResult());
         pending.Answer.Asks.Add(ask);
         pending.Answer.Status = Tr("승인 대기", "Awaiting approval");
@@ -722,8 +727,8 @@ internal sealed partial class Chats
     private bool CancelFinish(ChatThread t)
     {
         if (!finishing.Remove(t.Id, out var pending)) return false;
-        // a save question still waiting goes with the finish it belongs to — its card too — on every way out (a stop, the
-        // session's end, the chat deleted): a late click then finds nothing and saves nothing
+        // a save question still waiting goes with the finish it belongs to — its card too — on every way out (the session's
+        // end, the chat deleted): a late click then finds nothing and saves nothing
         if (pending.SaveAsk is { } id)
         {
             saveAsks.Remove(id);
@@ -807,9 +812,16 @@ internal sealed partial class Chats
             _ = T3.Stop(t);
             return;
         }
-        if (preparing.ContainsKey(t.Id) || finishing.ContainsKey(t.Id))
+        if (preparing.ContainsKey(t.Id))
         {
             EndSession(t);
+            return;
+        }
+        if (finishing.TryGetValue(t.Id, out var closing))
+        {
+            // the answer is in: a stop at the question about saving its files is a no to it, as the card's own; while its
+            // files are only being collected (no question) there is nothing left to stop
+            if (closing.SaveAsk is { } id && closing.Answer.Asks.Find(a => a.RequestId == id) is { } ask) Answer(t, ask, false);
             return;
         }
         if (sessions.TryGetValue(t.Id, out var s)) s.Interrupt();
