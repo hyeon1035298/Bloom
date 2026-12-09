@@ -599,8 +599,7 @@ internal sealed partial class T3Chats
             t.Messages[^1].Streaming = false;
             t.Messages[^1].Status = null;
             t.Messages[^1].Error = true;
-            t.Messages[^1].Text = LaunchNote(got.Why);
-            t.Messages.RemoveAt(0);
+            t.Messages[^1].Text = LaunchNote(got.Why); // the words stay above it, to be sent again
             updated(t);
             return (null, got.Node is null ? got.Why : "failed");
         }
