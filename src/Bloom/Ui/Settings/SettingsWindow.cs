@@ -209,6 +209,7 @@ internal sealed class SettingsWindow : Window
         {
             box.Focus();
             Keyboard.Focus(box);
+            InstalledFonts.Warm(); // the font choice's names, read before a page or a filter lists them
         };
         Theme.Changed += OnTheme;
         UiStyle.Changed += OnStyle;
