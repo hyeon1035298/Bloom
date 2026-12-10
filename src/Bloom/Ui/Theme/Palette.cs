@@ -332,11 +332,11 @@ internal static class Accents
     {
         var c = SelectionShade(accent);
         if (!dark || Contrast(c, DarkGlass) >= SelectionStandOut) return c;
-        var (l, chroma, h) = Oklch.From(c);
+        var (l, chroma, h) = Core.Oklch.From(c);
         var best = c;
         for (int k = 1; l + k * ShadeStep < 1; k++)
         {
-            var lighter = Oklch.To(l + k * ShadeStep, chroma, h);
+            var lighter = Core.Oklch.To(l + k * ShadeStep, chroma, h);
             if (Contrast(lighter, Palette.OffWhite) < SelectionContrast) break;
             best = lighter;
         }
@@ -350,13 +350,13 @@ internal static class Accents
     {
         var c = Color.FromRgb(accent.R, accent.G, accent.B);
         if (Contrast(c, Palette.OffWhite) >= SelectionContrast) return c;
-        var (l, chroma, h) = Oklch.From(c);
+        var (l, chroma, h) = Core.Oklch.From(c);
         for (int k = 1; l - k * ShadeStep > 0; k++)
         {
-            c = Oklch.To(l - k * ShadeStep, chroma, h);
+            c = Core.Oklch.To(l - k * ShadeStep, chroma, h);
             if (Contrast(c, Palette.OffWhite) >= SelectionContrast) return c;
         }
-        return Oklch.To(0, 0, h); // black: never reached, any hue clears 4.5:1 well before it
+        return Core.Oklch.To(0, 0, h); // black: never reached, any hue clears 4.5:1 well before it
     }
 
     public static Color Swatch(AccentPreset a, bool dark)

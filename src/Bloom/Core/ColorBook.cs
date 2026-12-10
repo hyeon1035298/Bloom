@@ -193,18 +193,56 @@ internal sealed partial class ColorBook
     }
 
     // ── gradients ───────────────────────────────────────────────────────────────────────────────
+    /// The gradient as CSS, mixed in OKLCH (CSS Color 4, in every current browser) as Brush draws it.
     public static string Css(IReadOnlyList<Color> stops, int angle = 135)
     {
         var parts = stops.Select((c, i) => $"{Hex(c)} {Math.Round(100.0 * i / Math.Max(1, stops.Count - 1))}%");
-        return $"linear-gradient({angle}deg, {string.Join(", ", parts)})";
+        return $"linear-gradient({angle}deg in oklch, {string.Join(", ", parts)})";
     }
 
+    /// The gradient through `stops`, evenly spaced, as CSS draws it `in oklch`. WPF mixes neighbouring stops in sRGB,
+    /// which between far hues runs through gray (blue to yellow is #808080 halfway), so between each pair of stops the
+    /// OKLCH colours are added wherever the sRGB mix would be more than GradientTolerance off them.
     public static LinearGradientBrush Brush(IReadOnlyList<Color> stops)
     {
         var b = new LinearGradientBrush { StartPoint = new System.Windows.Point(0, 0), EndPoint = new System.Windows.Point(1, 1) };
-        for (int i = 0; i < stops.Count; i++) b.GradientStops.Add(new GradientStop(stops[i], (double)i / Math.Max(1, stops.Count - 1)));
+        int last = Math.Max(1, stops.Count - 1);
+        for (int i = 0; i < stops.Count; i++)
+        {
+            b.GradientStops.Add(new GradientStop(stops[i], (double)i / last));
+            if (i + 1 < stops.Count) AddOklchStops(b.GradientStops, stops[i], stops[i + 1], (double)i / last, (double)(i + 1) / last);
+        }
         b.Freeze();
         return b;
+    }
+
+    /// How far (OKLab) WPF's sRGB mix may stray from the OKLCH gradient: half a just-visible step.
+    private const double GradientTolerance = 0.01;
+
+    /// Halvings of one stretch at most. Only where the OKLCH path bends sharply are they all used: pure blue to yellow
+    /// halves 6 times next to the blue and adds 10 colours in all; most pairs add 3 to 7.
+    private const int GradientDepth = 6;
+
+    /// Between `a` (at `from`) and `b` (at `to`): the OKLCH colour halfway is added when the sRGB mix of the two ends
+    /// is off it, and each half looked at again the same way.
+    private static void AddOklchStops(GradientStopCollection into, Color a, Color b, double from, double to)
+    {
+        var la = Oklch.From(a);
+        var lb = Oklch.From(b);
+        void Part(double t0, Color c0, double t1, Color c1, int depth)
+        {
+            double tm = (t0 + t1) / 2;
+            var (l, c, h) = Oklch.Between(la, lb, tm);
+            var mid = Oklch.Map(l, c, h);
+            var (ml, ma, mb) = Oklch.Lab(mid);
+            var (xl, xa, xb) = Oklch.Lab((c0.R + c1.R) / 2.0, (c0.G + c1.G) / 2.0, (c0.B + c1.B) / 2.0);
+            double off = Math.Sqrt((ml - xl) * (ml - xl) + (ma - xa) * (ma - xa) + (mb - xb) * (mb - xb));
+            if (off <= GradientTolerance || depth >= GradientDepth) return;
+            Part(t0, c0, tm, mid, depth + 1);
+            into.Add(new GradientStop(mid, from + (to - from) * tm));
+            Part(tm, mid, t1, c1, depth + 1);
+        }
+        Part(0, a, 1, b, 0);
     }
 
     /// A palette as even stripes, left to right, with hard edges (its row's swatch).
@@ -221,39 +259,73 @@ internal sealed partial class ColorBook
     }
 
     /// Gradients made from one colour: its neighbours, lighter and deeper, its opposite, toward sunset or sea, pastel.
+    /// Made in OKLCH, where one lightness looks equally light in every hue: a colour's partners (its neighbours, its
+    /// opposite, the triad) keep its lightness and chroma and only turn, so none looks brighter or duller than it does
+    /// in HSL (where a yellow's opposite blue is far darker); what sRGB cannot show is brought in as CSS does.
     public static List<(string name, string about, Color[] stops)> Suggest(Color c)
     {
-        var (h, s, l) = ToHsl(c);
+        var (l, chroma, h) = Oklch.From(c);
         var list = new List<(string, string, Color[])>();
-        if (s < 0.08)
+        if (chroma < GrayChroma)
         {
-            // a grey: tones of itself, plus a cool and a warm tint
-            list.Add((Tr("명암", "Monochrome"), Tr("같은 회색의 밝고 어두운 쪽", "Lighter and darker shades of the same gray"), new[] { FromHsl(0, 0, Math.Min(l + 0.22, 0.95)), FromHsl(0, 0, Math.Max(l - 0.22, 0.06)) }));
-            list.Add((Tr("차가운 회색", "Cool Gray"), Tr("푸른 기운을 조금", "With a subtle blue tint"), new[] { c, FromHsl(215, 0.25, l) }));
-            list.Add((Tr("따뜻한 회색", "Warm Gray"), Tr("붉은 기운을 조금", "With a subtle warm tint"), new[] { c, FromHsl(25, 0.25, l) }));
-            list.Add((Tr("먹물", "Ink"), Tr("검정으로 가라앉기", "Fading into deep black"), new[] { c, FromHsl(240, 0.1, 0.08) }));
+            // a gray: tones of itself, plus a cool and a warm tint
+            list.Add((Tr("명암", "Monochrome"), Tr("같은 회색의 밝고 어두운 쪽", "Lighter and darker shades of the same gray"), new[] { Oklch.Map(Math.Min(l + ToneStep, 0.96), 0, 0), Oklch.Map(Math.Max(l - ToneStep, 0.12), 0, 0) }));
+            list.Add((Tr("차가운 회색", "Cool Gray"), Tr("푸른 기운을 조금", "With a subtle blue tint"), new[] { c, Oklch.Map(l, TintChroma, CoolHue) }));
+            list.Add((Tr("따뜻한 회색", "Warm Gray"), Tr("붉은 기운을 조금", "With a subtle warm tint"), new[] { c, Oklch.Map(l, TintChroma, WarmHue) }));
+            list.Add((Tr("먹물", "Ink"), Tr("검정으로 가라앉기", "Fading into deep black"), new[] { c, Oklch.Map(0.18, 0.015, 280) }));
             return list;
         }
-        double ls = Math.Clamp(s, 0.35, 1);
-        list.Add((Tr("같은 계열", "Analogous"), Tr("색상환 이웃 사이 (±25°)", "Adjacent on the color wheel (±25°)"), new[] { FromHsl(h - 25, ls, l), FromHsl(h + 25, ls, l) }));
-        list.Add((Tr("밝게 → 이 색", "Light → This Color"), Tr("같은 색의 밝은 쪽에서", "From a lighter tint of this color"), new[] { FromHsl(h, ls * 0.85, Math.Min(l + 0.25, 0.92)), c }));
-        list.Add((Tr("이 색 → 깊게", "This Color → Deep"), Tr("같은 색의 어두운 쪽으로", "To a deeper shade of this color"), new[] { c, FromHsl(h + 8, Math.Min(ls + 0.1, 1), Math.Max(l - 0.28, 0.1)) }));
-        list.Add((Tr("보색 대비", "Complementary"), Tr("색상환 반대편 (180°)", "Opposite on the color wheel (180°)"), new[] { c, FromHsl(h + 180, ls, l) }));
-        list.Add((Tr("세 색 조화", "Triadic"), Tr("120°씩 떨어진 세 색", "Three colors spaced 120° apart"), new[] { FromHsl(h - 120, ls, l), c, FromHsl(h + 120, ls, l) }));
-        list.Add((Tr("노을 쪽으로", "Toward Sunset"), Tr("주황 · 분홍빛으로 번지게", "Blending into orange and pink"), new[] { c, Toward(h, s, l, 18, 0.85, 0.62) }));
-        list.Add((Tr("바다 쪽으로", "Toward Ocean"), Tr("청록 · 파랑으로 번지게", "Blending into teal and blue"), new[] { c, Toward(h, s, l, 198, 0.7, 0.48) }));
-        list.Add((Tr("파스텔", "Pastel"), Tr("연하고 부드럽게", "Soft and gentle tones"), new[] { FromHsl(h, 0.7, 0.86), FromHsl(h + 40, 0.7, 0.84) }));
+        double pc = Math.Max(chroma, PartnerChroma);
+        Color Turned(double hue) => Oklch.Map(l, pc, hue);
+        list.Add((Tr("같은 계열", "Analogous"), Tr("색상환 이웃 사이 (±25°)", "Adjacent on the color wheel (±25°)"), new[] { Turned(h - 25), Turned(h + 25) }));
+        list.Add((Tr("밝게 → 이 색", "Light → This Color"), Tr("같은 색의 밝은 쪽에서", "From a lighter tint of this color"), new[] { Oklch.Map(Math.Min(l + ToneStep, 0.95), chroma * 0.7, h), c }));
+        list.Add((Tr("이 색 → 깊게", "This Color → Deep"), Tr("같은 색의 어두운 쪽으로", "To a deeper shade of this color"), new[] { c, Oklch.Map(Math.Max(l - ToneStep, 0.2), pc, Deepened(h)) }));
+        list.Add((Tr("보색 대비", "Complementary"), Tr("색상환 반대편 (180°)", "Opposite on the color wheel (180°)"), new[] { c, Turned(h + Opposite) }));
+        list.Add((Tr("세 색 조화", "Triadic"), Tr("120°씩 떨어진 세 색", "Three colors spaced 120° apart"), new[] { Turned(h - 120), c, Turned(h + 120) }));
+        list.Add((Tr("노을 쪽으로", "Toward Sunset"), Tr("주황 · 분홍빛으로 번지게", "Blending into orange and pink"), new[] { c, Toward(l, pc, h, (0.72, 0.15, SunsetHue), PinkHue) }));
+        list.Add((Tr("바다 쪽으로", "Toward Ocean"), Tr("청록 · 파랑으로 번지게", "Blending into teal and blue"), new[] { c, Toward(l, pc, h, (0.62, 0.11, OceanHue), TealHue) }));
+        list.Add((Tr("파스텔", "Pastel"), Tr("연하고 부드럽게", "Soft and gentle tones"), new[] { Oklch.Map(0.88, 0.07, h), Oklch.Map(0.87, 0.07, h + 40) }));
         return list;
     }
 
-    /// Halfway in hue toward a target, then the target's saturation and lightness.
-    private static Color Toward(double h, double s, double l, double th, double ts, double tl)
+    /// Under this OKLCH chroma a colour is a gray (a tinted gray included): its suggestions are tones and tints.
+    private const double GrayChroma = 0.025;
+
+    /// The least chroma of a colour's partners, so a muted colour still gets partners that read as colours.
+    private const double PartnerChroma = 0.06;
+
+    /// How much lighter or darker the tint, the shade and a gray's tones are (OKLCH lightness).
+    private const double ToneStep = 0.2;
+
+    /// A gray's tints: a little chroma toward blue or toward warm.
+    private const double TintChroma = 0.03, CoolHue = 250, WarmHue = 60;
+
+    /// Opposite hues meet at 180°; a half degree less fixes which way round a gradient between them turns.
+    private const double Opposite = 179.5;
+
+    /// The hues toward sunset (coral) and sea (blue-teal), and the ones taken instead by a colour already that hue.
+    private const double SunsetHue = 35, PinkHue = 0, OceanHue = 215, TealHue = 185, TowardNear = 20, TowardPull = 0.7;
+
+    /// A shade turns DeepTurn toward cool blue, the way shadows look; a yellow's turns toward amber instead, as one
+    /// turned toward green looks like olive.
+    private const double DeepTurn = 8, DeepCoolHue = 265, YellowFrom = 65, YellowTo = 120, DeepYellowTurn = 12;
+
+    private static double Deepened(double h)
     {
-        double d = ((th - h + 540) % 360) - 180;
-        return FromHsl(h + d * 0.6, (s + ts) / 2, (l + tl) / 2);
+        if (h >= YellowFrom && h < YellowTo) return h - DeepYellowTurn;
+        double turn = ((DeepCoolHue - h + 540) % 360) - 180;
+        return h + Math.Sign(turn) * Math.Min(DeepTurn, Math.Abs(turn));
     }
 
-    /// Bloom's own named two-colour gradients (made here; no outside list). The view shows the ones nearest the colour's hue.
+    /// Where a "toward" gradient ends: the target's hue (`instead` when the colour already has about that hue, so it
+    /// still goes somewhere), at a lightness and chroma most of the way from the colour's to the target's.
+    private static Color Toward(double l, double c, double h, (double l, double c, double h) target, double instead)
+    {
+        double apart = Math.Abs(((target.h - h + 540) % 360) - 180);
+        return Oklch.Map(l + (target.l - l) * TowardPull, c + (target.c - c) * TowardPull, apart < TowardNear ? instead : target.h);
+    }
+
+    /// Bloom's own named two-colour gradients (made here; no outside list). The view shows the ones nearest the colour.
     public static readonly (string name, Color a, Color b)[] Presets =
     {
         (Tr("벚꽃 잎", "Cherry Blossom"), C(0xFBC2D4), C(0xF06A9A)),
@@ -276,17 +348,21 @@ internal sealed partial class ColorBook
 
     private static Color C(int rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
+    /// The presets nearest the colour: by OKLab distance to the line between each preset's two ends, so lightness and
+    /// chroma count as much as hue (a dark colour meets a preset's dark end, not a pale preset of its hue), and a colour
+    /// midway along a preset is as near as one at its end.
     public static IEnumerable<(string name, Color a, Color b)> PresetsNear(Color c, int count)
     {
-        var (h, s, _) = ToHsl(c);
-        if (s < 0.08) return Presets.Where(p => ToHsl(p.a).s < 0.2 || p.name == Tr("모래 언덕", "Sand Dune")).Take(count);
-        double Dist((string, Color a, Color b) p)
-        {
-            double ha = ToHsl(p.a).h, hb = ToHsl(p.b).h;
-            static double D(double x, double y) => Math.Abs(((x - y + 540) % 360) - 180);
-            return Math.Min(D(h, ha), D(h, hb));
-        }
-        return Presets.OrderBy(Dist).Take(count);
+        var p = Oklch.Lab(c);
+        return Presets.OrderBy(x => ToSegment(p, Oklch.Lab(x.a), Oklch.Lab(x.b))).Take(count);
+    }
+
+    private static double ToSegment((double l, double a, double b) p, (double l, double a, double b) s, (double l, double a, double b) e)
+    {
+        double dl = e.l - s.l, da = e.a - s.a, db = e.b - s.b, len2 = dl * dl + da * da + db * db;
+        double t = len2 == 0 ? 0 : Math.Clamp(((p.l - s.l) * dl + (p.a - s.a) * da + (p.b - s.b) * db) / len2, 0, 1);
+        double x = p.l - (s.l + t * dl), y = p.a - (s.a + t * da), z = p.b - (s.b + t * db);
+        return Math.Sqrt(x * x + y * y + z * z);
     }
 }
 
