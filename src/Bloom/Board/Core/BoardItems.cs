@@ -297,4 +297,13 @@ internal sealed class BoardAiTask
     public List<string> ResultItemIds { get; set; } = [];
 
     public List<string> SourceItemIds { get; set; } = [];
+
+    /// The 디자인 실험실 session a lab task card follows (LabSession.Id); null on other cards and on older boards. Host
+    /// only: never shared.
+    public string? LabSessionId { get; set; }
+
+    /// The session's results already placed as cards (each a path relative to the session folder, no folder of this
+    /// PC), so a result is placed once, also after a restart. Shared like the card's other bookkeeping: the host writes it
+    /// with its own ops (BoardManager.ApplySystem), which drop host-only fields.
+    public List<string> PlacedLabResults { get; set; } = [];
 }

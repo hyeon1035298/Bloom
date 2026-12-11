@@ -1,6 +1,6 @@
 namespace Bloom.Board.Mcp;
 
-/// The tools/list entries: the six board tools. Nothing here runs a program or reads a file.
+/// The tools/list entries: the six board tools and the two lab tools. Nothing here runs a program or reads a file.
 internal static class BoardMcpToolDefinitions
 {
     // declared before All, which is built from them
@@ -62,6 +62,10 @@ internal static class BoardMcpToolDefinitions
             new { boardId = Text, batchId = Batch, itemIds = Texts, clearAll = Flag, deleteBoard = Flag }, "boardId"),
         Tool(BoardMcpPolicy.ExportTool, "Render a frame, or the whole board without frameId, to a PNG in the board's exports and return its file name.",
             new { boardId = Text, frameId = Text }, "boardId"),
+        Tool(BoardMcpPolicy.LabListTool, "List the user's finished Bloom design lab sessions (Image to Prompt, Type QA, Extract Taste, Device Frames): id, kind, title, when it was made and its result file names.",
+            new { }),
+        Tool(BoardMcpPolicy.LabAddTool, "Place a finished design lab session's results on a board as one frame of cards (pictures, prompt or summary notes, colours, files). Applied at once; the user can undo it.",
+            new { boardId = Text, sessionId = Text, batchId = Batch }, "boardId", "sessionId"),
     ];
 
     private static object Tool(string name, string description, object properties, params string[] required) =>

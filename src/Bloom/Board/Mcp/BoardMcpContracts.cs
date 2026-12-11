@@ -35,6 +35,13 @@ internal interface IBoardMcpBackend
 
     /// board_export_frame: renders a frame (null: the whole board) and returns the PNG's file name (never a path).
     Task<string> ExportFrameAsync(string boardId, string? frameId, CancellationToken ct);
+
+    /// lab_list: the finished 디자인 실험실 sessions, newest first (the lab folder is only read; nothing is run).
+    Task<IReadOnlyList<BoardMcpLabSession>> ListLabAsync(CancellationToken ct);
+
+    /// board_add_lab_results: a finished session's results placed as one framed bundle of cards in one undo batch →
+    /// their ids, the frame's first. Throws BoardMcpException for a session that is not there or has nothing to place.
+    Task<IReadOnlyList<string>> AddLabResultsAsync(string boardId, string batchId, string sessionId, CancellationToken ct);
 }
 
 /// A refusal or failure whose message goes back to the agent as the tool's error.
@@ -52,6 +59,10 @@ internal sealed record BoardUndoNotice(string BoardId, string BatchId, string Su
 
 /// What a write did. ItemIds is empty when the whole board was deleted.
 internal sealed record BoardMcpWrite(string BatchId, IReadOnlyList<string> ItemIds, int Count);
+
+/// A finished lab session as lab_list shows it: Kind is the kind's key ("image-prompt"), ResultFiles its result files'
+/// names only (never a folder).
+internal sealed record BoardMcpLabSession(string Id, string Kind, string Title, DateTimeOffset Created, IReadOnlyList<string> ResultFiles);
 
 internal sealed record BoardMcpSummary(string Id, string Title, DateTimeOffset UpdatedAt, int ItemCount, bool IsOpen);
 

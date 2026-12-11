@@ -1202,12 +1202,38 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             stop.Margin = new Thickness(0, 10, 0, 0);
             Add(stop);
         }
+        if (task.SourceKind == AiTaskSource.Lab && task.LabSessionId is { Length: > 0 } sessionId) LabButtons(task, sessionId);
 
         Add(BoardDockPanel.Section(Tr("요약", "Summary")));
         Add(BoardDockPanel.Wrapped(string.IsNullOrWhiteSpace(task.Summary) ? Tr("요약이 아직 없습니다.", "No summary yet.") : task.Summary, 12.5, Theme.P.TextDim));
 
         CardChips(Tr("만든 카드", "Cards it made"), task.ResultItemIds);
         CardChips(Tr("읽은 카드", "Cards it read"), task.SourceItemIds);
+    }
+
+    /// A lab task card's 실험 열기 (the session's screen in the lab) and, while the session runs, 중지. Each only when the
+    /// host plugged the lab in.
+    private void LabButtons(BoardAiTask task, string sessionId)
+    {
+        var lab = state.Manager.Lab;
+        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        if (lab.CanOpen)
+        {
+            var open = BoardDockPanel.TextButton(Tr("실험 열기", "Open experiment"), () => lab.OpenSession(sessionId), G.NewWindow);
+            open.Margin = new Thickness(0, 0, 6, 6);
+            buttons.Children.Add(open);
+        }
+        if (task.Status == AiTaskStatus.Running && lab.CanStop)
+        {
+            var stop = BoardDockPanel.TextButton(Tr("중지", "Stop"), () =>
+            {
+                lab.StopSession(sessionId);
+                Flash(Tr("실험을 중지하는 중입니다.", "Stopping the experiment."));
+            }, G.Stop);
+            stop.Margin = new Thickness(0, 0, 6, 6);
+            buttons.Children.Add(stop);
+        }
+        if (buttons.Children.Count > 0) Add(buttons);
     }
 
     /// Cards an AI task names, each a chip that brings its card into sight.

@@ -8,7 +8,8 @@ using Bloom.Core;
 
 namespace Bloom.Board.Mcp;
 
-/// The rules of ADR 0003 between an outside agent and the boards. Six board tools and no other; reads and
+/// The rules of ADR 0003 between an outside agent and the boards. Six board tools and two lab tools (the 디자인 실험실
+/// folder read, its results placed on a board; never a run, never a delete) and no other; reads and
 /// non-destructive writes go through at once, each write as one batch with an undo notice; deleting a board, clearing
 /// one or deleting BulkDelete things or more in one call waits for the user, and is refused when nobody can be asked.
 internal sealed class BoardMcpPolicy
@@ -19,6 +20,8 @@ internal sealed class BoardMcpPolicy
     public const string UpdateTool = "board_update_items";
     public const string DeleteTool = "board_delete_items";
     public const string ExportTool = "board_export_frame";
+    public const string LabListTool = "lab_list";
+    public const string LabAddTool = "board_add_lab_results";
 
     /// This many deletions in one call, or more, need the user's yes.
     public const int BulkDelete = 5;
@@ -33,7 +36,7 @@ internal sealed class BoardMcpPolicy
     /// What board_add_items can make.
     public static readonly string[] Kinds = ["markdown", "sticky", "image", "palette", "frame", "stamp", "link"];
 
-    private static readonly string[] Tools = [ListTool, ReadTool, AddTool, UpdateTool, DeleteTool, ExportTool];
+    private static readonly string[] Tools = [ListTool, ReadTool, AddTool, UpdateTool, DeleteTool, ExportTool, LabListTool, LabAddTool];
     private static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".svg" };
     private const string BatchPrefix = "mcp-";
 
@@ -215,6 +218,32 @@ internal sealed class BoardMcpPolicy
         var snapshot = await Existing(board, ct).ConfigureAwait(false);
         if (frame is not null && !snapshot.Frames.Any(f => f.Id == frame)) throw new BoardMcpException("No such frame: " + frame);
         return Path.GetFileName(await backend.ExportFrameAsync(board, frame, ct).ConfigureAwait(false)); // a name, never a path of this PC
+    }
+
+    /// lab_list: the finished lab sessions, their result files by name only.
+    public async Task<IReadOnlyList<BoardMcpLabSession>> LabList(CancellationToken ct)
+    {
+        var all = await backend.ListLabAsync(ct).ConfigureAwait(false);
+        return all.Select(s => s with { ResultFiles = s.ResultFiles.Select(Path.GetFileName).OfType<string>().ToList() }).ToList();
+    }
+
+    /// board_add_lab_results: a finished session's results as one batch. Copying them onto a shared board waits for the
+    /// user, as local images do.
+    public async Task<BoardMcpWrite> AddLabResults(string? boardId, string? batchId, string? sessionId, CancellationToken ct)
+    {
+        string board = Board(boardId), batch = Batch(batchId), session = Id(sessionId, "sessionId");
+        await Existing(board, ct).ConfigureAwait(false);
+        var found = (await backend.ListLabAsync(ct).ConfigureAwait(false)).FirstOrDefault(s => string.Equals(s.Id, session, StringComparison.Ordinal))
+            ?? throw new BoardMcpException("No finished lab session with this id: " + session);
+        if (IsSharedBoard?.Invoke(board) == true)
+        {
+            if (ApproveLocalAssets is not { } approveAssets || !await approveAssets(board, found.ResultFiles, ct).ConfigureAwait(false))
+                throw new BoardMcpException("Not added: placing lab results on a shared board needs the user's approval.");
+            ct.ThrowIfCancellationRequested();
+        }
+        var ids = await backend.AddLabResultsAsync(board, batch, session, ct).ConfigureAwait(false);
+        int cards = Math.Max(0, ids.Count - 1); // the frame is not a card
+        return Applied(board, batch, ids, ids.Count, Tr($"AI가 실험실 결과 카드 {cards}개를 놓았습니다", $"AI placed {cards} lab result cards"));
     }
 
     private async Task<BoardMcpSnapshot> Existing(string boardId, CancellationToken ct) =>

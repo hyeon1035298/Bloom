@@ -69,10 +69,18 @@ internal sealed partial class BoardAiCoordinator : IDisposable
         manager.Changed += OnBoardChanged;
     }
 
-    /// The tools a run may call without asking: web search and five board tools (the policy still asks the user before a
-    /// destructive delete). Not board_export_frame: the run has no Read tool to look at the PNG it would make.
+    /// The tools a run may call without asking: web search, five board tools (the policy still asks the user before a
+    /// destructive delete) and the two lab tools. Not board_export_frame: the run has no Read tool to look at the PNG it
+    /// would make.
     public static IReadOnlyList<string> AllowedTools { get; } =
-        ["WebSearch", .. new[] { BoardMcpPolicy.ListTool, BoardMcpPolicy.ReadTool, BoardMcpPolicy.AddTool, BoardMcpPolicy.UpdateTool, BoardMcpPolicy.DeleteTool }.Select(t => ToolPrefix + t)];
+    [
+        "WebSearch",
+        .. new[]
+        {
+            BoardMcpPolicy.ListTool, BoardMcpPolicy.ReadTool, BoardMcpPolicy.AddTool, BoardMcpPolicy.UpdateTool, BoardMcpPolicy.DeleteTool,
+            BoardMcpPolicy.LabListTool, BoardMcpPolicy.LabAddTool,
+        }.Select(t => ToolPrefix + t),
+    ];
 
     /// A run's own board MCP pipe: `Bloom.exe --board-mcp <this>` reaches a server that serves the run's board only.
     public static string RunPipeName(string runId) => Paths.Pipe($"board-mcp-{runId}");

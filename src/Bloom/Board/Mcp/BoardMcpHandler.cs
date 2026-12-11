@@ -93,6 +93,8 @@ internal sealed class BoardMcpHandler
                 BoardMcpPolicy.UpdateTool => await policy.Update(Str(a, "boardId"), Str(a, "batchId"), Entries<BoardMcpUpdate>(a, "updates"), ct).ConfigureAwait(false),
                 BoardMcpPolicy.DeleteTool => await policy.Delete(Str(a, "boardId"), Str(a, "batchId"), Ids(a, "itemIds"), Bool(a, "deleteBoard"), Bool(a, "clearAll"), ct).ConfigureAwait(false),
                 BoardMcpPolicy.ExportTool => new { fileName = await policy.Export(Str(a, "boardId"), Str(a, "frameId"), ct).ConfigureAwait(false), boardId = Str(a, "boardId") },
+                BoardMcpPolicy.LabListTool => new { sessions = await policy.LabList(ct).ConfigureAwait(false) },
+                BoardMcpPolicy.LabAddTool => await policy.AddLabResults(Str(a, "boardId"), Str(a, "batchId"), Str(a, "sessionId"), ct).ConfigureAwait(false),
                 _ => throw new BoardMcpException("Unknown tool: " + tool),
             };
             return (JsonSerializer.Serialize(payload, Json), false);

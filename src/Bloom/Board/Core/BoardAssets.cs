@@ -29,6 +29,7 @@ internal static class BoardAssets
         "defaultFilePath",
         "shareConfig",
         "aiTask.threadId",
+        "aiTask.labSessionId",
     };
 
     public static bool IsHostOnlyField(string? field) =>
@@ -238,7 +239,11 @@ internal static class BoardAssets
         {
             if (item.FilePin is { } pin) pin.LocalPath = null;
             if (item.Markdown is { } markdown) markdown.LinkedMdPath = null;
-            if (item.AiTask is { } aiTask) aiTask.ThreadId = null;
+            if (item.AiTask is { } aiTask)
+            {
+                aiTask.ThreadId = null;
+                aiTask.LabSessionId = null;
+            }
         }
         foreach (var clock in copy.Clocks.Values)
         {
