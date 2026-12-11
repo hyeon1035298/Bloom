@@ -360,12 +360,17 @@ internal static class Icons
     }
 
     // ── row icons ───────────────────────────────────────────────────────────────────────────────
+    /// A wide swatch (IconSpec.Bar): 88 × 24 at a row's icon size, rounded like a small card.
+    private const double BarAspect = 88.0 / 24, BarRadius = 6;
+
     /// The 24-DIP icon box for a row: a shell image or a glyph tile.
     public static FrameworkElement Build(IconSpec spec, double size = 24)
     {
         if (spec.Mono is { } mono) return MonoTile(mono, size);
         if (spec.Text is { } text) return SymbolTile(text, spec.Emoji, size);
         if (spec.Area is { } area) return AreaTile(area, size);
+        if (spec is { Wide: true, Fill: { } bar })
+            return new SmoothBorder { Width = size * BarAspect, Height = size, CornerRadius = new CornerRadius(BarRadius), Background = bar, BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
         if (spec.Fill is { } fill)
             return new SmoothBorder { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.27), Background = fill, BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
         if (spec.ShellPath is not null)

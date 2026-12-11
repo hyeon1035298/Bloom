@@ -195,7 +195,7 @@ internal sealed partial class Launcher : Window, IChatHost
         // file search and clipboard history split: the list on the left, the preview on the right
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
-        body.Children.Add(scroll);
+        body.Children.Add(ListArea());
         // the calendar: the month on the left, the picked day's list on the right
         body.Children.Add(month);
         month.DayClicked = d => CalendarGo(d);

@@ -25,23 +25,27 @@ internal sealed partial class Engine
         int at = Math.Clamp(p.Selected, 0, colors.Count - 1);
         var c = colors[at];
         string hex = ColorBook.Hex(c);
+        string note = p.Busy ? Tr("색 추출 중…", "Extracting colors…") : Tr($"{colors.Count}색 · 많이 차지한 순", $"{colors.Count} colors · By dominance");
         var sections = new List<Section>
         {
-            new(Tr("컬러 팔레트", "Color Palette"), p.Busy ? Tr("색 추출 중…", "Extracting colors…") : Tr($"{colors.Count}색 · 많이 차지한 순", $"{colors.Count} colors · By dominance"))
+            new(null)
             {
                 Widget = () =>
                 {
                     // − n + asks for one fewer or more than the count asked for last, which it shows once its colours come
                     int shown = p.Count;
-                    return Ui.PaletteViews.Strip(p.Colors, at, shown, p.Busy, p.CanRemake ? n => _ = host.SetPaletteCount(p.Count + n - shown) : null, i => host.PickSwatch(i, true));
+                    return Ui.PaletteViews.Header(note, shown, p.CanRemake ? n => _ = host.SetPaletteCount(p.Count + n - shown) : null);
                 },
             },
         };
+        // the band is the picked colour's row (Enter copies its HEX), 전체 복사's buttons the next row (Enter: its choices)
         var picked = new Section(null);
         var now = FromColor(c, "palette:color:" + hex);
         now.Subtitle = $"{ColorBook.Name(c)} · {ColorBook.Rgb(c)} · {Ui.PaletteViews.Percent(p.Colors[at].Share)}";
         now.StayOpen = true;
         now.Run = () => Copied(hex, Tr($"{hex} 복사 완료", $"Copied {hex}"));
+        bool busy = p.Busy;
+        now.Data = (Func<ResultItem, Ui.Row>)(item => Ui.PaletteViews.BandRow(item, p.Colors, at, busy, i => host.PickSwatch(i, true)));
         picked.Items.Add(now);
         picked.Items.Add(new ResultItem
         {
@@ -54,6 +58,7 @@ internal sealed partial class Engine
             StayOpen = true,
             Run = () => host.Window.Choose(Tr($"전체 복사 · {colors.Count}색", $"Copy All · {colors.Count} colors"), CopyChoices(colors)),
             MoreActions = () => CopyChoices(colors),
+            Data = (Func<ResultItem, Ui.Row>)(item => Ui.PaletteViews.CopyRow(item, CopyChoices(colors))),
         });
         sections.Add(picked);
         sections.AddRange(Suggestions(c));

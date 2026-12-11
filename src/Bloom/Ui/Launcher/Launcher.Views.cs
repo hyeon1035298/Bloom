@@ -39,7 +39,8 @@ internal sealed partial class Launcher
         bool split = Split, cal = mode == Mode.Calendar;
         body.ColumnDefinitions[0].Width = new GridLength(split ? 0.44 : cal ? 0.6 : 1, GridUnitType.Star);
         body.ColumnDefinitions[1].Width = split ? new GridLength(0.56, GridUnitType.Star) : cal ? new GridLength(0.4, GridUnitType.Star) : new GridLength(0);
-        Grid.SetColumn(scroll, cal ? 1 : 0);
+        Grid.SetColumn(listArea, cal ? 1 : 0);
+        SetStage(StageOn);
         month.Visibility = cal ? Visibility.Visible : Visibility.Collapsed;
         if (cal) calDay = DateTime.Today;
         previewFrame.Visibility = preview.Visibility = split ? Visibility.Visible : Visibility.Collapsed;

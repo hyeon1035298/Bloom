@@ -16,6 +16,7 @@ internal sealed class Detail
     public bool ShellIcon; // the icon, never a thumbnail (folders)
     public IconSpec? Icon; // when there is nothing to show (a glyph tile)
     public Brush? Fill; // a colour or gradient filling the whole preview
+    public ColorShow? Show; // the colour view: what its stage shows (no pane there)
     public string? Symbol; // an emoji or symbol, drawn big
     public bool SymbolIsEmoji;
     public readonly List<(string label, string value)> Meta = new();

@@ -8,14 +8,14 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 using Bloom.Native;
 using Bloom.Ui;
 
 namespace Bloom.Ocr;
 
 /// The colour picker: the screen frozen under one window per monitor; the arrow's tip is the pixel picked, and under the
-/// arrow a magnifier (11 × 11 pixels, ×10 at first, a frame on that pixel) with its colour; click picks, ←↑↓→ nudge one
+/// arrow a lens (11 × 11 pixels, ×10 at first, a frame on that pixel) with its colour on a card beside it (PickLens), the
+/// keys in a bar along the screen's top (PickKeys); click picks, ←↑↓→ nudge one
 /// pixel (Shift: ten), 1 / 3 / 5 pick the colour as the mean of 1 × 1, 3 × 3 or 5 × 5 pixels around the tip, the wheel
 /// zooms the magnifier, Enter picks, Esc / right click cancels.
 internal static class ColorPick
@@ -23,6 +23,12 @@ internal static class ColorPick
     /// the magnifier's steps, from the widest view to the closest: pixels across, and the zoom that keeps it about as big
     private static readonly int[] Spans = { 21, 15, 11, 7, 5 }, Zooms = { 5, 7, 10, 15, 21 };
     private const int DefaultStep = 2, NudgeFar = 10, SampleMax = 5;
+
+    /// The sample sizes the keys 1, 3 and 5 pick (the bar of keys lights the one in use).
+    private static readonly int[] SampleSizes = { 1, 3, SampleMax };
+
+    /// The lens and its card keep this far from the screen's edges; the keys step aside while the arrow is this near them.
+    private const double ScreenMargin = 8, KeysClear = 12;
 
     // kept for the run of the app, so the next pick starts as the last one was left
     private static int step = DefaultStep, sample = 1;
@@ -104,88 +110,46 @@ internal static class ColorPick
         var canvas = new Canvas();
         root.Children.Add(canvas);
 
-        // the magnifier: zoomed pixels, a cross on the middle one, the colour and its hex under it
-        // one brush moved over the desktop picture (a CroppedBitmap a move held the picture until a GC)
+        // the lens with its card under the arrow (one brush moved over the desktop picture: a CroppedBitmap a move held
+        // the picture until a GC), and the keys along the screen's top
         int span = Spans[step], mult = Zooms[step];
-        var zoomed = ScreenGrab.Frozen(desktop, new Int32Rect(0, 0, span, span));
-        var zoom = (ImageBrush)zoomed.Fill;
-        var lens = new Grid { ClipToBounds = true };
-        lens.Children.Add(zoomed);
-        // the frame round the sampled pixels: two rectangles, a light one inside a dark one
-        var frameIn = new Rectangle { Stroke = Palette.OffWhiteBrush, StrokeThickness = 1.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var frameOut = new Rectangle { Stroke = Brushes.Black, StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.6 };
-        lens.Children.Add(frameIn);
-        lens.Children.Add(frameOut);
-        var picked = new SolidColorBrush(); // the colour under the tip: one brush recoloured, not one made per move
-        var swatch = new SmoothBorder { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), Background = picked, BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 7, 0) };
-        var hex = Theme.T("", 12.5, Palette.OffWhiteBrush, Theme.Semi, false);
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 7) };
-        line.Children.Add(swatch);
-        line.Children.Add(hex);
-        var area = Theme.T("", 12.5, Palette.OffWhiteBrush, Theme.Semi, false); // "3×3": the sampled area, when above one pixel
-        area.Opacity = 0.6;
-        area.Margin = new Thickness(7, 0, 0, 0);
-        line.Children.Add(area);
-        var magRadius = Radii.Card(11); // the lens's top corners run 1 px inside it, along its border
-        var card = new StackPanel();
-        card.Children.Add(new SmoothBorder { CornerRadius = Radii.Top(Radii.Grown(magRadius, -1)), ClipToBounds = true, Child = lens });
-        card.Children.Add(line);
-        var mag = new SmoothBorder
-        {
-            Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x1E, 0x19, 0x1C)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = magRadius,
-            Child = card,
-            IsHitTestVisible = false,
-        };
+        var lens = new PickLens(desktop);
+        var mag = lens.Root;
         canvas.Children.Add(mag);
-        var tip = new SmoothBorder
-        {
-            Background = new SolidColorBrush(Color.FromArgb(0xEB, 0x1E, 0x19, 0x1C)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Control(10),
-            Padding = new Thickness(14, 8, 14, 9),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 28, 0, 0),
-            IsHitTestVisible = false,
-            Child = Theme.T(Tr("색을 찍을 곳을 누르세요, 방향키로 한 칸씩(Shift는 10칸), 1/3/5로 찍는 범위, 휠로 확대/축소, Esc 취소", "Click to pick a color, arrow keys to nudge (Shift for 10 px), 1/3/5 for sample size, scroll to zoom, Esc to cancel"), 13, Palette.OffWhiteBrush, Theme.Medium, false),
-        };
-        root.Children.Add(tip);
+        var keys = new PickKeys(SampleSizes);
+        root.Children.Add(keys.Root);
         w.Content = root;
 
         // physical pixels per WPF unit on this monitor, from the window's own size (right after a move between monitors
         // of different scaling, the reported DPI can still be the old one)
         double Scale() => root.ActualWidth > 0 ? mon.Width / root.ActualWidth : VisualTreeHelper.GetDpi(w).DpiScaleX;
         int px = mon.X + mon.Width / 2, py = mon.Y + mon.Height / 2; // the physical pixel under the arrow's tip
-        // the lens, the frame and the "3×3" text follow the zoom step and the sample size
+        // the lens, the frame, the "3×3" chip and the lit key follow the zoom step and the sample size
         void ApplyView()
         {
-            zoomed.Width = lens.Width = span * mult;
-            zoomed.Height = lens.Height = span * mult;
-            frameIn.Width = frameIn.Height = sample * mult + 2;
-            frameOut.Width = frameOut.Height = sample * mult + 4;
-            area.Text = $"{sample}×{sample}";
-            area.Visibility = sample > 1 ? Visibility.Visible : Visibility.Collapsed;
+            lens.View(span, mult, sample);
+            keys.Sample(sample);
         }
         ApplyView();
         void Show()
         {
             int sx = Math.Clamp(px - vx - span / 2, 0, desktop.PixelWidth - span), sy = Math.Clamp(py - vy - span / 2, 0, desktop.PixelHeight - span);
-            zoom.Viewbox = new Rect(sx, sy, span, span);
-            var c = at(px, py);
-            picked.Color = c;
-            hex.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-            // the magnifier under the arrow, centred on its tip; above it near the bottom edge
+            lens.Show(new Rect(sx, sy, span, span), at(px, py));
+            // the lens under the arrow, centred on its tip, its card on the right or, without room there, on the left;
+            // above the arrow near the bottom edge
             double scale = Scale(), lx = (px - mon.X) / scale, ly = (py - mon.Y) / scale;
-            double mw = mag.ActualWidth > 0 ? mag.ActualWidth : span * mult + 2, mh = mag.ActualHeight > 0 ? mag.ActualHeight : span * mult + 34;
+            if (mag.ActualWidth <= 0) mag.UpdateLayout();
+            double mw = mag.ActualWidth, mh = mag.ActualHeight;
+            lens.Flipped = lx - lens.LensMiddle(false) + mw > w.ActualWidth - ScreenMargin;
             double arrow = SystemParameters.CursorHeight * 0.7; // the arrow takes the top of its cursor box
-            double left = Math.Clamp(lx - mw / 2, 8, Math.Max(8, w.ActualWidth - mw - 8));
-            double top = ly + arrow + 6 + mh > w.ActualHeight - 8 ? ly - mh - 12 : ly + arrow + 6;
+            double left = Math.Clamp(lx - lens.LensMiddle(lens.Flipped), ScreenMargin, Math.Max(ScreenMargin, w.ActualWidth - mw - ScreenMargin));
+            double top = ly + arrow + 6 + mh > w.ActualHeight - ScreenMargin ? ly - mh - 12 : ly + arrow + 6;
             Canvas.SetLeft(mag, left);
             Canvas.SetTop(mag, top);
+            // the keys step aside while the arrow is on them (and come back once it leaves)
+            var bar = new Rect(keys.Root.TranslatePoint(new Point(0, 0), root), keys.Root.RenderSize);
+            bar.Inflate(KeysClear, KeysClear);
+            keys.Root.Visibility = bar.Contains(new Point(lx, ly)) ? Visibility.Hidden : Visibility.Visible;
         }
         w.SourceInitialized += (_, _) =>
         {
@@ -211,7 +175,6 @@ internal static class ColorPick
             double scale = Scale();
             px = Math.Clamp(mon.X + (int)Math.Floor(p.X * scale), mon.X, mon.X + mon.Width - 1);
             py = Math.Clamp(mon.Y + (int)Math.Floor(p.Y * scale), mon.Y, mon.Y + mon.Height - 1);
-            tip.Visibility = Visibility.Collapsed;
             Show();
         };
         w.MouseLeftButtonUp += (_, _) => finish(at(px, py));

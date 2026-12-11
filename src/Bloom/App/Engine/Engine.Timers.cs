@@ -84,17 +84,23 @@ internal sealed partial class Engine
     }
 
     // ── colours ─────────────────────────────────────────────────────────────────────────────────
-    private static Search.Detail ColorDetail(Color c)
-    {
-        var d = new Search.Detail { Fill = new SolidColorBrush(c) };
-        d.Add("HEX", ColorBook.Hex(c)).Add("RGB", ColorBook.Rgb(c)).Add("HSL", ColorBook.Hsl(c)).Add(Tr("이름", "Name"), ColorBook.Name(c));
-        d.Add(Tr("흰 글자 대비", "Contrast on white text"), $"{ColorBook.Contrast(c, System.Windows.Media.Colors.White):0.0}:1").Add(Tr("검은 글자 대비", "Contrast on black text"), $"{ColorBook.Contrast(c, System.Windows.Media.Colors.Black):0.0}:1");
-        return d;
-    }
+    /// A colour on the colour view's stage, under `label` (its name, HEX and contrasts are drawn from it there).
+    private static Search.Detail ColorDetail(Color c, string label) => new() { Fill = new SolidColorBrush(c), Show = new ColorShow { Label = label, Stops = new[] { c } } };
 
-    public ResultItem FromColor(Color c, string id, string? title = null)
+    /// The colour view's value cells, in order: a format's name, how it writes a colour and its Enter's words. A new
+    /// format (OKLCH) is one more line here; the cells share the row between them.
+    private static readonly (string name, Func<Color, string> write, Func<string> copy)[] ValueFormats =
+    {
+        ("HEX", ColorBook.Hex, () => Tr("HEX 복사", "Copy HEX")),
+        ("RGB", ColorBook.Rgb, () => Tr("RGB 복사", "Copy RGB")),
+        ("HSL", ColorBook.Hsl, () => Tr("HSL 복사", "Copy HSL")),
+    };
+
+    /// A colour's row: Enter copies its HEX; on the colour view's stage under `label` (the recent colours' header by default).
+    public ResultItem FromColor(Color c, string id, string? title = null, string? label = null)
     {
         string hex = ColorBook.Hex(c);
+        label ??= Tr("최근 색", "Recent Colors");
         return new ResultItem
         {
             Id = id,
@@ -104,7 +110,7 @@ internal sealed partial class Engine
             Icon = IconSpec.Swatch(new SolidColorBrush(c)),
             PrimaryLabel = Tr("HEX 복사", "Copy HEX"),
             Run = () => Search.Launch.Copy(hex),
-            Detail = () => ColorDetail(c),
+            Detail = () => ColorDetail(c, label),
             MoreActions = () => new List<ActionItem>
             {
                 new() { Title = Tr("RGB 복사", "Copy RGB"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Rgb(c)) },
@@ -114,7 +120,9 @@ internal sealed partial class Engine
         };
     }
 
-    private ResultItem GradientItem(string id, string name, string about, Color[] stops)
+    /// A gradient's row: a wide bar, its name and what it is, its stops' HEX at the end; Enter copies its CSS. On the
+    /// colour view's stage under its name, with `own` (the view's colour, called `ownLabel` there) marked among its stops.
+    private ResultItem GradientItem(string id, string name, string about, Color[] stops, Color own, string? ownLabel)
     {
         string css = ColorBook.Css(stops);
         string hexes = string.Join(" → ", stops.Select(ColorBook.Hex));
@@ -125,15 +133,10 @@ internal sealed partial class Engine
             Title = name,
             Subtitle = about,
             Accessory = hexes,
-            Icon = IconSpec.Swatch(ColorBook.Brush(stops)),
+            Icon = IconSpec.Bar(ColorBook.Brush(stops)),
             PrimaryLabel = Tr("CSS 복사", "Copy CSS"),
             Run = () => Search.Launch.Copy(css),
-            Detail = () =>
-            {
-                var d = new Search.Detail { Fill = ColorBook.Brush(stops) };
-                for (int i = 0; i < stops.Length; i++) d.Add(stops.Length == 2 ? (i == 0 ? Tr("시작", "Start") : Tr("끝", "End")) : Tr($"{i + 1}번째", $"Stop {i + 1}"), ColorBook.Hex(stops[i]));
-                return d.Add("CSS", css);
-            },
+            Detail = () => new Search.Detail { Fill = ColorBook.Brush(stops), Show = new ColorShow { Label = name, Stops = stops, Own = own, OwnLabel = ownLabel } },
             MoreActions = () =>
             {
                 var list = new List<ActionItem> { new() { Title = Tr("색 코드만 복사", "Copy color codes only"), Glyph = G.Copy, Run = () => Search.Launch.Copy(string.Join(", ", stops.Select(ColorBook.Hex))) } };
@@ -158,32 +161,38 @@ internal sealed partial class Engine
             return none;
         }
         var sections = new List<Section>();
-        var now = new Section(typed is null ? Tr("찍은 색", "Picked Color") : Tr("입력한 색", "Entered Color"), ColorBook.Name(c));
+        string label = typed is null ? Tr("찍은 색", "Picked Color") : Tr("입력한 색", "Entered Color");
+        // its values as cells in one row under the stage (the header is the stage's), then the fourth cell
+        var now = new Section(label, ColorBook.Name(c)) { Cells = true };
         string key = ColorBook.Hex(c);
-        now.Items.Add(FromColor(c, "color:hex:" + key));
-        var rgb = FromColor(c, "color:rgb:" + key, ColorBook.Rgb(c));
-        rgb.PrimaryLabel = Tr("RGB 복사", "Copy RGB");
-        rgb.Run = () => Search.Launch.Copy(ColorBook.Rgb(c));
-        now.Items.Add(rgb);
-        var hsl = FromColor(c, "color:hsl:" + key, ColorBook.Hsl(c));
-        hsl.PrimaryLabel = Tr("HSL 복사", "Copy HSL");
-        hsl.Run = () => Search.Launch.Copy(ColorBook.Hsl(c));
-        now.Items.Add(hsl);
+        foreach (var (name, write, copy) in ValueFormats)
+        {
+            string value = write(c);
+            var cell = FromColor(c, $"color:{name.ToLowerInvariant()}:{key}", value, label);
+            cell.Subtitle = name; // the cell's small words over its value
+            cell.PrimaryLabel = copy();
+            cell.Run = () => Search.Launch.Copy(value);
+            now.Items.Add(cell);
+        }
         if (typed is not null)
         {
-            var keep = FromColor(c, "color:keep:" + key, Tr("최근 색에 추가", "Add to recent colors"));
+            var keep = FromColor(c, "color:keep:" + key, Tr("최근 색에 추가", "Add to recent colors"), label);
             keep.Icon = IconSpec.Of(G.Add);
             keep.PrimaryLabel = Tr("추가", "Add");
             keep.StayOpen = true;
             keep.Run = () => host.ShowColor(c);
             now.Items.Add(keep);
         }
-        else now.Items.Add(pickItem);
+        else
+        {
+            pickItem.Detail = () => ColorDetail(c, label); // the stage keeps the colour picked while this cell is chosen
+            now.Items.Add(pickItem);
+        }
         sections.Add(now);
-        sections.AddRange(Suggestions(c));
+        sections.AddRange(Suggestions(c, label));
 
         var recent = new Section(Tr("최근 색", "Recent Colors"), Tr("Enter HEX 복사", "Enter to copy HEX"));
-        foreach (string hex in ColorBook.Current.Recent.Skip(typed is null ? 1 : 0).Take(8))
+        foreach (string hex in ColorBook.Current.Recent.Skip(typed is null ? 1 : 0).Take(RecentShown))
             if (ColorBook.Parse(hex) is { } rc)
             {
                 var item = FromColor(rc, "recent:" + hex);
@@ -195,25 +204,29 @@ internal sealed partial class Engine
     }
 
     /// The gradients made from a colour, Bloom's presets near it and the uiGradients near it: the colour view's, and the
-    /// palette view's for the swatch picked.
-    private List<Section> Suggestions(Color c)
+    /// palette view's for the swatch picked. `ownLabel`: what the colour view calls `c` ("입력한 색", "찍은 색"), for the
+    /// mark on its stop when a gradient is on the stage.
+    private List<Section> Suggestions(Color c, string? ownLabel = null)
     {
         string key = ColorBook.Hex(c);
         var grads = new Section(Tr("그라데이션 추천", "Suggested Gradients"), Tr("Enter CSS 복사", "Enter to copy CSS"));
         int n = 0;
-        foreach (var (name, about, stops) in ColorBook.Suggest(c)) grads.Items.Add(GradientItem($"grad:{key}:{n++}", name, about, stops));
+        foreach (var (name, about, stops) in ColorBook.Suggest(c)) grads.Items.Add(GradientItem($"grad:{key}:{n++}", name, about, stops, c, ownLabel));
         var sections = new List<Section> { grads };
         var named = new Section(Tr("어울리는 프리셋", "Matching Presets"));
-        foreach (var (name, a, b) in ColorBook.PresetsNear(c, 4)) named.Items.Add(GradientItem("preset:" + name, name, Tr("Bloom 프리셋", "Bloom preset"), new[] { a, b }));
+        foreach (var (name, a, b) in ColorBook.PresetsNear(c, 4)) named.Items.Add(GradientItem("preset:" + name, name, Tr("Bloom 프리셋", "Bloom preset"), new[] { a, b }, c, ownLabel));
         if (named.Items.Count > 0) sections.Add(named);
         var collected = new Section(UiGradients.Name);
-        foreach (var (name, stops) in UiGradients.Near(c, UiGradientsShown)) collected.Items.Add(GradientItem("uigradients:" + name, name, UiGradients.Name, stops));
+        foreach (var (name, stops) in UiGradients.Near(c, UiGradientsShown)) collected.Items.Add(GradientItem("uigradients:" + name, name, UiGradients.Name, stops, c, ownLabel));
         if (collected.Items.Count > 0) sections.Add(collected);
         return sections;
     }
 
     /// How many of the uiGradients nearest the colour the colour view lists.
     private const int UiGradientsShown = 6;
+
+    /// How many recent colours the colour view lists (and its stage shows as swatches).
+    internal const int RecentShown = 8;
 
     /// A colour typed on the search line: "#ff5a8a" → its swatch, Enter opens the colour view.
     private Section? TypedColor(string text)

@@ -101,6 +101,9 @@ internal static partial class Captures
         await host.LensDo("palette");
         Png(PaletteViews.Picture(host.Palette!.Colors.ConvertAll(x => x.Color)), Path.Combine(dir, $"{l}-p08-palette-image.png"));
 
+        // 화면에서 색 찍기: its lens with the card and its keys, drawn over the poster (the overlay itself covers every screen)
+        await PickLensShot(dir, l, poster);
+
         // 화면 캡처's drawing bar: the palette button between AI and 저장
         var shot = BitmapSource.Create(app.w, app.h, 96, 96, PixelFormats.Bgra32, null, app.px, app.w * 4);
         var canvas = new Canvas { Width = 900, Height = 420, Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x4A, 0x63)) };
@@ -121,6 +124,49 @@ internal static partial class Captures
         // the bar's palette is made of the picture with the ink in it (the red stroke)
         var inked = PaletteExtract.From(layer.Merge(app.px, app.w, app.h), app.w, app.h, 8);
         await File.AppendAllTextAsync(Path.Combine(dir, $"{l}-palette.txt"), "app window with the pen's stroke, 8 asked: " + string.Join(" ", inked.Select(x => $"{ColorBook.Hex(x.Color)} {x.Share:P1}")) + "\n");
+    }
+
+    /// The screen picker's parts alone (Ocr\PickLens.cs, Ocr\PickKeys.cs) over the poster on a made-up desk: the keys at the
+    /// top with 3 lit, a lens where the house's wall meets the hill with its card on the right (3 × 3 sampled), and one
+    /// on the sun's edge with its card flipped to the left (1 × 1). Written as p11-pick-lens.png at 150%.
+    private static async Task PickLensShot(string dir, string l, (byte[] px, int w, int h) poster)
+    {
+        const double W = 900, H = 600, PosterX = 160, PosterY = 90, Scale = 1.5;
+        var picture = BitmapSource.Create(poster.w, poster.h, 96, 96, PixelFormats.Bgra32, null, poster.px, poster.w * 4);
+        var desk = new Canvas { Width = W, Height = H, Background = new SolidColorBrush(Color.FromRgb(0x24, 0x2A, 0x36)) };
+        var image = new System.Windows.Controls.Image { Source = picture, Width = poster.w, Height = poster.h };
+        Canvas.SetLeft(image, PosterX);
+        Canvas.SetTop(image, PosterY);
+        desk.Children.Add(image);
+        var keys = new Ocr.PickKeys(new[] { 1, 3, 5 });
+        keys.Sample(3);
+        keys.Root.Width = double.NaN;
+        var top = new Grid { Width = W };
+        top.Children.Add(keys.Root);
+        desk.Children.Add(top);
+        // (tip x, tip y) on the poster, the sample size, the card flipped
+        foreach (var (x, y, sample, flip) in new[] { (100, 232, 3, false), (352, 47, 1, true) })
+        {
+            int span = 11, mult = 10, reach = sample / 2, n = 0;
+            var block = new byte[sample * sample * 4];
+            for (int dy = -reach; dy <= reach; dy++)
+                for (int dx = -reach; dx <= reach; dx++, n++)
+                    System.Array.Copy(poster.px, ((y + dy) * poster.w + x + dx) * 4, block, n * 4, 4);
+            var lens = new Ocr.PickLens(picture) { Flipped = flip };
+            lens.View(span, mult, sample);
+            lens.Show(new Rect(x - span / 2, y - span / 2, span, span), Ocr.PixelAverage.Of(block, sample * sample));
+            lens.Root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(lens.Root, PosterX + x - lens.LensMiddle(flip));
+            Canvas.SetTop(lens.Root, PosterY + y + 22);
+            desk.Children.Add(lens.Root);
+        }
+        desk.Measure(new Size(W, H));
+        desk.Arrange(new Rect(0, 0, W, H));
+        desk.UpdateLayout();
+        await Task.Delay(50);
+        var rtb = new RenderTargetBitmap((int)(W * Scale), (int)(H * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
+        rtb.Render(desk);
+        Png(rtb, Path.Combine(dir, $"{l}-p11-pick-lens.png"));
     }
 
     /// A small poster drawn as the picked area: paper, a sun, two hills, a house — flat colours with soft edges.

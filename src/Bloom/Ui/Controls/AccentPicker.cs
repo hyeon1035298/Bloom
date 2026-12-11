@@ -13,17 +13,24 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The accent's colour picker (설정 > 일반 > 직접 고른 색), for the colour the theme shown wears: a saturation × value
-/// square and a hue strip (drag, or ←↑↓→ with Shift for big steps), the HEX code, 화면에서 찍기, the recent picks, and the
-/// dark / light pair each on its own ground with its contrast; under 3:1 a warning and 보이게 맞추기.
+/// The accent's colour picker (설정 > 일반 > 직접 고른 색), for the colour the theme shown wears. On top the dark / light
+/// pair, each as a small slice of Bloom on its own ground (a switch that is on, a chosen row's mark, a primary button)
+/// with its contrast and whether it stands out; one that does not says why and offers 보이게 맞추기 with the colour now
+/// and the colour it would become. Under them a saturation × value square and a hue strip (drag, or ←↑↓→ with Shift
+/// for big steps), the HEX code, 화면에서 찍기 and the recent picks.
 /// Moved follows every change as it happens; Picked says the colour is to be kept (let go, a key's pause, a code
 /// applied, a pick). Both give the light theme's colour, the one the settings keep.
 internal sealed class AccentPicker : Grid
 {
-    private const double SquareW = 260, SquareH = 156, StripH = 12;
+    // the square's widest and narrowest (it gives way to the side on a narrow settings window), its height, the strip's
+    private const double SquareMaxW = 420, SquareMinW = 220, SquareH = 136, StripH = 12;
+
+    /// What the side beside the square needs (the code with 적용, 화면에서 찍기), and the gap between them.
+    private const double SideMinW = 180, SideGap = 20;
 
     private readonly bool dark;
     private double h, s, v;
+    private double squareW = SquareMaxW;
     private readonly Color first, firstDark, firstLight; // the colour it opened on and the pair kept for it
     private readonly SmoothBorder square, strip;
     private readonly Grid squarePad, stripPad;
@@ -32,7 +39,6 @@ internal sealed class AccentPicker : Grid
     private readonly SolidColorBrush squareThumbFill = new(), stripThumbFill = new();
     private readonly ColourField hex;
     private readonly Pair darkCell, lightCell;
-    private readonly FrameworkElement warn;
     private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(450) };
 
     /// The light colour, as it changes.
@@ -89,9 +95,33 @@ internal sealed class AccentPicker : Grid
         (h, s, v) = at ?? Ui.Hsv.From(shown);
         first = Shown;
         (firstDark, firstLight) = pair;
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SquareW) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        // the pair on top, side by side
+        var cells = new Grid();
+        cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+        cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        void Fix()
+        {
+            var light = Accents.MakeVisible(Light);
+            Set(this.dark ? Accents.DarkOf(light) : light);
+            Picked?.Invoke(Light);
+        }
+        darkCell = new Pair(true, Tr("다크", "Dark"), Fix);
+        lightCell = new Pair(false, Tr("라이트", "Light"), Fix);
+        SetColumn(lightCell.Root, 2);
+        cells.Children.Add(darkCell.Root);
+        cells.Children.Add(lightCell.Root);
+        Children.Add(cells);
+
+        var lower = new Grid { Margin = new Thickness(0, 14, 0, 0) };
+        lower.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        lower.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideGap) });
+        lower.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        SetRow(lower, 1);
+        Children.Add(lower);
 
         // the square: white to the hue across, black over it downward
         squareHue = new GradientStop(Colors.Red, 1);
@@ -105,7 +135,7 @@ internal sealed class AccentPicker : Grid
         square = Focus(squarePad, 8, Tr("채도와 밝기", "Saturation and brightness"));
         Wire(squarePad, square, p =>
         {
-            s = Math.Clamp(p.X / SquareW, 0, 1);
+            s = Math.Clamp(p.X / squareW, 0, 1);
             v = Math.Clamp(1 - p.Y / SquareH, 0, 1);
         });
         square.Tag = (Func<Key, bool>)(key => Nudge(key, (dx, dy) =>
@@ -122,18 +152,18 @@ internal sealed class AccentPicker : Grid
         stripPad = Pad(StripH, 6, hues, null, stripThumb);
         strip = Focus(stripPad, 6, Tr("색상", "Hue"));
         strip.Margin = new Thickness(-3, 9, -3, -3);
-        Wire(stripPad, strip, p => h = Math.Clamp(p.X / SquareW * 360, 0, 359.9));
+        Wire(stripPad, strip, p => h = Math.Clamp(p.X / squareW * 360, 0, 359.9));
         strip.Tag = (Func<Key, bool>)(key => Nudge(key, (dx, dy) => h = Math.Clamp(h + (dx + dy) * 100, 0, 359.9), 0.01, 0.1));
 
         var left = new StackPanel();
         left.Children.Add(square);
         left.Children.Add(strip);
-        Children.Add(left);
+        lower.Children.Add(left);
 
-        // the side: the code and 화면에서 찍기, the reason a code was not taken, the recent picks, the pair, the warning
+        // the side: the code and 화면에서 찍기, the reason a code was not taken, the recent picks
         var side = new StackPanel { MinWidth = 0 };
         SetColumn(side, 2);
-        Children.Add(side);
+        lower.Children.Add(side);
         hex = new ColourField(Code(Shown), placeError: true);
         hex.Applied += code =>
         {
@@ -156,10 +186,10 @@ internal sealed class AccentPicker : Grid
         side.Children.Add(drop);
         if (recent.Length > 0)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
             var label = Theme.T(Tr("최근 찍은 색", "Recent colors"), 12, Theme.P.TextFaint, Theme.Regular, false);
-            label.Margin = new Thickness(0, 0, 10, 0);
-            row.Children.Add(label);
+            label.Margin = new Thickness(0, 16, 0, 7);
+            side.Children.Add(label);
+            var row = new WrapPanel();
             foreach (var c in recent.Take(8))
             {
                 var chip = new SmoothBorder
@@ -170,7 +200,7 @@ internal sealed class AccentPicker : Grid
                     Background = new SolidColorBrush(c),
                     BorderBrush = Theme.P.Edge,
                     BorderThickness = new Thickness(1),
-                    Margin = new Thickness(0, 0, 6, 0),
+                    Margin = new Thickness(0, 0, 6, 6),
                     Cursor = Cursors.Hand,
                     ToolTip = Code(c),
                 };
@@ -185,40 +215,16 @@ internal sealed class AccentPicker : Grid
             }
             side.Children.Add(row);
         }
-        var cells = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-        cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        darkCell = new Pair(true, Tr("다크", "Dark"));
-        lightCell = new Pair(false, Tr("라이트", "Light"));
-        SetColumn(lightCell.Root, 2);
-        cells.Children.Add(darkCell.Root);
-        cells.Children.Add(lightCell.Root);
-        side.Children.Add(cells);
 
-        var warnLine = new Grid { Margin = new Thickness(0, 10, 0, 0) };
-        warnLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        warnLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        warnLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var sign = Theme.Glyph(G.Warning, 12, Theme.P.Warn);
-        sign.VerticalAlignment = VerticalAlignment.Center;
-        sign.Margin = new Thickness(0, 1, 6, 0);
-        warnLine.Children.Add(sign);
-        var why = Theme.T(Core.Hangul.KeepAll(Tr("켠 스위치가 배경에 묻힙니다", "Active switches blend into the background")), 12, Theme.P.Warn, Theme.Regular, false);
-        why.TextWrapping = TextWrapping.Wrap;
-        SetColumn(why, 1);
-        warnLine.Children.Add(why);
-        var fix = ToolUi.TextButton(Tr("보이게 맞추기", "Adjust for visibility"), () =>
+        // a narrow settings window: the square gives way so the side keeps its room
+        SizeChanged += (_, e) =>
         {
-            var light = Accents.MakeVisible(Light);
-            Set(dark ? Accents.DarkOf(light) : light);
-            Picked?.Invoke(Light);
-        });
-        fix.Margin = new Thickness(10, 0, 0, 0);
-        SetColumn(fix, 2);
-        warnLine.Children.Add(fix);
-        warn = warnLine;
-        side.Children.Add(warn);
+            double fit = Math.Clamp(e.NewSize.Width - SideGap - SideMinW, SquareMinW, SquareMaxW);
+            if (Math.Abs(fit - squareW) < 0.5) return;
+            squareW = fit;
+            squarePad.Width = stripPad.Width = fit;
+            Paint();
+        };
 
         settle.Tick += (_, _) =>
         {
@@ -273,16 +279,17 @@ internal sealed class AccentPicker : Grid
         squareHue.Color = Ui.Hsv.To(h, 1, 1);
         stripThumbFill.Color = squareHue.Color;
         squareThumbFill.Color = shown;
-        Canvas.SetLeft(squareThumb, s * SquareW - 9);
+        Canvas.SetLeft(squareThumb, s * squareW - 9);
         Canvas.SetTop(squareThumb, (1 - v) * SquareH - 9);
-        Canvas.SetLeft(stripThumb, h / 360 * SquareW - 9);
+        Canvas.SetLeft(stripThumb, h / 360 * squareW - 9);
         Canvas.SetTop(stripThumb, StripH / 2 - 9);
         hex.Show(Code(shown));
         var (light, darkC) = (Light, Dark);
         double cd = Accents.Contrast(darkC, Accents.DarkGround), cl = Accents.Contrast(light, Accents.LightGround);
-        darkCell.Show(darkC, cd);
-        lightCell.Show(light, cl);
-        warn.Visibility = cd < Accents.MinContrast || cl < Accents.MinContrast ? Visibility.Visible : Visibility.Collapsed;
+        // what 보이게 맞추기 would make of it, for the card that does not stand out to show
+        Color? fixedLight = cd < Accents.MinContrast || cl < Accents.MinContrast ? Accents.MakeVisible(light) : null;
+        darkCell.Show(darkC, cd, fixedLight is { } fd ? Accents.DarkOf(fd) : null);
+        lightCell.Show(light, cl, fixedLight);
     }
 
     /// A change from the pointer or the keys: drawn, and the accent follows.
@@ -344,9 +351,9 @@ internal sealed class AccentPicker : Grid
     }
 
     /// A gradient pad with its thumb on top (which may hang over its edges).
-    private static Grid Pad(double height, double radius, Brush fill, Brush? over, FrameworkElement thumb)
+    private Grid Pad(double height, double radius, Brush fill, Brush? over, FrameworkElement thumb)
     {
-        var g = new Grid { Width = SquareW, Height = height, Background = Brushes.Transparent };
+        var g = new Grid { Width = squareW, Height = height, Background = Brushes.Transparent };
         g.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(radius), Background = fill });
         if (over is not null) g.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(radius), Background = over });
         var canvas = new Canvas { IsHitTestVisible = false };
@@ -387,16 +394,21 @@ internal sealed class AccentPicker : Grid
 
     private static string Code(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
-    /// One theme's colour on that theme's own ground: its name and code, a switch that is on, the contrast.
+    /// One theme's colour as a slice of Bloom on that theme's own ground: its name and code, a switch that is on, a
+    /// chosen row's mark, a primary button in it; under them the contrast and whether it stands out. One that does not:
+    /// why, and 보이게 맞추기 with the colour now and the colour it would become.
     private sealed class Pair
     {
         public readonly SmoothBorder Root;
+        private readonly bool dark;
         private readonly Palette p = new();
-        private readonly SolidColorBrush accent = new();
-        private readonly TextBlock code, contrast;
+        private readonly SolidColorBrush accent = new(), ink = new(), now = new(), then = new();
+        private readonly TextBlock code, contrast, verdict;
+        private readonly FrameworkElement why, fix;
 
-        public Pair(bool dark, string name)
+        public Pair(bool dark, string name, Action fixIt)
         {
+            this.dark = dark;
             p.Apply(dark, null);
             var top = new DockPanel();
             var title = Theme.T(name, 12, p.Text, Theme.Medium);
@@ -406,8 +418,9 @@ internal sealed class AccentPicker : Grid
             top.Children.Add(title);
             top.Children.Add(code);
 
-            // a switch that is on: its outline, the lit line it came from, the filled knob at the right
-            var track = new SmoothBorder { Width = 32, Height = 18, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), BorderBrush = p.Edge };
+            // the slice: a switch that is on (its outline, the lit line it came from, the filled knob at the right), a
+            // chosen row with its mark, the primary button
+            var track = new SmoothBorder { Width = 32, Height = 18, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), BorderBrush = p.Edge, VerticalAlignment = VerticalAlignment.Center };
             var inside = new Canvas();
             var lit = new Rectangle { Width = 10, Height = 2, RadiusX = 1, RadiusY = 1, Fill = accent };
             Canvas.SetLeft(lit, 4);
@@ -418,43 +431,102 @@ internal sealed class AccentPicker : Grid
             inside.Children.Add(lit);
             inside.Children.Add(knob);
             track.Child = inside;
-            var demo = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            demo.Children.Add(track);
-            // the contrast on a line of its own, as the cells are narrow beside the square
-            contrast = Theme.T("", 12, p.TextFaint, Theme.Regular, false);
-            contrast.TextWrapping = TextWrapping.Wrap;
-            contrast.Margin = new Thickness(0, 8, 0, 0);
+            var rowWords = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            rowWords.Children.Add(new Rectangle { Width = 3, Height = 16, RadiusX = 1.5, RadiusY = 1.5, Fill = accent, Margin = new Thickness(4, 0, 9, 0) });
+            var rowName = Theme.T(Tr("고른 줄", "Selected row"), 12, p.Text, Theme.Medium, false);
+            rowName.VerticalAlignment = VerticalAlignment.Center;
+            rowWords.Children.Add(rowName);
+            var chosen = new SmoothBorder { Height = 28, CornerRadius = new CornerRadius(6), Background = p.Selected, Padding = new Thickness(0, 0, 12, 0), Margin = new Thickness(10, 0, 10, 0), Child = rowWords };
+            var apply = Theme.T(Tr("적용", "Apply"), 12, ink, Theme.Medium, false);
+            apply.VerticalAlignment = VerticalAlignment.Center;
+            var button = new SmoothBorder { Height = 26, CornerRadius = new CornerRadius(7), Background = accent, Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, Child = apply };
+            var slice = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            slice.Children.Add(track);
+            slice.Children.Add(chosen);
+            slice.Children.Add(button);
 
-            var stack = new StackPanel();
-            stack.Children.Add(top);
-            stack.Children.Add(demo);
-            stack.Children.Add(contrast);
+            // why it does not stand out (only then)
+            var whyLine = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+            var sign = Theme.Glyph(G.Warning, 12, p.Warn);
+            sign.VerticalAlignment = VerticalAlignment.Center;
+            sign.Margin = new Thickness(0, 1, 6, 0);
+            whyLine.Children.Add(sign);
+            whyLine.Children.Add(Theme.T(Core.Hangul.KeepAll(Tr("켠 스위치가 배경에 묻힙니다", "Active switches blend into the background")), 12, p.Warn, Theme.Regular));
+            why = whyLine;
+
+            // the verdict at the foot: the contrast and whether it stands out, 보이게 맞추기 at the right when it does not
+            var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0), MinHeight = 28, LastChildFill = false };
+            fix = FixButton(fixIt);
+            DockPanel.SetDock(fix, Dock.Right);
+            foot.Children.Add(fix);
+            contrast = Theme.T("", 12, p.TextFaint, Theme.Regular, false);
+            contrast.VerticalAlignment = VerticalAlignment.Center;
+            Typography.SetNumeralAlignment(contrast, FontNumeralAlignment.Tabular);
+            foot.Children.Add(contrast);
+            verdict = Theme.T("", 12, p.TextFaint, Theme.Regular, false);
+            verdict.VerticalAlignment = VerticalAlignment.Center;
+            verdict.Margin = new Thickness(8, 0, 0, 0);
+            foot.Children.Add(verdict);
+
+            var stack = new DockPanel { LastChildFill = false };
+            foreach (var part in new FrameworkElement[] { top, slice, why })
+            {
+                DockPanel.SetDock(part, Dock.Top);
+                stack.Children.Add(part);
+            }
+            DockPanel.SetDock(foot, Dock.Bottom);
+            stack.Children.Add(foot);
             Root = new SmoothBorder
             {
                 CornerRadius = Radii.Menu(10),
                 Background = p.Solid,
                 BorderBrush = p.Edge,
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(12, 10, 12, 10),
+                Padding = new Thickness(14, 12, 14, 12),
                 Child = stack,
             };
         }
 
-        public void Show(Color c, double ratio)
+        /// 보이게 맞추기 in this theme's look, with the colour now and the colour it would become before its words.
+        private SmoothBorder FixButton(Action fixIt)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal };
+            line.Children.Add(Chip(now));
+            var arrow = Theme.T("→", 10, p.TextFaint, Theme.Regular, false);
+            arrow.VerticalAlignment = VerticalAlignment.Center;
+            arrow.Margin = new Thickness(3, 0, 3, 0);
+            line.Children.Add(arrow);
+            line.Children.Add(Chip(then));
+            var words = Theme.Label(Tr("보이게 맞추기", "Adjust for visibility"), 12, p.Text, Theme.Medium, inBorder: true);
+            words.Margin = new Thickness(8, 0, 0, 0);
+            line.Children.Add(words);
+            var b = ButtonLook.Apply(new SmoothBorder { Height = 28, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 0, 10, 0), Cursor = Cursors.Hand, Child = line, VerticalAlignment = VerticalAlignment.Center }, p);
+            b.MouseLeftButtonUp += (_, e) =>
+            {
+                fixIt();
+                e.Handled = true;
+            };
+            return b;
+        }
+
+        private SmoothBorder Chip(Brush fill) => new() { Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Background = fill, BorderBrush = p.Edge, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
+
+        /// `c` on this ground with its contrast `ratio`; `fixedTo`: the colour 보이게 맞추기 would give it, when the pair
+        /// does not stand out.
+        public void Show(Color c, double ratio, Color? fixedTo)
         {
             accent.Color = c;
+            ink.Color = Palette.InkOn(c, dark);
             code.Text = Code(c);
             bool low = ratio < Accents.MinContrast;
             string r = ratio.ToString("0.0", CultureInfo.InvariantCulture);
-            // the warning on a line of its own: a narrow cell would break it inside a word
-            contrast.Inlines.Clear();
-            contrast.Inlines.Add(new Run(Tr($"대비 {r}", $"Contrast {r}")));
-            if (low)
-            {
-                contrast.Inlines.Add(new LineBreak());
-                contrast.Inlines.Add(new Run(Tr("잘 안 보임", "Low contrast")));
-            }
-            contrast.Foreground = low ? p.Warn : p.TextFaint;
+            contrast.Text = Tr($"대비 {r}", $"Contrast {r}");
+            verdict.Text = low ? Tr("잘 안 보임", "Low contrast") : Tr("잘 보임", "Clearly visible");
+            contrast.Foreground = verdict.Foreground = low ? p.Warn : p.TextFaint;
+            why.Visibility = low ? Visibility.Visible : Visibility.Collapsed;
+            fix.Visibility = low && fixedTo is not null ? Visibility.Visible : Visibility.Collapsed;
+            now.Color = c;
+            then.Color = fixedTo ?? c;
         }
     }
 }

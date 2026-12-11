@@ -198,6 +198,7 @@ internal sealed partial class Launcher
         {
             home = null;
             list.Children.Clear();
+            cells.Children.Clear();
             homeGrid.Children.Clear();
             rows.Clear();
             strip = null;
@@ -239,7 +240,7 @@ internal sealed partial class Launcher
                     steps.Add((() =>
                     {
                         if (keepId is not null && it.Id == keepId && keep < 0) keep = rows.Count;
-                        into.Children.Add(AddRow(it));
+                        into.Children.Add(AddRow(it, ReferenceEquals(into, cells)));
                     }, true));
                 }
             }
@@ -281,6 +282,7 @@ internal sealed partial class Launcher
             if (rows.Count == 0 && strip is null)
             {
                 ShowPreview(null);
+                ShowStage(null);
                 var empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 64, 0, 0) };
                 empty.Children.Add(Theme.Glyph(G.Search, 26, Theme.P.TextFaint));
                 var t = Theme.T(Mode == Mode.Root && box.Text.Length == 0 ? Tr("검색어를 입력하세요", "Type to search") : Tr("검색 결과 없음", "No results found"), 13.5, Theme.P.TextFaint);
@@ -309,6 +311,7 @@ internal sealed partial class Launcher
         keepStrip = -1;
         holder = null;
         if (s.HomeFoot) return StartFoot(s, out holder);
+        if (s.Cells && StageOn) return StartCells(); // its header is the stage's
         Panel into = list;
         Action? fold = null;
         Grid? blockBox = null;
@@ -371,10 +374,10 @@ internal sealed partial class Launcher
         return into;
     }
 
-    /// One result row, wired to select and run; added to `rows` (the keyboard's order).
-    private Row AddRow(ResultItem item)
+    /// One result row, wired to select and run; added to `rows` (the keyboard's order). `cell`: a value cell under the stage.
+    private Row AddRow(ResultItem item, bool cell = false)
     {
-        Row r = item.Data is HomeAdd add ? FootRow(item, add) : item.Data is HomeCommands.Tile tile ? Row.AddTile(item, tile.Open)
+        Row r = cell ? Row.Cell(item, StageSmall) : item.Data is Func<ResultItem, Row> own ? own(item) : item.Data is HomeAdd add ? FootRow(item, add) : item.Data is HomeCommands.Tile tile ? Row.AddTile(item, tile.Open)
             : item.Data is HomeCommands.Card ? Row.Card(item) : item.Data is LabHomeBlocks.Start ? Row.Card(item, LabStartAboutLines) : item.Data is LabHomeBlocks.Drop drop ? LabDropRow(item, drop) : item.Kind == ItemKind.Calc ? Row.Calc(item) : Split || Mode == Mode.Calendar ? Row.Compact(item, Mode is Mode.Clipboard or Mode.Calendar) : Row.Result(item);
         r.Clicked = () =>
         {
@@ -415,6 +418,7 @@ internal sealed partial class Launcher
         rows[sel].Selected = true;
         if (bring) Bring(rows[sel]);
         if (Split) ShowPreview(rows[sel].Item);
+        else ShowStage(rows[sel].Item);
         UpdateChrome();
     }
 

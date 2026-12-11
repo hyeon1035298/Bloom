@@ -177,10 +177,16 @@ internal sealed class Row : SmoothBorder
             Background = Brushes.Transparent;
             return;
         }
+        if (OwnLook is not null)
+        {
+            Background = Brushes.Transparent;
+            OwnLook(selected);
+            return;
+        }
         // the chosen row by its fill alone (no mark in the accent: that is for what is on); 이슬 fills a list's chosen
         // row with the accent instead (Filled)
         bool filled = Filled;
-        Background = lifted ? Theme.P.Popup : filled ? Theme.P.Dew.Sel : selected ? Current : hover && Selectable ? Theme.P.Hover : Brushes.Transparent;
+        Background = lifted ? Theme.P.Popup : filled ? Theme.P.Dew.Sel : selected ? Current : hover && Selectable ? Theme.P.Hover : Rest ?? Brushes.Transparent;
         if (side is not null) side.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         if (selected && enter is null && enterColumn >= 0)
         {
@@ -201,6 +207,21 @@ internal sealed class Row : SmoothBorder
     }
 
     private bool inked; // its words are OffWhite on the accent (SelectedInk)
+
+    /// The fill while neither chosen nor under the pointer (a value cell's card); none by default.
+    public Brush? Rest;
+
+    /// A row that draws its own chosen look (the palette's band rings its swatch and shows ↵ on it): no fill of the
+    /// row's, only told when it is chosen or let go.
+    public Action<bool>? OwnLook;
+
+    /// The ↵ key cap's column at the row's end, empty and Auto (no width) until the row is first chosen: a list builds
+    /// two dozen rows and one of them is selected.
+    public void KeepEnter()
+    {
+        Cells.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        enterColumn = Cells.ColumnDefinitions.Count - 1;
+    }
 
     /// The chosen row's plain fill: 이슬's lighter step on a settings line (DewInk.Current), the theme's own elsewhere.
     private Brush Current => UiStyle.Dew && !Selectable ? Theme.P.Dew.Current : Theme.P.Selected;
@@ -274,9 +295,44 @@ internal sealed class Row : SmoothBorder
         }
         r.AddSide(item);
         r.AddRemove();
-        // the ↵ key cap's column, empty and Auto (no width): a list builds two dozen rows and one of them is selected
-        r.Cells.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        r.enterColumn = r.Cells.ColumnDefinitions.Count - 1;
+        r.KeepEnter();
+        return r;
+    }
+
+    /// One of the colour view's value cells, side by side under its stage: a card with the format's name small over its
+    /// value (HEX, RGB, HSL), or a glyph and words (최근 색에 추가, 화면에서 색 찍기); ↵ while chosen. `small`: the short
+    /// launcher's (760 × 476) lower card.
+    public static Row Cell(ResultItem item, bool small)
+    {
+        var r = new Row(item, small ? 44 : 54)
+        {
+            CornerRadius = Radii.Card(small ? 9 : 10),
+            Margin = new Thickness(small ? 3 : 4, 0, small ? 3 : 4, 0),
+            Padding = new Thickness(0, 0, small ? 9 : 12, 0),
+            BorderBrush = Theme.P.CardLine,
+            BorderThickness = new Thickness(1),
+            Rest = Theme.P.Card,
+        };
+        r.Background = r.Rest;
+        r.Cells.ColumnDefinitions[0].Width = new GridLength(small ? 10 : 13);
+        if (item.Icon is { Fill: null, Glyph: not '\0' })
+        {
+            var icon = Icons.Build(item.Icon, small ? 24 : 28);
+            icon.Margin = new Thickness(0, 0, small ? 9 : 12, 0);
+            r.Add(icon, GridLength.Auto);
+            r.icon = icon;
+            r.Add(Theme.T(item.Title, small ? 13 : 14, Theme.P.Text, Theme.Medium), new GridLength(1, GridUnitType.Star));
+        }
+        else
+        {
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            words.Children.Add(Theme.T(item.Subtitle ?? "", small ? 10.5 : 11.5, Theme.P.TextFaint));
+            var value = Theme.T(item.Title, small ? 13.5 : 15.5, Theme.P.Text, Theme.Medium);
+            value.Margin = new Thickness(0, small ? 0 : 1, 0, 0);
+            words.Children.Add(value);
+            r.Add(words, new GridLength(1, GridUnitType.Star));
+        }
+        r.KeepEnter();
         return r;
     }
 
@@ -430,7 +486,7 @@ internal static class Section2
 
     /// A list header: the title, a small note on the right and, when given, a ↻ after the note. `fold` (a home block):
     /// a chevron left of the title, and a click on either folds the block or (`folded`) opens it again.
-    public static FrameworkElement Header(string title, string? note, Action? reload = null, Action? fold = null, bool folded = false)
+    public static Grid Header(string title, string? note, Action? reload = null, Action? fold = null, bool folded = false)
     {
         var g = new Grid { Margin = new Thickness(22, 12, 22, 5) };
         var name = Theme.T(title, 12, Theme.P.TextDim, Theme.Medium);

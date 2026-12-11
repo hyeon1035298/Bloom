@@ -16,6 +16,7 @@ internal sealed class ViewSpec
     /// The list for the typed text; null for the views with their own path (Root, Files, Form, Chat).
     public Func<string, List<Section>>? Build;
     public bool Split; // the preview pane on the right
+    public bool Stage; // the selected row big over the list, its Cells section under it (Launcher.Stage.cs)
     public bool KeepScroll; // a refresh while it is open keeps the scroll position (lists that tick)
     public bool Live; // data changes (Host.Later) refresh it
 }
@@ -146,7 +147,7 @@ internal sealed partial class Launcher
             Placeholder = () => Tr("색상 코드 입력 (#ff5a8a, rgb(…)) · 또는 화면에서 추출", "Enter color code (#ff5a8a, rgb(…)) · or pick from screen"),
             Context = () => Tr($"컬러 피커 · 최근 색 {ColorBook.Current.Recent.Count}개", $"Color Picker · {ColorBook.Current.Recent.Count} recent colors"),
             Build = Engine.ColorView,
-            Split = true,
+            Stage = true,
         },
         [Mode.Palette] = new()
         {

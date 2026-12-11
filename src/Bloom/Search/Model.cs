@@ -52,6 +52,11 @@ internal sealed class IconSpec
 
     public static IconSpec Swatch(Brush fill) => new() { Fill = fill };
 
+    /// The swatch as a wide bar (a gradient's row in the colour and palette views), so the gradient reads across it.
+    public bool Wide;
+
+    public static IconSpec Bar(Brush fill) => new() { Fill = fill, Wide = true };
+
     /// An emoji or symbol drawn as the icon itself (emoji in colour through Ui.ColorEmoji, symbols in the UI font).
     public string? Text;
     public bool Emoji;
@@ -119,6 +124,7 @@ internal sealed class Section
     public string? Title;
     public string? Note; // right-aligned small text on the header (counts, status)
     public bool Strip; // favorites: one row of icons under the search line
+    public bool Cells; // its rows side by side in one row, at the top of a view with a stage (the colour view's values)
     public System.Func<System.Windows.FrameworkElement>? Widget; // a home block drawn as is (usage, week), no rows
     public string? HomeKey; // a home block: 홈 편집 shows its tools on it (Core\Home.cs)
     public int HomeColumn; // … its column on a home of more than one (Core\Home.cs: one past those laid out stands in the last)
