@@ -353,6 +353,8 @@ Google レンズでの翻訳では、翻訳範囲の画面の画像を Chrome �
 
 カラーピッカーでは Indrashish Ghosh の uiGradients にあるグラデーションをおすすめしています。uiGradients は MIT ライセンスで、全文は [third_party/uiGradients](third_party/uiGradients) にあります。
 
+ランチャーでは Tailwind Labs の Tailwind CSS にあるデフォルトカラーパレットを使って、blue-500 のような Tailwind CSS の色名を認識しています。Tailwind CSS は MIT ライセンスで、全文は [third_party/TailwindCSS](third_party/TailwindCSS) にあります。
+
 `src/Bloom/Assets/Logos` にある OpenAI と Anthropic のロゴは各社の商標で、MIT ライセンスの対象外です。Bloom は AI の使用量のアカウントがどのサービスのものかを示すためだけに表示しています。
 
 Bloom は非公式の個人プロジェクトで、Anthropic、OpenAI、voidtools、Raycast とは関係ありません。

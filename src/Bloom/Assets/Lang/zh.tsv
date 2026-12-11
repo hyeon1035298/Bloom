@@ -775,7 +775,6 @@ Reselect	重新选择
 Color Palette	调色板
 No palette	无调色板
 Extracting colors…	正在提取颜色…
-{0} colors · By dominance	{0} 种颜色 · 按占比排序
 Copy all	全部复制
 HEX list · CSS variables · Palette image (PNG)	HEX 列表 · CSS 变量 · 调色板图片(PNG)
 Copy All · {0} colors	全部复制 · {0} 种颜色
@@ -953,8 +952,6 @@ Copy RGB	复制 RGB
 Copy HSL	复制 HSL
 View gradients with this color	查看此颜色的渐变
 Copy CSS	复制 CSS
-End	终点
-Stop {0}	第 {0} 个色标
 Copy color codes only	仅复制颜色代码
 More suggestions from {0}	基于 {0} 重新推荐
 Pick color from screen	从屏幕取色
@@ -1252,7 +1249,6 @@ Green	绿色
 Teal	青色
 Sky	天蓝
 Blue	蓝色
-Indigo	靛蓝色
 Purple	紫色
 Magenta	品红色
 Pink	粉色
@@ -1478,7 +1474,6 @@ Could not read the response from JRiver	无法读取 JRiver 的响应
 Playlists can only be opened in Direct Playback mode — Settings > Tools > Mini Player	播放列表仅可在直接播放模式下打开 — 设置 > 工具 > 迷你播放器
 Playlist has no playable tracks	播放列表中没有可播放的曲目
 Direct Playback	直接播放
-Click to pick a color, arrow keys to nudge (Shift for 10 px), 1/3/5 for sample size, scroll to zoom, Esc to cancel	点击取色，方向键逐像素微调（Shift 移 10 像素），1/3/5 切换取色范围，滚轮缩放，Esc 取消
 Pen P · Highlighter H · Eraser E · Enter Copy · Esc Cancel	画笔 P · 荧光笔 H · 橡皮擦 E · Enter 复制 · Esc 取消
 Pen	画笔
 Pen (P)	画笔 (P)
@@ -3426,3 +3421,49 @@ Not connected	未连接
 No Claude Code · Codex · Antigravity logs	无 Claude Code · Codex · Antigravity 记录
 Something went wrong during Image to Prompt. Please try again.	进行 Image to Prompt 时出错。请重试。
 Could not move note to Recycle Bin	无法将笔记移至回收站
+Copy OKLCH	复制 OKLCH
+Copy RGB (no commas)	复制 RGB (无逗号)
+Copy Tailwind name {0}	复制 Tailwind 名称 {0}
+Contrast	对比度
+Grade	等级
+{0} colors	{0} 种颜色
+Color order	颜色排序
+Smooth flow	平滑过渡
+By lightness	按亮度
+By hue	按色相
+By pick order	按取色顺序
+By dominance	按占比
+Sky Blue	天蓝色
+Navy	藏青色
+Olive	橄榄绿
+Beige	米色
+Pale {0}	淡{0}
+Muted {0}	灰调{0}
+AA large text	AA 大号文字
+Click	点击
+Pick color	取色
+Shift+Click	Shift+点击
+Collect	收集颜色
+Nudge	微调
+10 px	10 像素
+Sample size	取色范围
+Wheel	滚轮
+Zoom	缩放
+Finish	完成
+Aa	字
+Collected {0}	已收集 {0}
+Contrast with previous color	与上一颜色对比度
+Aa Bb Cc	中文 Aa
+Change color order	切换颜色排序
+CSS variables	CSS 变量
+Palette image (PNG)	调色板图片(PNG)
+Selected row	选中行
+Clearly visible	清晰可见
+← → Select color, Enter to copy	← → 选择颜色，Enter 复制
+Color Palette, {0} colors, picked from screen	调色板，{0} 种颜色，屏幕取色
+After picking a color	取色后
+Either way, the picked color is added to recent colors	无论选哪项，所取颜色都会加入最近颜色
+Open color picker	打开取色器
+Copy HEX and close	复制 HEX 并关闭
+HEX format	HEX 格式
+Applies to every HEX code Bloom copies. CSS code keeps the #	适用于 Bloom 复制的所有 HEX，CSS 代码仍会保留 #

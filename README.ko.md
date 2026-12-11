@@ -346,6 +346,8 @@ Google 렌즈 번역은 번역 범위의 화면 이미지를 Chrome의 렌즈 �
 
 컬러 피커는 Indrashish Ghosh의 uiGradients에서 가져온 그라데이션을 추천합니다. uiGradients는 MIT 라이선스이고, 전문은 [third_party/uiGradients](third_party/uiGradients)에 있습니다.
 
+런처는 Tailwind Labs의 Tailwind CSS 기본 컬러 팔레트를 사용해 blue-500 같은 Tailwind CSS 색 이름을 인식합니다. Tailwind CSS는 MIT 라이선스이고, 전문은 [third_party/TailwindCSS](third_party/TailwindCSS)에 있습니다.
+
 AI 사용량에 나오는 OpenAI와 Anthropic 로고는 각 회사의 상표이며 MIT 라이선스에 포함되지 않습니다.
 
 Bloom은 Anthropic, OpenAI, voidtools, Raycast와 관련 없는 비공식 개인 프로젝트입니다.

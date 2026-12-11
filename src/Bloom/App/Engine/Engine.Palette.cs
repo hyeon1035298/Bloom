@@ -85,7 +85,7 @@ internal sealed partial class Engine
         SwatchOrder.Smooth => Tr("부드럽게 이어지게", "Smooth flow"),
         SwatchOrder.Lightness => Tr("밝기 순", "By lightness"),
         SwatchOrder.Hue => Tr("색상 순", "By hue"),
-        _ => picks ? Tr("찍은 순", "By pick order") : Tr("많이 차지한 순", "By dominance"),
+        _ => picks ? Tr("찍은 순", "By pick order") : Tr("비중 순", "By dominance"),
     };
 
     /// 전체 복사's choices: the HEX codes, CSS variables, or the palette as a picture with each HEX under its swatch.

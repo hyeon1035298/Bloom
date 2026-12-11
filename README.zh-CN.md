@@ -353,6 +353,8 @@ Bloom Lens 的文字识别使用 PaddlePaddle 的 PaddleOCR PP-OCRv5 模型。Bl
 
 取色器的渐变推荐来自 Indrashish Ghosh 的 uiGradients。uiGradients 使用 MIT 许可证，完整文本位于 [third_party/uiGradients](third_party/uiGradients)。
 
+启动器使用 Tailwind Labs 的 Tailwind CSS 默认调色板来识别 blue-500 等 Tailwind CSS 颜色名称。Tailwind CSS 使用 MIT 许可证，完整文本位于 [third_party/TailwindCSS](third_party/TailwindCSS)。
+
 `src/Bloom/Assets/Logos` 中的 OpenAI 和 Anthropic 标志是其各自所有者的商标，不在 MIT 许可证范围内。Bloom 只用它们标明 AI 用量账户属于哪个服务。
 
 Bloom 是非官方的个人项目，与 Anthropic、OpenAI、voidtools 和 Raycast 无关。
