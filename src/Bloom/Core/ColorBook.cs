@@ -62,6 +62,20 @@ internal sealed partial class ColorBook
         saver?.Touch();
     }
 
+    /// The colour picked or added right before `c`, to test its contrast with: the next older one after `c` in the
+    /// recent colours, or the newest when `c` is not among them; null when there is none or it is `c` itself.
+    public static Color? Before(Color c) => Before(c, Current.Recent);
+
+    public static Color? Before(Color c, IReadOnlyList<string> recent)
+    {
+        string hex = Hex(c);
+        int at = -1;
+        for (int i = 0; i < recent.Count && at < 0; i++)
+            if (string.Equals(recent[i], hex, StringComparison.OrdinalIgnoreCase)) at = i;
+        int prior = at + 1; // not among them (-1): the newest
+        return prior < recent.Count && Parse(recent[prior]) is { } p && !string.Equals(Hex(p), hex, StringComparison.Ordinal) ? p : null;
+    }
+
     public static void Clear()
     {
         Current.Recent.Clear();
@@ -345,6 +359,7 @@ internal sealed partial class ColorBook
 
 /// One palette kept in colors.json: its colours (HEX) and their shares, the largest first; the count asked for; when its
 /// picture was picked; and that picture (its Bloom Lens copy under Local\lens, while kept there), to make it again from.
+/// One collected in a screen pick (FromPicks) has its colours in pick order with equal shares and no picture.
 internal sealed class SavedPalette
 {
     public List<string> Colors { get; set; } = new();
@@ -352,6 +367,21 @@ internal sealed class SavedPalette
     public int Count { get; set; } = PaletteExtract.DefaultCount;
     public string? Source { get; set; }
     public DateTime At { get; set; }
+
+    /// Collected in a screen pick rather than made from a picture: its order is the pick's, not by share.
+    [JsonIgnore] public bool Picked => Source is null;
+
+    /// The colours collected in one screen pick (Shift+click), in pick order, each an equal share, picked now.
+    public static SavedPalette FromPicks(IReadOnlyList<Color> colors) => new()
+    {
+        Colors = colors.Select(ColorBook.Hex).ToList(),
+        Shares = colors.Select(_ => Math.Round(1.0 / colors.Count, ShareDigits)).ToList(),
+        Count = colors.Count,
+        At = DateTime.Now,
+    };
+
+    /// The decimals a share is kept to in colors.json.
+    public const int ShareDigits = 4;
 
     /// After colors.json: only the colours that read (as #RRGGBB), each with its share (0–1; 0 when there is none), the
     /// count kept to 3–10; false when no colour is left.

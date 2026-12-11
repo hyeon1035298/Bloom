@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Bloom.Core;
 using Bloom.Search;
@@ -19,6 +20,7 @@ internal sealed partial class Host
 
     /// The colour picker: the frozen screen with a magnifier; the colour picked goes to the recent ones (and its HEX
     /// to the clipboard), then the colour view opens, or with 색을 찍은 뒤 at HEX 복사하고 닫기 only a corner card says so.
+    /// Several collected with Shift+click make a palette instead (KeepPicked).
     public async void StartColor()
     {
         if (colorBusy) return;
@@ -27,7 +29,14 @@ internal sealed partial class Host
         {
             Window.Dismiss();
             await Task.Delay(150);
-            if (await Ocr.ColorPick.Pick() is not { } c) return;
+            var picked = await Ocr.ColorPick.PickSeveral();
+            if (picked.Count == 0) return;
+            if (picked.Count > 1)
+            {
+                KeepPicked(picked);
+                return;
+            }
+            var c = picked[0];
             if (ColorCodes.CopiesAfterPick)
             {
                 CopyPicked(c);
@@ -56,6 +65,26 @@ internal sealed partial class Host
         string hex = ColorCodes.Hex(c);
         bool ok = Launch.Copy(hex);
         Notices.Result(ok, Tr("컬러 피커", "Color Picker"), Launch.Copied(ok, ColorFormatActions.Copied(hex)), ok ? ColorBook.Name(c) : null);
+    }
+
+    /// Several colours from one pick: each joins the recent ones (the last picked newest) and together they are kept as a
+    /// palette in 최근 팔레트 (SavedPalette.FromPicks); the palette view opens on it, with its HEX list copied as a single
+    /// colour's HEX is (찍은 색 바로 복사), or with HEX 복사하고 닫기 the list is copied and a corner card says so.
+    internal void KeepPicked(IReadOnlyList<System.Windows.Media.Color> colors)
+    {
+        foreach (var c in colors) ColorBook.Add(c);
+        var saved = SavedPalette.FromPicks(colors);
+        ColorBook.AddPalette(saved);
+        string list = ColorCodes.HexList(colors);
+        if (ColorCodes.CopiesAfterPick)
+        {
+            bool ok = Launch.Copy(list);
+            Notices.Result(ok, Tr("컬러 피커", "Color Picker"), Launch.Copied(ok, ColorFormatActions.CopiedHexes(colors.Count)), ok ? ColorCodes.Codes(colors) : null);
+            return;
+        }
+        if (Settings.Current.ColorCopy) Launch.Copy(list);
+        OpenPalette(saved);
+        if (Settings.Current.ColorCopy) Window.ShowToast(ColorFormatActions.CopiedHexes(colors.Count));
     }
 
     /// A colour becomes the current one (newest in the recent list) and the colour view shows it.

@@ -152,8 +152,9 @@ internal sealed partial class Launcher
         [Mode.Palette] = new()
         {
             Chip = () => Tr("컬러 팔레트", "Color Palette"),
-            Placeholder = () => Tr("← → 색 고르기 · − + 색 개수 · Enter 복사", "← → Select color · − + Color count · Enter to copy"),
-            Context = () => host.Palette is { Colors.Count: > 0 } p ? Tr($"컬러 팔레트 · {p.Colors.Count}색 · PC 안에서 추출", $"Color Palette · {p.Colors.Count} colors · Extracted locally") : Tr("컬러 팔레트", "Color Palette"),
+            // colours collected in a screen pick have no picture to make again with another count, nor were they extracted
+            Placeholder = () => host.Palette?.Saved.Picked == true ? Tr("← → 색 고르기, Enter 복사", "← → Select color, Enter to copy") : Tr("← → 색 고르기 · − + 색 개수 · Enter 복사", "← → Select color · − + Color count · Enter to copy"),
+            Context = () => host.Palette is { Colors.Count: > 0 } p ? p.Saved.Picked ? Tr($"컬러 팔레트, {p.Colors.Count}색, 화면에서 찍음", $"Color Palette, {p.Colors.Count} colors, picked from screen") : Tr($"컬러 팔레트 · {p.Colors.Count}색 · PC 안에서 추출", $"Color Palette · {p.Colors.Count} colors · Extracted locally") : Tr("컬러 팔레트", "Color Palette"),
             Build = _ => Engine.PaletteView(),
             KeepScroll = true, // a swatch picked draws the list again where it was
         },

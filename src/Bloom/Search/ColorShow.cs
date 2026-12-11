@@ -18,5 +18,8 @@ internal sealed class ColorShow
     public Color? Own;
     public string? OwnLabel;
 
+    /// A colour's previous one (ColorBook.Before): the stage shows their contrast too. Null: none, or a gradient.
+    public Color? Previous;
+
     public bool Gradient => Stops.Count > 1;
 }

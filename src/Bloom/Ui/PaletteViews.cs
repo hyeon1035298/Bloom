@@ -45,17 +45,18 @@ internal static class PaletteViews
     /// The band as the list's row for the colour picked (`item`: Enter copies its HEX): the swatches edge to edge, each
     /// as wide as its share (PaletteBand), the picked one ringed in the accent with its name, HEX large, RGB and share,
     /// and ↵ on it while the row is chosen. A click on a swatch is `pick`. `busy`: being made again, so they are faded.
-    public static Row BandRow(ResultItem item, IReadOnlyList<PaletteColor> colors, int selected, bool busy, Action<int> pick)
+    /// `shares`: the shares are written on the swatches (not for colours collected in a screen pick, all equal).
+    public static Row BandRow(ResultItem item, IReadOnlyList<PaletteColor> colors, int selected, bool busy, bool shares, Action<int> pick)
     {
-        var shares = new double[colors.Count];
-        for (int i = 0; i < colors.Count; i++) shares[i] = colors[i].Share;
-        var band = new PaletteBand(shares, selected) { Opacity = busy ? 0.45 : 1 };
+        var widths = new double[colors.Count];
+        for (int i = 0; i < colors.Count; i++) widths[i] = colors[i].Share;
+        var band = new PaletteBand(widths, selected) { Opacity = busy ? 0.45 : 1 };
         var fits = new Action<double>[colors.Count];
         FrameworkElement? enter = null;
         for (int i = 0; i < colors.Count; i++)
         {
             bool first = i == 0, last = i == colors.Count - 1;
-            var (swatch, fit, cap) = i == selected ? Picked(colors[i]) : Swatch(colors[i], first, last);
+            var (swatch, fit, cap) = i == selected ? Picked(colors[i], shares) : Swatch(colors[i], first, last, shares);
             fits[i] = fit;
             enter ??= cap;
             int at = i;
@@ -78,12 +79,13 @@ internal static class PaletteViews
     }
 
     /// A swatch not picked: its share at the top, its HEX at the bottom with its RGB under it where there is room.
-    private static (FrameworkElement swatch, Action<double> fit, FrameworkElement? cap) Swatch(PaletteColor p, bool first, bool last)
+    private static (FrameworkElement swatch, Action<double> fit, FrameworkElement? cap) Swatch(PaletteColor p, bool first, bool last, bool shares)
     {
         var c = p.Color;
         var ink = ColorInk.On(c);
         var g = new Grid();
         var share = Theme.T(Percent(p.Share), 12, ink, Theme.Medium, false);
+        share.Visibility = shares ? Visibility.Visible : Visibility.Collapsed;
         share.Opacity = 0.85;
         share.Margin = new Thickness(12, 10, 8, 0);
         share.VerticalAlignment = VerticalAlignment.Top;
@@ -130,12 +132,13 @@ internal static class PaletteViews
 
     /// The picked swatch: ringed in the accent (a gap of the window's colour inside the ring), its share and ↵ at the top,
     /// its name and HEX large at the lower left, its RGB at the lower right.
-    private static (FrameworkElement swatch, Action<double> fit, FrameworkElement? cap) Picked(PaletteColor p)
+    private static (FrameworkElement swatch, Action<double> fit, FrameworkElement? cap) Picked(PaletteColor p, bool shares)
     {
         var c = p.Color;
         var ink = ColorInk.On(c);
         var g = new Grid();
         var share = Theme.T(Percent(p.Share), 13, ink, Theme.Medium, false);
+        share.Visibility = shares ? Visibility.Visible : Visibility.Collapsed;
         share.Margin = new Thickness(16, 13, 8, 0);
         share.VerticalAlignment = VerticalAlignment.Top;
         g.Children.Add(share);

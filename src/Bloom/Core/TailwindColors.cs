@@ -16,6 +16,11 @@ internal static class TailwindColors
     /// The opacity a token may carry after a slash ("blue-500/50"), in percent.
     private const int MaxOpacity = 100;
 
+    /// Within this OKLab distance (Nearest) a colour is the token's to the eye: 0.02 is the just noticeable difference
+    /// CSS Color 4's gamut mapping uses. Farther, the token is only the nearest one (neighbouring shades of a family are
+    /// 0.07 apart at the median and nine in ten at least 0.04, so a colour half way between two is well past it).
+    public const double Close = 0.02;
+
     /// The colour of a token ("blue-500", "Slate-950", "emerald-400/50" with 50% opacity in its alpha); null otherwise.
     public static Color? Find(ReadOnlySpan<char> token)
     {
