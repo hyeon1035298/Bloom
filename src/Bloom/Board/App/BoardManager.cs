@@ -41,6 +41,7 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         McpBackend = new BoardMcpBackend(this, this.options.ImageDownloader, this.options.FrameExporter);
         McpPolicy = new BoardMcpPolicy(McpBackend, this.options.UtcNow) { IsSharedBoard = IsShared, OnBatchApplied = OnMcpBatch };
         Ai = new BoardAiCoordinator(this, this.options.AiRunner ?? new ClaudeBoardRunner());
+        Lab = new BoardLabBridge(this, this.options);
     }
 
     public BoardStore Store { get; }
@@ -54,6 +55,9 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
     public BoardMcpPolicy McpPolicy { get; }
 
     public BoardAiCoordinator Ai { get; }
+
+    /// 디자인 실험실 ↔ the boards.
+    public BoardLabBridge Lab { get; }
 
     /// The board MCP's pipe name, the one `Bloom.exe --board-mcp <pipe>` relays to.
     public string McpPipeName => options.McpPipeName ?? (defaultPipe ??= Paths.Pipe(BoardMcpHost.PipeSuffix));
@@ -371,6 +375,7 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
     {
         if (Interlocked.Exchange(ref disposed, 1) == 1) return;
         Ai.Dispose();
+        Lab.Dispose();
         StopMcp();
         List<OpenBoard> boards;
         lock (gate)

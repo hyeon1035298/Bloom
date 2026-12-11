@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Board.Core;
 using Bloom.Board.Host;
+using Bloom.Lab;
 
 namespace Bloom.Board.App;
 
@@ -81,4 +82,14 @@ internal sealed record BoardManagerOptions
 
     /// Where the share's lines go (a share link is always masked first); null: Bloom's log.
     public Action<string>? Log { get; init; }
+
+    /// A new 디자인 실험실 session of the kind with the files as its inputs, started at once when the kind starts without
+    /// questions → the session; null: the lab is off or the session couldn't be made. Null: no lab (headless runs).
+    public Func<LabKind, IReadOnlyList<string>, LabSession?>? StartLab { get; init; }
+
+    /// Shows a lab session's screen, by its id.
+    public Action<string>? OpenLab { get; init; }
+
+    /// Stops a lab session's run, by its id.
+    public Action<string>? StopLab { get; init; }
 }
