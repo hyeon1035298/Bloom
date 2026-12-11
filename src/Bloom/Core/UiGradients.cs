@@ -19,8 +19,30 @@ internal static class UiGradients
     /// Every gradient that reads: a name and two colours or more.
     public static IReadOnlyList<(string name, Color[] stops)> All => all.Value;
 
-    /// The `count` gradients nearest the colour, by OKLab distance to the path through their colours, the nearest first.
-    public static IEnumerable<(string name, Color[] stops)> Near(Color c, int count) => All.OrderBy(g => Oklch.ToPath(c, g.stops)).Take(count);
+    /// Two gradients closer than this as drawn (Oklch.Apart) look alike.
+    private const double LookAlike = 0.05;
+
+    /// The `count` gradients nearest the colour, the nearest first, by OKLab distance anchored at their colours
+    /// (Oklch.ToGradient). One that looks like a gradient already chosen, or like one of the colour's own suggestions
+    /// (ColorBook.Suggest, listed above them), is passed over for the next, so the ones shown differ from each other and
+    /// from the suggestions. The collection lists a few gradients twice under two names: the twin ranks right after the
+    /// first (same distance, later in the file) and looks exactly like it, so only the first can be shown.
+    public static IEnumerable<(string name, Color[] stops)> Near(Color c, int count)
+    {
+        var all = All;
+        var shown = ColorBook.Suggest(c).Select(s => s.stops).ToList();
+        var order = Enumerable.Range(0, all.Count).Select(i => (i, d: Oklch.ToGradient(c, all[i].stops))).OrderBy(x => x.d).ThenBy(x => x.i);
+        var picked = new List<(string name, Color[] stops)>();
+        foreach (var (i, _) in order)
+        {
+            if (picked.Count == count) break;
+            var g = all[i];
+            if (shown.Any(s => Oklch.Apart(s, g.stops) < LookAlike)) continue;
+            picked.Add(g);
+            shown.Add(g.stops);
+        }
+        return picked;
+    }
 
     private static IReadOnlyList<(string, Color[])> Read()
     {

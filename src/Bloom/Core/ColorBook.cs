@@ -227,8 +227,8 @@ internal sealed partial class ColorBook
     /// Gradients made from one colour: its neighbours, lighter and deeper, its opposite, toward sunset or sea, pastel.
     /// Made in OKLCH, where one lightness looks equally light in every hue: a colour's partners (its neighbours, its
     /// opposite, the triad) keep its lightness and chroma and only turn, so none looks brighter or duller than it does
-    /// in HSL (where a yellow's opposite blue is far darker), except where a yellow would look olive (Murky); what sRGB
-    /// cannot show is brought in as CSS does.
+    /// in HSL (where a yellow's opposite blue is far darker), except where a yellow would look olive (Lift); what sRGB
+    /// cannot show is brought in as CSS does, after moving toward a lightness where most of it shows (Oklch.Holding).
     public static List<(string name, string about, Color[] stops)> Suggest(Color c)
     {
         var (l, chroma, h) = Oklch.From(c);
@@ -237,16 +237,19 @@ internal sealed partial class ColorBook
         {
             // a gray: tones of itself, plus a cool and a warm tint
             list.Add((Tr("명암", "Monochrome"), Tr("같은 회색의 밝고 어두운 쪽", "Lighter and darker shades of the same gray"), new[] { Oklch.Map(Math.Min(l + ToneStep, 0.96), 0, 0), Oklch.Map(Math.Max(l - ToneStep, 0.12), 0, 0) }));
-            list.Add((Tr("차가운 회색", "Cool Gray"), Tr("푸른 기운을 조금", "With a subtle blue tint"), new[] { c, Oklch.Map(l, TintChroma, CoolHue) }));
-            list.Add((Tr("따뜻한 회색", "Warm Gray"), Tr("붉은 기운을 조금", "With a subtle warm tint"), new[] { c, Oklch.Map(l, TintChroma, WarmHue) }));
-            list.Add((Tr("먹물", "Ink"), Tr("검정으로 가라앉기", "Fading into deep black"), new[] { c, Oklch.Map(0.18, 0.015, 280) }));
+            // a tint keeps its chroma visible: black and white show none, so theirs moves just far enough off them
+            list.Add((Tr("차가운 회색", "Cool Gray"), Tr("푸른 기운을 조금", "With a subtle blue tint"), new[] { c, Tinted(l, CoolHue) }));
+            list.Add((Tr("따뜻한 회색", "Warm Gray"), Tr("붉은 기운을 조금", "With a subtle warm tint"), new[] { c, Tinted(l, WarmHue) }));
+            list.Add((Tr("먹물", "Ink"), Tr("검정으로 가라앉기", "Fading into deep black"), new[] { c, Inked(l) }));
             return list;
         }
         double pc = Math.Max(chroma, PartnerChroma);
-        Color Turned(double hue) => Oklch.Map(Murky(hue) && !Murky(h) ? Math.Max(l, MurkyLight) : l, pc, hue);
+        // a partner keeps the colour's lightness, lifted out of olive (Lift), and moved toward its hue's cusp where sRGB
+        // would show it almost white (a yellow's opposite blue-violet keeps PartnerKeep of the chroma)
+        Color Turned(double hue) => Oklch.Map(Oklch.Holding(l + Lift(l, chroma, h, hue) * Math.Max(0, MurkyLight - l), pc * PartnerKeep, hue), pc, hue);
         list.Add((Tr("같은 계열", "Analogous"), Tr("색상환 이웃 사이 (±25°)", "Adjacent on the color wheel (±25°)"), new[] { Turned(h - 25), Turned(h + 25) }));
-        list.Add((Tr("밝게 → 이 색", "Light → This Color"), Tr("같은 색의 밝은 쪽에서", "From a lighter tint of this color"), new[] { Oklch.Map(Math.Min(l + ToneStep, 0.95), chroma * 0.7, h), c }));
-        list.Add((Tr("이 색 → 깊게", "This Color → Deep"), Tr("같은 색의 어두운 쪽으로", "To a deeper shade of this color"), new[] { c, Oklch.Map(Math.Max(l - ToneStep, 0.2), pc, Deepened(h)) }));
+        list.Add((Tr("밝게 → 이 색", "Light → This Color"), Tr("같은 색의 밝은 쪽에서", "From a lighter tint of this color"), new[] { Oklch.Map(l + Math.Min(ToneStep, (1 - l) * TintReach), chroma * 0.7, h), c }));
+        list.Add((Tr("이 색 → 깊게", "This Color → Deep"), Tr("같은 색의 어두운 쪽으로", "To a deeper shade of this color"), new[] { c, Oklch.Map(l - Math.Min(ToneStep, l * ShadeReach), pc, Deepened(h)) }));
         list.Add((Tr("보색 대비", "Complementary"), Tr("색상환 반대편 (180°)", "Opposite on the color wheel (180°)"), new[] { c, Turned(h + Opposite) }));
         list.Add((Tr("세 색 조화", "Triadic"), Tr("120°씩 떨어진 세 색", "Three colors spaced 120° apart"), new[] { Turned(h - 120), c, Turned(h + 120) }));
         list.Add((Tr("노을 쪽으로", "Toward Sunset"), Tr("주황 · 분홍빛으로 번지게", "Blending into orange and pink"), new[] { c, Toward(l, pc, h, (0.72, 0.15, SunsetHue), PinkHue) }));
@@ -264,19 +267,66 @@ internal sealed partial class ColorBook
     /// How much lighter or darker the tint, the shade and a gray's tones are (OKLCH lightness).
     private const double ToneStep = 0.2;
 
+    /// Near white or black a ToneStep would pass them: the tint goes at most TintReach of the way to white and the
+    /// shade at most ShadeReach of the way to black, so the tint stays lighter than the colour and the shade darker.
+    private const double TintReach = 0.8, ShadeReach = 0.5;
+
+    /// The share of a partner's chroma kept where sRGB cannot show it at the colour's lightness (Oklch.Holding).
+    private const double PartnerKeep = 0.5;
+
     /// A gray's tints: a little chroma toward blue or toward warm.
     private const double TintChroma = 0.03, CoolHue = 250, WarmHue = 60;
 
-    /// Hues from amber to yellow-green look brown or olive under MurkyLight, though as light as the colour: a partner
-    /// turned into them (a pink's triad, a blue's opposite) is lifted to MurkyLight, where they look yellow and amber.
-    /// A colour of those hues itself keeps its partners at its lightness (an olive's neighbours stay olive).
-    private const double MurkyFrom = 60, MurkyTo = 130, MurkyLight = 0.8;
+    private static Color Tinted(double l, double hue) => Oklch.Map(Oklch.Holding(l, TintChroma, hue), TintChroma, hue);
 
-    private static bool Murky(double hue)
+    /// Where a gray's ink ends: a blue-black at InkLight, or half the gray's lightness for a gray darker than twice that,
+    /// so it ends deeper than the gray; never under InkFloor, the darkest at which its blue still shows in whole bytes,
+    /// so a gray darker than that (black) still ends in another colour, if a little lighter.
+    private const double InkLight = 0.18, InkChroma = 0.015, InkHue = 280, InkFloor = 0.1;
+
+    private static Color Inked(double l) => Oklch.Map(Math.Max(InkFloor, Math.Min(InkLight, l / 2)), InkChroma, InkHue);
+
+    /// Hues from amber to yellow-green look brown or olive under MurkyLight, though as light as the colour: a partner
+    /// turned into them (a pink's triad, a blue's opposite) is lifted toward MurkyLight, where they look yellow and amber.
+    /// Every part of the lift fades in rather than switching, so two colours a step apart get partners a step apart,
+    /// never one dark and one light:
+    /// - the partner's hue: across MurkyEdge° on each side of each end of the band;
+    /// - the colour's own distance from the band, over MurkyApproach°: a far partner (the opposite, the triad, which
+    ///   start 50° or more from the band) gets all of it, a neighbour turned in from just outside little, and a colour
+    ///   of those hues none (an olive's neighbours stay olive);
+    /// - the colour's chroma, from GrayChroma to LiftChroma, and its lightness, from LiftDarkFrom to LiftDarkTo: a muted
+    ///   or near-black colour's hue turns by degrees with one step of a channel, and its partners would turn and jump
+    ///   with it; they stay at its lightness instead.
+    private const double MurkyFrom = 60, MurkyTo = 130, MurkyLight = 0.8, MurkyEdge = 20, MurkyApproach = 50;
+
+    private const double LiftChroma = 0.06, LiftDarkFrom = 0.1, LiftDarkTo = 0.2;
+
+    /// How much (0-1) a partner turned to hue `to` from a colour (l, chroma, from) is lifted toward MurkyLight.
+    private static double Lift(double l, double chroma, double from, double to) =>
+        Smooth(InBand(to)) * Smooth(Math.Min(1, OffBand(from) / MurkyApproach)) * Smooth(Ramp(chroma, GrayChroma, LiftChroma)) * Smooth(Ramp(l, LiftDarkFrom, LiftDarkTo));
+
+    /// Where x is between `from` (0) and `to` (1), held to 0-1.
+    private static double Ramp(double x, double from, double to) => Math.Clamp((x - from) / (to - from), 0, 1);
+
+    /// 1 inside the band, 0 outside it, across 2 × MurkyEdge° centred on each end.
+    private static double InBand(double hue)
     {
-        double h = ((hue % 360) + 360) % 360;
-        return h >= MurkyFrom && h < MurkyTo;
+        double h = Turn(hue);
+        return Ramp(Math.Min(h - (MurkyFrom - MurkyEdge), MurkyTo + MurkyEdge - h), 0, 2 * MurkyEdge);
     }
+
+    /// How many degrees a hue is outside the band (0 inside).
+    private static double OffBand(double hue)
+    {
+        double h = Turn(hue);
+        if (h >= MurkyFrom && h < MurkyTo) return 0;
+        return h < MurkyFrom ? Math.Min(MurkyFrom - h, h + 360 - MurkyTo) : Math.Min(h - MurkyTo, MurkyFrom + 360 - h);
+    }
+
+    private static double Turn(double hue) => ((hue % 360) + 360) % 360;
+
+    /// Smoothstep: 0 at 0 and 1 at 1, flat at both, so a lift fading in has no corner.
+    private static double Smooth(double x) => x * x * (3 - 2 * x);
 
     /// Opposite hues meet at 180°; a half degree less fixes which way round a gradient between them turns.
     private const double Opposite = 179.5;
@@ -326,11 +376,11 @@ internal sealed partial class ColorBook
 
     private static Color C(int rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
-    /// The presets nearest the colour: by OKLab distance to the line between each preset's two ends, so lightness and
-    /// chroma count as much as hue (a dark colour meets a preset's dark end, not a pale preset of its hue), and a colour
-    /// midway along a preset is as near as one at its end.
+    /// The presets nearest the colour, by OKLab distance anchored at each preset's two ends (Oklch.ToGradient), so
+    /// lightness and chroma count as much as hue (a dark colour meets a preset's dark end, not a pale preset of its hue),
+    /// and a gray meets a gray preset rather than a green one whose line passes near it.
     public static IEnumerable<(string name, Color a, Color b)> PresetsNear(Color c, int count) =>
-        Presets.OrderBy(x => Oklch.ToPath(c, new[] { x.a, x.b })).Take(count);
+        Presets.OrderBy(x => Oklch.ToGradient(c, new[] { x.a, x.b })).Take(count);
 }
 
 /// One palette kept in colors.json: its colours (HEX) and their shares, the largest first; the count asked for; when its
