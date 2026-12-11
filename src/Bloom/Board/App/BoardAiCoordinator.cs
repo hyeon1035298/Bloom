@@ -23,11 +23,11 @@ internal enum BoardAiRunState
 /// A board AI turn as the chat panel shows it. TaskItemId is its AI task card; BatchIds the MCP batches it made.
 internal sealed record BoardAiRunInfo(string RunId, string BoardId, string TaskItemId, BoardAiRunState State, IReadOnlyList<string> BatchIds, string? Error);
 
-/// A message of the AI stream (the user's prompt, the assistant's text, a tool badge, an undo notice), kept in the
+/// A message of the AI stream (the user's prompt, the assistant's text, an undo notice), kept in the
 /// board's ai\chat.jsonl, apart from the team chat and never shared.
 internal sealed record BoardAiMessage(string RunId, string BoardId, BoardChatMessage Message);
 
-/// A tool the agent called, for the chat's badge. BatchId is the batch the run's writes go under.
+/// A tool the agent called, for the chat's status line. BatchId is the batch the run's writes go under.
 internal sealed record BoardAiToolBadge(string RunId, string BoardId, string Tool, string BatchId);
 
 /// A batch the run made: its notice's [AI 작업 실행 취소] calls BoardManager.UndoAiBatch(BoardId, BatchId).
@@ -35,8 +35,8 @@ internal sealed record BoardAiUndo(string RunId, string BoardId, string BatchId,
 
 /// The board chat's AI tab: one turn at a time per board, run by an IBoardAiRunner that reaches the board only through
 /// `Bloom.exe --board-mcp <pipe>` (BuildMcpConfig: that server and no other; never `pc`, ADR 0003). The turn's AI task
-/// card shows Running until it ends; its messages, tool badges and the MCP batches it made (each undoable in one click)
-/// go to the AI stream and the listeners; [중지] ends it.
+/// card shows Running until it ends; its messages and the MCP batches it made (each undoable in one click) go to the AI
+/// stream and the listeners, the tools it calls to the listeners only; [중지] ends it.
 internal sealed partial class BoardAiCoordinator : IDisposable
 {
     public const string ServerName = BoardMcpHandler.Server;
@@ -45,7 +45,7 @@ internal sealed partial class BoardAiCoordinator : IDisposable
 
     /// The AI stream's authors.
     public const string AiAuthorId = "bloom-ai";
-    public const string ToolAuthorId = "bloom-ai-tool";
+    public const string ToolAuthorId = "bloom-ai-tool"; // tool badges a board's AI log may hold: not written, skipped when shown
     public const string UndoAuthorId = "bloom-ai-undo";
 
     /// An undo notice's message id: this, then the batch id.

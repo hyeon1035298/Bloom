@@ -96,10 +96,7 @@ internal sealed partial class BoardAiCoordinator
             Append(run, AiAuthorId, "AI", text.Text, null);
         }
         else if (e is BoardAiToolCall call)
-        {
-            Append(run, ToolAuthorId, "AI", call.Tool, null);
-            BoardManager.Raise(ToolUsed, new BoardAiToolBadge(run.RunId, run.BoardId, call.Tool, run.BatchId));
-        }
+            BoardManager.Raise(ToolUsed, new BoardAiToolBadge(run.RunId, run.BoardId, call.Tool, run.BatchId)); // the status line only: the stream keeps answers and undo notices
     }
 
     /// The board MCP applied a batch (BoardMcpPolicy.OnBatchApplied): while a turn runs on that board it is the turn's,

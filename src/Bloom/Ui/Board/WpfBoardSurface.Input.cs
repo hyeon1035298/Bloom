@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Bloom.Board.App;
 using Bloom.Board.Core;
 using Bloom.Board.Mcp;
 using Bloom.Core;
@@ -96,7 +97,7 @@ internal sealed partial class WpfBoardSurface
         downScreen = lastScreen = screen;
         downWorld = world;
         dragStarted = false;
-        shiftOnDown = Shift;
+        shiftOnDown = Shift || Ctrl; // Ctrl adds to and takes from the selection as Shift does
 
         if (e.ChangedButton == MouseButton.Middle || (e.ChangedButton == MouseButton.Left && (spaceHeld || state.Tool == BoardTool.Hand)))
         {
@@ -202,6 +203,12 @@ internal sealed partial class WpfBoardSurface
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         base.OnMouseUp(e);
+        if (e.ChangedButton == MouseButton.Right && drag == DragMode.None && !disposed)
+        {
+            OpenContextMenu(e.GetPosition(this));
+            e.Handled = true;
+            return;
+        }
         if (drag == DragMode.None || e.ChangedButton != dragButton) return;
         Point world = ScreenToWorld(e.GetPosition(this));
         DragMode mode = drag;
@@ -1076,19 +1083,9 @@ internal sealed partial class WpfBoardSurface
         else if (state.SelectedCommentId is { } commentId)
             ops.Add(factory.Delete(BoardEntityKind.Comment, commentId, batch));
         else if (state.SelectedFrameId is { } frameId)
-        {
-            foreach (var item in liveItems)
-                if (item.FrameId == frameId) ops.Add(factory.SetField<string?>(item.Id, "frameId", null, batch));
-            ops.Add(factory.Delete(BoardEntityKind.Frame, frameId, batch));
-        }
+            ops.AddRange(BoardDeletes.Frame(state.Doc, factory, frameId, batch));
         else
-        {
-            var gone = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string id in state.SelectedItemIds)
-                if (liveById.TryGetValue(id, out var item) && !item.Locked && gone.Add(id)) ops.Add(factory.DeleteItem(id, batch));
-            foreach (var link in state.Doc.Links)
-                if (gone.Contains(link.FromId) || gone.Contains(link.ToId)) ops.Add(factory.Delete(BoardEntityKind.Link, link.Id, batch));
-        }
+            ops.AddRange(BoardDeletes.Cards(state.Doc, factory, state.SelectedItemIds, batch));
         if (ops.Count == 0) return;
         state.ApplyOps(ops);
         state.ClearSelection();

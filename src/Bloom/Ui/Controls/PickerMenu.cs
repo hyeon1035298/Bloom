@@ -47,7 +47,8 @@ internal sealed class PickerMenu
     }
 
     /// `above`: its bottom on the element's top (the account chip at the window's foot); else under it. Left edges meet.
-    public void Open(IReadOnlyList<PickerItem> items, FrameworkElement anchor, bool above, FrameworkElement? foot = null)
+    /// A null `anchor` opens it at the mouse (a right-click menu's next step), `above` unused.
+    public void Open(IReadOnlyList<PickerItem> items, FrameworkElement? anchor, bool above, FrameworkElement? foot = null)
     {
         list.Children.Clear();
         rows.Clear();
@@ -110,9 +111,17 @@ internal sealed class PickerMenu
         MenuCard.Open(card);
         pointer.Reset();
         popup.PlacementTarget = anchor;
-        popup.Placement = above ? PlacementMode.Top : PlacementMode.Bottom;
         popup.HorizontalOffset = -MenuCard.Room.Left;
-        popup.VerticalOffset = above ? MenuCard.Room.Bottom - 4 : -MenuCard.Room.Top + 4;
+        if (anchor is null)
+        {
+            popup.Placement = PlacementMode.MousePoint;
+            popup.VerticalOffset = -MenuCard.Room.Top;
+        }
+        else
+        {
+            popup.Placement = above ? PlacementMode.Top : PlacementMode.Bottom;
+            popup.VerticalOffset = above ? MenuCard.Room.Bottom - 4 : -MenuCard.Room.Top + 4;
+        }
         popup.IsOpen = true;
     }
 
