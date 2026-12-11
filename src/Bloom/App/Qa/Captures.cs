@@ -98,6 +98,7 @@ internal static partial class Captures
         ["tutorial"] = TutorialScreens,
         ["styles"] = StyleScreens,
         ["resultorder"] = ResultOrderScreens,
+        ["colorwords"] = ColorWordScreens,
         ["everything"] = EverythingScreens,
         ["everything-window"] = EverythingWindows,
         ["translate"] = TranslateScreens,

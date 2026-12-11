@@ -87,14 +87,15 @@ internal sealed partial class Engine
     private static Search.Detail ColorDetail(Color c)
     {
         var d = new Search.Detail { Fill = new SolidColorBrush(c) };
-        d.Add("HEX", ColorBook.Hex(c)).Add("RGB", ColorBook.Rgb(c)).Add("HSL", ColorBook.Hsl(c)).Add(Tr("이름", "Name"), ColorBook.Name(c));
+        d.Add("HEX", ColorCss.Hex(c)).Add("RGB", ColorBook.Rgb(c)).Add("HSL", ColorBook.Hsl(c)).Add(Tr("이름", "Name"), ColorBook.Name(c));
+        if (c.A < 255) d.Add(Tr("불투명도", "Opacity"), ColorCss.Opacity(c));
         d.Add(Tr("흰 글자 대비", "Contrast on white text"), $"{ColorBook.Contrast(c, System.Windows.Media.Colors.White):0.0}:1").Add(Tr("검은 글자 대비", "Contrast on black text"), $"{ColorBook.Contrast(c, System.Windows.Media.Colors.Black):0.0}:1");
         return d;
     }
 
     public ResultItem FromColor(Color c, string id, string? title = null)
     {
-        string hex = ColorBook.Hex(c);
+        string hex = ColorCss.Hex(c);
         return new ResultItem
         {
             Id = id,
@@ -146,7 +147,7 @@ internal sealed partial class Engine
 
     public List<Section> ColorView(string text)
     {
-        var typed = ColorBook.Parse(text);
+        var typed = ColorBook.Parse(text) ?? ColorWords.Find(text)?.Color;
         var pickItem = new ResultItem { Id = "color:pick", Kind = ItemKind.Command, Title = Tr("화면에서 색 찍기", "Pick color from screen"), Subtitle = Tr("돋보기로 한 픽셀까지 · 방향키로 미세 이동", "Pixel-accurate magnifier · Arrow keys to nudge"), Icon = IconSpec.Of(G.Eyedrop, true), PrimaryLabel = Tr("찍기", "Pick"), Run = () => host.StartColor() };
         if ((typed ?? ColorBook.Now) is not { } c)
         {

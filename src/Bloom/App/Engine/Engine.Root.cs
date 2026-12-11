@@ -50,7 +50,7 @@ internal sealed partial class Engine
             ts.Items.Add(StartTimerItem(ask, false));
             sections.Add(ts);
         }
-        if (Features.On("color") && TypedColor(text) is { } color) sections.Add(color);
+        if (Features.On("color") && (TypedColor(text) ?? TypedContrast(text)) is { } color) sections.Add(color);
         if (Features.On("emoji") && RootSymbols(text) is { } symbols) sections.Add(symbols);
         if (Features.On("system") && RootVolume(text) is { } volume) sections.Add(volume);
 
@@ -119,6 +119,7 @@ internal sealed partial class Engine
         if (Features.On("bookmarks") && RootBookmarks(q) is { } marks) sections.Add(marks);
         if (RootRecent(q) is { } recent) sections.Add(recent);
         if (RootSettings(q) is { } settings) sections.Add(settings);
+        if (Features.On("color") && RootColorWords(text) is { } colorWords) sections.Add(colorWords); // below the others (ResultOrder.Loose)
         HiddenResults.Strip(sections, below); // the results passed over theirs already (RootRanking)
         ResultOrder.Arrange(sections, ordered ? ResultOrder.Current() : ResultOrder.Default); // 검색 결과 순서, below what answers the typed line
         bool strong = sections.Count > 0; // anything answered the line: the fallbacks go last

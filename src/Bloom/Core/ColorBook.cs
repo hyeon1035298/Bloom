@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using System.Windows.Media;
 
 namespace Bloom.Core;
@@ -23,6 +21,7 @@ internal sealed partial class ColorBook
     public static void Load()
     {
         saver?.Dispose();
+        newestAlpha = 255;
         Current = Json.Load<ColorBook>(Paths.In("colors.json")).Cleaned();
         saver = Saver.ForJson(Paths.In("colors.json"), () => Current);
     }
@@ -36,11 +35,16 @@ internal sealed partial class ColorBook
         return this;
     }
 
-    /// The colour the colour view is about (the newest one).
-    public static Color? Now => Current.Recent.Count > 0 && Parse(Current.Recent[0]) is { } c ? c : null;
+    /// The colour the colour view is about (the newest one), with the alpha it was added with.
+    public static Color? Now => Current.Recent.Count > 0 && Parse(Current.Recent[0]) is { } c ? Color.FromArgb(newestAlpha, c.R, c.G, c.B) : null;
+
+    /// The alpha of the colour added last ("#ff5a8a80" typed), while it is the newest. colors.json keeps #RRGGBB, as the
+    /// accent pickers read its colours, so the alpha lasts for this run only.
+    [JsonIgnore] private static byte newestAlpha = 255;
 
     public static void Add(Color c)
     {
+        newestAlpha = c.A;
         string hex = Hex(c);
         Current.Recent.RemoveAll(h => string.Equals(h, hex, StringComparison.OrdinalIgnoreCase));
         Current.Recent.Insert(0, hex);
@@ -62,6 +66,7 @@ internal sealed partial class ColorBook
     {
         Current.Recent.Clear();
         Current.Palettes.Clear();
+        newestAlpha = 255;
         saver?.Touch();
     }
 
@@ -83,40 +88,10 @@ internal sealed partial class ColorBook
 
     public static string CssVariables(IEnumerable<Color> colors) => string.Join("\n", colors.Select((c, i) => $"--color-{i + 1}: {Hex(c)};"));
 
-    [GeneratedRegex(@"^#?([0-9a-f]{3}|[0-9a-f]{6})$", RegexOptions.IgnoreCase)]
-    private static partial Regex HexForm();
-
-    [GeneratedRegex(@"^rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*(?:[,/]\s*[\d.]+%?\s*)?\)$", RegexOptions.IgnoreCase)]
-    private static partial Regex RgbForm();
-
-    [GeneratedRegex(@"^hsla?\(\s*(\d{1,3}(?:\.\d+)?)(?:deg)?\s*[, ]\s*(\d{1,3}(?:\.\d+)?)%\s*[, ]\s*(\d{1,3}(?:\.\d+)?)%\s*(?:[,/]\s*[\d.]+%?\s*)?\)$", RegexOptions.IgnoreCase)]
-    private static partial Regex HslForm();
-
-    /// "#ff5a8a", "ff5a8a" (only with a # or a letter in it, so a number stays a number), "#f5a", "rgb(255, 90, 138)", "hsl(342, 100%, 68%)".
-    public static Color? Parse(string text)
-    {
-        string t = text.Trim();
-        if (HexForm().Match(t) is { Success: true } h)
-        {
-            string v = h.Groups[1].Value;
-            if (!t.StartsWith('#') && (v.Length == 3 || v.All(char.IsDigit))) return null;
-            if (v.Length == 3) v = string.Concat(v.Select(ch => $"{ch}{ch}"));
-            return Color.FromRgb(Byte(v, 0), Byte(v, 2), Byte(v, 4));
-        }
-        if (RgbForm().Match(t) is { Success: true } r)
-        {
-            int R = int.Parse(r.Groups[1].Value, CultureInfo.InvariantCulture), G = int.Parse(r.Groups[2].Value, CultureInfo.InvariantCulture), B = int.Parse(r.Groups[3].Value, CultureInfo.InvariantCulture);
-            return R > 255 || G > 255 || B > 255 ? null : Color.FromRgb((byte)R, (byte)G, (byte)B);
-        }
-        if (HslForm().Match(t) is { Success: true } s)
-        {
-            double H = double.Parse(s.Groups[1].Value, CultureInfo.InvariantCulture), S = double.Parse(s.Groups[2].Value, CultureInfo.InvariantCulture), L = double.Parse(s.Groups[3].Value, CultureInfo.InvariantCulture);
-            return S > 100 || L > 100 ? null : FromHsl(H, S / 100, L / 100);
-        }
-        return null;
-    }
-
-    private static byte Byte(string hex, int at) => byte.Parse(hex.AsSpan(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+    /// "#ff5a8a", "#f5a", "#ff5a8a80", "ff5a8a" (without a #, only with a digit and a letter in it, so a number or a word
+    /// stays a search), "rgb(255, 90, 138)", "hsl(342 100% 68%)", "oklch(0.7 0.15 20)" and the other CSS Color 4 forms
+    /// (ColorCss); an alpha in Color.A.
+    public static Color? Parse(string text) => ColorCss.Parse(text);
 
     // ── maths ───────────────────────────────────────────────────────────────────────────────────
     public static (double h, double s, double l) ToHsl(Color c)
@@ -166,31 +141,8 @@ internal sealed partial class ColorBook
         return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
     }
 
-    /// The nearest everyday colour name ("분홍", "남색" …) for the subtitle.
-    public static string Name(Color c)
-    {
-        var (h, s, l) = ToHsl(c);
-        if (l < 0.1) return Tr("검정", "Black");
-        if (l > 0.94) return Tr("흰색", "White");
-        if (s < 0.1) return l < 0.35 ? Tr("짙은 회색", "Dark Gray") : l > 0.7 ? Tr("밝은 회색", "Light Gray") : Tr("회색", "Gray");
-        string hue = h switch
-        {
-            < 12 or >= 345 => Tr("빨강", "Red"),
-            < 35 => l < 0.4 ? Tr("갈색", "Brown") : Tr("주황", "Orange"),
-            < 55 => Tr("노랑", "Yellow"),
-            < 75 => Tr("연두", "Lime"),
-            < 160 => Tr("초록", "Green"),
-            < 190 => Tr("청록", "Teal"),
-            < 205 => Tr("하늘", "Sky"),
-            < 250 => Tr("파랑", "Blue"),
-            < 275 => Tr("남보라", "Indigo"),
-            < 300 => Tr("보라", "Purple"),
-            < 330 => Tr("자주", "Magenta"),
-            _ => Tr("분홍", "Pink"),
-        };
-        if (h is >= 330 and < 345 || (hue == Tr("빨강", "Red") && l > 0.7)) hue = Tr("분홍", "Pink");
-        return l < 0.28 ? Tr($"짙은 {hue}", $"Dark {hue}") : l > 0.78 ? Tr($"연한 {hue}", $"Light {hue}") : hue;
-    }
+    /// The everyday colour name ("분홍", "남색", "짙은 갈색" …) for the subtitle (ColorNamer).
+    public static string Name(Color c) => ColorNamer.Of(c);
 
     // ── gradients ───────────────────────────────────────────────────────────────────────────────
     /// The gradient as CSS's plain linear-gradient, mixed in sRGB as Brush draws it.

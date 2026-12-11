@@ -353,6 +353,8 @@ Design Lab's Extract Taste uses the page script and canvas template from Julien 
 
 The color picker suggests gradients from Indrashish Ghosh's uiGradients, which is under the MIT license. The full license text is in [third_party/uiGradients](third_party/uiGradients).
 
+The launcher recognizes Tailwind CSS color names such as blue-500 using the default color palette from Tailwind Labs' Tailwind CSS, which is under the MIT license. The full license text is in [third_party/TailwindCSS](third_party/TailwindCSS).
+
 The OpenAI and Anthropic logos in `src/Bloom/Assets/Logos` are trademarks of their owners and are not covered by the MIT license. Bloom shows them only to mark which service an AI usage account belongs to.
 
 Bloom is an unofficial personal project, not affiliated with Anthropic, OpenAI, voidtools or Raycast.
