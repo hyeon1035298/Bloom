@@ -68,13 +68,11 @@ internal static class ColorPick
         var windows = new List<Window>();
         var redraws = new List<Action>();
         int active = -1; // the overlay given the keyboard last
-        // the mean of the sample × sample pixels around (x, y); at the picture's edge only the pixels inside it count
+        // the mean of the sample × sample pixels around (x, y), those on the monitor under it (PickSession.SampleBlock)
+        var whole = new ScreenRect(vx, vy, vw, vh);
         Color At(int x, int y)
         {
-            x = Math.Clamp(x - vx, 0, vw - 1);
-            y = Math.Clamp(y - vy, 0, vh - 1);
-            int reach = sample / 2, left = Math.Max(x - reach, 0), top = Math.Max(y - reach, 0);
-            int cols = Math.Min(x + reach, vw - 1) - left + 1, rows = Math.Min(y + reach, vh - 1) - top + 1;
+            var (left, top, cols, rows) = PickSession.SampleBlock(monitors, whole, x, y, sample);
             desktop.CopyPixels(new Int32Rect(left, top, cols, rows), block, cols * 4, 0);
             return PixelAverage.Of(block, cols * rows);
         }

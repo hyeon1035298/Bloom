@@ -122,7 +122,8 @@ internal sealed partial class Engine
         if (Features.On("color") && RootColorWords(text) is { } colorWords) sections.Add(colorWords); // below the others (ResultOrder.Loose)
         HiddenResults.Strip(sections, below); // the results passed over theirs already (RootRanking)
         ResultOrder.Arrange(sections, ordered ? ResultOrder.Current() : ResultOrder.Default); // 검색 결과 순서, below what answers the typed line
-        bool strong = sections.Count > 0; // anything answered the line: the fallbacks go last
+        // anything answered the line: the fallbacks go last; a colour word alone (ResultOrder.Loose) leaves them first
+        bool strong = sections.Any(s => s.OrderKey != ResultOrder.Loose);
 
         var fall = new Section(strong ? Tr("다른 곳에서 찾기", "Search elsewhere") : Tr("결과 없음 · 다른 곳에서 찾기", "No results · Search elsewhere")) { Fallback = true };
         if (Features.On("chat"))

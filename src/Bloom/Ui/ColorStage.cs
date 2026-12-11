@@ -93,18 +93,20 @@ internal sealed class ColorStage : StackPanel
     /// where even those do not fit (longer words in English), the name and HEX too.
     private static FrameworkElement Band(Color c, Color? previous, bool small)
     {
-        var ink = ColorInk.On(c);
+        // a translucent colour is drawn, and its contrasts reckoned, as it shows on the launcher; its name and HEX stay its own
+        var seen = ColorPair.Over(c, Theme.P.Solid.Color);
+        var ink = ColorInk.On(seen);
         var band = new Grid();
         var id = Id(c, ink, small);
         id.Margin = small ? new Thickness(16, 0, 0, 11) : new Thickness(26, 0, 0, 20);
         band.Children.Add(id);
-        var samples = Samples(c, previous, ink, small);
+        var samples = Samples(seen, previous, ink, small);
         samples.Margin = small ? new Thickness(0, 0, 16, 11) : new Thickness(0, 0, 28, 25);
         band.Children.Add(samples);
         if (!small)
         {
             // every form kept measured (those not drawn Hidden), so the largest that fits can be chosen at every size
-            var compact = Samples(c, previous, ink, true);
+            var compact = Samples(seen, previous, ink, true);
             compact.Margin = samples.Margin;
             compact.Visibility = Visibility.Hidden;
             band.Children.Add(compact);
@@ -128,7 +130,7 @@ internal sealed class ColorStage : StackPanel
             Height = small ? SmallBandHeight : BandHeight,
             Margin = new Thickness(small ? 12 : 16, 0, small ? 12 : 16, 0),
             CornerRadius = Radii.Card(small ? 10 : 12),
-            Background = ColorInk.Frozen(c),
+            Background = ColorInk.Frozen(seen),
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
             Child = band,

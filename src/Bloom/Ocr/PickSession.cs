@@ -85,6 +85,24 @@ internal sealed class PickSession
         return -1;
     }
 
+    /// The sample × sample block around (x, y) in the picture of `desktop` (left, top, columns, rows, from the picture's
+    /// top left), kept to the monitor that has (x, y): past its edge lie the next monitor's pixels or, between monitors of
+    /// different sizes, the desktop's black gaps. At an edge the block is cut, never moved.
+    public static (int Left, int Top, int Cols, int Rows) SampleBlock(IReadOnlyList<ScreenRect> monitors, ScreenRect desktop, int x, int y, int sample)
+    {
+        int l = 0, t = 0, r = desktop.Width - 1, b = desktop.Height - 1;
+        if (At(monitors, x, y) is var i and >= 0)
+        {
+            var m = monitors[i];
+            (l, t) = (Math.Max(m.X - desktop.X, 0), Math.Max(m.Y - desktop.Y, 0));
+            (r, b) = (Math.Min(m.X - desktop.X + m.Width, desktop.Width) - 1, Math.Min(m.Y - desktop.Y + m.Height, desktop.Height) - 1);
+        }
+        x = Math.Clamp(x - desktop.X, l, r);
+        y = Math.Clamp(y - desktop.Y, t, b);
+        int reach = sample / 2, left = Math.Max(x - reach, l), top = Math.Max(y - reach, t);
+        return (left, top, Math.Min(x + reach, r) - left + 1, Math.Min(y + reach, b) - top + 1);
+    }
+
     /// The monitor nearest (x, y), the one that has it first.
     private static int Nearest(IReadOnlyList<ScreenRect> monitors, int x, int y)
     {

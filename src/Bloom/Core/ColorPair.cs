@@ -57,7 +57,7 @@ internal sealed record ColorPair(Color First, Color Second, bool Coded)
     }
 
     /// `top` laid on `ground` by its alpha (the ground taken as opaque).
-    private static Color Over(Color top, Color ground)
+    public static Color Over(Color top, Color ground)
     {
         if (top.A == 255) return top;
         double k = top.A / 255.0;

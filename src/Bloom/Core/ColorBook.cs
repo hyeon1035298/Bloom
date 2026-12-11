@@ -89,13 +89,21 @@ internal sealed partial class ColorBook
     // ── text ────────────────────────────────────────────────────────────────────────────────────
     public static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
-    public static string Rgb(Color c) => $"rgb({c.R}, {c.G}, {c.B})";
+    /// "rgb(255, 90, 138)", or "rgba(255, 90, 138, 0.502)" for a see-through colour.
+    public static string Rgb(Color c) => c.A == 255 ? $"rgb({c.R}, {c.G}, {c.B})" : $"rgba({c.R}, {c.G}, {c.B}{AlphaTail(c, ", ")})";
 
+    /// "hsl(342, 100%, 68%)", or "hsla(342, 100%, 68%, 0.502)" for a see-through colour.
     public static string Hsl(Color c)
     {
         var (h, s, l) = ToHsl(c);
-        return $"hsl({Math.Round(h)}, {Math.Round(s * 100)}%, {Math.Round(l * 100)}%)";
+        string body = $"{Math.Round(h)}, {Math.Round(s * 100)}%, {Math.Round(l * 100)}%";
+        return c.A == 255 ? $"hsl({body})" : $"hsla({body}{AlphaTail(c, ", ")})";
     }
+
+    /// A see-through colour's alpha as CSS writes it (0.502, three places, so each of the 256 steps reads back as itself)
+    /// after `separator`; nothing for an opaque one.
+    public static string AlphaTail(Color c, string separator) =>
+        c.A == 255 ? "" : separator + Math.Round(c.A / 255.0, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// A palette's 전체 복사: the HEX codes one a line, or CSS custom properties numbered from 1 (--color-1: #RRGGBB;).
     public static string HexList(IEnumerable<Color> colors) => string.Join("\n", colors.Select(Hex));

@@ -56,7 +56,7 @@ internal static class ColorCodes
     public static string CssVariables(IEnumerable<Color> colors) => Css(ColorBook.CssVariables(colors));
 
     /// CSS Color 4's space-separated rgb(): "rgb(224 90 138)".
-    public static string RgbModern(Color c) => $"rgb({c.R} {c.G} {c.B})";
+    public static string RgbModern(Color c) => $"rgb({c.R} {c.G} {c.B}{ColorBook.AlphaTail(c, " / ")})";
 
     /// CSS Color 4's oklch(): "oklch(0.6522 0.1711 2.41)". A grey (chroma rounding to 0) has hue 0.
     public static string Oklch(Color c)
@@ -64,6 +64,6 @@ internal static class ColorCodes
         var (l, ch, h) = Core.Oklch.From(c);
         string chroma = ch.ToString(OklchChroma, CultureInfo.InvariantCulture);
         string hue = chroma == "0" ? "0" : (Math.Round(h, 2) % 360).ToString(OklchHue, CultureInfo.InvariantCulture);
-        return $"oklch({l.ToString(OklchLightness, CultureInfo.InvariantCulture)} {chroma} {hue})";
+        return $"oklch({l.ToString(OklchLightness, CultureInfo.InvariantCulture)} {chroma} {hue}{ColorBook.AlphaTail(c, " / ")})";
     }
 }
