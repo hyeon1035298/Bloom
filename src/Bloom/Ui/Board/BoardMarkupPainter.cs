@@ -381,29 +381,55 @@ internal sealed class BoardMarkupPainter : IBoardMarkupPainter
         if (comment.Resolved) BoardPaintKit.Glyph(dc, '', 12, ink, head);
         else BoardPaintKit.DrawCentered(dc, BoardPaintKit.Text(Initial(comment.Author), BoardPaintKit.Bold, 12, ink), head);
 
-        DrawBubble(dc, comment, selected, new Point(comment.X + (PinRadius * 2) + 6, comment.Y - (PinRadius * 2)), colors);
+        DrawBubble(dc, comment, selected, colors);
     }
 
-    private static void DrawBubble(DrawingContext dc, BoardPinComment comment, bool selected, Point at, BoardCanvasColors colors)
+    /// The box of a pin comment's teardrop in board coordinates (its point at the bottom-left corner).
+    public static Rect PinBounds(BoardPinComment comment)
     {
-        string words = comment.Text.Trim();
-        if (words.Length == 0) return;
-        if (words.Length > 160) words = words[..160];
+        ArgumentNullException.ThrowIfNull(comment);
+        return new Rect(comment.X, comment.Y - (PinRadius * 2), PinRadius * 2, PinRadius * 2);
+    }
+
+    /// Where a pin comment's bubble (author line and words) lies in board coordinates, measured as it is drawn; null when
+    /// the comment has no words and so no bubble. Hit tests use it.
+    public static Rect? BubbleBounds(BoardPinComment comment)
+    {
+        ArgumentNullException.ThrowIfNull(comment);
+        return LayOutBubble(comment, Colors.Transparent, Colors.Transparent) is { } bubble ? bubble.Box : null;
+    }
+
+    private static void DrawBubble(DrawingContext dc, BoardPinComment comment, bool selected, BoardCanvasColors colors)
+    {
         var bg = comment.Resolved ? BoardPaintKit.Mix(colors.CardBg, colors.Ok, 0.12) : colors.CardBg;
         var faint = BoardPaintKit.Readable(colors.TextFaint, bg);
-        var author = BoardPaintKit.Text(
-            comment.Resolved ? Tr($"{comment.Author} 해결됨", $"{comment.Author}, resolved") : comment.Author,
-            BoardPaintKit.Semi,
-            10.5,
-            comment.Resolved ? BoardPaintKit.Readable(colors.Ok, bg) : faint,
-            BubbleMaxWidth - 18);
-        var text = BoardPaintKit.Text(words, BoardPaintKit.Regular, 11.5, comment.Resolved ? faint : colors.Text, BubbleMaxWidth - 18, 2);
-        var box = new Rect(at.X, at.Y, Math.Max(author.Width, text.Width) + 18, author.Height + text.Height + 11);
+        var authorInk = comment.Resolved ? BoardPaintKit.Readable(colors.Ok, bg) : faint;
+        if (LayOutBubble(comment, authorInk, comment.Resolved ? faint : colors.Text) is not { } bubble) return;
+        var (author, text, box) = bubble;
         var edge = selected ? BoardPaintKit.Line(colors.SelectionStroke, 1.5)
             : BoardPaintKit.Line(comment.Resolved ? BoardPaintKit.Alpha(colors.Ok, 0x80) : colors.CardBorder, 1);
         dc.DrawRoundedRectangle(BoardPaintKit.Fill(bg), edge, box, 8, 8);
         dc.DrawText(author, new Point(box.X + 9, box.Y + 5));
         dc.DrawText(text, new Point(box.X + 9, box.Y + 6 + author.Height));
+    }
+
+    /// The bubble beside the pin's head: its two texts and the box around them (the one measurement drawing and hit
+    /// testing share).
+    private static (FormattedText Author, FormattedText Text, Rect Box)? LayOutBubble(BoardPinComment comment, Color authorInk, Color textInk)
+    {
+        string words = comment.Text.Trim();
+        if (words.Length == 0) return null;
+        if (words.Length > 160) words = words[..160];
+        var author = BoardPaintKit.Text(
+            comment.Resolved ? Tr($"{comment.Author} 해결됨", $"{comment.Author}, resolved") : comment.Author,
+            BoardPaintKit.Semi,
+            10.5,
+            authorInk,
+            BubbleMaxWidth - 18);
+        var text = BoardPaintKit.Text(words, BoardPaintKit.Regular, 11.5, textInk, BubbleMaxWidth - 18, 2);
+        var at = new Point(comment.X + (PinRadius * 2) + 6, comment.Y - (PinRadius * 2));
+        var box = new Rect(at.X, at.Y, Math.Max(author.Width, text.Width) + 18, author.Height + text.Height + 11);
+        return (author, text, box);
     }
 
     private static string Initial(string author)
