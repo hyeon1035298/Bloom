@@ -91,5 +91,15 @@ case "$1" in
   for lang in ko en; do
     python "$here/fade.py" "$LENS_SHOTS/$lang/before.png" "$LENS_SHOTS/$lang/lens-three.png" "$out/lens-$lang.webp"
   done ;;
+1.15.0)
+  # the colour picker and palettes: take the QA sets first, with a new empty data folder for each run,
+  #   Bloom.exe --data <empty folder> --no-hook --no-tray --demo --lang <lang> --capture $COLOR_SHOTS --qa-set palette
+  #   (one folder for both languages)
+  for lang in ko en; do
+    p="$COLOR_SHOTS/$lang-dark-1100x700"
+    python "$here/slides.py" "$out/pick-$lang.webp" "$COLOR_SHOTS/$lang-p11-pick-lens.png" "$p-p12-picked-palette.png" --size 1100x700
+    python "$here/slides.py" "$out/view-$lang.webp" "$p-p07-color-view.png" "$p-p13-previous-contrast.png"
+    python "$here/slides.py" "$out/order-$lang.webp" "$p-p14-share.png" "$p-p14-smooth.png" "$p-p14-light.png" "$p-p14-hue.png"
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

@@ -2,6 +2,62 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.15.0
+
+[![Picking colors from an image on the screen. A card next to the magnifier shows the name, HEX, and contrast for orange #F2A541 and red #D1495B, then colors collected with Shift+click turn into a palette.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.15.0/pick-en.webp)](bloom://settings/tools)
+
+- Color Picker: While picking a color from the screen, a card next to the magnifier shows its name, HEX, and contrast on white and black text.
+- Color Picker: Shift+click to collect up to 10 colors and save them as a palette.
+- Color Picker: Press 1, 3, or 5 to sample a 1×1, 3×3, or 5×5 average, scroll to zoom the magnifier, and press Shift+arrow keys to move 10 pixels at a time.
+- Color Picker: With multiple monitors, arrow keys now cross over to the next monitor.
+
+[![The redesigned color view. Red #D1495B appears large at the top with contrast on white and black text, then switches to pink #E05A8A and adds contrast with the previous color.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.15.0/view-en.webp)](bloom://settings/tools)
+
+- Color Picker: Redesigned the color view. The chosen color appears large at the top, with contrast on white and black text and WCAG ratings.
+- Color Picker: If you just viewed another color, it also shows the contrast with text in that color.
+- Color Picker: Color names now better match how colors actually look.
+- Color Picker: Supports CSS color formats like `rgb()`, `hsl()`, and `oklch()`, plus `#RRGGBBAA`, and keeps alpha when copying translucent colors.
+- Search: Type a CSS, Korean, or Tailwind color name like "coral", "남색", or `blue-500` to see the color under the results.
+- Search: Type two colors like `#E05A8A vs white` or "coral vs navy" to see their contrast and rating.
+- Color Picker: Ctrl+K now lets you copy a color as OKLCH, RGB without commas, or a Tailwind name.
+- Color Picker: In Settings › Tools › Color Picker, choose the HEX format (uppercase, lowercase, or without #) and what happens after picking a color (Open color picker or Copy HEX and close).
+
+[![A color palette from an image switches in turn through By dominance, Smooth flow, By lightness, and By hue.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.15.0/order-en.webp)](bloom://settings/tools)
+
+- Color Palette: Palettes made from images now use actual colors from the image instead of blended averages.
+- Color Palette: Switch palette order between By dominance, Smooth flow, By lightness, and By hue.
+- Suggested Gradients: Now also includes close matches from uiGradients for your chosen color.
+- Suggested Gradients: Fixed colors suddenly looking too bright or washed out, and paired colors barely showing up on very dark or very light colors.
+- Accent color: "Adjust for visibility" now changes only brightness without shifting the color.
+
+### 한국어
+
+[![그림 위에서 색을 찍는 화면입니다. 돋보기 옆 카드에 주황 #F2A541과 빨강 #D1495B의 이름, HEX, 대비가 나오고, Shift+클릭으로 모은 색이 팔레트로 바뀝니다.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.15.0/pick-ko.webp)](bloom://settings/tools)
+
+- 컬러 피커: 화면에서 색을 찍을 때 돋보기 옆 카드에 색 이름, HEX, 흰 글자와 검은 글자 대비가 바로 보입니다.
+- 컬러 피커: Shift+클릭으로 최대 10색까지 모아 팔레트로 저장할 수 있습니다.
+- 컬러 피커: 1, 3, 5 키로 1×1, 3×3, 5×5 평균 색을 찍고, 휠로 돋보기를 확대하거나 축소합니다. Shift+방향키로 10칸씩 움직입니다.
+- 컬러 피커: 모니터가 여러 대면 방향키로 옆 모니터까지 넘어갑니다.
+
+[![새 색 화면입니다. 빨강 #D1495B가 위쪽에 크게 보이고 흰 글자와 검은 글자 대비가 나오다가, 분홍 #E05A8A로 바뀌며 이전 색 대비가 함께 보입니다.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.15.0/view-ko.webp)](bloom://settings/tools)
+
+- 컬러 피커: 색 화면을 새로 만들었습니다. 고른 색이 위쪽에 크게 나오고, 흰 글자와 검은 글자 대비를 WCAG 등급과 함께 보여 줍니다.
+- 컬러 피커: 바로 전에 본 색이 있으면 그 색 글자와의 대비도 보여 줍니다.
+- 컬러 피커: 색 이름을 눈으로 보는 색에 더 가깝게 붙입니다.
+- 컬러 피커: `rgb()`, `hsl()`, `oklch()` 같은 CSS 색 형식과 `#RRGGBBAA`를 입력할 수 있고, 반투명 색은 알파까지 복사됩니다.
+- 검색: 'coral', '남색', `blue-500`처럼 CSS, 한국어, Tailwind 색 이름을 입력하면 결과 아래에 그 색이 나옵니다.
+- 검색: `#E05A8A vs white`나 '코랄 대 남색'처럼 두 색을 입력하면 대비와 등급을 보여 줍니다.
+- 컬러 피커: Ctrl+K에서 OKLCH, 쉼표 없는 RGB, Tailwind 이름으로도 복사할 수 있습니다.
+- 컬러 피커: 설정 › 도구 › 컬러 피커에서 HEX 형식(대문자, 소문자, # 없이)과 색을 찍은 뒤 할 일(컬러 피커 열기, HEX 복사하고 닫기)을 고를 수 있습니다.
+
+[![그림에서 뽑은 컬러 팔레트가 비중 순, 부드럽게 이어지게, 밝기 순, 색상 순으로 차례로 바뀝니다.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.15.0/order-ko.webp)](bloom://settings/tools)
+
+- 컬러 팔레트: 그림에서 색을 뽑을 때 섞인 평균색 대신 실제로 들어 있는 색을 가져옵니다.
+- 컬러 팔레트: 비중 순, 부드럽게 이어지게, 밝기 순, 색상 순으로 정렬할 수 있습니다.
+- 그라데이션 추천: 고른 색과 가까운 uiGradients 그라데이션도 함께 보여 줍니다.
+- 그라데이션 추천: 추천 색이 갑자기 밝아지거나 바래 보이고, 아주 어둡거나 밝은 색에서는 짝 색이 거의 안 보이던 문제를 고쳤습니다.
+- 강조색: '보이게 맞추기'가 색감은 그대로 두고 밝기만 조절합니다.
+
 ## 1.14.5
 
 - Fixed: In AI chat, deleting a group or removing a chat from it no longer deletes older chats.
