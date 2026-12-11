@@ -1478,7 +1478,7 @@ Could not read the response from JRiver	无法读取 JRiver 的响应
 Playlists can only be opened in Direct Playback mode — Settings > Tools > Mini Player	播放列表仅可在直接播放模式下打开 — 设置 > 工具 > 迷你播放器
 Playlist has no playable tracks	播放列表中没有可播放的曲目
 Direct Playback	直接播放
-Click to pick a color · Arrow keys to nudge · Esc to cancel	点击取色位置 · 方向键逐像素微调 · Esc 取消
+Click to pick a color, arrow keys to nudge (Shift for 10 px), 1/3/5 for sample size, scroll to zoom, Esc to cancel	点击取色，方向键逐像素微调（Shift 移 10 像素），1/3/5 切换取色范围，滚轮缩放，Esc 取消
 Pen P · Highlighter H · Eraser E · Enter Copy · Esc Cancel	画笔 P · 荧光笔 H · 橡皮擦 E · Enter 复制 · Esc 取消
 Pen	画笔
 Pen (P)	画笔 (P)
