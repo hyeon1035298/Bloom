@@ -726,7 +726,16 @@ internal sealed partial class SettingsView
 
         Header(Tr("컬러 피커", "Color Picker"));
         FeatureGate(filter, "color");
-        SwitchRow(Tr("찍은 색 바로 복사", "Copy picked color immediately"), Tr("HEX(#ff5a8a)로 복사합니다", "Copies as HEX (#ff5a8a)"), s.ColorCopy, v => s.ColorCopy = v, filter);
+        bool copyOnly = s.ColorAfterPick == ColorCodes.CopyAfterPick;
+        Choice(Tr("색을 찍은 뒤", "After picking a color"), Tr("어느 쪽이든 찍은 색은 최근 색에 남습니다", "Either way, the picked color is added to recent colors"),
+            new[] { (ColorCodes.OpenAfterPick, Tr("컬러 피커 열기", "Open color picker")), (ColorCodes.CopyAfterPick, Tr("HEX 복사하고 닫기", "Copy HEX and close")) }, copyOnly ? ColorCodes.CopyAfterPick : ColorCodes.OpenAfterPick, v =>
+            {
+                s.ColorAfterPick = v;
+                RebuildSoon(); // 찍은 색 바로 복사 matters only while the colour view opens after a pick
+            }, filter);
+        if (!copyOnly) SwitchRow(Tr("찍은 색 바로 복사", "Copy picked color immediately"), Tr("HEX(#ff5a8a)로 복사합니다", "Copies as HEX (#ff5a8a)"), s.ColorCopy, v => s.ColorCopy = v, filter);
+        Choice(Tr("HEX 형식", "HEX format"), Tr("Bloom이 복사하는 모든 HEX에 적용됩니다. CSS 코드에는 #이 그대로 붙습니다", "Applies to every HEX code Bloom copies. CSS code keeps the #"),
+            new[] { (ColorCodes.HexUpper, "#E05A8A"), (ColorCodes.HexLower, "#e05a8a"), (ColorCodes.HexBare, "E05A8A") }, ColorCodes.StyleOf(s.ColorHexStyle), v => s.ColorHexStyle = v, filter);
 
         PlayerGroup(s, filter);
     }

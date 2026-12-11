@@ -294,29 +294,9 @@ internal static class Accents
         return d >= MinContrast && l >= MinContrast;
     }
 
-    /// 보이게 맞추기: the nearest lightness (darker first) at which both colours of the pair stand out from their grounds;
-    /// with none, the one where the weaker of the two is strongest. Hue and saturation stay.
-    public static Color MakeVisible(Color light)
-    {
-        if (Visible(light)) return Color.FromRgb(light.R, light.G, light.B);
-        var (h, s, l0) = Hsl.From(light);
-        Color best = light;
-        double bestWeak = -1;
-        for (int k = 1; k <= 200; k++)
-            foreach (double l in new[] { l0 - k * 0.005, l0 + k * 0.005 })
-            {
-                if (l < 0 || l > 1) continue;
-                var c = Hsl.To(0xFF, h, s, l);
-                var (dc, lc) = Contrasts(c);
-                if (dc >= MinContrast && lc >= MinContrast) return c;
-                if (Math.Min(dc, lc) > bestWeak)
-                {
-                    bestWeak = Math.Min(dc, lc);
-                    best = c;
-                }
-            }
-        return best;
-    }
+    /// 보이게 맞추기: the nearest OKLCH lightness at which both colours of the pair stand out from their grounds, OKLCH
+    /// hue and chroma held (VisibleAccent); with none, the one where the weaker of the two is strongest.
+    public static Color MakeVisible(Color light) => VisibleAccent.Of(light);
 
     /// The least contrast of OffWhite words on 이슬's selected row (WCAG's 4.5:1 for text).
     public const double SelectionContrast = 4.5;

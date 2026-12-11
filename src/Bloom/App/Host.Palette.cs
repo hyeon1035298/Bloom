@@ -107,8 +107,8 @@ internal sealed partial class Host
         p.Selected = Math.Clamp(i, 0, p.Colors.Count - 1);
         if (copy)
         {
-            string hex = ColorBook.Hex(p.Colors[p.Selected].Color);
-            Window.ShowToast(Launch.Copied(Launch.Copy(hex), Tr($"{hex} 복사 완료", $"Copied {hex}")));
+            string hex = ColorCodes.Hex(p.Colors[p.Selected].Color);
+            Window.ShowToast(Launch.Copied(Launch.Copy(hex), ColorFormatActions.Copied(hex)));
         }
         RefreshPalette(p);
     }

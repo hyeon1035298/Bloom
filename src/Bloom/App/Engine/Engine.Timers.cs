@@ -87,13 +87,14 @@ internal sealed partial class Engine
     /// A colour on the colour view's stage, under `label` (its name, HEX and contrasts are drawn from it there).
     private static Search.Detail ColorDetail(Color c, string label) => new() { Fill = new SolidColorBrush(c), Show = new ColorShow { Label = label, Stops = new[] { c } } };
 
-    /// The colour view's value cells, in order: a format's name, how it writes a colour and its Enter's words. A new
-    /// format (OKLCH) is one more line here; the cells share the row between them.
-    private static readonly (string name, Func<Color, string> write, Func<string> copy)[] ValueFormats =
+    /// The colour view's value cells, in order: a format's name, how it writes a colour in the cell, what its Enter
+    /// copies (HEX in the HEX style set in settings) and its Enter's words. A new format (OKLCH) is one more line here;
+    /// the cells share the row between them.
+    private static readonly (string name, Func<Color, string> write, Func<Color, string> clip, Func<string> copy)[] ValueFormats =
     {
-        ("HEX", ColorCss.Hex, () => Tr("HEX 복사", "Copy HEX")),
-        ("RGB", ColorBook.Rgb, () => Tr("RGB 복사", "Copy RGB")),
-        ("HSL", ColorBook.Hsl, () => Tr("HSL 복사", "Copy HSL")),
+        ("HEX", ColorCss.Hex, ColorCodes.Hex, () => Tr("HEX 복사", "Copy HEX")),
+        ("RGB", ColorBook.Rgb, ColorBook.Rgb, () => Tr("RGB 복사", "Copy RGB")),
+        ("HSL", ColorBook.Hsl, ColorBook.Hsl, () => Tr("HSL 복사", "Copy HSL")),
     };
 
     /// A colour's row: Enter copies its HEX; on the colour view's stage under `label` (the recent colours' header by default).
@@ -109,12 +110,14 @@ internal sealed partial class Engine
             Subtitle = ColorBook.Name(c),
             Icon = IconSpec.Swatch(new SolidColorBrush(c)),
             PrimaryLabel = Tr("HEX 복사", "Copy HEX"),
-            Run = () => Search.Launch.Copy(hex),
+            Run = () => Search.Launch.Copy(ColorCodes.Hex(c)),
             Detail = () => ColorDetail(c, label),
             MoreActions = () => new List<ActionItem>
             {
                 new() { Title = Tr("RGB 복사", "Copy RGB"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Rgb(c)) },
                 new() { Title = Tr("HSL 복사", "Copy HSL"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Hsl(c)) },
+                ColorFormatActions.Oklch(c),
+                ColorFormatActions.RgbModern(c),
                 new() { Title = Tr("이 색으로 그라데이션 보기", "View gradients with this color"), Glyph = G.Palette, StayOpen = true, Run = () => host.ShowColor(c) },
             },
         };
@@ -124,7 +127,7 @@ internal sealed partial class Engine
     /// colour view's stage under its name, with `own` (the view's colour, called `ownLabel` there) marked among its stops.
     private ResultItem GradientItem(string id, string name, string about, Color[] stops, Color own, string? ownLabel)
     {
-        string css = ColorBook.Css(stops);
+        string css = ColorCodes.Css(stops);
         string hexes = string.Join(" → ", stops.Select(ColorBook.Hex));
         return new ResultItem
         {
@@ -139,7 +142,7 @@ internal sealed partial class Engine
             Detail = () => new Search.Detail { Fill = ColorBook.Brush(stops), Show = new ColorShow { Label = name, Stops = stops, Own = own, OwnLabel = ownLabel } },
             MoreActions = () =>
             {
-                var list = new List<ActionItem> { new() { Title = Tr("색 코드만 복사", "Copy color codes only"), Glyph = G.Copy, Run = () => Search.Launch.Copy(string.Join(", ", stops.Select(ColorBook.Hex))) } };
+                var list = new List<ActionItem> { new() { Title = Tr("색 코드만 복사", "Copy color codes only"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorCodes.Codes(stops)) } };
                 foreach (var c in stops.Distinct())
                     list.Add(new() { Title = Tr($"{ColorBook.Hex(c)}에서 다시 추천", $"More suggestions from {ColorBook.Hex(c)}"), Glyph = G.Palette, StayOpen = true, Run = () => host.ShowColor(c) });
                 return list;
@@ -165,13 +168,13 @@ internal sealed partial class Engine
         // its values as cells in one row under the stage (the header is the stage's), then the fourth cell
         var now = new Section(label, ColorBook.Name(c)) { Cells = true };
         string key = ColorBook.Hex(c);
-        foreach (var (name, write, copy) in ValueFormats)
+        foreach (var (name, write, clip, copy) in ValueFormats)
         {
             string value = write(c);
             var cell = FromColor(c, $"color:{name.ToLowerInvariant()}:{key}", value, label);
             cell.Subtitle = name; // the cell's small words over its value
             cell.PrimaryLabel = copy();
-            cell.Run = () => Search.Launch.Copy(value);
+            cell.Run = () => Search.Launch.Copy(clip(c));
             now.Items.Add(cell);
         }
         if (typed is not null)
