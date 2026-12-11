@@ -9,15 +9,16 @@ using Bloom.Search;
 
 namespace Bloom.App;
 
-/// 보드 in the search line and on the home: "보드" (or "board") lists 새 보드 만들기 and the latest boards, "보드 무드" makes
-/// a board of that title at Enter and lists the boards whose titles match; a pasted share link offers 공유 보드 참가. The
-/// boards are read only when the line asks for them (Host.Boards is made then), never on other searches.
+/// 보드 in the search line and on the home: "보드" (or "board", also after "bloom" as the feature is named Bloom Board)
+/// lists 새 보드 만들기 and the latest boards, "보드 무드" makes a board of that title at Enter and lists the boards whose
+/// titles match; a pasted share link offers 공유 보드 참가. The boards are read only when the line asks for them
+/// (Host.Boards is made then), never on other searches.
 internal sealed partial class Engine
 {
     /// The latest boards "보드" alone lists.
     private const int BoardRows = 5;
 
-    [GeneratedRegex(@"^\s*(?:보드|board)(?:\s+(\S.*))?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:bloom\s*)?(?:보드|board)(?:\s+(\S.*))?$", RegexOptions.IgnoreCase)]
     private static partial Regex BoardLine();
 
     /// A pasted board share link: 공유 보드 참가 alone (the line holds the share's key, so no web search or other row is
