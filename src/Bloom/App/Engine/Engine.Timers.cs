@@ -91,7 +91,7 @@ internal sealed partial class Engine
     /// format (OKLCH) is one more line here; the cells share the row between them.
     private static readonly (string name, Func<Color, string> write, Func<string> copy)[] ValueFormats =
     {
-        ("HEX", ColorBook.Hex, () => Tr("HEX 복사", "Copy HEX")),
+        ("HEX", ColorCss.Hex, () => Tr("HEX 복사", "Copy HEX")),
         ("RGB", ColorBook.Rgb, () => Tr("RGB 복사", "Copy RGB")),
         ("HSL", ColorBook.Hsl, () => Tr("HSL 복사", "Copy HSL")),
     };
@@ -99,7 +99,7 @@ internal sealed partial class Engine
     /// A colour's row: Enter copies its HEX; on the colour view's stage under `label` (the recent colours' header by default).
     public ResultItem FromColor(Color c, string id, string? title = null, string? label = null)
     {
-        string hex = ColorBook.Hex(c);
+        string hex = ColorCss.Hex(c);
         label ??= Tr("최근 색", "Recent Colors");
         return new ResultItem
         {
@@ -149,7 +149,7 @@ internal sealed partial class Engine
 
     public List<Section> ColorView(string text)
     {
-        var typed = ColorBook.Parse(text);
+        var typed = ColorBook.Parse(text) ?? ColorWords.Find(text)?.Color;
         var pickItem = new ResultItem { Id = "color:pick", Kind = ItemKind.Command, Title = Tr("화면에서 색 찍기", "Pick color from screen"), Subtitle = Tr("돋보기로 한 픽셀까지 · 방향키로 미세 이동", "Pixel-accurate magnifier · Arrow keys to nudge"), Icon = IconSpec.Of(G.Eyedrop, true), PrimaryLabel = Tr("찍기", "Pick"), Run = () => host.StartColor() };
         if ((typed ?? ColorBook.Now) is not { } c)
         {

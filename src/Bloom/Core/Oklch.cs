@@ -248,7 +248,8 @@ internal static class Oklch
         return Math.Sqrt((l - l2) * (l - l2) + (a - a2) * (a - a2) + (b - b2) * (b - b2));
     }
 
-    private static (double l, double a, double b) LabOfLinear(double r, double g, double b)
+    /// Linear-light sRGB channels (0-1, or past them for a colour sRGB cannot show) in OKLab.
+    public static (double l, double a, double b) LabOfLinear(double r, double g, double b)
     {
         double l = Math.Cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
         double m = Math.Cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);

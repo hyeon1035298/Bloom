@@ -13,6 +13,10 @@ internal static class ResultOrder
 {
     public const string Results = "results", Notes = "notes", Windows = "windows", Bookmarks = "bookmarks", BloomSettings = "settings", Files = "files";
 
+    /// A section that answers the line only as a word may (a colour word, Engine.ColorWords): its key is in no order, so
+    /// it ranks after every key there and goes below the results and the files, late ones too (InsertAt).
+    public const string Loose = "loose";
+
     /// Every key in the default order: the results first, the files last.
     public static readonly IReadOnlyList<string> Default = [Results, Notes, Windows, Bookmarks, BloomSettings, Files];
 

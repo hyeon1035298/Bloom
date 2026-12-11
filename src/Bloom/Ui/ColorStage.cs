@@ -85,7 +85,7 @@ internal sealed class ColorStage : StackPanel
         var band = new Grid();
         var id = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = small ? new Thickness(16, 0, 0, 11) : new Thickness(26, 0, 0, 20) };
         id.Children.Add(Theme.T(ColorBook.Name(c), small ? 12.5 : 15, ink, Theme.Medium, false));
-        var hex = Theme.T(ColorBook.Hex(c), small ? 28 : 46, ink, Theme.Semi, false);
+        var hex = Theme.T(ColorCss.Hex(c), small ? 28 : 46, ink, Theme.Semi, false);
         hex.Margin = new Thickness(-1, small ? 0 : 1, 0, 0);
         id.Children.Add(hex);
         band.Children.Add(id);
