@@ -43,6 +43,70 @@ internal static class Oklch
         return nearest;
     }
 
+    /// How far a colour is from a gradient, anchored at the gradient's own colours: AnchorShare of the distance to its
+    /// nearest stop and the rest of the distance to its path. The path alone runs straight through OKLab, so the line
+    /// between two opposite colours (red to green) passes the grays and muted colours of the middle, which that gradient
+    /// does not show as such; a gradient is near only when one of its colours is near too. Lightness counts MatchLightness
+    /// of what hue and chroma do: a gradient runs from light to dark, so a gray goes with a gray gradient a little
+    /// darker than it before a green one as light as it.
+    public static double ToGradient(Color c, IReadOnlyList<Color> stops)
+    {
+        var p = Matched(c);
+        double nearest = double.MaxValue, path = double.MaxValue;
+        var prev = Matched(stops[0]);
+        for (int i = 0; i < stops.Count; i++)
+        {
+            var s = i == 0 ? prev : Matched(stops[i]);
+            nearest = Math.Min(nearest, Gap(p, s));
+            if (i > 0) path = Math.Min(path, ToSegment(p, prev, s));
+            prev = s;
+        }
+        return AnchorShare * nearest + (1 - AnchorShare) * (stops.Count == 1 ? nearest : path);
+    }
+
+    /// The share of ToGradient given to the nearest stop.
+    private const double AnchorShare = 0.7;
+
+    /// How much a difference of lightness counts in ToGradient, against one of hue and chroma.
+    private const double MatchLightness = 0.5;
+
+    private static (double l, double a, double b) Matched(Color c)
+    {
+        var (l, a, b) = Lab(c);
+        return (l * MatchLightness, a, b);
+    }
+
+    /// How different two gradients look as drawn (sRGB mix, even stops): the mean OKLab distance between them at
+    /// ApartSamples evenly spaced points, either way round (a gradient reversed looks like the same gradient).
+    public static double Apart(IReadOnlyList<Color> x, IReadOnlyList<Color> y)
+    {
+        double along = 0, back = 0;
+        for (int k = 0; k < ApartSamples; k++)
+        {
+            double t = (double)k / (ApartSamples - 1);
+            var p = Mixed(x, t);
+            along += Gap(p, Mixed(y, t));
+            back += Gap(p, Mixed(y, 1 - t));
+        }
+        return Math.Min(along, back) / ApartSamples;
+    }
+
+    private static double Gap((double l, double a, double b) p, (double l, double a, double b) q) => Math.Sqrt((p.l - q.l) * (p.l - q.l) + (p.a - q.a) * (p.a - q.a) + (p.b - q.b) * (p.b - q.b));
+
+    /// Points compared by Apart: both ends, the middle and the quarters.
+    private const int ApartSamples = 5;
+
+    /// The colour (OKLab) at t (0-1) of the gradient through `stops`, evenly spaced and mixed in sRGB, as Brush draws it.
+    private static (double l, double a, double b) Mixed(IReadOnlyList<Color> stops, double t)
+    {
+        if (stops.Count == 1) return Lab(stops[0]);
+        double at = t * (stops.Count - 1);
+        int i = Math.Min((int)at, stops.Count - 2);
+        double f = at - i;
+        Color s = stops[i], e = stops[i + 1];
+        return Lab(s.R + (e.R - s.R) * f, s.G + (e.G - s.G) * f, s.B + (e.B - s.B) * f);
+    }
+
     private static double ToSegment((double l, double a, double b) p, (double l, double a, double b) s, (double l, double a, double b) e)
     {
         double dl = e.l - s.l, da = e.a - s.a, db = e.b - s.b, len2 = dl * dl + da * da + db * db;
@@ -99,6 +163,59 @@ internal static class Oklch
         Fits(l, lo, h, out rgb);
         return Bytes(rgb);
     }
+
+    /// The lightness nearest `l` at which hue `h` can show chroma `c` in sRGB. Each hue shows the most chroma at one
+    /// lightness (its cusp) and less toward black and white, so near white a blue-violet can show almost none: there the
+    /// lightness moves toward the cusp until `c` fits (or to the cusp, if it fits nowhere). `l` itself when `c` fits there.
+    public static double Holding(double l, double c, double h)
+    {
+        l = Math.Clamp(l, 0, 1);
+        if (MostChroma(l, h) >= c) return l;
+        double cusp = Cusp(h);
+        if (MostChroma(cusp, h) <= c) return cusp;
+        double near = l, far = cusp; // `c` fits at `far`, not at `near`
+        for (int i = 0; i < GamutSteps; i++)
+        {
+            double mid = (near + far) / 2;
+            if (MostChroma(mid, h) >= c) far = mid;
+            else near = mid;
+        }
+        return far;
+    }
+
+    /// The most chroma sRGB shows at (l, h), found by halving.
+    private static double MostChroma(double l, double h)
+    {
+        if (l <= 0 || l >= 1) return 0;
+        double lo = 0, hi = ChromaCeiling;
+        for (int i = 0; i < GamutSteps; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (Fits(l, mid, h, out _)) lo = mid;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    /// The lightness at which hue `h` shows the most chroma. The most chroma rises from black to the cusp and falls
+    /// from there to white, so thirds narrow onto it.
+    private static double Cusp(double h)
+    {
+        double lo = 0, hi = 1;
+        for (int i = 0; i < CuspSteps; i++)
+        {
+            double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
+            if (MostChroma(a, h) < MostChroma(b, h)) lo = a;
+            else hi = b;
+        }
+        return (lo + hi) / 2;
+    }
+
+    /// More chroma than any sRGB colour has (sRGB's most is about 0.32, a blue's).
+    private const double ChromaCeiling = 0.4;
+
+    /// Narrowings onto the cusp: (2/3)^30 of the lightness, about 5e-6.
+    private const int CuspSteps = 30;
 
     /// Halvings of the chroma when a colour is out of sRGB: 2^-20 of it, far under one step of a byte.
     private const int GamutSteps = 20;
