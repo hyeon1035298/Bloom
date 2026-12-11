@@ -483,7 +483,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         }
         foreach (var comment in doc.Comments)
         {
-            if (live && IsInDrag(comment.TargetItemId)) continue;
+            if (live && (IsInDrag(comment.TargetItemId) || comment.Id == liftedCommentId)) continue;
             if (!cull.IntersectsWith(CommentBounds(comment))) continue;
             try
             {
@@ -526,6 +526,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
 
         dc.PushTransform(WorldTransform());
         DrawDragGhosts(dc, doc);
+        DrawCommentGhost(dc, doc);
         if (previewStroke is { } stroke)
         {
             try

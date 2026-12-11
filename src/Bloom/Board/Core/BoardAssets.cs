@@ -4,6 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bloom.Core;
 
 namespace Bloom.Board.Core;
 
@@ -179,6 +180,21 @@ internal static class BoardAssets
             TryDelete(staging);
             throw;
         }
+    }
+
+    /// Bytes held in memory (a pasted picture) written into assets under their SHA-256 and the hash returned; kept once
+    /// when the same content is there already.
+    public static string WriteIn(string boardDir, byte[] bytes, string extension)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        string sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        string file = AssetPath(boardDir, sha, extension);
+        if (!File.Exists(file))
+        {
+            Directory.CreateDirectory(AssetsDir(boardDir));
+            AtomicFile.WriteBytes(file, bytes, durable: false);
+        }
+        return sha;
     }
 
     /// Copies `source` to `target` while hashing it; throws BoardFileTooLargeException past `maxBytes`.

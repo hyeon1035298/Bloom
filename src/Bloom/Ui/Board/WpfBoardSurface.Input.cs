@@ -77,6 +77,7 @@ internal sealed partial class WpfBoardSurface
         Laser,
         Erase,
         Place,
+        Comment,
     }
 
     private static bool Shift => (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
@@ -182,6 +183,9 @@ internal sealed partial class WpfBoardSurface
                 break;
             case DragMode.Erase:
                 EraseAt(world);
+                break;
+            case DragMode.Comment:
+                if (dragStarted) DragComment(world);
                 break;
             default:
                 break;
@@ -372,6 +376,7 @@ internal sealed partial class WpfBoardSurface
         previewStroke = null;
         erasedStrokes.Clear();
         erasedStamps.Clear();
+        ResetCommentDrag();
         dragStarted = false;
     }
 
@@ -391,8 +396,8 @@ internal sealed partial class WpfBoardSurface
         sceneDirty = true; // the moved cards leave their layer for the overlay
     }
 
-    /// The Select tool's press: a resize handle, a Compare card's divider, a card, a pin comment, a frame's title strip,
-    /// a stroke or stamp, or the empty board (a marquee).
+    /// The Select tool's press: a resize handle, a pin comment (drawn over the cards), a Compare card's divider, a card,
+    /// a frame's title strip, a stroke or stamp, or the empty board (a marquee).
     private void BeginSelect(Point screen, Point world, MouseButtonEventArgs e)
     {
         if (ResizeTarget() is { } sized && HitHandle(screen, sized) is int handle)
@@ -402,6 +407,12 @@ internal sealed partial class WpfBoardSurface
             ghost = BoardJson.Clone(sized);
             sceneDirty = true; // the card leaves its layer for the overlay while it is reshaped
             Begin(DragMode.Resize, e);
+            return;
+        }
+
+        if (state.ShowMarkup && HitComment(screen) is { } comment)
+        {
+            BeginCommentDrag(comment, e);
             return;
         }
 
@@ -436,13 +447,6 @@ internal sealed partial class WpfBoardSurface
             foreach (string id in state.SelectedItemIds)
                 if (liveById.TryGetValue(id, out var item) && !item.Locked) moveCandidates.Add(id);
             Begin(DragMode.Move, e);
-            return;
-        }
-
-        if (state.ShowMarkup && HitComment(screen) is { } comment)
-        {
-            state.SelectComment(comment.Id);
-            e.Handled = true;
             return;
         }
 
@@ -486,9 +490,16 @@ internal sealed partial class WpfBoardSurface
         RequestOverlay();
     }
 
-    /// A double-click: a sticky or a pin comment opens for editing, a Markdown card opens in 문서 보기.
+    /// A double-click: a sticky or a pin comment opens for editing, a Markdown card opens in 문서 보기. A comment is
+    /// drawn over the cards, so it is looked for first.
     private bool OpenAt(Point screen, Point world)
     {
+        if (state.ShowMarkup && HitComment(screen) is { } comment)
+        {
+            state.SelectComment(comment.Id);
+            state.RequestEditComment(comment.Id);
+            return true;
+        }
         if (HitItem(world) is { } item)
         {
             if (item.Kind == BoardItemKind.Sticky)
@@ -502,12 +513,6 @@ internal sealed partial class WpfBoardSurface
                 return true;
             }
             return false;
-        }
-        if (state.ShowMarkup && HitComment(screen) is { } comment)
-        {
-            state.SelectComment(comment.Id);
-            state.RequestEditComment(comment.Id);
-            return true;
         }
         return false;
     }
@@ -539,6 +544,9 @@ internal sealed partial class WpfBoardSurface
                 break;
             case DragMode.Place:
                 Place(placeTool, downWorld);
+                break;
+            case DragMode.Comment:
+                CommitCommentMove(world);
                 break;
             default:
                 break;
@@ -909,8 +917,8 @@ internal sealed partial class WpfBoardSurface
         }
         else if (kind == BoardItemKind.Markdown)
         {
-            item.W = 320;
-            item.H = 240;
+            item.W = NoteWidth;
+            item.H = NoteHeight;
             item.Markdown!.Title = NewNoteTitle;
         }
         else if (kind == BoardItemKind.Typo)
@@ -994,6 +1002,9 @@ internal sealed partial class WpfBoardSurface
                 return true;
             case Key.A when ctrl:
                 state.SetSelection(liveItems.Select(i => i.Id), state.PrimarySelectedId);
+                return true;
+            case Key.V when ctrl && !shift:
+                if (drag == DragMode.None) Paste(null);
                 return true;
             case Key.D0 or Key.NumPad0 when !ctrl:
                 FitToContent();
@@ -1342,17 +1353,6 @@ internal sealed partial class WpfBoardSurface
         {
             var f = frames[i];
             if (new Rect(f.X, f.Y - above, Math.Max(1, f.W), above + Math.Min(Math.Max(1, f.H), 36)).Contains(world)) return f;
-        }
-        return null;
-    }
-
-    private BoardPinComment? HitComment(Point screen)
-    {
-        var comments = state.Doc.Comments;
-        for (int i = comments.Count - 1; i >= 0; i--)
-        {
-            Point pin = WorldToScreen(new Point(comments[i].X, comments[i].Y));
-            if ((screen - new Point(pin.X, pin.Y - 12)).Length <= CommentHit) return comments[i];
         }
         return null;
     }
