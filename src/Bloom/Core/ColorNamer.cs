@@ -53,7 +53,9 @@ internal static class ColorNamer
     private const double LightMagentaToPurple = 335, LightMagentaLight = 0.72;
 
     /// Pink: a red or magenta past PinkLight, or a rose hue (PinkFrom through 0° to PinkTo) past RoseLight with some chroma.
-    private const double PinkLight = 0.72, PinkFrom = 345, PinkTo = 20, RoseLight = 0.58, RoseChroma = 0.04;
+    /// A vivid one (from VividRoseChroma) is pink only up to VividPinkTo: crimson and lipstick reds (#DC143C, #D1495B,
+    /// #E53955, 16° to 20°) read as red, where Material's pinks (#E91E63, #FF4081, 2° to 10°) stay pink.
+    private const double PinkLight = 0.72, PinkFrom = 345, PinkTo = 20, RoseLight = 0.58, RoseChroma = 0.04, VividRoseChroma = 0.15, VividPinkTo = 14;
 
     /// Brown: orange to amber hues, not light and not vivid, and a dull red-brown from DullBrownFrom (mahogany, #3E2723;
     /// maroon has more chroma and stays a dark red); light brown (tan) a little lighter and duller.
@@ -94,7 +96,7 @@ internal static class ColorNamer
                 break;
             }
         if (hue == Hue.Magenta && h < LightMagentaToPurple && l > LightMagentaLight) hue = Hue.Purple;
-        if ((hue is Hue.Red or Hue.Magenta && l > PinkLight) || ((h >= PinkFrom || h < PinkTo) && l > RoseLight && ch > RoseChroma))
+        if ((hue is Hue.Red or Hue.Magenta && l > PinkLight) || ((h >= PinkFrom || h < (ch >= VividRoseChroma ? VividPinkTo : PinkTo)) && l > RoseLight && ch > RoseChroma))
             return (l > PaleLight && ch < PaleChroma ? Shade.Pale : l > LightPinkLight ? Shade.Light : ch < MutedChroma ? Shade.Muted : Shade.None, Hue.Pink);
         if ((h >= BrownFrom || (h >= DullBrownFrom && ch < DullBrownChroma)) && h < BrownTo && l < BrownLight && ch < BrownChroma) return (l < DarkBrownLight ? Shade.Dark : Shade.None, Hue.Brown);
         if (h >= BeigeFrom && h < BeigeTo && l >= BeigeLight && ch < BeigeChroma) return (Shade.None, Hue.Beige);
