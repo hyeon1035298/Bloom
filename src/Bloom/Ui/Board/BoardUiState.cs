@@ -303,6 +303,7 @@ internal sealed class BoardUiState
     private readonly HashSet<string> selectedItemIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BoardRemoteCursor> remoteCursors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, EditingLease> activeLeases = new(StringComparer.Ordinal);
+    private readonly List<string> aiContextIds = [];
 
     public BoardUiState(BoardManager manager, string boardId, string localNick = "나")
     {
@@ -384,6 +385,15 @@ internal sealed class BoardUiState
 
     public event Action<string>? OpenInDocViewRequested;
 
+    /// The cards sent with AI에게 보내기: the AI chat's context until its next turn is sent or the user clears it,
+    /// whatever is selected meanwhile. Empty: the selection goes along instead.
+    public IReadOnlyList<string> AiContextIds => aiContextIds;
+
+    public event Action? AiContextChanged;
+
+    /// The AI chat's prompt box should take the caret (after AI에게 보내기 opened it).
+    public event Action? AiBoxFocusRequested;
+
     public void RefreshSnapshot()
     {
         Doc = Manager.Snapshot(BoardId);
@@ -393,8 +403,30 @@ internal sealed class BoardUiState
             PrimarySelectedId = selectedItemIds.FirstOrDefault();
             SelectionChanged?.Invoke();
         }
+        if (aiContextIds.RemoveAll(id => FindLiveItem(id) is null) > 0) AiContextChanged?.Invoke();
         SnapshotChanged?.Invoke();
     }
+
+    /// AI에게 보내기: the cards pinned as the AI chat's context, the dock opened on 채팅 › AI and its prompt box focused.
+    public void SendToAi(IEnumerable<string> itemIds)
+    {
+        SetAiContext(itemIds);
+        SetDock(true, BoardDockTab.Chat, BoardChatTab.Ai);
+        AiBoxFocusRequested?.Invoke();
+    }
+
+    /// The live cards among `itemIds` pinned as the AI chat's context (none: the pin cleared).
+    public void SetAiContext(IEnumerable<string> itemIds)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        var next = itemIds.Distinct(StringComparer.Ordinal).Where(id => FindLiveItem(id) is not null).ToList();
+        if (next.SequenceEqual(aiContextIds, StringComparer.Ordinal)) return;
+        aiContextIds.Clear();
+        aiContextIds.AddRange(next);
+        AiContextChanged?.Invoke();
+    }
+
+    public void ClearAiContext() => SetAiContext([]);
 
     public BoardItem? FindLiveItem(string? id) =>
         string.IsNullOrEmpty(id) ? null : Doc.Items.FirstOrDefault(i => i.Id == id && i.DeletedAt is null);

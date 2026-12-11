@@ -19,8 +19,9 @@ using Bloom.Search;
 
 namespace Bloom.Ui.Board;
 
-/// The dock's 채팅 pane: [AI | 팀]. The AI tab is the board AI's stream (the prompts, its answers, a badge per tool it
-/// called, a notice with [AI 작업 실행 취소] per batch it made) and a composer that sends the selected cards along; the
+/// The dock's 채팅 pane: [AI | 팀]. The AI tab is the board AI's stream (the prompts, its answers, a notice with
+/// [AI 작업 실행 취소] per batch it made; the tool it is calling only on the status line) and a composer that sends the
+/// cards sent with AI에게 보내기 or the selected ones along; the
 /// 팀 tab is the chat kept with a shared board, with @card mentions. A bubble can go onto the board: by its 보드로 보내기
 /// button (to the middle of what is in sight) or dragged there (BoardChatDragPayload). BoardManager and its AI raise
 /// their events on whatever thread did the work, so every handler here only posts to the dispatcher.
@@ -53,7 +54,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
     private readonly SmoothBorder statusPill, moreButton, aiSend, mentionCard;
     private readonly Ellipse statusDot;
     private readonly TextBlock statusText, confirmText, contextText, aiHint, teamHint;
-    private readonly Border confirmBar;
+    private readonly Border confirmBar, contextClear;
     private readonly StackPanel aiComposer, teamComposer;
     private readonly TextBox aiBox, teamBox;
     private readonly StackPanel mentionList = new();
@@ -129,9 +130,22 @@ internal sealed class BoardChatPanel : Border, IDisposable
         contextText = Theme.T("", 11, Theme.P.TextDim, Theme.Medium);
         var contextIcon = Theme.Glyph(G.Tag, 10, Theme.P.TextDim);
         contextIcon.Margin = new Thickness(0, 0, 5, 0);
+        contextClear = new Border
+        {
+            Child = Theme.Glyph(G.Close, 8, Theme.P.TextDim),
+            Background = Brushes.Transparent,
+            Padding = new Thickness(5, 2, 1, 1),
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = Tr("보낸 카드 빼기", "Remove sent cards"),
+            Visibility = Visibility.Collapsed,
+        };
+        AutomationProperties.SetName(contextClear, Tr("보낸 카드 빼기", "Remove sent cards"));
+        contextClear.MouseLeftButtonUp += OnContextClearClicked;
         var contextRow = new StackPanel { Orientation = Orientation.Horizontal };
         contextRow.Children.Add(contextIcon);
         contextRow.Children.Add(contextText);
+        contextRow.Children.Add(contextClear);
         var contextChip = new SmoothBorder
         {
             Child = contextRow,
@@ -223,6 +237,8 @@ internal sealed class BoardChatPanel : Border, IDisposable
         Child = root;
 
         state.SelectionChanged += OnSelectionChanged;
+        state.AiContextChanged += OnSelectionChanged;
+        state.AiBoxFocusRequested += OnAiBoxFocusRequested;
         state.Manager.ChatAppended += OnTeamAppended;
         state.Manager.ShareStatusChanged += OnShareStatus;
         state.Manager.Ai.MessageAppended += OnAiMessage;
@@ -268,6 +284,9 @@ internal sealed class BoardChatPanel : Border, IDisposable
         if (disposed) return;
         disposed = true;
         state.SelectionChanged -= OnSelectionChanged;
+        state.AiContextChanged -= OnSelectionChanged;
+        state.AiBoxFocusRequested -= OnAiBoxFocusRequested;
+        contextClear.MouseLeftButtonUp -= OnContextClearClicked;
         state.Manager.ChatAppended -= OnTeamAppended;
         state.Manager.ShareStatusChanged -= OnShareStatus;
         state.Manager.Ai.MessageAppended -= OnAiMessage;
@@ -367,6 +386,18 @@ internal sealed class BoardChatPanel : Border, IDisposable
     {
         if (!disposed) UpdateContext();
     }
+
+    private void OnContextClearClicked(object sender, MouseButtonEventArgs e)
+    {
+        state.ClearAiContext();
+        e.Handled = true;
+    }
+
+    /// AI에게 보내기 opened the dock: the caret goes to the prompt box once the pane is laid out and shown.
+    private void OnAiBoxFocusRequested() => Dispatcher.BeginInvoke(new Action(() =>
+    {
+        if (!disposed && aiBox.IsVisible) aiBox.Focus();
+    }), DispatcherPriority.Loaded);
 
     // ── tabs and the status line ────────────────────────────────────────────────────────────────
 
@@ -541,7 +572,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
         {
             var history = feed.IsAi ? state.Manager.Ai.ReadChat(boardId) : state.Manager.ReadChat(boardId);
             foreach (var message in history)
-                if (feed.Ids.Add(message.Id)) feed.All.Add(message);
+                if (!IsToolBadge(message) && feed.Ids.Add(message.Id)) feed.All.Add(message);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or KeyNotFoundException or ObjectDisposedException)
         {
@@ -557,6 +588,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
     /// from the log when it is), counted as unread while its tab is not the one looked at.
     private void Accept(Feed feed, BoardChatMessage message)
     {
+        if (IsToolBadge(message)) return;
         bool mine = message.AuthorId == state.Manager.ActorId;
         if (feed.Loaded)
         {
@@ -569,9 +601,13 @@ internal sealed class BoardChatPanel : Border, IDisposable
             if (stick) ScrollToEnd(feed);
         }
         bool looking = active && Current == feed;
-        if (!looking && !mine && message.AuthorId != BoardAiCoordinator.ToolAuthorId) feed.Unread++;
+        if (!looking && !mine) feed.Unread++;
         UpdateStatus();
     }
+
+    /// A tool the AI called, as a board's AI log may still hold it from before: not shown, not counted (the status
+    /// line names the tool while the turn runs).
+    private static bool IsToolBadge(BoardChatMessage message) => message.AuthorId == BoardAiCoordinator.ToolAuthorId;
 
     private static bool NearEnd(Feed feed) => feed.Scroll.VerticalOffset >= feed.Scroll.ScrollableHeight - 48;
 
@@ -609,9 +645,9 @@ internal sealed class BoardChatPanel : Border, IDisposable
         feed.Stack.Children.Add(feed.IsAi ? AiRow(message, head, when) : TeamRow(message, head, when));
     }
 
-    /// In the AI stream the answers, the tool badges and the undo notices are one side, the prompts the other.
+    /// In the AI stream the answers and the undo notices are one side, the prompts the other.
     private static bool AiSide(BoardChatMessage message) =>
-        message.AuthorId is BoardAiCoordinator.AiAuthorId or BoardAiCoordinator.ToolAuthorId or BoardAiCoordinator.UndoAuthorId;
+        message.AuthorId is BoardAiCoordinator.AiAuthorId or BoardAiCoordinator.UndoAuthorId;
 
     private static DateTime TimeOf(long unixMs)
     {
@@ -802,11 +838,6 @@ internal sealed class BoardChatPanel : Border, IDisposable
             panel.Children.Add(header);
         }
 
-        if (message.AuthorId == BoardAiCoordinator.ToolAuthorId)
-        {
-            panel.Children.Add(ToolBadge(message));
-            return panel;
-        }
         if (message.AuthorId == BoardAiCoordinator.UndoAuthorId)
         {
             panel.Children.Add(UndoCard(message));
@@ -833,27 +864,6 @@ internal sealed class BoardChatPanel : Border, IDisposable
         header.HorizontalAlignment = HorizontalAlignment.Right;
         header.Margin = new Thickness(0, 0, 2, 5);
         return header;
-    }
-
-    /// A tool the agent called, as a small badge (WebSearch, board_add_items).
-    private SmoothBorder ToolBadge(BoardChatMessage message)
-    {
-        var check = Theme.Glyph(G.Check, 9, BoardDockPanel.Frozen(colors.Ok));
-        check.Margin = new Thickness(0, 0, 6, 0);
-        var name = Theme.T(BoardAiCoordinator.ToolName(message.Text.Trim()), 11, Theme.P.TextDim, Theme.Medium);
-        name.FontFamily = Theme.Mono;
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(check);
-        row.Children.Add(name);
-        return new SmoothBorder
-        {
-            Child = row,
-            Background = Theme.P.Well,
-            CornerRadius = Radii.Control(6),
-            Padding = new Thickness(8, 3, 9, 4),
-            MaxWidth = BubbleMaxWidth + 28,
-            HorizontalAlignment = HorizontalAlignment.Left,
-        };
     }
 
     /// The notice of a batch the AI applied, with [AI 작업 실행 취소] while the batch can still be taken back.
@@ -1106,10 +1116,15 @@ internal sealed class BoardChatPanel : Border, IDisposable
         return row;
     }
 
+    /// What goes along with the next turn: the cards sent with AI에게 보내기 (with × to drop them), else the selection,
+    /// else the whole board.
     private void UpdateContext()
     {
-        int selected = state.SelectedItemIds.Count;
-        contextText.Text = selected > 0 ? Tr($"선택 카드 {selected}개 포함", $"{selected} selected cards included") : Tr("보드 전체", "Whole board");
+        int sent = state.AiContextIds.Count, selected = state.SelectedItemIds.Count;
+        contextText.Text = sent > 0 ? Tr($"보낸 카드 {sent}개 포함", $"{sent} sent cards included")
+            : selected > 0 ? Tr($"선택 카드 {selected}개 포함", $"{selected} selected cards included")
+            : Tr("보드 전체", "Whole board");
+        contextClear.Visibility = sent > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateAiSend()
@@ -1139,17 +1154,21 @@ internal sealed class BoardChatPanel : Border, IDisposable
         else SendAi();
     }
 
-    /// A turn started with the prompt and the selected cards. Starting writes the task card and the prompt to disk
-    /// and may start the board MCP, so it runs off the UI thread; what follows comes back through the AI's events.
+    /// A turn started with the prompt and the cards sent to the AI (the selected ones when none were); the sent ones
+    /// are let go with it, and pinned again when the turn could not start. Starting writes the task card and the
+    /// prompt to disk and may start the board MCP, so it runs off the UI thread; what follows comes back through the
+    /// AI's events.
     private void SendAi()
     {
         string prompt = aiBox.Text.Trim();
         if (prompt.Length == 0 || running || starting) return;
         EnsureLoaded(ai);
-        var sources = state.SelectedItemIds.ToList();
+        bool pinned = state.AiContextIds.Count > 0;
+        var sources = pinned ? state.AiContextIds.ToList() : state.SelectedItemIds.ToList();
         var manager = state.Manager;
         string board = boardId;
         aiBox.Clear();
+        state.ClearAiContext();
         starting = true;
         UpdateAiSend();
         UpdateStatus();
@@ -1167,6 +1186,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
                     starting = false;
                     running = manager.Ai.ActiveOn(board) is not null;
                     if (aiBox.Text.Length == 0) aiBox.Text = prompt; // the prompt is not lost with the turn
+                    if (pinned && state.AiContextIds.Count == 0) state.SetAiContext(sources); // nor the cards sent with it
                     Note(ai, running
                         ? Tr("이전 AI 작업이 아직 진행 중입니다. 끝난 뒤에 다시 요청할 수 있습니다.", "The previous AI task is still running. Please ask again when it ends.")
                         : Tr("AI 작업을 시작하지 못했습니다. 잠시 후 다시 시도가 필요합니다.", "Could not start the AI task. Please try again in a moment."));

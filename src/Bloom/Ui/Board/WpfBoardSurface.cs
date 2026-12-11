@@ -186,6 +186,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         settleTimer.Tick -= OnSettle;
         StopFocusAnimation();
         DisposeInput();
+        CloseContextMenu();
         visuals.Clear();
         liveItems = [];
         liveById = new(StringComparer.Ordinal);

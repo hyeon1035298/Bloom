@@ -39,6 +39,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
     private readonly SmoothBorder zoomPill;
     private readonly TextBlock zoomLabel;
     private readonly PopupMenu addCardMenu = new();
+    private readonly PickerMenu labResults = new(BoardLabResults.ListWidth);
 
     private readonly Dictionary<BoardTool, (SmoothBorder Button, System.Windows.Shapes.Path Icon)> toolButtons = new();
     private BoardTool lastShapeTool = BoardTool.Rect;
@@ -228,7 +229,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         Restyle();
     }
 
-    public bool HandleKey(Key key) => addCardMenu.IsOpen && addCardMenu.HandleKey(key);
+    public bool HandleKey(Key key) => (addCardMenu.IsOpen && addCardMenu.HandleKey(key)) || (labResults.IsOpen && labResults.HandleKey(key));
 
     public void Restyle()
     {
@@ -245,6 +246,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         if (disposed) return;
         disposed = true;
         addCardMenu.Close();
+        labResults.Close();
         state.ToolChanged -= SyncToolState;
         state.ViewportChanged -= SyncZoomLabel;
     }
@@ -595,9 +597,13 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
             new() { Glyph = G.Tab, Title = Tr("프레임", "Frame"), Run = AddFrame },
             new() { Title = "" },
             new() { Glyph = G.Camera, Title = Tr("이미지 파일 추가", "Add image file"), Run = AddImageFiles },
+            new() { Glyph = G.Palette, Title = BoardLabResults.Title, Run = OpenLabResults },
         };
         addCardMenu.Open(items, addCardButton);
     }
+
+    /// The finished lab sessions over the + 카드 button; the one picked goes to the middle of the view.
+    private void OpenLabResults() => labResults.Open(BoardLabResults.Items(state, ViewportCenterWorld), addCardButton, above: true);
 
     private Point ViewportCenterWorld()
     {

@@ -610,7 +610,7 @@ internal sealed class BoardWindow : Window, IStyled
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (headerBar.HandleKey(e.Key) || toolPill.HandleKey(e.Key))
+        if (headerBar.HandleKey(e.Key) || toolPill.HandleKey(e.Key) || surface.HandleMenuKey(e.Key))
         {
             e.Handled = true;
             return;
