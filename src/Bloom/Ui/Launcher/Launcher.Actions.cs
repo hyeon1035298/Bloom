@@ -32,8 +32,10 @@ internal sealed partial class Launcher
     public void Confirm(string question, ActionItem yes) =>
         actions.Open(question, new List<ActionItem> { yes, new() { Title = Tr("취소", "Cancel"), Keys = "Esc", Glyph = G.Close, StayOpen = true, Run = () => { } } });
 
-    /// A few choices in the action panel, on the selected row (컬러 팔레트's 전체 복사): Enter runs one, Esc closes it.
-    public void Choose(string title, List<ActionItem> list) => actions.Open(title, list, 0, SelectedBox());
+    /// A few choices in the action panel, on the selected row (컬러 팔레트's 전체 복사) or under `near`, the control that
+    /// opened them (its 색 순서): Enter runs one, Esc closes it.
+    public void Choose(string title, List<ActionItem> list, FrameworkElement? near = null) =>
+        actions.Open(title, list, 0, near is not null && BoxOf(near) is { } box ? box : SelectedBox());
 
     public List<ActionItem> ActionsFor(ResultItem item)
     {
@@ -255,12 +257,15 @@ internal sealed partial class Launcher
     }
 
     /// The selected row's box in the body (the 더보기 menu opens on it); null when it isn't a list row.
-    private Rect? SelectedBox()
+    private Rect? SelectedBox() => rows.Find(r => r.Selected) is { } row ? BoxOf(row) : null;
+
+    /// `el`'s box in the body; null when it isn't shown there.
+    private Rect? BoxOf(FrameworkElement el)
     {
-        if (rows.Find(r => r.Selected) is not { IsVisible: true } row || row.ActualHeight <= 0) return null;
+        if (!el.IsVisible || el.ActualHeight <= 0) return null;
         try
         {
-            return row.TransformToAncestor(body).TransformBounds(new Rect(0, 0, row.ActualWidth, row.ActualHeight));
+            return el.TransformToAncestor(body).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
         }
         catch (InvalidOperationException)
         {

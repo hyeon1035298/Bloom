@@ -39,7 +39,7 @@ internal sealed partial class Engine
                 {
                     // − n + asks for one fewer or more than the count asked for last, which it shows once its colours come
                     int shown = p.Count;
-                    return Ui.PaletteViews.Header(note, orderName, () => host.Window.Choose(Tr("색 순서", "Color order"), OrderChoices(p)), shown, p.CanRemake ? n => _ = host.SetPaletteCount(p.Count + n - shown) : null);
+                    return Ui.PaletteViews.Header(note, orderName, near => host.Window.Choose(Tr("색 순서", "Color order"), OrderChoices(p), near), shown, p.CanRemake ? n => _ = host.SetPaletteCount(p.Count + n - shown) : null);
                 },
             },
         };

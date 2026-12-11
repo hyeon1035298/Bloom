@@ -20,9 +20,9 @@ internal static class PaletteViews
     private const double BandHeight = 148, CopyRowHeight = 44;
 
     /// The header line: 컬러 팔레트, then on the right `note` (how many colours, or 색 추출 중), the order shown
-    /// (`orderName`; a click is `pickOrder`, which offers the others) and, while its picture is there to make it again
-    /// (`setCount`), − n + for how many colours.
-    public static FrameworkElement Header(string note, string orderName, Action pickOrder, int count, Action<int>? setCount)
+    /// (`orderName`; a click is `pickOrder` with the control, which offers the others under it) and, while its picture is
+    /// there to make it again (`setCount`), − n + for how many colours.
+    public static FrameworkElement Header(string note, string orderName, Action<FrameworkElement> pickOrder, int count, Action<int>? setCount)
     {
         var head = Section2.Header(Tr("컬러 팔레트", "Color Palette"), null);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -49,9 +49,12 @@ internal static class PaletteViews
     /// The order control's room: its gap after the count (its own padding makes up the rest), its height.
     private const double OrderGap = 2, OrderHeight = 22;
 
+    /// The order control's Tag (QA opens its choices where a click would).
+    public const string OrderTag = "palette-order";
+
     /// The order shown as a quiet control in the header's words: its name and ▾ in the dim text colour, a hover fill as
     /// 홈 편집's column keys have, and no fill or edge otherwise, so it reads as part of the line.
-    private static SmoothBorder OrderControl(string name, Action pick)
+    private static SmoothBorder OrderControl(string name, Action<FrameworkElement> pick)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal };
         line.Children.Add(Theme.Label(name, 11.5, Theme.P.TextDim, Theme.Medium, inBorder: true));
@@ -59,14 +62,14 @@ internal static class PaletteViews
         chevron.VerticalAlignment = VerticalAlignment.Center;
         chevron.Margin = new Thickness(6, 1, 0, 0);
         line.Children.Add(chevron);
-        var b = new SmoothBorder { Height = OrderHeight, CornerRadius = Radii.Control(5, OrderHeight), Padding = new Thickness(6, 0, 7, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = line, ToolTip = Tr("색 순서 바꾸기", "Change color order"), VerticalAlignment = VerticalAlignment.Center };
+        var b = new SmoothBorder { Height = OrderHeight, CornerRadius = Radii.Control(5, OrderHeight), Padding = new Thickness(6, 0, 7, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = line, ToolTip = Tr("색 순서 바꾸기", "Change color order"), VerticalAlignment = VerticalAlignment.Center, Tag = OrderTag };
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonDown += (_, e) => e.Handled = true; // the search line keeps the focus
         b.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
-            pick();
+            pick(b);
         };
         return b;
     }

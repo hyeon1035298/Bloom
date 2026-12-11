@@ -153,7 +153,10 @@ internal static partial class Captures
                     await Snap(w, dir, $"{l}-dark-{sw}x{sh}-p14-{order}");
                 }
                 host.SetPaletteOrder(SwatchOrder.Kept);
-                w.Choose(Tr("색 순서", "Color order"), host.Engine.OrderChoices(host.Palette!)); // as the header's control opens it
+                await Task.Delay(100); // the order set back has laid the header out again
+                w.UpdateLayout();
+                var control = Descendants(w).OfType<FrameworkElement>().FirstOrDefault(e => e.Tag as string == PaletteViews.OrderTag);
+                w.Choose(Tr("색 순서", "Color order"), host.Engine.OrderChoices(host.Palette!), control); // as the header's control opens it
                 await Snap(w, dir, $"{l}-dark-{sw}x{sh}-p14e-order-choices");
                 w.CloseActionsForQa();
             }
