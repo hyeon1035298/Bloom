@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 
 namespace Bloom.Core;
@@ -9,287 +10,415 @@ namespace Bloom.Core;
 internal readonly record struct PaletteColor(Color Color, double Share);
 
 /// A palette made from a picture's pixels on this PC (no AI, no network); the same picture always gives the same one.
-/// The picture is looked at on a grid of at most ~16k points (Sample; those under half opaque skipped), their colours
-/// binned at 5 bits a channel, then k-means in OKLab from a fixed start (the heaviest bin, then each time the bin
-/// farthest from the centres so far by its weight), near-duplicates merged and the colours taken by share. A dominant
-/// colour (a flat background, a fifth of the picture or more) takes one place: its own shades come only when no other
-/// colour is left, and so do colours hardly apart from one taken. The most vivid colour left out gets a place in a
-/// palette of 4 or more. Specks (under 0.1 %) are no palette colour.
+/// The picture is looked at on about 16k points (Sample; those under half opaque skipped) and grouped as extcolors
+/// does: its exact colours are counted and, the most frequent first, each colour still standing takes in every less
+/// frequent one within a tolerance (CIE76 ΔE in CIE L*a*b*), its count growing and its colour staying the exact one of
+/// the picture, never a blend. One fixed tolerance either melts a painting's colours into one or keeps a flat picture's
+/// anti-aliasing apart, so it starts at Start and steps down (× Step, not under Floor) until `count` colours each hold
+/// Meaningful of the picture and the largest took in at most Swallow of it from other colours. The palette is the
+/// largest colours left; specks (under 0.1 %) are no colour.
 internal static class PaletteExtract
 {
     public const int DefaultCount = 5, MinCount = 3, MaxCount = 10;
 
-    /// OKLab distances: under Merge two colours are one (a just-visible step is about 0.02); within Shade of a dominant
-    /// colour a colour counts as one of its shades; under Distinct of any colour taken one waits for the others.
-    public const double Merge = 0.035, Shade = 0.10, Distinct = 0.07;
+    /// The tolerance (CIE76 ΔE) a palette starts at, and the least it steps down to: at Floor anti-aliasing and the
+    /// grain of a flat picture still merge into the colour beside them (two just-distinguishable colours are about 2.3
+    /// apart), so a picture of three flat colours gives three.
+    public const double Start = 32, Floor = 6;
 
-    private const double Dominant = 0.2, Speck = 0.001;
+    /// Each try's tolerance is Step of the last. Meaningful: the share a colour needs to count towards `count`.
+    /// Swallow: the most of the picture the largest colour may take in from others; past it a painting's many close
+    /// colours have been melted into one.
+    private const double Step = 0.85, Meaningful = 0.003, Swallow = 0.80, Speck = 0.001;
 
-    /// The vivid colour kept: OKLCH chroma at least VividChroma (a clear colour, not a tinted gray) and at least
-    /// VividShare of the picture (a sun or a badge, not stray pixels); from VividFrom places up.
-    private const double VividChroma = 0.10, VividShare = 0.002;
-    private const int VividFrom = 4;
-    private const int MaxPoints = 128 * 128, Centres = 24, Rounds = 16; // more centres than any palette: merging narrows them
+    /// Points at least this opaque are the picture; with none, any that is not wholly transparent counts.
+    private const uint Opaque = 128;
+
+    /// Past this many exact colours they are binned (6 bits a channel), each bin standing as its most frequent exact
+    /// colour with the whole bin's count: the merge costs the colours times those kept, and the grid's rounding can
+    /// give a little more than MaxPoints points.
+    private const int BinFrom = 16384;
+
+    /// Sampling: about MaxPoints points, one per step × step cell. Each band of cells is read on one row (a picture
+    /// read a row at a time decodes no more rows than bands) and each point sits at its own offset in its cell, both
+    /// from the R2 sequence (the plastic constant's powers), so a 1 px line is neither missed in every band nor hit in
+    /// every one as a fixed grid does, and its share stays near its true one however the picture is shifted. The
+    /// sequence is kept in 32-bit fixed point (1/g and 1/g² for the plastic constant g, times 2³², and a half to
+    /// start), so each offset is exact integer arithmetic.
+    private const int MaxPoints = 128 * 128;
+    private const uint R2Across = 0xC13FA9A9, R2Down = 0x91E10DA6, R2Start = 0x80000000;
+
+    /// Each 0–255 sRGB level's linear value, for Lab.
+    private static readonly double[] Linear = MakeLinear();
 
     /// The palette of `width` × `height` straight (not premultiplied) BGRA pixels: up to `count` colours (kept to 3–10),
-    /// fewer when the picture has fewer, the largest share first; none for an empty or wholly transparent picture.
+    /// fewer when the picture has fewer, the largest share first; none for an empty picture.
     public static List<PaletteColor> From(ReadOnlySpan<byte> bgra, int width, int height, int count = DefaultCount) => Of(Sample(bgra, width, height), count);
 
-    /// The points of a picture a palette is made of (BGRA, one after another): every `step`-th pixel across and down,
-    /// `step` the least that keeps them to about 16k, from half a step in (or the first row or column of a picture
-    /// thinner than that). A palette made again with another count needs only these.
+    /// The points of a picture a palette is made of (BGRA, one after another): one in each step × step cell, `step` the
+    /// least that keeps them to about 16k, the cells of a band all read from one row. A palette made again with another
+    /// count needs only these.
     public static byte[] Sample(ReadOnlySpan<byte> bgra, int width, int height)
     {
         if (width < 0 || height < 0 || bgra.Length < (long)width * height * 4)
             throw new ArgumentException($"{bgra.Length} bytes for {width} × {height} BGRA pixels", nameof(bgra));
-        var (step, x0, y0, points) = Grid(width, height);
+        var grid = new Grid(width, height);
+        var points = grid.NewPoints();
         int at = 0;
-        for (int y = y0; y < height; y += step) at = Take(bgra.Slice(y * width * 4, width * 4), step, x0, points, at);
+        for (int band = 0; band < grid.Bands; band++) at = grid.Take(bgra.Slice(grid.Row(band) * width * 4, width * 4), band, points, at);
         return points;
     }
 
     /// The same points read a row at a time (`row(y, buffer)` puts row y's BGRA in `buffer`; the rows are asked for top
-    /// to bottom), so a big picture never has to be in memory whole.
+    /// to bottom, one a band), so a big picture never has to be in memory whole.
     public static byte[] Sample(int width, int height, Action<int, byte[]> row)
     {
-        var (step, x0, y0, points) = Grid(width, height);
+        var grid = new Grid(width, height);
+        var points = grid.NewPoints();
         var buffer = new byte[width * 4];
         int at = 0;
-        for (int y = y0; y < height; y += step)
+        for (int band = 0; band < grid.Bands; band++)
         {
-            row(y, buffer);
-            at = Take(buffer, step, x0, points, at);
+            row(grid.Row(band), buffer);
+            at = grid.Take(buffer, band, points, at);
         }
         return points;
     }
 
-    /// The palette of the points Sample gave (up to `count` colours, kept to 3–10).
+    /// The palette of the points Sample gave (up to `count` colours, kept to 3–10). Points all wholly transparent give
+    /// their mean colour, so a picture that is there never has an empty palette.
     public static List<PaletteColor> Of(ReadOnlySpan<byte> points, int count = DefaultCount)
     {
         if (points.Length % 4 != 0) throw new ArgumentException($"{points.Length} bytes are no whole BGRA points", nameof(points));
-        var bins = Bins(points);
-        double total = bins.Sum(b => b.Weight);
-        if (total == 0) return new List<PaletteColor>();
-        var groups = Cluster(bins);
-        MergeNear(groups);
-        return Pick(groups, total, Math.Clamp(count, MinCount, MaxCount));
-    }
-
-    /// How far apart two colours look (OKLab, straight-line): about 0.02 is a just-visible step, black to white is 1.
-    public static double Distance(Color x, Color y) => Oklch.Distance(x, y);
-
-    /// Points of the picture together: a bin, or bins grouped. `R`, `G`, `B` are sums over the points; `L`, `A`, `Bo`
-    /// their mean in OKLab; `Top` the colour of the heaviest bin in it, which a flat area keeps exactly.
-    private sealed class Group
-    {
-        public double Weight, R, G, B, L, A, Bo, TopWeight;
-        public Color Top;
-
-        public Color Colour => TopWeight * 2 >= Weight ? Top : Color.FromRgb(Round(R / Weight), Round(G / Weight), Round(B / Weight));
-    }
-
-    /// Sample's grid for a picture: its step, where it starts across and down, and room for its points.
-    private static (int step, int x0, int y0, byte[] points) Grid(int width, int height)
-    {
-        int step = Math.Max(1, (int)Math.Ceiling(Math.Sqrt((double)width * height / MaxPoints)));
-        int x0 = Math.Max(0, Math.Min(step / 2, width - 1)), y0 = Math.Max(0, Math.Min(step / 2, height - 1));
-        static int Along(int size, int step, int start) => size <= start ? 0 : (size - 1 - start) / step + 1;
-        return (step, x0, y0, new byte[Along(width, step, x0) * Along(height, step, y0) * 4]);
-    }
-
-    /// One row's grid points copied to `points` from `at`; where the next row's go.
-    private static int Take(ReadOnlySpan<byte> row, int step, int x0, byte[] points, int at)
-    {
-        for (int x = x0 * 4; x < row.Length; x += step * 4, at += 4) row.Slice(x, 4).CopyTo(points.AsSpan(at));
-        return at;
-    }
-
-    /// The points binned (5 bits a channel), in bin order.
-    private static List<Group> Bins(ReadOnlySpan<byte> points)
-    {
-        var counts = new int[1 << 15];
-        var sums = new int[3 << 15];
-        for (int i = 0; i < points.Length; i += 4)
+        count = Math.Clamp(count, MinCount, MaxCount);
+        var pixels = MemoryMarshal.Cast<byte, uint>(points);
+        var palette = new List<PaletteColor>(count);
+        if (pixels.IsEmpty) return palette;
+        uint least = Any(pixels, Opaque) ? Opaque : Any(pixels, 1) ? 1u : 0u;
+        if (least == 0)
         {
-            if (points[i + 3] < 128) continue; // transparent: not part of the picture
-            int b = points[i], g = points[i + 1], r = points[i + 2];
-            int key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-            counts[key]++;
-            sums[key * 3] += r;
-            sums[key * 3 + 1] += g;
-            sums[key * 3 + 2] += b;
+            palette.Add(new PaletteColor(Mean(pixels), 1));
+            return palette;
         }
-        var bins = new List<Group>();
-        for (int key = 0; key < counts.Length; key++)
+        var colours = Colours(pixels, least);
+        int n = colours.Values.Length;
+        long total = 0;
+        var l = new double[n];
+        var a = new double[n];
+        var b = new double[n];
+        for (int i = 0; i < n; i++)
         {
-            if (counts[key] == 0) continue;
-            double n = counts[key], r = sums[key * 3], g = sums[key * 3 + 1], b = sums[key * 3 + 2];
-            var (l, a, bo) = Oklch.Lab(r / n, g / n, b / n);
-            bins.Add(new Group { Weight = n, R = r, G = g, B = b, L = l, A = a, Bo = bo, TopWeight = n, Top = Color.FromRgb(Round(r / n), Round(g / n), Round(b / n)) });
+            total += colours.Counts[i];
+            (l[i], a[i], b[i]) = Lab(colours.Values[i]);
         }
-        return bins;
+        var merger = new Merger(l, a, b, colours.Counts);
+        for (double t = Start; ; t *= Step)
+        {
+            merger.Run(t);
+            if ((merger.Real(Meaningful * total) >= count && (double)merger.Swallowed() / total <= Swallow) || t * Step < Floor) break;
+        }
+        foreach (var (at, merged) in merger.Largest(count, Speck * total))
+        {
+            uint v = colours.Values[at];
+            palette.Add(new PaletteColor(Color.FromRgb((byte)(v >> 16), (byte)(v >> 8), (byte)v), (double)merged / total));
+        }
+        return palette;
     }
 
-    /// k-means over the bins, each weighted by its points, from a fixed start; the groups that kept any bin.
-    private static List<Group> Cluster(List<Group> bins)
+    /// How far apart two colours are as the palette measures them (CIE76 ΔE): about 2.3 is a just-visible step, black
+    /// to white is 100.
+    public static double Distance(Color x, Color y)
     {
-        int k = Math.Min(Centres, bins.Count);
-        var centres = new List<(double l, double a, double b)>(k);
-        int first = 0;
-        for (int i = 1; i < bins.Count; i++)
-            if (bins[i].Weight > bins[first].Weight) first = i;
-        centres.Add((bins[first].L, bins[first].A, bins[first].Bo));
-        var near = new double[bins.Count]; // each bin's squared distance to its nearest centre so far
-        for (int i = 0; i < bins.Count; i++) near[i] = D2(bins[i], centres[0]);
-        while (centres.Count < k)
+        var (l1, a1, b1) = Lab((uint)(x.R << 16 | x.G << 8 | x.B));
+        var (l2, a2, b2) = Lab((uint)(y.R << 16 | y.G << 8 | y.B));
+        return Math.Sqrt((l1 - l2) * (l1 - l2) + (a1 - a2) * (a1 - a2) + (b1 - b2) * (b1 - b2));
+    }
+
+    /// Sample's cells for a picture: `Step` across and down, `Across` cells a band, `Bands` bands.
+    private readonly struct Grid
+    {
+        private readonly int width, height, step;
+        public readonly int Across, Bands;
+
+        public Grid(int width, int height)
         {
-            int far = -1;
-            double score = 0;
-            for (int i = 0; i < bins.Count; i++)
-                if (bins[i].Weight * near[i] > score)
-                {
-                    score = bins[i].Weight * near[i];
-                    far = i;
-                }
-            if (far < 0) break; // every bin sits on a centre
-            var c = (bins[far].L, bins[far].A, bins[far].Bo);
-            centres.Add(c);
-            for (int i = 0; i < bins.Count; i++) near[i] = Math.Min(near[i], D2(bins[i], c));
+            (this.width, this.height) = (width, height);
+            step = Math.Max(1, (int)Math.Ceiling(Math.Sqrt((double)width * height / MaxPoints)));
+            bool empty = width == 0 || height == 0;
+            Across = empty ? 0 : (width + step - 1) / step;
+            Bands = empty ? 0 : (height + step - 1) / step;
         }
-        var of = new int[bins.Count];
-        for (int round = 0; round < Rounds; round++)
+
+        public byte[] NewPoints() => new byte[Across * Bands * 4];
+
+        /// The row band `band` is read on (within the picture: the last band of a picture thinner than a step).
+        public int Row(int band) => Math.Min(band * step + Offset(unchecked(R2Start + R2Down * (uint)band)), height - 1);
+
+        /// Band `band`'s points copied from its row to `points` from `at`; where the next band's go.
+        public int Take(ReadOnlySpan<byte> row, int band, byte[] points, int at)
         {
-            bool moved = false;
-            for (int i = 0; i < bins.Count; i++)
+            var from = MemoryMarshal.Cast<byte, uint>(row); // a BGRA pixel at a time
+            var to = MemoryMarshal.Cast<byte, uint>(points.AsSpan(at, Across * 4));
+            uint r2 = unchecked(R2Start + R2Across * (uint)(band * Across)); // the sequence runs on across the bands
+            for (int cell = 0; cell < Across; cell++, r2 = unchecked(r2 + R2Across)) to[cell] = from[Math.Min(cell * step + Offset(r2), width - 1)];
+            return at + Across * 4;
+        }
+
+        /// A fraction (in 2³²nds) of the step, as a whole offset into the cell.
+        private int Offset(uint fraction) => (int)((ulong)fraction * (uint)step >> 32);
+    }
+
+    /// Whether any point is at least `alpha` opaque.
+    private static bool Any(ReadOnlySpan<uint> pixels, uint alpha)
+    {
+        foreach (uint p in pixels)
+            if (p >> 24 >= alpha) return true;
+        return false;
+    }
+
+    /// The mean colour of the points, each channel rounded half up.
+    private static Color Mean(ReadOnlySpan<uint> pixels)
+    {
+        long r = 0, g = 0, b = 0;
+        foreach (uint p in pixels)
+        {
+            r += p >> 16 & 0xFF;
+            g += p >> 8 & 0xFF;
+            b += p & 0xFF;
+        }
+        double n = pixels.Length;
+        return Color.FromRgb(Half(r / n), Half(g / n), Half(b / n));
+        static byte Half(double v) => (byte)Math.Floor(v + 0.5);
+    }
+
+    /// The exact colours (0xRRGGBB) of the points at least `least` opaque and how many points each, the most frequent
+    /// first (of as many, the lower value first); past BinFrom colours, their 6-bit bins instead (see BinFrom).
+    private static (uint[] Values, int[] Counts) Colours(ReadOnlySpan<uint> pixels, uint least)
+    {
+        // counted in an open-addressed table twice the points' size (a colour is never 0xFFFFFFFF, the empty mark)
+        const uint Empty = uint.MaxValue;
+        int size = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(16, pixels.Length * 2)), shift = 32 - BitOperations.Log2((uint)size);
+        var keys = new uint[size];
+        var tally = new int[size];
+        Array.Fill(keys, Empty);
+        int distinct = 0;
+        foreach (uint p in pixels)
+        {
+            if (p >> 24 < least) continue;
+            uint v = p & 0xFFFFFF;
+            int at = (int)(unchecked(v * 2654435769u) >> shift); // Fibonacci hashing: neighbouring colours spread apart
+            while (keys[at] != v)
             {
-                int best = 0;
-                double bestD = double.MaxValue;
-                for (int j = 0; j < centres.Count; j++)
+                if (keys[at] == Empty)
                 {
-                    double d = D2(bins[i], centres[j]);
-                    if (d < bestD)
-                    {
-                        bestD = d;
-                        best = j;
-                    }
+                    keys[at] = v;
+                    distinct++;
+                    break;
                 }
-                if (round == 0 || of[i] != best) moved = true;
-                of[i] = best;
+                at = (at + 1) & (size - 1);
             }
-            if (!moved) break;
-            var mean = new (double w, double l, double a, double b)[centres.Count];
-            for (int i = 0; i < bins.Count; i++)
+            tally[at]++;
+        }
+        var order = new long[distinct];
+        for (int at = 0, i = 0; at < size; at++)
+            if (keys[at] != Empty) order[i++] = Ordered(keys[at], tally[at]);
+        order = Sorted(order);
+        if (distinct > BinFrom)
+        {
+            // most frequent first already, so the first colour seen in a bin is the one it stands as
+            var slot = new int[1 << 18];
+            Array.Fill(slot, -1);
+            var values = new List<uint>();
+            var counts = new List<int>();
+            foreach (long o in order)
             {
-                var g = bins[i];
-                ref var m = ref mean[of[i]];
-                m.w += g.Weight;
-                m.l += g.L * g.Weight;
-                m.a += g.A * g.Weight;
-                m.b += g.Bo * g.Weight;
-            }
-            for (int j = 0; j < centres.Count; j++)
-                if (mean[j].w > 0) centres[j] = (mean[j].l / mean[j].w, mean[j].a / mean[j].w, mean[j].b / mean[j].w);
-        }
-        var at = new Group?[centres.Count];
-        for (int i = 0; i < bins.Count; i++)
-        {
-            if (at[of[i]] is { } g) Join(g, bins[i]);
-            else at[of[i]] = bins[i]; // the bins are not looked at again: the first one becomes its group
-        }
-        return at.OfType<Group>().ToList();
-    }
-
-    /// The two nearest groups made one while they are near-duplicates (under Merge apart), the nearest pair first.
-    private static void MergeNear(List<Group> groups)
-    {
-        while (true)
-        {
-            int a = -1, b = -1;
-            double best = Merge * Merge;
-            for (int i = 0; i < groups.Count; i++)
-                for (int j = i + 1; j < groups.Count; j++)
+                var (v, n) = Unordered(o);
+                int bin = (int)((v >> 18 & 63) << 12 | (v >> 10 & 63) << 6 | (v >> 2 & 63));
+                if (slot[bin] < 0)
                 {
-                    double d = D2(groups[i], groups[j]);
-                    if (d < best)
-                    {
-                        best = d;
-                        a = i;
-                        b = j;
-                    }
+                    slot[bin] = values.Count;
+                    values.Add(v);
+                    counts.Add(0);
                 }
-            if (a < 0) return;
-            Join(groups[a], groups[b]);
-            groups.RemoveAt(b);
+                counts[slot[bin]] += n;
+            }
+            order = new long[values.Count];
+            for (int i = 0; i < order.Length; i++) order[i] = Ordered(values[i], counts[i]);
+            order = Sorted(order);
         }
+        var outValues = new uint[order.Length];
+        var outCounts = new int[order.Length];
+        for (int i = 0; i < order.Length; i++) (outValues[i], outCounts[i]) = Unordered(order[i]);
+        return (outValues, outCounts);
     }
 
-    /// Up to `count` groups by share, specks left out. A dominant colour's shades, and a colour hardly apart from one
-    /// already taken (under Distinct), wait until all the others are taken, so a sky's steps of one blue do not fill
-    /// the palette. With 4 or more places the most vivid colour still missing, however small, takes the place of the
-    /// smallest dull colour that is one of another's shades: a sun on a sky.
-    private static List<PaletteColor> Pick(List<Group> groups, double total, int count)
+    /// A colour and its count as one number that sorts the most frequent first, then the lower value (counts are at most
+    /// the points, under 2³¹).
+    private static long Ordered(uint value, int count) => (long)(int.MaxValue - count) << 24 | value;
+
+    private static (uint Value, int Count) Unordered(long o) => ((uint)(o & 0xFFFFFF), int.MaxValue - (int)(o >> 24));
+
+    /// Ordered numbers sorted, Digit bits a pass from the lowest (a radix sort: several times quicker here than a
+    /// comparison sort of the ten thousand colours of a photo), only as far up as they differ.
+    private static long[] Sorted(long[] order)
     {
-        var chosen = new List<Group>();
-        var later = new List<Group>();
-        foreach (var g in groups.OrderByDescending(g => g.Weight))
+        const int Digit = 11;
+        long low = long.MaxValue, high = 0;
+        foreach (long o in order) (low, high) = (Math.Min(low, o), Math.Max(high, o));
+        int bits = order.Length < 2 ? 0 : 64 - BitOperations.LeadingZeroCount((ulong)(low ^ high));
+        var spare = new long[order.Length];
+        var start = new int[1 << Digit];
+        for (int shift = 0; shift < bits; shift += Digit)
         {
-            if (chosen.Count == count) break;
-            if (chosen.Count > 0 && g.Weight / total < Speck) break; // the rest are smaller still
-            bool shade = chosen.Exists(c => c.Weight / total >= Dominant && D2(c, g) < Shade * Shade);
-            if (shade || chosen.Exists(c => D2(c, g) < Distinct * Distinct)) later.Add(g);
-            else chosen.Add(g);
+            Array.Clear(start);
+            foreach (long o in order) start[(int)(o >> shift) & ((1 << Digit) - 1)]++;
+            for (int d = 0, sum = 0; d < start.Length; d++) (start[d], sum) = (sum, sum + start[d]);
+            foreach (long o in order) spare[start[(int)(o >> shift) & ((1 << Digit) - 1)]++] = o;
+            (order, spare) = (spare, order);
         }
-        chosen.AddRange(later.Take(count - chosen.Count));
-        if (count >= VividFrom) KeepVivid(groups, chosen, total);
-        return chosen.OrderByDescending(g => g.Weight).Select(g => new PaletteColor(g.Colour, g.Weight / total)).ToList();
+        return order;
     }
 
-    /// The most chromatic group not taken (VividChroma and VividShare at least, Shade or more from every colour taken)
-    /// in the place of the smallest dull taken colour (under VividChroma) within Shade of another taken one: a vivid
-    /// colour never gives its place, nor does the largest colour.
-    private static void KeepVivid(List<Group> groups, List<Group> chosen, double total)
+    /// The greedy merge at one tolerance after another over the colours (most frequent first). Each run puts the colours
+    /// in cells a tolerance wide on every axis, so a colour looks only at the 27 cells around its own: any colour within
+    /// the tolerance lies there, and which colours merge is the same as when every colour is looked at.
+    private sealed class Merger
     {
-        Group? vivid = null;
-        foreach (var g in groups)
+        private readonly double[] l, a, b, fromL, fromA, fromB; // the colours, and each one's place from the lowest
+        private readonly int[] counts, cell, members, kept, merged;
+        private readonly bool[] alive;
+        private readonly double spanL, spanA, spanB;
+        private int keptCount;
+
+        public Merger(double[] l, double[] a, double[] b, int[] counts)
         {
-            if (chosen.Contains(g) || g.Weight / total < VividShare || Chroma(g) < VividChroma) continue;
-            if (chosen.Exists(c => D2(c, g) < Shade * Shade)) continue;
-            if (vivid is null || Chroma(g) > Chroma(vivid) || (Chroma(g) == Chroma(vivid) && g.Weight > vivid.Weight)) vivid = g;
+            (this.l, this.a, this.b, this.counts) = (l, a, b, counts);
+            (fromL, spanL) = Offsets(l);
+            (fromA, spanA) = Offsets(a);
+            (fromB, spanB) = Offsets(b);
+            int n = counts.Length;
+            alive = new bool[n];
+            cell = new int[n];
+            members = new int[n];
+            kept = new int[n];
+            merged = new int[n];
         }
-        if (vivid is null) return;
-        Group? spare = null;
-        for (int i = 1; i < chosen.Count; i++)
+
+        /// The colours left at tolerance `t`, each with the points of those it took in.
+        public void Run(double t)
         {
-            var g = chosen[i];
-            if (Chroma(g) >= VividChroma || !chosen.Exists(c => c != g && D2(c, g) < Shade * Shade)) continue;
-            if (spare is null || g.Weight < spare.Weight) spare = g;
+            int n = counts.Length;
+            // cells a little wider than t, so rounding never puts two colours within t two cells apart
+            double per = 1 / (t * (1 + 1e-9));
+            int nl = (int)(spanL * per) + 1, na = (int)(spanA * per) + 1, nb = (int)(spanB * per) + 1;
+            var first = new int[nl * na * nb + 1];
+            for (int i = 0; i < n; i++)
+            {
+                cell[i] = ((int)(fromL[i] * per) * na + (int)(fromA[i] * per)) * nb + (int)(fromB[i] * per);
+                first[cell[i] + 1]++;
+            }
+            for (int c = 1; c < first.Length; c++) first[c] += first[c - 1];
+            var end = (int[])first.Clone(); // filled up to each cell's end, then kept at the end of the colours still in it
+            for (int i = 0; i < n; i++) members[end[cell[i]]++] = i; // each cell's colours most frequent first
+            Array.Fill(alive, true);
+            double t2 = t * t;
+            keptCount = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (!alive[i]) continue;
+                int sum = counts[i], c = cell[i], cb = c % nb, ca = c / nb % na, cl = c / nb / na;
+                for (int x = Math.Max(0, cl - 1); x <= Math.Min(nl - 1, cl + 1); x++)
+                    for (int y = Math.Max(0, ca - 1); y <= Math.Min(na - 1, ca + 1); y++)
+                        for (int z = Math.Max(0, cb - 1); z <= Math.Min(nb - 1, cb + 1); z++)
+                        {
+                            // the colours of the cell looked at, those taken in and those already kept dropped from it as
+                            // it is read (no later colour needs them), so the next look reads fewer
+                            int near = (x * na + y) * nb + z, still = first[near];
+                            for (int k = first[near]; k < end[near]; k++)
+                            {
+                                int j = members[k];
+                                if (j <= i || !alive[j]) continue;
+                                double dl = l[j] - l[i], da = a[j] - a[i], db = b[j] - b[i];
+                                if (dl * dl + da * da + db * db < t2)
+                                {
+                                    alive[j] = false;
+                                    sum += counts[j];
+                                }
+                                else members[still++] = j;
+                            }
+                            end[near] = still;
+                        }
+                kept[keptCount] = i;
+                merged[keptCount++] = sum;
+            }
         }
-        if (spare is not null) chosen[chosen.IndexOf(spare)] = vivid;
+
+        /// How many colours left hold at least `points`.
+        public int Real(double points)
+        {
+            int real = 0;
+            for (int k = 0; k < keptCount; k++)
+                if (merged[k] >= points) real++;
+            return real;
+        }
+
+        /// The points the largest colour left (the more frequent of equals) took in from others.
+        public int Swallowed()
+        {
+            int top = 0;
+            for (int k = 1; k < keptCount; k++)
+                if (merged[k] > merged[top]) top = k;
+            return merged[top] - counts[kept[top]];
+        }
+
+        /// Up to `count` of the colours left, the largest first (of equals, the more frequent), those under `speck` points
+        /// left out but the largest always kept: each one's index and points.
+        public List<(int At, int Merged)> Largest(int count, double speck)
+        {
+            var order = new long[keptCount];
+            for (int k = 0; k < keptCount; k++) order[k] = (long)(int.MaxValue - merged[k]) << 31 | (uint)k;
+            Array.Sort(order);
+            var largest = new List<(int, int)>(count);
+            foreach (long o in order)
+            {
+                int k = (int)(o & int.MaxValue);
+                if (largest.Count == count || (largest.Count > 0 && merged[k] < speck)) break;
+                largest.Add((kept[k], merged[k]));
+            }
+            return largest;
+        }
+
+        /// Each value less the lowest, and how far the highest is from it.
+        private static (double[] From, double Span) Offsets(double[] v)
+        {
+            double min = double.MaxValue, max = double.MinValue;
+            foreach (double x in v) (min, max) = (Math.Min(min, x), Math.Max(max, x));
+            var from = new double[v.Length];
+            for (int i = 0; i < v.Length; i++) from[i] = v[i] - min;
+            return (from, max - min);
+        }
     }
 
-    private static double Chroma(Group g) => Math.Sqrt(g.A * g.A + g.Bo * g.Bo);
-
-    /// `from`'s points added to `into`: weights and sums add up, OKLab is their weighted mean, the heavier top stays.
-    private static void Join(Group into, Group from)
+    /// A 0xRRGGBB colour in CIE L*a*b* (D65), in extcolors' steps and order of operations.
+    private static (double L, double A, double B) Lab(uint v)
     {
-        double w = into.Weight + from.Weight;
-        into.L = (into.L * into.Weight + from.L * from.Weight) / w;
-        into.A = (into.A * into.Weight + from.A * from.Weight) / w;
-        into.Bo = (into.Bo * into.Weight + from.Bo * from.Weight) / w;
-        into.R += from.R;
-        into.G += from.G;
-        into.B += from.B;
-        into.Weight = w;
-        if (from.TopWeight > into.TopWeight)
-        {
-            into.TopWeight = from.TopWeight;
-            into.Top = from.Top;
-        }
+        const double Eps = 216.0 / 24389.0, Kappa = 24389.0 / 27.0;
+        double r = Linear[v >> 16 & 0xFF], g = Linear[v >> 8 & 0xFF], b = Linear[v & 0xFF];
+        double fx = F((r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047);
+        double fy = F(r * 0.2126729 + g * 0.7151522 + b * 0.0721750);
+        double fz = F((r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883);
+        return (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz));
+        static double F(double t) => t > Eps ? Math.Cbrt(t) : (Kappa * t + 16.0) / 116.0;
     }
 
-    private static double D2(Group g, (double l, double a, double b) c) => (g.L - c.l) * (g.L - c.l) + (g.A - c.a) * (g.A - c.a) + (g.Bo - c.b) * (g.Bo - c.b);
-
-    private static double D2(Group g, Group h) => D2(g, (h.L, h.A, h.Bo));
-
-    private static byte Round(double v) => (byte)Math.Clamp(Math.Round(v), 0, 255);
+    private static double[] MakeLinear()
+    {
+        var linear = new double[256];
+        for (int i = 0; i < 256; i++)
+        {
+            double x = i / 255.0;
+            linear[i] = x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4);
+        }
+        return linear;
+    }
 }
