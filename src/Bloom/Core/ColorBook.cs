@@ -193,56 +193,22 @@ internal sealed partial class ColorBook
     }
 
     // ── gradients ───────────────────────────────────────────────────────────────────────────────
-    /// The gradient as CSS, mixed in OKLCH (CSS Color 4, in every current browser) as Brush draws it.
+    /// The gradient as CSS's plain linear-gradient, mixed in sRGB as Brush draws it.
     public static string Css(IReadOnlyList<Color> stops, int angle = 135)
     {
         var parts = stops.Select((c, i) => $"{Hex(c)} {Math.Round(100.0 * i / Math.Max(1, stops.Count - 1))}%");
-        return $"linear-gradient({angle}deg in oklch, {string.Join(", ", parts)})";
+        return $"linear-gradient({angle}deg, {string.Join(", ", parts)})";
     }
 
-    /// The gradient through `stops`, evenly spaced, as CSS draws it `in oklch`. WPF mixes neighbouring stops in sRGB,
-    /// which between far hues runs through gray (blue to yellow is #808080 halfway), so between each pair of stops the
-    /// OKLCH colours are added wherever the sRGB mix would be more than GradientTolerance off them.
+    /// The gradient through `stops`, evenly spaced, mixed in sRGB: the way CSS draws it by default and design tools do
+    /// with the same colours, so what is copied looks the same wherever it goes, uiGradients' as their authors made them.
+    /// The colours themselves are chosen in OKLCH (Suggest).
     public static LinearGradientBrush Brush(IReadOnlyList<Color> stops)
     {
         var b = new LinearGradientBrush { StartPoint = new System.Windows.Point(0, 0), EndPoint = new System.Windows.Point(1, 1) };
-        int last = Math.Max(1, stops.Count - 1);
-        for (int i = 0; i < stops.Count; i++)
-        {
-            b.GradientStops.Add(new GradientStop(stops[i], (double)i / last));
-            if (i + 1 < stops.Count) AddOklchStops(b.GradientStops, stops[i], stops[i + 1], (double)i / last, (double)(i + 1) / last);
-        }
+        for (int i = 0; i < stops.Count; i++) b.GradientStops.Add(new GradientStop(stops[i], (double)i / Math.Max(1, stops.Count - 1)));
         b.Freeze();
         return b;
-    }
-
-    /// How far (OKLab) WPF's sRGB mix may stray from the OKLCH gradient: half a just-visible step.
-    private const double GradientTolerance = 0.01;
-
-    /// Halvings of one stretch at most. Only where the OKLCH path bends sharply are they all used: pure blue to yellow
-    /// halves 6 times next to the blue and adds 10 colours in all; most pairs add 3 to 7.
-    private const int GradientDepth = 6;
-
-    /// Between `a` (at `from`) and `b` (at `to`): the OKLCH colour halfway is added when the sRGB mix of the two ends
-    /// is off it, and each half looked at again the same way.
-    private static void AddOklchStops(GradientStopCollection into, Color a, Color b, double from, double to)
-    {
-        var la = Oklch.From(a);
-        var lb = Oklch.From(b);
-        void Part(double t0, Color c0, double t1, Color c1, int depth)
-        {
-            double tm = (t0 + t1) / 2;
-            var (l, c, h) = Oklch.Between(la, lb, tm);
-            var mid = Oklch.Map(l, c, h);
-            var (ml, ma, mb) = Oklch.Lab(mid);
-            var (xl, xa, xb) = Oklch.Lab((c0.R + c1.R) / 2.0, (c0.G + c1.G) / 2.0, (c0.B + c1.B) / 2.0);
-            double off = Math.Sqrt((ml - xl) * (ml - xl) + (ma - xa) * (ma - xa) + (mb - xb) * (mb - xb));
-            if (off <= GradientTolerance || depth >= GradientDepth) return;
-            Part(t0, c0, tm, mid, depth + 1);
-            into.Add(new GradientStop(mid, from + (to - from) * tm));
-            Part(tm, mid, t1, c1, depth + 1);
-        }
-        Part(0, a, 1, b, 0);
     }
 
     /// A palette as even stripes, left to right, with hard edges (its row's swatch).
@@ -261,7 +227,8 @@ internal sealed partial class ColorBook
     /// Gradients made from one colour: its neighbours, lighter and deeper, its opposite, toward sunset or sea, pastel.
     /// Made in OKLCH, where one lightness looks equally light in every hue: a colour's partners (its neighbours, its
     /// opposite, the triad) keep its lightness and chroma and only turn, so none looks brighter or duller than it does
-    /// in HSL (where a yellow's opposite blue is far darker); what sRGB cannot show is brought in as CSS does.
+    /// in HSL (where a yellow's opposite blue is far darker), except where a yellow would look olive (Murky); what sRGB
+    /// cannot show is brought in as CSS does.
     public static List<(string name, string about, Color[] stops)> Suggest(Color c)
     {
         var (l, chroma, h) = Oklch.From(c);
@@ -276,7 +243,7 @@ internal sealed partial class ColorBook
             return list;
         }
         double pc = Math.Max(chroma, PartnerChroma);
-        Color Turned(double hue) => Oklch.Map(l, pc, hue);
+        Color Turned(double hue) => Oklch.Map(Murky(hue) && !Murky(h) ? Math.Max(l, MurkyLight) : l, pc, hue);
         list.Add((Tr("같은 계열", "Analogous"), Tr("색상환 이웃 사이 (±25°)", "Adjacent on the color wheel (±25°)"), new[] { Turned(h - 25), Turned(h + 25) }));
         list.Add((Tr("밝게 → 이 색", "Light → This Color"), Tr("같은 색의 밝은 쪽에서", "From a lighter tint of this color"), new[] { Oklch.Map(Math.Min(l + ToneStep, 0.95), chroma * 0.7, h), c }));
         list.Add((Tr("이 색 → 깊게", "This Color → Deep"), Tr("같은 색의 어두운 쪽으로", "To a deeper shade of this color"), new[] { c, Oklch.Map(Math.Max(l - ToneStep, 0.2), pc, Deepened(h)) }));
@@ -299,6 +266,17 @@ internal sealed partial class ColorBook
 
     /// A gray's tints: a little chroma toward blue or toward warm.
     private const double TintChroma = 0.03, CoolHue = 250, WarmHue = 60;
+
+    /// Hues from amber to yellow-green look brown or olive under MurkyLight, though as light as the colour: a partner
+    /// turned into them (a pink's triad, a blue's opposite) is lifted to MurkyLight, where they look yellow and amber.
+    /// A colour of those hues itself keeps its partners at its lightness (an olive's neighbours stay olive).
+    private const double MurkyFrom = 60, MurkyTo = 130, MurkyLight = 0.8;
+
+    private static bool Murky(double hue)
+    {
+        double h = ((hue % 360) + 360) % 360;
+        return h >= MurkyFrom && h < MurkyTo;
+    }
 
     /// Opposite hues meet at 180°; a half degree less fixes which way round a gradient between them turns.
     private const double Opposite = 179.5;
@@ -351,19 +329,8 @@ internal sealed partial class ColorBook
     /// The presets nearest the colour: by OKLab distance to the line between each preset's two ends, so lightness and
     /// chroma count as much as hue (a dark colour meets a preset's dark end, not a pale preset of its hue), and a colour
     /// midway along a preset is as near as one at its end.
-    public static IEnumerable<(string name, Color a, Color b)> PresetsNear(Color c, int count)
-    {
-        var p = Oklch.Lab(c);
-        return Presets.OrderBy(x => ToSegment(p, Oklch.Lab(x.a), Oklch.Lab(x.b))).Take(count);
-    }
-
-    private static double ToSegment((double l, double a, double b) p, (double l, double a, double b) s, (double l, double a, double b) e)
-    {
-        double dl = e.l - s.l, da = e.a - s.a, db = e.b - s.b, len2 = dl * dl + da * da + db * db;
-        double t = len2 == 0 ? 0 : Math.Clamp(((p.l - s.l) * dl + (p.a - s.a) * da + (p.b - s.b) * db) / len2, 0, 1);
-        double x = p.l - (s.l + t * dl), y = p.a - (s.a + t * da), z = p.b - (s.b + t * db);
-        return Math.Sqrt(x * x + y * y + z * z);
-    }
+    public static IEnumerable<(string name, Color a, Color b)> PresetsNear(Color c, int count) =>
+        Presets.OrderBy(x => Oklch.ToPath(c, new[] { x.a, x.b })).Take(count);
 }
 
 /// One palette kept in colors.json: its colours (HEX) and their shares, the largest first; the count asked for; when its

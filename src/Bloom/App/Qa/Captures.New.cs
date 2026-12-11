@@ -236,6 +236,17 @@ internal static partial class Captures
         w.ScrollForQa(330);
         await Task.Delay(300);
         await Snap(w, dir, "dark-c05-color-scrolled");
+        // a pink's triad (its yellow-green end lifted out of olive), then the first of the uiGradients near it
+        await Shot(w, dir, "dark-c06-color-pink", Mode.Color, "#e05a8a", 800);
+        foreach (var (shot, row) in new[] { ("dark-c07-triad", "grad:#E05A8A:4"), ("dark-c08-uigradients", "uigradients:") })
+        {
+            var ids = w.ResultIdsForQa();
+            int at = ids.FindIndex(id => id.StartsWith(row, StringComparison.Ordinal)), from = w.Selected is { } sel ? ids.IndexOf(sel.Id) : 0;
+            if (at < 0) continue;
+            w.MoveForQa(at - from);
+            await Task.Delay(300);
+            await Snap(w, dir, shot);
+        }
 
         // the alarm card, drawn without showing it (it would sit on the user's screen and ring)
         foreach (string theme in new[] { "dark", "light" })

@@ -351,6 +351,8 @@ Google レンズでの翻訳では、翻訳範囲の画面の画像を Chrome �
 
 デザインラボの Extract Taste は Julien Thibeaut の extract-taste から取り入れたページスクリプトとキャンバステンプレートを使い、Device Frames は同じ作者の device-frames にある寸法に沿って描きます。どちらも MIT ライセンスで、全文は [third_party/ExtractTaste](third_party/ExtractTaste) と [third_party/DeviceFrames](third_party/DeviceFrames) にあります。
 
+カラーピッカーでは Indrashish Ghosh の uiGradients にあるグラデーションをおすすめしています。uiGradients は MIT ライセンスで、全文は [third_party/uiGradients](third_party/uiGradients) にあります。
+
 `src/Bloom/Assets/Logos` にある OpenAI と Anthropic のロゴは各社の商標で、MIT ライセンスの対象外です。Bloom は AI の使用量のアカウントがどのサービスのものかを示すためだけに表示しています。
 
 Bloom は非公式の個人プロジェクトで、Anthropic、OpenAI、voidtools、Raycast とは関係ありません。

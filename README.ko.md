@@ -344,6 +344,8 @@ Google 렌즈 번역은 번역 범위의 화면 이미지를 Chrome의 렌즈 �
 
 디자인 실험실의 Extract Taste는 Julien Thibeaut의 extract-taste에서 가져온 페이지 스크립트와 캔버스 틀을 쓰고, Device Frames는 같은 저자의 device-frames에 적힌 치수를 따라 그립니다. 둘 다 MIT 라이선스이고, 전문은 [third_party/ExtractTaste](third_party/ExtractTaste)와 [third_party/DeviceFrames](third_party/DeviceFrames)에 있습니다.
 
+컬러 피커는 Indrashish Ghosh의 uiGradients에서 가져온 그라데이션을 추천합니다. uiGradients는 MIT 라이선스이고, 전문은 [third_party/uiGradients](third_party/uiGradients)에 있습니다.
+
 AI 사용량에 나오는 OpenAI와 Anthropic 로고는 각 회사의 상표이며 MIT 라이선스에 포함되지 않습니다.
 
 Bloom은 Anthropic, OpenAI, voidtools, Raycast와 관련 없는 비공식 개인 프로젝트입니다.

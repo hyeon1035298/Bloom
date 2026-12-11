@@ -351,6 +351,8 @@ Bloom Lens 的文字识别使用 PaddlePaddle 的 PaddleOCR PP-OCRv5 模型。Bl
 
 设计实验室的 Extract Taste 采用了 Julien Thibeaut 的 extract-taste 页面脚本和画布模板，Device Frames 则按同一作者 device-frames 里给出的尺寸绘制。两者均使用 MIT 许可证，完整文本位于 [third_party/ExtractTaste](third_party/ExtractTaste) 和 [third_party/DeviceFrames](third_party/DeviceFrames)。
 
+取色器的渐变推荐来自 Indrashish Ghosh 的 uiGradients。uiGradients 使用 MIT 许可证，完整文本位于 [third_party/uiGradients](third_party/uiGradients)。
+
 `src/Bloom/Assets/Logos` 中的 OpenAI 和 Anthropic 标志是其各自所有者的商标，不在 MIT 许可证范围内。Bloom 只用它们标明 AI 用量账户属于哪个服务。
 
 Bloom 是非官方的个人项目，与 Anthropic、OpenAI、voidtools 和 Raycast 无关。

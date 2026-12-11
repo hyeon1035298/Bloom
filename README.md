@@ -351,6 +351,8 @@ Google Lens translation sends an image of the translation area to the same addre
 
 Design Lab's Extract Taste uses the page script and canvas template from Julien Thibeaut's extract-taste, and Device Frames draws using the dimensions from the same author's device-frames. Both are under the MIT license, and the full license texts are in [third_party/ExtractTaste](third_party/ExtractTaste) and [third_party/DeviceFrames](third_party/DeviceFrames).
 
+The color picker suggests gradients from Indrashish Ghosh's uiGradients, which is under the MIT license. The full license text is in [third_party/uiGradients](third_party/uiGradients).
+
 The OpenAI and Anthropic logos in `src/Bloom/Assets/Logos` are trademarks of their owners and are not covered by the MIT license. Bloom shows them only to mark which service an AI usage account belongs to.
 
 Bloom is an unofficial personal project, not affiliated with Anthropic, OpenAI, voidtools or Raycast.

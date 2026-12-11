@@ -194,8 +194,8 @@ internal sealed partial class Engine
         return sections;
     }
 
-    /// The gradients made from a colour and Bloom's presets near it: the colour view's, and the palette view's for the
-    /// swatch picked.
+    /// The gradients made from a colour, Bloom's presets near it and the uiGradients near it: the colour view's, and the
+    /// palette view's for the swatch picked.
     private List<Section> Suggestions(Color c)
     {
         string key = ColorBook.Hex(c);
@@ -206,8 +206,14 @@ internal sealed partial class Engine
         var named = new Section(Tr("어울리는 프리셋", "Matching Presets"));
         foreach (var (name, a, b) in ColorBook.PresetsNear(c, 4)) named.Items.Add(GradientItem("preset:" + name, name, Tr("Bloom 프리셋", "Bloom preset"), new[] { a, b }));
         if (named.Items.Count > 0) sections.Add(named);
+        var collected = new Section(UiGradients.Name);
+        foreach (var (name, stops) in UiGradients.Near(c, UiGradientsShown)) collected.Items.Add(GradientItem("uigradients:" + name, name, UiGradients.Name, stops));
+        if (collected.Items.Count > 0) sections.Add(collected);
         return sections;
     }
+
+    /// How many of the uiGradients nearest the colour the colour view lists.
+    private const int UiGradientsShown = 6;
 
     /// A colour typed on the search line: "#ff5a8a" → its swatch, Enter opens the colour view.
     private Section? TypedColor(string text)

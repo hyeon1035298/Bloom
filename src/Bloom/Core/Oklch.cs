@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Media;
 
 namespace Bloom.Core;
@@ -10,10 +11,6 @@ internal static class Oklch
 {
     /// About the smallest difference anyone sees, as an OKLab distance; CSS Color 4 maps colours into sRGB within it.
     public const double JustNoticeable = 0.02;
-
-    /// Under this chroma a colour has no hue to speak of (a gray made of equal channels): an interpolation takes the
-    /// other end's hue, as CSS treats such a hue as missing.
-    public const double Achromatic = 1e-4;
 
     public static (double l, double c, double h) From(Color color)
     {
@@ -33,6 +30,25 @@ internal static class Oklch
         var (l1, a1, b1) = Lab(x);
         var (l2, a2, b2) = Lab(y);
         return Math.Sqrt((l1 - l2) * (l1 - l2) + (a1 - a2) * (a1 - a2) + (b1 - b2) * (b1 - b2));
+    }
+
+    /// How far a colour is from a gradient (OKLab): its distance to the nearest point of the straight lines between the
+    /// gradient's neighbouring colours, so a colour midway along one is as near as one at an end.
+    public static double ToPath(Color c, IReadOnlyList<Color> stops)
+    {
+        var p = Lab(c);
+        if (stops.Count == 1) return Distance(c, stops[0]);
+        double nearest = double.MaxValue;
+        for (int i = 0; i + 1 < stops.Count; i++) nearest = Math.Min(nearest, ToSegment(p, Lab(stops[i]), Lab(stops[i + 1])));
+        return nearest;
+    }
+
+    private static double ToSegment((double l, double a, double b) p, (double l, double a, double b) s, (double l, double a, double b) e)
+    {
+        double dl = e.l - s.l, da = e.a - s.a, db = e.b - s.b, len2 = dl * dl + da * da + db * db;
+        double t = len2 == 0 ? 0 : Math.Clamp(((p.l - s.l) * dl + (p.a - s.a) * da + (p.b - s.b) * db) / len2, 0, 1);
+        double x = p.l - (s.l + t * dl), y = p.a - (s.a + t * da), z = p.b - (s.b + t * db);
+        return Math.Sqrt(x * x + y * y + z * z);
     }
 
     /// The sRGB colour at (l, c, h). Where that chroma is past what sRGB can show at this lightness, the most chroma it
@@ -82,18 +98,6 @@ internal static class Oklch
         }
         Fits(l, lo, h, out rgb);
         return Bytes(rgb);
-    }
-
-    /// The colour `t` of the way (0-1) from `a` to `b` in OKLCH, the hue taking the shorter way round as CSS's default
-    /// does (exactly opposite hues go the increasing way); a gray end takes the other end's hue.
-    public static (double l, double c, double h) Between((double l, double c, double h) a, (double l, double c, double h) b, double t)
-    {
-        double ha = a.c < Achromatic ? b.h : a.h, hb = b.c < Achromatic ? a.h : b.h;
-        double turn = hb - ha;
-        if (turn > 180) turn -= 360;
-        else if (turn < -180) turn += 360;
-        double h = (ha + turn * t) % 360;
-        return (a.l + (b.l - a.l) * t, a.c + (b.c - a.c) * t, h < 0 ? h + 360 : h);
     }
 
     /// Halvings of the chroma when a colour is out of sRGB: 2^-20 of it, far under one step of a byte.
