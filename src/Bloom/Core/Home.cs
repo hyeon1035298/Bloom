@@ -55,6 +55,7 @@ internal static class Home
         ("threads", Tr("최근 AI 채팅", "Recent AI chats"), Tr("이어 가기 좋은 대화", "Recent AI chats to continue"), G.Chat, false, 3, 1),
         ("notes", Tr("메모", "Notes"), Tr("최근 메모 · 누르면 메모 창에서 열림 · 새 메모", "Recent notes · Click to open in Notes window · New note"), G.Document, false, 3, 1),
         ("player", Tr("플레이어", "Player"), Tr("지금 재생 중인 곡과 이전 · 재생 · 다음 · Bloom이 재생하지 않으면 다른 앱의 곡", "Now playing track and playback controls · Shows media from other apps when Bloom is idle"), Music.PlayerGlyph.Music, false, 0, 1),
+        ("boards", Tr("보드", "Boards"), Tr("최근 보드 · 누르면 보드 창에서 열림 · 새 보드", "Recent boards · Click to open in a board window · New board"), G.Board, false, 3, 1),
         ("commands", Tr("명령", "Command"), Tr("Bloom의 기능 목록", "List of Bloom features and commands"), G.Settings, true, 0, 1),
         // 디자인 실험실 (Ui\Lab\LabHomeBlocks.cs): its block and one per experiment, all off until added
         (LabHomeBlocks.Lab, Tr("디자인 실험실", "Design Lab"), Tr("4가지 실험 시작 버튼과 최근 실험", "Start buttons for the four experiments and recent ones"), G.Palette, false, LabHomeBlocks.RecentCount, 1),
@@ -78,6 +79,7 @@ internal static class Home
         "cmd:threads" => "threads",
         "cmd:notes" => "notes",
         "cmd:player" => "player",
+        "cmd:board" => "boards",
         _ => null,
     };
 

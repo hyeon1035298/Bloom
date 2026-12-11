@@ -1,0 +1,54 @@
+// Builds viewer.html, the one self-contained page BoardHostServer serves at /b/<boardId>, from src/:
+//   src/shell.html   the page with /*{{CSS}}*/ and /*{{JS}}*/ slots
+//   src/styles.css   all the styles
+//   src/js/NN-*.js   the script, joined in name order inside one function scope
+// No dependency, no network, no timestamp: the same sources always give the same bytes.
+// The page is made to run under `script-src 'nonce-…'` with no 'unsafe-inline': it holds the text <script> exactly
+// once (BoardHostServer puts the response's nonce there) and no inline event handler; the build fails otherwise.
+// usage: node build_viewer.mjs            writes viewer.html and prints its size and SHA-256
+//        node build_viewer.mjs --check    exit 1 when viewer.html is not what the sources build now
+import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const src = join(here, "src");
+const read = (p) => readFileSync(p, "utf8").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+
+export function build() {
+  const shell = read(join(src, "shell.html"));
+  const css = read(join(src, "styles.css")).trim();
+  const files = readdirSync(join(src, "js")).filter((f) => /^\d\d-[\w-]+\.js$/.test(f)).sort();
+  const js = files.map((f) => `/* ---- ${f} ---- */\n${read(join(src, "js", f)).trim()}`).join("\n\n");
+  const fail = (m) => { throw new Error("build_viewer: " + m); };
+  if (/<\/script/i.test(js)) fail("the script holds a closing script tag");
+  if (/<\/style/i.test(css)) fail("the styles hold a closing style tag");
+  for (const [name, text] of [["styles.css", css], ["js", js], ["shell.html", shell]]) {
+    if (/@import|url\(\s*["']?(?:https?:)?\/\//i.test(text)) fail(`${name} points outside the page`);
+    if (/<(?:link|script|img|iframe)\b[^>]*\b(?:src|href)\s*=\s*(?!["']?data:)/i.test(text)) fail(`${name} loads a file`);
+  }
+  if (!shell.includes("/*{{CSS}}*/") || !shell.includes("/*{{JS}}*/")) fail("shell.html lost a slot");
+  if (!shell.includes("<script>\n/*{{JS}}*/\n</script>")) fail("shell.html must hold the script slot in a bare <script> tag");
+  for (const [name, text] of [["js", js], ["shell.html", shell]]) {
+    if (/<[a-z][^<>]*\son[a-z]+\s*=\s*["'`]/i.test(text)) fail(`${name} holds an inline event handler (an on…= attribute)`);
+    if (/\bjavascript:/i.test(text)) fail(`${name} holds a javascript: address`);
+  }
+  if (/setAttribute\(\s*["'`]on/i.test(js) || /\b(?:eval|Function)\s*\(/.test(js) || /set(?:Timeout|Interval)\(\s*["'`]/.test(js)) fail("the script makes script from text (an on… attribute, eval, Function or a timer string)");
+  const html = shell.replace("/*{{CSS}}*/", () => css).replace("/*{{JS}}*/", () => `(() => {\n"use strict";\n${js}\n})();`);
+  if (html.split("<script>").length !== 2 || (html.match(/<script\b/gi) || []).length !== 1) fail("the page must hold exactly one <script> tag, written <script>: the host stamps its nonce there");
+  return { html, files };
+}
+
+const out = join(here, "viewer.html");
+const { html, files } = build();
+const bytes = Buffer.from(html, "utf8");
+const sha = createHash("sha256").update(bytes).digest("hex");
+if (process.argv.includes("--check")) {
+  const same = existsSync(out) && readFileSync(out).equals(bytes);
+  console.log(same ? `viewer.html is current (${bytes.length} bytes, sha256 ${sha})` : "viewer.html is STALE: run node build_viewer.mjs");
+  process.exit(same ? 0 : 1);
+}
+writeFileSync(out, bytes);
+console.log(`viewer.html  ${bytes.length} bytes (${(bytes.length / 1024).toFixed(1)} KB)  sha256 ${sha}`);
+console.log(`  from shell.html + styles.css + ${files.length} scripts: ${files.join(", ")}`);

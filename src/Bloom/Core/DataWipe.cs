@@ -201,6 +201,9 @@ internal static class DataParts
     /// (lab\engines) stays.
     public static string[] Lab => Enum.GetValues<LabKind>().Select(k => L(Path.Combine("lab", k.Key()))).Append(L(@"lab\browser-profile")).ToArray();
     public static string[] Playlists => new[] { Paths.In("playlists") };
+    /// The boards (each its board.json, ops, chat and assets), the deleted ones (.trash) and a share's uploads in
+    /// waiting (.share); a board kept in a folder the user picked is only listed here.
+    public static string[] Boards => new[] { L("boards") };
     public static string Recovered => Paths.In("recovered");
     public static string[] Logs => new[] { Paths.In("log.txt"), Paths.In("log.old.txt"), Paths.In("memory.txt") };
     public static string[] Tokens => new[] { L("tokens") };

@@ -38,11 +38,18 @@ internal static class Program
     ///       stdin/stdout, ending with that Bloom or a minute unused; nothing else starts).
     ///       --everything-run <Everything.exe> <args…> (started by Bloom: that Everything started, then this process ends,
     ///       so Everything does not run as Bloom's child; nothing else starts).
+    ///       --board-mcp [<pipe>] (started by an agent: the "bloom-board" MCP server, carried to the running Bloom's board
+    ///       pipe, apart from --mcp's; nothing else starts).
+    ///       bloom://board/join?… or --open <board share link> (a shared board: handed to the running Bloom, else Bloom
+    ///       starts in the tray with it open, as --open does with a file); --open <file.bloomboard> (a new board from it).
     [STAThread]
     private static int Main(string[] args)
     {
         // Claude Code or Codex starting Bloom's MCP server: a relay to the running Bloom, before anything else
         if (args.Length is 2 or 3 && args[0] == "--mcp") return App.Mcp.McpBridge.Run(args[1], args.Length == 3 ? args[2] : null);
+        // an agent starting the board MCP (Board\Mcp\BoardMcpBridge.cs): a relay to the running Bloom's board pipe, which
+        // is not the pc tool's (ADR 0003); no pipe named: the installed Bloom's
+        if (args.Length is 1 or 2 && args[0] == Board.App.BoardAiCoordinator.BoardMcpFlag) return Board.Mcp.BoardMcpBridge.Run(args.Length == 2 ? args[1] : null);
         if (args.Length == 5 && args[0] == "--mcp-proxy") return App.Mcp.McpProxy.Run(args[1], args[2], args[3], args[4]);
         // a notice card's click asking which console window a CLI runs in (Native\SessionWindow.cs): this run attaches to
         // that console instead of the running Bloom, answers in its exit code and ends
@@ -229,6 +236,7 @@ internal static class Program
                     break;
                 default:
                     if (a.StartsWith("--display=", StringComparison.Ordinal) && int.TryParse(a["--display=".Length..], out int d)) opt.Display = d;
+                    else if (a.StartsWith(Board.Host.ShareLink.JoinPrefix, StringComparison.OrdinalIgnoreCase)) opt.BoardLink = a;
                     break;
             }
         }
@@ -243,6 +251,7 @@ internal static class Program
         // the QA run that started this one is over and no one is there for the first-run screens: its part done, it ends
         if (opt.AfterUnattended) return 0;
 
+        if (BoardLinkHandoff.IsLink(opt.Open)) (opt.BoardLink, opt.Open) = (opt.Open, null); // a share link, not a file
         opt.Open = FullPath(opt.Open); // from the folder it was started in (this process moves to the home folder below)
 
         string id = Paths.InstanceId;
@@ -269,6 +278,32 @@ internal static class Program
                 if (clock.ElapsedMilliseconds > 30000)
                 {
                     DocHandoff.Tell(doc, Tr("Bloom이 30초 안에 준비되지 않았습니다", "Bloom was not ready within 30 seconds"));
+                    return 6;
+                }
+                Thread.Sleep(150);
+                first = Take(mutex);
+            }
+        }
+        if (!first && opt.BoardLink is { } boardLink && !quit)
+        {
+            // a shared board, handed over as a file is above (the link holds the share's key: it is never logged or shown)
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!first)
+            {
+                switch (BoardLinkHandoff.Send(BoardLinkHandoff.Pipe, boardLink))
+                {
+                    case LinePipe.Answer.Done:
+                        return 0;
+                    case LinePipe.Answer.Refused:
+                        BoardLinkHandoff.Tell(BoardLinkHandoff.Refused);
+                        return 5;
+                    case LinePipe.Answer.Silent:
+                        BoardLinkHandoff.Tell(Tr("실행 중인 Bloom이 응답하지 않았습니다", "The running instance of Bloom did not respond"));
+                        return 7;
+                }
+                if (clock.ElapsedMilliseconds > 30000)
+                {
+                    BoardLinkHandoff.Tell(Tr("Bloom이 30초 안에 준비되지 않았습니다", "Bloom was not ready within 30 seconds"));
                     return 6;
                 }
                 Thread.Sleep(150);
@@ -367,6 +402,7 @@ internal static class Program
         {
             // first: a start handing a file over waits for this pipe; what it hands over opens once the start is done
             DocHandoff.Listen(DocHandoff.Pipe, path => app.Dispatcher.InvokeAsync(() => host.OpenHanded(path)).Task);
+            BoardLinkHandoff.Listen(BoardLinkHandoff.Pipe, link => app.Dispatcher.InvokeAsync(() => host.OpenBoardLink(link)).Task);
             SettingsHandoff.Listen(SettingsHandoff.Pipe, key => app.Dispatcher.InvokeAsync(() => host.OpenSettingsAt(key)).Task);
             // the other starts' signals before the start itself: a start that fails part way can still be shown, opened
             // on 설정 or quit (the launcher not made yet: show and 설정 do nothing, quit just ends)

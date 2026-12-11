@@ -25,7 +25,8 @@ internal sealed partial class Host
         return true;
     }
 
-    /// A file Explorer handed over (`--open`: 연결 프로그램, by DocHandoff or with this start): an audio file plays in
+    /// A file Explorer handed over (`--open`: 연결 프로그램, by DocHandoff or with this start): a .bloomboard becomes a new
+    /// board in its window (refused while 보드 is switched off), an audio file plays in
     /// the mini player (refused while it is switched off), a text file opens in the document window, anything else is
     /// refused — the window would take its bytes for text and hold the UI thread for minutes laying them out (the
     /// start handing it over gave up: "didn't answer"). Never Launch.Open: with Bloom as Windows' app for the file that
@@ -33,6 +34,7 @@ internal sealed partial class Host
     public bool OpenHanded(string path)
     {
         if (!DocHandoff.Acceptable(path)) return false;
+        if (IsBoardPackage(path)) return Features.On("board") && ImportBoardPackage(path); // a new board from the package
         if (Playlists.IsPlaylist(path))
         {
             if (!Features.On("player")) return false;

@@ -2,6 +2,7 @@ The running instance of Bloom did not respond	実行中の Bloom が応答しま
 Bloom was not ready within 30 seconds	Bloom が 30 秒以内に準備完了になりませんでした
 Bloom couldn't start. Try opening it again.	Bloomを起動できませんでした。もう一度開いてみてください。
 Response stopped	回答を停止しました
+Session ended · Response stopped	セッション終了 · 回答を停止しました
 Claude Code not found. Please install it and sign in.	Claude Code が見つかりません。インストールしてログインしてください。
 Codex not found. Please install it and sign in.	Codex が見つかりません。インストールしてログインしてください。
 omp not found. Make sure omp is in your PATH or set its path in Settings.	omp が見つかりません。PATH に omp があるか確認するか、設定でパスを指定してください。
@@ -42,8 +43,8 @@ AI could not access the required files. Check file permissions and send again.	A
 The selected AI model is unavailable. Choose a different model and send again.	選択した AI モデルは使用できません。別のモデルを選択して再送信してください。
 Did not receive an AI response. Please send again. If this persists, check your sign-in and internet connection.	AI から回答を受信できませんでした。再送信してください。繰り返される場合はログイン状態とインターネット接続を確認してください。
 5-hour	5時間
-Weekly	週間
 {0} 5-hour	{0} 5時間
+Weekly	週間
 {0} Weekly	{0} 週間
 No model	モデルなし
 (Recommended)	(おすすめ)
@@ -69,7 +70,6 @@ Declined because the content is too large to display in the approval card	承認
 Awaiting approval	承認待ち
 Working…	作業中…
 New chat	新しいチャット
-Session ended · Response stopped	セッション終了 · 回答を停止しました
 Thinking…	思考中…
 Each chat in Bloom has its own omp session — select a past chat from the **left sidebar** (or press `Ctrl+F` to search chats) to resume it. To open a terminal omp session, run `/resume` in omp.	Bloom では会話ごとに個別の omp セッションがあります — 過去の会話は**左のリスト**（または `Ctrl+F` で会話を検索）から選ぶとそのセッションに続きます。ターミナルの omp セッションは omp で `/resume` を使って開いてください。
 The `/{0}` command is not used in Bloom chat — since omp settings are shared across omp sessions, run configuration commands in the omp terminal. Commands available here: 	`/{0}` コマンドは Bloom チャットでは使用できません — omp の設定は他の omp セッションと共有されるため、設定を変更するコマンドは omp ターミナルで実行してください。ここで使用できるコマンド: 
@@ -118,6 +118,8 @@ Failed to compact: 	整理できませんでした:
 Compaction stopped	整理を停止しました
 Kept as-is because compaction would not reduce enough	整理しても十分に減らないためそのままにしました
 Could not summarize earlier messages	前半を整理できませんでした
+tokens	トークン
+was	元
 Trimmed long tool outputs	長いツール結果を整理しました
 Summarized earlier messages	前半を要約しました
  in use…	 を使用中…
@@ -214,6 +216,8 @@ Has {0} other hard link(s), so it will also change in other locations.	他に {0
 The prompt is empty. Edit the command.	プロンプトが空です。コマンドを修正してください。
 Step {0} failed · {1}	ステップ {0} に失敗 · {1}
 No response · Please try again	応答なし · 再試行してください
+Bloom could not open the shared board	Bloomで共有ボードを開けませんでした
+Not a board share link, or Board is switched off	ボード共有リンクではないか、ボード機能がオフになっています
 Deny	拒否
 Answer in Terminal	ターミナルで回答
 Claude Code · Question	Claude Code · 質問
@@ -226,6 +230,13 @@ The file does not exist or cannot be opened	ファイルが存在しないか、
 Markdown Document	Markdown ドキュメント
 Bloom document window for viewing and editing Markdown (.md) files	Markdown ドキュメント (.md) を表示・編集する Bloom ドキュメント ウィンドウ
 Midday Garden	真昼の庭園
+Could not open the board. Its files are missing or unreadable.	ボードを開けませんでした。ファイルが見つからないか読み込めません。
+New Board	新しいボード
+Could not create a new board. Check that the boards folder can be written to.	新しいボードを作成できませんでした。ボードフォルダに書き込めるか確認してください。
+Could not import the board package. It is damaged or not a .bloomboard file.	ボードパッケージを読み込めませんでした。破損しているか、.bloomboardファイルではありません。
+Could not send the image to the board.	画像をボードへ送れませんでした。
+No browser was found to open the shared board.	共有ボードを開くブラウザが見つかりませんでした。
+Board	ボード
 Shortcut · Error	ショートカット · エラー
 Item not found. Check its location or reassign the shortcut.	項目が見つかりませんでした。場所を確認するか、ショートカットを再設定してください。
 Refreshing app list…	アプリ一覧を再読み込み中…
@@ -304,7 +315,6 @@ File · Unchanged	ファイル · 変更なし
 File move failed or canceled · Check the destination folder and permissions, then try again	ファイルの移動に失敗またはキャンセル · 移動先フォルダーとアクセス許可を確認して再試行してください
 File copy failed or canceled · Check the destination folder and permissions, then try again	ファイルのコピーに失敗またはキャンセル · コピー先フォルダーとアクセス許可を確認して再試行してください
 Cannot recreate because the source image was deleted	元の画像が削除されたため再作成できません
-Copied {0}	{0} をコピーしました
 Here is the result of ‘{0}’. Let's continue from here.\n\n[Result]\n{1}	‘{0}’ を実行した結果です。続けて話しましょう。\n\n[結果]\n{1}
 Ran ‘{0}’ on the text below and got this result. Let's continue from here.\n\n[Original]\n{1}\n\n[Result]\n{2}	以下のテキストに ‘{0}’ を実行した結果です。続けて話しましょう。\n\n[原文]\n{1}\n\n[結果]\n{2}
 Recording Saved	録画を保存しました
@@ -322,6 +332,7 @@ AI Command · Completed	AI コマンド · 完了
 AI Command · Failed	AI コマンド · 失敗
 Open chat	チャットを開く
 Chat has been deleted	会話が削除されました
+Color Picker	カラーピッカー
 Export Bloom Settings	Bloom 設定のエクスポート
 Bloom Settings (*.zip)|*.zip	Bloom 設定 (*.zip)|*.zip
 Export Settings Failed	設定のエクスポートに失敗
@@ -434,6 +445,11 @@ Turning on add-on	アドオンをオンにしています
 Turning on add-ons	アドオンをオンにしています
 Couldn't turn on add-on	オンにできなかったアドオンがあります
 Some add-ons couldn't be turned on	オンにできなかったアドオンがあります
+Copy OKLCH	OKLCHをコピー
+Copy RGB (no commas)	RGBをコピー (カンマなし)
+Copy Tailwind name {0}	Tailwind名をコピー {0}
+Copied {0}	{0} をコピーしました
+Copied {0} HEX codes	HEX {0}個をコピーしました
 New snippet	新規スニペット
 New batch command	新規一括コマンド
 New AI command	新規 AI コマンド
@@ -452,6 +468,16 @@ Enable scheduled run	定期実行をオンにする
 Disable scheduled run	定期実行をオフにする
 Scheduled run disabled	定期実行をオフにしました
 Schedule for '{0}'	「{0}」の実行間隔
+Join shared board	共有ボードに参加
+{0} · Opens in the browser's board viewer	{0}、ブラウザのボードビューアーで開きます
+Join	参加
+{0}	{0} 件
+Untitled board	無題のボード
+{0} cards · {1}	カード{0}枚、{1}
+Create new board: {0}	新しいボード「{0}」を作成
+Create new board	新しいボードを作成
+Press Enter to create and open in a board window	Enterで作成してボードウィンドウで開く
+Create	作成
 Bookmarks	ブックマーク
 Open in browser	ブラウザーで開く
 Open in default browser	既定のブラウザーで開く
@@ -480,7 +506,6 @@ Pinned	ピン留め済み
 Yesterday	昨日
 This week	今週
 Older	それ以前
-{0}	{0} 件
 No results found	検索結果がありません
 No clipboard history	クリップボード履歴はありません
 Copied text, images, and files · Excludes items hidden by password managers	コピーしたテキスト・画像・ファイルの履歴 · パスワードマネージャーが隠した内容を除く
@@ -511,6 +536,12 @@ Yes	はい
 Characters	文字数
 {0:#,0} chars	{0:#,0} 文字
  · {0} lines	 · {0} 行
+Contrast	コントラスト
+View color	色を表示
+Color	色
+More suggestions from {0}	{0} から再提案
+Copy result	結果をコピー
+Grade	ランク
 Snippets	定型文
 Batch	一括コマンド
 AI Command	AI コマンド
@@ -537,7 +568,6 @@ Save frequent AI prompts by name · Run on selection or clipboard · Chain steps
 Paste frequent text with a keyword · {date} {time} {clipboard} {input}	よく使う文章をキーワードで貼り付け · {date} {time} {clipboard} {input}
 Run multiple commands in order as typed in search — e.g. Notepad ; volume 30 ; wait 2s	検索バーに入力するように複数を順番に実行 — 例: メモ帳 ; 音量 30 ; 待機 2秒
 Run a .ps1, .bat, executable file, or a PowerShell one-liner	.ps1 · .bat · 実行ファイル、または PowerShell ワンライナーを実行
-Create	作成
 {0} items · keyword + Space + input	{0} 件 · キーワード + スペース + 入力
 Prompt	プロンプト
 Instructions for AI — Separate steps with >>  e.g. Summarize in 3 lines >> Translate to English	AI への指示 — ステップは >> で区切る  例: 3 行で要約 >> 英語に翻訳
@@ -620,7 +650,6 @@ Remove folder '{0}' and {1} items from favorites. The apps themselves will not b
 Video	動画
 Camera	カメラ
 Photo	写真
-Color	色
 Drawing	描画
 Game	ゲーム
 Music	音楽
@@ -756,11 +785,15 @@ Record video of this region · Saved to Videos › Screen Recordings	この領�
 Record	録画
 9  Google Image Search	9  Google 画像検索
 Search this region with Google Lens · The image is sent to Google	この範囲を Google レンズで検索します · 画像は Google に送信されます
+Send to board	ボードへ送る
+Place this region on a board as an image card · The board in front, else the latest or a new one	この範囲を画像カードとしてボードに置きます。手前のボード、なければ最近のボードか新しいボードに入ります。
+Send	送信
 Send to Design Lab	デザインラボに送る
 Start a new Image to Prompt or Device Frames experiment with this region	この範囲で Image to Prompt や Device Frames の実験を新しく始めます
 Choose	選ぶ
 Select another region	別の領域を選択
 Recognized Text	読み取った文字
+{0} lines · {1} · Recognized on device	{0}行 · {1} · PC内で認識完了
 Lines	行数
 {0} lines	{0}行
 Language	言語
@@ -775,11 +808,17 @@ Reselect	再選択
 Color Palette	カラーパレット
 No palette	パレットがありません
 Extracting colors…	色を抽出中…
+{0} colors	{0}色
+Color order	色の並び順
 Copy all	すべてコピー
 HEX list · CSS variables · Palette image (PNG)	HEXリスト · CSS変数 · パレット画像(PNG)
 Copy All · {0} colors	すべてコピー · {0}色
+Smooth flow	なめらかな並び
+By lightness	明るさ順
+By hue	色相順
+By pick order	抽出した順
+By dominance	割合順
 HEX list	HEXリスト
-Copied {0} HEX codes	HEX {0}個をコピーしました
 CSS variables (--color-1: …)	CSS変数 (--color-1: …)
 Copied {0} CSS variables	CSS変数 {0}個をコピーしました
 Palette image (PNG · with HEX)	パレット画像 (PNG · HEX表示)
@@ -868,7 +907,6 @@ Calculator	電卓
 Date · Time	日付 · 時刻
 Search elsewhere	他の場所で検索
 No results · Search elsewhere	結果なし · 他の場所で検索
-Copy result	結果をコピー
 Copy with formatting	書式付きでコピー
 Copy with expression	式と一緒にコピー
 Bloom Settings	Bloom の設定
@@ -945,30 +983,25 @@ Quick Start	クイック開始
 Or type e.g. "25m focus" or "6pm leave work"	または "25分 集中"、"18時 退勤通知" のように入力
 {0} timer	{0} タイマー
 Enter +5 min · Ctrl+K Cancel	Enterで5分追加 · Ctrl+Kでキャンセル
-Contrast on white text	白文字とのコントラスト
-Contrast on black text	黒文字とのコントラスト
 Copy HEX	HEXをコピー
 Copy RGB	RGBをコピー
 Copy HSL	HSLをコピー
+Recent Colors	最近の色
 View gradients with this color	この色でグラデーションを表示
 Copy CSS	CSSをコピー
 Copy color codes only	カラーコードのみコピー
-More suggestions from {0}	{0} から再提案
 Pick color from screen	画面から色を抽出
 Pixel-accurate magnifier · Arrow keys to nudge	ルーペで1ピクセル単位まで · 矢印キーで微調整
 Pick	抽出
-Color Picker	カラーピッカー
 Enter a color code	カラーコードを入力可能
 Picked Color	抽出した色
 Entered Color	入力した色
 Add to recent colors	最近の色に追加
-Recent Colors	最近の色
 Enter to copy HEX	EnterでHEXをコピー
 Suggested Gradients	おすすめのグラデーション
 Enter to copy CSS	EnterでCSSをコピー
 Matching Presets	マッチするプリセット
 Bloom preset	Bloom プリセット
-View color	色を表示
 Counting {0}%	集計中 {0}%
 Uninstall · Store app (current user)	アンインストール · Storeアプリ (現在のユーザー)
 Uninstall · {0}	アンインストール · {0}
@@ -1127,6 +1160,7 @@ Elapsed: 12 min	所要時間 12分
 Tidy the downloads folder	ダウンロードフォルダーの整理
 AI Chat Window	AI チャットウィンドウ
 D:\\my photos	D:\\my photos
+notepad	メモ帳
 Tidy downloads	ダウンロードを整理
 Find yesterday's quote PDF, move it to Documents, and set a 10 min timer	昨日の見積書 PDF を探してドキュメントに移動し、10 分のタイマーをセットして
 Found `quote_1007.pdf`. Moving it to Documents.	`quote_1007.pdf` が見つかりました。ドキュメントに移動します。
@@ -1218,6 +1252,20 @@ window layout	window layout
 install vlc	install vlc
 Splitting the log by the hour…	ログを時間ごとに分けています…
 Also check what jobs ran in that hour	その時間に動いていたジョブも確認して
+The AI task could not finish.	AI作業を完了できませんでした。
+Done.	完了しました。
+Stopped.	停止しました。
+Me	自分
+Could not start sharing the board.	ボードの共有を開始できませんでした。
+Host	ホスト
+AI added {0} items	AIが{0}件追加しました
+AI changed {0} items	AIが{0}件変更しました
+AI wants to delete the board “{0}”	AIがボード「{0}」を削除しようとしています
+AI wants to clear everything on the board “{0}”	AIがボード「{0}」の内容をすべて消去しようとしています
+AI wants to delete {0} items from the board “{1}”	AIがボード「{1}」から{0}件削除しようとしています
+AI wants to delete {0} items in a row from the board “{1}”	AIがボード「{1}」から{0}件続けて削除しようとしています
+AI deleted the board “{0}”	AIがボード「{0}」を削除しました
+AI deleted {0} items	AIが{0}件削除しました
 Google Lens	Google レンズ
 Sending the image to Google Lens	Google レンズに画像を送信中
 Could not send the image automatically. Open Google Lens and drag this image onto it.	画像を自動で送信できませんでした。Google レンズを開いて、この画像をドラッグ＆ドロップしてください。
@@ -1235,25 +1283,6 @@ Sign-in required · Sign in to Antigravity CLI	ログインが必要 · Antigrav
 Sign-in required · Sign in to Claude Code	ログインが必要 · Claude Codeでログインしてください
 Sign-in required · Click to sign in again	ログインが必要 · クリックして再ログイン
 Sign-in required · Settings > AI Accounts	ログインが必要 · 設定 > AIアカウント
-Black	ブラック
-White	白
-Dark Gray	ダークグレー
-Light Gray	ライトグレー
-Gray	グレー
-Red	赤
-Brown	茶
-Orange	オレンジ
-Yellow	黄
-Lime	黄緑
-Green	緑
-Teal	青緑
-Sky	スカイ
-Blue	青
-Purple	紫
-Magenta	マゼンタ
-Pink	ピンク
-Dark {0}	濃い{0}
-Light {0}	淡い{0}
 Monochrome	明暗
 Lighter and darker shades of the same gray	同じグレーの明暗バリエーション
 Cool Gray	クールグレー
@@ -1294,6 +1323,31 @@ Grape	グレープ
 Sand Dune	砂丘
 Charcoal & Ash	炭と灰
 Aurora	オーロラ
+Black	ブラック
+White	白
+Dark Gray	ダークグレー
+Light Gray	ライトグレー
+Gray	グレー
+Red	赤
+Orange	オレンジ
+Yellow	黄
+Lime	黄緑
+Green	緑
+Teal	青緑
+Sky Blue	水色
+Blue	青
+Navy	ネイビー
+Purple	紫
+Magenta	マゼンタ
+Pink	ピンク
+Brown	茶
+Olive	オリーブ
+Beige	ベージュ
+Dark {0}	濃い{0}
+Light {0}	淡い{0}
+Pale {0}	ごく淡い{0}
+Muted {0}	くすんだ{0}
+AA large text	AA 大きい文字
 Could not open file	ファイルを開けませんでした
 File contains characters that cannot be saved in this encoding	このファイルに保存できない文字が含まれています
 No permission to edit this file	このファイルを編集する権限がありません
@@ -1347,6 +1401,7 @@ Search websites with keywords like ‘yt cats’	「yt 猫」のようにキー�
 Browser Bookmarks	ブラウザのブックマーク
 Shows bookmarks from browsers like Chrome, Edge, and Whale in search results	Chrome、Edge、Whale などのブラウザのブックマークを検索結果に表示します
 Custom scripts · Text snippets · Multi-step actions	自作スクリプト · 定型文 · 連続実行
+Reference, color, Markdown, AI, and live shared board window · ‘board’ in search · ‘Send to board’ in Bloom Lens · Board MCP	リファレンス、カラー、Markdown、AI、リアルタイム共有をまとめたボード。検索で「ボード」、Bloom Lensの「ボードへ送る」、ボードMCPに対応
 Notes · Tool Windows	メモ帳 · ツールウィンドウ
 Dock Notes, Timer, Calculator, and Clipboard beside the launcher · Search notes from the search bar	メモ · タイマー · 電卓 · クリップボードをランチャー横に表示 · 検索バーからメモを検索
 Play audio directly or via JRiver, foobar2000, or MusicBee · Side mini window · Queue · ‘Play in Mini Player’ in file search	音声ファイルの直接再生やJRiver · foobar2000 · MusicBee連携 · ランチャー横のミニウィンドウ · キュー · ファイル検索結果の「ミニプレーヤーで再生」
@@ -1379,6 +1434,8 @@ Recent AI chats to continue	続きから再開しやすい会話
 Recent notes · Click to open in Notes window · New note	最近のメモ · クリックでメモウィンドウを開く · 新規メモ
 Player	プレーヤー
 Now playing track and playback controls · Shows media from other apps when Bloom is idle	再生中の曲と前へ · 再生 · 次へ · Bloomで再生していないときは他アプリの曲を表示
+Boards	ボード
+Recent boards · Click to open in a board window · New board	最近のボードをクリックして開くか、新しいボードを作成
 List of Bloom features and commands	Bloomの機能一覧
 Start buttons for the four experiments and recent ones	4つの実験の開始ボタンと最近の実験
 Empty Note	空のメモ
@@ -1419,6 +1476,7 @@ The page did not finish drawing in 30 seconds.	ページが30秒以内に表示�
 The browser could not open this video.	ブラウザがこの動画を開けませんでした。
 New tab	新しいタブ
 Search or enter address	検索またはアドレスを入力
+English	英語
 Could not read the AI's answer	AI の回答を読み取れませんでした
 The AI chose a device that does not exist ({0})	AI が存在しないデバイスを選びました ({0})
 landscape	横向き
@@ -1495,7 +1553,6 @@ Record Screen · Record this area as a video	画面録画 · この領域を動�
 Cancel (Esc)	キャンセル (Esc)
 Search languages	言語を検索
 No matching language	該当する言語がありません
-English	英語
 Japanese	日本語
 Chinese	中国語
 Thai	タイ語
@@ -1504,6 +1561,18 @@ German	ドイツ語
 Spanish	スペイン語
 Italian	イタリア語
 Portuguese	ポルトガル語
+Click	クリック
+Pick color	色を抽出
+Shift+Click	Shift+クリック
+Collect	色を集める
+Nudge	微調整
+10 px	10px
+Sample size	抽出範囲
+Wheel	ホイール
+Zoom	ズーム
+Finish	完了
+Aa	あ
+Collected {0}	集めた色 {0}
 Bloom Screen Pin	Bloom 画面固定
 Drag to move · Wheel to resize · Ctrl+Wheel opacity · 0 original size · Double-click · Esc to close · Right-click menu	ドラッグで移動 · ホイールでサイズ変更 · Ctrl+ホイールで透明度 · 0 で元のサイズ · ダブルクリック · Esc で閉じる · 右クリック メニュー
 Copy Image	画像をコピー
@@ -1523,10 +1592,17 @@ Target Language	翻訳先の言語
 Target language (Auto: Korean to English, other languages to Korean)	翻訳先の言語（自動: 韓国語は英語へ、その他は韓国語へ）
 PC language	PCの言語
 Reading screen…	画面を読み取り中…
+Translating with Google Lens…	Google レンズで翻訳中…
+Google Lens · 1 call	Google レンズ · 呼び出し 1 回
+Google Lens · {0} calls	Google レンズ · 呼び出し {0} 回
+{0} · 1 call	{0} · 呼び出し 1 回
+{0} · {1} calls	{0} · 呼び出し {1} 回
+Google Lens unavailable, translated with AI	Google レンズが使えず、AI で翻訳しました
 Bloom Live Translation	Bloom リアルタイム翻訳
 Bloom Translation	Bloom 翻訳
 Live Translation	リアルタイム翻訳
 Translation	翻訳
+Switch translation method (AI or Google Lens, also saved in Settings)	翻訳方法を切り替え（AI または Google レンズ、設定にも保存されます）
 Change translation engine (also saved to Settings)	翻訳エンジンを変更（設定にも保存されます）
 Thinking: {0}	思考 {0}
 Thinking level (higher levels are slower and use more quota · also saved to Settings)	思考レベル（高いほど低速になり使用量が増えます · 設定にも保存されます）
@@ -1534,11 +1610,16 @@ Resume	再開
 Pause	一時停止
 Retranslate	再翻訳
 Read in {0}	{0}で読み取り
-{0} · 1 call	{0} · 呼び出し 1 回
-{0} · {1} calls	{0} · 呼び出し {1} 回
  · Paused	 · 一時停止中
  · Reading every {0:0.#}s	 · {0:0.#}秒ごとに読み取り
 Translating…	翻訳中…
+Translate with Google Lens	Google レンズで翻訳
+Sends the translation area to Google Lens to read and translate it. Check these points before using it.	翻訳範囲の画面を Google レンズに送り、読み取って翻訳します。使う前に次の点をご確認ください。
+An image of the translation area is sent to Google.	翻訳範囲の画面の画像が Google に送信されます。
+Google does not publicly offer this method, and its terms do not allow this use.	Google が公開している方法ではなく、Google の利用規約でも許可されていません。
+Google may stop this from working without notice, and frequent use can temporarily block your IP.	Google が予告なく遮断することがあり、頻繁に使うと IP が一時的にブロックされる場合があります。
+It works without signing in to a Google account, and no account details are sent.	Google アカウントにログインせずに送信し、アカウント情報は送りません。
+Use Google Lens	Google レンズを使用
 No Input	入力なし
 Minimum interval is 30 minutes	最短の間隔は30分です
 Maximum interval is 365 days	間隔は最大365日まで設定できます
@@ -1611,6 +1692,7 @@ e.g. "10m timer", "3:30 meeting reminder"	例: "10分タイマー"、"3時半に
 Pick colors from screen · HEX · RGB · Gradient suggestions	画面から色を抽出 · HEX · RGB · グラデーション提案
 Multiple notes · Auto-saved as you type · Docked beside the launcher	複数のメモ · 入力と同時に自動保存 · ランチャー横に並べて使用
 Now playing, controls, and queue in a compact side window (supports JRiver, foobar2000, MusicBee)	再生中の曲 · 再生操作 · キューをランチャー横のミニウィンドウに (JRiver · foobar2000 · MusicBee対応)
+Gather references, colors, and Markdown in one board window · Open the latest board	リファレンス、カラー、Markdownを1つのボードに集約、最近のボードを開く
 Dock Tools	ツールを固定
 Dock Notes, Timer, Calculator, and Clipboard beside the launcher (Ctrl+J)	メモ · タイマー · 電卓 · クリップボードをランチャー横に表示 (Ctrl+J)
 Find and bring open windows to front	開いているウィンドウを探して手前に表示
@@ -1817,7 +1899,6 @@ Waiting for answer in T3	T3 で回答を待っています
 Waiting for approval in T3	T3 で承認を待っています
 Permission requests can only be approved in the T3 app.	権限の承認は T3 アプリでのみ行えます。
 Copy full reply · Ctrl+Shift+C copies the last reply	回答全文をコピー · Ctrl+Shift+C で最後の回答をコピー
-Send	送信
 Attach files or images	ファイル · 画像を添付
 Chat history	チャット一覧
 Select model and thinking effort	モデルと思考レベルを選択
@@ -1830,6 +1911,10 @@ Deny: {0}	拒否: {0}
 Allow: {0}	許可: {0}
 End session · Start new chat	セッションを終了 · 新しいチャットを開く
 Delete this chat	このチャットを削除
+Contrast on white text	白文字とのコントラスト
+Contrast on black text	黒文字とのコントラスト
+Contrast with previous color	前の色とのコントラスト
+Aa Bb Cc	あいう Aa
 OK	OK
 Reload	再読み込み
 Save my edits	編集内容を保存
@@ -1855,6 +1940,8 @@ Show fewer	表示件数を減らす
 {0} columns	{0}列
 Columns	列
 Window too narrow, showing {0}	ウィンドウが狭いため{0}列で表示
+Needs refresh	要更新
+Received {0}. Updates while T3 runs on both PCs	{0}に取得しました。両方の PC で T3 が起動していれば更新されます。
 {0} ago	{0}前
 Last updated	最終更新
 Signed out — could not fetch usage	ログアウトされているため使用量を取得できませんでした
@@ -1899,6 +1986,7 @@ Snaps automatically near the center and screen edges.	中央や画面端に近�
 Hold Ctrl while dragging to disable snapping.	Ctrl を押しながらドラッグするとスナップしません。
 Island	アイランド
 Reply	回答する
+Pick any	複数選択可
 Select multiple	複数選択可
 Other (type your own)	その他 (直接入力)
 Type a follow-up message	返信メッセージを入力
@@ -1910,11 +1998,14 @@ Skip	スキップ
 Previous	前へ
 Get Started	はじめる
 Open Bloom	Bloom を開く
-Click to copy HEX · ← → Select color	クリックで HEX をコピー · ← → 色を選択
 Color Count	色数
 Color Count ({0}–{1}) · − + keys	色数 ({0}–{1}) · − + キー
 Fewer colors	1 色減らす
 More colors	1 色増やす
+Change color order	色の並び順を変更
+Click to copy HEX · ← → Select color	クリックで HEX をコピー · ← → 色を選択
+CSS variables	CSS変数
+Palette image (PNG)	パレット画像(PNG)
 Nothing playing	再生中の曲なし
 Nothing playing · Click to open Mini Player	再生中の曲なし · クリックでミニプレーヤーを開く
 Open Mini Player	ミニプレーヤーを開く
@@ -1959,6 +2050,7 @@ Cache hit {0}	キャッシュヒット {0}
 Cache write	キャッシュ書き込み
 Cache read	キャッシュ読み取り
 Output	出力
+No Claude Code · Codex · Antigravity logs	Claude Code · Codex · Antigravity の履歴なし
 Counting…	集計中…
 No logs for this period	この期間の履歴はありません
 24h	24時間
@@ -1986,6 +2078,342 @@ Bloom {0} · What's New	Bloom {0} · 新機能と変更点
 Updated to Bloom {0}	Bloom {0} にアップデートしました
 No release notes for this version	このバージョンの変更履歴はありません
 Could not load release notes. Check your internet connection or view them on GitHub.	変更履歴を読み込めませんでした。インターネット接続を確認するか、GitHub でご確認ください。
+From the frame	フレームから
+From the selection	選択範囲から
+Seed color	シードカラー
+{0}% changed	差分 {0}%
+Two images needed for the difference	差分を見るには画像が2枚必要です
+No image	画像なし
+Tracking {0}px	字間 {0}px
+{0} missing glyphs	不足文字 {0}件
+Color token	カラートークン
+A/B compare	A/B比較
+Type specimen	タイポ
+Markdown	Markdown
+Sticky note	付箋
+AI task	AI作業
+Card	カード
+Loading image	画像を読み込み中
+Value	明度
+CVD protan	P型色覚
+CVD deutan	D型色覚
+CVD tritan	T型色覚
+Flipped	左右反転
+Upside down	上下反転
+Unnamed file	名前のないファイル
+In the board	ボード内に保存
+This PC only	このPCのみ
+{0} is editing	{0}が編集中
+Untitled	無題
+{0} / {1} done	{0} / {1} 完了
+Needs approval	承認待ち
+{0} result cards	結果カード {0}枚
+Design lab	デザインラボ
+External thread	外部スレッド
+AI chat	AI チャット
+Drop to attach as a comment	ドロップしてコメントに添付
+Team	チーム
+More	その他
+Ask the AI	AIに頼む
+Send a message	メッセージを送る
+Mention a card	カードをメンション
+The AI task was stopped.	AI作業を停止しました。
+{0} new in Team	チームに新着{0}件
+{0} new in AI	AIに新着{0}件
+AI working	AI作業中
+AI working · {0}	AI作業中（{0}）
+Board tools connected	ボードツール接続済み
+Board tools idle	ボードツール待機中
+Sharing	共有中
+Not shared	未共有
+Clear conversation	会話を消去
+This deletes the whole AI conversation. It cannot be undone.	AIとの会話をすべて削除します。元に戻せません。
+This deletes the whole team conversation. It cannot be undone.	チームの会話をすべて削除します。元に戻せません。
+Could not clear the conversation. Please try again.	会話を消去できませんでした。もう一度お試しください。
+Could not load the earlier conversation.	以前の会話を読み込めませんでした。
+Ask the AI for work on this board. The cards you selected go along with the request.	このボードでの作業をAIに頼めます。選択したカードも一緒に渡されます。
+No messages yet. Once the board is shared, you talk with the people on it here.	まだメッセージはありません。ボードを共有すると、参加者とここで話せます。
+Show earlier messages	以前のメッセージを表示
+Drag onto the board to attach	ボードへドラッグして添付
+Could not send it to the board. Please try again.	ボードへ送れませんでした。もう一度お試しください。
+Undo AI work	AI作業を元に戻す
+Could not undo the AI work. Please try again.	AI作業を元に戻せませんでした。もう一度お試しください。
+The AI work was undone. Ctrl+Z applies it again.	AI作業を元に戻しました。Ctrl+Zでやり直せます。
+This work was already undone.	この作業はすでに元に戻されています。
+Open source: {0}	ソースを開く（{0}）
+Editor	編集
+Viewer	閲覧
+Deleted card	削除されたカード
+Go to the card	カードへ移動
+Go to the card {0}	カード「{0}」へ移動
+{0} selected cards included	選択中のカード{0}枚を含む
+Whole board	ボード全体
+The previous AI task is still running. Please ask again when it ends.	前のAI作業がまだ進行中です。終わってからもう一度お試しください。
+Could not start the AI task. Please try again in a moment.	AI作業を開始できませんでした。少し待ってからもう一度お試しください。
+Could not send the message. Please try again.	メッセージを送信できませんでした。もう一度お試しください。
+Selected	選択中
+Work card	作業カード
+Compare	比較
+Document outline	ドキュメント目次
++ New markdown card	+ 新しいMarkdownカード
+Show on board	ボードで表示
+Overview document	概要ドキュメント
+Overwrite disk	ファイルに上書き
+Position on board	ボード上の位置
+Click to jump to board position.	クリックするとボード上の位置へ移動します。
+Only web addresses and this board's file links can be opened	Webアドレスとこのボードのファイルリンクのみ開けます
+Guest	ゲスト
+Editing by {0}	{0}が編集中
+{0} is editing this card. Changes made now may overwrite each other.	{0}がこのカードを編集中です。いま変更すると内容が上書きされることがあります。
+{0} · Network path excluded from auto-sync	{0}、ネットワークパスは自動同期の対象外
+{0} · Linked file not found	{0}、リンク先ファイルが見つかりません
+{0} · Read-only ({1})	{0}、読み取り専用（{1}）
+{0} · Linked to disk file	{0}、PC上のファイルにリンク済み
+External program modified the linked .md file.	他のアプリがリンク先の.mdファイルを変更しました。
+Linked .md file was moved or deleted.	リンク先の.mdファイルが移動または削除されました。
+{0} · Reloaded from disk	{0}、ファイルから再読み込み済み
+{0} · Synced to disk	{0}、ファイルに同期済み
+{0} · External change conflict	{0}、外部変更と競合
+{0} · File missing	{0}、ファイルなし
+{0} · In use by another program	{0}、他のアプリが使用中
+{0} · Sync failed	{0}、同期に失敗
+Untitled frame	無題のフレーム
+Markdown cards	Markdownカード
+New markdown card	新しいMarkdownカード
+Jump to this position on the board	ボード上のこの位置へ移動
+Outline	目次
+Click to rename board	クリックしてボード名を変更
+Markup	マークアップ
+Toggle markup visibility	マークアップの表示を切り替え
+Share	共有
+Share board & waiting room	ボード共有と待機室
+Toggle chat panel	チャットパネルを開閉
+More actions	その他
+Untitled Board	無題のボード
+New board	新しいボード
+Switch board	ボードを切り替え
+Export .bloomboard	.bloomboardを書き出し
+Import .bloomboard	.bloomboardを読み込み
+Open board folder	ボードフォルダを開く
+Edit text	テキストを編集
+Ctrl+Enter to save, Esc to cancel	Ctrl+Enterで保存、Escでキャンセル
+Delete	削除
+Resolved	解決済み
+Resolved, on	解決済み、オン
+Resolved, off	解決済み、オフ
+{0} cards	カード{0}枚
+Approved	承認
+Revise	書き直し
+Question ?	質問 ?
+Important ★	重要 ★
+Idea	アイデア
+Checked	確認済み
+Good	いいね
+On hold	保留
+Mark	マーク
+{0}, resolved	{0}、解決済み
+Frames	フレーム
+Cards	カード
+AI tasks	AI作業
+No cards added yet.	カードはまだありません。
+Typo	タイポ
+Doc	文書
+Sticky	付箋
+Markdown card	Markdownカード
+File pin	ファイルピン
+Compare card	比較カード
+Image card	画像カード
+Approval	承認待ち
+Cloudflare	Cloudflare
+Tailscale	Tailscale
+Local	ローカル
+Optional · 4–6 digits	任意、数字4〜6桁
+Share board	ボードを共有
+Connection	接続方法
+Require approval	参加に承認が必要
+Include edit link	編集リンクも含める
+Allow review on view link	閲覧リンクでレビューを許可
+Allow cursor on view link	閲覧リンクでカーソル表示を許可
+Allow chat on view link	閲覧リンクでチャットを許可
+PIN	PIN
+Starting share...	共有を開始中...
+Start sharing	共有を開始
+Stopping share...	共有を停止中...
+Preparing address...	アドレスを準備中...
+End-to-end encrypted · Key stays in link only	エンドツーエンド暗号化、鍵はリンク内にのみ保持されます
+Copy view link	閲覧リンクをコピー
+Copy edit link	編集リンクをコピー
+Waiting room	待機室
+Participants	参加者
+Participants appear here once someone opens the link.	リンクを開いた参加者がここに表示されます。
+Stop sharing	共有を停止
+Waiting for PIN	PIN入力待ち
+Approve	承認
+Reject	拒否
+Revoke	切断
+View	閲覧
+Enter a 4–6 digit numeric PIN.	PINは4〜6桁の数字で入力してください。
+Could not start sharing. Check your connection option.	ボードの共有を開始できませんでした。接続方法を確認してください。
+Select (V)	選択 (V)
+Hand pan (H)	手のひら (H)
+Highlighter (M)	蛍光ペン (M)
+Eraser (E)	消しゴム (E)
+Laser pointer (L)	レーザーポインター (L)
+Sticky note (S)	付箋 (S)
+Stamp	スタンプ
+Pin comment (C)	ピンコメント (C)
++ Card	+ カード
+Add new card	新しいカードを追加
+Zoom out	縮小
+Reset zoom to 100% (Ctrl+0)	100%に戻す (Ctrl+0)
+Zoom in	拡大
+Fit	フィット
+Fit all content (Ctrl+1)	全体に合わせる (Ctrl+1)
+Shape (Rect · Ellipse · Arrow · Line)	図形（四角、円、矢印、線）
+Rect	四角
+Ellipse	円
+Arrow	矢印
+Line	線
+Important	重要
+Amber	アンバー
+Rose	ローズ
+Mint	ミント
+Sky	スカイ
+Lavender	ラベンダー
+Neutral	ニュートラル
+Frame	フレーム
+Add image file	画像ファイルを追加
+The quick brown fox 123	あいうえお ABC 123
+- Write notes here.	- ここにメモを書きます。
+New frame	新しいフレーム
+Image files|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|All files|*.*	画像ファイル|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|すべてのファイル|*.*
+AI note	AIノート
+Note from {0}	{0}のメモ
+Source:	ソース
+Undo	元に戻す
+AI added {0} items.	AIが{0}件追加しました。
+Bloom board package|*.bloomboard	Bloomボードパッケージ|*.bloomboard
+Exported .bloomboard package.	.bloomboardパッケージを書き出しました。
+Export failed	書き出しに失敗
+Could not export the board package.	ボードパッケージを書き出せませんでした。
+Bloom board package|*.bloomboard|All files|*.*	Bloomボードパッケージ|*.bloomboard|すべてのファイル|*.*
+Import failed	読み込みに失敗
+Could not import the board package.	ボードパッケージを読み込めませんでした。
+Close shared board	共有中のボードを閉じる
+Sharing stops and the window closes.	共有を停止してウィンドウを閉じます。
+Stop sharing and close	共有を停止して閉じる
+Approve board deletion	ボード削除の承認
+Approve bulk deletion	一括削除の承認
+AI wants to delete {0} items.	AIが{0}件削除しようとしています。
+Allow delete	削除を許可
+AI wants to attach local image files ({0}) to this shared board. Shared participants will be able to see them.	AIが共有中のボードにローカル画像ファイル（{0}）を添付しようとしています。参加者にも表示されます。
+Approve local image upload	ローカル画像添付の承認
+Allow upload	添付を許可
+Seed	シード
+Seed HEX	シードHEX
+L lightness	L 明度
+C chroma	C 彩度
+H hue	H 色相
+Check the HEX value. Example: #E05A8A	HEX値を確認してください。#E05A8Aのように入力します。
+OKLCH steps {0}–{1}	OKLCHステップ {0}〜{1}
+{0} steps	{0}段階
+Step {0} {1}	ステップ{0} {1}
+Copy {0}	{0}をコピー
+{0} {1} copied	{0} {1}をコピーしました
+Selected pair	選択中のペア
+Fail	未達
+Contrast check	コントラスト検査
+Smallest fix	最小補正
+Keeps the hue and moves the lightness as little as it takes to meet the target.	色相は保ったまま、基準を満たす最小限だけ明度を調整します。
+Every pair meets the target.	すべてのペアが基準を満たしています。
+The selected pair meets the target.	選択中のペアは基準を満たしています。
+Fixes {0}	{0}を補正
+Already meets the target.	すでに基準を満たしています。
+Lightness alone cannot reach the target. Please pick another pair.	明度だけでは基準を満たせません。別のペアを選んでください。
+Ground	背景色
+{0} lightness {1} → {2}, hue kept	{0}の明度 {1} → {2}、色相は維持
+ (chroma lowered)	 (彩度を調整)
+Export	書き出す
+Adobe swatch file (.ase), {0:N0} bytes\n{1} colors in the group ‘{2}’.\nExport it to a file, then load it from the Swatches panel of Photoshop or Illustrator.	Adobeスウォッチファイル（.ase）、{0:N0}バイト\nグループ「{2}」に{1}色入ります。\nファイルに書き出して、PhotoshopやIllustratorのスウォッチパネルから読み込んでください。
+Export preview	書き出しプレビュー
+Export code copied	書き出しコードをコピーしました
+Export to file	ファイルに書き出し
+Saved ‘{0}’	「{0}」を保存しました
+Could not save the file. Please choose another location.	ファイルを保存できませんでした。別の場所を選んでください。
+Could not save the change. Please try again.	変更を保存できませんでした。もう一度お試しください。
+Pin in place	位置を固定
+Duplicate	複製
+Bring to front	最前面へ
+Send to back	最背面へ
+{0} frames	フレーム{0}個
+{0} open comments	未解決コメント{0}件
+Select a card to see its details here.	カードを選ぶと、ここに詳細が表示されます。
+Quick add	クイック追加
+Where the light stays Aa 123	光の宿る場所 Aa 123
+New document	新しいドキュメント
+{0} cards selected	カード{0}枚を選択中
+Select a single card to see the settings of its kind.	カードを1枚だけ選ぶと、その種類の設定が表示されます。
+Original	元
+Format	形式
+View filter	表示フィルター
+The original is kept	元の画像はそのまま
+Value (L*)	明度（L*）
+Flip horizontal	左右反転
+Flip vertical	上下反転
+Red-green (Protan)	赤緑色覚（P型）
+Green-red (Deutan)	緑赤色覚（D型）
+Blue-yellow (Tritan)	青黄色覚（T型）
+Extracted palette	抽出パレット
+Click to copy HEX	クリックでHEXをコピー
+{0} copied	{0}をコピーしました
+Make a color token card	カラートークンカードを作成
+Split	分割
+Diff	差分
+Split position	分割位置
+A side	A側
+Swap A and B	AとBを入れ替え
+Font	フォント
+A font file kept in the board	ボード内に保存されたフォント
+Installed font	インストール済みフォント
+Pick from installed fonts	インストール済みフォントから選ぶ
+Sample text	サンプル文
+Values	数値
+Line height	行間
+Letter spacing	字間
+Missing glyphs	不足文字チェック
+Type a sample to check for missing glyphs.	サンプル文を入力すると不足文字を確認できます。
+Choose a font to check for missing glyphs.	フォントを選ぶと不足文字を確認できます。
+This font is not installed on this PC. Another font is shown in its place.	このPCにないフォントのため、別のフォントで表示しています。
+Could not read the font. Please check the font file.	フォントを読み込めませんでした。フォントファイルを確認してください。
+No missing glyphs	不足文字なし
+{0} missing glyphs: {1}	不足文字 {0}件（{1}）
+No name	名前なし
+Click to copy the full hash	クリックで完全なハッシュをコピー
+SHA-256 copied	SHA-256をコピーしました
+Kept in the board	ボード内に保存
+The file is copied into the board, so people it is shared with can download it.	ファイルはボード内にコピーされているため、共有相手もダウンロードできます。
+The file stays where it is on this PC; the board only keeps its location.	ファイルはこのPCの元の場所に置き、ボードには場所だけを記録します。
+Keep on this PC only	このPCのみに置く
+Copy into the board	ボード内にコピー
+Copying the file into the board.	ファイルをボードへコピーしています。
+Copied into the board.	ボード内にコピーしました。
+Now kept on this PC only.	このPCのみの保存に切り替えました。
+A file over {0} MB cannot be copied into the board. It stays on this PC only.	{0} MBを超えるファイルはボードに入れられないため、このPCのみに置かれます。
+The original file was not found. Please check where it is.	元のファイルが見つかりません。場所を確認してください。
+Could not change how the file is kept. Please try again.	ファイルの保存方法を変更できませんでした。もう一度お試しください。
+Title	タイトル
+Open in document view	ドキュメント表示で開く
+Linked .md file	リンクされた.mdファイル
+No linked file. The text is kept in the board only.	リンク先ファイルはありません。内容はボード内のみに保存されます。
+Linked	リンク済み
+Has a question	質問あり
+Status	状態
+Stopping the AI task.	AI作業を停止しています。
+The task has already ended.	この作業はすでに終了しています。
+Summary	要約
+No summary yet.	要約はまだありません。
+Cards it made	作成したカード
+Cards it read	参照したカード
 Account chosen in T3	T3で設定されたアカウント
 {0} open sessions	{0} 個のセッションが実行中
 {0:0}% left	残り {0:0}%
@@ -2041,11 +2469,9 @@ New chat (Ctrl+N)	新しいチャット (Ctrl+N)
 This address can't be used here.	この画面では使えないアドレスです。
 No experiments yet. Start with New experiment.	過去の実験はありません。新しい実験から始めてください。
 No matching experiments	一致する実験なし
-More	その他
 Delete experiment	実験を削除
 Click again to delete.	もう一度押すと削除されます。
 Click again to delete this experiment.	もう一度クリックするとこの実験が削除されます。
-Delete	削除
 Close chat	チャットを閉じる
 These files cannot be used here	この画面には入れられないファイルです
 Model for this experiment	この実験のモデル
@@ -2108,17 +2534,19 @@ End session	セッション終了
 Unloads chat memory and opens a new chat. Chat history is kept.	チャットのメモリを解放し、新しいチャットを開きます。チャット履歴は保持されます。
 {0} files were not sent	{0}件のファイルを送信できませんでした
 Screen	画面
+Dark	ダーク
+Light	ライト
 Saturation and brightness	彩度と明度
 Hue	色相
 Pick from screen	画面から抽出
 Recent colors	最近抽出した色
-Dark	ダーク
-Light	ライト
+Selected row	選択中の行
+Apply	適用
 Active switches blend into the background	オンのスイッチが背景に埋もれます
 Adjust for visibility	見やすく調整
 Contrast {0}	コントラスト {0}
 Low contrast	見えにくい
-Apply	適用
+Clearly visible	見やすい
 min	分
 hr	時間
 days	日
@@ -2175,7 +2603,6 @@ Fill	埋める
 Whole	全体
 Device	デバイス
 Orientation	向き
-Fit	フィット
 Shadow	影
 Save PNG	PNG 保存
 {0}% of the picture is cropped	画像の{0}%が切り抜かれます
@@ -2214,11 +2641,11 @@ Drop a reference picture here	参考画像をドロップしてください
 Paste with Ctrl+V, or one PNG, JPG or WebP	Ctrl+V で貼り付け、または PNG、JPG、WebP を1枚
 Choose file	ファイルを選択
 Optional	任意
-Revise	書き直し
 Prompts updated.	プロンプトを更新しました。
 Stopped. Please try again.	停止しました。もう一度お試しください。
 Analyze	分析
 The AI did not respond. Please try again.	AI から応答がありませんでした。もう一度お試しください。
+Something went wrong during Image to Prompt. Please try again.	Image to Prompt の途中で問題が起きました。もう一度お試しください。
 ChatGPT is drawing	ChatGPT が描画中
 Claude is drawing in code	Claude がコードで描画中
 Click to collapse	クリックして折りたたむ
@@ -2248,7 +2675,6 @@ Could not copy the input file to the Lab folder	入力ファイルをラボの�
 Type QA did not finish. 	Type QA を完了できませんでした。 
 Could not read the report	レポートを読み込めませんでした
 Correction {0} moved {1} glyphs and measured again. Fixes {2}	補正 {0} で文字を{1}個動かして再測定しました。修正 {2}
-Original	元
 Before correction {0}	補正 {0} 前
 After correction {0}	補正 {0} 後
 Before correction	補正前
@@ -2379,7 +2805,9 @@ Action for region · 1 Ask 2 Translate 3 Text 4 Live 5 Pin 6 Capture 7 Palette	�
 Timers · Reminders · {0} active	タイマー · リマインダー · 進行中 {0} 件
 Enter color code (#ff5a8a, rgb(…)) · or pick from screen	カラーコードを入力 (#ff5a8a, rgb(…)) · または画面から抽出
 Color Picker · {0} recent colors	カラーピッカー · 最近の色 {0} 件
+← → Select color, Enter to copy	← →で色を選択、Enterでコピー
 ← → Select color · − + Color count · Enter to copy	← → 色を選択 · − + 色数 · Enter でコピー
+Color Palette, {0} colors, picked from screen	カラーパレット、{0}色、画面から抽出
 Color Palette · {0} colors · Extracted locally	カラーパレット · {0} 色 · PC 内で抽出
 Search in folder · Enter to open	フォルダー内を検索 · Enter で開く
 Favorites Folder · Ctrl+K Remove · Reorder	お気に入りフォルダー · Ctrl+K 削除 · 並び替え
@@ -2692,6 +3120,9 @@ Renamed Apps	変更したアプリ名
 {0} app names	アプリ名 {0}件
 App names renamed in Bloom	Bloom で変更したアプリ名
 Restore {0} app names to their original names.	アプリ名 {0}件を元の名前に戻します。
+Boards with their images and files, deleted boards, and temporary share files	ボードと画像、ファイル、削除済みボード、共有用の一時ファイル
+Clear all boards with their images and files, deleted boards, and temporary share files. Open board windows will close and sharing will stop. Boards kept in folders you picked are only removed from the list. This cannot be undone.	すべてのボードと画像、ファイル、削除済みボード、共有用の一時ファイルを消去します。開いているボードは閉じ、共有も停止します。指定フォルダに置いたボードは一覧から外れるだけです。元に戻せません。
+Clear all boards	すべてのボードを消去
 {0} playlists	プレイリスト {0}件
 Move {0} playlists to the Recycle Bin.	プレイリスト {0}件をごみ箱に移動します。
 Recovered Documents	復元されたドキュメント
@@ -2708,7 +3139,6 @@ JRiver Password	JRiver パスワード
 Password sent to JRiver by Mini Player	ミニプレーヤーが JRiver に送信するパスワード
 Clear the saved JRiver password.	保存した JRiver パスワードを消去します。
 Save settings, favorites, app names, site shortcuts, and recent colors to a single file	設定、お気に入り、アプリ名、サイトショートカット、最近の色を1つのファイルに保存
-Export	書き出す
 Import from an exported settings file. Current settings are backed up to the data folder.	書き出した設定ファイルから読み込みます。現在の設定はデータフォルダーにバックアップされます。
 Import	読み込む
 Favorites, chats, accounts, and API keys will remain	お気に入り、会話、アカウント、API キーは残ります
@@ -2867,8 +3297,6 @@ Favorite Icons	お気に入りアイコン
 Icon Style	アイコンスタイル
 Glyph icon background	イラストアイコンの背景
 Soft Rose	ソフトローズ
-Neutral	ニュートラル
-Card	カード
 Generate Glyph Icons	イラストアイコンを作成
 Applies matching glyphs, a black background, and your accent color to {0} favorites, including items inside folders.	お気に入り {0}件に名前に合ったイラストと黒背景、アクセントカラーを適用します。フォルダー内の項目も含まれます。
 Generates icons for {0} favorites using AI. Uses {1} requests.	お気に入り {0}件のアイコンを AI で生成します。使用量 {1}回。
@@ -2896,6 +3324,7 @@ Shows the list of open windows right away	開いているウィンドウの一�
 Select an emoji and press Enter to paste it into the active window.	絵文字を選んで Enter を押すと前面のウィンドウに貼り付けます。
 Select text in any app and press to summarize · translate · polish (1 usage per action · engine set in AI Chat › Translation · AI Quick Actions)	任意のアプリでテキストを選択して押すと要約 · 翻訳 · 推敲 (操作ごとに使用量1回 · エンジンは AI チャット › 翻訳 · AI クイックアクション)
 Pick a color from anywhere on screen	画面のどこからでも色を抽出
+Opens the board in front, else the latest one. Creates a new board when there is none.	手前のボード、なければ最近のボードを開きます。ボードがないときは新しく作成します。
 Select an area to open the action menu	領域を選ぶとアクションメニューが表示されます
 Ask AI Immediately	すぐ AI に聞く
 Select an area to open a chat with that screenshot attached (1 usage per question)	領域を選ぶとその画面を添付したチャットが開きます (質問ごとに使用量1回)
@@ -3028,8 +3457,14 @@ No OCR languages installed · Add one in Windows language settings	認識言語�
 Installed recognizers: {0}	インストール済みの認識言語: {0}
 Sound when finished	終了時のサウンド
 Plays the Windows alarm sound (up to 30s) with a bottom-right card when finished	終了時に右下のカードとともに Windows アラーム音を再生 (最大 30 秒)
+After picking a color	色を抽出したあと
+Either way, the picked color is added to recent colors	どちらを選んでも、抽出した色は最近の色に追加されます
+Open color picker	カラーピッカーを開く
+Copy HEX and close	HEXをコピーして閉じる
 Copy picked color immediately	抽出した色をすぐコピー
 Copies as HEX (#ff5a8a)	HEX (#ff5a8a) でコピーします
+HEX format	HEX形式
+Applies to every HEX code Bloom copies. CSS code keeps the #	Bloom でコピーするすべての HEX に適用されます。CSS コードの # はそのまま残ります。
 Task Notifications	タスク通知
 Show corner cards when AI tasks start, finish, or await approval	AI タスクの開始、完了、承認待ちを画面隅のカードで通知
 On · Uses ~1 MB of memory	オン · メモリ約 +1 MB
@@ -3119,6 +3554,7 @@ Enter in http://host:port format	http://アドレス:ポート の形式で入�
 Only enter if a username and password are set in JRiver. Otherwise, leave blank.	JRiver でユーザー名とパスワードを設定している場合のみ入力します。ない場合は空欄にしてください。
 Encrypted on this PC only and used solely for requests to JRiver. Hidden while typing.	この PC にのみ暗号化して保存され、JRiver へのリクエストにのみ使用されます。入力中は非表示になります。
  (Primary)	 (メイン)
+Not connected	未接続
 Click a position to move the card there · Preview updates as you adjust margins and size	位置をクリックするとカードがそこへ移動します · 余白とサイズを変更するとプレビューも変わります
 Taskbar Folders	タスクバーフォルダー
 Drag an app onto another app to create a folder	アプリを別のアプリの上にドラッグ＆ドロップするとフォルダーになります
@@ -3154,7 +3590,6 @@ Show taskbar on	タスクバーの呼び出し
 Show on island	アイランドに表示する項目
 Opacity on hover	ホバー時の透過度
 0 keeps it solid; 100 makes it fully transparent	0 でそのまま、100 で完全に透けます
-Font	フォント
 Used for the island's clock and text.	アイランドの時計と文字に使います。
 Not installed	未インストール
 Island color	アイランドの色
@@ -3251,9 +3686,6 @@ No border	枠線なし
 Follow Windows	Windows に従う
 On hover	ポインターを合わせたとき
 On click	クリックしたとき
-Rose	ローズ
-Lavender	ラベンダー
-Mint	ミント
 Tangerine	タンジェリン
 Lemon	レモン
 Enter a color code (e.g. #3A7BD5)	カラーコードを入力してください (例: #3A7BD5)
@@ -3278,6 +3710,7 @@ Key already in use by another app	他のアプリで使用中のキー
 Search notes · Press Enter for new note	メモを検索 · Enter で新規メモ
 Notes list	メモ一覧
 Delete this note (to Recycle Bin)	このメモを削除 (ごみ箱へ)
+Could not move note to Recycle Bin	メモをごみ箱に移動できませんでした
 No saved notes · Type above and press Enter to save	保存されたメモはありません · 上に入力して Enter で保存してください
 No matching notes · Press Enter to save as new note	一致するメモがありません · Enter で新規メモとして保存
 Delete (to Recycle Bin)	削除 (ごみ箱へ)
@@ -3304,7 +3737,6 @@ Measures spacing and size	文字の間隔とサイズを計測
 Pulls colors, fonts, and rules	色、フォント、ルールを抽出
 Puts a screenshot in a device frame	画像を端末フレームに配置
 Where to open	開く場所
-AI chat	AI チャット
 ‘Lab’ tab	「ラボ」タブ
 Search ‘Design Lab’	「デザインラボ」を検索
 ‘Send to Design Lab’	「デザインラボに送る」
@@ -3398,72 +3830,3 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
-Needs refresh	要更新
-Received {0}. Updates while T3 runs on both PCs	{0}に取得しました。両方の PC で T3 が起動していれば更新されます。
-Translating with Google Lens…	Google レンズで翻訳中…
-Google Lens · 1 call	Google レンズ · 呼び出し 1 回
-Google Lens · {0} calls	Google レンズ · 呼び出し {0} 回
-Google Lens unavailable, translated with AI	Google レンズが使えず、AI で翻訳しました
-Switch translation method (AI or Google Lens, also saved in Settings)	翻訳方法を切り替え（AI または Google レンズ、設定にも保存されます）
-Translate with Google Lens	Google レンズで翻訳
-Sends the translation area to Google Lens to read and translate it. Check these points before using it.	翻訳範囲の画面を Google レンズに送り、読み取って翻訳します。使う前に次の点をご確認ください。
-An image of the translation area is sent to Google.	翻訳範囲の画面の画像が Google に送信されます。
-Google does not publicly offer this method, and its terms do not allow this use.	Google が公開している方法ではなく、Google の利用規約でも許可されていません。
-Google may stop this from working without notice, and frequent use can temporarily block your IP.	Google が予告なく遮断することがあり、頻繁に使うと IP が一時的にブロックされる場合があります。
-It works without signing in to a Google account, and no account details are sent.	Google アカウントにログインせずに送信し、アカウント情報は送りません。
-Use Google Lens	Google レンズを使用
-tokens	トークン
-was	元
-notepad	メモ帳
-Pick any	複数選択可
-Not connected	未接続
-{0} lines · {1} · Recognized on device	{0}行 · {1} · PC内で認識完了
-No Claude Code · Codex · Antigravity logs	Claude Code · Codex · Antigravity の履歴なし
-Something went wrong during Image to Prompt. Please try again.	Image to Prompt の途中で問題が起きました。もう一度お試しください。
-Could not move note to Recycle Bin	メモをごみ箱に移動できませんでした
-Copy OKLCH	OKLCHをコピー
-Copy RGB (no commas)	RGBをコピー (カンマなし)
-Copy Tailwind name {0}	Tailwind名をコピー {0}
-Contrast	コントラスト
-Grade	ランク
-{0} colors	{0}色
-Color order	色の並び順
-Smooth flow	なめらかな並び
-By lightness	明るさ順
-By hue	色相順
-By pick order	抽出した順
-By dominance	割合順
-Sky Blue	水色
-Navy	ネイビー
-Olive	オリーブ
-Beige	ベージュ
-Pale {0}	ごく淡い{0}
-Muted {0}	くすんだ{0}
-AA large text	AA 大きい文字
-Click	クリック
-Pick color	色を抽出
-Shift+Click	Shift+クリック
-Collect	色を集める
-Nudge	微調整
-10 px	10px
-Sample size	抽出範囲
-Wheel	ホイール
-Zoom	ズーム
-Finish	完了
-Aa	あ
-Collected {0}	集めた色 {0}
-Contrast with previous color	前の色とのコントラスト
-Aa Bb Cc	あいう Aa
-Change color order	色の並び順を変更
-CSS variables	CSS変数
-Palette image (PNG)	パレット画像(PNG)
-Selected row	選択中の行
-Clearly visible	見やすい
-← → Select color, Enter to copy	← →で色を選択、Enterでコピー
-Color Palette, {0} colors, picked from screen	カラーパレット、{0}色、画面から抽出
-After picking a color	色を抽出したあと
-Either way, the picked color is added to recent colors	どちらを選んでも、抽出した色は最近の色に追加されます
-Open color picker	カラーピッカーを開く
-Copy HEX and close	HEXをコピーして閉じる
-HEX format	HEX形式
-Applies to every HEX code Bloom copies. CSS code keeps the #	Bloom でコピーするすべての HEX に適用されます。CSS コードの # はそのまま残ります。

@@ -73,6 +73,9 @@ internal sealed partial class Host
             case "cmd:player":
                 Tools.Open("player");
                 break;
+            case "cmd:board":
+                OpenRecentBoard();
+                break;
             case "cmd:tools":
                 Window.OpenTools();
                 break;

@@ -348,6 +348,8 @@ internal sealed partial class SettingsView
             Shortcut("quick", Tr("AI 빠른 동작", "AI Quick Actions"), Tr("아무 앱에서 글을 선택하고 누르면 요약 · 번역 · 다듬기 (동작마다 사용량 1회 · 엔진은 AI 채팅 › 번역 · AI 빠른 동작)", "Select text in any app and press to summarize · translate · polish (1 usage per action · engine set in AI Chat › Translation · AI Quick Actions)"), s.QuickHotkey, v => s.QuickHotkey = v, filter);
         if (!FeatureOff(filter, "color"))
             Shortcut("color", Tr("컬러 피커", "Color Picker"), Tr("어디서든 화면 색 찍기", "Pick a color from anywhere on screen"), s.ColorHotkey, v => s.ColorHotkey = v, filter);
+        if (!FeatureOff(filter, "board"))
+            Shortcut("board", Tr("보드", "Board"), Tr("앞에 있는 보드, 없으면 최근 보드를 엽니다. 보드가 없으면 새 보드를 만듭니다.", "Opens the board in front, else the latest one. Creates a new board when there is none."), s.BoardHotkey, v => s.BoardHotkey = v, filter);
         Header("Bloom Lens");
         if (!FeatureOff(filter, "lens"))
         {

@@ -106,6 +106,9 @@ internal sealed partial class Engine
                 case "player":
                     sections.Add(PlayerBlock(w));
                     break;
+                case "boards":
+                    sections.Add(BoardsBlock(w));
+                    break;
                 case "commands":
                     var cmds = CommandsBlock(shown);
                     if (cmds.Items.Count > 0) sections.Add(cmds);

@@ -479,6 +479,7 @@ internal sealed partial class SettingsView : ScrollViewer
         Features.Set(key, on);
         host.ApplyHotkeys();
         if (key == "docs") FileAssoc.Repair(); // Explorer's 연결 프로그램 follows the switch
+        if (key == "board") host.SyncBoardMcp(); // the board MCP listens only while 보드 is on
         Dispatcher.BeginInvoke(RebuildInPlace);
     }
 

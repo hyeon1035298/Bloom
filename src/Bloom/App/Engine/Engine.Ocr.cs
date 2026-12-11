@@ -40,6 +40,21 @@ internal sealed partial class Engine
         s.Items.Add(Item("lens:palette", Tr("7  컬러 팔레트", "7  Color Palette"), Tr("이 영역의 색을 뽑아 팔레트로 만듭니다 · PC 안에서 처리하며 AI 사용량은 없습니다.", "Extract a color palette from this region locally · No AI usage"), G.Palette, false, Tr("만들기", "Create"), true, "palette"));
         s.Items.Add(Item("lens:record", Tr("8  화면 녹화", "8  Screen Recording"), Tr("이 영역을 영상으로 녹화합니다 · 동영상 › Screen Recordings에 저장", "Record video of this region · Saved to Videos › Screen Recordings"), G.Video, false, Tr("녹화", "Record"), false, "record"));
         s.Items.Add(Item("lens:google", Tr("9  구글 이미지 검색", "9  Google Image Search"), Tr("이 영역을 Google 렌즈로 검색합니다 · 이미지가 Google로 전송됩니다", "Search this region with Google Lens · The image is sent to Google"), G.Search, false, Tr("검색", "Search"), false, "google"));
+        if (Features.On("board"))
+        {
+            // 보드: the area as an image card on the board in front, else the latest, else a new one
+            s.Items.Add(new ResultItem
+            {
+                Id = "lens:board",
+                Kind = ItemKind.Lens,
+                Title = Tr("보드로 보내기", "Send to board"),
+                Subtitle = Tr("이 영역을 이미지 카드로 보드에 놓습니다 · 앞에 있는 보드, 없으면 최근 보드나 새 보드", "Place this region on a board as an image card · The board in front, else the latest or a new one"),
+                Icon = IconSpec.Of(G.Board),
+                PrimaryLabel = Tr("보내기", "Send"),
+                Run = () => host.SendImageToBoard(l.Png),
+                Detail = Preview,
+            });
+        }
         if (Settings.Current.LabOn)
         {
             // 디자인 실험실: the area as the input of a new experiment, its kind picked in a small list

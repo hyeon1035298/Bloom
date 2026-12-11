@@ -2,6 +2,7 @@ The running instance of Bloom did not respond	正在运行的 Bloom 未响应
 Bloom was not ready within 30 seconds	Bloom 未能在 30 秒内就绪
 Bloom couldn't start. Try opening it again.	Bloom 无法启动，请重新打开试试。
 Response stopped	已停止回答
+Session ended · Response stopped	会话已结束 · 已停止回答
 Claude Code not found. Please install it and sign in.	未找到 Claude Code。请安装后登录。
 Codex not found. Please install it and sign in.	未找到 Codex。请安装后登录。
 omp not found. Make sure omp is in your PATH or set its path in Settings.	未找到 omp。请确认 omp 已加入 PATH，或在设置中指定路径。
@@ -42,8 +43,8 @@ AI could not access the required files. Check file permissions and send again.	A
 The selected AI model is unavailable. Choose a different model and send again.	所选 AI 模型不可用。请选择其他模型后重新发送。
 Did not receive an AI response. Please send again. If this persists, check your sign-in and internet connection.	未收到 AI 回答。请重新发送。如果问题持续，请检查登录状态和网络连接。
 5-hour	5 小时
-Weekly	每周
 {0} 5-hour	{0} 5 小时
+Weekly	每周
 {0} Weekly	{0} 每周
 No model	无模型
 (Recommended)	(推荐)
@@ -69,7 +70,6 @@ Declined because the content is too large to display in the approval card	内容
 Awaiting approval	等待批准
 Working…	正在处理…
 New chat	新对话
-Session ended · Response stopped	会话已结束 · 已停止回答
 Thinking…	正在思考…
 Each chat in Bloom has its own omp session — select a past chat from the **left sidebar** (or press `Ctrl+F` to search chats) to resume it. To open a terminal omp session, run `/resume` in omp.	在 Bloom 中，每次对话都有独立的 omp 会话 — 从**左侧列表**（或按 `Ctrl+F` 搜索对话）中选择过去的对话即可继续该会话。终端中的 omp 会话请在 omp 中使用 `/resume` 打开。
 The `/{0}` command is not used in Bloom chat — since omp settings are shared across omp sessions, run configuration commands in the omp terminal. Commands available here: 	`/{0}` 命令无法在 Bloom 聊天中使用 — omp 设置与其他 omp 会话共享，请在 omp 终端中运行修改设置的命令。此处可用的命令： 
@@ -118,6 +118,8 @@ Failed to compact: 	精简失败：
 Compaction stopped	已停止精简
 Kept as-is because compaction would not reduce enough	可缩减内容较少，已保持原样
 Could not summarize earlier messages	无法精简前文内容
+tokens	Token
+was	原为
 Trimmed long tool outputs	已精简较长的工具输出
 Summarized earlier messages	已总结前文内容
  in use…	 使用中…
@@ -214,6 +216,8 @@ Has {0} other hard link(s), so it will also change in other locations.	还有 {0
 The prompt is empty. Edit the command.	提示词为空。请修改命令。
 Step {0} failed · {1}	第 {0} 步失败 · {1}
 No response · Please try again	无响应 · 请重试
+Bloom could not open the shared board	Bloom 无法打开共享画板
+Not a board share link, or Board is switched off	不是画板共享链接，或画板功能已关闭
 Deny	拒绝
 Answer in Terminal	在终端中回答
 Claude Code · Question	Claude Code · 提问
@@ -226,6 +230,13 @@ The file does not exist or cannot be opened	文件不存在或无法打开
 Markdown Document	Markdown 文档
 Bloom document window for viewing and editing Markdown (.md) files	用于查看和编辑 Markdown 文档 (.md) 的 Bloom 文档窗口
 Midday Garden	正午花园
+Could not open the board. Its files are missing or unreadable.	无法打开画板，文件缺失或无法读取。
+New Board	新建画板
+Could not create a new board. Check that the boards folder can be written to.	无法新建画板，请检查画板文件夹是否可写入。
+Could not import the board package. It is damaged or not a .bloomboard file.	无法导入画板包，文件可能已损坏或不是 .bloomboard 文件。
+Could not send the image to the board.	无法将图片发送到画板。
+No browser was found to open the shared board.	找不到可打开共享画板的浏览器。
+Board	画板
 Shortcut · Error	快捷键 · 错误
 Item not found. Check its location or reassign the shortcut.	未找到该项目。请检查位置或重新设置快捷键。
 Refreshing app list…	正在重新加载应用列表…
@@ -304,7 +315,6 @@ File · Unchanged	文件 · 未更改
 File move failed or canceled · Check the destination folder and permissions, then try again	文件移动失败或已取消 · 请检查目标文件夹和权限后重试
 File copy failed or canceled · Check the destination folder and permissions, then try again	文件复制失败或已取消 · 请检查目标文件夹和权限后重试
 Cannot recreate because the source image was deleted	原图已被删除，无法重新生成
-Copied {0}	已复制 {0}
 Here is the result of ‘{0}’. Let's continue from here.\n\n[Result]\n{1}	以下是执行 ‘{0}’ 的结果，我们继续聊吧。\n\n[结果]\n{1}
 Ran ‘{0}’ on the text below and got this result. Let's continue from here.\n\n[Original]\n{1}\n\n[Result]\n{2}	对以下文本执行了 ‘{0}’，结果如下。我们继续聊吧。\n\n[原文]\n{1}\n\n[结果]\n{2}
 Recording Saved	录制已保存
@@ -322,6 +332,7 @@ AI Command · Completed	AI 命令 · 完成
 AI Command · Failed	AI 命令 · 失败
 Open chat	打开聊天
 Chat has been deleted	对话已被删除
+Color Picker	取色器
 Export Bloom Settings	导出 Bloom 设置
 Bloom Settings (*.zip)|*.zip	Bloom 设置 (*.zip)|*.zip
 Export Settings Failed	导出设置失败
@@ -434,6 +445,11 @@ Turning on add-on	正在开启插件
 Turning on add-ons	正在开启插件
 Couldn't turn on add-on	有未能开启的插件
 Some add-ons couldn't be turned on	有未能开启的插件
+Copy OKLCH	复制 OKLCH
+Copy RGB (no commas)	复制 RGB (无逗号)
+Copy Tailwind name {0}	复制 Tailwind 名称 {0}
+Copied {0}	已复制 {0}
+Copied {0} HEX codes	已复制 {0} 个 HEX 代码
 New snippet	新建文本片段
 New batch command	新建组合命令
 New AI command	新建 AI 命令
@@ -452,6 +468,16 @@ Enable scheduled run	开启定时运行
 Disable scheduled run	关闭定时运行
 Scheduled run disabled	已关闭定时运行
 Schedule for '{0}'	“{0}”的执行周期
+Join shared board	加入共享画板
+{0} · Opens in the browser's board viewer	{0}，将在浏览器的画板查看器中打开
+Join	加入
+{0}	{0} 个
+Untitled board	未命名画板
+{0} cards · {1}	{0} 张卡片，{1}
+Create new board: {0}	新建画板“{0}”
+Create new board	新建画板
+Press Enter to create and open in a board window	按 Enter 创建并在画板窗口中打开
+Create	创建
 Bookmarks	书签
 Open in browser	在浏览器中打开
 Open in default browser	在默认浏览器中打开
@@ -480,7 +506,6 @@ Pinned	已固定
 Yesterday	昨天
 This week	本周
 Older	更早
-{0}	{0} 个
 No results found	无搜索结果
 No clipboard history	暂无剪贴板历史
 Copied text, images, and files · Excludes items hidden by password managers	已复制的文本、图像和文件记录 · 不含密码管理器隐藏的内容
@@ -511,6 +536,12 @@ Yes	是
 Characters	字数
 {0:#,0} chars	{0:#,0} 字
  · {0} lines	 · {0} 行
+Contrast	对比度
+View color	查看颜色
+Color	颜色
+More suggestions from {0}	基于 {0} 重新推荐
+Copy result	复制结果
+Grade	等级
 Snippets	常用语
 Batch	组合命令
 AI Command	AI 命令
@@ -537,7 +568,6 @@ Save frequent AI prompts by name · Run on selection or clipboard · Chain steps
 Paste frequent text with a keyword · {date} {time} {clipboard} {input}	使用简写粘贴常用文本 · {date} {time} {clipboard} {input}
 Run multiple commands in order as typed in search — e.g. Notepad ; volume 30 ; wait 2s	像在搜索栏中输入一样依次运行多条命令 — 例：记事本 ; 音量 30 ; 等待 2秒
 Run a .ps1, .bat, executable file, or a PowerShell one-liner	运行 .ps1、.bat、可执行程序或单行 PowerShell 命令
-Create	创建
 {0} items · keyword + Space + input	{0} 个 · 简写 + 空格 + 输入
 Prompt	提示词
 Instructions for AI — Separate steps with >>  e.g. Summarize in 3 lines >> Translate to English	给 AI 的指令 — 多步之间用 >> 分隔  例：三行总结核心内容 >> 翻译成英文
@@ -620,7 +650,6 @@ Remove folder '{0}' and {1} items from favorites. The apps themselves will not b
 Video	视频
 Camera	相机
 Photo	照片
-Color	颜色
 Drawing	绘制
 Game	游戏
 Music	音乐
@@ -756,11 +785,15 @@ Record video of this region · Saved to Videos › Screen Recordings	将此区�
 Record	录制
 9  Google Image Search	9  Google 图片搜索
 Search this region with Google Lens · The image is sent to Google	用 Google 智能镜头搜索此区域 · 图片会发送到 Google
+Send to board	发送到画板
+Place this region on a board as an image card · The board in front, else the latest or a new one	将此区域作为图片卡片放到画板上。优先放入当前画板，没有则放入最近画板或新建画板。
+Send	发送
 Send to Design Lab	发送到设计实验室
 Start a new Image to Prompt or Device Frames experiment with this region	用这个区域新建 Image to Prompt 或 Device Frames 实验
 Choose	选择
 Select another region	选择其他区域
 Recognized Text	识别出的文字
+{0} lines · {1} · Recognized on device	{0} 行 · {1} · 本地识别完成
 Lines	行数
 {0} lines	{0} 行
 Language	语言
@@ -775,11 +808,17 @@ Reselect	重新选择
 Color Palette	调色板
 No palette	无调色板
 Extracting colors…	正在提取颜色…
+{0} colors	{0} 种颜色
+Color order	颜色排序
 Copy all	全部复制
 HEX list · CSS variables · Palette image (PNG)	HEX 列表 · CSS 变量 · 调色板图片(PNG)
 Copy All · {0} colors	全部复制 · {0} 种颜色
+Smooth flow	平滑过渡
+By lightness	按亮度
+By hue	按色相
+By pick order	按取色顺序
+By dominance	按占比
 HEX list	HEX 列表
-Copied {0} HEX codes	已复制 {0} 个 HEX 代码
 CSS variables (--color-1: …)	CSS 变量 (--color-1: …)
 Copied {0} CSS variables	已复制 {0} 个 CSS 变量
 Palette image (PNG · with HEX)	调色板图片 (PNG · 显示 HEX)
@@ -868,7 +907,6 @@ Calculator	计算器
 Date · Time	日期 · 时间
 Search elsewhere	在其他位置查找
 No results · Search elsewhere	无结果 · 在其他位置查找
-Copy result	复制结果
 Copy with formatting	带格式复制
 Copy with expression	连同算式一起复制
 Bloom Settings	Bloom 设置
@@ -945,30 +983,25 @@ Quick Start	快速开始
 Or type e.g. "25m focus" or "6pm leave work"	也可输入如 "25分钟 专注"、"6点 下班提醒"
 {0} timer	{0} 计时器
 Enter +5 min · Ctrl+K Cancel	Enter 加 5 分钟 · Ctrl+K 取消
-Contrast on white text	白色文字对比度
-Contrast on black text	黑色文字对比度
 Copy HEX	复制 HEX
 Copy RGB	复制 RGB
 Copy HSL	复制 HSL
+Recent Colors	最近颜色
 View gradients with this color	查看此颜色的渐变
 Copy CSS	复制 CSS
 Copy color codes only	仅复制颜色代码
-More suggestions from {0}	基于 {0} 重新推荐
 Pick color from screen	从屏幕取色
 Pixel-accurate magnifier · Arrow keys to nudge	放大镜精准到像素 · 方向键微调位置
 Pick	取色
-Color Picker	取色器
 Enter a color code	可输入颜色代码
 Picked Color	所取颜色
 Entered Color	输入的颜色
 Add to recent colors	添加到最近颜色
-Recent Colors	最近颜色
 Enter to copy HEX	按 Enter 复制 HEX
 Suggested Gradients	渐变推荐
 Enter to copy CSS	按 Enter 复制 CSS
 Matching Presets	匹配的预设
 Bloom preset	Bloom 预设
-View color	查看颜色
 Counting {0}%	统计中 {0}%
 Uninstall · Store app (current user)	卸载 · Store 应用（当前用户）
 Uninstall · {0}	卸载 · {0}
@@ -1127,6 +1160,7 @@ Elapsed: 12 min	耗时 12 分钟
 Tidy the downloads folder	整理下载文件夹
 AI Chat Window	AI 聊天窗口
 D:\\my photos	D:\\my photos
+notepad	记事本
 Tidy downloads	整理下载文件
 Find yesterday's quote PDF, move it to Documents, and set a 10 min timer	找到昨天的报价单 PDF，移到“文档”，再设一个 10 分钟计时器
 Found `quote_1007.pdf`. Moving it to Documents.	找到了 `quote_1007.pdf`。正在移到“文档”。
@@ -1218,6 +1252,20 @@ window layout	window layout
 install vlc	install vlc
 Splitting the log by the hour…	正在按小时拆分日志…
 Also check what jobs ran in that hour	再看看那段时间运行了哪些任务
+The AI task could not finish.	AI 任务未能完成。
+Done.	已完成。
+Stopped.	已停止。
+Me	我
+Could not start sharing the board.	无法开始共享画板。
+Host	主持人
+AI added {0} items	AI 添加了 {0} 项
+AI changed {0} items	AI 修改了 {0} 项
+AI wants to delete the board “{0}”	AI 想要删除画板“{0}”
+AI wants to clear everything on the board “{0}”	AI 想要清空画板“{0}”上的所有内容
+AI wants to delete {0} items from the board “{1}”	AI 想要从画板“{1}”中删除 {0} 项
+AI wants to delete {0} items in a row from the board “{1}”	AI 想要连续从画板“{1}”中删除 {0} 项
+AI deleted the board “{0}”	AI 已删除画板“{0}”
+AI deleted {0} items	AI 已删除 {0} 项
 Google Lens	Google 智能镜头
 Sending the image to Google Lens	正在将图片发送到 Google 智能镜头
 Could not send the image automatically. Open Google Lens and drag this image onto it.	未能自动发送图片。请打开 Google 智能镜头，并将此图片拖进去。
@@ -1235,25 +1283,6 @@ Sign-in required · Sign in to Antigravity CLI	需要登录 · 请在 Antigravit
 Sign-in required · Sign in to Claude Code	需要登录 · 请在 Claude Code 中登录
 Sign-in required · Click to sign in again	需要登录 · 点击重新登录
 Sign-in required · Settings > AI Accounts	需要登录 · 设置 > AI 账号
-Black	黑色
-White	白色
-Dark Gray	深灰色
-Light Gray	浅灰色
-Gray	灰色
-Red	红色
-Brown	棕色
-Orange	橙色
-Yellow	黄色
-Lime	黄绿色
-Green	绿色
-Teal	青色
-Sky	天蓝
-Blue	蓝色
-Purple	紫色
-Magenta	品红色
-Pink	粉色
-Dark {0}	深{0}
-Light {0}	浅{0}
 Monochrome	明暗
 Lighter and darker shades of the same gray	同一灰色的明暗变化
 Cool Gray	冷灰
@@ -1294,6 +1323,31 @@ Grape	紫葡萄
 Sand Dune	沙丘
 Charcoal & Ash	炭与灰
 Aurora	极光
+Black	黑色
+White	白色
+Dark Gray	深灰色
+Light Gray	浅灰色
+Gray	灰色
+Red	红色
+Orange	橙色
+Yellow	黄色
+Lime	黄绿色
+Green	绿色
+Teal	青色
+Sky Blue	天蓝色
+Blue	蓝色
+Navy	藏青色
+Purple	紫色
+Magenta	品红色
+Pink	粉色
+Brown	棕色
+Olive	橄榄绿
+Beige	米色
+Dark {0}	深{0}
+Light {0}	浅{0}
+Pale {0}	淡{0}
+Muted {0}	灰调{0}
+AA large text	AA 大号文字
 Could not open file	无法打开文件
 File contains characters that cannot be saved in this encoding	包含无法保存到此文件的字符
 No permission to edit this file	没有修改此文件的权限
@@ -1347,6 +1401,7 @@ Search websites with keywords like ‘yt cats’	用简写快速搜索网站，�
 Browser Bookmarks	浏览器书签
 Shows bookmarks from browsers like Chrome, Edge, and Whale in search results	在搜索结果中显示 Chrome、Edge、Whale 等浏览器的书签
 Custom scripts · Text snippets · Multi-step actions	自定义脚本 · 文本片段 · 连续动作
+Reference, color, Markdown, AI, and live shared board window · ‘board’ in search · ‘Send to board’ in Bloom Lens · Board MCP	集参考图、颜色、Markdown、AI 与实时共享于一体的画板窗口。支持搜索“画板”、Bloom Lens 的“发送到画板”和画板 MCP
 Notes · Tool Windows	便签 · 工具窗口
 Dock Notes, Timer, Calculator, and Clipboard beside the launcher · Search notes from the search bar	将笔记、计时器、计算器、剪贴板停靠在启动器旁 · 在搜索栏中查找笔记
 Play audio directly or via JRiver, foobar2000, or MusicBee · Side mini window · Queue · ‘Play in Mini Player’ in file search	直接播放音频文件或联动 JRiver · foobar2000 · MusicBee · 启动器旁小窗口 · 播放队列 · 文件搜索结果中的“用迷你播放器播放”
@@ -1379,6 +1434,8 @@ Recent AI chats to continue	便于继续的 AI 对话
 Recent notes · Click to open in Notes window · New note	最近笔记 · 点击在笔记窗口中打开 · 新建笔记
 Player	播放器
 Now playing track and playback controls · Shows media from other apps when Bloom is idle	当前播放曲目及上一首、播放、下一首 · Bloom 未播放时显示其他应用的曲目
+Boards	画板
+Recent boards · Click to open in a board window · New board	点击最近画板在窗口中打开，或新建画板
 List of Bloom features and commands	Bloom 功能列表
 Start buttons for the four experiments and recent ones	四个实验的开始按钮和最近实验
 Empty Note	空白笔记
@@ -1419,6 +1476,7 @@ The page did not finish drawing in 30 seconds.	页面未在 30 秒内绘制完�
 The browser could not open this video.	浏览器无法打开此视频。
 New tab	新标签页
 Search or enter address	搜索或输入网址
+English	英语
 Could not read the AI's answer	无法读取 AI 的回复
 The AI chose a device that does not exist ({0})	AI 选择了不存在的设备 ({0})
 landscape	横向
@@ -1495,7 +1553,6 @@ Record Screen · Record this area as a video	屏幕录制 · 将此区域录制�
 Cancel (Esc)	取消 (Esc)
 Search languages	搜索语言
 No matching language	没有匹配的语言
-English	英语
 Japanese	日语
 Chinese	中文
 Thai	泰语
@@ -1504,6 +1561,18 @@ German	德语
 Spanish	西班牙语
 Italian	意大利语
 Portuguese	葡萄牙语
+Click	点击
+Pick color	取色
+Shift+Click	Shift+点击
+Collect	收集颜色
+Nudge	微调
+10 px	10 像素
+Sample size	取色范围
+Wheel	滚轮
+Zoom	缩放
+Finish	完成
+Aa	字
+Collected {0}	已收集 {0}
 Bloom Screen Pin	Bloom 屏幕贴图
 Drag to move · Wheel to resize · Ctrl+Wheel opacity · 0 original size · Double-click · Esc to close · Right-click menu	拖动移动 · 滚轮缩放 · Ctrl+滚轮透明度 · 0 原始大小 · 双击 · Esc 关闭 · 右键菜单
 Copy Image	复制图像
@@ -1523,10 +1592,17 @@ Target Language	目标语言
 Target language (Auto: Korean to English, other languages to Korean)	目标语言（自动：韩语译为英语，其他语言译为韩语）
 PC language	电脑语言
 Reading screen…	正在读取屏幕…
+Translating with Google Lens…	Google 智能镜头翻译中…
+Google Lens · 1 call	Google 智能镜头 · 1 次调用
+Google Lens · {0} calls	Google 智能镜头 · {0} 次调用
+{0} · 1 call	{0} · 调用 1 次
+{0} · {1} calls	{0} · 调用 {1} 次
+Google Lens unavailable, translated with AI	Google 智能镜头不可用，已改用 AI 翻译
 Bloom Live Translation	Bloom 实时翻译
 Bloom Translation	Bloom 翻译
 Live Translation	实时翻译
 Translation	翻译
+Switch translation method (AI or Google Lens, also saved in Settings)	切换翻译方式（AI 或 Google 智能镜头，也会保存到设置）
 Change translation engine (also saved to Settings)	切换翻译引擎（同时保存至设置）
 Thinking: {0}	思考 {0}
 Thinking level (higher levels are slower and use more quota · also saved to Settings)	思考深度（越高越慢且消耗更多额度 · 同时保存至设置）
@@ -1534,11 +1610,16 @@ Resume	继续
 Pause	暂停
 Retranslate	重新翻译
 Read in {0}	已按{0}识别
-{0} · 1 call	{0} · 调用 1 次
-{0} · {1} calls	{0} · 调用 {1} 次
  · Paused	 · 已暂停
  · Reading every {0:0.#}s	 · 每 {0:0.#} 秒读取一次
 Translating…	正在翻译…
+Translate with Google Lens	使用 Google 智能镜头翻译
+Sends the translation area to Google Lens to read and translate it. Check these points before using it.	会将翻译区域的画面发送到 Google 智能镜头进行识别和翻译。使用前请先了解以下几点。
+An image of the translation area is sent to Google.	翻译区域的画面图片会发送到 Google。
+Google does not publicly offer this method, and its terms do not allow this use.	这不是 Google 公开提供的方式，也不符合 Google 的使用条款。
+Google may stop this from working without notice, and frequent use can temporarily block your IP.	Google 可能不经通知就停用此方式，频繁使用还可能导致 IP 被暂时封禁。
+It works without signing in to a Google account, and no account details are sent.	发送时无需登录 Google 账号，也不会附带任何账号信息。
+Use Google Lens	使用 Google 智能镜头
 No Input	无输入
 Minimum interval is 30 minutes	最短间隔为 30 分钟
 Maximum interval is 365 days	间隔最长可设为 365 天
@@ -1611,6 +1692,7 @@ e.g. "10m timer", "3:30 meeting reminder"	例："10分钟计时器"、"3点半�
 Pick colors from screen · HEX · RGB · Gradient suggestions	从屏幕取色 · HEX · RGB · 渐变推荐
 Multiple notes · Auto-saved as you type · Docked beside the launcher	多条笔记 · 随写随存 · 停靠在启动器旁随时记录
 Now playing, controls, and queue in a compact side window (supports JRiver, foobar2000, MusicBee)	在启动器旁的小窗口中显示当前曲目、播放控制与队列（支持 JRiver · foobar2000 · MusicBee）
+Gather references, colors, and Markdown in one board window · Open the latest board	在一个画板窗口中汇总参考图、颜色和 Markdown，打开最近画板
 Dock Tools	停靠工具
 Dock Notes, Timer, Calculator, and Clipboard beside the launcher (Ctrl+J)	将笔记、计时器、计算器、剪贴板停靠在启动器旁 (Ctrl+J)
 Find and bring open windows to front	查找已打开的窗口并切到前台
@@ -1817,7 +1899,6 @@ Waiting for answer in T3	正在 T3 中等待回答
 Waiting for approval in T3	正在 T3 中等待批准
 Permission requests can only be approved in the T3 app.	权限批准只能在 T3 应用中进行。
 Copy full reply · Ctrl+Shift+C copies the last reply	复制完整回复 · Ctrl+Shift+C 复制上一条回复
-Send	发送
 Attach files or images	添加文件或图片
 Chat history	对话列表
 Select model and thinking effort	选择模型与思考深度
@@ -1830,6 +1911,10 @@ Deny: {0}	拒绝：{0}
 Allow: {0}	允许：{0}
 End session · Start new chat	结束会话 · 开启新对话
 Delete this chat	删除此对话
+Contrast on white text	白色文字对比度
+Contrast on black text	黑色文字对比度
+Contrast with previous color	与上一颜色对比度
+Aa Bb Cc	中文 Aa
 OK	确定
 Reload	重新加载
 Save my edits	保存我的修改
@@ -1855,6 +1940,8 @@ Show fewer	减少数量
 {0} columns	{0}列
 Columns	列
 Window too narrow, showing {0}	窗口较窄，显示为{0}列
+Needs refresh	待更新
+Received {0}. Updates while T3 runs on both PCs	{0} 获取。两台 PC 都开着 T3 时会自动更新。
 {0} ago	{0}前
 Last updated	上次更新时间
 Signed out — could not fetch usage	登录已失效，无法获取用量
@@ -1899,6 +1986,7 @@ Snaps automatically near the center and screen edges.	靠近中心或屏幕边�
 Hold Ctrl while dragging to disable snapping.	按住 Ctrl 拖动可禁用自动吸附。
 Island	灵动岛
 Reply	回答
+Pick any	可多选
 Select multiple	可多选
 Other (type your own)	其他 (手动输入)
 Type a follow-up message	输入回复内容
@@ -1910,11 +1998,14 @@ Skip	跳过
 Previous	上一步
 Get Started	开始使用
 Open Bloom	打开 Bloom
-Click to copy HEX · ← → Select color	点击复制 HEX · ← → 选择颜色
 Color Count	颜色数量
 Color Count ({0}–{1}) · − + keys	颜色数量 ({0}–{1}) · − + 键
 Fewer colors	减少一种颜色
 More colors	增加一种颜色
+Change color order	切换颜色排序
+Click to copy HEX · ← → Select color	点击复制 HEX · ← → 选择颜色
+CSS variables	CSS 变量
+Palette image (PNG)	调色板图片(PNG)
 Nothing playing	暂无播放曲目
 Nothing playing · Click to open Mini Player	暂无播放曲目 · 点击打开迷你播放器
 Open Mini Player	打开迷你播放器
@@ -1959,6 +2050,7 @@ Cache hit {0}	缓存命中 {0}
 Cache write	缓存写入
 Cache read	缓存读取
 Output	输出
+No Claude Code · Codex · Antigravity logs	无 Claude Code · Codex · Antigravity 记录
 Counting…	正在统计…
 No logs for this period	该时段无记录
 24h	24 小时
@@ -1986,6 +2078,342 @@ Bloom {0} · What's New	Bloom {0} · 更新内容
 Updated to Bloom {0}	Bloom {0} 更新完成
 No release notes for this version	此版本暂无更新记录
 Could not load release notes. Check your internet connection or view them on GitHub.	无法加载更新记录。请检查网络连接或在 GitHub 上查看。
+From the frame	来自画框
+From the selection	来自所选内容
+Seed color	种子色
+{0}% changed	差异 {0}%
+Two images needed for the difference	需要两张图片才能查看差异
+No image	无图片
+Tracking {0}px	字距 {0}px
+{0} missing glyphs	缺失字符 {0} 个
+Color token	颜色令牌
+A/B compare	A/B 对比
+Type specimen	排版
+Markdown	Markdown
+Sticky note	便签
+AI task	AI 任务
+Card	卡片色
+Loading image	正在加载图片
+Value	明度
+CVD protan	红色盲
+CVD deutan	绿色盲
+CVD tritan	蓝色盲
+Flipped	水平翻转
+Upside down	垂直翻转
+Unnamed file	未命名文件
+In the board	保存在画板中
+This PC only	仅存本机
+{0} is editing	{0} 正在编辑
+Untitled	无标题
+{0} / {1} done	已完成 {0} / {1}
+Needs approval	等待批准
+{0} result cards	{0} 张结果卡片
+Design lab	设计实验室
+External thread	外部会话
+AI chat	AI 聊天
+Drop to attach as a comment	拖放以添加为评论
+Team	团队
+More	更多
+Ask the AI	让 AI 处理
+Send a message	发送消息
+Mention a card	提及卡片
+The AI task was stopped.	已停止 AI 任务。
+{0} new in Team	团队有 {0} 条新消息
+{0} new in AI	AI 有 {0} 条新消息
+AI working	AI 处理中
+AI working · {0}	AI 处理中（{0}）
+Board tools connected	画板工具已连接
+Board tools idle	画板工具空闲
+Sharing	共享中
+Not shared	未共享
+Clear conversation	清空对话
+This deletes the whole AI conversation. It cannot be undone.	这将删除全部 AI 对话记录，且无法撤销。
+This deletes the whole team conversation. It cannot be undone.	这将删除全部团队对话记录，且无法撤销。
+Could not clear the conversation. Please try again.	无法清空对话，请重试。
+Could not load the earlier conversation.	无法加载更早的对话。
+Ask the AI for work on this board. The cards you selected go along with the request.	请告诉 AI 需要在此画板上处理的工作，所选卡片会随请求一并发送。
+No messages yet. Once the board is shared, you talk with the people on it here.	还没有消息。共享画板后，可以在这里与参与者交流。
+Show earlier messages	查看更早的消息
+Drag onto the board to attach	拖到画板上即可贴上
+Could not send it to the board. Please try again.	无法发送到画板，请重试。
+Undo AI work	撤销 AI 操作
+Could not undo the AI work. Please try again.	无法撤销 AI 操作，请重试。
+The AI work was undone. Ctrl+Z applies it again.	已撤销 AI 操作，按 Ctrl+Z 可重新应用。
+This work was already undone.	该操作已被撤销。
+Open source: {0}	打开来源（{0}）
+Editor	编辑
+Viewer	查看
+Deleted card	已删除的卡片
+Go to the card	跳转到卡片
+Go to the card {0}	跳转到卡片“{0}”
+{0} selected cards included	已包含 {0} 张所选卡片
+Whole board	整个画板
+The previous AI task is still running. Please ask again when it ends.	上一个 AI 任务仍在进行中，请结束后再试。
+Could not start the AI task. Please try again in a moment.	无法启动 AI 任务，请稍后重试。
+Could not send the message. Please try again.	无法发送消息，请重试。
+Selected	已选择
+Work card	工作卡
+Compare	对比
+Document outline	文档大纲
++ New markdown card	+ 新建 Markdown 卡片
+Show on board	在画板上查看
+Overview document	概览文档
+Overwrite disk	覆盖本地文件
+Position on board	画板上的位置
+Click to jump to board position.	点击跳转到画板上的对应位置。
+Only web addresses and this board's file links can be opened	只能打开网址和此画板内的文件链接
+Guest	访客
+Editing by {0}	{0} 正在编辑
+{0} is editing this card. Changes made now may overwrite each other.	{0} 正在编辑此卡片，现在修改可能会互相覆盖。
+{0} · Network path excluded from auto-sync	{0}，网络路径不参与自动同步
+{0} · Linked file not found	{0}，找不到关联文件
+{0} · Read-only ({1})	{0}，只读（{1}）
+{0} · Linked to disk file	{0}，已关联本地文件
+External program modified the linked .md file.	其他程序修改了关联的 .md 文件。
+Linked .md file was moved or deleted.	关联的 .md 文件已被移动或删除。
+{0} · Reloaded from disk	{0}，已从本地重新加载
+{0} · Synced to disk	{0}，已同步到本地
+{0} · External change conflict	{0}，与外部修改冲突
+{0} · File missing	{0}，文件缺失
+{0} · In use by another program	{0}，正被其他程序占用
+{0} · Sync failed	{0}，同步失败
+Untitled frame	未命名画框
+Markdown cards	Markdown 卡片
+New markdown card	新建 Markdown 卡片
+Jump to this position on the board	跳转到画板上的此位置
+Outline	大纲
+Click to rename board	点击重命名画板
+Markup	批注
+Toggle markup visibility	切换批注显示
+Share	共享
+Share board & waiting room	画板共享与等候室
+Toggle chat panel	开关聊天面板
+More actions	更多操作
+Untitled Board	未命名画板
+New board	新建画板
+Switch board	切换画板
+Export .bloomboard	导出 .bloomboard
+Import .bloomboard	导入 .bloomboard
+Open board folder	打开画板文件夹
+Edit text	编辑文本
+Ctrl+Enter to save, Esc to cancel	Ctrl+Enter 保存，Esc 取消
+Delete	删除
+Resolved	已解决
+Resolved, on	已解决，开启
+Resolved, off	已解决，关闭
+{0} cards	{0} 张卡片
+Approved	通过
+Revise	改写
+Question ?	疑问 ?
+Important ★	重要 ★
+Idea	灵感
+Checked	已确认
+Good	不错
+On hold	待定
+Mark	标记
+{0}, resolved	{0}，已解决
+Frames	画框
+Cards	卡片
+AI tasks	AI 任务
+No cards added yet.	还没有添加卡片。
+Typo	排版
+Doc	文档
+Sticky	便签
+Markdown card	Markdown 卡片
+File pin	文件图钉
+Compare card	对比卡片
+Image card	图片卡片
+Approval	待批准
+Cloudflare	Cloudflare
+Tailscale	Tailscale
+Local	本地
+Optional · 4–6 digits	可选，4~6 位数字
+Share board	共享画板
+Connection	连接方式
+Require approval	加入需批准
+Include edit link	同时生成编辑链接
+Allow review on view link	允许查看链接进行评审
+Allow cursor on view link	允许查看链接显示光标
+Allow chat on view link	允许查看链接参与聊天
+PIN	PIN
+Starting share...	正在开始共享...
+Start sharing	开始共享
+Stopping share...	正在停止共享...
+Preparing address...	正在准备地址...
+End-to-end encrypted · Key stays in link only	端到端加密保护，密钥仅保存在链接中
+Copy view link	复制查看链接
+Copy edit link	复制编辑链接
+Waiting room	等候室
+Participants	参与者
+Participants appear here once someone opens the link.	有人打开链接后，参与者会显示在这里。
+Stop sharing	停止共享
+Waiting for PIN	等待输入 PIN
+Approve	批准
+Reject	拒绝
+Revoke	断开连接
+View	查看
+Enter a 4–6 digit numeric PIN.	请输入 4~6 位数字 PIN。
+Could not start sharing. Check your connection option.	无法开始共享画板，请检查连接方式。
+Select (V)	选择 (V)
+Hand pan (H)	抓手 (H)
+Highlighter (M)	荧光笔 (M)
+Eraser (E)	橡皮擦 (E)
+Laser pointer (L)	激光笔 (L)
+Sticky note (S)	便签 (S)
+Stamp	图章
+Pin comment (C)	图钉评论 (C)
++ Card	+ 卡片
+Add new card	添加新卡片
+Zoom out	缩小
+Reset zoom to 100% (Ctrl+0)	重置为 100% (Ctrl+0)
+Zoom in	放大
+Fit	适配
+Fit all content (Ctrl+1)	适应全部内容 (Ctrl+1)
+Shape (Rect · Ellipse · Arrow · Line)	图形（矩形、圆形、箭头、线条）
+Rect	矩形
+Ellipse	圆形
+Arrow	箭头
+Line	线条
+Important	重要
+Amber	琥珀
+Rose	玫瑰粉
+Mint	薄荷绿
+Sky	天蓝
+Lavender	薰衣草紫
+Neutral	中性色
+Frame	画框
+Add image file	添加图片文件
+The quick brown fox 123	天地玄黄 ABC 123
+- Write notes here.	- 在这里写下笔记。
+New frame	新建画框
+Image files|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|All files|*.*	图片文件|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|所有文件|*.*
+AI note	AI 笔记
+Note from {0}	{0} 的笔记
+Source:	来源
+Undo	撤销
+AI added {0} items.	AI 添加了 {0} 项。
+Bloom board package|*.bloomboard	Bloom 画板包|*.bloomboard
+Exported .bloomboard package.	已导出 .bloomboard 包。
+Export failed	导出失败
+Could not export the board package.	无法导出画板包。
+Bloom board package|*.bloomboard|All files|*.*	Bloom 画板包|*.bloomboard|所有文件|*.*
+Import failed	导入失败
+Could not import the board package.	无法导入画板包。
+Close shared board	关闭共享画板
+Sharing stops and the window closes.	将停止共享并关闭窗口。
+Stop sharing and close	停止共享并关闭
+Approve board deletion	确认删除画板
+Approve bulk deletion	确认批量删除
+AI wants to delete {0} items.	AI 想要删除 {0} 项。
+Allow delete	允许删除
+AI wants to attach local image files ({0}) to this shared board. Shared participants will be able to see them.	AI 想要将本地图片文件（{0}）附加到此共享画板，其他参与者也能看到。
+Approve local image upload	确认添加本地图片
+Allow upload	允许添加
+Seed	种子
+Seed HEX	种子 HEX
+L lightness	L 明度
+C chroma	C 彩度
+H hue	H 色相
+Check the HEX value. Example: #E05A8A	请检查 HEX 值，格式如 #E05A8A。
+OKLCH steps {0}–{1}	OKLCH 阶梯 {0}~{1}
+{0} steps	{0} 级
+Step {0} {1}	第 {0} 级 {1}
+Copy {0}	复制 {0}
+{0} {1} copied	已复制 {0} {1}
+Selected pair	当前色对
+Fail	不达标
+Contrast check	对比度检查
+Smallest fix	最小微调
+Keeps the hue and moves the lightness as little as it takes to meet the target.	保持色相不变，仅以最小幅度调整明度以达到目标对比度。
+Every pair meets the target.	所有色对均已达标。
+The selected pair meets the target.	所选色对已达标。
+Fixes {0}	调整 {0}
+Already meets the target.	已符合标准。
+Lightness alone cannot reach the target. Please pick another pair.	仅靠调整明度无法达标，请另选色对。
+Ground	背景色
+{0} lightness {1} → {2}, hue kept	{0} 明度 {1} → {2}，色相不变
+ (chroma lowered)	 (降低彩度)
+Export	导出
+Adobe swatch file (.ase), {0:N0} bytes\n{1} colors in the group ‘{2}’.\nExport it to a file, then load it from the Swatches panel of Photoshop or Illustrator.	Adobe 色板文件（.ase），{0:N0} 字节\n分组“{2}”中包含 {1} 种颜色。\n导出为文件后，可在 Photoshop 或 Illustrator 的色板面板中载入。
+Export preview	导出预览
+Export code copied	已复制导出代码
+Export to file	导出为文件
+Saved ‘{0}’	已保存“{0}”
+Could not save the file. Please choose another location.	无法保存文件，请选择其他位置。
+Could not save the change. Please try again.	无法保存更改，请重试。
+Pin in place	固定位置
+Duplicate	复制副本
+Bring to front	置于顶层
+Send to back	置于底层
+{0} frames	{0} 个画框
+{0} open comments	{0} 条未解决评论
+Select a card to see its details here.	选中卡片后，此处会显示详细信息。
+Quick add	快速添加
+Where the light stays Aa 123	光影停留之处 Aa 123
+New document	新建文档
+{0} cards selected	已选中 {0} 张卡片
+Select a single card to see the settings of its kind.	仅选中单张卡片时，可查看对应类型的设置。
+Original	原图
+Format	格式
+View filter	视图滤镜
+The original is kept	保留原图不变
+Value (L*)	明度（L*）
+Flip horizontal	水平翻转
+Flip vertical	垂直翻转
+Red-green (Protan)	红绿色觉（Protan）
+Green-red (Deutan)	绿红色觉（Deutan）
+Blue-yellow (Tritan)	蓝黄色觉（Tritan）
+Extracted palette	提取色板
+Click to copy HEX	点击复制 HEX
+{0} copied	已复制 {0}
+Make a color token card	生成颜色令牌卡片
+Split	分屏
+Diff	差异
+Split position	分割位置
+A side	A 侧
+Swap A and B	交换 A 和 B
+Font	字体
+A font file kept in the board	保存在画板中的字体文件
+Installed font	已安装字体
+Pick from installed fonts	从已安装字体中选择
+Sample text	示例文本
+Values	数值
+Line height	行高
+Letter spacing	字距
+Missing glyphs	缺失字符检查
+Type a sample to check for missing glyphs.	输入示例文本即可检查缺失字符。
+Choose a font to check for missing glyphs.	选择字体即可检查缺失字符。
+This font is not installed on this PC. Another font is shown in its place.	此电脑未安装该字体，当前使用其他字体替代显示。
+Could not read the font. Please check the font file.	无法读取该字体，请检查字体文件。
+No missing glyphs	无缺失字符
+{0} missing glyphs: {1}	缺失字符 {0} 个（{1}）
+No name	无名称
+Click to copy the full hash	点击复制完整哈希值
+SHA-256 copied	已复制 SHA-256
+Kept in the board	已保存在画板中
+The file is copied into the board, so people it is shared with can download it.	文件已复制到画板中，共享对象也可以下载。
+The file stays where it is on this PC; the board only keeps its location.	文件保留在这台电脑的原位置，画板只记录路径。
+Keep on this PC only	仅保留在本机
+Copy into the board	复制到画板中
+Copying the file into the board.	正在将文件复制到画板。
+Copied into the board.	已复制到画板中。
+Now kept on this PC only.	现已改为仅保留在本机。
+A file over {0} MB cannot be copied into the board. It stays on this PC only.	超过 {0} MB 的文件无法复制到画板，将继续仅保留在本机。
+The original file was not found. Please check where it is.	找不到原文件，请检查文件位置。
+Could not change how the file is kept. Please try again.	无法更改文件保存方式，请重试。
+Title	标题
+Open in document view	在文档视图中打开
+Linked .md file	关联的 .md 文件
+No linked file. The text is kept in the board only.	没有关联文件，内容仅保存在画板中。
+Linked	已关联
+Has a question	有疑问
+Status	状态
+Stopping the AI task.	正在停止 AI 任务。
+The task has already ended.	该任务已结束。
+Summary	摘要
+No summary yet.	暂无摘要。
+Cards it made	生成的卡片
+Cards it read	读取的卡片
 Account chosen in T3	由 T3 指定的账号
 {0} open sessions	{0} 个活动会话
 {0:0}% left	剩余 {0:0}%
@@ -2041,11 +2469,9 @@ New chat (Ctrl+N)	新建对话 (Ctrl+N)
 This address can't be used here.	此页面无法使用该地址。
 No experiments yet. Start with New experiment.	暂无实验记录。点击新建实验开始。
 No matching experiments	没有匹配的实验
-More	更多
 Delete experiment	删除实验
 Click again to delete.	再次点击即可删除。
 Click again to delete this experiment.	再点一次即可删除此实验。
-Delete	删除
 Close chat	关闭对话
 These files cannot be used here	无法在此界面使用这些文件
 Model for this experiment	此实验的模型
@@ -2108,17 +2534,19 @@ End session	结束会话
 Unloads chat memory and opens a new chat. Chat history is kept.	释放对话内存并打开新对话。聊天记录会保留。
 {0} files were not sent	有 {0} 个文件未能发送
 Screen	屏幕
+Dark	深色
+Light	浅色
 Saturation and brightness	饱和度与亮度
 Hue	色相
 Pick from screen	从屏幕取色
 Recent colors	最近选取的颜色
-Dark	深色
-Light	浅色
+Selected row	选中行
+Apply	应用
 Active switches blend into the background	开启状态的开关容易与背景混淆
 Adjust for visibility	自动调整对比度
 Contrast {0}	对比度 {0}
 Low contrast	对比度过低
-Apply	应用
+Clearly visible	清晰可见
 min	分钟
 hr	小时
 days	天
@@ -2175,7 +2603,6 @@ Fill	填充
 Whole	完整
 Device	设备
 Orientation	方向
-Fit	适配
 Shadow	阴影
 Save PNG	保存 PNG
 {0}% of the picture is cropped	图片将被裁掉 {0}%
@@ -2214,11 +2641,11 @@ Drop a reference picture here	将参考图片拖放到此处
 Paste with Ctrl+V, or one PNG, JPG or WebP	按 Ctrl+V 粘贴，或放一张 PNG、JPG、WebP
 Choose file	选择文件
 Optional	可选
-Revise	改写
 Prompts updated.	提示词已更新。
 Stopped. Please try again.	已停止。请重试。
 Analyze	分析
 The AI did not respond. Please try again.	AI 未响应。请重试。
+Something went wrong during Image to Prompt. Please try again.	进行 Image to Prompt 时出错。请重试。
 ChatGPT is drawing	ChatGPT 正在绘制
 Claude is drawing in code	Claude 正在用代码绘制
 Click to collapse	点击折叠
@@ -2248,7 +2675,6 @@ Could not copy the input file to the Lab folder	无法将输入文件复制到�
 Type QA did not finish. 	Type QA 未能完成。 
 Could not read the report	无法读取报告
 Correction {0} moved {1} glyphs and measured again. Fixes {2}	校正 {0} 移动了 {1} 个字符并重新测量。修改 {2}
-Original	原图
 Before correction {0}	校正 {0} 前
 After correction {0}	校正 {0} 后
 Before correction	校正前
@@ -2379,7 +2805,9 @@ Action for region · 1 Ask 2 Translate 3 Text 4 Live 5 Pin 6 Capture 7 Palette	�
 Timers · Reminders · {0} active	计时器 · 提醒 · {0} 个进行中
 Enter color code (#ff5a8a, rgb(…)) · or pick from screen	输入颜色代码 (#ff5a8a, rgb(…)) · 或从屏幕取色
 Color Picker · {0} recent colors	取色器 · {0} 个最近颜色
+← → Select color, Enter to copy	← → 选择颜色，Enter 复制
 ← → Select color · − + Color count · Enter to copy	← → 选择颜色 · − + 颜色数量 · 按 Enter 复制
+Color Palette, {0} colors, picked from screen	调色板，{0} 种颜色，屏幕取色
 Color Palette · {0} colors · Extracted locally	调色板 · {0} 种颜色 · 本地提取
 Search in folder · Enter to open	在文件夹中搜索 · 按 Enter 打开
 Favorites Folder · Ctrl+K Remove · Reorder	收藏文件夹 · Ctrl+K 移除 · 排序
@@ -2692,6 +3120,9 @@ Renamed Apps	已重命名的应用
 {0} app names	{0} 个应用名称
 App names renamed in Bloom	在 Bloom 中修改的应用名称
 Restore {0} app names to their original names.	将 {0} 个应用名称恢复为原始名称。
+Boards with their images and files, deleted boards, and temporary share files	画板及其图片和文件、已删除画板与共享临时文件
+Clear all boards with their images and files, deleted boards, and temporary share files. Open board windows will close and sharing will stop. Boards kept in folders you picked are only removed from the list. This cannot be undone.	清空所有画板及其图片和文件、已删除画板与共享临时文件。打开的画板窗口会关闭，共享也会停止。保存在自选文件夹中的画板仅会从列表中移除。此操作无法撤销。
+Clear all boards	清空所有画板
 {0} playlists	{0} 个播放列表
 Move {0} playlists to the Recycle Bin.	将 {0} 个播放列表移至回收站。
 Recovered Documents	已恢复的文档
@@ -2708,7 +3139,6 @@ JRiver Password	JRiver 密码
 Password sent to JRiver by Mini Player	迷你播放器发送给 JRiver 的密码
 Clear the saved JRiver password.	清除已保存的 JRiver 密码。
 Save settings, favorites, app names, site shortcuts, and recent colors to a single file	将设置、收藏夹、应用名称、网站快捷方式和最近颜色导出为单个文件
-Export	导出
 Import from an exported settings file. Current settings are backed up to the data folder.	从导出的设置文件中导入。当前设置将备份到数据文件夹。
 Import	导入
 Favorites, chats, accounts, and API keys will remain	收藏夹、对话、账户和 API 密钥将保留
@@ -2867,8 +3297,6 @@ Favorite Icons	收藏夹图标
 Icon Style	图标样式
 Glyph icon background	图形图标背景
 Soft Rose	柔和玫瑰色
-Neutral	中性色
-Card	卡片色
 Generate Glyph Icons	生成图形图标
 Applies matching glyphs, a black background, and your accent color to {0} favorites, including items inside folders.	为 {0} 个收藏项应用与名称匹配的图形、黑色背景与强调色，包含文件夹内的项目。
 Generates icons for {0} favorites using AI. Uses {1} requests.	使用 AI 为 {0} 个收藏项生成图标。消耗 {1} 次用量。
@@ -2896,6 +3324,7 @@ Shows the list of open windows right away	直接显示已打开的窗口列表
 Select an emoji and press Enter to paste it into the active window.	选择表情符号并按 Enter 粘贴到当前活动窗口。
 Select text in any app and press to summarize · translate · polish (1 usage per action · engine set in AI Chat › Translation · AI Quick Actions)	在任意应用中选中文本后按下即可总结 · 翻译 · 润色（每次操作消耗 1 次用量 · 引擎在“AI 聊天 › 翻译 · AI 快捷操作”中设置）
 Pick a color from anywhere on screen	在屏幕任意位置取色
+Opens the board in front, else the latest one. Creates a new board when there is none.	优先打开当前画板，没有则打开最近画板。如果还没有画板，会自动新建。
 Select an area to open the action menu	选择区域后显示操作菜单
 Ask AI Immediately	直接询问 AI
 Select an area to open a chat with that screenshot attached (1 usage per question)	选择区域后打开附带该截图的聊天（每次提问消耗 1 次用量）
@@ -3028,8 +3457,14 @@ No OCR languages installed · Add one in Windows language settings	未安装识�
 Installed recognizers: {0}	已安装的识别器：{0}
 Sound when finished	结束时播放声音
 Plays the Windows alarm sound (up to 30s) with a bottom-right card when finished	结束时在右下角弹出卡片并播放 Windows 闹钟声音（最长 30 秒）
+After picking a color	取色后
+Either way, the picked color is added to recent colors	无论选哪项，所取颜色都会加入最近颜色
+Open color picker	打开取色器
+Copy HEX and close	复制 HEX 并关闭
 Copy picked color immediately	立即复制所取颜色
 Copies as HEX (#ff5a8a)	以 HEX (#ff5a8a) 格式复制
+HEX format	HEX 格式
+Applies to every HEX code Bloom copies. CSS code keeps the #	适用于 Bloom 复制的所有 HEX，CSS 代码仍会保留 #
 Task Notifications	任务通知
 Show corner cards when AI tasks start, finish, or await approval	在屏幕角落以卡片形式提示 AI 任务的开始、完成与等待批准
 On · Uses ~1 MB of memory	已开启 · 内存占用约 +1 MB
@@ -3119,6 +3554,7 @@ Enter in http://host:port format	请按 http://地址:端口 格式输入
 Only enter if a username and password are set in JRiver. Otherwise, leave blank.	仅在 JRiver 中设置了用户名和密码时填写。如无请留空。
 Encrypted on this PC only and used solely for requests to JRiver. Hidden while typing.	仅在此电脑上加密保存，且仅用于向 JRiver 发送请求。输入时不显示明文。
  (Primary)	 (主显示器)
+Not connected	未连接
 Click a position to move the card there · Preview updates as you adjust margins and size	点击位置可将卡片移至该处 · 调整边距和大小时预览图会随之更新
 Taskbar Folders	任务栏文件夹
 Drag an app onto another app to create a folder	将应用拖放到另一应用上即可创建文件夹
@@ -3154,7 +3590,6 @@ Show taskbar on	呼出任务栏方式
 Show on island	灵动岛显示内容
 Opacity on hover	鼠标悬停时透明度
 0 keeps it solid; 100 makes it fully transparent	0 为不透明，100 为完全透明
-Font	字体
 Used for the island's clock and text.	用于灵动岛的时钟和文字。
 Not installed	未安装
 Island color	灵动岛颜色
@@ -3251,9 +3686,6 @@ No border	无边框
 Follow Windows	跟随 Windows
 On hover	鼠标悬停时
 On click	点击时
-Rose	玫瑰粉
-Lavender	薰衣草紫
-Mint	薄荷绿
 Tangerine	蜜柑橙
 Lemon	柠檬黄
 Enter a color code (e.g. #3A7BD5)	请输入颜色代码 (例如: #3A7BD5)
@@ -3278,6 +3710,7 @@ Key already in use by another app	已被其他应用占用的按键
 Search notes · Press Enter for new note	搜索笔记 · 按 Enter 新建笔记
 Notes list	笔记列表
 Delete this note (to Recycle Bin)	删除此笔记 (移至回收站)
+Could not move note to Recycle Bin	无法将笔记移至回收站
 No saved notes · Type above and press Enter to save	暂无保存的笔记 · 在上方输入并按 Enter 保存
 No matching notes · Press Enter to save as new note	无匹配笔记 · 按 Enter 保存为新笔记
 Delete (to Recycle Bin)	删除 (移至回收站)
@@ -3304,7 +3737,6 @@ Measures spacing and size	测量字距和字号
 Pulls colors, fonts, and rules	提取颜色、字体和规则
 Puts a screenshot in a device frame	将截图套入设备边框
 Where to open	打开位置
-AI chat	AI 聊天
 ‘Lab’ tab	“实验室”标签页
 Search ‘Design Lab’	搜索“设计实验室”
 ‘Send to Design Lab’	“发送到设计实验室”
@@ -3398,72 +3830,3 @@ What's this error?	这报错啥意思
 Path not found.	提示找不到路径
 Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
-Needs refresh	待更新
-Received {0}. Updates while T3 runs on both PCs	{0} 获取。两台 PC 都开着 T3 时会自动更新。
-Translating with Google Lens…	Google 智能镜头翻译中…
-Google Lens · 1 call	Google 智能镜头 · 1 次调用
-Google Lens · {0} calls	Google 智能镜头 · {0} 次调用
-Google Lens unavailable, translated with AI	Google 智能镜头不可用，已改用 AI 翻译
-Switch translation method (AI or Google Lens, also saved in Settings)	切换翻译方式（AI 或 Google 智能镜头，也会保存到设置）
-Translate with Google Lens	使用 Google 智能镜头翻译
-Sends the translation area to Google Lens to read and translate it. Check these points before using it.	会将翻译区域的画面发送到 Google 智能镜头进行识别和翻译。使用前请先了解以下几点。
-An image of the translation area is sent to Google.	翻译区域的画面图片会发送到 Google。
-Google does not publicly offer this method, and its terms do not allow this use.	这不是 Google 公开提供的方式，也不符合 Google 的使用条款。
-Google may stop this from working without notice, and frequent use can temporarily block your IP.	Google 可能不经通知就停用此方式，频繁使用还可能导致 IP 被暂时封禁。
-It works without signing in to a Google account, and no account details are sent.	发送时无需登录 Google 账号，也不会附带任何账号信息。
-Use Google Lens	使用 Google 智能镜头
-tokens	Token
-was	原为
-notepad	记事本
-Pick any	可多选
-Not connected	未连接
-{0} lines · {1} · Recognized on device	{0} 行 · {1} · 本地识别完成
-No Claude Code · Codex · Antigravity logs	无 Claude Code · Codex · Antigravity 记录
-Something went wrong during Image to Prompt. Please try again.	进行 Image to Prompt 时出错。请重试。
-Could not move note to Recycle Bin	无法将笔记移至回收站
-Copy OKLCH	复制 OKLCH
-Copy RGB (no commas)	复制 RGB (无逗号)
-Copy Tailwind name {0}	复制 Tailwind 名称 {0}
-Contrast	对比度
-Grade	等级
-{0} colors	{0} 种颜色
-Color order	颜色排序
-Smooth flow	平滑过渡
-By lightness	按亮度
-By hue	按色相
-By pick order	按取色顺序
-By dominance	按占比
-Sky Blue	天蓝色
-Navy	藏青色
-Olive	橄榄绿
-Beige	米色
-Pale {0}	淡{0}
-Muted {0}	灰调{0}
-AA large text	AA 大号文字
-Click	点击
-Pick color	取色
-Shift+Click	Shift+点击
-Collect	收集颜色
-Nudge	微调
-10 px	10 像素
-Sample size	取色范围
-Wheel	滚轮
-Zoom	缩放
-Finish	完成
-Aa	字
-Collected {0}	已收集 {0}
-Contrast with previous color	与上一颜色对比度
-Aa Bb Cc	中文 Aa
-Change color order	切换颜色排序
-CSS variables	CSS 变量
-Palette image (PNG)	调色板图片(PNG)
-Selected row	选中行
-Clearly visible	清晰可见
-← → Select color, Enter to copy	← → 选择颜色，Enter 复制
-Color Palette, {0} colors, picked from screen	调色板，{0} 种颜色，屏幕取色
-After picking a color	取色后
-Either way, the picked color is added to recent colors	无论选哪项，所取颜色都会加入最近颜色
-Open color picker	打开取色器
-Copy HEX and close	复制 HEX 并关闭
-HEX format	HEX 格式
-Applies to every HEX code Bloom copies. CSS code keeps the #	适用于 Bloom 复制的所有 HEX，CSS 代码仍会保留 #

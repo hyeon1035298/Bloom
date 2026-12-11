@@ -37,7 +37,14 @@ internal sealed partial class Engine
         if (!lookup) pathLookup.Clear();
         if (q.IsEmpty) return RootEmpty(sections);
         if (q.Lower == Expressions.Key) return RootGuide(); // 쓸 수 있는 표현
+        // a pasted board share link answers alone: the line holds the share's key, so nothing offers to search the web for it
+        if (!lookup && Features.On("board") && RootBoardLink(text) is { } boardLink)
+        {
+            sections.Add(boardLink);
+            return sections;
+        }
         // a feature switched off in 설정 > 기능 answers nothing here (Features)
+        if (Features.On("board") && RootBoards(text) is { } boards) sections.Add(boards); // "보드 …": making one is what Enter does
         bool noteFirst = false;
         var notes = Features.On("notes") ? RootNotes(text, q, out noteFirst) : null;
         if (notes is not null && noteFirst) sections.Add(notes); // "메모 …": keeping it is what Enter does

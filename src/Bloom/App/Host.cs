@@ -306,13 +306,18 @@ internal sealed partial class Host
         Optional("prewarm", Window.Prewarm);
         Optional("home player", () => HomePlayer.Start(Window, Later, Opt.Demo)); // after Prewarm: its moment shown off-screen is nothing to watch for
         Optional("tools", Tools.Restore); // floating tool windows come back now, attached ones with the launcher
+        // the board MCP (설정 › 기능 › 보드) once the start has settled: a pipe waiting, no board read and no window
+        if (!Opt.Demo) ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Optional("board mcp", SyncBoardMcp));
         // started by Explorer's 연결 프로그램: the document (or the song) only — no launcher, and the first-run screens wait for the next start
         if (Opt.Open is { } doc && !OpenHanded(doc)) ui.BeginInvoke(() => DocHandoff.Tell(doc, DocHandoff.Refused)); // never silently
+        // started with a board share link: its board only, as a document is
+        if (Opt.BoardLink is { } link && !OpenBoardLink(link)) ui.BeginInvoke(() => BoardLinkHandoff.Tell(BoardLinkHandoff.Refused));
+        bool handed = Opt.Open is not null || Opt.BoardLink is not null;
         var s = Settings.Current;
-        (startRun, startEnv) = StartQueue.Tutorial(Opt.Open is not null, Opt.Tour, s.Onboarded, s.TutorialSeen, () => TutorialEnv.Now);
+        (startRun, startEnv) = StartQueue.Tutorial(handed, Opt.Tour, s.Onboarded, s.TutorialSeen, () => TutorialEnv.Now);
         // before the tutorial opens: it reads whether this settings file had been through the first run
         bool updated = !Opt.Demo && Opt.MeasureSeconds is null && Opt.SummonRounds is null && ReleaseNotes.JustUpdated();
-        startQueue = new(StartQueue.Plan(Opt.Open is not null, startRun.Count > 0, updated, Opt.Settings, Opt.Show));
+        startQueue = new(StartQueue.Plan(handed, startRun.Count > 0, updated, Opt.Settings, Opt.Show));
         Next();
     }
 
@@ -596,6 +601,7 @@ internal sealed partial class Host
         Shortcuts?.Set("emoji", F("emoji", s.EmojiHotkey), () => ToggleView(Mode.Emoji));
         Shortcuts?.Set("quick", F("quick", s.QuickHotkey), () => StartQuick(true));
         Shortcuts?.Set("chat", F("chat", s.ChatHotkey), () => ui.BeginInvoke(ToggleChatWindow));
+        Shortcuts?.Set("board", F("board", s.BoardHotkey), () => ui.BeginInvoke(OpenRecentBoard));
         // shortcuts given to single items (Ctrl+K › 단축키 지정), after Bloom's own, which win a clash
         var items = new HashSet<string>();
         foreach (var k in ItemKeys.All)
@@ -1030,6 +1036,7 @@ internal sealed partial class Host
         }
         Step("documents", DocWindow.RescueAll); // a document is the user's file, kept even by the reset: what can't be written goes to a copy
         DocWindow.Quitting();
+        Step("boards", LetGoOfBoards); // each window saves its board; the shares, the board AI and the board MCP stop
         Step("chats", () => Chats?.Shutdown(save));
     }
 

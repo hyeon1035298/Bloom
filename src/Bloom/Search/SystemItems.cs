@@ -41,6 +41,7 @@ internal static class SystemItems
         Cmd("cmd:color", Tr("컬러 피커", "Color Picker"), Tr("화면에서 색 찍기 · HEX · RGB · 그라데이션 추천", "Pick colors from screen · HEX · RGB · Gradient suggestions"), G.Eyedrop, "color colour picker eyedropper hex rgb hsl gradient palette 컬러 피커 색 스포이드 색상 색깔 그라데이션 팔레트 색 추출");
         Cmd("cmd:notes", Tr("메모", "Notes"), Tr("여러 메모 · 적는 대로 저장 · 런처 옆에 붙여 쓰기", "Multiple notes · Auto-saved as you type · Docked beside the launcher"), G.Document, "notes memo notepad sticky jot 메모 메모장 노트 적기 포스트잇");
         Cmd("cmd:player", Tr("미니 플레이어", "Mini Player"), Tr("지금 곡 · 재생 · 다음 · 대기열을 런처 옆 작은 창으로 (JRiver · foobar2000 · MusicBee도 가능)", "Now playing, controls, and queue in a compact side window (supports JRiver, foobar2000, MusicBee)"), '\uE8D6', "mini player music song audio play pause next queue jriver foobar foobar2000 musicbee 미니 플레이어 음악 노래 재생 일시정지 다음 곡 대기열 뮤직 플레이어");
+        Cmd("cmd:board", Tr("보드", "Board"), Tr("레퍼런스 · 컬러 · 마크다운을 한 창에 모으는 보드 · 최근 보드 열기", "Gather references, colors, and Markdown in one board window · Open the latest board"), G.Board, "board moodboard reference whiteboard design board share 보드 무드보드 레퍼런스 화이트보드 디자인 보드 공유");
         Cmd("cmd:tools", Tr("도구 붙이기", "Dock Tools"), Tr("메모 · 타이머 · 계산기 · 클립보드를 런처 옆 창으로 (Ctrl+J)", "Dock Notes, Timer, Calculator, and Clipboard beside the launcher (Ctrl+J)"), G.NewWindow, "tools panel side dock widget attach 도구 패널 붙이기 위젯 옆");
         Cmd("cmd:windows", Tr("창 전환", "Window Switcher"), Tr("열린 창을 찾아서 앞으로", "Find and bring open windows to front"), G.NewWindow, "switch windows window alt tab 창 전환 윈도우 열린 창 작업 전환");
         Cmd("cmd:layout", Tr("창 배치", "Window Layout"), Tr("앞의 창을 절반 · 1/3 · 1/4 · 가운데 · 다음 화면으로", "Snap active window to half, thirds, quarters, center, or next display"), '', "window layout snap arrange tile resize move half third quarter maximize center next screen monitor 창 배치 정렬 분할 절반 반 화면 나누기 최대화 가운데 다음 화면 모니터 스냅");
@@ -162,6 +163,7 @@ internal static class G
 {
     public const char Sparkle = '✦';
     public const char Grip = '\uE700', Minus = '\uE738'; // 홈 편집: a block's drag handle (≡), a count's −
+    public const char Board = '\uF0E2'; // the board feature (GridView): its command, its home block and its search rows
     public const char View = '\uE890'; // 메모 · 문서: 보기 (the Markdown drawn); 편집 is Pen
     public const char Sort = '', ChevronDown = ''; // 컬러 팔레트: an order not chosen, and the order control's ▾
 

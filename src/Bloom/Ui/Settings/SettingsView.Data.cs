@@ -136,6 +136,9 @@ internal sealed partial class SettingsView
                 AppNames.ClearAll();
                 host.AppsChanged();
             }), filter);
+        Clearable("boards", Tr("보드", "Boards"), Tr("보드와 이미지, 파일, 지운 보드, 공유 임시 파일", "Boards with their images and files, deleted boards, and temporary share files"), null,
+            Tr("모든 보드와 그 이미지, 파일, 지운 보드, 공유 임시 파일을 지웁니다. 열린 보드 창은 닫히고 공유는 멈춥니다. 직접 고른 폴더에 둔 보드는 목록에서만 빠집니다. 되돌릴 수 없습니다.", "Clear all boards with their images and files, deleted boards, and temporary share files. Open board windows will close and sharing will stop. Boards kept in folders you picked are only removed from the list. This cannot be undone."),
+            host.ClearBoards, filter, heading: Tr("보드 모두 지우기", "Clear all boards"));
         var lists = live ? Playlists.All() : new();
         if (lists.Count > 0)
             Clearable("playlists", Tr("재생목록", "Playlists"), Tr($"재생목록 {lists.Count}개", $"{lists.Count} playlists"), false,
@@ -426,6 +429,7 @@ internal sealed partial class SettingsView
             ["commands"] = S(DataParts.File("usercommands.json")),
             ["names"] = S(DataParts.File("names.json")),
             ["playlists"] = S(DataParts.Playlists),
+            ["boards"] = S(DataParts.Boards),
             ["recovered"] = DataWipe.Size(DataParts.Recovered),
             ["accounts"] = Math.Max(0, added.Sum(a => DataWipe.Size(a.home)) - cli),
             ["apikeys"] = S(DataParts.File("api-keys.json")),
