@@ -111,6 +111,7 @@ internal sealed class Settings
     public bool ColorCopy { get; set; } = true; // a picked colour's HEX goes to the clipboard at once
     public string ColorHexStyle { get; set; } = ColorCodes.HexUpper; // the HEX Bloom copies: upper (#E05A8A) | lower (#e05a8a) | bare (E05A8A)
     public string ColorAfterPick { get; set; } = ColorCodes.OpenAfterPick; // after a screen pick: open (the colour view) | copy (HEX copied, launcher left closed)
+    public string PaletteOrder { get; set; } = SwatchOrder.Kept; // 컬러 팔레트's order, the last one picked in the view: share | smooth | light | hue (SwatchOrder)
     public string LensHotkey { get; set; } = "ctrl+alt+l"; // Bloom Lens: pick an area → what to do with it
     public string AskHotkey { get; set; } = "off"; // Bloom Lens straight to "AI에게 묻기"
     public string LiveHotkey { get; set; } = "off"; // Bloom Lens straight to live translation
@@ -258,13 +259,13 @@ internal sealed class Settings
 
     public static void Flush() => saver?.Flush();
 
-    /// Where windows were left, what the player is at, which version's notes opened and whether the Everything card
-    /// showed: saved often (a drag, a volume step) or once, and on no settings line. Not the launcher's size: 런처 창 크기
-    /// shows it.
+    /// Where windows were left, what the player is at, which version's notes opened, whether the Everything card showed
+    /// and the order 컬러 팔레트 was left in: saved often (a drag, a volume step) or once, and on no settings line. Not the
+    /// launcher's size: 런처 창 크기 shows it.
     private static readonly string[] Unshown =
     [
         nameof(HomeSplit), nameof(HomeSplit3), nameof(DocSize), nameof(ChatMaximized), nameof(ChatBounds), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
-        nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion), nameof(EverythingCardShown),
+        nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion), nameof(EverythingCardShown), nameof(PaletteOrder),
     ];
 
     /// The settings as written, without Unshown.

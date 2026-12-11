@@ -21,13 +21,16 @@ internal sealed partial class Engine
             if (SavedPalettes(null, 5) is { } kept) empty.Add(kept);
             return empty;
         }
-        var colors = p.Colors.ConvertAll(x => x.Color);
+        // every part below goes by the order shown (SwatchOrder): the band, ← →, the picked colour and 전체 복사
+        var order = p.Shown;
+        var colors = order.ConvertAll(x => x.Color);
         int at = Math.Clamp(p.Selected, 0, colors.Count - 1);
         var c = colors[at];
         string hex = ColorBook.Hex(c);
         // a palette collected in a screen pick keeps the pick's order, and its equal shares say nothing: none shown
         bool picks = p.Saved.Picked;
-        string note = p.Busy ? Tr("색 추출 중…", "Extracting colors…") : picks ? Tr($"{colors.Count}색, 찍은 순", $"{colors.Count} colors, in pick order") : Tr($"{colors.Count}색 · 많이 차지한 순", $"{colors.Count} colors · By dominance");
+        string note = p.Busy ? Tr("색 추출 중…", "Extracting colors…") : Tr($"{colors.Count}색", $"{colors.Count} colors");
+        string orderName = OrderName(p.Order, picks);
         var sections = new List<Section>
         {
             new(null)
@@ -36,18 +39,21 @@ internal sealed partial class Engine
                 {
                     // − n + asks for one fewer or more than the count asked for last, which it shows once its colours come
                     int shown = p.Count;
-                    return Ui.PaletteViews.Header(note, shown, p.CanRemake ? n => _ = host.SetPaletteCount(p.Count + n - shown) : null);
+                    return Ui.PaletteViews.Header(note, orderName, () => host.Window.Choose(Tr("색 순서", "Color order"), OrderChoices(p)), shown, p.CanRemake ? n => _ = host.SetPaletteCount(p.Count + n - shown) : null);
                 },
             },
         };
         // the band is the picked colour's row (Enter copies its HEX), 전체 복사's buttons the next row (Enter: its choices)
         var picked = new Section(null);
         var now = FromColor(c, "palette:color:" + hex);
-        now.Subtitle = picks ? $"{ColorBook.Name(c)} · {ColorBook.Rgb(c)}" : $"{ColorBook.Name(c)} · {ColorBook.Rgb(c)} · {Ui.PaletteViews.Percent(p.Colors[at].Share)}";
+        now.Subtitle = picks ? $"{ColorBook.Name(c)} · {ColorBook.Rgb(c)}" : $"{ColorBook.Name(c)} · {ColorBook.Rgb(c)} · {Ui.PaletteViews.Percent(order[at].Share)}";
         now.StayOpen = true;
         now.Run = () => Copied(ColorCodes.Hex(c), ColorFormatActions.Copied(ColorCodes.Hex(c)));
+        // Ctrl+K on the band: the colour's own formats, then the four orders
+        var formats = now.MoreActions;
+        now.MoreActions = () => (formats?.Invoke() ?? new List<ActionItem>()).Concat(OrderChoices(p)).ToList();
         bool busy = p.Busy;
-        now.Data = (Func<ResultItem, Ui.Row>)(item => Ui.PaletteViews.BandRow(item, p.Colors, at, busy, !picks, i => host.PickSwatch(i, true)));
+        now.Data = (Func<ResultItem, Ui.Row>)(item => Ui.PaletteViews.BandRow(item, order, at, busy, !picks, i => host.PickSwatch(i, true)));
         picked.Items.Add(now);
         picked.Items.Add(new ResultItem
         {
@@ -67,6 +73,20 @@ internal sealed partial class Engine
         if (SavedPalettes(p.Saved, 5) is { } others) sections.Add(others);
         return sections;
     }
+
+    /// The orders the palette view offers (the header's control, Ctrl+K), the one shown checked.
+    internal List<ActionItem> OrderChoices(PaletteShow p) => SwatchOrder.All
+        .Select(o => new ActionItem { Title = OrderName(o, p.Saved.Picked), Glyph = o == p.Order ? G.Check : G.Sort, StayOpen = true, Run = () => host.SetPaletteOrder(o) })
+        .ToList();
+
+    /// An order's name; the order as kept is pick order for a palette collected in a screen pick.
+    private static string OrderName(string order, bool picks) => order switch
+    {
+        SwatchOrder.Smooth => Tr("부드럽게 이어지게", "Smooth flow"),
+        SwatchOrder.Lightness => Tr("밝기 순", "By lightness"),
+        SwatchOrder.Hue => Tr("색상 순", "By hue"),
+        _ => picks ? Tr("찍은 순", "By pick order") : Tr("많이 차지한 순", "By dominance"),
+    };
 
     /// 전체 복사's choices: the HEX codes, CSS variables, or the palette as a picture with each HEX under its swatch.
     private List<ActionItem> CopyChoices(List<Color> colors) => new()

@@ -19,15 +19,19 @@ internal static class PaletteViews
     // the band's height (the picked swatch's; the others are 2 × PaletteBand.Rise lower) and its margins
     private const double BandHeight = 148, CopyRowHeight = 44;
 
-    /// The header line: 컬러 팔레트, then on the right `note` (how many colours, or 색 추출 중) and, while its picture is
-    /// there to make it again (`setCount`), − n + for how many colours.
-    public static FrameworkElement Header(string note, int count, Action<int>? setCount)
+    /// The header line: 컬러 팔레트, then on the right `note` (how many colours, or 색 추출 중), the order shown
+    /// (`orderName`; a click is `pickOrder`, which offers the others) and, while its picture is there to make it again
+    /// (`setCount`), − n + for how many colours.
+    public static FrameworkElement Header(string note, string orderName, Action pickOrder, int count, Action<int>? setCount)
     {
         var head = Section2.Header(Tr("컬러 팔레트", "Color Palette"), null);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         var words = Theme.T(note, 11.5, Theme.P.TextFaint, null, false);
         words.VerticalAlignment = VerticalAlignment.Center;
         right.Children.Add(words);
+        var order = OrderControl(orderName, pickOrder);
+        order.Margin = new Thickness(OrderGap, 0, 0, 0);
+        right.Children.Add(order);
         if (setCount is not null)
         {
             var label = Theme.T(Tr("색 개수", "Color Count"), 11.5, Theme.P.TextFaint, null, false);
@@ -40,6 +44,31 @@ internal static class PaletteViews
         head.Children.Add(right);
         head.Margin = new Thickness(22, 8, 22, 4);
         return head;
+    }
+
+    /// The order control's room: its gap after the count (its own padding makes up the rest), its height.
+    private const double OrderGap = 2, OrderHeight = 22;
+
+    /// The order shown as a quiet control in the header's words: its name and ▾ in the dim text colour, a hover fill as
+    /// 홈 편집's column keys have, and no fill or edge otherwise, so it reads as part of the line.
+    private static SmoothBorder OrderControl(string name, Action pick)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        line.Children.Add(Theme.Label(name, 11.5, Theme.P.TextDim, Theme.Medium, inBorder: true));
+        var chevron = Theme.Glyph(G.ChevronDown, 8, Theme.P.TextFaint);
+        chevron.VerticalAlignment = VerticalAlignment.Center;
+        chevron.Margin = new Thickness(6, 1, 0, 0);
+        line.Children.Add(chevron);
+        var b = new SmoothBorder { Height = OrderHeight, CornerRadius = Radii.Control(5, OrderHeight), Padding = new Thickness(6, 0, 7, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = line, ToolTip = Tr("색 순서 바꾸기", "Change color order"), VerticalAlignment = VerticalAlignment.Center };
+        b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
+        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+        b.MouseLeftButtonDown += (_, e) => e.Handled = true; // the search line keeps the focus
+        b.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            pick();
+        };
+        return b;
     }
 
     /// The band as the list's row for the colour picked (`item`: Enter copies its HEX): the swatches edge to edge, each

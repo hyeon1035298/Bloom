@@ -16,7 +16,8 @@ namespace Bloom.App;
 /// swatch picked, another picked (its gradients), 9 colours, 색 추출 중, 전체 복사's choices, a drawn app window's palette opened again
 /// from the history (its white background once), the colour view with the palettes kept — at the default 760 × 476 and
 /// at 1100 × 700, dark and light; the screen picker's lens and keys; a palette collected in a screen pick and the colour
-/// view's contrast with the previous colour (PickedScreens); the drawing bar with its palette button; the picture 전체 복사 › 팔레트 이미지 makes; and
+/// view's contrast with the previous colour (PickedScreens); the drawing bar with its palette button; the picture 전체 복사 › 팔레트 이미지 makes;
+/// the poster's palette in each order with the order's choices open (OrderScreens); and
 /// palette.txt (each palette's colours, its HEX list and CSS variables, the same twice, the time taken; the drawing bar's
 /// with the pen's stroke in it). Nothing is copied.
 internal static partial class Captures
@@ -100,7 +101,8 @@ internal static partial class Captures
         // 전체 복사 › 팔레트 이미지: the picture itself, written to a file instead of the clipboard
         host.SetLensForQa(new Ocr.ScreenRect(-32000, -32000, poster.w, poster.h), poster.px);
         await host.LensDo("palette");
-        Png(PaletteViews.Picture(host.Palette!.Colors.ConvertAll(x => x.Color)), Path.Combine(dir, $"{l}-p08-palette-image.png"));
+        Png(PaletteViews.Picture(host.Palette!.Shown.ConvertAll(x => x.Color)), Path.Combine(dir, $"{l}-p08-palette-image.png"));
+        await OrderScreens(host, w, dir, l);
 
         // 화면에서 색 찍기: its lens with the card and its keys, drawn over the poster (the overlay itself covers every screen)
         await PickLensShot(dir, l, poster);
@@ -126,6 +128,51 @@ internal static partial class Captures
         // the bar's palette is made of the picture with the ink in it (the red stroke)
         var inked = PaletteExtract.From(layer.Merge(app.px, app.w, app.h), app.w, app.h, 8);
         await File.AppendAllTextAsync(Path.Combine(dir, $"{l}-palette.txt"), "app window with the pen's stroke, 8 asked: " + string.Join(" ", inked.Select(x => $"{ColorBook.Hex(x.Color)} {x.Share:P1}")) + "\n");
+    }
+
+    /// The poster's palette, 7 colours with the third picked, in each order (SwatchOrder) at 1100 × 700 and 760 × 476,
+    /// dark (p14-…); the order control's choices open over it (p14e); the picture 팔레트 이미지 makes in each order
+    /// (p14-…-image.png); and each order's HEX list and CSS variables in palette.txt. The order is set back after.
+    private static async Task OrderScreens(Host host, Launcher w, string dir, string l)
+    {
+        double width = w.Width, height = w.Height;
+        string before = Settings.Current.PaletteOrder;
+        var log = new StringBuilder();
+        Theme.Apply("dark");
+        try
+        {
+            await host.SetPaletteCount(7);
+            host.PickSwatch(2, false);
+            foreach (var (sw, sh) in new[] { (1100, 700), (760, 476) })
+            {
+                w.Width = sw;
+                w.Height = sh;
+                foreach (string order in SwatchOrder.All)
+                {
+                    host.SetPaletteOrder(order);
+                    await Snap(w, dir, $"{l}-dark-{sw}x{sh}-p14-{order}");
+                }
+                host.SetPaletteOrder(SwatchOrder.Kept);
+                w.Choose(Tr("색 순서", "Color order"), host.Engine.OrderChoices(host.Palette!)); // as the header's control opens it
+                await Snap(w, dir, $"{l}-dark-{sw}x{sh}-p14e-order-choices");
+                w.CloseActionsForQa();
+            }
+            foreach (string order in SwatchOrder.All)
+            {
+                host.SetPaletteOrder(order);
+                var colors = host.Palette!.Shown.ConvertAll(x => x.Color);
+                Png(PaletteViews.Picture(colors), Path.Combine(dir, $"{l}-p14-{order}-image.png"));
+                log.AppendLine($"{order} (steps {SwatchOrder.Steps(colors):0.000}), picked {ColorBook.Hex(host.Palette.Shown[host.Palette.Selected].Color)}")
+                    .AppendLine(ColorCodes.HexList(colors)).AppendLine(ColorCodes.CssVariables(colors)).AppendLine();
+            }
+            await File.AppendAllTextAsync(Path.Combine(dir, $"{l}-palette.txt"), "\norders of the poster's 7:\n" + log);
+        }
+        finally
+        {
+            host.SetPaletteOrder(before);
+            w.Width = width;
+            w.Height = height;
+        }
     }
 
     /// A pick of several colours as it ends (Host.KeepPicked; its HEX list is caught, not copied): the palette view on it
