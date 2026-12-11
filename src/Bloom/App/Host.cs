@@ -193,6 +193,11 @@ internal sealed partial class Host
             _ = Captures.LiveTranslate(this, new Ocr.ScreenRect(lx, ly, lw, lh), liveDir, Opt.LiveSeconds);
             return true;
         }
+        if (Opt.PickDir is { } pickDir)
+        {
+            _ = Captures.PickLive(this, pickDir);
+            return true;
+        }
         if (Opt.PasteFile is not null)
         {
             _ = Captures.Paste(this, Opt.PasteFile, Opt.Display ?? 2);

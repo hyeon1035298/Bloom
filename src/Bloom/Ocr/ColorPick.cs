@@ -43,7 +43,11 @@ internal static class ColorPick
     /// The colours picked, in order: one for a plain click, more after Shift+clicks; none when the pick was called off.
     public static Task<IReadOnlyList<Color>> PickSeveral() => Run(true);
 
-    private static async Task<IReadOnlyList<Color>> Run(bool several)
+    /// QA (--qa-pick): a pick of several on the real monitors whose tip `drive` moves in place of the mouse and the keys
+    /// (neither is read); the colours collected once it returns.
+    internal static Task<IReadOnlyList<Color>> RunForQa(Func<PickQa, Task> drive) => Run(true, drive);
+
+    private static async Task<IReadOnlyList<Color>> Run(bool several, Func<PickQa, Task>? drive = null)
     {
         int vx = Win32.GetSystemMetrics(76), vy = Win32.GetSystemMetrics(77), vw = Win32.GetSystemMetrics(78), vh = Win32.GetSystemMetrics(79);
         // WPF's copy alone (no desktop-sized array beside it, 28 MB for two 2560 × 1440 monitors); a pixel is read from it
@@ -103,7 +107,7 @@ internal static class ColorPick
         }
         for (int i = 0; i < monitors.Count; i++)
         {
-            var (w, redraw) = Overlay(desktop, session, i, vx, vy, At, Finish, Changed);
+            var (w, redraw) = Overlay(desktop, session, i, vx, vy, At, Finish, Changed, drive is null);
             windows.Add(w);
             redraws.Add(redraw);
         }
@@ -114,6 +118,15 @@ internal static class ColorPick
             Unattended.Activate(windows[start]);
             Win32.ForceForeground(new WindowInteropHelper(windows[start]).Handle);
         }
+        if (drive is not null)
+        {
+            await drive(new PickQa(session, windows, At, Changed, (s, n) =>
+            {
+                (step, sample) = (s, n);
+                Changed();
+            }));
+            Finish(false);
+        }
         var picked = await done.Task;
         // the closed overlays' last frame goes first, then the desktop's native buffers now rather than at a GC
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
@@ -122,8 +135,9 @@ internal static class ColorPick
         return picked;
     }
 
-    /// The overlay on monitor `index`, and what draws it again from the session.
-    private static (Window w, Action redraw) Overlay(BitmapSource desktop, PickSession session, int index, int vx, int vy, Func<int, int, Color> at, Action<bool> finish, Action changed)
+    /// The overlay on monitor `index`, and what draws it again from the session; `input`: its mouse and keys move the
+    /// tip and pick (a QA run moves it itself).
+    private static (Window w, Action redraw) Overlay(BitmapSource desktop, PickSession session, int index, int vx, int vy, Func<int, int, Color> at, Action<bool> finish, Action changed, bool input)
     {
         var mon = session.Monitors[index];
         var w = new Window
@@ -215,6 +229,16 @@ internal static class ColorPick
         // a monitor with another scale: WPF resizes the window by the scale ratio on the move, so cover the monitor again
         w.DpiChanged += (_, _) => Win32.SetWindowPos(new WindowInteropHelper(w).Handle, Win32.HWND_TOPMOST, mon.X, mon.Y, mon.Width, mon.Height, Win32.SWP_NOACTIVATE);
         w.Loaded += (_, _) => Show();
+        w.SizeChanged += (_, _) => Show(); // the window reached the monitor's size: place the magnifier again
+        // closed some other way (Alt+F4): the pick ends too, or the picker would wait for it until Bloom quits
+        w.Closed += (_, _) => finish(false);
+        if (input) Input(w, session, mon, at, finish, changed);
+        return (w, Show);
+    }
+
+    /// The overlay's mouse and keys: the tip moved, the view changed, a colour picked or collected, the pick ended.
+    private static void Input(Window w, PickSession session, ScreenRect mon, Func<int, int, Color> at, Action<bool> finish, Action changed)
+    {
         // the pointer read in physical pixels as Windows has it, so the tip lands on the same pixel at any scaling (a
         // position turned back from WPF units can round one short and hold an arrow key in place)
         w.MouseMove += (_, _) =>
@@ -280,14 +304,10 @@ internal static class ColorPick
             changed();
             e.Handled = true;
         };
-        w.SizeChanged += (_, _) => Show(); // the window reached the monitor's size: place the magnifier again
         w.Deactivated += (_, _) =>
         {
             if (!w.IsMouseOver && Win32.GetForegroundWindow() is var fg && !Ours(fg)) finish(false);
         };
-        // closed some other way (Alt+F4): the pick ends too, or the picker would wait for it until Bloom quits
-        w.Closed += (_, _) => finish(false);
-        return (w, Show);
     }
 
     private static bool Ours(IntPtr hwnd)
