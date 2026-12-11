@@ -65,6 +65,14 @@ internal sealed class FramesView : LabView
         return PictureFiles.Only(files).FirstOrDefault() is { } path && ChangePicture(path);
     }
 
+    /// The AI's first draft is asked for at once; a PNG (the session's result) is made only by PNG 저장.
+    public override bool StartNow()
+    {
+        if (busy || Started || start.Picture is null) return false;
+        _ = Begin();
+        return Started;
+    }
+
     public override async Task<string?> FollowUp(string text, IReadOnlyList<string> files, CancellationToken ct)
     {
         if (result is null || picturePath is null || busy) return null;

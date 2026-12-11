@@ -647,7 +647,7 @@ internal sealed partial class ChatWindow : ILabHost
     // ── the bar and the keys ────────────────────────────────────────────────────────────────────
 
     /// The lab's bar: 새 실험 before a start; after it the session's name, its kind faint after it, the screen's own
-    /// tools, 채팅 while the chat is folded away, and ⋯.
+    /// tools, 보드로 보내기 while the session has a result, 채팅 while the chat is folded away, and ⋯.
     private void LabHeader()
     {
         titleBadge.Content = null;
@@ -667,6 +667,7 @@ internal sealed partial class ChatWindow : ILabHost
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(tool, true);
             tools.Children.Add(tool);
         }
+        AddLabBoardKey(v);
         if (v.Started && !labSplit)
         {
             var chatKey = new LabGhostButton(G.Chat, labChatOpen ? Tr("채팅 닫기", "Close chat") : Tr("채팅", "Chat"), ToggleLabChat);

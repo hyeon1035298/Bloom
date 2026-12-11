@@ -41,6 +41,11 @@ internal abstract class LabView : Grid, IDisposable
     /// Stops a run under way (중지, or the window closing); the session is saved as LabStatus.Stopped.
     public abstract void Stop();
 
+    /// Starts the experiment with the inputs taken so far and the session's default options, as its 시작 would (a board
+    /// card sent to the lab) → true when it started. False for a kind that asks before it runs (Type QA), or when what
+    /// 시작 needs is not there yet.
+    public virtual bool StartNow() => false;
+
     /// Text the composer under the result shows when empty; null hides the composer (before the start).
     public virtual string? FollowUpHint => Started ? Tr("이 결과로 AI에게 시킬 일…", "Ask the AI about this result…") : null;
 
