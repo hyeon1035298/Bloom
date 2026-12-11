@@ -36,7 +36,13 @@ internal sealed partial class Host
     public static string BoardsDir => Path.Combine(Paths.Local, "boards");
 
     /// The boards, made the first time they are asked for. UI thread.
-    public BoardManager Boards => boards ??= new BoardManager(new BoardStore(BoardsDir), BoardActor(), new BoardManagerOptions { FrameExporter = ExportBoardFrame });
+    public BoardManager Boards => boards ??= new BoardManager(new BoardStore(BoardsDir), BoardActor(), new BoardManagerOptions
+    {
+        FrameExporter = ExportBoardFrame,
+        StartLab = StartBoardLab,
+        OpenLab = OpenLabSession,
+        StopLab = StopLabSession,
+    });
 
     /// The board MCP listens while 보드 is on (설정 › 기능) and stops when it is switched off.
     public void SyncBoardMcp()

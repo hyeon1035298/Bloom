@@ -106,6 +106,13 @@ internal sealed class TasteView : LabView
         return true;
     }
 
+    public override bool StartNow()
+    {
+        if (!row.CanStart) return false;
+        Begin();
+        return Started;
+    }
+
     public override bool AcceptAddress(string address)
     {
         if (Started || running) return false;

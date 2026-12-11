@@ -45,6 +45,13 @@ internal sealed class ImagePromptView : LabView
 
     public override bool Accept(IReadOnlyList<string> files) => !Started && start is not null && start.SetReference(files);
 
+    public override bool StartNow()
+    {
+        if (Started || start?.Reference is null) return false;
+        Begin();
+        return Started;
+    }
+
     public override async Task<string?> FollowUp(string text, IReadOnlyList<string> files, CancellationToken ct)
     {
         if (doc is null || pane is null || Busy) return null;
