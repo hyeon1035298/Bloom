@@ -103,12 +103,14 @@ internal sealed partial class Engine
             Subtitle = ColorBook.Name(c),
             Icon = IconSpec.Swatch(new SolidColorBrush(c)),
             PrimaryLabel = Tr("HEX 복사", "Copy HEX"),
-            Run = () => Search.Launch.Copy(hex),
+            Run = () => Search.Launch.Copy(ColorCodes.Hex(c)),
             Detail = () => ColorDetail(c),
             MoreActions = () => new List<ActionItem>
             {
                 new() { Title = Tr("RGB 복사", "Copy RGB"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Rgb(c)) },
                 new() { Title = Tr("HSL 복사", "Copy HSL"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Hsl(c)) },
+                ColorFormatActions.Oklch(c),
+                ColorFormatActions.RgbModern(c),
                 new() { Title = Tr("이 색으로 그라데이션 보기", "View gradients with this color"), Glyph = G.Palette, StayOpen = true, Run = () => host.ShowColor(c) },
             },
         };
@@ -116,7 +118,7 @@ internal sealed partial class Engine
 
     private ResultItem GradientItem(string id, string name, string about, Color[] stops)
     {
-        string css = ColorBook.Css(stops);
+        string css = ColorCodes.Css(stops);
         string hexes = string.Join(" → ", stops.Select(ColorBook.Hex));
         return new ResultItem
         {
@@ -136,7 +138,7 @@ internal sealed partial class Engine
             },
             MoreActions = () =>
             {
-                var list = new List<ActionItem> { new() { Title = Tr("색 코드만 복사", "Copy color codes only"), Glyph = G.Copy, Run = () => Search.Launch.Copy(string.Join(", ", stops.Select(ColorBook.Hex))) } };
+                var list = new List<ActionItem> { new() { Title = Tr("색 코드만 복사", "Copy color codes only"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorCodes.Codes(stops)) } };
                 foreach (var c in stops.Distinct())
                     list.Add(new() { Title = Tr($"{ColorBook.Hex(c)}에서 다시 추천", $"More suggestions from {ColorBook.Hex(c)}"), Glyph = G.Palette, StayOpen = true, Run = () => host.ShowColor(c) });
                 return list;

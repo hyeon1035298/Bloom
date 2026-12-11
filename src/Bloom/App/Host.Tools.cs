@@ -18,7 +18,7 @@ internal sealed partial class Host
     }
 
     /// The colour picker: the frozen screen with a magnifier; the colour picked goes to the recent ones (and its HEX
-    /// to the clipboard), then the colour view opens.
+    /// to the clipboard), then the colour view opens, or with 색을 찍은 뒤 at HEX 복사하고 닫기 only a corner card says so.
     public async void StartColor()
     {
         if (colorBusy) return;
@@ -28,9 +28,15 @@ internal sealed partial class Host
             Window.Dismiss();
             await Task.Delay(150);
             if (await Ocr.ColorPick.Pick() is not { } c) return;
-            if (Settings.Current.ColorCopy) Launch.Copy(ColorBook.Hex(c));
+            if (ColorCodes.CopiesAfterPick)
+            {
+                CopyPicked(c);
+                return;
+            }
+            string hex = ColorCodes.Hex(c);
+            if (Settings.Current.ColorCopy) Launch.Copy(hex);
             ShowColor(c);
-            if (Settings.Current.ColorCopy) Window.ShowToast(Tr($"{ColorBook.Hex(c)} 복사 완료", $"Copied {ColorBook.Hex(c)}"));
+            if (Settings.Current.ColorCopy) Window.ShowToast(ColorFormatActions.Copied(hex));
         }
         catch (Exception e)
         {
@@ -40,6 +46,16 @@ internal sealed partial class Host
         {
             colorBusy = false;
         }
+    }
+
+    /// HEX 복사하고 닫기: the picked colour joins the recent ones and its HEX goes to the clipboard, told by a corner card
+    /// (the launcher is closed, so its own toast would not show).
+    internal static void CopyPicked(System.Windows.Media.Color c)
+    {
+        ColorBook.Add(c);
+        string hex = ColorCodes.Hex(c);
+        bool ok = Launch.Copy(hex);
+        Notices.Result(ok, Tr("컬러 피커", "Color Picker"), Launch.Copied(ok, ColorFormatActions.Copied(hex)), ok ? ColorBook.Name(c) : null);
     }
 
     /// A colour becomes the current one (newest in the recent list) and the colour view shows it.

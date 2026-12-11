@@ -41,7 +41,7 @@ internal sealed partial class Engine
         var now = FromColor(c, "palette:color:" + hex);
         now.Subtitle = $"{ColorBook.Name(c)} · {ColorBook.Rgb(c)} · {Ui.PaletteViews.Percent(p.Colors[at].Share)}";
         now.StayOpen = true;
-        now.Run = () => Copied(hex, Tr($"{hex} 복사 완료", $"Copied {hex}"));
+        now.Run = () => Copied(ColorCodes.Hex(c), ColorFormatActions.Copied(ColorCodes.Hex(c)));
         picked.Items.Add(now);
         picked.Items.Add(new ResultItem
         {
@@ -64,8 +64,8 @@ internal sealed partial class Engine
     /// 전체 복사's choices: the HEX codes, CSS variables, or the palette as a picture with each HEX under its swatch.
     private List<ActionItem> CopyChoices(List<Color> colors) => new()
     {
-        new() { Title = Tr("HEX 목록", "HEX list"), Glyph = G.Copy, StayOpen = true, Run = () => Copied(ColorBook.HexList(colors), Tr($"HEX {colors.Count}개 복사 완료", $"Copied {colors.Count} HEX codes")) },
-        new() { Title = Tr("CSS 변수 (--color-1: …)", "CSS variables (--color-1: …)"), Glyph = G.Code, StayOpen = true, Run = () => Copied(ColorBook.CssVariables(colors), Tr($"CSS 변수 {colors.Count}개 복사 완료", $"Copied {colors.Count} CSS variables")) },
+        new() { Title = Tr("HEX 목록", "HEX list"), Glyph = G.Copy, StayOpen = true, Run = () => Copied(ColorCodes.HexList(colors), Tr($"HEX {colors.Count}개 복사 완료", $"Copied {colors.Count} HEX codes")) },
+        new() { Title = Tr("CSS 변수 (--color-1: …)", "CSS variables (--color-1: …)"), Glyph = G.Code, StayOpen = true, Run = () => Copied(ColorCodes.CssVariables(colors), Tr($"CSS 변수 {colors.Count}개 복사 완료", $"Copied {colors.Count} CSS variables")) },
         new()
         {
             Title = Tr("팔레트 이미지 (PNG · HEX 표시)", "Palette image (PNG · with HEX)"),
