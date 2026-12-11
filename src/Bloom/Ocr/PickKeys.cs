@@ -7,7 +7,8 @@ using Bloom.Ui;
 namespace Bloom.Ocr;
 
 /// The screen picker's keys, a thin bar hanging from the top edge of each screen: what a click and each key do, in
-/// groups, the sample size in use lit in the accent. Drawn dark on any theme, over the screen.
+/// groups, the sample size in use lit in the accent; in a pick of several, Shift+click beside the click, and Esc ends
+/// with the colours collected once there are some. Drawn dark on any theme, over the screen.
 internal sealed class PickKeys
 {
     private static readonly SolidColorBrush Face = Frozen(Color.FromArgb(0xF0, 0x18, 0x18, 0x1B)), Edge = Frozen(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
@@ -19,12 +20,14 @@ internal sealed class PickKeys
 
     public readonly SmoothBorder Root;
     private readonly Dictionary<int, (SmoothBorder cap, TextBlock label)> sizes = new();
+    private readonly TextBlock escSay;
 
-    /// The sizes the keys 1, 3, 5 sample, in order.
-    public PickKeys(IReadOnlyList<int> sampleSizes)
+    /// The sizes the keys 1, 3, 5 sample, in order; `several`: Shift+click collects.
+    public PickKeys(IReadOnlyList<int> sampleSizes, bool several)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        row.Children.Add(Group(false, (new[] { Tr("클릭", "Click") }, Tr("색 찍기", "Pick color"))));
+        var click = (new[] { Tr("클릭", "Click") }, Tr("색 찍기", "Pick color"));
+        row.Children.Add(several ? Group(false, click, (new[] { Tr("Shift+클릭", "Shift+Click") }, Tr("색 모으기", "Collect"))) : Group(false, click));
         row.Children.Add(Group(true, (new[] { "←", "↑", "↓", "→" }, Tr("한 칸씩", "Nudge")), (new[] { "Shift" }, Tr("10칸", "10 px"))));
         var size = Group(true);
         foreach (int s in sampleSizes)
@@ -36,7 +39,9 @@ internal sealed class PickKeys
         size.Children.Add(Say(Tr("찍는 범위", "Sample size")));
         row.Children.Add(size);
         row.Children.Add(Group(true, (new[] { Tr("휠", "Wheel") }, Tr("확대/축소", "Zoom"))));
-        row.Children.Add(Group(true, (new[] { "Esc" }, Tr("취소", "Cancel"))));
+        var esc = Group(true, (new[] { "Esc" }, Tr("취소", "Cancel")));
+        escSay = (TextBlock)esc.Children[^1];
+        row.Children.Add(esc);
         Root = new SmoothBorder
         {
             Height = BarHeight,
@@ -62,6 +67,9 @@ internal sealed class PickKeys
             label.Foreground = on ? Theme.P.AccentInk : CapInk;
         }
     }
+
+    /// Colours are collected (`some`): Esc ends the pick with them rather than calling it off.
+    public void Collecting(bool some) => escSay.Text = some ? Tr("끝내기", "Finish") : Tr("취소", "Cancel");
 
     /// A group of keys and what they do (more than one pair: side by side, a little apart), after a rule (`ruled`).
     private static StackPanel Group(bool ruled, params (string[] keys, string say)[] pairs)

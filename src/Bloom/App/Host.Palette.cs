@@ -72,7 +72,7 @@ internal sealed partial class Host
     /// ones). A count asked for before the last one's colours came drops them.
     public async Task SetPaletteCount(int count)
     {
-        if (Palette is not { } p) return;
+        if (Palette is not { } p || p.Saved.Picked) return; // colours collected in a screen pick: no picture to make again
         count = Math.Clamp(count, PaletteExtract.MinCount, PaletteExtract.MaxCount);
         if (count == p.Count) return;
         int ticket = ++p.Asked;
@@ -146,7 +146,7 @@ internal sealed partial class Host
         p.Selected = Math.Clamp(p.Selected, 0, Math.Max(0, colors.Count - 1));
         if (colors.Count == 0) return; // nothing opaque in it: nothing to keep
         p.Saved.Colors = colors.ConvertAll(c => ColorBook.Hex(c.Color));
-        p.Saved.Shares = colors.ConvertAll(c => Math.Round(c.Share, 4));
+        p.Saved.Shares = colors.ConvertAll(c => Math.Round(c.Share, SavedPalette.ShareDigits));
         p.Saved.Count = count;
         ColorBook.AddPalette(p.Saved);
     }

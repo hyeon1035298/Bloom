@@ -15,7 +15,8 @@ namespace Bloom.App;
 /// palette: Bloom Lens with 7 컬러 팔레트 and the palette made of a drawn poster (no screen, nothing personal) — the first
 /// swatch picked, another picked (its gradients), 9 colours, 색 추출 중, 전체 복사's choices, a drawn app window's palette opened again
 /// from the history (its white background once), the colour view with the palettes kept — at the default 760 × 476 and
-/// at 1100 × 700, dark and light; the drawing bar with its palette button; the picture 전체 복사 › 팔레트 이미지 makes; and
+/// at 1100 × 700, dark and light; the screen picker's lens and keys; a palette collected in a screen pick and the colour
+/// view's contrast with the previous colour (PickedScreens); the drawing bar with its palette button; the picture 전체 복사 › 팔레트 이미지 makes; and
 /// palette.txt (each palette's colours, its HEX list and CSS variables, the same twice, the time taken; the drawing bar's
 /// with the pen's stroke in it). Nothing is copied.
 internal static partial class Captures
@@ -103,6 +104,7 @@ internal static partial class Captures
 
         // 화면에서 색 찍기: its lens with the card and its keys, drawn over the poster (the overlay itself covers every screen)
         await PickLensShot(dir, l, poster);
+        await PickedScreens(host, w, dir, l);
 
         // 화면 캡처's drawing bar: the palette button between AI and 저장
         var shot = BitmapSource.Create(app.w, app.h, 96, 96, PixelFormats.Bgra32, null, app.px, app.w * 4);
@@ -126,9 +128,44 @@ internal static partial class Captures
         await File.AppendAllTextAsync(Path.Combine(dir, $"{l}-palette.txt"), "app window with the pen's stroke, 8 asked: " + string.Join(" ", inked.Select(x => $"{ColorBook.Hex(x.Color)} {x.Share:P1}")) + "\n");
     }
 
+    /// A pick of several colours as it ends (Host.KeepPicked; its HEX list is caught, not copied): the palette view on it
+    /// (p12), then the colour view on a colour with the one picked before it, their contrast on the stage (p13), at
+    /// 1100 × 700, 760 × 700 and 760 × 476, dark.
+    private static async Task PickedScreens(Host host, Launcher w, string dir, string l)
+    {
+        double width = w.Width, height = w.Height;
+        var prior = Search.Launch.SetClipboard;
+        Search.Launch.SetClipboard = _ => { };
+        Theme.Apply("dark");
+        try
+        {
+            host.KeepPicked(new[] { Color.FromRgb(0xD1, 0x49, 0x5B), Color.FromRgb(0xF2, 0xA5, 0x41), Color.FromRgb(0x7F, 0xB7, 0xBE), Color.FromRgb(0x2E, 0x29, 0x4E) });
+            var saved = host.Palette!.Saved;
+            foreach (var (sw, sh) in new[] { (1100, 700), (760, 700), (760, 476) })
+            {
+                w.Width = sw;
+                w.Height = sh;
+                string p = $"{l}-dark-{sw}x{sh}-";
+                host.OpenPalette(saved);
+                await Task.Delay(400);
+                await Snap(w, dir, p + "p12-picked-palette");
+                ColorBook.Add(Color.FromRgb(0x2E, 0x3A, 0x59));
+                ColorBook.Add(Color.FromRgb(0xE0, 0x5A, 0x8A));
+                await Shot(w, dir, p + "p13-previous-contrast", Mode.Color, "", 600);
+            }
+        }
+        finally
+        {
+            Search.Launch.SetClipboard = prior;
+            w.Width = width;
+            w.Height = height;
+        }
+    }
+
     /// The screen picker's parts alone (Ocr\PickLens.cs, Ocr\PickKeys.cs) over the poster on a made-up desk: the keys at the
-    /// top with 3 lit, a lens where the house's wall meets the hill with its card on the right (3 × 3 sampled), and one
-    /// on the sun's edge with its card flipped to the left (1 × 1). Written as p11-pick-lens.png at 150%.
+    /// top with 3 lit and Shift+click (three colours collected, so Esc ends), a lens where the house's wall meets the hill
+    /// with its card on the right (3 × 3 sampled) and the three collected under it, and one on the sun's edge with its card
+    /// flipped to the left (1 × 1). Written as p11-pick-lens.png at 150%.
     private static async Task PickLensShot(string dir, string l, (byte[] px, int w, int h) poster)
     {
         const double W = 900, H = 600, PosterX = 160, PosterY = 90, Scale = 1.5;
@@ -138,14 +175,16 @@ internal static partial class Captures
         Canvas.SetLeft(image, PosterX);
         Canvas.SetTop(image, PosterY);
         desk.Children.Add(image);
-        var keys = new Ocr.PickKeys(new[] { 1, 3, 5 });
+        var keys = new Ocr.PickKeys(new[] { 1, 3, 5 }, true);
         keys.Sample(3);
+        keys.Collecting(true);
         keys.Root.Width = double.NaN;
         var top = new Grid { Width = W };
         top.Children.Add(keys.Root);
         desk.Children.Add(top);
-        // (tip x, tip y) on the poster, the sample size, the card flipped
-        foreach (var (x, y, sample, flip) in new[] { (100, 232, 3, false), (352, 47, 1, true) })
+        // (tip x, tip y) on the poster, the sample size, the card flipped, the colours collected before it
+        var held = new[] { Color.FromRgb(0xF2, 0xA5, 0x41), Color.FromRgb(0x7F, 0xB7, 0xBE), Color.FromRgb(0x3C, 0x6E, 0x71) };
+        foreach (var (x, y, sample, flip, collected) in new[] { (100, 232, 3, false, held), (352, 47, 1, true, System.Array.Empty<Color>()) })
         {
             int span = 11, mult = 10, reach = sample / 2, n = 0;
             var block = new byte[sample * sample * 4];
@@ -154,6 +193,7 @@ internal static partial class Captures
                     System.Array.Copy(poster.px, ((y + dy) * poster.w + x + dx) * 4, block, n * 4, 4);
             var lens = new Ocr.PickLens(picture) { Flipped = flip };
             lens.View(span, mult, sample);
+            lens.Collected(collected);
             lens.Show(new Rect(x - span / 2, y - span / 2, span, span), Ocr.PixelAverage.Of(block, sample * sample));
             lens.Root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Canvas.SetLeft(lens.Root, PosterX + x - lens.LensMiddle(flip));

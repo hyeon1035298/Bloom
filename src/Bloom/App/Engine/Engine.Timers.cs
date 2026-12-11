@@ -84,8 +84,9 @@ internal sealed partial class Engine
     }
 
     // ── colours ─────────────────────────────────────────────────────────────────────────────────
-    /// A colour on the colour view's stage, under `label` (its name, HEX and contrasts are drawn from it there).
-    private static Search.Detail ColorDetail(Color c, string label) => new() { Fill = new SolidColorBrush(c), Show = new ColorShow { Label = label, Stops = new[] { c } } };
+    /// A colour on the colour view's stage, under `label` (its name, HEX and contrasts are drawn from it there), with
+    /// the colour picked right before it to test it against.
+    private static Search.Detail ColorDetail(Color c, string label) => new() { Fill = new SolidColorBrush(c), Show = new ColorShow { Label = label, Stops = new[] { c }, Previous = ColorBook.Before(c) } };
 
     /// The colour view's value cells, in order: a format's name, how it writes a colour in the cell, what its Enter
     /// copies (HEX in the HEX style set in settings) and its Enter's words. A new format (OKLCH) is one more line here;
@@ -112,13 +113,18 @@ internal sealed partial class Engine
             PrimaryLabel = Tr("HEX 복사", "Copy HEX"),
             Run = () => Search.Launch.Copy(ColorCodes.Hex(c)),
             Detail = () => ColorDetail(c, label),
-            MoreActions = () => new List<ActionItem>
+            MoreActions = () =>
             {
-                new() { Title = Tr("RGB 복사", "Copy RGB"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Rgb(c)) },
-                new() { Title = Tr("HSL 복사", "Copy HSL"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Hsl(c)) },
-                ColorFormatActions.Oklch(c),
-                ColorFormatActions.RgbModern(c),
-                new() { Title = Tr("이 색으로 그라데이션 보기", "View gradients with this color"), Glyph = G.Palette, StayOpen = true, Run = () => host.ShowColor(c) },
+                var list = new List<ActionItem>
+                {
+                    new() { Title = Tr("RGB 복사", "Copy RGB"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Rgb(c)) },
+                    new() { Title = Tr("HSL 복사", "Copy HSL"), Glyph = G.Copy, Run = () => Search.Launch.Copy(ColorBook.Hsl(c)) },
+                    ColorFormatActions.Oklch(c),
+                    ColorFormatActions.RgbModern(c),
+                };
+                if (ColorFormatActions.TailwindName(c) is { } tailwind) list.Add(tailwind);
+                list.Add(new() { Title = Tr("이 색으로 그라데이션 보기", "View gradients with this color"), Glyph = G.Palette, StayOpen = true, Run = () => host.ShowColor(c) });
+                return list;
             },
         };
     }

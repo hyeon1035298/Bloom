@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,7 +13,8 @@ namespace Bloom.Ocr;
 
 /// The screen picker's lens with its card (ColorPick): the zoomed pixels in a rounded square with the frame round the
 /// pixels sampled, and beside it the colour: its swatch, name and sample size, its HEX and RGB, and off-white and
-/// off-black words on it with their contrast and grade. The card sits right of the lens, or left of it (Flipped) when
+/// off-black words on it with their contrast and grade; under them, in a pick of several, the colours collected so far.
+/// The card sits right of the lens, or left of it (Flipped) when
 /// the screen's edge leaves no room. Drawn dark on any theme, over the screen.
 internal sealed class PickLens
 {
@@ -30,8 +32,13 @@ internal sealed class PickLens
     private readonly Rectangle zoomed, frameIn, frameOut;
     private readonly SmoothBorder lensBox, side;
     private readonly SolidColorBrush picked = new(); // the colour under the tip: one brush recoloured, not one made per move
-    private readonly TextBlock name, area, hex, rgb, onWhite, onBlack, gradeWhite, gradeBlack;
+    private readonly TextBlock name, area, hex, rgb, onWhite, onBlack, gradeWhite, gradeBlack, collectedSay;
+    private readonly Border collectedBox;
+    private readonly WrapPanel collectedRow;
     private double lensSide;
+
+    /// A collected colour's swatch on the card: its side and the gap after it (eight fit the card's width in a row).
+    private const double HeldSide = 12, HeldGap = 3;
     private bool flipped;
 
     /// The lens over `picture` (the frozen desktop, or a picture for QA).
@@ -72,11 +79,19 @@ internal sealed class PickLens
         tests.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         (onWhite, gradeWhite) = Test(tests, 0, ColorInk.Light);
         (onBlack, gradeBlack) = Test(tests, 2, ColorInk.Dark);
+        // the colours collected (Shift+click) under a rule: how many, and their swatches in pick order
+        collectedSay = Theme.T("", 10.5, Dim, Theme.Regular, false);
+        collectedRow = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
+        var held = new StackPanel();
+        held.Children.Add(collectedSay);
+        held.Children.Add(collectedRow);
+        collectedBox = new Border { BorderBrush = Rule, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 9, 0, 0), Padding = new Thickness(0, 7, 0, 0), Visibility = Visibility.Collapsed, Child = held };
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(top);
         words.Children.Add(hex);
         words.Children.Add(rgb);
         words.Children.Add(tests);
+        words.Children.Add(collectedBox);
         side = new SmoothBorder { Width = SideWidth, BorderBrush = Rule, Padding = new Thickness(13, 10, 12, 10), Child = words };
 
         layout = new Grid();
@@ -135,6 +150,16 @@ internal sealed class PickLens
         onBlack.Text = black.ToString("0.0", CultureInfo.InvariantCulture);
         gradeWhite.Text = ContrastGrade.Label(white);
         gradeBlack.Text = ContrastGrade.Label(black);
+    }
+
+    /// The colours collected so far (none: the row is hidden).
+    public void Collected(IReadOnlyList<Color> colors)
+    {
+        collectedBox.Visibility = colors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        collectedSay.Text = Tr($"모은 색 {colors.Count}", $"Collected {colors.Count}");
+        collectedRow.Children.Clear();
+        foreach (var c in colors)
+            collectedRow.Children.Add(new SmoothBorder { Width = HeldSide, Height = HeldSide, CornerRadius = new CornerRadius(3), Background = ColorInk.Frozen(c), BorderBrush = SwatchEdge, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, HeldGap, HeldGap) });
     }
 
     /// The card on the lens's left (true) or right.

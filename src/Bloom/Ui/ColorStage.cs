@@ -15,7 +15,7 @@ namespace Bloom.Ui;
 
 /// The colour view's stage, across the top of the launcher (in place of a preview pane): the row selected shown big. A
 /// colour fills it with its name and HEX large on it and a sample of off-white and off-black words with their contrast
-/// and grade; a gradient fills it with chips along its lower edge (each stop's HEX and place, the view's own colour
+/// and grade (and of the previous colour's words, when there is one); a gradient fills it with chips along its lower edge (each stop's HEX and place, the view's own colour
 /// marked) and its CSS under it. Over it the row's label and, on the right, the recent colours as swatches to click.
 internal sealed class ColorStage : StackPanel
 {
@@ -23,6 +23,15 @@ internal sealed class ColorStage : StackPanel
     private const double BandHeight = 168, SmallBandHeight = 92, GradientHeight = 128, SmallGradientHeight = 60;
     private const double PinHeight = 26, PinOverlap = 13, PinInset = 18, PinGap = 6, CssHeight = 19;
     private const double SwatchSide = 18;
+
+    /// The gap between two contrast samples; the previous colour's swatch beside its sample's words, and the ink of its
+    /// edge (about 35%, so a swatch the colour of the band still shows its edge).
+    private const double SampleGap = 40, SmallSampleGap = 24, PreviousSide = 12, SmallPreviousSide = 10;
+
+    private const byte PreviousEdge = 0x59;
+
+    /// The least room between the HEX and the samples beside it in a full-height band.
+    private const double SamplesApart = 24;
 
     /// A swatch of the recent ones was clicked.
     public Action<Color>? RecentClicked;
@@ -33,7 +42,7 @@ internal sealed class ColorStage : StackPanel
         Children.Clear();
         if (show is null || show.Stops.Count == 0) return;
         Children.Add(Head(show.Label, recent));
-        Children.Add(show.Gradient ? GradientZone(show, small) : Band(show.Stops[0], small));
+        Children.Add(show.Gradient ? GradientZone(show, small) : Band(show.Stops[0], show.Previous, small));
     }
 
     /// The header line: the label as a list header has it, the recent colours at its right end.
@@ -78,23 +87,42 @@ internal sealed class ColorStage : StackPanel
         return b;
     }
 
-    /// A colour: its fill, the name and HEX at the lower left, the two samples with their contrast at the lower right.
-    private static FrameworkElement Band(Color c, bool small)
+    /// A colour: its fill, the name and HEX at the lower left, the samples with their contrast at the lower right: white
+    /// and black words, and the previous colour's (`previous`) when there is one. In a full-height band too narrow for
+    /// the samples beside the HEX (three of them in a narrow launcher) the samples are drawn as in the short band, and
+    /// where even those do not fit (longer words in English), the name and HEX too.
+    private static FrameworkElement Band(Color c, Color? previous, bool small)
     {
         var ink = ColorInk.On(c);
         var band = new Grid();
-        var id = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = small ? new Thickness(16, 0, 0, 11) : new Thickness(26, 0, 0, 20) };
-        id.Children.Add(Theme.T(ColorBook.Name(c), small ? 12.5 : 15, ink, Theme.Medium, false));
-        var hex = Theme.T(ColorCss.Hex(c), small ? 28 : 46, ink, Theme.Semi, false);
-        hex.Margin = new Thickness(-1, small ? 0 : 1, 0, 0);
-        id.Children.Add(hex);
+        var id = Id(c, ink, small);
+        id.Margin = small ? new Thickness(16, 0, 0, 11) : new Thickness(26, 0, 0, 20);
         band.Children.Add(id);
-        var samples = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = small ? new Thickness(0, 0, 16, 11) : new Thickness(0, 0, 28, 25) };
-        samples.Children.Add(Sample(ColorInk.Light, Tr("흰 글자 대비", "Contrast on white text"), ColorBook.Contrast(c, Colors.White), small));
-        var black = Sample(ColorInk.Dark, Tr("검은 글자 대비", "Contrast on black text"), ColorBook.Contrast(c, Colors.Black), small);
-        black.Margin = new Thickness(small ? 24 : 40, 0, 0, 0);
-        samples.Children.Add(black);
+        var samples = Samples(c, previous, ink, small);
+        samples.Margin = small ? new Thickness(0, 0, 16, 11) : new Thickness(0, 0, 28, 25);
         band.Children.Add(samples);
+        if (!small)
+        {
+            // every form kept measured (those not drawn Hidden), so the largest that fits can be chosen at every size
+            var compact = Samples(c, previous, ink, true);
+            compact.Margin = samples.Margin;
+            compact.Visibility = Visibility.Hidden;
+            band.Children.Add(compact);
+            var compactId = Id(c, ink, true);
+            compactId.Margin = id.Margin;
+            compactId.Visibility = Visibility.Hidden;
+            band.Children.Add(compactId);
+            band.SizeChanged += (_, e) =>
+            {
+                double room = e.NewSize.Width - SamplesApart;
+                bool large = id.DesiredSize.Width + samples.DesiredSize.Width <= room;
+                bool largeId = large || id.DesiredSize.Width + compact.DesiredSize.Width <= room;
+                samples.Visibility = large ? Visibility.Visible : Visibility.Hidden;
+                compact.Visibility = large ? Visibility.Hidden : Visibility.Visible;
+                id.Visibility = largeId ? Visibility.Visible : Visibility.Hidden;
+                compactId.Visibility = largeId ? Visibility.Hidden : Visibility.Visible;
+            };
+        }
         return new SmoothBorder
         {
             Height = small ? SmallBandHeight : BandHeight,
@@ -107,12 +135,48 @@ internal sealed class ColorStage : StackPanel
         };
     }
 
-    /// Words in `ink` on the colour, then their contrast with it and its grade (the grade on a line of its own when small).
-    private static StackPanel Sample(SolidColorBrush ink, string label, double ratio, bool small)
+    /// The colour's name over its HEX, large or (`small`) as in the short band.
+    private static StackPanel Id(Color c, SolidColorBrush ink, bool small)
+    {
+        var id = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        id.Children.Add(Theme.T(ColorBook.Name(c), small ? 12.5 : 15, ink, Theme.Medium, false));
+        var hex = Theme.T(ColorCss.Hex(c), small ? 28 : 46, ink, Theme.Semi, false);
+        hex.Margin = new Thickness(-1, small ? 0 : 1, 0, 0);
+        id.Children.Add(hex);
+        return id;
+    }
+
+    /// The contrast samples on `c` side by side: white words, black words, and `previous`'s words when there is one.
+    private static StackPanel Samples(Color c, Color? previous, SolidColorBrush ink, bool small)
+    {
+        var samples = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+        samples.Children.Add(Sample(ColorInk.Light, ColorInk.Light, Tr("흰 글자 대비", "Contrast on white text"), ColorBook.Contrast(c, Colors.White), small));
+        var black = Sample(ColorInk.Dark, ColorInk.Dark, Tr("검은 글자 대비", "Contrast on black text"), ColorBook.Contrast(c, Colors.Black), small);
+        black.Margin = new Thickness(small ? SmallSampleGap : SampleGap, 0, 0, 0);
+        samples.Children.Add(black);
+        if (previous is { } p)
+        {
+            // its words in the previous colour, which may barely show on this one; what is said about them in this one's ink
+            var before = Sample(ColorInk.Frozen(p), ink, Tr("이전 색 대비", "Contrast with previous color"), ColorBook.Contrast(c, p), small, p);
+            before.Margin = new Thickness(small ? SmallSampleGap : SampleGap, 0, 0, 0);
+            before.ToolTip = $"{ColorBook.Hex(p)}\n{ColorBook.Name(p)}";
+            samples.Children.Add(before);
+        }
+        return samples;
+    }
+
+    /// Words in `sample` on the colour, then in `ink` their contrast with it and its grade (the grade on a line of its own
+    /// when small), after a swatch of `swatch` when given (the previous colour's).
+    private static StackPanel Sample(SolidColorBrush sample, SolidColorBrush ink, string label, double ratio, bool small, Color? swatch = null)
     {
         var s = new StackPanel();
-        s.Children.Add(Theme.T(Tr("가나다 Aa", "Aa Bb Cc"), small ? 17 : 26, ink, Theme.Semi, false));
+        s.Children.Add(Theme.T(Tr("가나다 Aa", "Aa Bb Cc"), small ? 17 : 26, sample, Theme.Semi, false));
         var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, small ? 2 : 6, 0, 0) };
+        if (swatch is { } p)
+        {
+            double side = small ? SmallPreviousSide : PreviousSide;
+            line.Children.Add(new SmoothBorder { Width = side, Height = side, CornerRadius = new CornerRadius(3), Background = ColorInk.Frozen(p), BorderBrush = ColorInk.Faded(ink, PreviousEdge), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+        }
         var words = Theme.T(label, small ? 11.5 : 12.5, ink, Theme.Regular, false);
         words.VerticalAlignment = VerticalAlignment.Center;
         line.Children.Add(words);
