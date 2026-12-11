@@ -10,17 +10,48 @@ using Bloom.Search;
 
 namespace Bloom.App;
 
-/// The palette the palette view shows: its colours by share, the swatch picked, the count asked for, its entry in the
-/// colour history, and its picture's points to make it again from (PaletteExtract.Sample: a fresh Lens area's taken
-/// from its pixels; read from its Lens copy the first time − n + is used on one opened from the history).
+/// The palette the palette view shows: its colours by share, the order they are shown in, the swatch picked, the count
+/// asked for, its entry in the colour history, and its picture's points to make it again from (PaletteExtract.Sample: a
+/// fresh Lens area's taken from its pixels; read from its Lens copy the first time − n + is used on one opened from the
+/// history).
 internal sealed class PaletteShow
 {
+    private List<PaletteColor> colors = new();
+    private string? order;
+    private List<PaletteColor>? shown;
+
     public required SavedPalette Saved { get; init; }
-    public List<PaletteColor> Colors { get; set; } = new();
+
+    /// Its colours as made (by share; a palette collected in a screen pick in pick order).
+    public List<PaletteColor> Colors
+    {
+        get => colors;
+        set
+        {
+            colors = value;
+            shown = null;
+        }
+    }
+
+    /// The order shown (SwatchOrder): the one last picked in the view (Settings.PaletteOrder), but a palette collected
+    /// in a screen pick opens in pick order until another is picked for it.
+    public string Order
+    {
+        get => order ??= Saved.Picked ? SwatchOrder.Kept : SwatchOrder.Of(Settings.Current.PaletteOrder);
+        set
+        {
+            order = SwatchOrder.Of(value);
+            shown = null;
+        }
+    }
+
+    /// Colors in Order: what the band, its keys and 전체 복사 go by.
+    public List<PaletteColor> Shown => shown ??= SwatchOrder.Apply(colors, Order);
 
     /// The count asked for last: − n + and the keys go on from it before its colours come.
     public int Count { get; set; } = PaletteExtract.DefaultCount;
 
+    /// The swatch picked, as an index into Shown.
     public int Selected { get; set; }
     public Task<byte[]?>? Points { get; set; }
 
@@ -104,11 +135,29 @@ internal sealed partial class Host
     public void PickSwatch(int i, bool copy)
     {
         if (Palette is not { Colors.Count: > 0 } p) return;
-        p.Selected = Math.Clamp(i, 0, p.Colors.Count - 1);
+        p.Selected = Math.Clamp(i, 0, p.Shown.Count - 1);
         if (copy)
         {
-            string hex = ColorCodes.Hex(p.Colors[p.Selected].Color);
+            string hex = ColorCodes.Hex(p.Shown[p.Selected].Color);
             Window.ShowToast(Launch.Copied(Launch.Copy(hex), ColorFormatActions.Copied(hex)));
+        }
+        RefreshPalette(p);
+    }
+
+    /// The palette shown in another order (SwatchOrder), the colour picked staying picked; the order is kept as the one
+    /// the next palette opens in, but pick order (Kept on a palette collected in a screen pick), which is that palette's
+    /// own and would turn every palette back to by share.
+    public void SetPaletteOrder(string order)
+    {
+        if (Palette is not { } p) return;
+        order = SwatchOrder.Of(order);
+        Color? picked = p.Shown.Count > 0 ? p.Shown[Math.Clamp(p.Selected, 0, p.Shown.Count - 1)].Color : null;
+        p.Order = order;
+        if (picked is { } c) p.Selected = Math.Max(0, p.Shown.FindIndex(x => x.Color == c));
+        if (!(p.Saved.Picked && order == SwatchOrder.Kept) && Settings.Current.PaletteOrder != order)
+        {
+            Settings.Current.PaletteOrder = order;
+            Settings.Save();
         }
         RefreshPalette(p);
     }
