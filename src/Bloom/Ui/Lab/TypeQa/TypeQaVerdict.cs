@@ -3,7 +3,7 @@ namespace Bloom.Ui;
 /// type-qa's verdict words as its report writes them (report.json `verdict`), and the words the screen shows for them.
 internal static class TypeQaVerdict
 {
-    public const string Fix = "수정", Review = "확인 필요", Pass = "통과", Measured = "측정값";
+    public const string Fix = Lab.TypeQaVerdicts.Fix, Review = Lab.TypeQaVerdicts.Review, Pass = Lab.TypeQaVerdicts.Pass, Measured = Lab.TypeQaVerdicts.Measured;
 
     /// The verdict in the screen's language; one the engine adds later shows as it came.
     public static string Name(string verdict) => verdict switch

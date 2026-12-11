@@ -469,6 +469,8 @@ internal sealed class BoardWindow : Window, IStyled
     {
         if (closed) return;
         if (state.ViewMode != BoardViewMode.Board) state.SetViewMode(BoardViewMode.Board);
+        // placed from outside a moment ago: the refresh OnManagerChanged queued hasn't run yet
+        if (state.FindLiveItem(itemId) is null) state.RefreshSnapshot();
         surface.FocusItem(itemId);
     }
 
@@ -497,7 +499,8 @@ internal sealed class BoardWindow : Window, IStyled
 
     private void OnManagerChanged(BoardChanged changed)
     {
-        if (closed || changed.BoardId != state.BoardId || changed.Source == BoardChangeSource.Local) return;
+        // a local change made outside the window (a picture or lab results sent to this open board) is shown too
+        if (closed || changed.BoardId != state.BoardId || (changed.Source == BoardChangeSource.Local && state.ApplyingOwnOps)) return;
         _ = Dispatcher.BeginInvoke(() =>
         {
             if (!closed) state.RefreshSnapshot();
@@ -963,9 +966,9 @@ internal sealed class BoardWindow : Window, IStyled
             string names = string.Join(", ", assetPaths.Take(4).Select(Path.GetFileName));
             if (assetPaths.Count > 4) names += Tr($" 외 {assetPaths.Count - 4}개", $" and {assetPaths.Count - 4} more");
             string body = Tr(
-                $"공유 중인 보드에 로컬 이미지 파일({names})을 추가하려고 합니다. 참가자에게도 이미지가 표시됩니다.",
-                $"AI wants to attach local image files ({names}) to this shared board. Shared participants will be able to see them.");
-            return AskApproval(boardId, Tr("로컬 이미지 첨부 승인", "Approve local image upload"), body, Tr("첨부 허용", "Allow upload"), ButtonTone.Accent, ct);
+                $"AI가 공유 보드에 이 PC의 파일({names})을 추가하려고 합니다. 다른 참가자에게도 보입니다.",
+                $"AI wants to add files from this PC ({names}) to this shared board. Everyone on this board can see them.");
+            return AskApproval(boardId, Tr("PC 파일 추가 확인", "Add files from this PC?"), body, Tr("첨부 허용", "Allow upload"), ButtonTone.Accent, ct);
         }, DispatcherPriority.Normal, ct).Task;
     }
 

@@ -2306,8 +2306,6 @@ Approve board deletion	ボード削除の承認
 Approve bulk deletion	一括削除の承認
 AI wants to delete {0} items.	AIが{0}件削除しようとしています。
 Allow delete	削除を許可
-AI wants to attach local image files ({0}) to this shared board. Shared participants will be able to see them.	AIが共有中のボードにローカル画像ファイル（{0}）を添付しようとしています。参加者にも表示されます。
-Approve local image upload	ローカル画像添付の承認
 Allow upload	添付を許可
 Seed	シード
 Seed HEX	シードHEX
@@ -3830,3 +3828,24 @@ What's this error?	このエラー何？
 Path not found.	パスがありません
 Everything with just the Win key.	Win キーひとつですべてを。
 Have settings from another PC?	別の PC で使っていた設定があれば
+Couldn't send the experiment results to the board.	実験結果をボードへ送れませんでした。
+Started in the lab.	ラボで開始しました。
+Experiment stopped.	実験が停止しました。
+Placed {0} result cards.	結果カード {0}枚を置きました。
+Avoid	避けたいこと
+Taste summary	テイストのまとめ
+AI placed {0} lab result cards	AIがラボの結果カード {0}枚を置きました
+Remove sent cards	送ったカードを外す
+{0} sent cards included	送ったカード{0}枚を含む
+Disconnect	線を外す
+Connect	線でつなぐ
+Unlock	ロック解除
+Send to AI	AIへ送る
+Send to lab	ラボへ送る
+Import lab results	ラボの結果を取り込む
+No finished experiments	完了した実験はありません
+AI wants to add files from this PC ({0}) to this shared board. Everyone on this board can see them.	AIがこのPCのファイル（{0}）を共有ボードに追加しようとしています。共有している人にも見えます。
+Add files from this PC?	PCファイルの追加確認
+Open experiment	実験を開く
+Stopping the experiment.	実験を停止しています。
+No results to place on the board.	ボードに置ける結果がありません。

@@ -58,7 +58,7 @@ internal sealed partial class Host
         catch (Exception e) when (e is KeyNotFoundException or IOException or UnauthorizedAccessException or BoardFileTooLargeException)
         {
             Log.Error("board send lab", e);
-            BoardFailed(Tr("실험 결과를 보드로 보내지 못했습니다.", "Could not send the experiment's results to the board."));
+            BoardFailed(Tr("실험 결과를 보드로 보내지 못했습니다.", "Couldn't send the experiment results to the board."));
             return null;
         }
     }

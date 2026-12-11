@@ -40,11 +40,17 @@ internal sealed class BoardContextMenu
     /// kind takes one of them), 삭제 (when one is not pinned).
     public void OpenForCards(Action delete)
     {
+        if (CardItems(delete) is { Count: > 0 } items) menu.Open(items);
+    }
+
+    /// OpenForCards' rows (empty: no live card selected); QA draws them without opening the menu.
+    internal List<ActionItem> CardItems(Action delete)
+    {
         ArgumentNullException.ThrowIfNull(delete);
         var cards = state.SelectedItemIds.Select(state.FindLiveItem).OfType<BoardItem>().ToList();
-        if (cards.Count == 0) return;
-        var ids = cards.Select(c => c.Id).ToList();
         var items = new List<ActionItem>();
+        if (cards.Count == 0) return items;
+        var ids = cards.Select(c => c.Id).ToList();
         if (cards.Count == 2)
         {
             string from = state.PrimarySelectedId == ids[1] ? ids[1] : ids[0];
@@ -63,7 +69,7 @@ internal sealed class BoardContextMenu
             items.Add(new ActionItem { Title = "" });
             items.Add(DeleteItem(delete));
         }
-        menu.Open(items);
+        return items;
     }
 
     /// A pin comment, a frame's title strip, a stroke or a stamp: 삭제 alone.

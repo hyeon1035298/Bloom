@@ -1228,7 +1228,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             var stop = BoardDockPanel.TextButton(Tr("중지", "Stop"), () =>
             {
                 lab.StopSession(sessionId);
-                Flash(Tr("실험을 중지하는 중입니다.", "Stopping the experiment."));
+                Flash(Tr("실험을 멈추는 중입니다.", "Stopping the experiment."));
             }, G.Stop);
             stop.Margin = new Thickness(0, 0, 6, 6);
             buttons.Children.Add(stop);

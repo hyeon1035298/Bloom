@@ -20,6 +20,16 @@ internal sealed class BoardLabBridge : IDisposable
 {
     private const double TaskW = 280, TaskH = 140;
 
+    /// The longest name stem a staged input gets.
+    private const int MaxStem = 60;
+
+    /// How long staged inputs are kept for a lab that has not taken them in yet.
+    private static readonly TimeSpan StagingKeep = TimeSpan.FromDays(1);
+
+    /// Beside the lab's sessions (never listed as one: LabStore reads only its kinds' folders), so it follows --data and
+    /// DataWipe may clear it.
+    private static string StagingRoot => Path.Combine(LabStore.Root, "board-inputs");
+
     private readonly BoardManager manager;
     private readonly BoardManagerOptions options;
     private bool refreshQueued;
@@ -86,7 +96,7 @@ internal sealed class BoardLabBridge : IDisposable
         LabSession? session;
         try
         {
-            session = start(kind, inputs.Select(i => i.File).ToList());
+            session = start(kind, Stage(inputs, manager.Snapshot(boardId).Meta.Title));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -212,6 +222,60 @@ internal sealed class BoardLabBridge : IDisposable
 
     private static LabSession? Find(string sessionId) => LabStore.All().FirstOrDefault(s => s.Id == sessionId);
 
+    /// The cards' files copied under names a person reads (a file pin's own name, the font's family, else the board's
+    /// title): the board keeps them under content hashes, and the lab names a session after its first input. The copies
+    /// stay until the lab has taken them in (Type QA copies its inputs only when its run starts); folders older than
+    /// StagingKeep go at the next start.
+    private static List<string> Stage(IEnumerable<(BoardItem Item, string File)> inputs, string boardTitle)
+    {
+        ClearOldStaging();
+        string dir = Path.Combine(StagingRoot, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var staged = new List<string>();
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (item, file) in inputs)
+        {
+            string stem = SafeStem(item switch
+            {
+                { FilePin: { } pin } => Path.GetFileNameWithoutExtension(pin.FileName),
+                { Typo.FontFamily: { Length: > 0 } family } => family,
+                _ => boardTitle,
+            });
+            string ext = Path.GetExtension(file);
+            string name = stem + ext;
+            for (int n = 2; !used.Add(name); n++) name = $"{stem} {n}{ext}";
+            string target = Path.Combine(dir, name);
+            File.Copy(file, target);
+            staged.Add(target);
+        }
+        return staged;
+    }
+
+    private static void ClearOldStaging()
+    {
+        if (!Directory.Exists(StagingRoot)) return;
+        foreach (string dir in Directory.GetDirectories(StagingRoot))
+        {
+            try
+            {
+                if (DateTime.UtcNow - Directory.GetCreationTimeUtc(dir) > StagingKeep) DataWipe.Delete(dir);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Error("board lab staging", e);
+            }
+        }
+    }
+
+    /// A file name stem without the characters Windows refuses, at most MaxStem long; "board" when nothing is left.
+    private static string SafeStem(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        string clean = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        if (clean.Length > MaxStem) clean = clean[..MaxStem].TrimEnd();
+        return clean.Length > 0 ? clean : "board";
+    }
+
     /// A burst of lab saves (a run saves at every stage) is one Refresh once the UI is idle; without a dispatcher (tests,
     /// headless runs) it runs at once.
     private void OnLabChanged()
@@ -240,7 +304,7 @@ internal sealed class BoardLabBridge : IDisposable
         card.AiTask.LabKind = kind.Key();
         card.AiTask.LabSessionId = session.Id;
         card.AiTask.Status = StatusOf(session.Status);
-        card.AiTask.Summary = Tr("실험실에서 시작함", "Started in the lab");
+        card.AiTask.Summary = Tr("실험실에서 시작했습니다.", "Started in the lab.");
         card.AiTask.SourceItemIds = sources;
         (card.W, card.H) = (TaskW, TaskH);
         string batch = BoardOpFactory.NewBatchId();
@@ -277,7 +341,7 @@ internal sealed class BoardLabBridge : IDisposable
         var status = StatusOf(session.Status);
         string summary = session.Status switch
         {
-            LabStatus.Stopped => Tr("실험이 멈췄습니다", "The experiment stopped"),
+            LabStatus.Stopped => Tr("실험이 멈췄습니다.", "Experiment stopped."),
             LabStatus.Failed when session.Error is { Length: > 0 } error => BoardAiCoordinator.Clip(error, BoardAiCoordinator.MaxCardSummary),
             _ => task.Summary,
         };
@@ -290,7 +354,7 @@ internal sealed class BoardLabBridge : IDisposable
             if (bundle.Cards.Count > 0)
             {
                 results.AddRange(PlaceBeside(boardId, card, bundle));
-                summary = Tr($"결과 카드 {bundle.Cards.Count}개를 놓음", $"Placed {bundle.Cards.Count} result cards");
+                summary = Tr($"결과 카드 {bundle.Cards.Count}개를 놓았습니다.", $"Placed {bundle.Cards.Count} result cards.");
             }
         }
         string id = card.Id;

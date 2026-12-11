@@ -103,6 +103,7 @@ internal static partial class Captures
         ["everything"] = EverythingScreens,
         ["everything-window"] = EverythingWindows,
         ["translate"] = TranslateScreens,
+        ["board"] = BoardScreens,
     };
 
     public static async Task Run(Host host, string dir)

@@ -25,7 +25,14 @@ internal sealed partial class WpfBoardSurface
     internal void Paste(Point? world)
     {
         if (disposed || BoardPaste.Read() is not { } content) return;
-        Point at = world ?? PastePoint();
+        Place(content, world ?? PastePoint());
+    }
+
+    /// What was read from the clipboard placed at `at` (QA hands it its own, leaving the clipboard alone).
+    internal void Place(BoardPaste.Content content, Point at)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (disposed) return;
         if (content.Picture is { } picture) _ = PastePictureAsync(picture, at);
         else if (content.Files is { } files) _ = ImportFilesAsync(files, at);
         else if (content.Text is { } text && BoardPasteText.Split(text) is { } note)

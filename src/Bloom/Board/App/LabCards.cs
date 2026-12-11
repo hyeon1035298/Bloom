@@ -31,31 +31,15 @@ internal static class LabCards
     private const int HeadBytes = 1 << 20;
     private const int MaxFreeSpotSteps = 200;
 
-    /// type-qa's report verdict for 수정 (TypeQaVerdict.Fix): the best round is the one with the fewest.
-    private const string FixVerdict = "수정";
-
-    /// The font files Type QA's font slot takes (TypeQaSlot).
-    private static readonly string[] FontTypes = [".ttf", ".otf", ".ttc", ".woff", ".woff2"];
-
-    /// The kinds' names as 디자인 실험실 shows them (LabKindText.Name), untranslated in every language.
-    public static string KindName(LabKind kind) => kind switch
-    {
-        LabKind.ImagePrompt => "Image to Prompt",
-        LabKind.TypeQa => "Type QA",
-        LabKind.Taste => "Extract Taste",
-        LabKind.Frames => "Device Frames",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
-
     /// The bundle frame's title: the session's title, else its kind's name.
-    public static string Title(LabSession s) => s.Title.Trim() is { Length: > 0 } title ? title : KindName(s.Kind);
+    public static string Title(LabSession s) => s.Title.Trim() is { Length: > 0 } title ? title : s.Kind.Name();
 
     /// Whether a file of this name can be an input of `kind`, as the kind's start panel takes it.
     public static bool Takes(LabKind kind, string file) => kind switch
     {
         LabKind.ImagePrompt or LabKind.Frames => PictureFiles.IsPictureName(file),
         LabKind.Taste => TasteMedia.Kind(file) is not null,
-        LabKind.TypeQa => PictureFiles.IsPictureName(file) || FontTypes.Contains(Path.GetExtension(file).ToLowerInvariant()),
+        LabKind.TypeQa => PictureFiles.IsPictureName(file) || TypeQaFonts.IsFontName(file),
         _ => false,
     };
 
@@ -218,7 +202,7 @@ internal static class LabCards
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(report));
             return doc.RootElement.GetProperty("findings").EnumerateArray()
-                .Count(f => f.ValueKind == JsonValueKind.Object && f.TryGetProperty("verdict", out var v) && v.ValueKind == JsonValueKind.String && v.GetString() == FixVerdict);
+                .Count(f => f.ValueKind == JsonValueKind.Object && f.TryGetProperty("verdict", out var v) && v.ValueKind == JsonValueKind.String && v.GetString() == TypeQaVerdicts.Fix);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
         {

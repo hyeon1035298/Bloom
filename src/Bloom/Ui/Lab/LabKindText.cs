@@ -7,15 +7,8 @@ namespace Bloom.Ui;
 /// one line on what it does, and its card's glyph (Segoe Fluent).
 internal static class LabKindText
 {
-    /// The English names of the skills each kind comes from, shown untranslated in every language.
-    public static string Name(LabKind kind) => kind switch
-    {
-        LabKind.ImagePrompt => "Image to Prompt",
-        LabKind.TypeQa => "Type QA",
-        LabKind.Taste => "Extract Taste",
-        LabKind.Frames => "Device Frames",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
+    /// The English names of the skills each kind comes from, shown untranslated in every language (LabKinds.Name).
+    public static string Name(LabKind kind) => kind.Name();
 
     public static string Inputs(LabKind kind) => kind switch
     {

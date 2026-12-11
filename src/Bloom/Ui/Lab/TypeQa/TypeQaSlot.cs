@@ -12,8 +12,6 @@ namespace Bloom.Ui;
 /// itself with its name, its pixel size and 바꾸기.
 internal sealed class TypeQaSlot : Grid
 {
-    private static readonly string[] FontTypes = [".ttf", ".otf", ".ttc", ".woff", ".woff2"];
-
     /// Segoe Fluent Icons: Font, Photo.
     private const char FontIcon = '', PictureIcon = '';
 
@@ -45,7 +43,7 @@ internal sealed class TypeQaSlot : Grid
     }
 
     /// Whether a file of this name fits this place.
-    public bool Takes(string path) => font ? FontTypes.Contains(Path.GetExtension(path).ToLowerInvariant()) : PictureFiles.IsPictureName(path);
+    public bool Takes(string path) => font ? TypeQaFonts.IsFontName(path) : PictureFiles.IsPictureName(path);
 
     public void Set(string? file, bool raise = true)
     {
@@ -59,7 +57,7 @@ internal sealed class TypeQaSlot : Grid
 
     private void Pick()
     {
-        string fonts = string.Join(";", FontTypes.Select(t => "*" + t));
+        string fonts = string.Join(";", TypeQaFonts.Types.Select(t => "*" + t));
         string filter = font ? Tr("폰트 파일", "Font files") + $" ({fonts})|{fonts}" : PictureFiles.Filter;
         if (LabFileDialog.Open(Window.GetWindow(this), title, filter) is { } file) Set(file);
     }

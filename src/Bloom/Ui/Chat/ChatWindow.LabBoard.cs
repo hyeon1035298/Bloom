@@ -53,6 +53,6 @@ internal sealed partial class ChatWindow
     private void SendLabToBoard()
     {
         if (labView is not { } v) return;
-        if (host.SendLabToBoard(v.Session) is { Count: 0 }) ShowToast(Tr("보드에 놓을 결과가 없습니다.", "There are no results to place on the board."));
+        if (host.SendLabToBoard(v.Session) is { Count: 0 }) ShowToast(Tr("보드에 놓을 결과가 없습니다.", "No results to place on the board."));
     }
 }

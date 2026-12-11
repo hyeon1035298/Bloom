@@ -59,6 +59,7 @@ internal sealed partial class Host
             EcoMode.Off();
             Window?.Dismiss();
             var window = BoardWindow.Open(Boards, boardId, BoardWebViewerAssets.GetHtml);
+            Boards.Lab.Refresh(); // its lab task cards catch up with sessions that moved on while it was closed
             Log.Write("board: opened");
             return window;
         }

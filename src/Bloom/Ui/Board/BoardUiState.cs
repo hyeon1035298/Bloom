@@ -558,11 +558,23 @@ internal sealed class BoardUiState
         SnapshotChanged?.Invoke();
     }
 
+    /// True while ApplyOps hands this window's edit to the manager (its change event comes back meanwhile, on this
+    /// thread): the window refreshes for it here, not again.
+    public bool ApplyingOwnOps { get; private set; }
+
     public void ApplyOps(IReadOnlyList<BoardOp> ops)
     {
         // a session the manager closed (the board deleted) takes no more edits: applying one would open the board again
         if (ops.Count == 0 || Session.IsClosed) return;
-        Manager.ApplyLocal(BoardId, ops);
+        ApplyingOwnOps = true;
+        try
+        {
+            Manager.ApplyLocal(BoardId, ops);
+        }
+        finally
+        {
+            ApplyingOwnOps = false;
+        }
         RefreshSnapshot();
     }
 

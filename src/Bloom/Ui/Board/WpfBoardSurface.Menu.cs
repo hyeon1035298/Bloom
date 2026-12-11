@@ -14,21 +14,23 @@ internal sealed partial class WpfBoardSurface
     /// The menu's keys while it is open (BoardWindow passes its keys here before its own shortcuts).
     internal bool HandleMenuKey(Key key) => contextMenu is { IsOpen: true } menu && menu.HandleKey(key);
 
-    /// Hit in the order a left press tries: a card, a pin comment, a frame's title strip, a stroke or stamp, the board.
+    /// Hit in the order a left press tries: a pin comment (drawn over the cards), a card, a frame's title strip, a stroke
+    /// or stamp, the board.
     private void OpenContextMenu(Point screen)
     {
         Point world = ScreenToWorld(screen);
         var menu = ContextMenuFor;
-        if (HitItem(world) is { } card)
+        if (state.ShowMarkup && HitComment(screen) is { } comment)
+        {
+            selectedMarkup = null;
+            state.SelectComment(comment.Id);
+            menu.OpenForDelete(DeleteSelection);
+        }
+        else if (HitItem(world) is { } card)
         {
             selectedMarkup = null;
             if (!state.SelectedItemIds.Contains(card.Id)) state.SetSelection([card.Id], card.Id);
             menu.OpenForCards(DeleteSelection);
-        }
-        else if (state.ShowMarkup && HitComment(screen) is { } comment)
-        {
-            state.SelectComment(comment.Id);
-            menu.OpenForDelete(DeleteSelection);
         }
         else if (HitFrameTitle(world) is { } frame)
         {

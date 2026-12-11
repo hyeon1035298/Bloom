@@ -2306,8 +2306,6 @@ Approve board deletion	确认删除画板
 Approve bulk deletion	确认批量删除
 AI wants to delete {0} items.	AI 想要删除 {0} 项。
 Allow delete	允许删除
-AI wants to attach local image files ({0}) to this shared board. Shared participants will be able to see them.	AI 想要将本地图片文件（{0}）附加到此共享画板，其他参与者也能看到。
-Approve local image upload	确认添加本地图片
 Allow upload	允许添加
 Seed	种子
 Seed HEX	种子 HEX
@@ -3830,3 +3828,24 @@ What's this error?	这报错啥意思
 Path not found.	提示找不到路径
 Everything with just the Win key.	一个 Win 键，搞定一切。
 Have settings from another PC?	如果有其他电脑上的设置
+Couldn't send the experiment results to the board.	无法将实验结果发送到画板。
+Started in the lab.	已在实验室开始。
+Experiment stopped.	实验已停止。
+Placed {0} result cards.	已放置 {0} 张结果卡片。
+Avoid	尽量避免
+Taste summary	风格总结
+AI placed {0} lab result cards	AI 放置了 {0} 张实验室结果卡片
+Remove sent cards	移除发送的卡片
+{0} sent cards included	已包含 {0} 张发送的卡片
+Disconnect	断开连线
+Connect	连线
+Unlock	解锁
+Send to AI	发送给 AI
+Send to lab	发送到实验室
+Import lab results	导入实验室结果
+No finished experiments	暂无已完成的实验
+AI wants to add files from this PC ({0}) to this shared board. Everyone on this board can see them.	AI 想要将此 PC 的文件（{0}）添加到这个共享画板。画板中的其他人也能看到。
+Add files from this PC?	确认添加 PC 文件
+Open experiment	打开实验
+Stopping the experiment.	正在停止实验。
+No results to place on the board.	没有可放到画板的结果。
