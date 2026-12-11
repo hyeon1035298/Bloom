@@ -244,9 +244,11 @@ internal sealed partial class ColorBook
             return list;
         }
         double pc = Math.Max(chroma, PartnerChroma);
-        // a partner keeps the colour's lightness, lifted out of olive (Lift), and moved toward its hue's cusp where sRGB
-        // would show it almost white (a yellow's opposite blue-violet keeps PartnerKeep of the chroma)
-        Color Turned(double hue) => Oklch.Map(Oklch.Holding(l + Lift(l, chroma, h, hue) * Math.Max(0, MurkyLight - l), pc * PartnerKeep, hue), pc, hue);
+        // a partner keeps the colour's lightness (held between PartnerFloor and PartnerCeiling), lifted out of olive
+        // (Lift), and moved toward its hue's cusp where sRGB would show it almost white (a yellow's opposite blue-violet
+        // keeps PartnerKeep of the chroma)
+        double lp = Math.Clamp(l, PartnerFloor, PartnerCeiling);
+        Color Turned(double hue) => Oklch.Map(Oklch.Holding(lp + Lift(l, chroma, h, hue) * Math.Max(0, MurkyLight - lp), pc * PartnerKeep, hue), pc, hue);
         list.Add((Tr("같은 계열", "Analogous"), Tr("색상환 이웃 사이 (±25°)", "Adjacent on the color wheel (±25°)"), new[] { Turned(h - 25), Turned(h + 25) }));
         list.Add((Tr("밝게 → 이 색", "Light → This Color"), Tr("같은 색의 밝은 쪽에서", "From a lighter tint of this color"), new[] { Oklch.Map(l + Math.Min(ToneStep, (1 - l) * TintReach), chroma * 0.7, h), c }));
         list.Add((Tr("이 색 → 깊게", "This Color → Deep"), Tr("같은 색의 어두운 쪽으로", "To a deeper shade of this color"), new[] { c, Oklch.Map(l - Math.Min(ToneStep, l * ShadeReach), pc, Deepened(h)) }));
@@ -277,7 +279,12 @@ internal sealed partial class ColorBook
     /// A gray's tints: a little chroma toward blue or toward warm.
     private const double TintChroma = 0.03, CoolHue = 250, WarmHue = 60;
 
-    private static Color Tinted(double l, double hue) => Oklch.Map(Oklch.Holding(l, TintChroma, hue), TintChroma, hue);
+    private static Color Tinted(double l, double hue) => Oklch.Map(Oklch.Holding(Math.Clamp(l, PartnerFloor, PartnerCeiling), TintChroma, hue), TintChroma, hue);
+
+    /// The lightness a partner (and a gray's tint) is held between. A hue shows little near black and white: a
+    /// near-black colour's partners at its own lightness look black too, and a near-white one's look white on white,
+    /// so theirs stay at least PartnerFloor and at most PartnerCeiling, where their hue reads.
+    private const double PartnerFloor = 0.45, PartnerCeiling = 0.85;
 
     /// Where a gray's ink ends: a blue-black at InkLight, or half the gray's lightness for a gray darker than twice that,
     /// so it ends deeper than the gray; never under InkFloor, the darkest at which its blue still shows in whole bytes,
@@ -291,19 +298,20 @@ internal sealed partial class ColorBook
     /// Every part of the lift fades in rather than switching, so two colours a step apart get partners a step apart,
     /// never one dark and one light:
     /// - the partner's hue: across MurkyEdge° on each side of each end of the band;
-    /// - the colour's own distance from the band, over MurkyApproach°: a far partner (the opposite, the triad, which
-    ///   start 50° or more from the band) gets all of it, a neighbour turned in from just outside little, and a colour
-    ///   of those hues none (an olive's neighbours stay olive);
+    /// - the colour's own distance from the band: a colour of those hues gets none (an olive's neighbours stay olive),
+    ///   a far partner (the opposite, the triad, which start 50° or more from the band) all of it. On the green side it
+    ///   fades in over GreenApproach°, so a green's yellow-green neighbour is a fresh lime; on the warm side over
+    ///   WarmApproach°, so a brown's amber neighbour stays a brown beside it rather than a light tan;
     /// - the colour's chroma, from GrayChroma to LiftChroma, and its lightness, from LiftDarkFrom to LiftDarkTo: a muted
     ///   or near-black colour's hue turns by degrees with one step of a channel, and its partners would turn and jump
-    ///   with it; they stay at its lightness instead.
-    private const double MurkyFrom = 60, MurkyTo = 130, MurkyLight = 0.8, MurkyEdge = 20, MurkyApproach = 50;
+    ///   with it; they stay at its (held) lightness instead.
+    private const double MurkyFrom = 60, MurkyTo = 130, MurkyLight = 0.8, MurkyEdge = 20, GreenApproach = 10, WarmApproach = 50;
 
     private const double LiftChroma = 0.06, LiftDarkFrom = 0.1, LiftDarkTo = 0.2;
 
     /// How much (0-1) a partner turned to hue `to` from a colour (l, chroma, from) is lifted toward MurkyLight.
     private static double Lift(double l, double chroma, double from, double to) =>
-        Smooth(InBand(to)) * Smooth(Math.Min(1, OffBand(from) / MurkyApproach)) * Smooth(Ramp(chroma, GrayChroma, LiftChroma)) * Smooth(Ramp(l, LiftDarkFrom, LiftDarkTo));
+        Smooth(InBand(to)) * Smooth(OffBand(from)) * Smooth(Ramp(chroma, GrayChroma, LiftChroma)) * Smooth(Ramp(l, LiftDarkFrom, LiftDarkTo));
 
     /// Where x is between `from` (0) and `to` (1), held to 0-1.
     private static double Ramp(double x, double from, double to) => Math.Clamp((x - from) / (to - from), 0, 1);
@@ -315,12 +323,12 @@ internal sealed partial class ColorBook
         return Ramp(Math.Min(h - (MurkyFrom - MurkyEdge), MurkyTo + MurkyEdge - h), 0, 2 * MurkyEdge);
     }
 
-    /// How many degrees a hue is outside the band (0 inside).
+    /// 0 inside the band, 1 far enough outside it (WarmApproach° below it, GreenApproach° above it).
     private static double OffBand(double hue)
     {
         double h = Turn(hue);
         if (h >= MurkyFrom && h < MurkyTo) return 0;
-        return h < MurkyFrom ? Math.Min(MurkyFrom - h, h + 360 - MurkyTo) : Math.Min(h - MurkyTo, MurkyFrom + 360 - h);
+        return Math.Min(Ramp(Turn(MurkyFrom - h), 0, WarmApproach), Ramp(Turn(h - MurkyTo), 0, GreenApproach));
     }
 
     private static double Turn(double hue) => ((hue % 360) + 360) % 360;
