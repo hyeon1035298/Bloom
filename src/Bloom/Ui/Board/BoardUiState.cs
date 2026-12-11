@@ -50,8 +50,9 @@ internal enum BoardChatTab
 /// A remote peer's live cursor in board world coordinates.
 internal sealed record BoardRemoteCursor(string PeerId, string Nick, string ColorHex, double WorldX, double WorldY, long UpdatedMs);
 
-/// Ephemeral laser pointer dot (screen/world coordinates, fades out locally).
-internal sealed record BoardLaserDot(double WorldX, double WorldY, long CreatedMs);
+/// Ephemeral laser pointer dot (screen/world coordinates, fades out locally). `Stroke` numbers each press: only dots of
+/// one stroke are joined, so a new press while the last trail still fades starts apart from it.
+internal sealed record BoardLaserDot(double WorldX, double WorldY, long CreatedMs, int Stroke);
 
 /// Drag-and-drop payload when dragging an AI or team chat bubble onto the board surface.
 internal sealed record BoardChatDragPayload(

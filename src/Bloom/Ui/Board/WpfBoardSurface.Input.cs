@@ -42,6 +42,7 @@ internal sealed partial class WpfBoardSurface
     private readonly HashSet<string> erasedStrokes = new(StringComparer.Ordinal);
     private readonly HashSet<string> erasedStamps = new(StringComparer.Ordinal);
     private readonly List<BoardLaserDot> laserDots = [];
+    private int laserStroke; // the press the laser's dots belong to (BoardLaserDot.Stroke)
 
     private DragMode drag;
     private MouseButton dragButton;
@@ -125,6 +126,7 @@ internal sealed partial class WpfBoardSurface
                 break;
             case BoardTool.Laser:
                 Begin(DragMode.Laser, e);
+                laserStroke++;
                 AddLaserDot(world);
                 break;
             case BoardTool.Frame:
@@ -824,7 +826,7 @@ internal sealed partial class WpfBoardSurface
 
     private void AddLaserDot(Point world)
     {
-        laserDots.Add(new BoardLaserDot(world.X, world.Y, NowMs()));
+        laserDots.Add(new BoardLaserDot(world.X, world.Y, NowMs(), laserStroke));
         if (laserTimer is null)
         {
             laserTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };

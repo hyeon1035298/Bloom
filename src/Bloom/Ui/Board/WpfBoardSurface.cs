@@ -609,11 +609,14 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         if (laserDots.Count == 0) return;
         long now = NowMs();
         Point? previous = null;
+        int stroke = laserDots[0].Stroke;
         foreach (var dot in laserDots)
         {
             double age = Math.Clamp((now - dot.CreatedMs) / LaserFadeMs, 0, 1);
             byte alpha = (byte)(255 * (1 - age));
             Point p = WorldToScreen(new Point(dot.WorldX, dot.WorldY));
+            if (dot.Stroke != stroke) previous = null; // a new press: not joined to the trail before it
+            stroke = dot.Stroke;
             if (previous is { } q && alpha > 0)
             {
                 var pen = new Pen(new SolidColorBrush(WithAlpha(colors.Danger, alpha)), 4 * (1 - (age * 0.6)))
