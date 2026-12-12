@@ -57,6 +57,7 @@ internal static partial class Captures
         string style = settings.UiStyle;
         try
         {
+            await BoardUiDataScreens(dir, log); // tables and charts (Captures.BoardUiData.cs)
             var manager = host.Boards;
             string boardId = manager.Create(Tr("봄 캠페인", "Spring campaign")).Id;
             if (host.OpenBoard(boardId) is not { } window)
