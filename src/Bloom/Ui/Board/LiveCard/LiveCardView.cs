@@ -84,7 +84,8 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
     /// True while the view shows a program still coming: drawn, but it takes no input.
     public bool IsPreview => preview;
 
-    /// Where the card's agent action stands: Waiting shows 응답 대기 중 with Bloom AI에게 맡기기, Running locks the agent buttons.
+    /// Where the card's agent action stands: Waiting shows 응답 대기 중 with Bloom AI에게 맡기기; Waiting and Running lock the
+    /// agent buttons.
     public BoardUiActionState AgentState => agent;
 
     internal LiveCardKit Kit => kit;
@@ -190,7 +191,9 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
 
     internal ImageSource? ImageFor(string url) => image?.Invoke(url);
 
-    internal bool AgentLocked => agent == BoardUiActionState.Running;
+    /// The agent buttons take no press while an earlier one is answered (Running) or waits for its answer (Waiting), so no
+    /// plan runs half.
+    internal bool AgentLocked => agent is BoardUiActionState.Running or BoardUiActionState.Waiting;
 
     // ── what the controls call ──────────────────────────────────────────────────────────────────
 
