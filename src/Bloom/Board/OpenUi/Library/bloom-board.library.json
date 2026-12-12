@@ -505,7 +505,14 @@
         "- Colours follow the user's theme. Do not ask for colours."
       ]
     },
-    { "name": "Forms", "components": ["Form", "FormControl", "Input", "TextArea", "CheckBoxGroup", "CheckBoxItem", "RadioGroup", "RadioItem", "Slider", "DatePicker"] },
+    {
+      "name": "Forms",
+      "components": ["Form", "FormControl", "Input", "TextArea", "CheckBoxGroup", "CheckBoxItem", "RadioGroup", "RadioItem", "Slider", "DatePicker"],
+      "notes": [
+        "- Rules is an object: {required: true, email: true, url: true, numeric: true, min: 0, max: 10, minLength: 2, maxLength: 80, pattern: \"^[a-z]+$\"}.",
+        "- A field without a $binding keeps its value under its name. Bind a $variable when another statement reads the value."
+      ]
+    },
     { "name": "Buttons", "components": ["Button", "Buttons"] }
   ],
   "functions": {

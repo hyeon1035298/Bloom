@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Bloom.Board.OpenUi;
 
 namespace Bloom.Board.Mcp;
 
@@ -17,6 +18,9 @@ internal sealed partial class BoardMcpPolicy
 {
     /// The longest header a live card takes, and the longest surface id.
     public const int MaxUiTitle = 300;
+
+    /// What every key of board_ui's state starts with: it writes the program's `$name` state only.
+    private const string StateKeyPrefix = "$";
 
     public async Task<BoardMcpUiResult> Ui(string? boardId, string? batchId, string? surfaceId, string? target, string? title, double? x, double? y, double? w,
         string? frameId, string? program, string? patch, JsonElement? state, bool delete, CancellationToken ct)
@@ -45,6 +49,7 @@ internal sealed partial class BoardMcpPolicy
             { ValueKind: JsonValueKind.Object } o => JsonNode.Parse(o.GetRawText())!.AsObject(),
             _ => throw new BoardMcpException("state is an object of \"$name\": value."),
         };
+        if (values is not null) CheckState(values);
         var call = new BoardMcpUiCall(where, boardAi)
         {
             SurfaceId = surface,
@@ -94,6 +99,28 @@ internal sealed partial class BoardMcpPolicy
         await Existing(board, ct).ConfigureAwait(false);
         return await backend.UiEventsAsync(board, string.IsNullOrEmpty(surfaceId) ? null : surfaceId, TimeSpan.FromSeconds(wait), ct).ConfigureAwait(false);
     }
+
+    /// An agent's state write holds `$name` keys only, stays within the stored state's limits (OpenUiLimits) and has no
+    /// key a viewer's JavaScript would read through a prototype, at any depth: the rules a guest's ui.state write meets.
+    private static void CheckState(JsonObject values)
+    {
+        foreach (var (key, _) in values)
+        {
+            if (!key.StartsWith(StateKeyPrefix, StringComparison.Ordinal) || key.Length == StateKeyPrefix.Length)
+                throw new BoardMcpException($"state takes \"$name\" keys only, not \"{key}\".");
+        }
+        if (OpenUiJson.Utf8Size(values) > OpenUiLimits.MaxStateBytes) throw new BoardMcpException($"state is larger than {OpenUiLimits.MaxStateBytes} bytes.");
+        // the object itself is the first level, as the session counts it
+        if (OpenUiJson.Depth(values) > OpenUiLimits.MaxStateDepth + 1) throw new BoardMcpException($"state nests deeper than {OpenUiLimits.MaxStateDepth} levels.");
+        if (HasPrototypeKey(values)) throw new BoardMcpException("state has a \"__proto__\", \"constructor\" or \"prototype\" key.");
+    }
+
+    private static bool HasPrototypeKey(JsonNode? node) => node switch
+    {
+        JsonObject o => o.Any(p => OpenUiValue.IsForbiddenKey(p.Key) || HasPrototypeKey(p.Value)),
+        JsonArray a => a.Any(HasPrototypeKey),
+        _ => false,
+    };
 
     /// board_delete_items' rule for these cards: true when it needed and got the user's yes (the window starts over),
     /// false when it did not need it; throws when the user said no or cannot be asked.

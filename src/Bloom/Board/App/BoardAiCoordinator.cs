@@ -31,7 +31,12 @@ internal sealed record BoardAiMessage(string RunId, string BoardId, BoardChatMes
 internal sealed record BoardAiToolBadge(string RunId, string BoardId, string Tool, string BatchId);
 
 /// A batch the run made: its notice's [AI 작업 실행 취소] calls BoardManager.UndoAiBatch(BoardId, BatchId).
-internal sealed record BoardAiUndo(string RunId, string BoardId, string BatchId, string Summary, int Count);
+internal sealed record BoardAiUndo(string RunId, string BoardId, string BatchId, string Summary, int Count)
+{
+    /// The live card the batch placed (board_ui), so the notice can offer to go to it when it is off screen; null for
+    /// any other batch.
+    public string? ItemId { get; init; }
+}
 
 /// The board chat's AI tab: one turn at a time per board, run by an IBoardAiRunner that reaches the board only through
 /// `Bloom.exe --board-mcp <pipe>` (BuildMcpConfig: that server and no other; never `pc`, ADR 0003). The turn's AI task
@@ -137,10 +142,16 @@ internal sealed partial class BoardAiCoordinator : IDisposable
     }
 
     /// board_ui answered a call on the board (BoardMcpPolicy.OnUiCall): the draft the running turn kept for it goes, its
-    /// card being where the answer says (or nowhere, when it was refused).
+    /// card being where the answer says (or nowhere, when it was refused). A card it placed is kept for the undo notice
+    /// of its batch, which comes right after this on the same thread (Link).
     internal void OnUiCall(string boardId, BoardMcpUiCall call, BoardMcpUiResult result)
     {
-        if (DraftOf(boardId) is { } drafts && drafts.Close(call, result)) BoardManager.Raise(DraftChanged, boardId);
+        ArgumentNullException.ThrowIfNull(result);
+        Run? run;
+        lock (gate) active.TryGetValue(boardId, out run);
+        if (run is null) return;
+        if (result is { Errors.Count: 0, Change: BoardMcpUiResult.ChangeCreated, Where: BoardMcpUiCall.TargetBoard, ItemId: { } itemId }) run.Placed(result.BatchId, itemId);
+        if (run.Drafts.Close(call, result)) BoardManager.Raise(DraftChanged, boardId);
     }
 
     /// Ends when the run does (at once for an unknown id).

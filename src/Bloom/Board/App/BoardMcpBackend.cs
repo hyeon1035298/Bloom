@@ -208,8 +208,24 @@ internal sealed partial class BoardMcpBackend : IBoardMcpBackend
             },
             BoardItemKind.AiTask when i.AiTask is { } a => dto with { Title = a.Status.ToString(), Text = a.Summary },
             // what the user filled in, readable by any agent on the board (the board is the trust boundary)
-            BoardItemKind.Ui when i.Ui is { } u => dto with { Title = u.Title, SurfaceId = u.SurfaceId, Program = u.Program, State = u.State },
+            BoardItemKind.Ui when i.Ui is { } u => LiveCard(dto, u),
             _ => dto,
+        };
+    }
+
+    /// A live card as board_read shows it: its program, its state with the program's defaults under the stored values,
+    /// and what goes wrong when it renders (none for a card that renders cleanly).
+    private static BoardMcpItem LiveCard(BoardMcpItem dto, BoardUi ui)
+    {
+        var session = BoardUiPrograms.Open(ui);
+        var errors = session.Errors.Select(e => e.ToJson()).ToList();
+        return dto with
+        {
+            Title = ui.Title,
+            SurfaceId = ui.SurfaceId,
+            Program = ui.Program,
+            State = JsonSerializer.SerializeToElement(BoardUiPrograms.StateOf(session)),
+            Errors = errors.Count > 0 ? errors : null,
         };
     }
 

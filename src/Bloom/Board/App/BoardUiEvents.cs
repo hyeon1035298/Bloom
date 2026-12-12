@@ -178,6 +178,8 @@ internal sealed class BoardUiEvents
             if (m.ItemId is not null) entry["itemId"] = m.ItemId;
             else entry["where"] = BoardMcpUiCall.TargetChat;
             entry["event"] = m.Event.ToJson();
+            // the turn is a new process: a patch needs the program it changes
+            if (ProgramOf(boardId, m) is { } program) entry["program"] = program;
             material.Add(entry);
         }
         try
@@ -193,6 +195,20 @@ internal sealed class BoardUiEvents
         {
             Log.Error("board ui action", e);
             return false;
+        }
+    }
+
+    /// The program of the event's card or chat surface as it is now; null when it is gone.
+    private string? ProgramOf(string boardId, QueuedEvent m)
+    {
+        if (m.ItemId is null) return manager.UiChat.Find(boardId, m.SurfaceId)?.Program;
+        try
+        {
+            return manager.ReadOpen(boardId, s => s.Reducer.FindItem(m.ItemId) is { DeletedAt: null, Ui: { } ui } ? ui.Program : null);
+        }
+        catch (Exception e) when (e is KeyNotFoundException or ObjectDisposedException)
+        {
+            return null;
         }
     }
 

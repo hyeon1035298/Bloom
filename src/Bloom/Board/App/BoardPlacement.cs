@@ -26,16 +26,25 @@ internal sealed class BoardPlacement
     private double cursorX;
     private double z;
 
-    public BoardPlacement(BoardDoc doc)
+    /// `held`: spots kept for live cards that are not on the board yet (the board AI's draft cards, each
+    /// BoardUiSurfaces.DefaultHeight tall). They count as taken: outside a frame like anything on the board, inside one
+    /// as the frame's cells they use, in their order.
+    public BoardPlacement(BoardDoc doc, IReadOnlyList<BoardUiSpot>? held = null)
     {
         ArgumentNullException.ThrowIfNull(doc);
         var boxes = Taken(doc);
+        held ??= [];
+        boxes.AddRange(held.Where(s => s.FrameId is null).Select(s => (s.X, s.Y, s.W, BoardUiSurfaces.DefaultHeight)));
         if (boxes.Count > 0)
         {
             cursorX = boxes.Max(b => b.X + b.W) + Margin;
             baseY = boxes.Min(b => b.Y);
         }
         z = doc.Items.Where(i => i.DeletedAt is null).Select(i => i.Z).DefaultIfEmpty(0).Max();
+        foreach (var spot in held)
+        {
+            if (spot.FrameId is not null && doc.Frames.Find(f => f.Id == spot.FrameId) is { } frame) Next(spot.W, BoardUiSurfaces.DefaultHeight, frame);
+        }
     }
 
     /// The top-left corner for a card of this size, and the next one moves past it.

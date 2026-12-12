@@ -182,6 +182,9 @@ internal sealed record BoardMcpItem(string Id, string Kind, double X, double Y, 
 
     /// A live card's state: its stored values over the program's defaults (a JSON object).
     public JsonElement? State { get; init; }
+
+    /// What goes wrong when a live card renders (the spec's error objects); null when nothing does.
+    public IReadOnlyList<JsonObject>? Errors { get; init; }
 }
 
 internal sealed record BoardMcpLink(string Id, string FromId, string ToId);
