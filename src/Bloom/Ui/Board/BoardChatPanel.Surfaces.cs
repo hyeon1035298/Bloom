@@ -8,17 +8,17 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using Bloom.Board.A2ui;
 using Bloom.Board.App;
+using Bloom.Board.OpenUi;
 using Bloom.Core;
 using Bloom.Search;
 
 namespace Bloom.Ui.Board;
 
 /// The AI tab's live cards: a line of the board AI's that points to a surface (BoardUiChatStore.SurfaceIdOf) holds a
-/// slot, filled with an AI bubble around an A2uiView of the surface's file while it lives in the chat, or with one line
-/// (보드로 보냄 and 카드로 가기) once it moved to the board. Input writes the file (BoardUiChatStore.WriteData: this PC
-/// only, never the board's undo); an agent button starts a board AI turn (BoardUiEvents.SendFromChat) and every agent
+/// slot, filled with an AI bubble around a LiveCardView of the surface's file while it lives in the chat, or with one
+/// line (보드로 보냄 and 카드로 가기) once it moved to the board. Input writes the file (BoardUiChatStore.WriteState: this
+/// PC only, never the board's undo); an agent button starts a board AI turn (BoardUiEvents.SendFromChat) and every agent
 /// button here is locked while one runs on the board. The views outlive a redraw of the feed (a new width, a new
 /// theme) so what is typed stays; they go with the pane.
 internal sealed partial class BoardChatPanel
@@ -29,11 +29,11 @@ internal sealed partial class BoardChatPanel
 
     private readonly Dictionary<string, ChatSurface> surfaces = new(StringComparer.Ordinal);
     private readonly BoardLodCache? pictures;
-    private A2uiKit? surfaceKit;
+    private LiveCardKit? surfaceKit;
     private double surfaceWidth = MinSurfaceWidth;
 
     /// What the chat's live cards draw with, made with the first of them; QA swaps its Shell for a recorder.
-    internal A2uiKit SurfaceKit => surfaceKit ??= new A2uiKit();
+    internal LiveCardKit SurfaceKit => surfaceKit ??= new LiveCardKit();
 
     /// Writes what is typed in the chat's live cards and not written yet (the window is closing).
     public void FlushSurfaces()
@@ -42,7 +42,7 @@ internal sealed partial class BoardChatPanel
     }
 
     /// QA: the view of a surface while it lives in the chat.
-    internal A2uiView? SurfaceViewForQa(string surfaceId) => surfaces.TryGetValue(surfaceId, out var entry) ? entry.View : null;
+    internal LiveCardView? SurfaceViewForQa(string surfaceId) => surfaces.TryGetValue(surfaceId, out var entry) ? entry.View : null;
 
     /// QA: the slot of a surface's line, and what it holds (live, moved with its card on the board or not, gone).
     internal (FrameworkElement? Slot, string Shape) SurfaceForQa(string surfaceId) =>
@@ -62,7 +62,7 @@ internal sealed partial class BoardChatPanel
         return entry.Slot;
     }
 
-    /// Reads the surface's file again: a live one shown in its view (made on first need, in place when only its data
+    /// Reads the surface's file again: a live one shown in its view (made on first need, in place when only its state
     /// changed), a moved or removed one left with no view.
     private void Load(ChatSurface entry)
     {
@@ -85,20 +85,20 @@ internal sealed partial class BoardChatPanel
             entry.View.SetAgentState(state.Manager.UiEvents.ChatStateOf(boardId));
         }
         string pictureKey = string.Join('\n', kept.Images.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
-        string key = string.Join('\n', kept.CatalogId, kept.SendDataModel ? "1" : "0", kept.Components?.GetRawText(), kept.Data?.GetRawText(), pictureKey);
+        string key = string.Join('\n', kept.Library, kept.Program, kept.State?.GetRawText(), pictureKey);
         if (key == entry.Key) return;
         bool redraw = entry.Key.Length > 0 && pictureKey != entry.Pictures;
         entry.Key = key;
         entry.Pictures = pictureKey;
-        if (kept.State(SurfaceKit.Catalogs) is { } shown) entry.View.Show(shown, redraw);
+        entry.View.Show(BoardUiPrograms.Open(kept.Program ?? "", kept.State), redraw: redraw);
     }
 
-    private A2uiView NewSurfaceView(string surfaceId)
+    private LiveCardView NewSurfaceView(string surfaceId)
     {
         // the bubble gives the room around it; the title line sits right above
-        var view = new A2uiView(SurfaceKit, url => SurfacePicture(surfaceId, url)) { Padding = new Thickness(0, 6, 0, 1) };
-        view.DataWritten += data => WriteSurface(surfaceId, data);
-        view.AgentAction += action => SendSurfaceAction(surfaceId, action);
+        var view = new LiveCardView(SurfaceKit, url => SurfacePicture(surfaceId, url)) { Padding = new Thickness(0, 6, 0, 1) };
+        view.StateWritten += written => WriteSurface(surfaceId, written);
+        view.AgentAction += e => SendSurfaceAction(surfaceId, e);
         return view;
     }
 
@@ -133,7 +133,7 @@ internal sealed partial class BoardChatPanel
 
     /// The AI bubble as wide as the row allows, its title line the handle that drags it onto the board, and its
     /// 보드로 보내기 button beside it.
-    private StackPanel LiveRow(string surfaceId, BoardUiChatSurface kept, A2uiView view)
+    private StackPanel LiveRow(string surfaceId, BoardUiChatSurface kept, LiveCardView view)
     {
         var title = Theme.T(kept.Title.Length > 0 ? kept.Title : Tr("라이브 카드", "Live card"), 11.5, Theme.P.TextDim, Theme.Medium);
         var handle = new Border { Child = title, Background = Brushes.Transparent };
@@ -227,12 +227,12 @@ internal sealed partial class BoardChatPanel
         if (surfaces.TryGetValue(surfaceId, out var entry)) entry.View?.Flush();
     }
 
-    /// Input in a bubble: the surface's file takes the whole new data model (its Changed shows it back).
-    private void WriteSurface(string surfaceId, JsonObject data)
+    /// Input in a bubble: the surface's file takes the whole new state (its Changed shows it back).
+    private void WriteSurface(string surfaceId, JsonObject written)
     {
         try
         {
-            if (!state.Manager.UiChat.WriteData(boardId, surfaceId, data)) Log.Write("[live card] the chat surface refused a write");
+            if (!state.Manager.UiChat.WriteState(boardId, surfaceId, written)) Log.Write("[live card] the chat surface refused a write");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ObjectDisposedException or KeyNotFoundException)
         {
@@ -240,10 +240,10 @@ internal sealed partial class BoardChatPanel
         }
     }
 
-    private void SendSurfaceAction(string surfaceId, A2uiNodeAction action)
+    private void SendSurfaceAction(string surfaceId, OpenUiEvent e)
     {
         if (disposed) return;
-        state.Manager.UiEvents.SendFromChat(boardId, surfaceId, action.ToMessage(DateTimeOffset.UtcNow));
+        state.Manager.UiEvents.SendFromChat(boardId, surfaceId, e);
         SyncSurfaceAgents();
     }
 
@@ -319,7 +319,7 @@ internal sealed partial class BoardChatPanel
 
         public BoardUiChatSurface? Kept { get; set; }
 
-        public A2uiView? View { get; set; }
+        public LiveCardView? View { get; set; }
 
         public string Key { get; set; } = "";
 

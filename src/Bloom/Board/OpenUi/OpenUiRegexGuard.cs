@@ -13,7 +13,6 @@ namespace Bloom.Board.OpenUi;
 /// alternation whose branches can start alike, or puts two unbounded repetitions over shared characters next to
 /// each other. The translation spells every class as explicit code point ranges (astral ones as UTF-16 pairs), so
 /// .NET's own class and anchor meanings never come into play, and every match runs under MatchTimeoutMs.
-/// The same checks guard A2UI's regex function; the cores keep separate copies so either can change alone.
 internal static class OpenUiRegexGuard
 {
     /// Code points of a value a pattern is tested against; a longer value fails the rule.

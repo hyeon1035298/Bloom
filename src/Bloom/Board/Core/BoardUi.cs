@@ -3,9 +3,11 @@ using System.Text.Json;
 
 namespace Bloom.Board.Core;
 
-/// A live card: an A2UI surface an agent placed on the board. Components and Data are each kept as one JSON value, so
-/// the reducer stores each as one field ("ui.components", "ui.data": a dotted field is never split further), one
-/// SetField replaces the whole value, the last writer wins per field and undo puts back the exact earlier value.
+/// A live card: an OpenUI Lang program an agent placed on the board, and what its users filled in. Program and State are
+/// each kept as one value, so the reducer stores each as one field ("ui.program", "ui.state": a dotted field is never
+/// split further), one SetField replaces the whole value, the last writer wins per field and undo puts back the exact
+/// earlier value. The defaults the program declares are never stored: a renderer reads them from the program and lays
+/// State over them.
 internal sealed class BoardUi
 {
     /// Who made the surface: the board's own AI.
@@ -14,23 +16,21 @@ internal sealed class BoardUi
     /// Who made the surface: an agent connected through the board MCP.
     public const string AgentExternal = "external";
 
-    /// The A2UI surface id the agent addresses the card by; a copy of the card gets a new one.
+    /// The surface id the agent addresses the card by; a copy of the card gets a new one.
     public string SurfaceId { get; set; } = "";
 
-    /// The catalog the surface's components come from.
-    public string CatalogId { get; set; } = "";
+    /// The library the program is written against, as "name@version" (BloomBoardLibrary.Id).
+    public string Library { get; set; } = "";
 
     /// Shown in the card's header.
     public string Title { get; set; } = "";
 
-    /// The A2UI component list (a JSON array), written by the agent only.
-    public JsonElement Components { get; set; } = BoardJson.EmptyArray;
+    /// The whole program text (a patch is merged by the host before it is stored), written by the agent only.
+    public string Program { get; set; } = "";
 
-    /// The surface's data model (a JSON object), written by the user's input and by the agent.
-    public JsonElement Data { get; set; } = BoardJson.EmptyObject;
-
-    /// The agent asked for the data model to come along with its actions.
-    public bool SendDataModel { get; set; }
+    /// The values that differ from the program's defaults (a JSON object of `$name` state and form fields, the shape
+    /// OpenUiSession.PersistableState writes), written by the user's input and by the agent.
+    public JsonElement State { get; set; } = BoardJson.EmptyObject;
 
     /// AgentBoard or AgentExternal.
     public string Agent { get; set; } = AgentBoard;

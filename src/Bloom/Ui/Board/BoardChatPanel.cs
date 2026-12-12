@@ -258,6 +258,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
         state.Manager.Ai.ToolUsed += OnAiTool;
         state.Manager.Ai.UndoAvailable += OnAiUndo;
         state.Manager.Ai.RunChanged += OnAiRun;
+        state.Manager.Ai.DraftChanged += OnAiDraft;
         state.Manager.UiChat.Changed += OnUiChatChanged;
         state.Manager.UiEvents.StateChanged += OnUiActionState;
         state.SnapshotChanged += OnBoardChanged;
@@ -328,6 +329,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
         state.Manager.Ai.ToolUsed -= OnAiTool;
         state.Manager.Ai.UndoAvailable -= OnAiUndo;
         state.Manager.Ai.RunChanged -= OnAiRun;
+        state.Manager.Ai.DraftChanged -= OnAiDraft;
         tabs.Picked -= OnTabPicked;
         statusPill.MouseLeftButtonUp -= OnStatusClicked;
         aiBox.PreviewKeyDown -= OnAiKey;

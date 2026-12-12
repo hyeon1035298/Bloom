@@ -2,14 +2,14 @@ using System;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Bloom.Board.A2ui;
 using Bloom.Board.Core;
+using Bloom.Board.OpenUi;
 
 namespace Bloom.Board.Host;
 
 /// Host-side validator for decrypted peer envelopes: verifies sender-bound AAD, role-scoped OpKinds, anti-spoof
 /// author/actor ids, future clock bounds, host-only field stripping, prototype keys, coordinates, live cards (a guest
-/// writes only their data model), lease TTL clamping and chat clean-up. What it hands back is rebuilt from the fields it knows (anything else the guest added is gone), and
+/// writes only their state), lease TTL clamping and chat clean-up. What it hands back is rebuilt from the fields it knows (anything else the guest added is gone), and
 /// that, sealed again, is all the others ever get of the guest's envelope.
 internal static class BoardHostFrameValidator
 {
@@ -123,14 +123,14 @@ internal static class BoardHostFrameValidator
         };
     }
 
-    /// A live card's screen is the host's agents' to write: a guest writes none of its payload but the data model, never
-    /// turns a card into one, and its data model stays within A2uiLimits with no prototype key anywhere. Only an edit
-    /// link gets here with a SetField at all (a view link's channel takes comments, stamps and strokes only).
+    /// A live card's program is the host's agents' to write: a guest writes none of its payload but the state, never
+    /// turns a card into one, and its state stays within OpenUiLimits with no prototype key anywhere. Only an edit link
+    /// gets here with a SetField at all (a view link's channel takes comments, stamps and strokes only).
     private static bool CheckLiveCardField(string field, JsonElement? value)
     {
         if (field.Equals("kind", StringComparison.OrdinalIgnoreCase)) return value is not { } kind || !ReadsAsLiveCard(kind);
         if (!BoardUiOps.IsPayloadField(field)) return true;
-        return string.Equals(field, BoardUiOps.DataField, StringComparison.Ordinal) && value is { ValueKind: JsonValueKind.Object } data && IsDataModelWithinLimits(data);
+        return string.Equals(field, BoardUiOps.StateField, StringComparison.Ordinal) && value is { ValueKind: JsonValueKind.Object } state && IsStateWithinLimits(state);
     }
 
     /// An upserted card that is a live card or carries a live card's payload under any other kind (an empty "ui": every
@@ -158,26 +158,26 @@ internal static class BoardHostFrameValidator
         }
     }
 
-    /// At most A2uiLimits.MaxDataBytes as stored, MaxDataDepth deep, no string past MaxStringLength, no prototype key.
-    private static bool IsDataModelWithinLimits(JsonElement data) =>
-        JsonSerializer.SerializeToUtf8Bytes(data, BoardJson.Line).Length <= A2uiLimits.MaxDataBytes && IsPlainData(data, 1);
+    /// At most OpenUiLimits.MaxStateBytes as stored, MaxStateDepth deep, no string past MaxStringLength, no prototype key.
+    private static bool IsStateWithinLimits(JsonElement state) =>
+        JsonSerializer.SerializeToUtf8Bytes(state, BoardJson.Line).Length <= OpenUiLimits.MaxStateBytes && IsPlainData(state, 1);
 
     private static bool IsPlainData(JsonElement value, int depth)
     {
         switch (value.ValueKind)
         {
             case JsonValueKind.Object:
-                if (depth > A2uiLimits.MaxDataDepth) return false;
+                if (depth > OpenUiLimits.MaxStateDepth) return false;
                 foreach (var p in value.EnumerateObject())
-                    if (BoardReducer.IsPrototypeKey(p.Name) || p.Name.Length > A2uiLimits.MaxStringLength || !IsPlainData(p.Value, depth + 1)) return false;
+                    if (BoardReducer.IsPrototypeKey(p.Name) || p.Name.Length > OpenUiLimits.MaxStringLength || !IsPlainData(p.Value, depth + 1)) return false;
                 return true;
             case JsonValueKind.Array:
-                if (depth > A2uiLimits.MaxDataDepth) return false;
+                if (depth > OpenUiLimits.MaxStateDepth) return false;
                 foreach (var child in value.EnumerateArray())
                     if (!IsPlainData(child, depth + 1)) return false;
                 return true;
             case JsonValueKind.String:
-                return value.GetString()!.Length <= A2uiLimits.MaxStringLength;
+                return value.GetString()!.Length <= OpenUiLimits.MaxStringLength;
             default:
                 return true;
         }

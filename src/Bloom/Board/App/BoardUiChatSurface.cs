@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using Bloom.Board.A2ui;
 
 namespace Bloom.Board.App;
 
@@ -13,18 +11,17 @@ internal sealed record BoardUiChatSurface
 {
     public string SurfaceId { get; init; } = "";
 
-    /// The surface's default catalog; null when its components each name their own.
-    public string? CatalogId { get; init; }
+    /// The library the program is written against (BloomBoardLibrary.Id).
+    public string Library { get; init; } = "";
 
     public string Title { get; init; } = "";
 
-    public bool SendDataModel { get; init; }
+    /// The whole program text; null once moved.
+    public string? Program { get; init; }
 
-    /// The A2UI component list (a JSON array); null once moved.
-    public JsonElement? Components { get; init; }
-
-    /// The data model (a JSON object), which the user's input on the bubble writes; null once moved.
-    public JsonElement? Data { get; init; }
+    /// The values that differ from the program's defaults (a JSON object), which the user's input on the bubble writes;
+    /// null once moved.
+    public JsonElement? State { get; init; }
 
     /// The pictures it may show: original URL → asset file name in the board's assets (BoardUiImages).
     public Dictionary<string, string> Images { get; init; } = [];
@@ -36,10 +33,4 @@ internal sealed record BoardUiChatSurface
 
     [JsonIgnore]
     public bool Moved => MovedToItemId is not null;
-
-    /// The surface to draw or to apply messages to; null once moved.
-    public A2uiSurfaceState? State(A2uiCatalogSet catalogs) =>
-        Moved ? null : A2uiSurfaceState.Load(SurfaceId, CatalogId, SendDataModel, Node(Components), Node(Data), catalogs);
-
-    private static JsonNode? Node(JsonElement? value) => value is { } v ? JsonNode.Parse(v.GetRawText()) : null;
 }

@@ -208,7 +208,7 @@ internal sealed partial class BoardMcpBackend : IBoardMcpBackend
             },
             BoardItemKind.AiTask when i.AiTask is { } a => dto with { Title = a.Status.ToString(), Text = a.Summary },
             // what the user filled in, readable by any agent on the board (the board is the trust boundary)
-            BoardItemKind.Ui when i.Ui is { } u => dto with { Title = u.Title, SurfaceId = u.SurfaceId, Data = u.Data },
+            BoardItemKind.Ui when i.Ui is { } u => dto with { Title = u.Title, SurfaceId = u.SurfaceId, Program = u.Program, State = u.State },
             _ => dto,
         };
     }

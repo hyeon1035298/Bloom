@@ -64,6 +64,7 @@ internal sealed class BoardWindow : Window, IStyled
     private readonly BoardChatBubble chatBubble;
     private readonly BoardWorkCardFloat workFloat;
     private readonly BoardUiCards uiCards;
+    private readonly BoardUiDraftCards draftCards;
 
     private readonly BoardHeaderBar headerBar;
     private readonly BoardToolPill toolPill;
@@ -129,6 +130,7 @@ internal sealed class BoardWindow : Window, IStyled
         chatBubble = new BoardChatBubble(state, lodCache);
         workFloat = new BoardWorkCardFloat(state, surface, inlineEditor, () => chatBubble.Room);
         uiCards = new BoardUiCards(state, surface.UiLayer, lodCache);
+        draftCards = new BoardUiDraftCards(state, surface.DraftLayer, uiCards);
 
         headerBar = new BoardHeaderBar(
             state,
@@ -906,6 +908,7 @@ internal sealed class BoardWindow : Window, IStyled
         chatBubble.IsVisibleChanged -= OnChatShown;
         workFloat.Dispose();
         chatBubble.Dispose();
+        draftCards.Dispose(); // before the live cards, which may hold a draft's view
         uiCards.Dispose(); // before the surface, which clears the layer the views are in
         surface.Dispose();
         lodCache.Dispose();

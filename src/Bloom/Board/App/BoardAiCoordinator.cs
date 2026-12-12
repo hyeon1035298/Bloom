@@ -74,16 +74,16 @@ internal sealed partial class BoardAiCoordinator : IDisposable
     }
 
     /// The tools a run may call without asking: web search, five board tools (the policy still asks the user before a
-    /// destructive delete), the two lab tools and the two live-card tools that write and describe surfaces. Not
-    /// board_export_frame: the run has no Read tool to look at the PNG it would make. Not board_ui_events: the board AI
-    /// gets its cards' actions as new turns.
+    /// destructive delete), the two lab tools and board_ui. Not board_export_frame: the run has no Read tool to look at
+    /// the PNG it would make. Not board_ui_library: the system prompt carries its guide already. Not board_ui_events: the
+    /// board AI gets its cards' events as new turns.
     public static IReadOnlyList<string> AllowedTools { get; } =
     [
         "WebSearch",
         .. new[]
         {
             BoardMcpPolicy.ListTool, BoardMcpPolicy.ReadTool, BoardMcpPolicy.AddTool, BoardMcpPolicy.UpdateTool, BoardMcpPolicy.DeleteTool,
-            BoardMcpPolicy.LabListTool, BoardMcpPolicy.LabAddTool, BoardMcpPolicy.UiTool, BoardMcpPolicy.UiCatalogTool,
+            BoardMcpPolicy.LabListTool, BoardMcpPolicy.LabAddTool, BoardMcpPolicy.UiTool,
         }.Select(t => ToolPrefix + t),
     ];
 
@@ -97,6 +97,9 @@ internal sealed partial class BoardAiCoordinator : IDisposable
     public event Action<BoardAiUndo>? UndoAvailable;
 
     public event Action<BoardAiRunInfo>? RunChanged;
+
+    /// What the board's turn is writing changed (DraftOf), or the turn ended and its drafts went (any thread).
+    public event Action<string>? DraftChanged;
 
     /// The whole --mcp-config: the board relay (`<command> --board-mcp <pipe>`) as the only server.
     public static string BuildMcpConfig(string command, string pipeName)
@@ -127,6 +130,19 @@ internal sealed partial class BoardAiCoordinator : IDisposable
         lock (gate) return active.TryGetValue(boardId, out var run) ? run.Info() : null;
     }
 
+    /// What the board's running turn is writing right now; null when no turn runs there.
+    public BoardAiDrafts? DraftOf(string boardId)
+    {
+        lock (gate) return active.TryGetValue(boardId, out var run) ? run.Drafts : null;
+    }
+
+    /// board_ui answered a call on the board (BoardMcpPolicy.OnUiCall): the draft the running turn kept for it goes, its
+    /// card being where the answer says (or nowhere, when it was refused).
+    internal void OnUiCall(string boardId, BoardMcpUiCall call, BoardMcpUiResult result)
+    {
+        if (DraftOf(boardId) is { } drafts && drafts.Close(call, result)) BoardManager.Raise(DraftChanged, boardId);
+    }
+
     /// Ends when the run does (at once for an unknown id).
     public Task<BoardAiRunInfo?> WhenDone(string runId)
     {
@@ -150,7 +166,7 @@ internal sealed partial class BoardAiCoordinator : IDisposable
         string runId = BoardOpFactory.NewId();
         string batchHint = "run-" + runId;
         var card = TaskCard(doc, said, sources);
-        var run = new Run(runId, boardId, "mcp-" + batchHint, card.Id);
+        var run = new Run(runId, boardId, "mcp-" + batchHint, card.Id, new BoardAiDrafts(boardId, () => manager.Snapshot(boardId)));
         lock (gate)
         {
             if (active.ContainsKey(boardId)) throw new InvalidOperationException("An AI turn is running on this board already.");

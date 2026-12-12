@@ -4,18 +4,18 @@ using System.Text.Json;
 
 namespace Bloom.Board.Core;
 
-/// The ops that make and change a live card. Which write path takes them decides undo: the card and its components
-/// come from an agent's batch (BoardManager.ApplyAiBatch), the user's input to ui.data goes through ApplyLocal (one
-/// Ctrl+Z per write), and the height the host measured through ApplySystem (never on the undo stack; the width stays
-/// the user's).
+/// The ops that make and change a live card. Which write path takes them decides undo: the card and its program come
+/// from an agent's batch (BoardManager.ApplyAiBatch), the user's input to ui.state goes through ApplyLocal (one Ctrl+Z
+/// per write), and the height the host measured through ApplySystem (never on the undo stack; the width stays the
+/// user's).
 internal static class BoardUiOps
 {
-    /// The payload's own field; a guest writes none of it but DataField.
+    /// The payload's own field; a guest writes none of it but StateField.
     public const string PayloadField = "ui";
 
-    public const string ComponentsField = "ui.components";
+    public const string ProgramField = "ui.program";
 
-    public const string DataField = "ui.data";
+    public const string StateField = "ui.state";
 
     public const string TitleField = "ui.title";
 
@@ -32,8 +32,8 @@ internal static class BoardUiOps
     {
         ArgumentNullException.ThrowIfNull(ui);
         ArgumentException.ThrowIfNullOrEmpty(ui.SurfaceId);
-        RequireKind(ui.Components, JsonValueKind.Array, nameof(ui));
-        RequireKind(ui.Data, JsonValueKind.Object, nameof(ui));
+        ArgumentNullException.ThrowIfNull(ui.Program, nameof(ui));
+        RequireObject(ui.State, nameof(ui));
         var card = BoardItem.Create(BoardItemKind.Ui, nowUtcMs);
         card.Ui = ui;
         (card.X, card.Y, card.W, card.H) = (x, y, w, FitHeight(h));
@@ -49,20 +49,20 @@ internal static class BoardUiOps
         return ops.UpsertItem(card, batchId);
     }
 
-    /// The whole data model replaced (a JSON object). The user's input passes no batch: each write is its own Ctrl+Z.
-    public static BoardOp SetData(BoardOpFactory ops, string itemId, JsonElement data, string? batchId = null)
+    /// The whole stored state replaced (a JSON object). The user's input passes no batch: each write is its own Ctrl+Z.
+    public static BoardOp SetState(BoardOpFactory ops, string itemId, JsonElement state, string? batchId = null)
     {
         ArgumentNullException.ThrowIfNull(ops);
-        RequireKind(data, JsonValueKind.Object, nameof(data));
-        return ops.SetField(itemId, DataField, data, batchId);
+        RequireObject(state, nameof(state));
+        return ops.SetField(itemId, StateField, state, batchId);
     }
 
-    /// The whole component list replaced (a JSON array); the agent's.
-    public static BoardOp SetComponents(BoardOpFactory ops, string itemId, JsonElement components, string batchId)
+    /// The whole program replaced (a merged patch included); the agent's.
+    public static BoardOp SetProgram(BoardOpFactory ops, string itemId, string program, string batchId)
     {
         ArgumentNullException.ThrowIfNull(ops);
-        RequireKind(components, JsonValueKind.Array, nameof(components));
-        return ops.SetField(itemId, ComponentsField, components, batchId);
+        ArgumentNullException.ThrowIfNull(program);
+        return ops.SetField(itemId, ProgramField, program, batchId);
     }
 
     /// The header's title; the agent's.
@@ -101,8 +101,8 @@ internal static class BoardUiOps
         field.Equals(PayloadField, StringComparison.OrdinalIgnoreCase)
         || (field.Length > PayloadField.Length && field[PayloadField.Length] == '.' && field.StartsWith(PayloadField, StringComparison.OrdinalIgnoreCase));
 
-    private static void RequireKind(JsonElement value, JsonValueKind kind, string name)
+    private static void RequireObject(JsonElement value, string name)
     {
-        if (value.ValueKind != kind) throw new ArgumentException($"expected a JSON {kind}, got {value.ValueKind}", name);
+        if (value.ValueKind != JsonValueKind.Object) throw new ArgumentException($"expected a JSON object, got {value.ValueKind}", name);
     }
 }

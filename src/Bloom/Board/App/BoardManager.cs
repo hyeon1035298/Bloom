@@ -39,13 +39,13 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         ActorId = actorId;
         this.options = options ?? new BoardManagerOptions();
         McpBackend = new BoardMcpBackend(this, this.options.ImageDownloader, this.options.FrameExporter);
-        McpPolicy = new BoardMcpPolicy(McpBackend, this.options.UtcNow) { IsSharedBoard = IsShared, OnBatchApplied = OnMcpBatch };
         Ai = new BoardAiCoordinator(this, this.options.AiRunner ?? new ClaudeBoardRunner());
+        McpPolicy = new BoardMcpPolicy(McpBackend, this.options.UtcNow) { IsSharedBoard = IsShared, OnBatchApplied = OnMcpBatch, OnUiCall = Ai.OnUiCall };
         Lab = new BoardLabBridge(this, this.options);
         UiSurfaces = new BoardUiSurfaces(this, this.options.ImageDownloader ?? BoardWebImageFetcher.DownloadAsync);
         UiChat = new BoardUiChatStore(this);
         UiEvents = new BoardUiEvents(this);
-        UiCatalogs = new BoardUiCatalogs(this);
+        UiPrograms = new BoardUiPrograms();
     }
 
     public BoardStore Store { get; }
@@ -66,14 +66,14 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
     /// Live cards' agent actions: to a board AI turn or an external agent's queue.
     public BoardUiEvents UiEvents { get; }
 
-    /// Agents' A2UI messages onto the board's live cards (board_ui).
+    /// Agents' programs onto the board's live cards (board_ui).
     public BoardUiSurfaces UiSurfaces { get; }
 
     /// The board AI's live surfaces in its chat.
     public BoardUiChatStore UiChat { get; }
 
-    /// The live cards' catalogs, parsed while a board is open (board_ui, board_ui_catalog).
-    public BoardUiCatalogs UiCatalogs { get; }
+    /// The library live cards are written against, their sessions and board_ui_library's answer.
+    public BoardUiPrograms UiPrograms { get; }
 
     /// The board MCP's pipe name, the one `Bloom.exe --board-mcp <pipe>` relays to.
     public string McpPipeName => options.McpPipeName ?? (defaultPipe ??= Paths.Pipe(BoardMcpHost.PipeSuffix));

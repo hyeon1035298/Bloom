@@ -68,32 +68,38 @@ internal static class BoardMcpToolDefinitions
         Tool(BoardMcpPolicy.LabAddTool, "Place a finished design lab session's results on a board as one frame of cards (pictures, prompt or summary notes, colours, files). Applied at once; the user can undo it.",
             new { boardId = Text, sessionId = Text, batchId = Batch }, "boardId", "sessionId"),
         Tool(BoardMcpPolicy.UiTool,
-            "Place or change live cards: A2UI v1.0 surfaces drawn as real controls (checklists, forms, choices, buttons). messages holds A2UI messages: "
-            + "createSurface, updateComponents, updateDataModel, deleteSurface. Read board_ui_catalog first; components and functions come only from its two catalogs. "
-            + "A call applies all of its messages or none: on failure the result lists A2UI error messages with a JSON Pointer path into messages, so fix them and send again. "
+            "Place, change, read or delete one live card: an OpenUI Lang program drawn as real controls (checklists, forms, choices, buttons, tables, charts). "
+            + "Read board_ui_library first; components and functions come only from its library. program makes a surface (or writes one anew, keeping what users filled in), "
+            + "patch sends only the changed statements of an existing one (name = null removes a statement), state sets \"$name\" values, delete removes it; "
+            + "with none of these and no title the call reads the surface's program and state. "
+            + "A call applies all or nothing: on failure the result lists errors with their code, statementId and hint, so fix those statements and send again. "
             + "Pictures load only from https PNG, JPEG, GIF or WebP URLs or data: URLs, fetched once by Bloom; one that fails shows as an empty frame and is listed in imageErrors. "
             + "Cards placed on the board can be undone by the user in one click. "
-            + "Trust boundary: a live card's data model (what users filled in) is readable by any agent on the board through board_read, not only by the agent that made the surface.",
+            + "Trust boundary: a live card's state (what users filled in) is readable by any agent on the board through board_read, not only by the agent that made the surface.",
             new
             {
                 boardId = Text,
                 batchId = Batch,
+                surfaceId = new { type = "string", description = "The surface to change, read or delete. Leave it out to make a new one." },
                 target = new { type = "string", @enum = new[] { BoardMcpUiCall.TargetBoard, BoardMcpUiCall.TargetChat }, description = "board: a card on the board. chat: a message in the board AI's own chat, only during a board AI turn (its default there). Agents connected from outside always place on the board." },
-                title = new { type = "string", description = "The header of the cards this call creates." },
+                title = new { type = "string", description = "The card's header." },
                 x = Number,
                 y = Number,
                 w = new { type = "number", description = "Card width; its height follows its content." },
                 frameId = Text,
-                messages = new { type = "array", items = new { type = "object" }, description = "A2UI v1.0 messages, each with \"version\": \"1.0\"." },
-            }, "boardId", "messages"),
-        Tool(BoardMcpPolicy.UiCatalogTool, "The two catalogs live cards are drawn from (the A2UI basic catalog v1 and Bloom's board catalog with Progress, ColorSwatch, aggregate, setValue, toggleValue and copyText) and a short board_ui example. Read it before the first board_ui call.",
+                program = new { type = "string", description = "The whole OpenUI Lang program." },
+                patch = new { type = "string", description = "Only the changed statements of the surface's program." },
+                state = new { type = "object", description = "\"$name\": value pairs to store; null takes a name back to its default." },
+                delete = Flag,
+            }, "boardId"),
+        Tool(BoardMcpPolicy.UiLibraryTool, "The library live cards are written against and the guide to writing them in OpenUI Lang: its rules, every component's signature, the functions and actions. Read it before the first board_ui call.",
             new { }),
         Tool(BoardMcpPolicy.UiEventsTool,
-            "Take what users did on the live cards you placed: A2UI action messages (a pressed button with an event) and error messages, oldest first, "
-            + "with the data models of surfaces created with sendDataModel as they were when pressed. Taken messages leave the queue; untaken ones wait as long as the board is open. "
+            "Take what users did on the live cards you placed: continue_conversation events (a pressed button that asks the assistant), oldest first, "
+            + "each with its surfaceId, itemId, humanFriendlyMessage, params and the card's formState as it was when pressed. Taken events leave the queue; untaken ones wait as long as the board is open. "
             + "With nothing queued, waits up to waitSeconds (default 25, at most 50) for the next one. "
-            + "Trust boundary: a live card's data model is readable by any agent on the board through board_read.",
-            new { boardId = Text, surfaceId = new { type = "string", description = "Only this surface's messages." }, waitSeconds = Number }, "boardId"),
+            + "Trust boundary: a live card's state is readable by any agent on the board through board_read.",
+            new { boardId = Text, surfaceId = new { type = "string", description = "Only this surface's events." }, waitSeconds = Number }, "boardId"),
     ];
 
     private static object Tool(string name, string description, object properties, params string[] required) =>

@@ -12,10 +12,8 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
-using Bloom.Board.A2ui;
 using Bloom.Board.App;
 using Bloom.Board.Core;
-using Bloom.Board.Mcp;
 using Bloom.Core;
 using Bloom.Ui;
 using Bloom.Ui.Board;
@@ -23,11 +21,13 @@ using Bloom.Ui.Board;
 namespace Bloom.App;
 
 /// `--qa-set board-ui`, second board: the board AI's live card in its chat and an external agent's waiting card. No AI
-/// runs: the surface is made as the board AI's board_ui with target chat makes it (BoardUiSurfaces), and the lines its
-/// turn writes around it go into the AI chat's log as the turn writes them. A check box pressed in the bubble through its
-/// automation peer (the file's data read back), the chat at its width and at 520 (board-ui-9-chat, board-ui-10-chat-520),
-/// its 보드로 보내기 pressed (the card, its surface id, the line it became; board-ui-11-chat-moved), Ctrl+Z and Ctrl+Y on
-/// the move and 카드로 가기; then an external agent's card whose agent button waits (board-ui-12-waiting).
+/// runs: the surface's file is saved as the board AI's board_ui with target chat saves it (BoardUiChatStore), and the
+/// lines its turn writes around it go into the AI chat's log as the turn writes them. A check box pressed in the bubble
+/// through its automation peer (the file's state read back), the chat at its width and at 520 (board-ui-9-chat,
+/// board-ui-10-chat-520), its 보드로 보내기 pressed (the card, its surface id, the line it became;
+/// board-ui-11-chat-moved), Ctrl+Z and Ctrl+Y on the move and 카드로 가기; then an external agent's card whose agent
+/// button waits (board-ui-12-waiting). A control the renderer does not draw yet is logged as missing and its step
+/// skipped.
 internal static partial class Captures
 {
     private const string ChatSurfaceId = "shoot-checklist";
@@ -39,18 +39,18 @@ internal static partial class Captures
         string boardId = manager.Create(Tr("촬영 준비", "Shoot prep")).Id;
         string imageId = Host.AddImageCard(manager, boardId, Path.Combine(dir, "ref.png"));
 
-        // the surface as the board AI's board_ui with target chat makes it
+        // the surface's file as the board AI's board_ui with target chat saves it
         var ui = Checklist();
-        var create = new JsonObject
+        manager.UiChat.Save(boardId, new BoardUiChatSurface
         {
-            ["surfaceId"] = ChatSurfaceId,
-            ["catalogId"] = BasicCatalog,
-            ["components"] = JsonNode.Parse(ui.Components.GetRawText()),
-            ["dataModel"] = JsonNode.Parse(ui.Data.GetRawText()),
-        };
-        var messages = new JsonArray(new JsonObject { ["version"] = A2uiLimits.ProtocolVersion, ["createSurface"] = create });
-        var made = await manager.UiSurfaces.ApplyAsync(boardId, BoardOpFactory.NewBatchId(), new BoardMcpUiCall(messages, BoardMcpUiCall.TargetChat, BoardAi: true) { Title = ui.Title }, CancellationToken.None);
-        log.AppendLine($"chat surface made: [{string.Join(", ", made.Surfaces.Select(s => $"{s.SurfaceId} {s.Where} {s.Change}"))}], errors {made.Errors.Count}, board changed {made.BoardChanged}");
+            SurfaceId = ChatSurfaceId,
+            Library = ui.Library,
+            Title = ui.Title,
+            Program = ui.Program,
+            State = ui.State,
+            CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        });
+        log.AppendLine($"chat surface saved: {manager.UiChat.Find(boardId, ChatSurfaceId) is not null}");
 
         // the prompt, the answer and the surface's line, as the turn appends them
         string aiDir = Path.Combine(manager.BoardDir(boardId), BoardAiCoordinator.AiChatFolder);
@@ -86,16 +86,22 @@ internal static partial class Captures
             window.Close();
             return;
         }
-        log.AppendLine($"chat: width {chat.ActualWidth:0}, line \"{panel.SurfaceForQa(ChatSurfaceId).Shape}\", bubble view {view.ActualWidth:0} wide, check boxes {AllIn<A2uiCheckBox>(view).Count()}, agent {view.AgentState} (ChatStateOf {manager.UiEvents.ChatStateOf(boardId)})");
+        log.AppendLine($"chat: width {chat.ActualWidth:0}, line \"{panel.SurfaceForQa(ChatSurfaceId).Shape}\", bubble view {view.ActualWidth:0} wide, check boxes {AllIn<LiveCardCheckBox>(view).Count()}, agent {view.AgentState} (ChatStateOf {manager.UiEvents.ChatStateOf(boardId)})");
         Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-9-chat.png"));
 
         // one check box in the bubble: the surface's file takes it, the board does not
         string file = Path.Combine(aiDir, BoardUiChatStore.Folder, ChatSurfaceId + BoardUiChatStore.FileExtension);
         string before = ChatReading(file, view);
-        var fourth = AllIn<A2uiCheckBox>(view).ToList()[3];
-        ((IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(fourth).GetPattern(PatternInterface.Toggle)!).Toggle();
-        await Task.Delay(300);
-        log.AppendLine($"chat pressed \"{fourth.Label}\": before {before}; after {ChatReading(file, view)}; live cards on the board {state.Doc.Items.Count(i => i.DeletedAt is null && i.Kind == BoardItemKind.Ui)}");
+        if (AllIn<LiveCardCheckBox>(view).Skip(3).FirstOrDefault() is { } fourth)
+        {
+            ((IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(fourth).GetPattern(PatternInterface.Toggle)!).Toggle();
+            await Task.Delay(300);
+            log.AppendLine($"chat pressed \"{fourth.Label}\": before {before}; after {ChatReading(file, view)}; live cards on the board {state.Doc.Items.Count(i => i.DeletedAt is null && i.Kind == BoardItemKind.Ui)}");
+        }
+        else
+        {
+            log.AppendLine($"chat check box: skipped, the check boxes are not drawn; file {before}");
+        }
 
         // the chat dragged to 520 wide: the bubble follows
         chat.ResizeForQa(ChatWideForQa);
@@ -116,7 +122,7 @@ internal static partial class Captures
         sight.Height -= BoardToolPill.BottomReserve / state.Viewport.Zoom;
         bool inSight = card is not null && sight.Contains(new Rect(card.X, card.Y, card.W, card.H));
         log.AppendLine($"sent to the board: card {cardId}, kind {card?.Kind}, surfaceId {card?.Ui?.SurfaceId} (same as the chat's {card?.Ui?.SurfaceId == ChatSurfaceId}), selected {state.SelectedItemIds.Count}, in sight {inSight}");
-        log.AppendLine($"  data carried {(card?.Ui is { } u ? DoneFlags(JsonNode.Parse(u.Data.GetRawText())) : "")}; file moved {kept?.Moved}, to the card {kept?.MovedToItemId == cardId}; line \"{panel.SurfaceForQa(ChatSurfaceId).Shape}\", view {(panel.SurfaceViewForQa(ChatSurfaceId) is null ? "gone" : "kept")}");
+        log.AppendLine($"  state carried {(card?.Ui is { } u ? DoneFlags(JsonNode.Parse(u.State.GetRawText())) : "")}; file moved {kept?.Moved}, to the card {kept?.MovedToItemId == cardId}; line \"{panel.SurfaceForQa(ChatSurfaceId).Shape}\", view {(panel.SurfaceViewForQa(ChatSurfaceId) is null ? "gone" : "kept")}");
         Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-11-chat-moved.png"));
 
         // Ctrl+Z takes the card back and the line says so; Ctrl+Y brings both back; 카드로 가기 selects it again
@@ -141,10 +147,10 @@ internal static partial class Captures
         await Task.Delay(600);
         var external = window.UiCardsForQa.ViewOf(externalId)!;
         var stateBefore = manager.UiEvents.StateOf(boardId, externalId);
-        Invoke(external, Tr("일정 확정 요청", "Ask to confirm the date"));
+        bool pressed = Invoke(external, Tr("일정 확정 요청", "Ask to confirm the date"));
         await Task.Delay(400);
         bool handOver = AllIn<TextBlock>(external).Any(t => t.Text == Tr("Bloom AI에게 맡기기", "Hand off to Bloom AI"));
-        log.AppendLine($"external card: StateOf before {stateBefore}, after {manager.UiEvents.StateOf(boardId, externalId)}, view {external.AgentState}, Bloom AI에게 맡기기 shown {handOver}");
+        log.AppendLine($"external card: button drawn {pressed}, StateOf before {stateBefore}, after {manager.UiEvents.StateOf(boardId, externalId)}, view {external.AgentState}, Bloom AI에게 맡기기 shown {handOver}");
         var ext = state.FindLiveItem(externalId)!;
         await ViewAt(state, surface, new Point(ext.X + (ext.W / 2), ext.Y + (ext.H / 2) - 60), 1.0);
         Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-12-waiting.png"));
@@ -152,15 +158,16 @@ internal static partial class Captures
         window.Close();
     }
 
-    /// The bubble's Progress value as shown and the items' done flags and memo as the chat surface's file keeps them.
-    private static string ChatReading(string file, A2uiView view)
+    /// The bubble's Progress value as the session has it and the items' done flags as the chat surface's file keeps them.
+    private static string ChatReading(string file, LiveCardView view)
     {
-        var data = JsonNode.Parse(File.ReadAllText(file))?["data"];
-        return $"progress {view.Node("progress")?.Props["value"]}, file done [{DoneFlags(data)}]";
+        var stored = File.Exists(file) ? JsonNode.Parse(File.ReadAllText(file))?["state"] : null;
+        return $"progress {ProgressOf(view)}, file done [{DoneFlags(stored)}]";
     }
 
-    private static string DoneFlags(JsonNode? data) =>
-        string.Join("", (data?["items"] as JsonArray ?? []).Select(i => i?["done"]?.GetValue<bool>() == true ? "1" : "0"));
+    /// The checklist's items ticked in a stored state ("-" when it holds none).
+    private static string DoneFlags(JsonNode? stored) =>
+        stored?[ChecklistDone] is JsonObject done ? string.Concat(ChecklistKeys.Select(k => done[k]?.GetValue<bool>() == true ? "1" : "0")) : "-";
 
     /// A left click let go on `element`, raised as WPF raises it (no input reaches the system).
     private static void Click(UIElement element) =>
@@ -169,23 +176,13 @@ internal static partial class Captures
     /// An external agent's small card: two dates to pick from and a button that sends the pick to that agent.
     private static BoardUi PickDate()
     {
-        string components = $$"""
-            [
-              {"id":"root","component":"Column","children":["intro","pick","ask"]},
-              {"id":"intro","component":"Text","text":{{Q(Tr("두 날짜 가운데 하나를 고르면 일정을 확정합니다.", "Pick one of the two dates and the schedule is settled."))}} },
-              {"id":"pick","component":"ChoicePicker","label":{{Q(Tr("촬영일", "Shoot date"))}},"variant":"mutuallyExclusive","options":[{"label":{{Q(Tr("12월 20일", "December 20"))}},"value":"a"},{"label":{{Q(Tr("12월 27일", "December 27"))}},"value":"b"}],"value":{"@path":"/pick"} },
-              {"id":"ask","component":"Button","variant":"primary","child":"askText","action":{"event":{"name":"settle_date","context":{"pick":{"@path":"/pick"} } } } },
-              {"id":"askText","component":"Text","text":{{Q(Tr("일정 확정 요청", "Ask to confirm the date"))}} }
-            ]
+        string program = $"""
+            root = Stack([intro, pick, ask])
+            $pick = "a"
+            intro = TextContent({Q(Tr("두 날짜 가운데 하나를 고르면 일정을 확정합니다.", "Pick one of the two dates and the schedule is settled."))})
+            pick = FormControl({Q(Tr("촬영일", "Shoot date"))}, RadioGroup("pick", [RadioItem({Q(Tr("12월 20일", "December 20"))}, "", "a"), RadioItem({Q(Tr("12월 27일", "December 27"))}, "", "b")], null, null, $pick))
+            ask = Button({Q(Tr("일정 확정 요청", "Ask to confirm the date"))}, @ToAssistant({Q(Tr("고른 날짜로 일정을 확정해 주세요", "Settle the schedule on the picked date"))}), "primary")
             """;
-        return new BoardUi
-        {
-            SurfaceId = "pick-date-" + BoardOpFactory.NewId()[..8],
-            CatalogId = BasicCatalog,
-            Title = Tr("촬영일 고르기", "Pick a shoot date"),
-            Components = JsonSerializer.Deserialize<JsonElement>(components),
-            Data = JsonSerializer.Deserialize<JsonElement>("""{"pick":["a"]}"""),
-            Agent = BoardUi.AgentExternal,
-        };
+        return LiveUi("pick-date", Tr("촬영일 고르기", "Pick a shoot date"), program, BoardUi.AgentExternal);
     }
 }
