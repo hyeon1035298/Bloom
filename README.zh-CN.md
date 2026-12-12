@@ -78,6 +78,17 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - “Device Frames”可以把截图放进设备或浏览器窗口边框里，保存为 PNG 或直接复制，背景也可以设为透明。
 - Extract Taste 和使用 Claude 绘图需要 Edge 或 Chrome 这类 Chromium 浏览器，Type QA 在首次使用时会下载一次测量引擎。每次实验都可以选择模型、思考级别和重复次数。
 
+### 画板
+
+<img src="docs/media/zh/board.webp" alt="春季活动画板界面。海报图片、色卡和便利贴旁放着由 AI 生成的拍摄预算互动卡片（含表格和柱状图），右侧聊天栏显示着提问和 AI 回复。">
+
+- 在搜索栏输入 `보드` 或 `board`，或从主页的画板区块打开和新建画板。也可以在设置 › 快捷键中设置打开画板的快捷键。
+- 在画板视图中，可以自由摆放图片、颜色、对比、字体样本、文件、Markdown 和便利贴卡片并用线条连接。在文档视图中，可以将同一块画板当作文本来读写。
+- 可以用画笔、荧光笔、形状和印章在画板或卡片上做标注。画在卡片上的标注会随卡片一起移动。
+- 可以把设计实验室的结果发送到画板，也可以直接用画板中选中的卡片开始新实验。
+- 在画板聊天中向 AI 提出需求，就能生成包含清单、输入框、按钮、表格和图表的互动卡片，放到聊天或画板上。AI 编写时会在目标位置显示草稿，所做的改动也能一键撤销。
+- 通过一条链接即可分享画板。对方可以在浏览器中查看并留下评论、印章和便利贴，进入前需在等候室获得批准。
+
 ### 主页
 
 <img src="docs/media/zh/home.webp" alt="分为两栏的宽主页，有 3 个 Claude 账户和 1 个 ChatGPT 账户的用量卡片、Token 费用和图表、播放器、收藏和本周">
@@ -232,6 +243,10 @@ Bloom 的 AI 使用本机已安装并登录的官方 CLI，或你添加的 API �
 
 如果选择 Google 智能镜头作为翻译方式，翻译区域的画面图片会发送给 Google 而不是 AI，且不会登录任何账号。如果无法使用 Google 智能镜头，这次翻译会改由 AI 完成。
 
+画板 AI 通过 Claude Code 运行。请求和选中的卡片会一并发送，AI 通过 Bloom 的画板工具读取画板并编写卡片。Claude Code 等代理也能通过 `Bloom.exe --board-mcp` 使用同样的工具，通信仅通过本机当前 Windows 用户才能打开的管道进行。
+
+画板分享可在 Cloudflare Quick Tunnel（无需账号的临时链接）、Tailscale Serve 或仅限本机之间选择。画板内容由链接中 `#` 后面的密钥加密，浏览器不会将该密钥发送到服务器。首次使用时，cloudflared 会从 Cloudflare 官方 GitHub 发布页下载一次，且仅在与发布页上的 SHA-256 一致时才会运行。
+
 <details>
 <summary>电脑操作、MCP 服务器、用量查询、token 日志和检查更新</summary>
 
@@ -313,6 +328,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom，开�
 | `Music/` | 迷你播放器、播放列表和其他应用中正在播放的歌曲 |
 | `Clip/`、`Space/`、`Browser/` | 剪贴板记录、磁盘空间地图、交给浏览器 |
 | `Lab/`、`Ui/Lab/` | 设计实验室。实验记录、AI 调用、后台浏览器、Type QA 引擎接入、Device Frames 绘制和四个实验的界面 |
+| `Board/`、`Ui/Board/` | 画板。存储与变更记录、设计卡片、互动卡片（OpenUI Lang 解析与图表）、画板 AI、画板 MCP 服务器、分享（托管、隧道、加密）与网页视图、画板窗口 |
 | `Native/` | Win32 调用（仅 System32 的 DLL）、WinRT 调用、系统开关（`SystemControl`）、与资源管理器相同的文件操作（`ShellFiles`） |
 | `Ui/Launcher/` | 启动器窗口，所有视图的标签、提示和结果都在 `Launcher.ViewSpecs.cs` 中 |
 | `Ui/Chat/`、`Ui/Player/` | AI 聊天窗口和迷你播放器窗口 |
@@ -354,6 +370,8 @@ Bloom Lens 的文字识别使用 PaddlePaddle 的 PaddleOCR PP-OCRv5 模型。Bl
 取色器的渐变推荐来自 Indrashish Ghosh 的 uiGradients。uiGradients 使用 MIT 许可证，完整文本位于 [third_party/uiGradients](third_party/uiGradients)。
 
 启动器使用 Tailwind Labs 的 Tailwind CSS 默认调色板来识别 blue-500 等 Tailwind CSS 颜色名称。Tailwind CSS 使用 MIT 许可证，完整文本位于 [third_party/TailwindCSS](third_party/TailwindCSS)。
+
+画板的互动卡片遵循 Thesys 的 OpenUI Lang 规范，并原样包含 OpenUI 的一致性测试资料，采用 MIT 许可证。完整许可证文本见 [third_party/OpenUI](third_party/OpenUI)。
 
 `src/Bloom/Assets/Logos` 中的 OpenAI 和 Anthropic 标志是其各自所有者的商标，不在 MIT 许可证范围内。Bloom 只用它们标明 AI 用量账户属于哪个服务。
 

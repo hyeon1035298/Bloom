@@ -78,6 +78,17 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 - 'Device Frames' places a screenshot inside a device or browser window frame to save as PNG or copy. The background can also be transparent.
 - Extract Taste and drawing with Claude need a Chromium browser such as Edge or Chrome, and Type QA downloads its measurement engine once on first use. For each experiment, choose the model, thinking level, and repeats.
 
+### Board
+
+<img src="docs/media/en/board.webp" alt="A Spring Campaign board showing a poster image, color tokens, and sticky notes alongside an AI-built shoot budget live card with a table and bar chart, with the prompt and AI reply in the right-hand chat.">
+
+- Type `보드` or `board` in the search line, or open and create boards from the Board block on Home. You can also set a shortcut to open Board in Settings › Shortcuts.
+- In Board view, freely arrange image, color, comparison, font sample, file, Markdown, and sticky note cards and connect them with lines. In Document view, read and edit the same board as text.
+- Mark up the board or cards with a pen, highlighter, shapes, and stamps. Anything drawn on a card moves with it.
+- Send results from Design Lab to a board, or start a new experiment from cards selected on a board.
+- Ask AI in board chat to create live cards with checklists, inputs, buttons, tables, and charts for the chat or board. A draft appears in place while AI writes, and you can undo its changes in one step.
+- Share a board with a single link. Guests can view it in their browser and leave comments, stamps, and sticky notes once you let them in from the waiting room.
+
 ### The home
 
 <img src="docs/media/en/home.webp" alt="A wide home in two columns with usage cards for three Claude accounts and one ChatGPT account, token cost and its chart, the player, favorites and this week">
@@ -232,6 +243,10 @@ Only what you send reaches the AI, which means your question, attached files, th
 
 If you choose Google Lens as the translation method, an image of the translation area is sent to Google instead of the AI, without signing in to any account. AI handles that translation if Google Lens is unavailable.
 
+Board AI runs on Claude Code. Your prompt and selected cards are sent along, and AI uses Bloom's board tools to read the board and create cards. Agents like Claude Code can also use the same tools via `Bloom.exe --board-mcp`, over a local pipe only your Windows user on this PC can open.
+
+For board sharing, choose between Cloudflare Quick Tunnel (random URL with no account needed), Tailscale Serve, or this PC only. Board contents are encrypted with a key after the `#` in the link, which browsers never send to the server. On first use, cloudflared is downloaded once from Cloudflare's official GitHub release and only runs if its SHA-256 matches the release.
+
 <details>
 <summary>PC actions, MCP servers, usage lookups, token logs and update checks</summary>
 
@@ -313,6 +328,7 @@ Under `src/Bloom`, one folder is one feature. Big classes are split into `partia
 | `Music/` | The mini player, playlists and songs playing in other apps |
 | `Clip/`, `Space/`, `Browser/` | Clipboard history, the disk space map, handing off to the browser |
 | `Lab/`, `Ui/Lab/` | Design Lab. Experiment history, AI calls, background browser, Type QA engine connection, Device Frames drawing, and screens for the four experiments |
+| `Board/`, `Ui/Board/` | Board. Storage and history, design cards, live cards (OpenUI Lang parser and charts), Board AI, Board MCP server, sharing (host, tunnel, encryption) and web view, board window |
 | `Native/` | Win32 calls (System32 DLLs only), WinRT calls, system toggles (`SystemControl`), Explorer-style file operations (`ShellFiles`) |
 | `Ui/Launcher/` | The launcher window, with every view's chips, hints and results in `Launcher.ViewSpecs.cs` |
 | `Ui/Chat/`, `Ui/Player/` | The AI chat window and the mini player window |
@@ -354,6 +370,8 @@ Design Lab's Extract Taste uses the page script and canvas template from Julien 
 The color picker suggests gradients from Indrashish Ghosh's uiGradients, which is under the MIT license. The full license text is in [third_party/uiGradients](third_party/uiGradients).
 
 The launcher recognizes Tailwind CSS color names such as blue-500 using the default color palette from Tailwind Labs' Tailwind CSS, which is under the MIT license. The full license text is in [third_party/TailwindCSS](third_party/TailwindCSS).
+
+Board's live cards follow Thesys's OpenUI Lang format and include OpenUI's unmodified conformance tests under the MIT license. The full license text is in [third_party/OpenUI](third_party/OpenUI).
 
 The OpenAI and Anthropic logos in `src/Bloom/Assets/Logos` are trademarks of their owners and are not covered by the MIT license. Bloom shows them only to mark which service an AI usage account belongs to.
 

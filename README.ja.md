@@ -78,6 +78,17 @@ AI チャットウィンドウの「ラボ」タブで、契約中の AI を使�
 - 「Device Frames」は、スクリーンショットを端末やブラウザウィンドウの枠に入れて PNG で保存したりコピーしたりします。背景を透明にすることもできます。
 - Extract Taste と Claude での描画には Edge や Chrome などの Chromium ブラウザが必要で、Type QA は初めて使うときに計測エンジンを一度ダウンロードします。実験ごとにモデル、思考レベル、繰り返し回数を選べます。
 
+### ボード
+
+<img src="docs/media/ja/board.webp" alt="春キャンペーンのボード画面です。ポスター画像、カラートークン、付箋の隣に、AIが作った撮影予算のライブカード（表と棒グラフ）が置かれ、右側のチャットに依頼とAIの返答が表示されています。">
+
+- 検索欄に `보드` または `board` と入力するか、ホームのボードブロックからボードを開いて作成できます。設定 › ショートカットからボードを開くショートカットも設定できます。
+- ボード表示では、画像、色、比較、フォント見本、ファイル、Markdown、付箋のカードを自由に並べて線でつなげられます。ドキュメント表示では、同じボードを文章として読み書きできます。
+- ペン、蛍光ペン、図形、スタンプでボードやカードの上に書き込めます。カードの上に描いたものはカードと一緒に動きます。
+- デザインラボの結果をボードへ送ったり、ボードで選んだカードから新しく実験を始めたりできます。
+- ボードチャットでAIに頼むと、チェックリストや入力欄、ボタン、表、グラフが入ったライブカードを作ってチャットやボードに置いてくれます。作成中は配置先に下書きが表示され、AIの変更はまとめて元に戻せます。
+- リンク1つでボードを共有できます。受け取った人はブラウザから閲覧してコメントやスタンプ、付箋を残せます。参加には待合室での承認が必要です。
+
 ### ホーム
 
 <img src="docs/media/ja/home.webp" alt="2 列の広いホーム。Claude の 3 アカウントと ChatGPT の 1 アカウントの使用量カード、トークンの費用とグラフ、プレーヤー、お気に入り、今週">
@@ -232,6 +243,10 @@ AI に届くのは自分が送ったものだけです。質問、添付ファ�
 
 翻訳方法に Google レンズを選ぶと、どのアカウントにもログインせず、翻訳範囲の画面の画像が AI の代わりに Google へ送信されます。Google レンズが使えないときは、その翻訳は AI が代わりに行います。
 
+ボードAIは Claude Code で動きます。依頼と選んだカードが一緒に送られ、AIは Bloom のボードツールを使ってボードを読み取り、カードを作ります。Claude Code のようなエージェントも `Bloom.exe --board-mcp` で同じツールを使え、このPCの現在の Windows ユーザーだけが開けるパイプを通ります。
+
+ボード共有は Cloudflare Quick Tunnel（アカウント不要の一時URL）、Tailscale Serve、このPC専用から選べます。ボードの内容はリンクの `#` 以降にある鍵で暗号化され、ブラウザがその鍵をサーバーへ送ることはありません。cloudflared は初回利用時に Cloudflare の公式 GitHub リリースから一度だけダウンロードされ、リリース記載の SHA-256 と一致する場合にのみ使用します。
+
 <details>
 <summary>PC の操作、MCP サーバー、使用量の取得、トークンの記録、更新の確認</summary>
 
@@ -313,6 +328,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom、ス�
 | `Music/` | ミニプレーヤー、プレイリスト、ほかのアプリで再生中の曲 |
 | `Clip/`、`Space/`、`Browser/` | クリップボード履歴、ディスク容量のマップ、ブラウザーへの受け渡し |
 | `Lab/`、`Ui/Lab/` | デザインラボ。実験履歴、AI 呼び出し、バックグラウンドブラウザ、Type QA エンジン連携、Device Frames 描画、4 つの実験画面 |
+| `Board/`、`Ui/Board/` | ボード。保存と変更履歴、デザインカード、ライブカード（OpenUI Lang の解析とグラフ）、ボードAI、ボード MCP サーバー、共有（ホスト、トンネル、暗号化）とウェブ表示、ボードウィンドウ |
 | `Native/` | Win32 の呼び出し (System32 の DLL のみ)、WinRT の呼び出し、システムの切り替え (`SystemControl`)、エクスプローラー式のファイル操作 (`ShellFiles`) |
 | `Ui/Launcher/` | ランチャー ウィンドウ。各ビューのチップ、ヒント、結果は `Launcher.ViewSpecs.cs` |
 | `Ui/Chat/`、`Ui/Player/` | AI チャット ウィンドウとミニプレーヤーのウィンドウ |
@@ -354,6 +370,8 @@ Google レンズでの翻訳では、翻訳範囲の画面の画像を Chrome �
 カラーピッカーでは Indrashish Ghosh の uiGradients にあるグラデーションをおすすめしています。uiGradients は MIT ライセンスで、全文は [third_party/uiGradients](third_party/uiGradients) にあります。
 
 ランチャーでは Tailwind Labs の Tailwind CSS にあるデフォルトカラーパレットを使って、blue-500 のような Tailwind CSS の色名を認識しています。Tailwind CSS は MIT ライセンスで、全文は [third_party/TailwindCSS](third_party/TailwindCSS) にあります。
+
+ボードのライブカードは Thesys の OpenUI Lang 仕様に準拠しており、OpenUI の適合性テスト資料を改変せずに含んでいます。MIT ライセンスで提供されており、全文は [third_party/OpenUI](third_party/OpenUI) にあります。
 
 `src/Bloom/Assets/Logos` にある OpenAI と Anthropic のロゴは各社の商標で、MIT ライセンスの対象外です。Bloom は AI の使用量のアカウントがどのサービスのものかを示すためだけに表示しています。
 

@@ -2,6 +2,26 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.16.0
+
+[![A Spring Campaign board with a poster, color tokens, sticky notes, and an AI-built shoot budget live card (table and bar chart), with the prompt and reply in the right-hand chat.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.16.0/board-en.webp)](bloom://settings/shortcuts)
+
+- Board: Added a Board window that combines a freeform canvas with a Markdown document. Type `board` in the search line or open it from the Board block on Home.
+- Board: Arrange image, color, comparison, font sample, file, Markdown, and sticky note cards, connect them with lines, and mark them up with a pen and stamps.
+- Board: Board chat AI can create live cards with checklists, inputs, buttons, tables, and charts for the chat or board, and you can undo its changes in one step.
+- Board: Share a board by link so others can view it and leave comments in their browser. Contents are encrypted with a key in the link.
+- Design Lab: Send results to a board, or start a new experiment from cards selected on a board.
+
+### 한국어
+
+[![봄 캠페인 보드에 포스터, 색 토큰, 포스트잇과 AI가 만든 촬영 예산 라이브 카드(표와 막대 차트)가 놓여 있고, 오른쪽 채팅에 요청과 답변이 보입니다.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.16.0/board-ko.webp)](bloom://settings/shortcuts)
+
+- 보드: 마크다운 문서와 자유 배치 보드를 합친 보드 창이 생겼습니다. 검색줄에 `보드`를 입력하거나 홈의 보드 블록에서 열 수 있습니다.
+- 보드: 이미지, 색, 비교, 글꼴 견본, 파일, 마크다운, 포스트잇 카드를 배치해 선으로 연결하고 펜과 스탬프로 표시할 수 있습니다.
+- 보드: 보드 채팅에서 AI가 체크리스트, 입력 칸, 버튼, 표, 차트가 담긴 라이브 카드를 만들어 채팅이나 보드에 놓습니다. AI가 바꾼 내용은 한 번에 되돌릴 수 있습니다.
+- 보드: 링크로 보드를 공유하면 받은 사람이 브라우저에서 보고 코멘트를 남길 수 있습니다. 내용은 링크의 키로 암호화됩니다.
+- 디자인 실험실: 결과를 보드로 보내고 보드에서 고른 카드로 새 실험을 시작할 수 있습니다.
+
 ## 1.15.0
 
 [![Picking colors from an image on the screen. A card next to the magnifier shows the name, HEX, and contrast for orange #F2A541 and red #D1495B, then colors collected with Shift+click turn into a palette.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.15.0/pick-en.webp)](bloom://settings/tools)

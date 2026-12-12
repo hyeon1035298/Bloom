@@ -78,6 +78,17 @@ AI 채팅 창의 ‘실험실’ 탭에서 구독 중인 AI로 디자인 실험�
 - ‘Device Frames’는 캡처를 기기나 브라우저 창 모양 틀에 넣어 PNG로 저장하거나 복사합니다. 배경은 투명하게도 할 수 있습니다.
 - Extract Taste와 Claude로 그리기에는 Edge나 Chrome 같은 Chromium 브라우저가 필요하고, Type QA는 처음 쓸 때 측정 엔진을 한 번 내려받습니다. 실험마다 모델, 생각 수준, 반복 횟수를 고를 수 있습니다.
 
+### 보드
+
+<img src="docs/media/ko/board.webp" alt="봄 캠페인 보드 화면입니다. 포스터 이미지, 색 토큰, 포스트잇 옆에 AI가 만든 촬영 예산 라이브 카드(표와 막대 차트)가 놓여 있고, 오른쪽 채팅에는 요청과 AI의 답변이 보입니다.">
+
+- 검색줄에 `보드`나 `board`를 입력하거나 홈의 보드 블록에서 보드를 열고 새로 만듭니다. 설정 › 단축키에서 보드를 여는 단축키도 지정할 수 있습니다.
+- 보드 보기에서는 이미지, 색, 비교, 글꼴 견본, 파일, 마크다운, 포스트잇 카드를 자유롭게 배치하고 선으로 연결합니다. 문서 보기에서는 같은 보드를 글로 읽고 씁니다.
+- 펜, 형광펜, 도형, 스탬프로 보드나 카드 위에 표시할 수 있습니다. 카드 위에 그린 표시는 카드와 함께 움직입니다.
+- 디자인 실험실의 결과를 보드로 보내거나 보드에서 고른 카드로 새 실험을 시작합니다.
+- 보드 채팅에서 AI에게 요청하면 체크리스트, 입력 칸, 버튼, 표, 차트가 담긴 라이브 카드를 만들어 채팅이나 보드에 놓습니다. AI가 작성하는 동안 놓일 자리에 초안이 보이고, AI가 바꾼 내용은 한 번에 되돌릴 수 있습니다.
+- 링크 하나로 보드를 공유할 수 있습니다. 링크를 받은 사람은 브라우저에서 보드를 보며 코멘트, 스탬프, 포스트잇을 남길 수 있고, 대기실에서 수락해야 들어옵니다.
+
 ### 홈
 
 <img src="docs/media/ko/home.webp" alt="두 열로 나뉜 넓은 홈. Claude 계정 3개와 ChatGPT 계정 1개의 사용량 카드, 토큰 비용과 그래프, 플레이어, 즐겨찾기, 이번 주">
@@ -235,6 +246,10 @@ AI에게는 사용자가 직접 보낸 것(질문, 첨부한 파일, Bloom Lens�
 
 번역 방식으로 Google 렌즈를 고르면 계정에 로그인하지 않고 번역 범위의 화면 이미지를 AI 대신 Google로 보냅니다. Google 렌즈를 쓸 수 없으면 그 번역은 AI가 대신합니다.
 
+보드 AI는 Claude Code로 동작합니다. 요청과 선택한 카드가 함께 전달되며, AI는 Bloom의 보드 도구를 통해 보드를 읽고 카드를 작성합니다. Claude Code 같은 에이전트도 `Bloom.exe --board-mcp`로 같은 도구를 쓸 수 있고, 이 PC에서 현재 Windows 사용자만 열 수 있는 파이프를 거칩니다.
+
+보드 공유는 Cloudflare Quick Tunnel(계정 없이 임시 주소 생성), Tailscale Serve, 이 PC 전용 중에서 고릅니다. 보드 내용은 링크의 `#` 뒤에 붙는 키로 암호화되며, 브라우저는 이 키를 서버로 보내지 않습니다. cloudflared는 처음 쓸 때 Cloudflare 공식 GitHub 릴리스에서 한 번 내려받고, 릴리스에 적힌 SHA-256과 일치할 때만 실행합니다.
+
 ### PC 작업과 승인
 
 Bloom은 이 PC 안에서만 열리는 MCP 서버(`Bloom.exe --mcp`, 이 Windows 사용자만 여는 named pipe)로 `pc` 도구 하나를 AI에게 줍니다. 할 수 있는 일은 5묶음이고, 설정 › PC 작업 · MCP에서 묶음마다 켜고 끕니다.
@@ -313,6 +328,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom, 시작
 | `Ocr/` | 화면 영역 고르기, Windows OCR, 번역 창, 색 찍기 |
 | `Clip/`, `Space/`, `Browser/` | 클립보드 기록, Bloom Space Cleaner, 브라우저로 넘기기 |
 | `Lab/`, `Ui/Lab/` | 디자인 실험실. 실험 기록, AI 호출, 백그라운드 브라우저, Type QA 엔진 연결, Device Frames 그리기, 네 가지 실험 화면 |
+| `Board/`, `Ui/Board/` | 보드. 저장과 변경 기록, 디자인 카드, 라이브 카드(OpenUI Lang 해석과 차트), 보드 AI, 보드 MCP 서버, 공유(호스트, 터널, 암호화)와 웹 보기, 보드 창 |
 | `Native/` | Win32 호출(System32의 DLL만), WinRT 호출, 시스템 토글(`SystemControl`), 탐색기 방식 파일 작업(`ShellFiles`) |
 | `Ui/` | 런처 창(`Launcher/`, 보기마다의 칩과 안내, 결과는 `Launcher.ViewSpecs.cs` 한 곳에), AI 채팅 창(`Chat/`), 설정 창(`Settings/`, 애드온 페이지와 작업표시줄 폴더 편집 포함), 도구 창(`Tools/`), 플레이어(`Player/`), 공용 컨트롤(`Controls/`, G2 모서리 `SmoothBorder`, `AccentPicker` 등), 테마(`Theme/`) |
 | `Assets/` | 아이콘, 회사 로고(`Logos/`), 이모지와 기호 목록(`symbols.tsv`), 일본어와 중국어 화면 문구(`Lang/`) |
@@ -347,6 +363,8 @@ Google 렌즈 번역은 번역 범위의 화면 이미지를 Chrome의 렌즈 �
 컬러 피커는 Indrashish Ghosh의 uiGradients에서 가져온 그라데이션을 추천합니다. uiGradients는 MIT 라이선스이고, 전문은 [third_party/uiGradients](third_party/uiGradients)에 있습니다.
 
 런처는 Tailwind Labs의 Tailwind CSS 기본 컬러 팔레트를 사용해 blue-500 같은 Tailwind CSS 색 이름을 인식합니다. Tailwind CSS는 MIT 라이선스이고, 전문은 [third_party/TailwindCSS](third_party/TailwindCSS)에 있습니다.
+
+보드의 라이브 카드는 Thesys의 OpenUI Lang 규격을 따르며, OpenUI의 적합성 테스트 자료를 수정 없이 포함하고 있습니다. MIT 라이선스를 따르며 전문은 [third_party/OpenUI](third_party/OpenUI)에 있습니다.
 
 AI 사용량에 나오는 OpenAI와 Anthropic 로고는 각 회사의 상표이며 MIT 라이선스에 포함되지 않습니다.
 
