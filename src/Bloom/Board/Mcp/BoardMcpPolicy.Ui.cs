@@ -78,9 +78,9 @@ internal sealed partial class BoardMcpPolicy
         const int count = 1; // one surface per call
         string summary = result.Change switch
         {
-            BoardMcpUiResult.ChangeCreated => Tr($"AI가 라이브 카드 {count}개를 놓았습니다", $"AI placed {count} live cards"),
-            BoardMcpUiResult.ChangeDeleted => Tr($"AI가 라이브 카드 {count}개를 삭제했습니다", $"AI deleted {count} live cards"),
-            _ => Tr($"AI가 라이브 카드 {count}개를 수정했습니다", $"AI changed {count} live cards"),
+            BoardMcpUiResult.ChangeCreated => Tr($"AI가 라이브 카드 {count}개를 놓았습니다", $"AI placed {count} live card"),
+            BoardMcpUiResult.ChangeDeleted => Tr($"AI가 라이브 카드 {count}개를 지웠습니다", $"AI deleted {count} live card"),
+            _ => Tr($"AI가 라이브 카드 {count}개를 수정했습니다", $"AI updated {count} live card"),
         };
         Notify(board, batch, count, summary);
         return result;

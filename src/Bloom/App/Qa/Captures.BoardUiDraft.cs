@@ -182,14 +182,14 @@ internal static partial class Captures
     }
 
     /// The view moved (as the user would move it) so everything on the board and the draft card `draft` are in sight left
-    /// of the chat, at DraftZoom or less.
-    private static async Task DraftInSight(BoardUiState state, WpfBoardSurface surface, Rect draft)
+    /// of the chat, at `most` (DraftZoom unless given) or less.
+    private static async Task DraftInSight(BoardUiState state, WpfBoardSurface surface, Rect draft, double most = DraftZoom)
     {
         const double Room = 80, Tall = 340;
         Rect all = BoardUiState.ComputeContentBounds(state.Doc);
         all.Union(new Rect(draft.X, draft.Y, draft.Width, Tall));
         double sightWidth = state.Viewport.WorldToScreen(BoardPanelKit.Sight(state, surface)).Width;
-        double zoom = Math.Min(DraftZoom, (sightWidth - Room) / all.Width);
+        double zoom = Math.Min(most, (sightWidth - Room) / all.Width);
         state.Viewport.SetZoom(zoom);
         state.Viewport.PanX = (sightWidth * 0.5) - ((all.X + (all.Width * 0.5)) * zoom);
         state.Viewport.PanY = (surface.ActualHeight * 0.45) - ((all.Y + (all.Height * 0.5)) * zoom);

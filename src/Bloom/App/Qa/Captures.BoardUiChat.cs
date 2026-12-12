@@ -72,7 +72,7 @@ internal static partial class Captures
         // the notice of a batch that placed a live card on the board (its card comes later, out of sight), in the words
         // the board_ui call's notice uses
         const int placed = 1;
-        BoardChatLog.Append(aiDir, new BoardChatMessage(BoardAiCoordinator.UndoMessagePrefix + PlacedBatchForQa, BoardAiCoordinator.UndoAuthorId, "AI", "host", Tr($"AI가 라이브 카드 {placed}개를 놓았습니다", $"AI placed {placed} live cards"), null, now + 1));
+        BoardChatLog.Append(aiDir, new BoardChatMessage(BoardAiCoordinator.UndoMessagePrefix + PlacedBatchForQa, BoardAiCoordinator.UndoAuthorId, "AI", "host", Tr($"AI가 라이브 카드 {placed}개를 놓았습니다", $"AI placed {placed} live card"), null, now + 1));
 
         if (host.OpenBoard(boardId) is not { } window)
         {
@@ -285,11 +285,12 @@ internal static partial class Captures
         string items = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouching"), Tr("식비", "Meals"));
         string states = DataList(Tr("확정", "Confirmed"), Tr("확정", "Confirmed"), Tr("견적 중", "Pending quote"), Tr("확정", "Confirmed"), Tr("예상", "Estimated"));
         string weeks = DataList(Tr("1주", "W1"), Tr("2주", "W2"), Tr("3주", "W3"), Tr("4주", "W4"));
+        var (item, amount, state) = BudgetHeads();
         return $"""
             root = Stack([head, split, budget, spend])
             head = TextContent({Q(Tr("봄 캠페인 촬영 예산", "Spring campaign shoot budget"))}, "large-heavy")
             split = SingleStackedBarChart({items}, [120, 90, 45, 60, 25])
-            budget = Table([Col({Q(Tr("항목", "Item"))}, {items}), Col({Q(Tr("금액(만 원)", "Amount"))}, [120, 90, 45, 60, 25], "number"), Col({Q(Tr("상태", "State"))}, {states})])
+            budget = Table([Col({Q(item)}, {items}), Col({Q(amount)}, [120, 90, 45, 60, 25], "number"), Col({Q(state)}, {states})])
             spend = BarChart({weeks}, [Series({Q(Tr("계획", "Plan"))}, [80, 90, 100, 70]), Series({Q(Tr("집행", "Done"))}, [75, 98, 58, null])])
             """;
     }

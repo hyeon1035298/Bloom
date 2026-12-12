@@ -9,8 +9,8 @@ internal static partial class Captures
 {
     /// `--qa-set readme` (dark, 2×; run it with --demo so nothing of this PC shows): the search line answering a few
     /// kinds of typing — 초성, a word typed with the keyboard left in Korean, an emoji, a reminder, a unit — for the
-    /// README's search board, 창 배치 for its "more" board, 홈 편집 in a wide launcher (R-home-edit) and the color palette
-    /// of a drawn poster (R-palette). The other README pictures come from the chatwin,
+    /// README's search board, 창 배치 for its "more" board, 홈 편집 in a wide launcher (R-home-edit), the color palette
+    /// of a drawn poster (R-palette) and a board with the AI's live card (R-board). The other README pictures come from the chatwin,
     /// notices, mine and motion sets and --qa-space, each run with --qa-scale 2.
     private static async Task ReadmeScreens(Host host, Launcher w, string dir)
     {
@@ -28,6 +28,7 @@ internal static partial class Captures
         await Shot(w, dir, "R-layout", Mode.Layout, "", 700);
         await ReadmeHomeScreens(host, w, dir);
         await ReadmePaletteScreens(host, w, dir);
+        await ReadmeBoardScreens(host, dir); // Captures.ReadmeBoard.cs
         Shots.Scale = 1;
     }
 

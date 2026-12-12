@@ -101,5 +101,12 @@ case "$1" in
     python "$here/slides.py" "$out/view-$lang.webp" "$p-p07-color-view.png" "$p-p13-previous-contrast.png"
     python "$here/slides.py" "$out/order-$lang.webp" "$p-p14-share.png" "$p-p14-smooth.png" "$p-p14-light.png" "$p-p14-hue.png"
   done ;;
+1.16.0)
+  # the board AI's live card, half written and then on the board: the readme set's R-board-draft and R-board, one
+  # folder per language in $BOARD_SHOTS/<lang>, each run with a new data folder whose settings.json is {"accent":"gray"},
+  #   Bloom.exe --data <that folder> --no-hook --no-tray --demo --lang <lang> --qa-scale 2 --capture $BOARD_SHOTS/<lang> --qa-set readme
+  for lang in ko en; do
+    python "$here/slides.py" "$out/board-$lang.webp" "$BOARD_SHOTS/$lang/R-board-draft.png" "$BOARD_SHOTS/$lang/R-board.png" --size 1100x705
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

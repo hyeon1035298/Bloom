@@ -3869,9 +3869,9 @@ Go to card	カードへ移動
 Ask to confirm the date	日程確定を依頼
 Hand off to Bloom AI	Bloom AIに任せる
 Pick a shoot date	撮影日を選ぶ
-AI placed {0} live cards	AIがライブカードを{0}枚置きました
-AI deleted {0} live cards	AIがライブカードを{0}枚削除しました
-AI changed {0} live cards	AIがライブカードを{0}枚変更しました
+AI placed {0} live card	AIがライブカードを{0}枚置きました
+AI deleted {0} live card	AIがライブカードを{0}枚削除しました
+AI updated {0} live card	AIがライブカードを{0}枚更新しました
 Live	ライブ
 Live card	ライブカード
 Sent to board	ボードへ送信済み
@@ -3898,6 +3898,9 @@ Retouching	レタッチ
 Meals	食費
 Confirmed	確定
 Pending quote	見積もり中
+Item	項目
+Amount	金額
+State	状況
 Estimated	見込み
 W1	1週
 W2	2週

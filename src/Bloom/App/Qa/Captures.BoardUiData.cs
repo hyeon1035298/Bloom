@@ -169,12 +169,17 @@ internal static partial class Captures
     {
         string items = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouching"), Tr("식비", "Meals"));
         string states = DataList(Tr("확정", "Confirmed"), Tr("확정", "Confirmed"), Tr("견적 중", "Pending quote"), Tr("확정", "Confirmed"), Tr("예상", "Estimated"));
+        var (item, amount, state) = BudgetHeads();
         return $"""
             root = Stack([split, budget])
             split = SingleStackedBarChart({items}, [120, 90, 45, 60, 25])
-            budget = Table([Col({Q(Tr("항목", "Item"))}, {items}), Col({Q(Tr("금액(만 원)", "Amount"))}, [120, 90, 45, 60, 25], "number"), Col({Q(Tr("상태", "State"))}, {states})])
+            budget = Table([Col({Q(item)}, {items}), Col({Q(amount)}, [120, 90, 45, 60, 25], "number"), Col({Q(state)}, {states})])
             """;
     }
+
+    /// The budget table's column heads, outside the programs' text so tools\lang.py finds their Tr calls.
+    private static (string Item, string Amount, string State) BudgetHeads() =>
+        (Tr("항목", "Item"), Tr("금액(만 원)", "Amount"), Tr("상태", "State"));
 
     /// A grouped bar with a missing value, and a line with two series.
     private static string WeeksProgram()

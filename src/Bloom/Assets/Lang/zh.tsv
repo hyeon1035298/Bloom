@@ -3869,9 +3869,9 @@ Go to card	前往卡片
 Ask to confirm the date	请求确认日程
 Hand off to Bloom AI	交给 Bloom AI
 Pick a shoot date	选择拍摄日期
-AI placed {0} live cards	AI 放置了 {0} 张互动卡片
-AI deleted {0} live cards	AI 删除了 {0} 张互动卡片
-AI changed {0} live cards	AI 修改了 {0} 张互动卡片
+AI placed {0} live card	AI 放置了 {0} 张互动卡片
+AI deleted {0} live card	AI 删除了 {0} 张互动卡片
+AI updated {0} live card	AI 修改了 {0} 张互动卡片
 Live	互动
 Live card	互动卡片
 Sent to board	已发送到画板
@@ -3898,6 +3898,9 @@ Retouching	修图
 Meals	餐费
 Confirmed	已确认
 Pending quote	询价中
+Item	项目
+Amount	金额
+State	状态
 Estimated	预估
 W1	第1周
 W2	第2周

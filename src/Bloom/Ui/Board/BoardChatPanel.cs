@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -707,14 +706,15 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
         }
     }
 
-    private static string Clock(DateTime when) => when.ToString("t", CultureInfo.CurrentCulture);
+    /// In Bloom's language, as the lab chat writes it: the PC's would put 오후 on an English screen of a Korean Windows.
+    private static string Clock(DateTime when) => when.ToString("t", Culture);
 
     private static TextBlock DayRow(DateTime when)
     {
         DateTime today = DateTime.Now.Date;
         string label = when.Date == today ? Tr("오늘", "Today")
             : when.Date == today.AddDays(-1) ? Tr("어제", "Yesterday")
-            : when.ToString("M", CultureInfo.CurrentCulture);
+            : when.ToString("M", Culture);
         var row = Theme.T(label, 11, Theme.P.TextFaint, Theme.Regular, false);
         row.HorizontalAlignment = HorizontalAlignment.Center;
         row.Margin = new Thickness(0, 10, 0, 2);
