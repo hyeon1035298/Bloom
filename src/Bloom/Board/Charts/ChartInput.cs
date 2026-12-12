@@ -20,6 +20,38 @@ internal static class ChartInput
         _ => NoProps,
     };
 
+    /// Whether two sets of props hold the same data. A component inside a value (a Series, a Point, a cell) counts by its
+    /// type and props, so a tree evaluated again with the same values is the same; an action plan counts as different.
+    public static bool Same(IReadOnlyDictionary<string, OpenUiValue> a, IReadOnlyDictionary<string, OpenUiValue> b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a.Count != b.Count) return false;
+        foreach (var (name, value) in a)
+            if (!b.TryGetValue(name, out var other) || !Same(value, other)) return false;
+        return true;
+    }
+
+    /// Whether two values hold the same data (see the props overload).
+    public static bool Same(OpenUiValue a, OpenUiValue b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a.Kind != b.Kind) return false;
+        switch (a.Kind)
+        {
+            case OpenUiValueKind.Node:
+                return a.Node!.Type == b.Node!.Type && Same(a.Node.Props, b.Node.Props);
+            case OpenUiValueKind.Array:
+                if (a.Items.Count != b.Items.Count) return false;
+                for (int i = 0; i < a.Items.Count; i++)
+                    if (!Same(a.Items[i], b.Items[i])) return false;
+                return true;
+            case OpenUiValueKind.Object:
+                return Same(a.Fields, b.Fields);
+            default:
+                return OpenUiJson.DeepEquals(a, b);
+        }
+    }
+
     /// The prop `name`, Null when absent.
     public static OpenUiValue Get(IReadOnlyDictionary<string, OpenUiValue> props, string name) =>
         props.TryGetValue(name, out var value) ? value : OpenUiValue.Null;
