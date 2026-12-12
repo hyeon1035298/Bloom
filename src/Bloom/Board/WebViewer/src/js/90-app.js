@@ -259,7 +259,7 @@ function onLive(first) {
 
 addEventListener("keydown", (e) => {
   if (S.phase !== "live" || U.view !== "board") return;
-  const typing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], [data-a2i]");
+  const typing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], [data-oui]");
   if (e.key === "Escape") { closeMenu(); if (typing) return; closeComposer(); U.openPin = null; if (U.tool !== "select") setTool("select"); else if (U.sel) { U.sel = null; dirty("sel", "work"); } return dirty("board"); }
   if (typing) return;
   if (e.key === " " && !e.repeat && !(e.target instanceof Element && e.target.closest("button, a"))) { U.space = true; D.plate.classList.add("space"); e.preventDefault(); return; }

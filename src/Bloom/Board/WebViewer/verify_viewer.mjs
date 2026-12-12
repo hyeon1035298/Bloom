@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { MockHost, puppeteer, findBrowser, seal, tryOpen, aad, sha256, makePng, makeBmp, readPng, hlcNow, token, b64url, CSP, stampNonce } from "./verify_lib.mjs";
 import { loadBloomOpenUi, loadOpenUi, runBloomVectors, runFixtures as runOpenUiFixtures } from "./verify_openui.mjs";
+import { loadLiveCardCharts, runChartVectors } from "./verify_charts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argShots = process.argv.indexOf("--shots");
@@ -142,9 +143,12 @@ memo = FormControl("메모", TextArea("memo", null, 3, null, $memo))
 $mood = "bright"
 mood = FormControl("분위기", RadioGroup("mood", [RadioItem("밝게", "", "bright"), RadioItem("차분하게", "", "calm")], null, null, $mood))
 accent = ColorSwatch("#FF7A9E", "포인트 컬러")
-acts = Buttons([ask, wipe])
+acts = Buttons([ask, wipe, copy, go, bad])
 ask = Button("남은 일 AI에게 묻기", @ToAssistant("남은 일을 정리해 주세요"), "primary")
-wipe = Button("메모 비우기", @Set($memo, ""), "tertiary")`;
+wipe = Button("메모 비우기", @Set($memo, ""), "tertiary")
+copy = Button("색 복사", @CopyToClipboard("#FF7A9E"), "tertiary")
+go = Button("자료 열기", @OpenUrl("https://example.com/ref"), "tertiary")
+bad = Button("잘못된 주소", @OpenUrl("javascript:void(0)"), "tertiary")`;
 function liveUi(thumb) {
   return { surfaceId: "shoot-prep", library: "bloom-board@1.0.0", title: "촬영 준비 체크리스트", agent: "board", images: { [COVER]: thumb + ".png" }, program: LIVE_PROGRAM, state: {} };
 }
@@ -506,6 +510,9 @@ console.log("screenshots: " + SHOTS);
   const v = runBloomVectors(loadBloomOpenUi(html));
   ok(`Bloom's OpenUI vectors in Node: level 1 ${v.level1Passed}/${v.level1Total}, level 2 ${v.level2Passed}/${v.level2Total}`,
     v.failures.length === 0 && v.level1Total > 0 && v.level2Total > 0, v.failures.slice(0, 6).join("\n"));
+  const k = runChartVectors(loadLiveCardCharts(html), join(here, "..", "Charts", "Vectors"));
+  ok(`chart and table vectors in Node: ${k.totalPassed}/${k.totalCases} cases in ${k.files.length} files`,
+    k.failures.length === 0 && k.totalCases > 0, k.failures.slice(0, 6).join("\n"));
 }
 
 const browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ["--font-render-hinting=none", "--force-color-profile=srgb", "--hide-scrollbars", "--no-first-run"] });
@@ -870,7 +877,7 @@ try {
         if (side === "right" ? !right : right || !left) continue;
         for (const [x, y] of [[r.left + 14, r.top + 8], [r.left + r.width / 2, r.top + 8], [r.left + 14, r.bottom - 8]]) {
           const hit = document.elementFromPoint(x, y);
-          if (hit && hit.closest(".card") === c && !hit.closest("button, a, input, textarea, [data-a2i], [data-act], .pinc, .stampv")) return { id: c.dataset.id, x: Math.round(x), y: Math.round(y) };
+          if (hit && hit.closest(".card") === c && !hit.closest("button, a, input, textarea, [data-oui], [data-act], .pinc, .stampv")) return { id: c.dataset.id, x: Math.round(x), y: Math.round(y) };
         }
       }
       return null;
@@ -977,7 +984,7 @@ try {
   await scenario("live card", async () => {
     const host = await startHost(html, { pin: null, requireApproval: false, live: true });
     hosts.push(host);
-    const B = host.board, card = `.card.live[data-id="${B.ids.ui}"]`;
+    const B = host.board, card = `.card.live[data-id="${B.ids.ui}"]`, ui = B.doc.items.find((i) => i.kind === "Ui").ui;
     // a press at a control's own place on the screen (a click helper that scrolls would move the board view instead)
     const tap = async (p, sel, i = 0) => {
       const at = await p.evaluate((s, i) => { const b = document.querySelectorAll(s)[i]; if (!b) return null; const q = b.getBoundingClientRect(); return { x: q.left + Math.min(12, q.width / 2), y: q.top + q.height / 2 }; }, sel, i);
@@ -993,16 +1000,62 @@ try {
     await waitLive(page, B.count);
     const me = host.only();
     const look = (p) => p.evaluate((sel) => {
-      const el = document.querySelector(sel);
-      return el && { head: el.querySelector(".lhead").textContent, controls: el.querySelectorAll(".a2 button, .a2 input, .a2 textarea").length };
+      const el = document.querySelector(sel), img = el && el.querySelector(".ouiimg img"), btn = (t) => el && [...el.querySelectorAll("button.ouib")].find((b) => b.textContent === t);
+      const ask = btn("남은 일 AI에게 묻기"), wipe = btn("메모 비우기"), copy = btn("색 복사"), go = btn("자료 열기"), bad = btn("잘못된 주소");
+      return el && { head: el.querySelector(".lhead").textContent, checks: [...el.querySelectorAll(".ouichk")].map((b) => b.getAttribute("aria-checked") === "true"), off: [...el.querySelectorAll(".ouichk, .ouichip, .ouiin")].every((b) => b.disabled),
+        bar: el.querySelector(".ouibar i").style.width, memo: el.querySelector("textarea.ouiin").value, radios: [...el.querySelectorAll(".ouichip")].map((b) => b.getAttribute("aria-checked") === "true"),
+        img: img ? img.naturalWidth : 0, ask: ask ? ask.disabled + " " + ask.title : "", lock: el.querySelector(".ouilock")?.textContent || "", swatch: el.querySelector(".ouisw")?.title || "",
+        wipeOff: wipe ? wipe.disabled : null, copyOff: copy ? copy.disabled : null, goOff: go ? go.disabled : null, badOff: bad ? bad.disabled : null };
     }, card);
     const first = await look(page);
-    ok("[live card] drawn: its title and the 라이브 chip", first && first.head === "촬영 준비 체크리스트라이브", JSON.stringify(first));
-    left("[live card] the picture from ui.images, progress over the checks, memo, choice, swatch", "the controls are not drawn yet");
-    left("[live card] the agent button is off for a guest, with 호스트만 실행할 수 있습니다", "the controls are not drawn yet");
-    left("[live card] an edit link's check is sealed as SetField ui.state, and the view link follows it", "the controls are not drawn yet");
-    left("[live card] a choice is sent at once", "the controls are not drawn yet");
-    left("[live card] typed text waits for the keys to stop and is laid over the host's change", "the controls are not drawn yet");
+    ok("[live card] drawn: title and 라이브 chip, the picture from ui.images through the sealed blob path, progress 60% over five checks, memo, choice, swatch",
+      first && first.head === "촬영 준비 체크리스트라이브" && first.img === 96 && first.bar === "60%" && first.checks.join() === "true,true,true,false,false" && first.memo === "오전 빛이 좋은 공간으로" && first.radios.join() === "true,false" && first.swatch === "#FF7A9E 복사" && !first.off
+        && host.http.some((r) => r.url.startsWith(`/blob/${ui.images[COVER].slice(0, 64)}/0?`)),
+      JSON.stringify(first));
+    ok("[live card] the agent button is off for a guest, with 호스트만 실행할 수 있습니다", first.ask === "true 호스트만 실행할 수 있습니다" && first.lock === "AI 버튼은 호스트만 실행할 수 있습니다", `${first.ask} | ${first.lock}`);
+    ok("[live card] the buttons that only set a value, copy or open a link work for an edit link", first.wipeOff === false && first.copyOff === false && first.goOff === false && first.badOff === false, JSON.stringify([first.wipeOff, first.copyOff, first.goOff, first.badOff]));
+    left("[live card] a table and a chart drawn in the card", "waits for item I (66-livecard-data.js)");
+    await page.click('button[aria-label="화면에 맞추기"]');
+    await sleep(400);
+    // a check: sent at once as the whole persistable state
+    const n0 = host.kept(me.id, "op").length;
+    await tap(page, `${card} .ouichk`, 3);
+    const tick = await until(() => host.kept(me.id, "op")[n0], "the live card's op frame");
+    ok("[live card] an edit link's check is sealed as SetField ui.state on the card, and the host opens the whole new state",
+      tick.body.kind === "SetField" && tick.body.field === "ui.state" && tick.body.targetId === B.ids.ui && JSON.stringify(tick.body.value) === JSON.stringify({ $done: { concept: true, model: true, place: true, props: true } }), tick.text.slice(0, 160));
+    await page.waitForFunction((sel) => document.querySelector(sel + " .ouibar i").style.width === "80%", {}, card);
+    await viewer.page.waitForFunction((sel) => document.querySelectorAll(sel + ' .ouichk[aria-checked="true"]').length === 4, { timeout: 5000 }, card);
+    ok("[live card] the view link sees the check and the progress bar follow, live", (await look(viewer.page)).bar === "80%");
+    // a choice: at once
+    const n1 = host.kept(me.id, "op").length;
+    await tap(page, `${card} .ouichip`, 1);
+    const pick = await until(() => host.kept(me.id, "op")[n1], "the choice's op frame");
+    ok("[live card] a choice is sent at once ($mood calm, the earlier check kept)", pick.body.field === "ui.state" && pick.body.value.$mood === "calm" && pick.body.value.$done.props === true && !("$memo" in pick.body.value), JSON.stringify(pick.body.value));
+    // typing: kept here until the keys stop, and laid over a change from the host that comes in meanwhile
+    const n2 = host.kept(me.id, "op").length;
+    await tap(page, `${card} textarea.ouiin`);
+    await page.keyboard.press("End");
+    await page.keyboard.type(" 확인");
+    const early = host.kept(me.id, "op").length === n2;
+    const remote = { ...pick.body.value, $done: { ...pick.body.value.$done, concept: false } };
+    host.fromHost("op", [{ opId: id32("ui-remote"), hlc: hlcNow(1), actorId: "host", targetId: B.ids.ui, kind: "SetField", field: "ui.state", value: remote }]);
+    await page.waitForFunction((sel) => document.querySelector(sel + " .ouichk").getAttribute("aria-checked") === "false", {}, card);
+    const during = await page.evaluate((sel) => ({ memo: document.querySelector(sel + " textarea.ouiin").value, focused: document.activeElement === document.querySelector(sel + " textarea.ouiin") }), card);
+    const typed = await until(() => host.kept(me.id, "op")[n2], "the memo's op frame");
+    ok("[live card] typed text waits for the keys to stop (400 ms), stays on screen and focused over the host's change, then goes out on top of it",
+      early && during.memo === "오전 빛이 좋은 공간으로 확인" && during.focused && typed.body.value.$memo === "오전 빛이 좋은 공간으로 확인" && typed.body.value.$done.concept === false && typed.body.value.$done.props === true,
+      JSON.stringify(during) + " → " + JSON.stringify(typed.body.value.$memo));
+    // the buttons that stay on this page: a link opens only as http or https, a copy goes to the clipboard, neither sends a frame
+    await page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return null; }; });
+    const n3 = host.kept(me.id, "op").length;
+    await tap(page, `${card} button.ouib`, 3);
+    await tap(page, `${card} button.ouib`, 4);
+    await tap(page, `${card} button.ouib`, 2);
+    await sleep(300);
+    const opened = await page.evaluate(() => window.__opened);
+    ok("[live card] @OpenUrl opens an https address and drops a javascript: one; @CopyToClipboard says so; none sends a frame",
+      opened.join() === "https://example.com/ref" && await page.evaluate(() => [...document.querySelectorAll(".toast")].some((t) => /복사/.test(t.textContent))) && host.kept(me.id, "op").length === n3,
+      `${opened.join(" ") || "nothing opened"}; ${host.kept(me.id, "op").length - n3} frames`);
     await page.click('button[aria-label="화면에 맞추기"]');
     await calm(page);
     await qa(page, "23-live-card-dark", "dark");
@@ -1010,9 +1063,9 @@ try {
     await qa(page, "24-live-card-light", "light");
     // the document view draws the same card read only
     await page.click('.hd [data-view="doc"]');
-    await page.waitForFunction(() => document.querySelector(".docv").checkVisibility() && !!document.querySelector(".docv .blk .a2"));
-    ok("[live card] the document view draws the card", await page.evaluate(() => !!document.querySelector(".docv .blk .a2")));
-    await page.evaluate(() => document.querySelector(".docv .blk .a2").closest(".blk").scrollIntoView({ block: "start" })); // the document view scrolls; the card is near its end
+    await page.waitForFunction(() => document.querySelector(".docv").checkVisibility() && !!document.querySelector(".docv .blk .oui .ouichk"));
+    ok("[live card] the document view draws the card read only", await page.evaluate(() => { const b = [...document.querySelectorAll(".docv .oui .ouichk, .docv .oui .ouiin")]; return b.length > 0 && b.every((x) => x.disabled); }));
+    await page.evaluate(() => document.querySelector(".docv .blk .oui").closest(".blk").scrollIntoView({ block: "start" })); // the document view scrolls; the card is near its end
     await qa(page, "26-live-card-doc-light", "light", 20);
     await page.click('.hd [data-view="board"]');
     await page.waitForFunction(() => document.querySelector(".plate").checkVisibility());
@@ -1028,8 +1081,20 @@ try {
     await sleep(300);
     const sentByViewer = host.frames.filter((f) => f.clientId === watcher.id && f.channel !== "chat");
     ok("[live card] a view link shows the card and sends no frame", v1 && v1.head === first.head && sentByViewer.length === 0, `frames from the view link: ${sentByViewer.map((f) => f.channel).join(", ") || "none"}`);
-    left("[live card] a view link's controls are all off and pressing one sends nothing", "the controls are not drawn yet");
+    await tap(viewer.page, `${card} .ouichk`);
+    await tap(viewer.page, `${card} .ouichip`);
+    await tap(viewer.page, `${card} button.ouib`, 1);
+    await sleep(300);
+    const sentAfter = host.frames.filter((f) => f.clientId === watcher.id && f.channel !== "chat");
+    ok("[live card] a view link shows the values with every control off (the AI and the setting buttons too), and pressing one sends no frame",
+      v1.off && v1.memo === "오전 빛이 좋은 공간으로 확인" && v1.wipeOff === true && v1.copyOff === false && v1.goOff === false && sentAfter.length === 0, JSON.stringify([v1.off, v1.memo, v1.wipeOff, v1.copyOff, sentAfter.length]));
     await qa(viewer.page, "25-live-card-view-dark", "dark");
+    // a button that sets a value works for the edit link: the memo is cleared and the view link follows
+    const n4 = host.kept(me.id, "op").length;
+    await tap(page, `${card} button.ouib`, 1);
+    const wiped = await until(() => host.kept(me.id, "op")[n4], "the clear button's op frame");
+    await viewer.page.waitForFunction((sel) => document.querySelector(sel + " textarea.ouiin").value === "", { timeout: 5000 }, card);
+    ok("[live card] @Set from a button is sent as ui.state ($memo empty) and the view link follows", wiped.body.field === "ui.state" && wiped.body.value.$memo === "" && wiped.body.value.$done.props === true, JSON.stringify(wiped.body.value.$memo));
     const refused = host.frames.filter((f) => !f.kept);
     ok("[live card] the host kept every frame the edit link sent", refused.length === 0, refused.map((f) => `${f.channel}: ${f.reason}`).join(", ") || `${host.kept(me.id, "op").length} ops`);
     quiet("live card, edit link", host, log, host.key);
