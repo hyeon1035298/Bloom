@@ -1,8 +1,10 @@
 // The OpenUI Lang conformance fixtures (third_party/OpenUI/fixtures/1.0) against the live cards' JS core as
 // viewer.html carries it, by the rules of the C# fixture runner: all Level 1 cases (program, streaming, editing,
-// validation) and the Level 2 cases (interactions.json, with minimal Form, Input and Button test renderers), less the
-// ones Board/OpenUi/Vectors/skips.json leaves out with a reason. verify_viewer.mjs runs it; `node verify_openui.mjs`
-// runs it alone and prints one line per failure and a summary (exit 0 only when every case not skipped passes).
+// validation) and the Level 2 cases (interactions.json, with minimal Form, field and Button test renderers), less the
+// ones Board/OpenUi/Vectors/skips.json leaves out with a reason. The same runner takes Bloom's own vectors
+// (Board/OpenUi/Vectors/bloom-board) with Bloom's library and its function, none skipped. verify_viewer.mjs runs both;
+// `node verify_openui.mjs` runs them alone and prints one line per failure and a summary (exit 0 only when every
+// case not skipped passes).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +14,14 @@ import vm from "node:vm";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_FIXTURES = join(HERE, "..", "..", "..", "..", "third_party", "OpenUI", "fixtures", "1.0");
 const DEFAULT_SKIPS = join(HERE, "..", "OpenUi", "Vectors", "skips.json");
+const DEFAULT_VECTORS = join(HERE, "..", "OpenUi", "Vectors", "bloom-board");
+
+/** What the fixtures' test library says about its components, as the C# runner's test traits do. */
+const TEST_TRAITS = {
+  forms: { Form: "name" },
+  fields: { Input: { name: "name", value: "value" }, Select: { name: "name", value: "value" } },
+  actions: { Button: { action: "action", label: "label", defaultToAssistant: true } },
+};
 
 /** The core as viewer.html carries it (62-openui-core.js up to the next file), run in this process. */
 export function loadOpenUi(html) {
@@ -20,6 +30,19 @@ export function loadOpenUi(html) {
   return new vm.Script(`(() => {\n"use strict";\n${html.slice(core, next)}\nreturn OpenUi;\n})()`, {
     filename: "viewer.html#openui",
   }).runInThisContext();
+}
+
+/** The core with Bloom's library and its function, as viewer.html carries them: { OpenUi, LiveCardLibrary }. */
+export function loadBloomOpenUi(html) {
+  const section = (marker) => {
+    const start = html.indexOf(marker), end = html.indexOf("\n/* ---- ", start + 10);
+    if (start < 0 || end < 0) throw new Error(`viewer.html holds no ${marker}`);
+    return html.slice(start, end);
+  };
+  return new vm.Script(
+    `(() => {\n"use strict";\n${section("/* ---- OPENUI_LIBRARY from Board/OpenUi/Library ---- */")}\n${section("/* ---- 61-livecard-library.js ---- */")}\n${section("/* ---- 62-openui-core.js ---- */")}\nreturn { OpenUi, LiveCardLibrary };\n})()`,
+    { filename: "viewer.html#bloom-openui" },
+  ).runInThisContext();
 }
 
 const json = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
@@ -71,10 +94,11 @@ function listSubdirs(dir) {
     .sort();
 }
 
-/** Minimal test renderer for Form, Input, and Button, keyed by statementId. */
-function mountTestHandlers(OpenUi, session) {
+/** Minimal test renderer for the forms, fields and buttons the traits name, keyed by statementId. */
+function mountTestHandlers(OpenUi, session, traits) {
   const clicks = new Map();
   const inputs = new Map();
+  const has = (table, type) => Object.prototype.hasOwnProperty.call(table ?? {}, type);
 
   function visit(node, formName) {
     if (Array.isArray(node)) {
@@ -84,26 +108,27 @@ function mountTestHandlers(OpenUi, session) {
     if (!OpenUi.isNode(node)) return;
     const p = node.props;
     const id = node.statementId;
-    switch (node.type) {
-      case "Form":
-        visit(p.children, p.name);
-        return;
-      case "Input":
-        if (id) {
-          inputs.set(id, (text) => {
-            if (OpenUi.isBinding(p.value)) session.setBinding(p.value, text);
-            else session.setField(formName, p.name, text, "input");
-          });
-        }
-        return;
-      case "Button":
-        if (id) {
-          clicks.set(id, () => session.trigger(node));
-        }
-        return;
-      default:
-        for (const v of Object.values(p)) visit(v, formName);
+
+    if (has(traits.forms, node.type)) {
+      const nextForm = p[traits.forms[node.type]] ?? formName;
+      for (const v of Object.values(p)) visit(v, nextForm);
+      return;
     }
+    if (has(traits.fields, node.type)) {
+      const trait = traits.fields[node.type];
+      if (id) {
+        inputs.set(id, (value) => {
+          if (OpenUi.isBinding(p[trait.value])) session.setBinding(p[trait.value], value);
+          else session.setField(formName, p[trait.name], value, node.type.toLowerCase());
+        });
+      }
+      return;
+    }
+    if (has(traits.actions, node.type)) {
+      if (id) clicks.set(id, () => session.trigger(node));
+      return;
+    }
+    for (const v of Object.values(p)) visit(v, formName);
   }
 
   visit(session.root, undefined);
@@ -168,7 +193,7 @@ function runLevel1Case(OpenUi, library, id, files, skipMap) {
   return diffs;
 }
 
-function runLevel2Case(OpenUi, library, programText, interactionSpec) {
+function runLevel2Case(OpenUi, library, traits, programText, interactionSpec) {
   const { interactions: steps, expected } = interactionSpec;
   const session = OpenUi.open(library, programText);
   const events = [];
@@ -179,12 +204,12 @@ function runLevel2Case(OpenUi, library, programText, interactionSpec) {
     const step = steps[i];
     if ("tool" in step) continue;
 
-    const { clicks, inputs } = mountTestHandlers(OpenUi, session);
+    const { clicks, inputs } = mountTestHandlers(OpenUi, session, traits);
     if ("type" in step) {
       const [id, text] = step.type;
       const handler = inputs.get(id);
       if (!handler) {
-        diffs.push(`step ${i}: no Input rendered for "${id}"`);
+        diffs.push(`step ${i}: no field rendered for "${id}"`);
         break;
       }
       handler(text);
@@ -217,6 +242,11 @@ function runLevel2Case(OpenUi, library, programText, interactionSpec) {
     }
   }
 
+  // Bloom's extension: the tree as it renders after the last step.
+  if (expected.root !== undefined && !same(expected.root, session.summarize().root)) {
+    diffs.push(`root: expected ${JSON.stringify(expected.root)}, got ${JSON.stringify(session.summarize().root)}`);
+  }
+
   if (expected.toolCalls !== undefined && !same(expected.toolCalls, toolCalls)) {
     diffs.push(`toolCalls: expected ${JSON.stringify(expected.toolCalls)}, got ${JSON.stringify(toolCalls)}`);
   }
@@ -240,7 +270,21 @@ export function runFixtures(OpenUi, fixturesPath = DEFAULT_FIXTURES, skipsPath =
   const library = OpenUi.loadLibrary(libraryJson, {
     Upper: ({ text }) => String(text ?? "").toUpperCase(),
   });
+  return runCases(OpenUi, library, TEST_TRAITS, fixturesDir, skipMap);
+}
 
+/** Runs Bloom's vectors with Bloom's library and function (`loadBloomOpenUi`), none skipped; the core must also leave Object.prototype as it was. */
+export function runBloomVectors({ OpenUi, LiveCardLibrary }, vectorsPath = DEFAULT_VECTORS) {
+  const prototypeBefore = Object.getOwnPropertyNames(Object.prototype).sort();
+  const library = OpenUi.loadLibrary(LiveCardLibrary.spec, LiveCardLibrary.functions);
+  const result = runCases(OpenUi, library, LiveCardLibrary.spec.traits, resolve(vectorsPath), new Map());
+  if (!same(prototypeBefore, Object.getOwnPropertyNames(Object.prototype).sort())) {
+    result.failures.push("FAIL [prototype]: Object.prototype gained or lost keys while the vectors ran");
+  }
+  return result;
+}
+
+function runCases(OpenUi, library, traits, fixturesDir, skipMap) {
   let level1Total = 0;
   let level1Passed = 0;
   let level2Total = 0;
@@ -283,6 +327,7 @@ export function runFixtures(OpenUi, fixturesPath = DEFAULT_FIXTURES, skipsPath =
             const diffs = runLevel2Case(
               OpenUi,
               library,
+              traits,
               files["input.oui"],
               JSON.parse(files["interactions.json"]),
             );
@@ -301,12 +346,17 @@ export function runFixtures(OpenUi, fixturesPath = DEFAULT_FIXTURES, skipsPath =
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  const result = runFixtures(loadOpenUi(readFileSync(join(HERE, "viewer.html"), "utf8")), process.argv[2] || DEFAULT_FIXTURES, process.argv[3] || DEFAULT_SKIPS);
-  for (const line of result.failures) console.log(line);
-  console.log(`level 1: ${result.level1Passed}/${result.level1Total}`);
-  console.log(`level 2: ${result.level2Passed}/${result.level2Total}`);
-  for (const s of result.skipped) {
-    console.log(`skipped [${s.level}] ${s.case}: ${s.reason}`);
+  const html = readFileSync(join(HERE, "viewer.html"), "utf8");
+  const suites = [
+    ["OpenUI fixtures", runFixtures(loadOpenUi(html), process.argv[2] || DEFAULT_FIXTURES, process.argv[3] || DEFAULT_SKIPS)],
+    ["Bloom vectors", runBloomVectors(loadBloomOpenUi(html), process.argv[4] || DEFAULT_VECTORS)],
+  ];
+  for (const [name, result] of suites) {
+    for (const line of result.failures) console.log(line);
+    console.log(`${name}: level 1 ${result.level1Passed}/${result.level1Total}, level 2 ${result.level2Passed}/${result.level2Total}`);
+    for (const s of result.skipped) {
+      console.log(`skipped [${s.level}] ${s.case}: ${s.reason}`);
+    }
   }
-  process.exitCode = result.failures.length === 0 ? 0 : 1;
+  process.exitCode = suites.every(([, result]) => result.failures.length === 0) ? 0 : 1;
 }

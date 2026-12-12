@@ -1,0 +1,9 @@
+{
+  "root": null,
+  "errors": [
+    { "code": "depth-limit" }
+  ],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

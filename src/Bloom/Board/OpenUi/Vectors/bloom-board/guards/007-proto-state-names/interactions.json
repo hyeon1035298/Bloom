@@ -1,0 +1,13 @@
+{
+  "interactions": [
+    { "click": "btn" }
+  ],
+  "expected": {
+    "events": [],
+    "state": {
+      "$__proto__": "p2",
+      "$constructor": "c2",
+      "$prototype": "pr2"
+    }
+  }
+}

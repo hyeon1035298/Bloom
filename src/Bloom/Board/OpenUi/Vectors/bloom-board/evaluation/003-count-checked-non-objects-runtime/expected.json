@@ -1,0 +1,36 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Table",
+          "props": {
+            "columns": [
+              {
+                "type": "Col",
+                "props": {
+                  "label": "vals",
+                  "data": [null, null, null, null]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "errors": [
+    { "code": "runtime-error", "statementId": "rArr" },
+    { "code": "runtime-error", "statementId": "rNum" }
+  ],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false,
+  "state": {
+    "$vNull": null,
+    "$vArr": [true, true],
+    "$vNum": 42,
+    "$missing": null
+  }
+}

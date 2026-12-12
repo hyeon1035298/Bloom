@@ -1,0 +1,8 @@
+root = Stack([Table([Col("vals", [rNull, rArr, rNum, rUnset])])])
+$vNull = null
+$vArr = [true, true]
+$vNum = 42
+rNull = @CountChecked($vNull)
+rArr = @CountChecked($vArr)
+rNum = @CountChecked($vNum)
+rUnset = @CountChecked($missing)

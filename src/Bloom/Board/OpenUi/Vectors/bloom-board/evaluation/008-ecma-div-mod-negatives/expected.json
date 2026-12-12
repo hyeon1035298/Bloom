@@ -1,0 +1,46 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Table",
+          "props": {
+            "columns": [
+              {
+                "type": "Col",
+                "props": {
+                  "label": "math",
+                  "data": [
+                    -3.5,
+                    -3.5,
+                    3.5,
+                    -3,
+                    -1,
+                    1,
+                    -1,
+                    "0",
+                    0,
+                    0,
+                    -4,
+                    -3,
+                    -1,
+                    -2,
+                    3,
+                    -3,
+                    "0",
+                    7
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

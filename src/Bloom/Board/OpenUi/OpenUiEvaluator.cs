@@ -56,11 +56,12 @@ internal sealed class OpenUiEvaluator
         }
     }
 
-    private void Report(string message)
+    /// Reports a runtime error under the statement the failing call is written in, or else the component's.
+    private void Report(string message, string? writtenIn = null)
     {
         Errors.Add(new OpenUiError(OpenUiErrorCodes.SourceRuntime, OpenUiErrorCodes.RuntimeError,
             _component is null ? message : $"Evaluating prop \"{_prop}\" on {_component} failed: {message}",
-            _statementId, _component, Hint: _component is null ? null : $"Check the expression used for prop \"{_prop}\""));
+            writtenIn ?? _statementId, _component, Hint: _component is null ? null : $"Check the expression used for prop \"{_prop}\""));
     }
 
     // Components
@@ -103,6 +104,9 @@ internal sealed class OpenUiEvaluator
     /// gets values only.
     private OpenUiValue Prop(OpenUiValue value, bool bindable)
     {
+        // A statement referenced twice at every level shares its value, so walking it doubles at every level: each
+        // value visited counts as a step.
+        _budget.Step();
         switch (value.Kind)
         {
             case OpenUiValueKind.Expression:
@@ -188,7 +192,11 @@ internal sealed class OpenUiEvaluator
                 return OpenUiValue.Array(items);
             case OpenUiAstKind.Object:
                 var fields = new OrderedDictionary<string, OpenUiValue>(StringComparer.Ordinal);
-                foreach (var (key, entry) in node.Entries) fields[key] = Eval(entry);
+                foreach (var (key, entry) in node.Entries)
+                {
+                    var field = Eval(entry);
+                    if (!OpenUiValue.IsForbiddenKey(key)) fields[key] = field;
+                }
                 return OpenUiValue.Object(fields);
             case OpenUiAstKind.Call:
                 return Call(node);
@@ -335,11 +343,11 @@ internal sealed class OpenUiEvaluator
 
     /// Checks a value against a schema and reports each violation. Strict: any violation makes it invalid (null),
     /// even where a default could step in.
-    private OpenUiValue? Check(OpenUiValue value, System.Text.Json.Nodes.JsonNode? schema, string name, string path, bool strict)
+    private OpenUiValue? Check(OpenUiValue value, System.Text.Json.Nodes.JsonNode? schema, OpenUiAst call, string path, bool strict)
     {
         var issues = new OpenUiIssues(null, false);
-        var checkedValue = OpenUiSchema.Validate(value, schema, name, path, issues);
-        foreach (var e in issues.Errors) Report($"@{name}: {e.Message}");
+        var checkedValue = OpenUiSchema.Validate(value, schema, call.Name, path, issues);
+        foreach (var e in issues.Errors) Report($"@{call.Name}: {e.Message}", call.WrittenIn);
         return strict && issues.Errors.Count > 0 ? null : checkedValue;
     }
 
@@ -347,7 +355,7 @@ internal sealed class OpenUiEvaluator
     {
         var raw = CallArgs(node, def);
         if (MissesRequired(raw, def)) return OpenUiValue.Null;
-        if (Check(OpenUiValue.Object(raw), def.ParamsSchema, node.Name, "", false) is not { } args) return OpenUiValue.Null;
+        if (Check(OpenUiValue.Object(raw), def.ParamsSchema, node, "", false) is not { } args) return OpenUiValue.Null;
         OpenUiValue result;
         try
         {
@@ -355,11 +363,11 @@ internal sealed class OpenUiEvaluator
         }
         catch (Exception e) when (e is not OpenUiLimitException)
         {
-            Report($"@{node.Name} threw: {e.Message}");
+            Report($"@{node.Name} threw: {e.Message}", node.WrittenIn);
             return OpenUiValue.Null;
         }
         if (def.Returns is null) return result;
-        return Check(result, def.Returns, node.Name, "/returns", false) ?? OpenUiValue.Null;
+        return Check(result, def.Returns, node, "/returns", false) ?? OpenUiValue.Null;
     }
 
     /// A custom action is a plan of one step; any invalid argument gives an empty plan, even an optional one with a
@@ -368,7 +376,7 @@ internal sealed class OpenUiEvaluator
     {
         var args = CallArgs(node, def);
         if (MissesRequired(args, def)) return [];
-        if (Check(OpenUiValue.Object(args), def.ParamsSchema, node.Name, "", true) is not { } checkedArgs) return [];
+        if (Check(OpenUiValue.Object(args), def.ParamsSchema, node, "", true) is not { } checkedArgs) return [];
         return [new OpenUiActionStep { Kind = OpenUiActionStepKind.Custom, Name = node.Name, Params = checkedArgs.Fields }];
     }
 

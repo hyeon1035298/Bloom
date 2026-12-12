@@ -53,9 +53,9 @@ internal static class OpenUiRules
                 return text.Length <= length ? null : $"Must be no more than {OpenUiCoercion.NumberToString(length)} characters";
             case "pattern":
                 if (text is null || arg.AsString() is not { } pattern) return null;
-                // A refused or invalid pattern checks nothing; a value too long to test, or a match that runs out
-                // of time, fails.
-                return OpenUiRegexGuard.Test(pattern, text) == false ? "Invalid format" : null;
+                // A refused or invalid pattern, a value too long to test and a match that runs out of time all fail,
+                // so a pattern the guard will not run never lets a value through.
+                return OpenUiRegexGuard.Test(pattern, text) == true ? null : "Invalid format";
             default:
                 return null;
         }

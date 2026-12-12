@@ -1,0 +1,22 @@
+{
+  "interactions": [
+    { "type": ["email", "ada@example.com"] },
+    { "type": ["fullName", "Ada Lovelace"] },
+    { "click": "submit" }
+  ],
+  "expected": {
+    "events": [
+      {
+        "type": "continue_conversation",
+        "humanFriendlyMessage": "Submit application",
+        "formName": "signup",
+        "formState": {
+          "signup": {
+            "email": { "value": "ada@example.com", "componentType": "input" },
+            "fullName": { "value": "Ada Lovelace", "componentType": "input" }
+          }
+        }
+      }
+    ]
+  }
+}

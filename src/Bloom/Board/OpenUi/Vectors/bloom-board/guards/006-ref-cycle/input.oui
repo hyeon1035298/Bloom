@@ -1,0 +1,5 @@
+root = Stack([a, TextContent("val:" + x)])
+a = Card([b])
+b = Card([a])
+x = y + 1
+y = x + 1

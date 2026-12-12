@@ -1,0 +1,2 @@
+root = Stack([Table([Col("own", [own.__proto__, own.constructor, own.prototype])])])
+own = { __proto__: "o1", constructor: "o2", prototype: "o3" }

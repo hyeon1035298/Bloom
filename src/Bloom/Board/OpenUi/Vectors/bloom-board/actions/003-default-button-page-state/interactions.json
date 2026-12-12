@@ -1,0 +1,22 @@
+{
+  "interactions": [
+    { "type": ["note", "check contrast"] },
+    { "click": "ask" }
+  ],
+  "expected": {
+    "events": [
+      {
+        "type": "continue_conversation",
+        "humanFriendlyMessage": "Ask Bloom",
+        "formName": null,
+        "formState": {
+          "$mode": "draft",
+          "note": { "value": "check contrast", "componentType": "input" }
+        }
+      }
+    ],
+    "state": {
+      "$mode": "draft"
+    }
+  }
+}

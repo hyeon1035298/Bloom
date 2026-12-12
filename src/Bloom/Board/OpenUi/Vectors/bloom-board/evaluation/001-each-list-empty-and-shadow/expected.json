@@ -1,0 +1,86 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Stack",
+          "props": {
+            "children": [
+              { "type": "TextContent", "props": { "text": "Alpha" } },
+              { "type": "TextContent", "props": { "text": "Beta" } }
+            ]
+          }
+        },
+        {
+          "type": "Stack",
+          "props": {
+            "children": []
+          }
+        },
+        {
+          "type": "Stack",
+          "props": {
+            "children": []
+          }
+        },
+        {
+          "type": "TextContent",
+          "props": {
+            "text": "outer"
+          }
+        },
+        {
+          "type": "Table",
+          "props": {
+            "columns": [
+              {
+                "type": "Col",
+                "props": {
+                  "label": "pairs",
+                  "data": [[10, 20], [30]]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "Buttons",
+          "props": {
+            "buttons": [
+              {
+                "type": "Button",
+                "props": {
+                  "label": "Alpha",
+                  "action": {
+                    "actions": [
+                      { "action": "Set", "args": ["$picked", "a"] }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "Button",
+                "props": {
+                  "label": "Beta",
+                  "action": {
+                    "actions": [
+                      { "action": "Set", "args": ["$picked", "b"] }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false,
+  "state": {
+    "$picked": ""
+  }
+}

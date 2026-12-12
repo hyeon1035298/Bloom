@@ -1,0 +1,6 @@
+root = Stack([Table([Col("counts", [a, b, c, d])])])
+$m = { x: true, y: false, z: true }
+a = @CountChecked({ a: true, b: true })
+b = @CountChecked({ a: false, b: false })
+c = @CountChecked({})
+d = @CountChecked($m)

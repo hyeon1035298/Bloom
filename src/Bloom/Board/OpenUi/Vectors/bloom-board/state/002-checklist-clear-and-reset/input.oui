@@ -1,0 +1,11 @@
+root = Stack([bar, list, btns])
+$done = { a: true, b: false, c: true }
+bar = Progress(@CountChecked($done), 3, "Tasks")
+list = CheckBoxGroup("done", [c1, c2, c3], null, $done)
+c1 = CheckBoxItem("Alpha", "", "a")
+c2 = CheckBoxItem("Beta", "", "b")
+c3 = CheckBoxItem("Gamma", "", "c")
+btns = Buttons([report, clear, reset])
+report = Button("Report", @ToAssistant("done=" + @CountChecked($done), @CountChecked($done)))
+clear = Button("Clear", @Set($done, {}))
+reset = Button("Reset", @Reset($done))

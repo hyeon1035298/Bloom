@@ -1,0 +1,32 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Card",
+          "props": {
+            "children": [
+              {
+                "type": "Card",
+                "props": {
+                  "children": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "TextContent",
+          "props": {
+            "text": "val:2"
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": ["a", "x"],
+  "orphans": [],
+  "incomplete": false
+}

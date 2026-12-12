@@ -1,0 +1,58 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Buttons",
+          "props": {
+            "buttons": [
+              {
+                "type": "Button",
+                "props": {
+                  "label": "Copy literal",
+                  "action": {
+                    "actions": [
+                      { "action": "CopyToClipboard", "args": ["hello"] }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "Button",
+                "props": {
+                  "label": "Copy code",
+                  "action": {
+                    "actions": [
+                      { "action": "Set", "args": ["$copied", true] },
+                      { "action": "CopyToClipboard", "args": ["BLOOM-2026"] }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "Button",
+                "props": {
+                  "label": "Open docs",
+                  "action": {
+                    "actions": [
+                      { "action": "OpenUrl", "args": ["https://example.com/docs"] }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false,
+  "state": {
+    "$code": "BLOOM-2026",
+    "$copied": false
+  }
+}

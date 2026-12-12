@@ -1,0 +1,6 @@
+root = Stack([Buttons([copyLit, copyState, visit])])
+$code = "BLOOM-2026"
+$copied = false
+copyLit = Button("Copy literal", @CopyToClipboard("hello"))
+copyState = Button("Copy code", Action([@Set($copied, true), @CopyToClipboard($code)]))
+visit = Button("Open docs", @OpenUrl("https://example.com/docs"))

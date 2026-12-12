@@ -1,0 +1,32 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Table",
+          "props": {
+            "columns": [
+              {
+                "type": "Col",
+                "props": {
+                  "label": "vals",
+                  "data": [null, null, null, null]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "errors": [
+    { "code": "null-required", "statementId": "lNull" },
+    { "code": "type-mismatch", "statementId": "lArr" },
+    { "code": "type-mismatch", "statementId": "lNum" },
+    { "code": "missing-required", "statementId": "lMiss" }
+  ],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

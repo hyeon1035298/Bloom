@@ -1,0 +1,67 @@
+{
+  "cases": [
+    {
+      "rules": {
+        "pattern": "^[a-z]{2,5}$"
+      },
+      "value": "abc",
+      "valid": true
+    },
+    {
+      "rules": {
+        "pattern": "^[a-z]{2,5}$"
+      },
+      "value": "123",
+      "valid": false
+    },
+    {
+      "rules": {
+        "pattern": "^[a-z]{2,5}$"
+      },
+      "value": "",
+      "valid": true
+    },
+    {
+      "rules": {
+        "pattern": "^(a+)+$"
+      },
+      "value": "aaaaaaaaaa",
+      "valid": false
+    },
+    {
+      "rules": {
+        "pattern": "^(a+)+$"
+      },
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaa!",
+      "valid": false
+    },
+    {
+      "rules": {
+        "pattern": "^(a*)*$"
+      },
+      "value": "aaa",
+      "valid": false
+    },
+    {
+      "rules": {
+        "pattern": "^([a-z]+)+$"
+      },
+      "value": "hello",
+      "valid": false
+    },
+    {
+      "rules": {
+        "pattern": "^(a+){2,}$"
+      },
+      "value": "aaaa",
+      "valid": false
+    },
+    {
+      "rules": {
+        "pattern": "^aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$"
+      },
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": false
+    }
+  ]
+}

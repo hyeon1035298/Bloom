@@ -1,0 +1,7 @@
+root = Stack([frm])
+frm = Form("signup", Buttons([submit]), [f1, f2])
+f1 = FormControl("Email", email)
+f2 = FormControl("Full name", fullName)
+email = Input("email", "you@example.com")
+fullName = Input("fullName", "Your name")
+submit = Button("Submit application")

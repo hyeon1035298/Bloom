@@ -1,0 +1,5 @@
+root = Stack([Table([Col("vals", [lNull, lArr, lNum, lMiss])])])
+lNull = @CountChecked(null)
+lArr = @CountChecked([true, true])
+lNum = @CountChecked(42)
+lMiss = @CountChecked()
