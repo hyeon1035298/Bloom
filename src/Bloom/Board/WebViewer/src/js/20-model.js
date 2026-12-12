@@ -177,7 +177,7 @@ function stampOf(clock, name) {
   return st ? { h: toBig(st.h), a: str(st.a) } : { h: 0n, a: "" };
 }
 
-/** What a card is called in lists, mentions and the dock. */
+/** What a card is called in lists, mentions and the work card. */
 function cardTitle(item, view) {
   const index = () => { let n = 0; for (const it of view.items) { if (it.kind === item.kind) n++; if (it.id === item.id) break; } return n; };
   const first = (t) => { const line = str(t).split(/\r?\n/).map((x) => x.trim()).find(Boolean) || ""; return Array.from(line).slice(0, 28).join(""); };

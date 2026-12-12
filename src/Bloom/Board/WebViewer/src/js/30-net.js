@@ -28,7 +28,7 @@ function dirty(...what) {
 function setPhase(phase, reason) {
   S.phase = phase;
   if (reason !== undefined) S.endReason = reason;
-  dirty("gate", "header", "tools", "dock", "chat", "board");
+  dirty("gate", "header", "tools", "work", "chat", "board");
 }
 
 function wsUrl() {
@@ -159,7 +159,7 @@ async function onSealed(f) {
       hlc.receive(op.hlc);
       if (S.reducer.apply(op)) changed = true;
     }
-    if (changed) dirty("board", "dock", "chat");
+    if (changed) dirty("board", "work", "chat");
   } else if (channel === "chat") {
     if (!body || typeof body !== "object" || (!fromHost && body.authorId !== from)) return;
     addChat(body, fromHost ? "host" : from, true);
@@ -167,7 +167,7 @@ async function onSealed(f) {
     const lease = isObj(body.lease) ? body.lease : null;
     if (!str(body.itemId) || !lease || (!fromHost && lease.actorId !== from)) return;
     S.leases.set(body.itemId, { actorId: str(lease.actorId), nick: peerNick(from) || cleanText(lease.nickname, 32), until: Math.min(num(lease.leaseUntilUtcMs), Date.now() + LEASE_MAX_MS) });
-    dirty("board", "dock");
+    dirty("board", "work");
   } else if (channel === "cursor") {
     if (from === S.clientId || !Number.isFinite(body.x) || !Number.isFinite(body.y)) return;
     S.cursors.set(from, { x: body.x, y: body.y, at: Date.now() });
@@ -247,7 +247,7 @@ function commit(channel, ops) {
   if (!allowed || !S.reducer) return false;
   if (channel === "review" && ops.some((o) => !REVIEW_KINDS.has(o.kind))) return false;
   for (const op of ops) { S.reducer.apply(op); sendSealed(channel, opJson(op)); }
-  dirty("board", "dock", "chat");
+  dirty("board", "work", "chat");
   return true;
 }
 function sendChat(text, mentionItemId) {

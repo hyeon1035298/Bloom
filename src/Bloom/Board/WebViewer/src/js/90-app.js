@@ -1,5 +1,6 @@
-// The page: the fixed screen (40px header, board plate, tool pill, dock), the gate in front of it (nickname, PIN,
-// waiting room, endings), and start-up — where the key is taken out of the address and kept in memory only.
+// The page: the fixed screen (40px header, board plate, tool pill, the floating work card and chat), the gate in front
+// of it (nickname, PIN, waiting room, endings), and start-up — where the key is taken out of the address and kept in
+// memory only.
 function buildApp() {
   const app = $("#app");
   D.app = app;
@@ -12,7 +13,7 @@ function buildApp() {
   D.avs = h("div.avs");
   D.markBtn = h("button.tgl.hide-s", { type: "button", onclick: () => { U.markup = !U.markup; U.openPin = null; dirty("layout", "header", "board"); } });
   D.themeBtn = h("button.ib", { type: "button", onclick: () => setTheme(U.theme === "dark" ? "light" : "dark") });
-  D.chatBtn = h("button.tgl", { type: "button", onclick: () => { if (U.dockOpen && U.dockTab === "chat") U.dockOpen = false; else { U.dockOpen = true; U.dockTab = "chat"; } dirty("layout", "header", "dock"); } });
+  D.chatBtn = h("button.tgl", { type: "button", onclick: () => setChatOpen(!U.chatOpen) });
   const header = h("header.hd", D.title, D.viewSeg, h("span.vr.hide-s"), D.e2e, D.role, h("span.grow"), D.avs, h("span.vr.hide-s", { style: { margin: "0 6px 0 10px" } }), D.markBtn, D.themeBtn, D.chatBtn);
 
   D.grid = h("div.grid");
@@ -42,19 +43,15 @@ function buildApp() {
   D.plate.addEventListener("drop", (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); const p = toBoard(e.clientX, e.clientY); addImages(e.dataTransfer.files, p.x, p.y); });
   D.doc = h("main.docv", { hidden: true, "aria-label": "문서 보기" });
 
-  D.dockTabs = h("div.seg.fill", { role: "tablist", "aria-label": "도크" },
-    h("button", { type: "button", role: "tab", data: { tab: "work" }, onclick: () => { U.dockTab = "work"; dirty("dock", "header"); } }, "작업 카드"),
-    h("button", { type: "button", role: "tab", data: { tab: "chat" }, onclick: () => { U.dockTab = "chat"; dirty("dock", "header"); } }, "채팅"));
   D.work = h("div.dbody");
-  D.dock = h("aside.dockp", { "aria-label": "작업 카드와 채팅" },
-    h("div.dtop", D.dockTabs, h("button.ib", { type: "button", "aria-label": "도크 접기", title: "도크 접기", html: ic("collapse", 15), onclick: () => { U.dockOpen = false; dirty("layout", "header", "dock"); } })),
-    D.work, buildChatPane());
+  D.workc = h("aside.workc", { "aria-label": "작업 카드", hidden: true }, D.work);
   D.filePick = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true, hidden: true, "aria-hidden": "true", tabindex: "-1",
     onchange: (e) => { const r = plateRect(), p = toBoard(r.left + r.width / 2 - 160, r.top + r.height / 2 - 140); addImages(e.target.files, p.x, p.y); e.target.value = ""; } });
   D.toasts = h("div.toasts", { style: { top: "52px" }, role: "status", "aria-live": "polite" });
   $("#float").appendChild(D.toasts);
-  append(app, [header, D.plate, D.doc, D.dock, D.filePick]);
+  append(app, [header, D.plate, D.doc, D.workc, buildChat(), D.filePick]);
   new ResizeObserver(() => placePopovers()).observe(D.plate);
+  new ResizeObserver(() => placeWork()).observe(D.workc); // its height follows what it shows
 }
 function setView(v) { U.view = v; U.openPin = null; closeComposer(); dirty("layout", "header", "board"); }
 function setTheme(t) {
@@ -83,7 +80,7 @@ function renderAll(f) {
   if (f.has("board")) { renderBoard(); renderDoc(); }
   else if (f.has("sel")) renderSelection();
   if (f.has("cursors") || f.has("board")) renderCursors();
-  if (f.has("dock") || f.has("chat") || f.has("layout") || f.has("sel")) renderDock();
+  if (f.has("work") || f.has("chat") || f.has("layout") || f.has("sel")) { renderChatWindow(); renderWork(); } // the chat first: the work card keeps clear of it
 }
 /** Takes every drawn piece of the board out of the page: after a rejection, a revocation or the share ending, nothing
  *  of the board is left behind the gate, in the DOM, as a decrypted file or as a decrypted font in document.fonts. */
@@ -131,7 +128,7 @@ function renderHeader() {
   D.themeBtn.title = U.theme === "dark" ? "밝은 화면으로" : "어두운 화면으로";
   D.themeBtn.setAttribute("aria-label", D.themeBtn.title);
   clear(D.themeBtn).append(icon(U.theme === "dark" ? "sun" : "moon", 16));
-  const chatOn = U.dockOpen && U.dockTab === "chat";
+  const chatOn = U.chatOpen;
   D.chatBtn.setAttribute("aria-pressed", String(chatOn));
   D.chatBtn.title = chatOn ? "채팅 닫기" : "채팅 열기";
   clear(D.chatBtn).append(icon("chat", 15), "채팅", S.unread && !chatOn ? h("i.unread", { title: `새 메시지 ${S.unread}개` }) : "");
@@ -254,8 +251,8 @@ function onLive(first) {
   for (const m of Object.values(cache)) { for (const c of m.values()) c.el.remove(); m.clear(); }
   workSig = ""; chatSig = ""; footSig = ""; docSig = "";
   S.snapSeq = (S.snapSeq || 0) + 1;
-  if (first) { U.tool = "select"; if (innerWidth <= 860) U.dockOpen = false; }
-  dirty("gate", "layout", "header", "tools", "board", "dock", "chat");
+  if (first) U.tool = "select";
+  dirty("gate", "layout", "header", "tools", "board", "work", "chat");
   if (first) requestAnimationFrame(() => requestAnimationFrame(() => fitView(false)));
   else requestAnimationFrame(() => applyView(false));
 }
@@ -263,7 +260,7 @@ function onLive(first) {
 addEventListener("keydown", (e) => {
   if (S.phase !== "live" || U.view !== "board") return;
   const typing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], [data-a2i]");
-  if (e.key === "Escape") { closeMenu(); if (typing) return; closeComposer(); U.openPin = null; if (U.tool !== "select") setTool("select"); else if (U.sel) { U.sel = null; dirty("sel", "dock"); } return dirty("board"); }
+  if (e.key === "Escape") { closeMenu(); if (typing) return; closeComposer(); U.openPin = null; if (U.tool !== "select") setTool("select"); else if (U.sel) { U.sel = null; dirty("sel", "work"); } return dirty("board"); }
   if (typing) return;
   if (e.key === " " && !e.repeat && !(e.target instanceof Element && e.target.closest("button, a"))) { U.space = true; D.plate.classList.add("space"); e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey) {
