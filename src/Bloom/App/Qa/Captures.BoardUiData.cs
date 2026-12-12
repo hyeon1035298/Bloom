@@ -113,7 +113,7 @@ internal static partial class Captures
         {
             var session = OpenUiSession.Open(BloomBoardLibrary.Library, program, null, BloomBoardLibrary.Functions);
             errors.AddRange(session.Errors.Select(e => $"{title}: {e.Code} {e.Message}"));
-            var controls = new LiveCardControls(new LiveCardView(kit), kit);
+            var controls = new LiveCardControls(new LiveCardView(kit), kit, preview: false);
             var body = new StackPanel();
             foreach (var node in DataNodes(session.Root))
             {

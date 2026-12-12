@@ -189,6 +189,11 @@ internal sealed partial class LiveCardControls
     private static void Shape(OpenUiNode node, StringBuilder shape)
     {
         shape.Append(node.Type).Append('(');
+        if (DrawsInPlace(node))
+        {
+            shape.Append("~)");
+            return;
+        }
         foreach (var (key, value) in node.Props)
         {
             shape.Append(key).Append('=');

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using Bloom.Board.OpenUi;
 
@@ -16,22 +17,26 @@ internal sealed partial class LiveCardControls
         "SingleStackedBarChart",
     };
 
-    /// The control for a data part (a type in DataParts); null for any other component.
-    private FrameworkElement? DataPart(OpenUiNode node) => node.Type switch
+    /// The control for a data part (a type in DataParts); null for any other component. One that draws in place shows a
+    /// later evaluation itself, so a value that feeds it (a slider's $variable) does not rebuild the card mid-drag.
+    private FrameworkElement? DataPart(OpenUiNode node)
     {
-        "Table" => new LiveCardTable(node, Build),
-        _ when DataParts.Contains(node.Type) => new LiveCardChart(node),
-        _ => null,
-    };
+        if (!DataParts.Contains(node.Type)) return null;
+        if (node.Type == "Table")
+        {
+            var table = new LiveCardTable(node, Build);
+            if (DrawsInPlace(node)) OnUpdate(node, next => table.Show(next));
+            return table;
+        }
+        var chart = new LiveCardChart(node);
+        OnUpdate(node, next => chart.Show(next));
+        return chart;
+    }
 
-    /// Shows `node` (a later evaluation of the same component) in `element` when `element` is a data part's control built
-    /// for that type: the data parts draw again only when their data changed. False for any other element.
-    internal static bool UpdateData(FrameworkElement element, OpenUiNode node) => element switch
-    {
-        LiveCardChart chart => chart.Show(node),
-        LiveCardTable table => table.Show(node),
-        _ => false,
-    };
+    /// True for a chart, and for a table with only words and numbers in its cells: one control draws any later evaluation
+    /// of it, so its data is not part of the card's shape. A table cell that holds a component has a control of its own.
+    private static bool DrawsInPlace(OpenUiNode node) =>
+        DataParts.Contains(node.Type) && (node.Type != "Table" || !node.Children().Any(column => column.Children().Any()));
 
     /// What a screen reader calls a data part: the kind of chart, or the table.
     internal static string PartName(string type) => type switch
