@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -17,7 +18,8 @@ internal static partial class Captures
     /// The README's board (R-board, in the readme set's dark at 2×): a poster, its colours and a note, the budget card the
     /// board AI put beside them (a table and two charts), and the chat that asked for it with the card's undo line. Before
     /// it, the same view while the card is half written (R-board-draft), for the update log's picture. The turn is the
-    /// draft scenes' script (QaBoardAiRunner, no CLI); its words are theirs.
+    /// draft scenes' script (QaBoardAiRunner, no CLI); its words are theirs. After it, the board as a shared one sees it
+    /// (ReadmeShareScreens).
     private static async Task ReadmeBoardScreens(Host host, string dir)
     {
         bool offscreen = BoardWindow.OffScreenForQa;
@@ -73,6 +75,7 @@ internal static partial class Captures
             await manager.Ai.WhenDone(run.RunId).WaitAsync(DraftWait);
             await Task.Delay(1000);
             Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "R-board.png"));
+            await ReadmeShareScreens(manager, boardId, window, dir);
         }
         finally
         {

@@ -108,5 +108,11 @@ case "$1" in
   for lang in ko en; do
     python "$here/slides.py" "$out/board-$lang.webp" "$BOARD_SHOTS/$lang/R-board-draft.png" "$BOARD_SHOTS/$lang/R-board.png" --size 1100x705
   done ;;
+1.16.1)
+  # the same board shared: a guest's laser and a join request, then a guest's message opening the chat. The readme set's
+  # R-board-share and R-board-chat, made as for 1.16.0 with {"accent":"gray","noticeSound":"off"} in settings.json
+  for lang in ko en; do
+    python "$here/slides.py" "$out/share-$lang.webp" "$BOARD_SHOTS/$lang/R-board-share.png" "$BOARD_SHOTS/$lang/R-board-chat.png" --size 1100x705
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

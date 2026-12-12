@@ -2,6 +2,36 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.16.1
+
+[![On a shared Spring Campaign board, Mina's laser pointer circles a color token card while a join request from Joon appears at the top. Next, a message from Mina opens team chat and shows a notification card.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.16.1/share-en.webp)](bloom://settings/shortcuts)
+
+- Board: Join requests pop up on a shared board so you can approve or reject them right away.
+- Board: When a message arrives while team chat is closed, the chat opens with a sound and shows a notification card.
+- Board: Moved the chat button to the right end of the bottom toolbar.
+- Board: Browser guests can now use the eraser and laser pointer, with laser pointers visible to everyone. Anyone using a view link can only erase what they drew.
+- Board: Right-click a card, choose Connect, and click another card to link them with a line.
+- Board: Right-click a card to save it as an image.
+- Board: Double-click a card to lock or unlock it. Sticky notes and Markdown cards still open for editing as before.
+- Board: Drag to size a stamp as you place it, or Ctrl+click to switch to the select tool.
+- Board: Image card info now shows who added it.
+- Board: Image card color strips now use Bloom's color extraction, picking up colors even in small areas.
+
+### 한국어
+
+[![공유 중인 봄 캠페인 보드에서 민아의 레이저 포인터가 컬러 토큰 카드를 한 바퀴 두르고, 위쪽에는 준의 참가 요청 알림이 떠 있습니다. 이어서 민아의 메시지가 오면 팀 채팅이 열리고 알림 카드가 뜹니다.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.16.1/share-ko.webp)](bloom://settings/shortcuts)
+
+- 보드: 공유 중인 보드에 참가 요청이 오면 화면 위에 알림이 떠서 바로 수락하거나 거절할 수 있습니다.
+- 보드: 채팅이 닫혀 있을 때 메시지가 오면 알림음이 울리며 팀 채팅이 열리고 알림 카드가 뜹니다.
+- 보드: 채팅 버튼을 아래 도구 막대 오른쪽 끝으로 옮겼습니다.
+- 보드: 브라우저에서 보는 사람도 지우개와 레이저 포인터를 쓸 수 있고, 레이저 포인터는 서로의 화면에 보입니다. 보기 링크로 들어온 사람은 직접 그린 것만 지울 수 있습니다.
+- 보드: 카드를 오른쪽 클릭해 연결하기를 고른 뒤 다른 카드를 누르면 두 카드가 선으로 이어집니다.
+- 보드: 카드를 오른쪽 클릭해 이미지로 저장할 수 있습니다.
+- 보드: 카드를 더블클릭해 잠그거나 잠금을 풀 수 있습니다. 포스트잇과 마크다운 카드는 전처럼 바로 편집할 수 있습니다.
+- 보드: 스탬프는 끌어서 크기를 정할 수 있고, Ctrl+클릭하면 선택 도구로 바뀝니다.
+- 보드: 이미지 카드 정보에 올린 사람이 나옵니다.
+- 보드: 이미지 카드의 색 띠에도 Bloom의 색 추출 방식을 써서 작은 영역의 색도 빠지지 않습니다.
+
 ## 1.16.0
 
 [![A Spring Campaign board with a poster, color tokens, sticky notes, and an AI-built shoot budget live card (table and bar chart), with the prompt and reply in the right-hand chat.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.16.0/board-en.webp)](bloom://settings/shortcuts)
