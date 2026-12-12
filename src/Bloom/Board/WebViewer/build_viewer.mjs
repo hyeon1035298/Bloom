@@ -1,6 +1,6 @@
 // Builds viewer.html, the one self-contained page BoardHostServer serves at /b/<boardId>, from src/:
 //   src/shell.html   the page with /*{{CSS}}*/ and /*{{JS}}*/ slots
-//   src/styles.css   all the styles
+//   src/styles.css   all the styles, then the charts' series colours written from the accent table (Ui/Theme)
 //   src/js/NN-*.js   the script, joined in name order inside one function scope
 //   ../OpenUi/Library the live cards' OpenUI library (the file the C# side embeds), put in before
 //                     61-livecard-library.js as OPENUI_LIBRARY without its prose (descriptions, titles)
@@ -25,9 +25,29 @@ const library = join(here, "..", "OpenUi", "Library", "bloom-board.library.json"
 const PROSE = new Set(["description", "instructions", "title", "$schema"]);
 const lean = (v) => (Array.isArray(v) ? v.map(lean) : v && typeof v === "object"
   ? Object.fromEntries(Object.entries(v).filter(([k, x]) => !(PROSE.has(k) && typeof x === "string")).map(([k, x]) => [k, lean(x)])) : v);
+
+// The series colours of the live cards' charts (--s1 to --s6), one block of styles written from the accent table of
+// Ui/Theme/Palette.cs so that no colour value lives twice. Series 1 is the page's accent; the others follow the ring
+// rose, lavender, tangerine, sky, mint, lemon from the accent on. The page's accent is rose, so the ring goes
+// lavender, tangerine, sky, mint, lemon after it; the build stops when styles.css names another accent.
+const palette = join(here, "..", "..", "Ui", "Theme", "Palette.cs");
+const SERIES_RING = ["rose", "lavender", "tangerine", "sky", "mint", "lemon"];
+function seriesColours(css) {
+  const found = new Map();
+  for (const m of read(palette).matchAll(/new\("(\w+)",\s*Tr\([^)]*\),\s*0x[0-9A-F]{2}([0-9A-F]{6}),\s*0x[0-9A-F]{2}([0-9A-F]{6})/gi)) found.set(m[1], { dark: "#" + m[2].toUpperCase(), light: "#" + m[3].toUpperCase() });
+  const missing = SERIES_RING.filter((k) => !found.has(k));
+  if (missing.length) throw new Error("build_viewer: the accent table has no " + missing.join(", "));
+  const accent = (scope) => new RegExp(`${scope}\\s*\\{[^}]*?--accent:\\s*(#[0-9A-Fa-f]{6})`).exec(css)?.[1]?.toUpperCase();
+  if (accent(":root") !== found.get("rose").dark || accent('html\\[data-theme="light"\\]') !== found.get("rose").light) {
+    throw new Error("build_viewer: the page's accent is no longer the rose of the accent table, so the series ring would start in the wrong place");
+  }
+  const set = (theme) => ["  --s1: var(--accent);", ...SERIES_RING.slice(1).map((k, i) => `  --s${i + 2}: ${found.get(k)[theme]};`)].join("\n");
+  return `/* series colours of the live cards' charts, from the accent table by build_viewer.mjs */\n:root {\n${set("dark")}\n}\nhtml[data-theme="light"] {\n${set("light")}\n}`;
+}
 export function build() {
   const shell = read(join(src, "shell.html"));
-  const css = read(join(src, "styles.css")).trim();
+  const style = read(join(src, "styles.css")).trim();
+  const css = style + "\n\n" + seriesColours(style);
   const files = readdirSync(join(src, "js")).filter((f) => /^\d\d-[\w-]+\.js$/.test(f)).sort();
   const parts = files.map((f) => `/* ---- ${f} ---- */\n${read(join(src, "js", f)).trim()}`);
   const libraryAt = files.findIndex((f) => f.startsWith("61-"));
