@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -88,6 +89,12 @@ internal sealed record BoardMcpItem(string Id, string Kind, double X, double Y, 
     public IReadOnlyList<string>? AssetHashes { get; init; }
     public string? FileName { get; init; }
     public string? SourceUrl { get; init; }
+
+    /// A live card's A2UI surface id.
+    public string? SurfaceId { get; init; }
+
+    /// A live card's data model (a JSON object).
+    public JsonElement? Data { get; init; }
 }
 
 internal sealed record BoardMcpLink(string Id, string FromId, string ToId);

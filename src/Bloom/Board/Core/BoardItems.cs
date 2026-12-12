@@ -4,7 +4,8 @@ using System.Text.Json.Serialization;
 
 namespace Bloom.Board.Core;
 
-/// The eight kinds of card.
+/// The kinds of card. Stored by name; a build that meets a name it does not know keeps that card hidden and intact
+/// (BoardReducer.TryRead), so a new kind only ever goes at the end.
 [JsonConverter(typeof(JsonStringEnumConverter<BoardItemKind>))]
 internal enum BoardItemKind
 {
@@ -16,6 +17,9 @@ internal enum BoardItemKind
     Markdown,
     Sticky,
     AiTask,
+
+    /// A live card (BoardUi).
+    Ui,
 }
 
 /// Where a file pin's bytes are: copied into the board's assets, or left where they are on this PC.
@@ -87,6 +91,8 @@ internal sealed class BoardItem : IBoardEntity
 
     public BoardAiTask? AiTask { get; set; }
 
+    public BoardUi? Ui { get; set; }
+
     /// A new card of the kind with a fresh id and an empty payload of its kind.
     public static BoardItem Create(BoardItemKind kind, long? nowUtcMs = null)
     {
@@ -102,6 +108,7 @@ internal sealed class BoardItem : IBoardEntity
             case BoardItemKind.Markdown: item.Markdown = new BoardMarkdown(); break;
             case BoardItemKind.Sticky: item.Sticky = new BoardSticky(); break;
             case BoardItemKind.AiTask: item.AiTask = new BoardAiTask(); break;
+            case BoardItemKind.Ui: item.Ui = new BoardUi { SurfaceId = Guid.NewGuid().ToString("N") }; break;
         }
         return item;
     }

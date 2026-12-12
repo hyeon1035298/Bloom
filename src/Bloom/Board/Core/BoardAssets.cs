@@ -217,7 +217,8 @@ internal static class BoardAssets
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    /// The hashes of the assets the board's content needs (linked file pins left out: their bytes stay on this PC).
+    /// The hashes of the assets the board's content needs (linked file pins left out: their bytes stay on this PC; a
+    /// live card's pictures in: guests draw them from the same assets).
     public static HashSet<string> ReferencedAssets(BoardDoc doc)
     {
         ArgumentNullException.ThrowIfNull(doc);
@@ -237,6 +238,9 @@ internal static class BoardAssets
                 if (pin.StorageMode == FilePinStorageMode.Embedded) Add(pin.Sha256);
                 Add(pin.PreviewThumbHash);
             }
+            if (item.Ui is { } ui)
+                foreach (string name in ui.Images.Values)
+                    if (name is not null && IsAssetName(name)) Add(name[..64]);
         }
         foreach (var stamp in doc.Stamps) Add(stamp.CustomAssetHash);
         return hashes;
@@ -244,7 +248,8 @@ internal static class BoardAssets
 
     /// A copy of the board fit to leave this PC: no path on this disk anywhere (file pins keep StorageMode, so a
     /// linked pin shows as host-only, but lose LocalPath; linked .md paths and DefaultFilePath go too, also from the
-    /// values kept for hidden targets). `doc` is left as it is.
+    /// values kept for hidden targets). A live card goes whole: its components, data and picture table name no place
+    /// on this PC, and guests draw the card from them. `doc` is left as it is.
     public static BoardDoc StripForShare(BoardDoc doc)
     {
         ArgumentNullException.ThrowIfNull(doc);

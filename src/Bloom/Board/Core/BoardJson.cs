@@ -25,6 +25,8 @@ internal static class BoardJson
     /// The value of a field that holds an object whose own fields are kept one by one ("sticky" for "sticky.text").
     public static readonly JsonElement EmptyObject = Parse("{}");
 
+    public static readonly JsonElement EmptyArray = Parse("[]");
+
     public static JsonElement ToElement<T>(T value) => JsonSerializer.SerializeToElement(value, Full);
 
     /// A deep copy through JSON.

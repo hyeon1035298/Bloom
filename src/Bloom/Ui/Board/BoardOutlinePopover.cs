@@ -309,6 +309,7 @@ internal sealed class BoardOutlinePopover : SmoothBorder, IStyled, IDisposable
         BoardItemKind.Markdown => G.Document,
         BoardItemKind.Sticky => G.Page,
         BoardItemKind.AiTask => G.Sparkle,
+        BoardItemKind.Ui => G.Sliders,
         _ => G.Page,
     };
 
@@ -321,6 +322,7 @@ internal sealed class BoardOutlinePopover : SmoothBorder, IStyled, IDisposable
         BoardItemKind.FilePin => Tr("파일", "File"),
         BoardItemKind.Markdown => Tr("문서", "Doc"),
         BoardItemKind.Sticky => Tr("메모", "Sticky"),
+        BoardItemKind.Ui => BoardPanelKit.KindLabel(kind),
         _ => "",
     };
 
@@ -336,6 +338,7 @@ internal sealed class BoardOutlinePopover : SmoothBorder, IStyled, IDisposable
             BoardItemKind.Compare => Tr("비교 카드", "Compare card"),
             BoardItemKind.Image => Tr("이미지 카드", "Image card"),
             BoardItemKind.AiTask => FirstNonEmpty(item.AiTask?.Summary, Tr("AI 작업", "AI task")),
+            BoardItemKind.Ui => FirstNonEmpty(FirstLine(item.Ui?.Title), BoardPanelKit.KindLabel(item.Kind)),
             _ => Tr("카드", "Card"),
         };
         if (raw.Length <= 42) return raw;
