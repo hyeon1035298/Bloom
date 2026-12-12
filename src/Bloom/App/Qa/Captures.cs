@@ -105,6 +105,7 @@ internal static partial class Captures
         ["translate"] = TranslateScreens,
         ["board"] = BoardScreens,
         ["board-ui"] = BoardUiScreens,
+        ["board-mcp"] = BoardMcpRun,
     };
 
     public static async Task Run(Host host, string dir)
