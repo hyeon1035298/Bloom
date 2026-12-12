@@ -291,6 +291,14 @@ internal sealed partial class BoardCardPainter : IBoardCardPainter
             BoardPaintKit.Pill(dc, right - width, mid - (BoardPaintKit.PillHeight / 2), host, tone.Chip, tone.Dim, max, '');
             right -= width + 6;
         }
+        if (p.Item.Kind == BoardItemKind.Ui && right - left > 96)
+        {
+            // a live card says so beside its title, in the accent's soft shade
+            string live = Tr("라이브", "Live");
+            double width = BoardPaintKit.PillWidth(live, 80, false);
+            BoardPaintKit.Pill(dc, right - width, mid - (BoardPaintKit.PillHeight / 2), live, p.Colors.AccentSoft, p.Colors.AccentChipText, 80);
+            right -= width + 6;
+        }
         if (HeaderNote(p.Item) is { } note && right - left > 130)
         {
             var text = BoardPaintKit.Text(note, BoardPaintKit.Regular, 10.5, tone.Faint, (right - left) * 0.4);

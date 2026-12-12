@@ -289,7 +289,8 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
                 BuildSticky(item);
                 break;
             case BoardItemKind.Ui:
-                break; // the common rows only: the card's own controls are on the card
+                BuildUi(item);
+                break;
             default:
                 BuildAiTask(item);
                 break;

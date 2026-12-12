@@ -63,6 +63,7 @@ internal sealed class BoardWindow : Window, IStyled
     private readonly BoardInlineEditor inlineEditor;
     private readonly BoardChatBubble chatBubble;
     private readonly BoardWorkCardFloat workFloat;
+    private readonly BoardUiCards uiCards;
 
     private readonly BoardHeaderBar headerBar;
     private readonly BoardToolPill toolPill;
@@ -127,6 +128,7 @@ internal sealed class BoardWindow : Window, IStyled
         inlineEditor = new BoardInlineEditor(state);
         chatBubble = new BoardChatBubble(state);
         workFloat = new BoardWorkCardFloat(state, surface, inlineEditor, () => chatBubble.Room);
+        uiCards = new BoardUiCards(state, surface.UiLayer, lodCache);
 
         headerBar = new BoardHeaderBar(
             state,
@@ -281,6 +283,8 @@ internal sealed class BoardWindow : Window, IStyled
 
     internal BoardChatBubble ChatForQa => chatBubble;
 
+    internal BoardUiCards UiCardsForQa => uiCards;
+
     internal IntPtr Handle => new WindowInteropHelper(this).Handle;
 
     /// Single-window-per-board entry point used by W2-D (launcher, commands, deep links).
@@ -406,6 +410,7 @@ internal sealed class BoardWindow : Window, IStyled
         documentView.Restyle();
         sharePopover.Restyle();
         surface.Restyle();
+        uiCards.Restyle();
         inlineEditor.Restyle();
         workFloat.Restyle();
         chatBubble.Restyle();
@@ -820,12 +825,14 @@ internal sealed class BoardWindow : Window, IStyled
         }
     }
 
-    /// Writes whatever is still being typed: a card or comment on the board, the board's name, the document view.
+    /// Writes whatever is still being typed: a card or comment on the board, a live card's box, the board's name, the
+    /// document view.
     private void CommitPendingEdits()
     {
         try
         {
             if (inlineEditor.IsEditing) inlineEditor.CommitAndClose();
+            uiCards.Flush();
             headerBar.CommitPendingEdit();
             documentView.CommitPending();
         }
@@ -898,6 +905,7 @@ internal sealed class BoardWindow : Window, IStyled
         chatBubble.IsVisibleChanged -= OnChatShown;
         workFloat.Dispose();
         chatBubble.Dispose();
+        uiCards.Dispose(); // before the surface, which clears the layer the views are in
         surface.Dispose();
         lodCache.Dispose();
 
