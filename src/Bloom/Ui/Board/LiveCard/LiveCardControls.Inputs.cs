@@ -451,14 +451,14 @@ internal sealed partial class LiveCardControls
             return rule switch
             {
                 "required" => Tr("필수 항목입니다", "This field is required"),
-                "email" => Tr("이메일 주소 형식이 아닙니다", "Enter a valid email address"),
-                "url" => Tr("주소 형식이 아닙니다", "Enter a valid URL"),
-                "numeric" => Tr("숫자를 입력해 주세요", "Enter a number"),
+                "email" => Tr("올바른 이메일 주소가 아닙니다", "Enter a valid email address"),
+                "url" => Tr("올바른 웹 주소가 아닙니다", "Enter a valid URL"),
+                "numeric" => Tr("숫자만 입력할 수 있습니다", "Enter a number"),
                 "min" => Tr($"{n} 이상이어야 합니다", $"Must be {n} or more"),
                 "max" => Tr($"{n} 이하여야 합니다", $"Must be {n} or less"),
-                "minLength" => Tr($"{n}자 이상 입력해 주세요", $"Enter at least {n} characters"),
+                "minLength" => Tr($"{n}자 이상 입력해야 합니다", $"Enter at least {n} characters"),
                 "maxLength" => Tr($"{n}자까지 입력할 수 있습니다", $"Enter up to {n} characters"),
-                _ => Tr("형식이 맞지 않습니다", "This does not match the expected format"),
+                _ => Tr("형식이 맞지 않습니다", "Invalid format"),
             };
         }
         return null;

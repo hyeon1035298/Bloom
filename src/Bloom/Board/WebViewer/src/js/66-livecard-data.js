@@ -105,7 +105,7 @@ function dvTable(host, props, w, view, drawNode, redraw) {
       (host.querySelector(step > 0 ? ".nx:not(:disabled)" : ".pv:not(:disabled)") || host.querySelector(".dvpg button:not(:disabled)"))?.focus();
     },
   }, glyph);
-  host.appendChild(h("div.dvpg", button("pv", dvTr("이전", "Back"), "‹", L.hasPrev, -1), h("span", L.pageLabel), button("nx", dvTr("다음", "Next"), "›", L.hasNext, 1)));
+  host.appendChild(h("div.dvpg", button("pv", dvTr("이전 쪽", "Previous page"), "‹", L.hasPrev, -1), h("span", L.pageLabel), button("nx", dvTr("다음 쪽", "Next page"), "›", L.hasNext, 1)));
 }
 
 // chart pieces

@@ -215,13 +215,13 @@ internal static partial class Captures
         state.SetChatOpen(true, BoardChatTab.Ai);
         await Task.Delay(StreamSettleMs);
 
-        string reply = Tr("보드의 견적 메모를 읽고 다섯 항목으로 정리했습니다.", "I read the quote notes on the board and sorted them into five items.");
+        string reply = Tr("보드의 견적 메모를 다섯 항목으로 정리했습니다.", "I organized the quote notes on the board into five items.");
         var turn = new StreamTurn(reply, Tr("촬영 예산", "Shoot budget"), StreamBudgetProgram());
         QaBoardAiRunner.Shared.Script = turn.PlayAsync;
         var clock = Stopwatch.StartNew();
         try
         {
-            var run = await Task.Run(() => manager.Ai.Start(boardId, Tr("촬영 예산을 표와 차트로 정리해 줘", "Sum up the shoot budget in a table and charts")));
+            var run = await Task.Run(() => manager.Ai.Start(boardId, Tr("촬영 예산을 표와 차트로 정리해 줘", "Summarize the shoot budget in a table and charts")));
 
             // 1: the reply growing in its bubble
             await turn.Reached(StreamTurn.ReplyStop).WaitAsync(StreamWait);
@@ -282,8 +282,8 @@ internal static partial class Captures
     /// The chat card of the streaming scenes: a heading, a stacked bar, a three-column table and a grouped bar.
     private static string StreamBudgetProgram()
     {
-        string items = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouch"), Tr("식비", "Meals"));
-        string states = DataList(Tr("확정", "Booked"), Tr("확정", "Booked"), Tr("견적 중", "Quoted"), Tr("확정", "Booked"), Tr("예상", "Estimated"));
+        string items = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouching"), Tr("식비", "Meals"));
+        string states = DataList(Tr("확정", "Confirmed"), Tr("확정", "Confirmed"), Tr("견적 중", "Pending quote"), Tr("확정", "Confirmed"), Tr("예상", "Estimated"));
         string weeks = DataList(Tr("1주", "W1"), Tr("2주", "W2"), Tr("3주", "W3"), Tr("4주", "W4"));
         return $"""
             root = Stack([head, split, budget, spend])

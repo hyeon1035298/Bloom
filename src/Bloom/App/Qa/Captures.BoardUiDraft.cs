@@ -64,7 +64,7 @@ internal static partial class Captures
             // a mood board and a note on the left, as the approved look has them
             state.ApplyOps([Moved(state, imageId, 0, 0, 250, 170, 0, state.NextZ())]);
             var note = BoardItem.Create(BoardItemKind.Sticky);
-            note.Sticky!.Text = Tr("견적은 3월 첫 주까지 받기", "Quotes by the first week of March");
+            note.Sticky!.Text = Tr("견적은 3월 첫 주까지 받기", "Get quotes by the first week of March");
             (note.X, note.Y, note.W, note.H, note.Z) = (275, 0, 158, 158, state.NextZ());
             state.ApplyOps([state.Session.Ops.UpsertItem(note)]);
             state.SetChatOpen(true, BoardChatTab.Ai);
@@ -93,12 +93,12 @@ internal static partial class Captures
         string program = BudgetProgram().Replace("root = Stack([split, budget])", head, StringComparison.Ordinal);
         var turn = new DraftTurn(title, program, null, null)
         {
-            Before = Tr("견적 메모의 다섯 항목을 정리해 보드에 놓겠습니다.", "I will sum up the five lines of the quote memo and put them on the board."),
+            Before = Tr("견적 메모의 다섯 항목을 정리해 보드에 놓겠습니다.", "I'll organize the five items from the quote notes and put them on the board."),
             After = Tr("촬영 예산 카드를 보드에 놓았습니다. 합계는 340만 원입니다.", "The shoot budget card is on the board. The total is 3.4 million won."),
         };
         int cardsBefore = UiCardCount(state);
         int itemsBefore = manager.Snapshot(state.BoardId).Items.Count;
-        var run = StartDraftTurn(manager, state.BoardId, turn, Tr("촬영 예산을 표와 차트로 정리해서 보드에 놓아 줘", "Sum up the shoot budget as a table and a chart and put it on the board"));
+        var run = StartDraftTurn(manager, state.BoardId, turn, Tr("촬영 예산을 표와 차트로 정리해서 보드에 놓아 줘", "Put the shoot budget on the board as a table and chart"));
 
         await turn.Placed.Reached.Task.WaitAsync(DraftWait);
         await Task.Delay(200);
@@ -134,9 +134,9 @@ internal static partial class Captures
     private static async Task DraftSecondTurn(BoardManager manager, BoardUiState state, WpfBoardSurface surface, BoardDraftLayer layer, BoardWindow window, string dir, StringBuilder log)
     {
         await ViewAt(state, surface, new Point(520, 200), DraftZoom);
-        var turn = new DraftTurn(Tr("촬영 준비 체크리스트 초안 둘째 판", "Shoot prep checklist, second draft"), Checklist().Program, DraftFarX, DraftFarY)
+        var turn = new DraftTurn(Tr("촬영 준비 체크리스트 2차 초안", "Shoot prep checklist, second draft"), Checklist().Program, DraftFarX, DraftFarY)
         {
-            Before = Tr("체크리스트를 보드 오른쪽에 놓겠습니다.", "I will put the checklist on the right of the board."),
+            Before = Tr("체크리스트를 보드 오른쪽에 놓겠습니다.", "I'll put the checklist on the right side of the board."),
         };
         turn.Placed.Go.TrySetResult(); // only its half-written moment is shown
         int cards = UiCardCount(state);

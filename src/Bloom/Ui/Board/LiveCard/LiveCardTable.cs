@@ -50,8 +50,8 @@ internal sealed class LiveCardTable : Panel, IStyled
         this.build = build;
         props = node.Props;
         SnapsToDevicePixels = true;
-        back = Turn(ChevronLeft, Tr("이전", "Back"), -1);
-        next = Turn(ChevronRight, Tr("다음", "Next"), 1);
+        back = Turn(ChevronLeft, Tr("이전 쪽", "Previous page"), -1);
+        next = Turn(ChevronRight, Tr("다음 쪽", "Next page"), 1);
         pageLabel = Theme.T("", LiveCardChartText.Small, Theme.P.TextDim, Theme.Regular, false);
         pageLabel.VerticalAlignment = VerticalAlignment.Center;
     }

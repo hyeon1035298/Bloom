@@ -388,7 +388,7 @@ internal static partial class Captures
             tone = FormControl({Q(Tr("톤", "Tone"))}, RadioGroup("tone", [RadioItem({Q(Tr("따뜻함", "Warm"))}, "", "warm"), RadioItem({Q(Tr("차분함", "Calm"))}, "", "calm")], "warm"))
             extras = FormControl({Q(Tr("추가 촬영", "Extra shots"))}, CheckBoxGroup("extras", [CheckBoxItem({Q(Tr("세로 컷", "Portrait"))}, "", "portrait"), CheckBoxItem({Q(Tr("디테일", "Details"))}, "", "detail", true)]))
             light = FormControl({Q(Tr("밝기", "Brightness"))}, Slider("brightness", "continuous", 0, 100, 1, [60]))
-            retouch = Progress(40, 100, {Q(Tr("보정", "Retouch"))})
+            retouch = Progress(40, 100, {Q(Tr("보정", "Retouching"))})
             swatches = Stack([ColorSwatch("#E85D8A", {Q(Tr("로즈", "Rose"))}), ColorSwatch("#3F5B74", {Q(Tr("블루", "Blue"))})], "row")
             links = Buttons([Button({Q(Tr("사이트 열기", "Open site"))}, @OpenUrl("https://example.com/board"), "secondary")])
             """;

@@ -1551,7 +1551,7 @@ scatter = ScatterChart([ScatterSeries("릴스", [Point(12, 140), Point(18, 260),
     await mount("en");
     await drawn();
     const english = await page.evaluate(() => ({ other: [...document.querySelectorAll('.tcard[data-id="pie"] text')].map((t) => t.textContent).includes("Other"), label: document.querySelector('.tcard[data-id="pie"] svg').getAttribute("aria-label"), back: document.querySelector('.tcard[data-id="tbl"] .pv').getAttribute("aria-label") }));
-    ok("[data parts] with <html lang=\"en\"> the folded slice is Other and the names are English", english.other && /^Pie chart/.test(english.label) && english.back === "Back", JSON.stringify(english));
+    ok("[data parts] with <html lang=\"en\"> the folded slice is Other and the names are English", english.other && /^Pie chart/.test(english.label) && english.back === "Previous page", JSON.stringify(english));
     ok("[data parts] no console or page error and no request (nothing else loaded)", !problems.length, problems.slice(0, 6).join("\n"));
     await page.close();
     await context.close();

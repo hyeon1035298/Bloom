@@ -15,9 +15,9 @@ const UI_BUTTON = dict({ primary: "pri", secondary: "ghost", tertiary: "q" });
 // What a rule says when a field fails it: the core's English messages, as the host's Bloom words them.
 const UI_RULE_TEXT = [
   [/^This field is required$/, () => "필수 항목입니다"],
-  [/^Enter a valid email address$/, () => "이메일 주소 형식이 아닙니다"],
-  [/^Enter a valid URL$/, () => "주소 형식이 아닙니다"],
-  [/^Enter a number$/, () => "숫자를 입력해야 합니다"],
+  [/^Enter a valid email address$/, () => "올바른 이메일 주소가 아닙니다"],
+  [/^Enter a valid URL$/, () => "올바른 웹 주소가 아닙니다"],
+  [/^Enter a number$/, () => "숫자만 입력할 수 있습니다"],
   [/^Must be (.+) or more$/, (m) => `${m[1]} 이상이어야 합니다`],
   [/^Must be (.+) or less$/, (m) => `${m[1]} 이하여야 합니다`],
   [/^Enter at least (.+) characters$/, (m) => `${m[1]}자 이상 입력해야 합니다`],

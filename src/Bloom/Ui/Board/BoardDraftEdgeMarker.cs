@@ -49,7 +49,7 @@ internal sealed class BoardDraftEdgeMarker : FrameworkElement
             value ??= "";
             if (value == title) return;
             title = value;
-            AutomationProperties.SetName(this, Tr($"{Shown(value)} 작성 중, 카드로 가기", $"{Shown(value)} being written, go to card"));
+            AutomationProperties.SetName(this, Tr($"{Shown(value)} 작성 중, 카드로 가기", $"Writing {Shown(value)}, go to card"));
             InvalidateMeasure();
             InvalidateVisual();
         }

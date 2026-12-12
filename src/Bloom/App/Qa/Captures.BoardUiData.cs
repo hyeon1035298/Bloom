@@ -41,7 +41,7 @@ internal static partial class Captures
                 var sets = new[]
                 {
                     DataScene(1, [(Tr("촬영 예산", "Shoot budget"), DataCardWidth, BudgetProgram()), (Tr("주별 진행", "Weekly progress"), DataCardWidth, WeeksProgram()), (Tr("채널 반응", "Channel reach"), DataCardWidth, ChannelsProgram())]),
-                    DataScene(2, [(Tr("채널별 방문", "Visits by channel"), DataCardWidth, AreaScatterProgram()), (Tr("시안 비교", "Option compare"), DataCardWidth, RadarRadialProgram()), (Tr("촬영 일정", "Shoot schedule"), DataCardWidth, ScheduleProgram())]),
+                    DataScene(2, [(Tr("채널별 방문", "Visits by channel"), DataCardWidth, AreaScatterProgram()), (Tr("시안 비교", "Option comparison"), DataCardWidth, RadarRadialProgram()), (Tr("촬영 일정", "Shoot schedule"), DataCardWidth, ScheduleProgram())]),
                     DataScene(3, [(Tr("방문", "Visits"), DataCardNarrow, NarrowProgram("area")), (Tr("비교", "Compare"), DataCardNarrow, NarrowProgram("radar")), (Tr("달성", "Goals"), DataCardNarrow, NarrowProgram("radial")), (Tr("반응", "Reach"), DataCardNarrow, NarrowProgram("scatter"))]),
                 };
                 foreach (var scene in sets)
@@ -167,8 +167,8 @@ internal static partial class Captures
     /// A stacked bar and a table.
     private static string BudgetProgram()
     {
-        string items = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouch"), Tr("식비", "Meals"));
-        string states = DataList(Tr("확정", "Booked"), Tr("확정", "Booked"), Tr("견적 중", "Quoted"), Tr("확정", "Booked"), Tr("예상", "Estimated"));
+        string items = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouching"), Tr("식비", "Meals"));
+        string states = DataList(Tr("확정", "Confirmed"), Tr("확정", "Confirmed"), Tr("견적 중", "Pending quote"), Tr("확정", "Confirmed"), Tr("예상", "Estimated"));
         return $"""
             root = Stack([split, budget])
             split = SingleStackedBarChart({items}, [120, 90, 45, 60, 25])
@@ -214,7 +214,7 @@ internal static partial class Captures
     /// A radar of two series and a radial chart of four goals.
     private static string RadarRadialProgram()
     {
-        string measures = DataList(Tr("가독성", "Legibility"), Tr("개성", "Character"), Tr("가격", "Price"), Tr("일관성", "Consistency"), Tr("여백", "Space"));
+        string measures = DataList(Tr("가독성", "Readability"), Tr("개성", "Character"), Tr("가격", "Price"), Tr("일관성", "Consistency"), Tr("여백", "Spacing"));
         string goals = DataList(Tr("인스타그램", "Instagram"), Tr("유튜브", "YouTube"), Tr("뉴스레터", "Newsletter"), Tr("블로그", "Blog"));
         return $"""
             root = Stack([radar, goals])
@@ -229,12 +229,12 @@ internal static partial class Captures
         var days = Enumerable.Range(1, 13).Select(i => Tr($"3월 {i}일", $"Mar {i}")).ToArray();
         var tasks = new[]
         {
-            Tr("콘셉트 확정", "Settle the concept"), Tr("모델 미팅", "Model meeting"), Tr("소품 수선", "Props fitting"), Tr("촬영 1일차, 야외와 실내 세트", "Shoot day one, outdoor and indoor sets"),
-            Tr("촬영 2일차", "Shoot day two"), Tr("보정 맡기기", "Hand over retouching"), Tr("1차 확인", "First check"), Tr("수정 요청", "Change requests"), Tr("2차 확인", "Second check"),
-            Tr("납품 준비", "Prepare delivery"), Tr("납품", "Deliver"), Tr("정산", "Settle up"), Tr("회고", "Look back"),
+            Tr("콘셉트 확정", "Finalize concept"), Tr("모델 미팅", "Model meeting"), Tr("소품 수선", "Prop fitting"), Tr("촬영 1일 차, 야외와 실내 세트", "Shoot day 1, outdoor and indoor sets"),
+            Tr("촬영 2일 차", "Shoot day 2"), Tr("보정 맡기기", "Send for retouching"), Tr("1차 확인", "First review"), Tr("수정 요청", "Change requests"), Tr("2차 확인", "Second review"),
+            Tr("납품 준비", "Prepare delivery"), Tr("납품", "Delivery"), Tr("정산", "Settlement"), Tr("회고", "Debrief"),
         };
         string states = DataList([.. Enumerable.Range(0, 13).Select(i => i < 3 ? Tr("완료", "Done") : Tr("예정", "Planned"))]);
-        string parts = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouch"), Tr("식비", "Meals"), Tr("교통", "Travel"), Tr("기타 비용", "Misc"));
+        string parts = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouching"), Tr("식비", "Meals"), Tr("교통", "Travel"), Tr("기타 비용", "Misc"));
         return $"""
             root = Stack([plan, share])
             plan = Table([Col({Q(Tr("날짜", "Date"))}, {DataList(days)}), Col({Q(Tr("할 일", "Task"))}, {DataList(tasks)}), Col({Q(Tr("상태", "State"))}, {states})])
@@ -246,7 +246,7 @@ internal static partial class Captures
     private static string NarrowProgram(string chart)
     {
         string weeks = DataList("1", "2", "3", "4", "5", "6");
-        string measures = DataList(Tr("가독성", "Legibility"), Tr("개성", "Character"), Tr("일관성", "Consistency"), Tr("여백", "Space"));
+        string measures = DataList(Tr("가독성", "Readability"), Tr("개성", "Character"), Tr("일관성", "Consistency"), Tr("여백", "Spacing"));
         string goals = DataList(Tr("인스타그램", "Instagram"), Tr("유튜브", "YouTube"), Tr("뉴스레터", "Newsletter"));
         return chart switch
         {
