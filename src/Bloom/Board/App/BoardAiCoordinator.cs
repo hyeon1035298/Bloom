@@ -47,9 +47,13 @@ internal sealed partial class BoardAiCoordinator : IDisposable
     public const string AiAuthorId = "bloom-ai";
     public const string ToolAuthorId = "bloom-ai-tool"; // tool badges a board's AI log may hold: not written, skipped when shown
     public const string UndoAuthorId = "bloom-ai-undo";
+    public const string UiAuthorId = "bloom-ai-ui"; // a live surface in the chat (BoardUiChatStore)
 
     /// An undo notice's message id: this, then the batch id.
     public const string UndoMessagePrefix = "undo-";
+
+    /// A chat surface line's message id: this, then the surface id.
+    public const string UiMessagePrefix = "ui-";
 
     private const string ToolPrefix = "mcp__" + ServerName + "__";
 
@@ -70,15 +74,16 @@ internal sealed partial class BoardAiCoordinator : IDisposable
     }
 
     /// The tools a run may call without asking: web search, five board tools (the policy still asks the user before a
-    /// destructive delete) and the two lab tools. Not board_export_frame: the run has no Read tool to look at the PNG it
-    /// would make.
+    /// destructive delete), the two lab tools and the two live-card tools that write and describe surfaces. Not
+    /// board_export_frame: the run has no Read tool to look at the PNG it would make. Not board_ui_events: the board AI
+    /// gets its cards' actions as new turns.
     public static IReadOnlyList<string> AllowedTools { get; } =
     [
         "WebSearch",
         .. new[]
         {
             BoardMcpPolicy.ListTool, BoardMcpPolicy.ReadTool, BoardMcpPolicy.AddTool, BoardMcpPolicy.UpdateTool, BoardMcpPolicy.DeleteTool,
-            BoardMcpPolicy.LabListTool, BoardMcpPolicy.LabAddTool,
+            BoardMcpPolicy.LabListTool, BoardMcpPolicy.LabAddTool, BoardMcpPolicy.UiTool, BoardMcpPolicy.UiCatalogTool,
         }.Select(t => ToolPrefix + t),
     ];
 
@@ -131,17 +136,20 @@ internal sealed partial class BoardAiCoordinator : IDisposable
     /// Starts a turn on the board (opened when it is not), with `sourceItemIds` as the cards it is about: the AI task
     /// card appears beside them, Running, and a board MCP of the turn's own starts listening on RunPipeName, its policy
     /// scoped to this board (BoardMcpPolicy.ScopedTo: the user's other boards are out of its reach) and stopped when
-    /// the turn ends. Throws InvalidOperationException while another turn runs on this board.
-    public BoardAiRunInfo Start(string boardId, string prompt, IReadOnlyList<string>? sourceItemIds = null)
+    /// the turn ends. `shown` is what the chat and the task card show as the user's words when the prompt itself is not
+    /// (a live card's action: its userMessage, the prompt being the action's material). Throws InvalidOperationException
+    /// while another turn runs on this board.
+    public BoardAiRunInfo Start(string boardId, string prompt, IReadOnlyList<string>? sourceItemIds = null, string? shown = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
         prompt = (prompt ?? "").Trim();
         if (prompt.Length == 0) throw new ArgumentException("A prompt is needed.", nameof(prompt));
+        string said = string.IsNullOrWhiteSpace(shown) ? prompt : shown.Trim();
         var doc = manager.Snapshot(boardId);
         var sources = (sourceItemIds ?? []).Where(id => doc.Items.Exists(i => i.Id == id && i.DeletedAt is null)).Distinct(StringComparer.Ordinal).ToList();
         string runId = BoardOpFactory.NewId();
         string batchHint = "run-" + runId;
-        var card = TaskCard(doc, prompt, sources);
+        var card = TaskCard(doc, said, sources);
         var run = new Run(runId, boardId, "mcp-" + batchHint, card.Id);
         lock (gate)
         {
@@ -166,7 +174,7 @@ internal sealed partial class BoardAiCoordinator : IDisposable
             run.Mcp?.Dispose();
             throw;
         }
-        Append(run, manager.ActorId, Tr("나", "Me"), prompt, null);
+        Append(run, manager.ActorId, Tr("나", "Me"), said, null);
         var launch = new BoardAiLaunch(boardId, runId, run.BatchId, prompt, BuildSystemPrompt(doc, sources, batchHint),
             BuildMcpConfig(manager.BoardMcpCommand, runPipe), AllowedTools);
         BoardManager.Raise(RunChanged, run.Info());

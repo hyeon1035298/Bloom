@@ -8,11 +8,12 @@ using Bloom.Core;
 
 namespace Bloom.Board.Mcp;
 
-/// The rules of ADR 0003 between an outside agent and the boards. Six board tools and two lab tools (the 디자인 실험실
-/// folder read, its results placed on a board; never a run, never a delete) and no other; reads and
-/// non-destructive writes go through at once, each write as one batch with an undo notice; deleting a board, clearing
-/// one or deleting BulkDelete things or more in one call waits for the user, and is refused when nobody can be asked.
-internal sealed class BoardMcpPolicy
+/// The rules of ADR 0003 between an outside agent and the boards. Six board tools, two lab tools (the 디자인 실험실
+/// folder read, its results placed on a board; never a run, never a delete) and three live-card tools (BoardMcpPolicy.Ui)
+/// and no other; reads and non-destructive writes go through at once, each write as one batch with an undo notice;
+/// deleting a board, clearing one or deleting BulkDelete things or more in one call waits for the user, and is refused
+/// when nobody can be asked.
+internal sealed partial class BoardMcpPolicy
 {
     public const string ListTool = "board_list";
     public const string ReadTool = "board_read";
@@ -22,9 +23,21 @@ internal sealed class BoardMcpPolicy
     public const string ExportTool = "board_export_frame";
     public const string LabListTool = "lab_list";
     public const string LabAddTool = "board_add_lab_results";
+    public const string UiTool = "board_ui";
+    public const string UiCatalogTool = "board_ui_catalog";
+    public const string UiEventsTool = "board_ui_events";
 
     /// This many deletions in one call, or more, need the user's yes.
     public const int BulkDelete = 5;
+
+    /// A2UI messages in one board_ui call.
+    public const int MaxUiMessages = 200;
+
+    /// How long board_ui_events waits for a message when none is queued, by default and at most. Codex gives one MCP
+    /// tool call 60 s unless the server's tool_timeout_sec says otherwise; Claude Code gives a stdio server's call far
+    /// longer (MCP_TOOL_TIMEOUT). The ceiling stays clear of the shorter one, with room for the relay and the reply.
+    public const double DefaultUiWaitSeconds = 25;
+    public const double MaxUiWaitSeconds = 50;
 
     /// The largest image an agent may have copied into a board (the board's own embed limit).
     public const long MaxAssetBytes = 200L * 1024 * 1024;
@@ -36,7 +49,7 @@ internal sealed class BoardMcpPolicy
     /// What board_add_items can make.
     public static readonly string[] Kinds = ["markdown", "sticky", "image", "palette", "frame", "stamp", "link"];
 
-    private static readonly string[] Tools = [ListTool, ReadTool, AddTool, UpdateTool, DeleteTool, ExportTool, LabListTool, LabAddTool];
+    private static readonly string[] Tools = [ListTool, ReadTool, AddTool, UpdateTool, DeleteTool, ExportTool, LabListTool, LabAddTool, UiTool, UiCatalogTool, UiEventsTool];
     private static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".svg" };
     private const string BatchPrefix = "mcp-";
 
@@ -159,8 +172,7 @@ internal sealed class BoardMcpPolicy
             int totalDeleting = recent + ids.Count;
             string reason = deleteBoard ? Tr($"AI가 보드 ‘{snapshot.Title}’ 전체를 삭제하려고 합니다", $"AI wants to delete the board “{snapshot.Title}”")
                 : clearAll ? Tr($"AI가 보드 ‘{snapshot.Title}’의 내용을 모두 지우려고 합니다", $"AI wants to clear everything on the board “{snapshot.Title}”")
-                : ids.Count >= BulkDelete ? Tr($"AI가 보드 ‘{snapshot.Title}’에서 항목 {ids.Count}개를 삭제하려고 합니다", $"AI wants to delete {ids.Count} items from the board “{snapshot.Title}”")
-                : Tr($"AI가 보드 ‘{snapshot.Title}’에서 항목 {totalDeleting}개를 연달아 삭제하려고 합니다", $"AI wants to delete {totalDeleting} items in a row from the board “{snapshot.Title}”");
+                : ItemsReason(snapshot, ids.Count, totalDeleting);
             if (!await approve(new BoardDeleteAsk(board, all ?? ids, deleteBoard, reason), ct).ConfigureAwait(false))
                 throw new BoardMcpException("Not deleted: the user did not allow it.");
             ct.ThrowIfCancellationRequested();
@@ -178,6 +190,12 @@ internal sealed class BoardMcpPolicy
         if (!destructive && gone.Count > 0) RecordDeletes(board, now, gone.Count);
         return Applied(board, batch, gone, gone.Count, Tr($"AI가 항목 {gone.Count}개를 삭제했습니다", $"AI deleted {gone.Count} items"));
     }
+
+    /// The approval line for deleting `count` items in one call, `total` counting the recent ones.
+    private static string ItemsReason(BoardMcpSnapshot snapshot, int count, int total) =>
+        count >= BulkDelete
+            ? Tr($"AI가 보드 ‘{snapshot.Title}’에서 항목 {count}개를 삭제하려고 합니다", $"AI wants to delete {count} items from the board “{snapshot.Title}”")
+            : Tr($"AI가 보드 ‘{snapshot.Title}’에서 항목 {total}개를 연달아 삭제하려고 합니다", $"AI wants to delete {total} items in a row from the board “{snapshot.Title}”");
 
     private int RecentDeleteCount(string boardId, DateTimeOffset now)
     {
@@ -254,6 +272,12 @@ internal sealed class BoardMcpPolicy
 
     private BoardMcpWrite Applied(string boardId, string batch, IReadOnlyList<string> ids, int count, string summary)
     {
+        Notify(boardId, batch, count, summary);
+        return new BoardMcpWrite(batch, ids, count);
+    }
+
+    private void Notify(string boardId, string batch, int count, string summary)
+    {
         try
         {
             OnBatchApplied?.Invoke(new BoardUndoNotice(boardId, batch, summary, count));
@@ -262,7 +286,6 @@ internal sealed class BoardMcpPolicy
         {
             Log.Error("board mcp notice", e); // the change is made: a notice that fails must not report it as failed
         }
-        return new BoardMcpWrite(batch, ids, count);
     }
 
     /// The board a call names, checked as an id and, for a scoped policy, as its own board.

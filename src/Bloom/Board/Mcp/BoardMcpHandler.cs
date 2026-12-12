@@ -95,9 +95,14 @@ internal sealed class BoardMcpHandler
                 BoardMcpPolicy.ExportTool => new { fileName = await policy.Export(Str(a, "boardId"), Str(a, "frameId"), ct).ConfigureAwait(false), boardId = Str(a, "boardId") },
                 BoardMcpPolicy.LabListTool => new { sessions = await policy.LabList(ct).ConfigureAwait(false) },
                 BoardMcpPolicy.LabAddTool => await policy.AddLabResults(Str(a, "boardId"), Str(a, "batchId"), Str(a, "sessionId"), ct).ConfigureAwait(false),
+                BoardMcpPolicy.UiTool => await policy.Ui(Str(a, "boardId"), Str(a, "batchId"), Str(a, "target"), Str(a, "title"),
+                    Num(a, "x"), Num(a, "y"), Num(a, "w"), Str(a, "frameId"), Property(a, "messages"), ct).ConfigureAwait(false),
+                BoardMcpPolicy.UiCatalogTool => BoardMcpPolicy.UiCatalog(),
+                BoardMcpPolicy.UiEventsTool => await policy.UiEvents(Str(a, "boardId"), Str(a, "surfaceId"), Num(a, "waitSeconds"), ct).ConfigureAwait(false),
                 _ => throw new BoardMcpException("Unknown tool: " + tool),
             };
-            return (JsonSerializer.Serialize(payload, Json), false);
+            // a board_ui whose messages failed changed nothing: its result carries the A2UI errors to fix and resend
+            return (JsonSerializer.Serialize(payload, Json), payload is BoardMcpUiResult { Errors.Count: > 0 });
         }
         catch (BoardMcpException e)
         {
@@ -119,6 +124,13 @@ internal sealed class BoardMcpHandler
 
     private static string? Str(JsonElement a, string name) =>
         Property(a, name) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
+
+    private static double? Num(JsonElement a, string name) => Property(a, name) switch
+    {
+        null => null,
+        { ValueKind: JsonValueKind.Number } v => v.GetDouble(),
+        _ => throw new BoardMcpException(name + " must be a number."),
+    };
 
     private static bool Bool(JsonElement a, string name) => Property(a, name) switch
     {

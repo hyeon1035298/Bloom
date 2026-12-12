@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -43,7 +44,58 @@ internal interface IBoardMcpBackend
     /// board_add_lab_results: a finished session's results placed as one framed bundle of cards in one undo batch →
     /// their ids, the frame's first. Throws BoardMcpException for a session that is not there or has nothing to place.
     Task<IReadOnlyList<string>> AddLabResultsAsync(string boardId, string batchId, string sessionId, CancellationToken ct);
+
+    /// board_ui: the call's A2UI messages applied all or none. What reaches the board is one undo batch; messages that
+    /// fail come back as the result's Errors (nothing changed), not as an exception.
+    Task<BoardMcpUiResult> UiAsync(string boardId, string batchId, BoardMcpUiCall call, CancellationToken ct);
+
+    /// board_ui_events: the queued messages of the board's external live cards (those of `surfaceId` only, when given),
+    /// taken off the queue; with none queued, waits up to `wait` for the first.
+    Task<BoardMcpUiEvents> UiEventsAsync(string boardId, string? surfaceId, TimeSpan wait, CancellationToken ct);
 }
+
+/// board_ui after the policy checked it. Messages is the list of A2UI messages as sent; Target is TargetBoard or
+/// TargetChat; BoardAi says the call comes from the board's own AI turn (else from an agent connected from outside).
+internal sealed record BoardMcpUiCall(JsonNode Messages, string Target, bool BoardAi)
+{
+    public const string TargetBoard = "board";
+    public const string TargetChat = "chat";
+
+    /// The header of the cards it creates; null: taken from the surface.
+    public string? Title { get; init; }
+    public double? X { get; init; }
+    public double? Y { get; init; }
+    public double? W { get; init; }
+    public string? FrameId { get; init; }
+}
+
+/// What board_ui did: every surface it touched, or (Errors not empty) nothing and the A2UI error messages saying why.
+/// Replies answers renderer function calls this renderer does not take; ImageErrors names the pictures left out.
+internal sealed record BoardMcpUiResult(string BatchId, IReadOnlyList<BoardMcpUiSurface> Surfaces, IReadOnlyList<JsonObject> Errors)
+{
+    public IReadOnlyList<JsonObject> Replies { get; init; } = [];
+    public IReadOnlyList<BoardMcpUiImageError> ImageErrors { get; init; } = [];
+
+    /// The board itself changed (an undo batch was made); false when only the chat did, or nothing.
+    public bool BoardChanged { get; init; }
+}
+
+/// One surface board_ui touched. Where is "board" (ItemId: its card) or "chat"; Change is "created", "updated" or
+/// "deleted".
+internal sealed record BoardMcpUiSurface(string SurfaceId, string? ItemId, string Where, string Change)
+{
+    public const string Created = "created";
+    public const string Updated = "updated";
+    public const string Deleted = "deleted";
+}
+
+/// A picture of a surface that was not fetched: the renderer shows an empty frame in its place.
+internal sealed record BoardMcpUiImageError(string SurfaceId, string Url, string Message);
+
+/// What board_ui_events hands over: A2UI `action` and `error` messages, oldest first, and the data models that came
+/// with them ({"version": "1.0", "surfaces": {...}}, as the user had them when they pressed), or null. BoardOpen false:
+/// the board has no open session, so nothing can be queued for it.
+internal sealed record BoardMcpUiEvents(IReadOnlyList<JsonObject> Messages, JsonObject? DataModel, bool BoardOpen);
 
 /// A refusal or failure whose message goes back to the agent as the tool's error.
 internal sealed class BoardMcpException : Exception
