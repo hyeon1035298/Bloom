@@ -24,11 +24,11 @@ using Microsoft.Win32;
 namespace Bloom.Ui.Board;
 
 /// Standalone WPF window for one Bloom Board: DewWindowChrome (Dew glass + rounded 12px board plate inset 6px in Dew,
-/// full-bleed board + 1px hairlines in Default), 40px minimal header, Board/Document views, non-overlapping right dock,
-/// floating tool pill, outline & share popovers, AI Undo toast, and MCP destructive/local-asset approval dialogs.
+/// full-bleed board + 1px hairlines in Default), 40px minimal header, Board/Document views, the work card floating
+/// beside the selection and the chat window over the right edge, floating tool pill, outline & share popovers, AI Undo
+/// toast, and MCP destructive/local-asset approval dialogs.
 internal sealed class BoardWindow : Window, IStyled
 {
-    private const double DockWidth = 304;
     private const double DewPlateInset = 6;
     private const double DewPlateRadius = 12;
     private const string PeerCursorColor = "#1F6FB0";
@@ -54,15 +54,15 @@ internal sealed class BoardWindow : Window, IStyled
     private readonly Grid mainGrid = new();
     private readonly SmoothBorder stagePlate;
     private readonly Grid boardStage = new();
-    private readonly SmoothBorder dockDivider;
-    private readonly Border dockContainer;
+    private readonly Grid stageGrid = new();
 
     private readonly BoardLodCache lodCache;
     private readonly BoardCardPainter cardPainter;
     private readonly BoardMarkupPainter markupPainter;
     private readonly WpfBoardSurface surface;
     private readonly BoardInlineEditor inlineEditor;
-    private readonly BoardDockPanel dockPanel;
+    private readonly BoardChatBubble chatBubble;
+    private readonly BoardWorkCardFloat workFloat;
 
     private readonly BoardHeaderBar headerBar;
     private readonly BoardToolPill toolPill;
@@ -125,7 +125,8 @@ internal sealed class BoardWindow : Window, IStyled
         markupPainter = new BoardMarkupPainter();
         surface = new WpfBoardSurface(state, cardPainter, markupPainter, lodCache);
         inlineEditor = new BoardInlineEditor(state);
-        dockPanel = new BoardDockPanel(state);
+        chatBubble = new BoardChatBubble(state);
+        workFloat = new BoardWorkCardFloat(state, surface, inlineEditor, () => chatBubble.Room);
 
         headerBar = new BoardHeaderBar(
             state,
@@ -140,7 +141,7 @@ internal sealed class BoardWindow : Window, IStyled
             state,
             onFitView: () => surface.FitToContent(),
             getViewportSize: () => new Size(
-                boardStage.ActualWidth > 1 ? boardStage.ActualWidth : Math.Max(400, Width - (state.DockOpen ? DockWidth : 0)),
+                boardStage.ActualWidth > 1 ? boardStage.ActualWidth : Math.Max(400, Width),
                 boardStage.ActualHeight > 1 ? boardStage.ActualHeight : Math.Max(300, Height - BoardHeaderBar.BarHeight)));
 
         outlinePopover = new BoardOutlinePopover(state);
@@ -196,49 +197,31 @@ internal sealed class BoardWindow : Window, IStyled
             aiToast.Visibility = Visibility.Collapsed;
         };
 
-        // Board stage: surface + inline editor + floating tool pill + AI undo toast
+        // Board stage: surface + inline editor + floating tool pill + the work card beside the selection + AI undo toast
         boardStage.Children.Add(surface);
         boardStage.Children.Add(inlineEditor);
         boardStage.Children.Add(toolPill);
+        boardStage.Children.Add(workFloat);
         boardStage.Children.Add(aiToast);
 
         documentView.Visibility = Visibility.Collapsed;
 
-        var stageGrid = new Grid();
+        // the chat window floats over the board and the document view alike; the popovers open over it
         stageGrid.Children.Add(boardStage);
         stageGrid.Children.Add(documentView);
+        stageGrid.Children.Add(chatBubble);
         stageGrid.Children.Add(outlinePopover);
         stageGrid.Children.Add(sharePopover);
+        stageGrid.SizeChanged += OnStageSized;
+        chatBubble.SizeChanged += OnChatSized;
+        chatBubble.IsVisibleChanged += OnChatShown;
 
         stagePlate = new SmoothBorder
         {
             ClipToBounds = true,
             Child = stageGrid,
         };
-
-        // Main horizontal split: Stage (*) | Dock divider | Right Dock (Auto, 304px when open)
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         mainGrid.Children.Add(stagePlate);
-
-        dockDivider = new SmoothBorder
-        {
-            Width = 1,
-            Background = Theme.P.Line,
-            Visibility = Visibility.Collapsed,
-        };
-        Grid.SetColumn(dockDivider, 1);
-        mainGrid.Children.Add(dockDivider);
-
-        dockContainer = new Border
-        {
-            Width = DockWidth,
-            Visibility = Visibility.Collapsed,
-            Child = dockPanel,
-        };
-        Grid.SetColumn(dockContainer, 2);
-        mainGrid.Children.Add(dockContainer);
 
         // Root vertical layout: 40px header + 1px hairline + main area
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(BoardHeaderBar.BarHeight) });
@@ -294,7 +277,9 @@ internal sealed class BoardWindow : Window, IStyled
 
     internal BoardDocumentView DocumentViewForQa => documentView;
 
-    internal BoardDockPanel DockPanelForQa => dockPanel;
+    internal BoardWorkCardFloat WorkCardForQa => workFloat;
+
+    internal BoardChatBubble ChatForQa => chatBubble;
 
     internal IntPtr Handle => new WindowInteropHelper(this).Handle;
 
@@ -401,8 +386,6 @@ internal sealed class BoardWindow : Window, IStyled
             stagePlate.Margin = new Thickness(DewPlateInset, 0, DewPlateInset, DewPlateInset);
             stagePlate.BorderBrush = Theme.P.CardLine;
             stagePlate.BorderThickness = new Thickness(1);
-            dockDivider.Visibility = Visibility.Collapsed;
-            dockContainer.Margin = new Thickness(0, 0, DewPlateInset, DewPlateInset);
         }
         else
         {
@@ -411,8 +394,6 @@ internal sealed class BoardWindow : Window, IStyled
             stagePlate.Margin = new Thickness(0);
             stagePlate.BorderBrush = null;
             stagePlate.BorderThickness = new Thickness(0);
-            dockDivider.Visibility = state.DockOpen ? Visibility.Visible : Visibility.Collapsed;
-            dockContainer.Margin = new Thickness(0);
         }
 
         MenuCard.Paint(aiToast);
@@ -426,7 +407,24 @@ internal sealed class BoardWindow : Window, IStyled
         sharePopover.Restyle();
         surface.Restyle();
         inlineEditor.Restyle();
-        dockPanel.Restyle();
+        workFloat.Restyle();
+        chatBubble.Restyle();
+    }
+
+    private void OnStageSized(object sender, SizeChangedEventArgs e)
+    {
+        if (!closed && e.WidthChanged) chatBubble.Fit(stageGrid.ActualWidth);
+    }
+
+    // the work card keeps clear of the chat window as it opens, closes or is dragged wider
+    private void OnChatSized(object sender, SizeChangedEventArgs e)
+    {
+        if (!closed && e.WidthChanged) workFloat.Place();
+    }
+
+    private void OnChatShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!closed) workFloat.Place();
     }
 
     private void OnFirstLoaded(object sender, RoutedEventArgs e)
@@ -450,8 +448,6 @@ internal sealed class BoardWindow : Window, IStyled
 
         boardStage.Visibility = isDoc ? Visibility.Collapsed : Visibility.Visible;
         documentView.Visibility = isDoc ? Visibility.Visible : Visibility.Collapsed;
-        dockContainer.Visibility = state.DockOpen ? Visibility.Visible : Visibility.Collapsed;
-        dockDivider.Visibility = !UiStyle.Dew && state.DockOpen ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SyncWindowTitle()
@@ -897,7 +893,11 @@ internal sealed class BoardWindow : Window, IStyled
         outlinePopover.Dispose();
         sharePopover.Dispose();
         documentView.Dispose();
-        dockPanel.Dispose();
+        stageGrid.SizeChanged -= OnStageSized;
+        chatBubble.SizeChanged -= OnChatSized;
+        chatBubble.IsVisibleChanged -= OnChatShown;
+        workFloat.Dispose();
+        chatBubble.Dispose();
         surface.Dispose();
         lodCache.Dispose();
 

@@ -5,150 +5,60 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Bloom.Board.Core;
 using Bloom.Core;
 using Bloom.Search;
 
 namespace Bloom.Ui.Board;
 
-/// The board window's right dock, 304 wide: [작업 카드 | 채팅] and a close button on top, the selected card's inspector
-/// or the board chat below. It follows BoardUiState (DockOpen, DockTab, ChatTab) and is gone from the layout while the
-/// dock is closed. Default style: a solid card with a line along its left edge; 이슬: the window's glass, a step
-/// denser, with a light along that edge. The small pieces its two panes are built from live here too, so the inspector
-/// and the chat draw the same buttons, chips and fields.
-internal sealed class BoardDockPanel : Border, IStyled, IDisposable
+/// The pieces the board's floating panels (the work card beside the selection, the chat window) are built from, so
+/// both draw the same buttons, chips and fields, and the look of such a panel.
+internal static class BoardPanelKit
 {
-    public const double DockWidth = 304;
+    /// The work card's width.
+    public const double PanelWidth = 304;
 
-    /// How far the panes' content sits in from the dock's edges.
+    /// How far a panel's content sits in from its edges.
     internal const double Inset = 14;
 
-    /// The room a pane's content has across.
-    internal const double ContentWidth = DockWidth - (Inset * 2) - 1;
+    /// The room a work card's content has across (the line round the card on both sides).
+    internal const double ContentWidth = PanelWidth - (Inset * 2) - 2;
 
-    private const string WorkKey = "work", ChatKey = "chat";
-
-    /// 이슬: the glass colour (DewTones.Ground) at the frame's own opacity, .72.
-    private const byte DewGlassAlpha = 0xB8;
+    /// How far a floating panel keeps from the board's edges, and the work card from the cards it belongs to.
+    internal const double Gap = 12;
 
     private const int MaxLabelLength = 28;
 
-    private readonly BoardUiState state;
-    private readonly Segmented tabs;
-    private readonly Border rule;
-    private readonly BoardWorkCardView workCard;
-    private readonly BoardChatPanel chat;
-    private bool disposed, repaintQueued;
-
-    public BoardDockPanel(BoardUiState state)
+    /// A panel floating over the board, in the style shown: the glass menu's opaque fill and rim with its shadow, as
+    /// the outline and share popovers have.
+    internal static void PaintFloating(SmoothBorder panel)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        this.state = state;
-        Width = DockWidth;
-        BorderThickness = new Thickness(1, 0, 0, 0);
-        SnapsToDevicePixels = true;
-        UseLayoutRounding = true;
-
-        tabs = new Segmented(new (string value, string label)[] { (WorkKey, Tr("작업 카드", "Work card")), (ChatKey, Tr("채팅", "Chat")) }, WorkKey);
-        tabs.Fill();
-        tabs.Picked += OnTabPicked;
-        var close = IconButton(G.Close, Tr("닫기", "Close"), () => this.state.SetDock(false), glyphSize: 10);
-        close.Margin = new Thickness(6, 0, 0, 0);
-
-        var bar = new Grid { Margin = new Thickness(Inset, 10, 8, 10) };
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bar.Children.Add(tabs);
-        Grid.SetColumn(close, 1);
-        bar.Children.Add(close);
-
-        rule = new Border { Height = 1 };
-        workCard = new BoardWorkCardView(state);
-        chat = new BoardChatPanel(state);
-        var panes = new Grid();
-        panes.Children.Add(workCard);
-        panes.Children.Add(chat);
-
-        var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.Children.Add(bar);
-        Grid.SetRow(rule, 1);
-        root.Children.Add(rule);
-        Grid.SetRow(panes, 2);
-        root.Children.Add(panes);
-        Child = root;
-
-        state.UiModeChanged += Sync;
-        PaintFrame();
-        Sync();
+        MenuCard.Paint(panel);
+        if (UiStyle.Dew) panel.LiftDew(DewLook.For(Theme.P.Dark).Menu);
+        else panel.LiftMenu();
     }
 
-    /// The style or the theme changed: the dock's own fill and lines now, then both panes drawn again. The panes are
-    /// redrawn once however many callers tell it in one go (the window's restyle on a theme change and a style switch
-    /// walking the window arrive together).
-    public void Restyle()
+    /// Where a card made from a panel lands on the board: beside the card it names (`mentionItemId`) when that one is
+    /// there, as in the web viewer; else near the middle of the part of the board in sight (left of the chat while it is
+    /// open), each one after the first (`nth`) a step down and right of the last so they do not cover one another.
+    internal static Point SendTarget(BoardUiState state, DependencyObject from, int nth, string? mentionItemId = null)
     {
-        if (disposed) return;
-        PaintFrame();
-        if (repaintQueued) return;
-        repaintQueued = true;
-        Dispatcher.BeginInvoke(new Action(() =>
+        const double FallbackWidth = 960, FallbackHeight = 640, Step = 22, Cascade = 6, Beside = 24;
+        if (state.FindLiveItem(mentionItemId) is { } named) return new Point(Math.Round(named.X + named.W + Beside), Math.Round(named.Y));
+        double width = FallbackWidth, height = FallbackHeight;
+        if (Window.GetWindow(from) is { } window && window.ActualWidth > 0 && window.ActualHeight > 0)
         {
-            repaintQueued = false;
-            if (disposed) return;
-            workCard.Repaint();
-            chat.Repaint();
-        }), DispatcherPriority.Render);
-    }
-
-    private void PaintFrame()
-    {
-        if (UiStyle.Dew)
-        {
-            Color ground = DewTones.Now.Ground.Color;
-            Background = Frozen(Color.FromArgb(DewGlassAlpha, ground.R, ground.G, ground.B));
-            BorderBrush = DewTones.Now.CardTop;
-            rule.Background = DewTones.Now.CardTop;
+            // the window's content is drawn at Bloom's scale (Theme.Scaled): its own measures are the window's over that
+            double scale = Math.Max(0.1, Theme.Scale);
+            width = Math.Max(200, (window.ActualWidth / scale) - (state.ChatOpen ? BoardChatBubble.KeptWidth + (Gap * 2) : 0));
+            height = Math.Max(200, (window.ActualHeight / scale) - BoardHeaderBar.BarHeight);
         }
-        else
-        {
-            // Palette.Card is a thin white or black over the window: laid on the window's colour here, so the dock is solid
-            Background = Frozen(ColorPair.Over(Theme.P.Card.Color, Theme.P.Solid.Color));
-            BorderBrush = Theme.P.Line;
-            rule.Background = Theme.P.Line;
-        }
+        Point centre = state.Viewport.ScreenToWorld(new Point(width / 2, height / 2));
+        double shift = (nth % Cascade) * Step;
+        return new Point(Math.Round(centre.X - 110 + shift), Math.Round(centre.Y - 70 + shift));
     }
 
-    public void Dispose()
-    {
-        if (disposed) return;
-        disposed = true;
-        state.UiModeChanged -= Sync;
-        tabs.Picked -= OnTabPicked;
-        workCard.Dispose();
-        chat.Dispose();
-    }
-
-    private void OnTabPicked(string key) => state.SetDock(true, key == ChatKey ? BoardDockTab.Chat : BoardDockTab.WorkCard);
-
-    private void Sync()
-    {
-        if (disposed) return;
-        bool open = state.DockOpen;
-        bool chatTab = state.DockTab == BoardDockTab.Chat;
-        Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        string key = chatTab ? ChatKey : WorkKey;
-        if (tabs.Value != key) tabs.Set(key);
-        workCard.Visibility = chatTab ? Visibility.Collapsed : Visibility.Visible;
-        chat.Visibility = chatTab ? Visibility.Visible : Visibility.Collapsed;
-        workCard.SetActive(open && !chatTab);
-        chat.SetActive(open && chatTab);
-    }
-
-    // ── what the panes are built from ───────────────────────────────────────────────────────────
+    // ── what the panels are built from ──────────────────────────────────────────────────────────
 
     internal static SolidColorBrush Frozen(Color color)
     {
@@ -328,7 +238,7 @@ internal sealed class BoardDockPanel : Border, IStyled, IDisposable
     }
 
     /// A bare text box in Bloom's colours, to sit in a Well.
-    internal static new TextBox TextInput(string text, bool multiline, bool mono = false)
+    internal static TextBox TextInput(string text, bool multiline, bool mono = false)
     {
         var box = new TextBox
         {
@@ -441,26 +351,6 @@ internal sealed class BoardDockPanel : Border, IStyled, IDisposable
         if (bytes < Mb) return (bytes / Kb).ToString(bytes < 10 * Kb ? "0.0" : "0", CultureInfo.CurrentCulture) + " KB";
         if (bytes < Gb) return (bytes / Mb).ToString(bytes < 10 * Mb ? "0.0" : "0", CultureInfo.CurrentCulture) + " MB";
         return (bytes / Gb).ToString("0.0", CultureInfo.CurrentCulture) + " GB";
-    }
-
-    /// Where a card made from the dock lands on the board: beside the card it names (`mentionItemId`) when that one is
-    /// there, as in the web viewer; else near the middle of the part of the board in sight, each one after the first
-    /// (`nth`) a step down and right of the last so they do not cover one another.
-    internal static Point SendTarget(BoardUiState state, DependencyObject from, int nth, string? mentionItemId = null)
-    {
-        const double FallbackWidth = 960, FallbackHeight = 640, Step = 22, Cascade = 6, Beside = 24;
-        if (state.FindLiveItem(mentionItemId) is { } named) return new Point(Math.Round(named.X + named.W + Beside), Math.Round(named.Y));
-        double width = FallbackWidth, height = FallbackHeight;
-        if (Window.GetWindow(from) is { } window && window.ActualWidth > 0 && window.ActualHeight > 0)
-        {
-            // the window's content is drawn at Bloom's scale (Theme.Scaled): its own measures are the window's over that
-            double scale = Math.Max(0.1, Theme.Scale);
-            width = Math.Max(200, (window.ActualWidth / scale) - (state.DockOpen ? DockWidth : 0));
-            height = Math.Max(200, (window.ActualHeight / scale) - BoardHeaderBar.BarHeight);
-        }
-        Point centre = state.Viewport.ScreenToWorld(new Point(width / 2, height / 2));
-        double shift = (nth % Cascade) * Step;
-        return new Point(Math.Round(centre.X - 110 + shift), Math.Round(centre.Y - 70 + shift));
     }
 
     /// An http or https address as a Uri; null for anything else (a card's source link is opened only when it is one).

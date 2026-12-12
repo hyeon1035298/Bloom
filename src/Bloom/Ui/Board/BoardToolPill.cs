@@ -21,6 +21,13 @@ namespace Bloom.Ui.Board;
 internal sealed class BoardToolPill : Grid, IStyled, IDisposable
 {
     private const double PillHeight = 44;
+
+    /// The pills' distance from the board's bottom edge.
+    private const double BottomMargin = 14;
+
+    /// The band along the board's bottom edge the pills take, with a gap above them: what floats over the board (the
+    /// work card, the chat) stays above it.
+    internal const double BottomReserve = BottomMargin + PillHeight + 12;
     private const double ToolButtonSize = 32;
     private const double ZoomPillHeight = 36;
 
@@ -63,7 +70,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
             Orientation = Orientation.Vertical,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 14),
+            Margin = new Thickness(0, 0, 0, BottomMargin),
         };
 
         contextStrip = new SmoothBorder
@@ -218,7 +225,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
             BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 14, 14),
+            Margin = new Thickness(0, 0, BottomMargin, BottomMargin),
             Child = zoomRow,
         };
         Children.Add(zoomPill);
@@ -633,7 +640,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         };
 
         state.ApplyOps([state.Session.Ops.UpsertItem(item, BoardOpFactory.NewBatchId())]);
-        state.SetSelection([item.Id], item.Id, openWorkCardDock: true);
+        state.SetSelection([item.Id], item.Id);
     }
 
     private void AddTypoCard()
@@ -652,7 +659,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         item.Typo.LineHeight = 1.4;
 
         state.ApplyOps([state.Session.Ops.UpsertItem(item, BoardOpFactory.NewBatchId())]);
-        state.SetSelection([item.Id], item.Id, openWorkCardDock: true);
+        state.SetSelection([item.Id], item.Id);
     }
 
     private void AddMarkdownCard()
@@ -669,7 +676,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         item.Markdown.Text = Tr("- 메모 내용", "- Write notes here.");
 
         state.ApplyOps([state.Session.Ops.UpsertItem(item, BoardOpFactory.NewBatchId())]);
-        state.SetSelection([item.Id], item.Id, openWorkCardDock: false);
+        state.SetSelection([item.Id], item.Id);
         state.RequestEditItem(item.Id);
     }
 
@@ -687,7 +694,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         item.Compare.SplitRatio = 0.5;
 
         state.ApplyOps([state.Session.Ops.UpsertItem(item, BoardOpFactory.NewBatchId())]);
-        state.SetSelection([item.Id], item.Id, openWorkCardDock: true);
+        state.SetSelection([item.Id], item.Id);
     }
 
     private void AddFrame()
@@ -760,7 +767,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         if (ops.Count > 0)
         {
             state.ApplyOps(ops);
-            state.SetSelection(ids, ids[^1], openWorkCardDock: false);
+            state.SetSelection(ids, ids[^1]);
         }
     }
 

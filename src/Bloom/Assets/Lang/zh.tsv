@@ -2152,7 +2152,6 @@ The previous AI task is still running. Please ask again when it ends.	上一个 
 Could not start the AI task. Please try again in a moment.	无法启动 AI 任务，请稍后重试。
 Could not send the message. Please try again.	无法发送消息，请重试。
 Selected	已选择
-Work card	工作卡
 Compare	对比
 Document outline	文档大纲
 + New markdown card	+ 新建 Markdown 卡片
@@ -2343,12 +2342,6 @@ Pin in place	固定位置
 Duplicate	复制副本
 Bring to front	置于顶层
 Send to back	置于底层
-{0} frames	{0} 个画框
-{0} open comments	{0} 条未解决评论
-Select a card to see its details here.	选中卡片后，此处会显示详细信息。
-Quick add	快速添加
-Where the light stays Aa 123	光影停留之处 Aa 123
-New document	新建文档
 {0} cards selected	已选中 {0} 张卡片
 Select a single card to see the settings of its kind.	仅选中单张卡片时，可查看对应类型的设置。
 Original	原图
@@ -3849,3 +3842,4 @@ Add files from this PC?	确认添加 PC 文件
 Open experiment	打开实验
 Stopping the experiment.	正在停止实验。
 No results to place on the board.	没有可放到画板的结果。
+Drag to resize	拖动调整宽度

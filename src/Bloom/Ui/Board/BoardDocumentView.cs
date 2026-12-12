@@ -940,7 +940,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         state.SetViewMode(BoardViewMode.Board);
         if (!string.IsNullOrEmpty(targetId))
         {
-            if (state.FindLiveItem(targetId) is not null) state.SetSelection([targetId], targetId, openWorkCardDock: false);
+            if (state.FindLiveItem(targetId) is not null) state.SetSelection([targetId], targetId);
             state.RequestFocusItem(targetId);
         }
     }

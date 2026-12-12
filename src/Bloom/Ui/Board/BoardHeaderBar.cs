@@ -249,7 +249,7 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
         chatGlyph = Theme.Glyph(G.Chat, 12, Theme.P.TextDim);
         chatLabel = Theme.Label(Tr("채팅", "Chat"), 12, Theme.P.Text, Theme.Medium, inBorder: true);
         chatButton = MakeTogglePill(chatGlyph, chatLabel, Tr("채팅 패널 열기", "Toggle chat panel"),
-            () => state.SetDock(!state.DockOpen || state.DockTab != BoardDockTab.Chat, BoardDockTab.Chat));
+            () => state.SetChatOpen(!state.ChatOpen));
         chatButton.Margin = new Thickness(0, 0, 4, 0);
         right.Children.Add(chatButton);
 
@@ -336,7 +336,7 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
 
         PaintIconActive(outlineButton, outlineGlyph, state.OutlineOpen);
         PaintTogglePill(markupButton, markupGlyph, markupLabel, state.ShowMarkup, hover: false);
-        PaintTogglePill(chatButton, chatGlyph, chatLabel, state.DockOpen && state.DockTab == BoardDockTab.Chat, hover: false);
+        PaintTogglePill(chatButton, chatGlyph, chatLabel, state.ChatOpen, hover: false);
         PaintShareButton(hover: false);
         RebuildPeerChips();
     }
@@ -626,14 +626,14 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
         {
             bool active = ReferenceEquals(b, markupButton)
                 ? state.ShowMarkup
-                : state.DockOpen && state.DockTab == BoardDockTab.Chat;
+                : state.ChatOpen;
             PaintTogglePill(b, glyph, label, active, hover: true);
         };
         b.MouseLeave += (_, _) =>
         {
             bool active = ReferenceEquals(b, markupButton)
                 ? state.ShowMarkup
-                : state.DockOpen && state.DockTab == BoardDockTab.Chat;
+                : state.ChatOpen;
             PaintTogglePill(b, glyph, label, active, hover: false);
         };
         b.MouseLeftButtonUp += (_, e) =>

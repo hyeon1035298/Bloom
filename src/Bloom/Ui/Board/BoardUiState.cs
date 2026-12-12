@@ -35,12 +35,6 @@ internal enum BoardViewMode
     Document,
 }
 
-internal enum BoardDockTab
-{
-    WorkCard,
-    Chat,
-}
-
 internal enum BoardChatTab
 {
     Ai,
@@ -353,9 +347,8 @@ internal sealed class BoardUiState
 
     public BoardViewMode ViewMode { get; private set; } = BoardViewMode.Board;
 
-    public bool DockOpen { get; private set; }
-
-    public BoardDockTab DockTab { get; private set; } = BoardDockTab.WorkCard;
+    /// The chat window over the board's right edge is open (the 채팅 button in the header).
+    public bool ChatOpen { get; private set; }
 
     public BoardChatTab ChatTab { get; private set; } = BoardChatTab.Ai;
 
@@ -407,11 +400,11 @@ internal sealed class BoardUiState
         SnapshotChanged?.Invoke();
     }
 
-    /// AI에게 보내기: the cards pinned as the AI chat's context, the dock opened on 채팅 › AI and its prompt box focused.
+    /// AI에게 보내기: the cards pinned as the AI chat's context, the chat opened on its AI tab and its prompt box focused.
     public void SendToAi(IEnumerable<string> itemIds)
     {
         SetAiContext(itemIds);
-        SetDock(true, BoardDockTab.Chat, BoardChatTab.Ai);
+        SetChatOpen(true, BoardChatTab.Ai);
         AiBoxFocusRequested?.Invoke();
     }
 
@@ -431,7 +424,8 @@ internal sealed class BoardUiState
     public BoardItem? FindLiveItem(string? id) =>
         string.IsNullOrEmpty(id) ? null : Doc.Items.FirstOrDefault(i => i.Id == id && i.DeletedAt is null);
 
-    public void SetSelection(IEnumerable<string> itemIds, string? primaryId = null, bool openWorkCardDock = false)
+    /// The cards selected; their work card shows beside them (BoardWorkCardFloat).
+    public void SetSelection(IEnumerable<string> itemIds, string? primaryId = null)
     {
         selectedItemIds.Clear();
         foreach (string id in itemIds)
@@ -442,12 +436,6 @@ internal sealed class BoardUiState
         SelectedFrameId = null;
         SelectedCommentId = null;
         SelectionChanged?.Invoke();
-        if (openWorkCardDock && PrimarySelectedId is not null)
-        {
-            DockOpen = true;
-            DockTab = BoardDockTab.WorkCard;
-            UiModeChanged?.Invoke();
-        }
     }
 
     public void ClearSelection()
@@ -499,18 +487,14 @@ internal sealed class BoardUiState
         UiModeChanged?.Invoke();
     }
 
-    public void SetDock(bool open, BoardDockTab? tab = null, BoardChatTab? chatTab = null)
+    /// The chat window opened or closed, on `tab` when one is given.
+    public void SetChatOpen(bool open, BoardChatTab? tab = null)
     {
-        bool changed = DockOpen != open;
-        DockOpen = open;
-        if (tab is { } t && DockTab != t)
+        bool changed = ChatOpen != open;
+        ChatOpen = open;
+        if (tab is { } t && ChatTab != t)
         {
-            DockTab = t;
-            changed = true;
-        }
-        if (chatTab is { } c && ChatTab != c)
-        {
-            ChatTab = c;
+            ChatTab = t;
             changed = true;
         }
         if (changed) UiModeChanged?.Invoke();
@@ -634,7 +618,7 @@ internal sealed class BoardUiState
                 ? text
                 : text + "\n\n" + Tr("출처", "Source:") + " " + payload.SourceUrl;
             ApplyOps([Session.Ops.UpsertItem(item, batch)]);
-            SetSelection([item.Id], item.Id, openWorkCardDock: false);
+            SetSelection([item.Id], item.Id);
             return item.Id;
         }
 
@@ -649,7 +633,7 @@ internal sealed class BoardUiState
             : $"{text}\n— {payload.Author}";
         sticky.Sticky.ColorSlot = payload.FromAi ? StickyColor.Sky : ActiveStickyColor;
         ApplyOps([Session.Ops.UpsertItem(sticky, batch)]);
-        SetSelection([sticky.Id], sticky.Id, openWorkCardDock: false);
+        SetSelection([sticky.Id], sticky.Id);
         return sticky.Id;
     }
 

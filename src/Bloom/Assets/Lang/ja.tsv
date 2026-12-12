@@ -2152,7 +2152,6 @@ The previous AI task is still running. Please ask again when it ends.	前のAI�
 Could not start the AI task. Please try again in a moment.	AI作業を開始できませんでした。少し待ってからもう一度お試しください。
 Could not send the message. Please try again.	メッセージを送信できませんでした。もう一度お試しください。
 Selected	選択中
-Work card	作業カード
 Compare	比較
 Document outline	ドキュメント目次
 + New markdown card	+ 新しいMarkdownカード
@@ -2343,12 +2342,6 @@ Pin in place	位置を固定
 Duplicate	複製
 Bring to front	最前面へ
 Send to back	最背面へ
-{0} frames	フレーム{0}個
-{0} open comments	未解決コメント{0}件
-Select a card to see its details here.	カードを選ぶと、ここに詳細が表示されます。
-Quick add	クイック追加
-Where the light stays Aa 123	光の宿る場所 Aa 123
-New document	新しいドキュメント
 {0} cards selected	カード{0}枚を選択中
 Select a single card to see the settings of its kind.	カードを1枚だけ選ぶと、その種類の設定が表示されます。
 Original	元
@@ -3849,3 +3842,4 @@ Add files from this PC?	PCファイルの追加確認
 Open experiment	実験を開く
 Stopping the experiment.	実験を停止しています。
 No results to place on the board.	ボードに置ける結果がありません。
+Drag to resize	ドラッグで幅を調整

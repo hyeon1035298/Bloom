@@ -39,6 +39,7 @@ internal sealed class Settings
     public string QuickHotkey { get; set; } = "ctrl+alt+a"; // AI 빠른 동작 on the selected text
     public string ChatHotkey { get; set; } = "ctrl+alt+c"; // the AI 채팅 window: open / bring forward / tuck away
     public string BoardHotkey { get; set; } = "off"; // 보드: the board in front, else the latest, else a new one (off at first: no keys taken from other apps unasked)
+    public double BoardChatWidth { get; set; } = 360; // the board window's chat as last dragged wide, in dip (Ui\Board\BoardChatBubble.cs keeps it in its range)
     public List<ItemKey> ItemKeys { get; set; } = new(); // shortcuts given to single items (Core\ItemKeys.cs)
     public string WebBrowser { get; set; } = "default"; // default | a Browser.Web.Installed key — where searches and links open
     public string SearchEngine { get; set; } = "google"; // Browser.Web.Engines key
@@ -265,7 +266,7 @@ internal sealed class Settings
     /// launcher's size: 런처 창 크기 shows it.
     private static readonly string[] Unshown =
     [
-        nameof(HomeSplit), nameof(HomeSplit3), nameof(DocSize), nameof(ChatMaximized), nameof(ChatBounds), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
+        nameof(HomeSplit), nameof(HomeSplit3), nameof(BoardChatWidth), nameof(DocSize), nameof(ChatMaximized), nameof(ChatBounds), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
         nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion), nameof(EverythingCardShown), nameof(PaletteOrder),
     ];
 

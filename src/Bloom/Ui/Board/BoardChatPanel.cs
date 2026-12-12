@@ -19,7 +19,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui.Board;
 
-/// The dock's 채팅 pane: [AI | 팀]. The AI tab is the board AI's stream (the prompts, its answers, a notice with
+/// The board chat in its window over the board's right edge (BoardChatBubble): [AI | 팀]. The AI tab is the board AI's stream (the prompts, its answers, a notice with
 /// [AI 작업 실행 취소] per batch it made; the tool it is calling only on the status line) and a composer that sends the
 /// cards sent with AI에게 보내기 or the selected ones along; the
 /// 팀 tab is the chat kept with a shared board, with @card mentions. A bubble can go onto the board: by its 보드로 보내기
@@ -38,7 +38,12 @@ internal sealed class BoardChatPanel : Border, IDisposable
     /// How far the pointer moves with the button down before a bubble is dragged: under it a press is a click.
     private const double DragThreshold = 6;
 
-    private const double BubbleMaxWidth = 222;
+    /// A message bubble's widest, as a share of the room across the feed (with the narrowest chat window: 222).
+    private const double BubbleShare = 0.8;
+    private const double MinBubbleWidth = 222;
+
+    /// The feed's sides (each message row's margin): what the bubbles' share is taken of is the window's width less these.
+    private const double FeedSides = 24;
     private const int MaxMentionRows = 6;
     private const int MaxMentionQuery = 24;
     private const int MaxLinkChips = 3;
@@ -64,6 +69,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
     private Feed? clearing;
     private string? mentionItemId, mentionLabel, lastTool;
     private int mentionIndex, mentionStart = -1, sendCount;
+    private double bubbleMaxWidth = MinBubbleWidth;
     private bool active, running, starting, mentionDismissed, disposed;
 
     public BoardChatPanel(BoardUiState state)
@@ -73,7 +79,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
         boardId = state.BoardId;
         running = state.Manager.Ai.ActiveOn(boardId) is not null;
 
-        // ── the line under the dock's tabs: [AI | 팀], what is going on, ⋯ ──
+        // ── the top line: [AI | 팀], what is going on, ⋯, close ──
         tabs = new Segmented(new (string value, string label)[] { (AiKey, "AI"), (TeamKey, Tr("팀", "Team")) }, AiKey);
         tabs.Picked += OnTabPicked;
         statusDot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -93,26 +99,30 @@ internal sealed class BoardChatPanel : Border, IDisposable
         };
         AutomationProperties.SetLiveSetting(statusPill, AutomationLiveSetting.Polite);
         statusPill.MouseLeftButtonUp += OnStatusClicked;
-        moreButton = BoardDockPanel.IconButton(MoreGlyph, Tr("더보기", "More"), OpenMore, size: 26, glyphSize: 12);
+        moreButton = BoardPanelKit.IconButton(MoreGlyph, Tr("더보기", "More"), OpenMore, size: 26, glyphSize: 12);
         moreButton.Margin = new Thickness(4, 0, 0, 0);
+        var close = BoardPanelKit.IconButton(G.Close, Tr("닫기", "Close"), () => this.state.SetChatOpen(false), size: 26, glyphSize: 10);
 
-        var head = new Grid { Margin = new Thickness(12, 8, 8, 6) };
+        var head = new Grid { Margin = new Thickness(12, 10, 8, 6) };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.Children.Add(tabs);
         Grid.SetColumn(statusPill, 1);
         head.Children.Add(statusPill);
         Grid.SetColumn(moreButton, 2);
         head.Children.Add(moreButton);
+        Grid.SetColumn(close, 3);
+        head.Children.Add(close);
 
         // ── 대화 비우기 asks once more, in place ──
-        confirmText = BoardDockPanel.Wrapped("", 12, Theme.P.Text);
+        confirmText = BoardPanelKit.Wrapped("", 12, Theme.P.Text);
         var confirmButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-        var confirmYes = BoardDockPanel.TextButton(Tr("비우기", "Clear"), ConfirmClear, G.Delete, ButtonTone.Danger);
+        var confirmYes = BoardPanelKit.TextButton(Tr("비우기", "Clear"), ConfirmClear, G.Delete, ButtonTone.Danger);
         confirmYes.Margin = new Thickness(0, 0, 6, 0);
         confirmButtons.Children.Add(confirmYes);
-        confirmButtons.Children.Add(BoardDockPanel.TextButton(Tr("취소", "Cancel"), HideConfirm));
+        confirmButtons.Children.Add(BoardPanelKit.TextButton(Tr("취소", "Cancel"), HideConfirm));
         var confirmBody = new StackPanel();
         confirmBody.Children.Add(confirmText);
         confirmBody.Children.Add(confirmButtons);
@@ -155,7 +165,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 0, 0, 6),
         };
-        aiBox = BoardDockPanel.TextInput("", true);
+        aiBox = BoardPanelKit.TextInput("", true);
         aiBox.MaxHeight = 96;
         aiBox.MaxLength = MaxMessageLength;
         AutomationProperties.SetName(aiBox, Tr("AI에게 요청하기", "Ask the AI"));
@@ -177,7 +187,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
             Margin = new Thickness(0, 0, 0, 6),
             Visibility = Visibility.Collapsed,
         };
-        teamBox = BoardDockPanel.TextInput("", true);
+        teamBox = BoardPanelKit.TextInput("", true);
         teamBox.MaxHeight = 96;
         teamBox.MaxLength = MaxMessageLength;
         AutomationProperties.SetName(teamBox, Tr("메시지 보내기", "Send a message"));
@@ -265,6 +275,18 @@ internal sealed class BoardChatPanel : Border, IDisposable
             menu.Close();
         }
         SyncTab();
+    }
+
+    /// The chat window is `width` wide now: the message bubbles may be as wide as its share of that, and the loaded
+    /// conversations are drawn again when that moved.
+    public void SetWidth(double width)
+    {
+        if (disposed) return;
+        double next = Math.Max(MinBubbleWidth, Math.Round((width - FeedSides) * BubbleShare));
+        if (Math.Abs(next - bubbleMaxWidth) < 1) return;
+        bubbleMaxWidth = next;
+        if (ai.Loaded) Render(ai, keepPlace: true);
+        if (team.Loaded) Render(team, keepPlace: true);
     }
 
     /// The theme or the style changed: the bubbles, badges and chips drawn again in it.
@@ -393,7 +415,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
         e.Handled = true;
     }
 
-    /// AI에게 보내기 opened the dock: the caret goes to the prompt box once the pane is laid out and shown.
+    /// AI에게 보내기 opened the chat: the caret goes to the prompt box once the window is laid out and shown.
     private void OnAiBoxFocusRequested() => Dispatcher.BeginInvoke(new Action(() =>
     {
         if (!disposed && aiBox.IsVisible) aiBox.Focus();
@@ -403,7 +425,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
 
     private void OnTabPicked(string key)
     {
-        state.SetDock(true, BoardDockTab.Chat, key == TeamKey ? BoardChatTab.Team : BoardChatTab.Ai);
+        state.SetChatOpen(true, key == TeamKey ? BoardChatTab.Team : BoardChatTab.Ai);
         SyncTab();
     }
 
@@ -460,7 +482,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
             dot = shared ? colors.Ok : colors.TextFaint;
         }
         statusText.Text = text;
-        statusDot.Fill = BoardDockPanel.Frozen(dot);
+        statusDot.Fill = BoardPanelKit.Frozen(dot);
         statusPill.ToolTip = text;
         statusPill.Cursor = unread > 0 ? Cursors.Hand : Cursors.Arrow;
         AutomationProperties.SetName(statusPill, text);
@@ -677,7 +699,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
 
     private static TextBlock EmptyState(Feed feed)
     {
-        var words = BoardDockPanel.Wrapped(feed.IsAi
+        var words = BoardPanelKit.Wrapped(feed.IsAi
             ? Tr("보드에 필요한 작업을 AI에게 요청합니다. 선택한 카드는 요청과 함께 전달됩니다.", "Ask the AI for work on this board. The cards you selected go along with the request.")
             : Tr("아직 대화가 없습니다. 보드를 공유하면 참가자와 여기에서 이야기합니다.", "No messages yet. Once the board is shared, you talk with the people on it here."),
             12, Theme.P.TextDim, keepWords: true);
@@ -688,7 +710,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
 
     private SmoothBorder OlderButton(Feed feed)
     {
-        var button = BoardDockPanel.TextButton(Tr("이전 대화 더 보기", "Show earlier messages"), () =>
+        var button = BoardPanelKit.TextButton(Tr("이전 대화 더 보기", "Show earlier messages"), () =>
         {
             double before = feed.Scroll.ExtentHeight, offset = feed.Scroll.VerticalOffset;
             feed.FirstShown = Math.Max(0, feed.FirstShown - PageSize);
@@ -705,7 +727,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
     private void Note(Feed feed, string text)
     {
         if (disposed || !feed.Loaded) return;
-        var words = BoardDockPanel.Wrapped(text, 11.5, Theme.P.TextDim, keepWords: true);
+        var words = BoardPanelKit.Wrapped(text, 11.5, Theme.P.TextDim, keepWords: true);
         words.TextAlignment = TextAlignment.Center;
         words.Margin = new Thickness(8, 8, 8, 2);
         AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
@@ -716,7 +738,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
 
     // ── bubbles ─────────────────────────────────────────────────────────────────────────────────
 
-    private static SmoothBorder Bubble(UIElement content, bool mine) => new()
+    private SmoothBorder Bubble(UIElement content, bool mine) => new()
     {
         Child = content,
         Background = mine ? Theme.P.UserBubble : UiStyle.Dew ? DewTones.Now.Card : Theme.P.Card,
@@ -725,7 +747,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
         // the tail corner tells whose bubble it is; it is not one of Radii's roles
         CornerRadius = mine ? new CornerRadius(12, 12, 4, 12) : new CornerRadius(12, 12, 12, 4),
         Padding = new Thickness(11, 8, 11, 9),
-        MaxWidth = BubbleMaxWidth,
+        MaxWidth = bubbleMaxWidth,
     };
 
     private static TextBlock MessageText(string text) => new()
@@ -783,7 +805,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
     private void SendToBoard(BoardChatDragPayload payload)
     {
         if (disposed) return;
-        Point at = BoardDockPanel.SendTarget(state, this, sendCount++, payload.MentionItemId);
+        Point at = BoardPanelKit.SendTarget(state, this, sendCount++, payload.MentionItemId);
         try
         {
             state.DropChatMessageAt(payload, at.X, at.Y);
@@ -798,7 +820,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
     /// A bubble and its 보드로 보내기 button side by side, the button faint until the pointer is on the row.
     private StackPanel BubbleRow(SmoothBorder bubble, BoardChatDragPayload payload, bool mine)
     {
-        var send = BoardDockPanel.IconButton(G.NewWindow, Tr("보드로 보내기", "Send to board"), () => SendToBoard(payload), size: 24, glyphSize: 11);
+        var send = BoardPanelKit.IconButton(G.NewWindow, Tr("보드로 보내기", "Send to board"), () => SendToBoard(payload), size: 24, glyphSize: 11);
         send.VerticalAlignment = VerticalAlignment.Bottom;
         send.Margin = mine ? new Thickness(0, 0, 4, 0) : new Thickness(4, 0, 0, 0);
         send.Opacity = 0.6;
@@ -870,10 +892,10 @@ internal sealed class BoardChatPanel : Border, IDisposable
     private SmoothBorder UndoCard(BoardChatMessage message)
     {
         var body = new StackPanel();
-        body.Children.Add(BoardDockPanel.Wrapped(message.Text, 12, Theme.P.Text));
+        body.Children.Add(BoardPanelKit.Wrapped(message.Text, 12, Theme.P.Text));
         if (BoardAiCoordinator.BatchIdOf(message) is { } batch && state.Manager.CanUndoAiBatch(boardId, batch))
         {
-            var undo = BoardDockPanel.TextButton(Tr("AI 작업 실행 취소", "Undo AI work"), () => UndoBatch(batch), G.Undo);
+            var undo = BoardPanelKit.TextButton(Tr("AI 작업 실행 취소", "Undo AI work"), () => UndoBatch(batch), G.Undo);
             undo.Margin = new Thickness(0, 8, 0, 0);
             body.Children.Add(undo);
         }
@@ -883,7 +905,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
             Background = Theme.P.Well,
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(11, 9, 11, 10),
-            MaxWidth = BubbleMaxWidth + 28,
+            MaxWidth = bubbleMaxWidth + 28,
             HorizontalAlignment = HorizontalAlignment.Left,
         };
     }
@@ -918,14 +940,14 @@ internal sealed class BoardChatPanel : Border, IDisposable
             int at = word.IndexOf("http", StringComparison.OrdinalIgnoreCase);
             if (at < 0) continue;
             string candidate = word[at..].TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '>', '"', '\'', '*', '。', '、');
-            if (BoardDockPanel.WebLink(candidate) is not { } link || links.Exists(l => l.AbsoluteUri == link.AbsoluteUri)) continue;
+            if (BoardPanelKit.WebLink(candidate) is not { } link || links.Exists(l => l.AbsoluteUri == link.AbsoluteUri)) continue;
             links.Add(link);
             if (links.Count == MaxLinkChips) break;
         }
         return links;
     }
 
-    private static SmoothBorder SourceChip(Uri link)
+    private SmoothBorder SourceChip(Uri link)
     {
         var icon = Theme.Glyph(G.Link, 10, Theme.P.AccentText);
         icon.Margin = new Thickness(0, 0, 5, 0);
@@ -941,14 +963,14 @@ internal sealed class BoardChatPanel : Border, IDisposable
             CornerRadius = Radii.Control(6),
             Padding = new Thickness(8, 3, 9, 4),
             Margin = new Thickness(0, 0, 5, 5),
-            MaxWidth = BubbleMaxWidth,
+            MaxWidth = bubbleMaxWidth,
             Cursor = Cursors.Hand,
             ToolTip = link.AbsoluteUri,
         };
         AutomationProperties.SetName(chip, Tr($"출처 열기 ({link.Host})", $"Open source: {link.Host}"));
         chip.MouseLeftButtonUp += (_, e) =>
         {
-            BoardDockPanel.OpenLink(link);
+            BoardPanelKit.OpenLink(link);
             e.Handled = true;
         };
         return chip;
@@ -984,22 +1006,22 @@ internal sealed class BoardChatPanel : Border, IDisposable
             Width = 20,
             Height = 20,
             CornerRadius = new CornerRadius(10),
-            Background = BoardDockPanel.Frozen(colors.PeerBadgeBg),
+            Background = BoardPanelKit.Frozen(colors.PeerBadgeBg),
             Margin = new Thickness(0, 0, 6, 0),
             Child = new TextBlock
             {
-                Text = BoardDockPanel.Initials(message.AuthorNick),
+                Text = BoardPanelKit.Initials(message.AuthorNick),
                 FontFamily = Theme.Sans,
                 FontSize = 9,
                 FontWeight = Theme.Semi,
-                Foreground = BoardDockPanel.Frozen(colors.PeerBadgeText),
+                Foreground = BoardPanelKit.Frozen(colors.PeerBadgeText),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
         };
         var name = Theme.T(message.AuthorNick, 12, Theme.P.Text, Theme.Semi);
         name.MaxWidth = 110;
-        var role = BoardDockPanel.Pill(RoleLabel(message.Role), Theme.P.TextDim, Theme.P.Well);
+        var role = BoardPanelKit.Pill(RoleLabel(message.Role), Theme.P.TextDim, Theme.P.Well);
         role.Margin = new Thickness(6, 0, 0, 0);
         var time = Theme.T(Clock(when), 11, Theme.P.TextFaint, Theme.Regular, false);
         time.Margin = new Thickness(7, 0, 0, 0);
@@ -1018,7 +1040,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
         string text = message.Text;
         if (message.MentionItemId is not { Length: > 0 } mentioned) return MessageText(text);
         var card = state.FindLiveItem(mentioned);
-        string label = card is null ? Tr("삭제된 카드", "Deleted card") : BoardDockPanel.CardLabel(card);
+        string label = card is null ? Tr("삭제된 카드", "Deleted card") : BoardPanelKit.CardLabel(card);
         string token = "@" + label;
         int at = card is null ? -1 : text.IndexOf(token, StringComparison.Ordinal);
         var block = MessageText("");
@@ -1038,15 +1060,15 @@ internal sealed class BoardChatPanel : Border, IDisposable
     /// @card in a message: a click brings the card into sight. A card deleted since is named so and takes no click.
     private SmoothBorder MentionChip(string label, string? itemId)
     {
-        var words = Theme.T("@" + label, 12, BoardDockPanel.Frozen(colors.AccentChipText), Theme.Medium);
+        var words = Theme.T("@" + label, 12, BoardPanelKit.Frozen(colors.AccentChipText), Theme.Medium);
         var chip = new SmoothBorder
         {
             Child = words,
-            Background = BoardDockPanel.Frozen(colors.AccentSoft),
+            Background = BoardPanelKit.Frozen(colors.AccentSoft),
             CornerRadius = Radii.Control(6),
             Padding = new Thickness(6, 1, 6, 2),
             Margin = new Thickness(1, 0, 1, 0),
-            MaxWidth = BubbleMaxWidth - 30,
+            MaxWidth = bubbleMaxWidth - 30,
         };
         if (itemId is null) return chip;
         chip.Cursor = Cursors.Hand;
@@ -1103,7 +1125,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
         var inner = new Grid();
         inner.Children.Add(hint);
         inner.Children.Add(box);
-        var well = BoardDockPanel.Well(box, multiline: true, content: inner);
+        var well = BoardPanelKit.Well(box, multiline: true, content: inner);
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.Children.Add(well);
@@ -1317,8 +1339,8 @@ internal sealed class BoardChatPanel : Border, IDisposable
         var matches = state.Doc.Items
             .Where(i => i.DeletedAt is null)
             .Where(i => query.Length == 0
-                || BoardDockPanel.CardLabel(i).Contains(query, StringComparison.OrdinalIgnoreCase)
-                || BoardDockPanel.KindLabel(i.Kind).Contains(query, StringComparison.OrdinalIgnoreCase))
+                || BoardPanelKit.CardLabel(i).Contains(query, StringComparison.OrdinalIgnoreCase)
+                || BoardPanelKit.KindLabel(i.Kind).Contains(query, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(i => i.UpdatedAt)
             .Take(MaxMentionRows)
             .ToList();
@@ -1342,8 +1364,8 @@ internal sealed class BoardChatPanel : Border, IDisposable
         {
             var card = mentionMatches[i];
             bool on = i == mentionIndex;
-            var name = Theme.T(BoardDockPanel.CardLabel(card), 12.5, Theme.P.Text, on ? Theme.Medium : Theme.Regular);
-            var kind = Theme.T(BoardDockPanel.KindLabel(card.Kind), 11, Theme.P.TextDim, Theme.Regular, false);
+            var name = Theme.T(BoardPanelKit.CardLabel(card), 12.5, Theme.P.Text, on ? Theme.Medium : Theme.Regular);
+            var kind = Theme.T(BoardPanelKit.KindLabel(card.Kind), 11, Theme.P.TextDim, Theme.Regular, false);
             kind.Margin = new Thickness(10, 0, 0, 0);
             var cells = new Grid();
             cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1359,7 +1381,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
                 Background = on ? Theme.P.Selected : Brushes.Transparent,
                 Cursor = Cursors.Hand,
             };
-            AutomationProperties.SetName(row, BoardDockPanel.CardLabel(card));
+            AutomationProperties.SetName(row, BoardPanelKit.CardLabel(card));
             AutomationProperties.SetItemStatus(row, on ? Tr("선택됨", "Selected") : "");
             int index = i;
             row.MouseEnter += (_, _) =>
@@ -1379,7 +1401,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
 
     private void ChooseMention(BoardItem card)
     {
-        string label = BoardDockPanel.CardLabel(card);
+        string label = BoardPanelKit.CardLabel(card);
         string text = teamBox.Text;
         int start = Math.Clamp(mentionStart, 0, text.Length);
         int end = Math.Clamp(teamBox.CaretIndex, start, text.Length);
@@ -1403,7 +1425,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
 
     private void PaintMentionCard()
     {
-        mentionCard.Background = UiStyle.Dew ? Theme.P.Dew.Menu : BoardDockPanel.Frozen(ColorPair.Over(Theme.P.Popup.Color, Theme.P.Solid.Color));
+        mentionCard.Background = UiStyle.Dew ? Theme.P.Dew.Menu : BoardPanelKit.Frozen(ColorPair.Over(Theme.P.Popup.Color, Theme.P.Solid.Color));
         mentionCard.BorderBrush = Theme.P.PopupLine;
     }
 }

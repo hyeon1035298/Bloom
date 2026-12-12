@@ -222,7 +222,7 @@ internal sealed class BoardOutlinePopover : SmoothBorder, IStyled, IDisposable
         }
 
         if (state.ViewMode != BoardViewMode.Board) state.SetViewMode(BoardViewMode.Board);
-        state.SetSelection([item.Id], item.Id, openWorkCardDock: false);
+        state.SetSelection([item.Id], item.Id);
         state.RequestFocusItem(item.Id);
     }
 

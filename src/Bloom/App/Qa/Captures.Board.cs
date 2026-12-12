@@ -17,7 +17,9 @@ namespace Bloom.App;
 
 /// `--qa-set board`: a board window off the screen. Two cards selected and the rows their right-click menu shows
 /// (board-1-menu), the menu's 연결하기 run, a picture and a text pasted (handed to the paste path, the clipboard left
-/// alone), a pin comment moved onto a card, the two cards sent to AI (board-2-board); then a finished Image to Prompt
+/// alone), a pin comment moved onto a card, the two cards sent to AI with their work card beside them and the chat open
+/// (board-2-board), the chat dragged wider (board-2-wide), one card selected with the chat closed (board-2-one); then a
+/// finished Image to Prompt
 /// session in the data folder sent from the lab's 보드로 보내기 (board-3-lab), its cards deleted (the frame goes too), and
 /// a finished Extract Taste session found in the data folder sent the same way (board-4-taste). What each step did is
 /// in board.txt.
@@ -73,11 +75,26 @@ internal static partial class Captures
             state.ApplyOps(BoardCommentMove.Ops(state.Session.Ops, comment, sticky.X + sticky.W - 30, sticky.Y + 20, sticky.Id, BoardOpFactory.NewBatchId()));
             log.AppendLine($"comment: pinned to the sticky {state.Doc.Comments.Single(c => c.Id == comment.Id).TargetItemId == sticky.Id}");
 
+            // both cards sent to AI: the chat opens, their work card stays beside them and clear of it
             state.SendToAi([imageId, sticky.Id]);
             surface.FitToContent();
             await Task.Delay(800);
-            log.AppendLine($"send to AI: dock {state.DockOpen} {state.DockTab}/{state.ChatTab}, cards {state.AiContextIds.Count}");
+            log.AppendLine($"send to AI: chat {state.ChatOpen} {state.ChatTab}, cards {state.AiContextIds.Count}, {FloatPlace(window)}");
             Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-2-board.png"));
+
+            // the chat dragged wider (kept in the settings), then closed; one card selected
+            window.ChatForQa.ResizeForQa(520);
+            await Task.Delay(300);
+            log.AppendLine($"chat width: {window.ChatForQa.ActualWidth:0}, kept {Settings.Current.BoardChatWidth:0}, {FloatPlace(window)}");
+            Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-2-wide.png"));
+            state.SetChatOpen(false);
+            state.SetSelection([imageId], imageId);
+            await Task.Delay(400);
+            log.AppendLine($"one card: {FloatPlace(window)}");
+            Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-2-one.png"));
+            state.ClearSelection();
+            await Task.Delay(100);
+            log.AppendLine($"nothing selected: work card {window.WorkCardForQa.Visibility}");
 
             // a finished Image to Prompt session, sent from the lab bar
             var s = LabStore.New(LabKind.ImagePrompt);
@@ -89,7 +106,6 @@ internal static partial class Captures
             s.Status = LabStatus.Done;
             LabStore.Save(s);
             log.AppendLine($"lab list: {BoardLabResults.Items(state, () => new Point(0, 0)).Count} rows");
-            state.SetDock(false);
             var placed = host.SendLabToBoard(s);
             await Task.Delay(800);
             var frame = placed is { Count: > 0 } ? state.Doc.Frames.FirstOrDefault(f => f.Id == placed[0]) : null;
@@ -134,5 +150,24 @@ internal static partial class Captures
         sheet.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         sheet.Arrange(new Rect(sheet.DesiredSize));
         Shots.Save(sheet, file);
+    }
+
+    /// Where the work card is: shown or not, the side of the selected cards it took, its box, and whether it keeps
+    /// clear of the chat window.
+    private static string FloatPlace(BoardWindow window)
+    {
+        var card = window.WorkCardForQa;
+        if (card.Visibility != Visibility.Visible) return "work card " + card.Visibility;
+        var state = window.StateForQa;
+        var surface = window.SurfaceForQa;
+        Rect sel = Rect.Empty;
+        foreach (string id in state.SelectedItemIds)
+            if (state.FindLiveItem(id) is { } item) sel.Union(new Rect(item.X, item.Y, item.W, item.H));
+        sel = state.Viewport.WorldToScreen(sel);
+        var box = new Rect(card.TranslatePoint(new Point(0, 0), surface), card.RenderSize);
+        var chat = window.ChatForQa;
+        bool clear = !chat.IsVisible || !box.IntersectsWith(new Rect(chat.TranslatePoint(new Point(0, 0), surface), chat.RenderSize));
+        string side = box.Left >= sel.Right ? "right" : box.Right <= sel.Left ? "left" : box.Top >= sel.Bottom ? "below" : box.Bottom <= sel.Top ? "above" : "over";
+        return $"work card {side} of the selection at {box.Left:0},{box.Top:0} {box.Width:0}x{box.Height:0}, clear of the chat {clear}";
     }
 }

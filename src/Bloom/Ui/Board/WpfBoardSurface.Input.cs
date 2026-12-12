@@ -62,6 +62,13 @@ internal sealed partial class WpfBoardSurface
     private MarkupRef? selectedMarkup;
     private bool selectingMarkup;
     private string? dropHint;
+
+    /// A drag on the board started or ended (a card moved or resized, the view panned, a line drawn): what floats
+    /// beside the selection keeps out of the way meanwhile.
+    public event Action? DragChanged;
+
+    /// A drag is under way: the pointer went past DragThreshold with the button down.
+    public bool Dragging => dragStarted;
     private Point dropHintScreen;
     private long cursorSentAt;
 
@@ -384,7 +391,9 @@ internal sealed partial class WpfBoardSurface
         erasedStrokes.Clear();
         erasedStamps.Clear();
         ResetCommentDrag();
+        bool wasDragging = dragStarted;
         dragStarted = false;
+        if (wasDragging) DragChanged?.Invoke();
     }
 
     /// A tool switch mid-drag drops what was being drawn.
@@ -398,6 +407,7 @@ internal sealed partial class WpfBoardSurface
 
     private void OnDragStarted()
     {
+        DragChanged?.Invoke();
         if (drag != DragMode.Move) return;
         movingIds.UnionWith(moveCandidates);
         sceneDirty = true; // the moved cards leave their layer for the overlay
@@ -450,7 +460,7 @@ internal sealed partial class WpfBoardSurface
                 }
             }
             else if (!selected)
-                state.SetSelection([hit.Id], hit.Id, openWorkCardDock: true);
+                state.SetSelection([hit.Id], hit.Id);
             foreach (string id in state.SelectedItemIds)
                 if (liveById.TryGetValue(id, out var item) && !item.Locked) moveCandidates.Add(id);
             Begin(DragMode.Move, e);
@@ -579,7 +589,7 @@ internal sealed partial class WpfBoardSurface
         if (!dragStarted)
         {
             if (clickedItemId is { } clicked && clickedWasSelected && !shiftOnDown)
-                state.SetSelection([clicked], clicked, openWorkCardDock: true);
+                state.SetSelection([clicked], clicked);
             return;
         }
         Vector delta = moveDelta;
@@ -942,7 +952,7 @@ internal sealed partial class WpfBoardSurface
         state.ApplyOps([state.Session.Ops.UpsertItem(item, BoardOpFactory.NewBatchId())]);
         state.SetTool(BoardTool.Select);
         bool edit = kind is BoardItemKind.Sticky or BoardItemKind.Markdown;
-        state.SetSelection([item.Id], item.Id, openWorkCardDock: !edit);
+        state.SetSelection([item.Id], item.Id);
         if (edit) state.RequestEditItem(item.Id);
     }
 
