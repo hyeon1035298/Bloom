@@ -23,6 +23,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { MockHost, puppeteer, findBrowser, seal, tryOpen, aad, sha256, makePng, makeBmp, readPng, hlcNow, token, b64url, CSP, stampNonce, loadA2ui, runA2uiVectors } from "./verify_lib.mjs";
+import { loadOpenUi, runFixtures as runOpenUiFixtures } from "./verify_openui.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argShots = process.argv.indexOf("--shots");
@@ -501,6 +502,13 @@ console.log("screenshots: " + SHOTS);
   const cases = r.files.reduce((n, f) => n + f.cases, 0), pass = r.files.reduce((n, f) => n + f.passed, 0);
   ok(`A2UI vectors in Node: ${pass}/${cases} passed, ${r.skipped} skipped (skips.json)`, cases > 0 && pass === cases,
     r.files.flatMap((f) => f.failures.map((x) => `${f.file} ${x}`)).slice(0, 6).join("\n") || r.files.map((f) => `${f.file.replace(".json", "")} ${f.passed}/${f.cases}`).join(", "));
+}
+
+/* ---- live cards: the OpenUI Lang fixtures against the core as viewer.html carries it ---- */
+{
+  const r = runOpenUiFixtures(loadOpenUi(html));
+  ok(`OpenUI fixtures in Node: level 1 ${r.level1Passed}/${r.level1Total}, level 2 ${r.level2Passed}/${r.level2Total}, ${r.skipped.length} skipped (skips.json)`,
+    r.failures.length === 0 && r.level1Total > 0 && r.level2Total > 0, r.failures.slice(0, 6).join("\n"));
 }
 
 const browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ["--font-render-hinting=none", "--force-color-profile=srgb", "--hide-scrollbars", "--no-first-run"] });
