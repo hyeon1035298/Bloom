@@ -1,0 +1,21 @@
+{
+ "fixtures": "third_party/OpenUI/fixtures/1.0",
+ "commit": "d347e541969ff2757e9f699977e5177bbfa3eb97",
+ "skips": [
+  {
+   "case": "actions/006-query-rerun-on-state",
+   "level": "interaction",
+   "reason": "a card's queries are parsed and never run; no tool reaches a card"
+  },
+  {
+   "case": "actions/007-mutation-run",
+   "level": "interaction",
+   "reason": "a card's mutations are parsed and never run; no tool reaches a card"
+  },
+  {
+   "case": "grammar/010-roundtrip-tree",
+   "level": "roundtrip",
+   "reason": "the program text is stored as written; the cores parse it but never serialize a tree back to text"
+  }
+ ]
+}
