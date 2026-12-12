@@ -341,6 +341,7 @@ internal sealed partial class BoardCardPainter : IBoardCardPainter
         BoardItemKind.Markdown => string.IsNullOrWhiteSpace(item.Markdown?.LinkedMdPath) ? Tr("마크다운", "Markdown") : Path.GetFileName(item.Markdown.LinkedMdPath),
         BoardItemKind.Sticky => Tr("포스트잇", "Sticky note"),
         BoardItemKind.AiTask => Tr("AI 작업", "AI task"),
+        BoardItemKind.Ui => item.Ui?.Title ?? "",
         _ => Tr("카드", "Card"),
     };
 
@@ -385,6 +386,8 @@ internal sealed partial class BoardCardPainter : IBoardCardPainter
             case BoardItemKind.AiTask:
                 DrawAiTask(p, body);
                 break;
+            case BoardItemKind.Ui:
+                break; // the live card's controls are drawn over the body by the canvas, not painted here
         }
     }
 

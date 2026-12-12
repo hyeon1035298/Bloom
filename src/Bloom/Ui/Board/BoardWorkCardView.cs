@@ -288,6 +288,8 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             case BoardItemKind.Sticky:
                 BuildSticky(item);
                 break;
+            case BoardItemKind.Ui:
+                break; // the common rows only: the card's own controls are on the card
             default:
                 BuildAiTask(item);
                 break;
@@ -349,6 +351,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         BoardItemKind.Compare => G.Tab,
         BoardItemKind.Typo => G.Keyboard,
         BoardItemKind.FilePin => G.Attach,
+        BoardItemKind.Ui => G.Sliders,
         _ => G.Document,
     };
 
@@ -390,21 +393,10 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         var ids = new List<string>();
         foreach (var target in targets)
         {
-            var copy = BoardJson.Clone(target);
-            copy.Id = BoardOpFactory.NewId();
+            var copy = BoardItemCopy.Of(target, now);
             copy.X += Offset;
             copy.Y += Offset;
             copy.Z = z++;
-            copy.Locked = false;
-            copy.CreatedAt = now;
-            copy.UpdatedAt = now;
-            copy.DeletedAt = null;
-            if (copy.Markdown is { } markdown)
-            {
-                // two cards writing one .md file would overwrite each other: the copy starts unlinked
-                markdown.LinkedMdPath = null;
-                markdown.EditingBy = null;
-            }
             ops.Add(Ops.UpsertItem(copy, batch));
             ids.Add(copy.Id);
         }

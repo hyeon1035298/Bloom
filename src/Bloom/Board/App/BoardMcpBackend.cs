@@ -207,6 +207,8 @@ internal sealed partial class BoardMcpBackend : IBoardMcpBackend
                 AssetHashes = p.StorageMode == FilePinStorageMode.Embedded && p.Sha256 is { } sha ? [sha] : null,
             },
             BoardItemKind.AiTask when i.AiTask is { } a => dto with { Title = a.Status.ToString(), Text = a.Summary },
+            // what the user filled in, readable by any agent on the board (the board is the trust boundary)
+            BoardItemKind.Ui when i.Ui is { } u => dto with { Title = u.Title, SurfaceId = u.SurfaceId, Data = u.Data },
             _ => dto,
         };
     }
@@ -222,6 +224,7 @@ internal sealed partial class BoardMcpBackend : IBoardMcpBackend
         BoardItemKind.Typo => "typo",
         BoardItemKind.FilePin => "filePin",
         BoardItemKind.AiTask => "aiTask",
+        BoardItemKind.Ui => "ui",
         _ => "unknown",
     };
 

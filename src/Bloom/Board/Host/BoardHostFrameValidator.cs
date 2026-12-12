@@ -2,13 +2,14 @@ using System;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bloom.Board.A2ui;
 using Bloom.Board.Core;
 
 namespace Bloom.Board.Host;
 
 /// Host-side validator for decrypted peer envelopes: verifies sender-bound AAD, role-scoped OpKinds, anti-spoof
-/// author/actor ids, future clock bounds, host-only field stripping, prototype keys, coordinates, lease TTL clamping and
-/// chat clean-up. What it hands back is rebuilt from the fields it knows (anything else the guest added is gone), and
+/// author/actor ids, future clock bounds, host-only field stripping, prototype keys, coordinates, live cards (a guest
+/// writes only their data model), lease TTL clamping and chat clean-up. What it hands back is rebuilt from the fields it knows (anything else the guest added is gone), and
 /// that, sealed again, is all the others ever get of the guest's envelope.
 internal static class BoardHostFrameValidator
 {
@@ -92,12 +93,14 @@ internal static class BoardHostFrameValidator
         {
             if (clean.Field is not { } field || !BoardReducer.IsField(field)) return false;
             if (field.Equals("author", StringComparison.OrdinalIgnoreCase)) return false; // a comment's author is the host's to set
+            if (!CheckLiveCardField(field, clean.Value)) return false;
             if (clean.Value is { } value && !CheckField(field, value)) return false;
         }
         else if (OpKinds.IsUpsert(clean.Kind))
         {
             if (clean.Value is not { ValueKind: JsonValueKind.Object } value || JsonNode.Parse(value.GetRawText()) is not JsonObject entity) return false;
             if (HasPrototypeKey(entity, 0)) return false;
+            if (clean.Kind == OpKind.UpsertItem && CarriesLiveCard(value)) return false;
             if (!CheckPlace(clean.Kind, entity)) return false;
             if (clean.Kind == OpKind.UpsertComment) entity["author"] = peerNick;
             clean = clean with { Value = BoardJson.Parse(entity.ToJsonString()) };
@@ -118,6 +121,66 @@ internal static class BoardHostFrameValidator
             "w" or "h" => IsCoordinate(value, out double size) && size > 0,
             _ => true,
         };
+    }
+
+    /// A live card's screen is the host's agents' to write: a guest writes none of its payload but the data model, never
+    /// turns a card into one, and its data model stays within A2uiLimits with no prototype key anywhere. Only an edit
+    /// link gets here with a SetField at all (a view link's channel takes comments, stamps and strokes only).
+    private static bool CheckLiveCardField(string field, JsonElement? value)
+    {
+        if (field.Equals("kind", StringComparison.OrdinalIgnoreCase)) return value is not { } kind || !ReadsAsLiveCard(kind);
+        if (!BoardUiOps.IsPayloadField(field)) return true;
+        return string.Equals(field, BoardUiOps.DataField, StringComparison.Ordinal) && value is { ValueKind: JsonValueKind.Object } data && IsDataModelWithinLimits(data);
+    }
+
+    /// An upserted card that is a live card or carries a live card's payload under any other kind (an empty "ui": every
+    /// card's upsert names each payload, null for the kinds it is not).
+    private static bool CarriesLiveCard(JsonElement entity)
+    {
+        foreach (var p in entity.EnumerateObject())
+        {
+            if (BoardUiOps.IsPayloadField(p.Name) && p.Value.ValueKind != JsonValueKind.Null) return true;
+            if (p.Name.Equals("kind", StringComparison.OrdinalIgnoreCase) && ReadsAsLiveCard(p.Value)) return true;
+        }
+        return false;
+    }
+
+    /// Whether the reducer would read `kind` as BoardItemKind.Ui (by name in any case, or by number).
+    private static bool ReadsAsLiveCard(JsonElement kind)
+    {
+        try
+        {
+            return kind.Deserialize<BoardItemKind>(BoardJson.Line) == BoardItemKind.Ui;
+        }
+        catch (JsonException)
+        {
+            return false; // not a kind this build reads: the card stays hidden
+        }
+    }
+
+    /// At most A2uiLimits.MaxDataBytes as stored, MaxDataDepth deep, no string past MaxStringLength, no prototype key.
+    private static bool IsDataModelWithinLimits(JsonElement data) =>
+        JsonSerializer.SerializeToUtf8Bytes(data, BoardJson.Line).Length <= A2uiLimits.MaxDataBytes && IsPlainData(data, 1);
+
+    private static bool IsPlainData(JsonElement value, int depth)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                if (depth > A2uiLimits.MaxDataDepth) return false;
+                foreach (var p in value.EnumerateObject())
+                    if (BoardReducer.IsPrototypeKey(p.Name) || p.Name.Length > A2uiLimits.MaxStringLength || !IsPlainData(p.Value, depth + 1)) return false;
+                return true;
+            case JsonValueKind.Array:
+                if (depth > A2uiLimits.MaxDataDepth) return false;
+                foreach (var child in value.EnumerateArray())
+                    if (!IsPlainData(child, depth + 1)) return false;
+                return true;
+            case JsonValueKind.String:
+                return value.GetString()!.Length <= A2uiLimits.MaxStringLength;
+            default:
+                return true;
+        }
     }
 
     /// Cards, frames and stamps need a finite place and a size above 0; a comment a finite place.

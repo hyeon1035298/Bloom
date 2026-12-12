@@ -300,6 +300,7 @@ internal static class BoardPanelKit
         BoardItemKind.FilePin => Tr("파일", "File"),
         BoardItemKind.Markdown => Tr("마크다운", "Markdown"),
         BoardItemKind.Sticky => Tr("포스트잇", "Sticky note"),
+        BoardItemKind.Ui => Tr("라이브 카드", "Live card"),
         _ => Tr("AI 작업", "AI task"),
     };
 
@@ -314,6 +315,7 @@ internal static class BoardPanelKit
             BoardItemKind.FilePin => FirstLine(item.FilePin?.FileName),
             BoardItemKind.Typo => FirstLine(item.Typo?.FontFamily),
             BoardItemKind.AiTask => FirstLine(item.AiTask?.Summary),
+            BoardItemKind.Ui => FirstLine(item.Ui?.Title),
             _ => "",
         };
         if (own.Length > 0) return own;

@@ -190,7 +190,10 @@ internal sealed partial class BoardAiCoordinator
         foreach (string id in sources.Take(MaxSourcesInPrompt))
         {
             if (doc.Items.Find(i => i.Id == id) is not { } item) continue;
-            string about = item.Markdown is { } m ? m.Title + " " + m.Text : item.Sticky?.Text ?? item.FilePin?.FileName ?? "";
+            // a live card: its title and its data model as JSON material (board_read gives the whole of it)
+            string about = item.Markdown is { } m ? m.Title + " " + m.Text
+                : item.Ui is { } ui ? ui.Title + " " + ui.Data.GetRawText()
+                : item.Sticky?.Text ?? item.FilePin?.FileName ?? "";
             text.Append(CultureInfo.InvariantCulture, $"- {id} ({item.Kind}): {Clip(about.Trim(), 120)}\n");
         }
         return text.ToString();
