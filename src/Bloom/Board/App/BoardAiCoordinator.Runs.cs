@@ -103,8 +103,18 @@ internal sealed partial class BoardAiCoordinator
             run.LastText = text.Text;
             Append(run, AiAuthorId, "AI", text.Text, null);
         }
+        // the status line only (the stream keeps answers and undo notices): a tool shows as soon as its call begins; the
+        // whole message that follows each begun call is not told again, so every call is told once
+        else if (e is BoardAiToolStart start)
+        {
+            run.BadgedStarts++;
+            BoardManager.Raise(ToolUsed, new BoardAiToolBadge(run.RunId, run.BoardId, start.Tool, run.BatchId));
+        }
         else if (e is BoardAiToolCall call)
-            BoardManager.Raise(ToolUsed, new BoardAiToolBadge(run.RunId, run.BoardId, call.Tool, run.BatchId)); // the status line only: the stream keeps answers and undo notices
+        {
+            if (run.BadgedStarts > 0) run.BadgedStarts--;
+            else BoardManager.Raise(ToolUsed, new BoardAiToolBadge(run.RunId, run.BoardId, call.Tool, run.BatchId));
+        }
     }
 
     /// The board MCP applied a batch (BoardMcpPolicy.OnBatchApplied): while a turn runs on that board it is the turn's,
@@ -279,6 +289,9 @@ internal sealed partial class BoardAiCoordinator
         public string? Error { get; set; }
 
         public string? LastText { get; set; }
+
+        /// Tool calls whose badge went out when they began and whose whole message has not come yet (the runner's thread).
+        public int BadgedStarts { get; set; }
 
         public void AddBatch(string id)
         {
