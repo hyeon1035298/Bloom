@@ -1,0 +1,16 @@
+{
+  "kind": "numbers",
+  "cases": [
+    { "name": "zero-and-negative-zero", "input": { "mode": "value", "value": 0 }, "expected": "0" },
+    { "name": "integer-with-thousands", "input": { "mode": "value", "value": 1234567 }, "expected": "1,234,567" },
+    { "name": "negative-integer-thousands", "input": { "mode": "value", "value": -42500 }, "expected": "-42,500" },
+    { "name": "decimal-one-place-trimmed", "input": { "mode": "value", "value": 12.30001 }, "expected": "12.3" },
+    { "name": "decimal-two-places-rounded-half-up", "input": { "mode": "value", "value": 1234.565 }, "expected": "1,234.57" },
+    { "name": "decimal-rounds-up-to-whole-integer", "input": { "mode": "value", "value": 99.996 }, "expected": "100" },
+    { "name": "tiny-negative-rounds-to-unsigned-zero", "input": { "mode": "value", "value": -0.004 }, "expected": "0" },
+    { "name": "non-finite-null-returns-empty", "input": { "mode": "value", "value": null }, "expected": "" },
+    { "name": "percent-from-part-and-total", "input": { "mode": "percent", "part": 120, "total": 340 }, "expected": "35%" },
+    { "name": "percent-from-ratio-half-up", "input": { "mode": "percent", "part": 0.125 }, "expected": "13%" },
+    { "name": "percent-zero-total", "input": { "mode": "percent", "part": 25, "total": 0 }, "expected": "0%" }
+  ]
+}

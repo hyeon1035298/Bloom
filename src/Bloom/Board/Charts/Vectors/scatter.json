@@ -1,0 +1,860 @@
+{
+  "kind": "scatterChart",
+  "cases": [
+    {
+      "name": "two-points-with-z-data-hand",
+      "input": {
+        "args": {
+          "datasets": [
+            {
+              "name": "Dots",
+              "points": [
+                { "x": 20, "y": 25 },
+                { "x": 60, "y": 75, "z": 9.5 }
+              ]
+            }
+          ]
+        },
+        "width": 242,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 242,
+        "height": 140,
+        "dotRadius": 3,
+        "dotRingWidth": 1,
+        "totalPoints": 2,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "plot": { "x": 26, "y": 8, "width": 208, "height": 114 },
+        "xScale": {
+          "min": 20,
+          "max": 60,
+          "step": 10,
+          "ticks": [20, 30, 40, 50, 60]
+        },
+        "yScale": {
+          "min": 20,
+          "max": 80,
+          "step": 20,
+          "ticks": [20, 40, 60, 80]
+        },
+        "xTicks": [
+          { "value": 20, "text": "20", "x": 26, "textX": 26, "textY": 135, "isZero": false },
+          { "value": 30, "text": "30", "x": 78, "textX": 78, "textY": 135, "isZero": false },
+          { "value": 40, "text": "40", "x": 130, "textX": 130, "textY": 135, "isZero": false },
+          { "value": 50, "text": "50", "x": 182, "textX": 182, "textY": 135, "isZero": false },
+          { "value": 60, "text": "60", "x": 234, "textX": 234, "textY": 135, "isZero": false }
+        ],
+        "yTicks": [
+          { "value": 20, "text": "20", "y": 122, "textX": 20, "textY": 125.5, "isZero": false },
+          { "value": 40, "text": "40", "y": 84, "textX": 20, "textY": 87.5, "isZero": false },
+          { "value": 60, "text": "60", "y": 46, "textX": 20, "textY": 49.5, "isZero": false },
+          { "value": 80, "text": "80", "y": 8, "textX": 20, "textY": 11.5, "isZero": false }
+        ],
+        "axisLabels": [],
+        "datasets": [
+          {
+            "index": 0,
+            "name": "Dots",
+            "colorIndex": 0,
+            "points": [
+              { "index": 0, "xValue": 20, "yValue": 25, "xText": "20", "yText": "25", "hasZ": false, "zValue": 0, "zText": "", "x": 26, "y": 112.5 },
+              { "index": 1, "xValue": 60, "yValue": 75, "xText": "60", "yText": "75", "hasZ": true, "zValue": 9.5, "zText": "9.5", "x": 234, "y": 17.5 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-datasets-drops-non-numeric-keeps-z-and-axes",
+      "input": {
+        "args": {
+          "datasets": [
+            {
+              "name": "릴스",
+              "points": [
+                { "x": 12, "y": 140, "z": 1000 },
+                { "x": "bad", "y": 200 },
+                { "x": 18, "y": null },
+                { "x": 45, "y": 190 }
+              ]
+            },
+            {
+              "name": "쇼츠",
+              "points": [
+                { "x": 15, "y": -30, "z": null },
+                { "x": 52, "y": 120 }
+              ]
+            }
+          ],
+          "xLabel": "길이(초)",
+          "yLabel": "저장 수"
+        },
+        "width": 340,
+        "textWidth": { "perChar": 6, "widePerChar": 10 }
+      },
+      "expected": {
+        "width": 340,
+        "height": 210,
+        "dotRadius": 3,
+        "dotRingWidth": 1,
+        "totalPoints": 4,
+        "legend": {
+          "show": true,
+          "height": 20,
+          "items": [
+            { "index": 0, "label": "릴스", "colorIndex": 0, "x": 0, "y": 0, "swatchX": 0, "swatchY": 3, "textX": 13, "textY": 11, "width": 33 },
+            { "index": 1, "label": "쇼츠", "colorIndex": 1, "x": 45, "y": 0, "swatchX": 45, "swatchY": 3, "textX": 58, "textY": 11, "width": 33 }
+          ]
+        },
+        "plot": { "x": 32, "y": 40, "width": 300, "height": 139 },
+        "xScale": {
+          "min": 0,
+          "max": 60,
+          "step": 20,
+          "ticks": [0, 20, 40, 60]
+        },
+        "yScale": {
+          "min": -100,
+          "max": 200,
+          "step": 100,
+          "ticks": [-100, 0, 100, 200]
+        },
+        "xTicks": [
+          { "value": 0, "text": "0", "x": 32, "textX": 32, "textY": 192, "isZero": true },
+          { "value": 20, "text": "20", "x": 132, "textX": 132, "textY": 192, "isZero": false },
+          { "value": 40, "text": "40", "x": 232, "textX": 232, "textY": 192, "isZero": false },
+          { "value": 60, "text": "60", "x": 332, "textX": 332, "textY": 192, "isZero": false }
+        ],
+        "yTicks": [
+          { "value": -100, "text": "-100", "y": 179, "textX": 26, "textY": 182.5, "isZero": false },
+          { "value": 0, "text": "0", "y": 132.66666666666669, "textX": 26, "textY": 136.16666666666669, "isZero": true },
+          { "value": 100, "text": "100", "y": 86.33333333333334, "textX": 26, "textY": 89.83333333333334, "isZero": false },
+          { "value": 200, "text": "200", "y": 40, "textX": 26, "textY": 43.5, "isZero": false }
+        ],
+        "axisLabels": [
+          { "axis": "y", "text": "저장 수", "x": 0, "y": 30, "anchor": "start" },
+          { "axis": "x", "text": "길이(초)", "x": 332, "y": 208, "anchor": "end" }
+        ],
+        "datasets": [
+          {
+            "index": 0,
+            "name": "릴스",
+            "colorIndex": 0,
+            "points": [
+              { "index": 0, "xValue": 12, "yValue": 140, "xText": "12", "yText": "140", "hasZ": true, "zValue": 1000, "zText": "1,000", "x": 92, "y": 67.8 },
+              { "index": 1, "xValue": 45, "yValue": 190, "xText": "45", "yText": "190", "hasZ": false, "zValue": 0, "zText": "", "x": 257, "y": 44.633333333333326 }
+            ]
+          },
+          {
+            "index": 1,
+            "name": "쇼츠",
+            "colorIndex": 1,
+            "points": [
+              { "index": 0, "xValue": 15, "yValue": -30, "xText": "15", "yText": "-30", "hasZ": false, "zValue": 0, "zText": "", "x": 107, "y": 146.56666666666666 },
+              { "index": 1, "xValue": 52, "yValue": 120, "xText": "52", "yText": "120", "hasZ": false, "zValue": 0, "zText": "", "x": 292, "y": 77.06666666666668 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "constant-x-and-y-single-point-narrow",
+      "input": {
+        "args": {
+          "datasets": [
+            {
+              "name": "One",
+              "points": [
+                { "x": 50, "y": 0 }
+              ]
+            }
+          ]
+        },
+        "width": 220,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 220,
+        "height": 140,
+        "dotRadius": 3,
+        "dotRingWidth": 1,
+        "totalPoints": 1,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "plot": { "x": 26, "y": 8, "width": 186, "height": 114 },
+        "xScale": {
+          "min": 40,
+          "max": 60,
+          "step": 10,
+          "ticks": [40, 50, 60]
+        },
+        "yScale": {
+          "min": -2,
+          "max": 2,
+          "step": 2,
+          "ticks": [-2, 0, 2]
+        },
+        "xTicks": [
+          { "value": 40, "text": "40", "x": 26, "textX": 26, "textY": 135, "isZero": false },
+          { "value": 50, "text": "50", "x": 119, "textX": 119, "textY": 135, "isZero": false },
+          { "value": 60, "text": "60", "x": 212, "textX": 212, "textY": 135, "isZero": false }
+        ],
+        "yTicks": [
+          { "value": -2, "text": "-2", "y": 122, "textX": 20, "textY": 125.5, "isZero": false },
+          { "value": 0, "text": "0", "y": 65, "textX": 20, "textY": 68.5, "isZero": true },
+          { "value": 2, "text": "2", "y": 8, "textX": 20, "textY": 11.5, "isZero": false }
+        ],
+        "axisLabels": [],
+        "datasets": [
+          {
+            "index": 0,
+            "name": "One",
+            "colorIndex": 0,
+            "points": [
+              { "index": 0, "xValue": 50, "yValue": 0, "xText": "50", "yText": "0", "hasZ": false, "zValue": 0, "zText": "", "x": 119, "y": 65 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty-datasets",
+      "input": {
+        "args": {
+          "datasets": []
+        },
+        "width": 200,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 200,
+        "height": 140,
+        "dotRadius": 3,
+        "dotRingWidth": 1,
+        "totalPoints": 0,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "plot": { "x": 26, "y": 8, "width": 166, "height": 114 },
+        "xScale": {
+          "min": 0,
+          "max": 3,
+          "step": 1,
+          "ticks": [0, 1, 2, 3]
+        },
+        "yScale": {
+          "min": 0,
+          "max": 3,
+          "step": 1,
+          "ticks": [0, 1, 2, 3]
+        },
+        "xTicks": [
+          { "value": 0, "text": "0", "x": 26, "textX": 26, "textY": 135, "isZero": true },
+          { "value": 1, "text": "1", "x": 81.33333333333333, "textX": 81.33333333333333, "textY": 135, "isZero": false },
+          { "value": 2, "text": "2", "x": 136.66666666666666, "textX": 136.66666666666666, "textY": 135, "isZero": false },
+          { "value": 3, "text": "3", "x": 192, "textX": 192, "textY": 135, "isZero": false }
+        ],
+        "yTicks": [
+          { "value": 0, "text": "0", "y": 122, "textX": 20, "textY": 125.5, "isZero": true },
+          { "value": 1, "text": "1", "y": 84, "textX": 20, "textY": 87.5, "isZero": false },
+          { "value": 2, "text": "2", "y": 46, "textX": 20, "textY": 49.5, "isZero": false },
+          { "value": 3, "text": "3", "y": 8, "textX": 20, "textY": 11.5, "isZero": false }
+        ],
+        "axisLabels": [],
+        "datasets": []
+      }
+    },
+    {
+      "name": "limits-reached-7-datasets-245-points",
+      "input": {
+        "args": {
+          "datasets": [
+            {
+              "name": "D0",
+              "points": [
+                { "x": 0, "y": 0 },
+                { "x": 2, "y": 3 },
+                { "x": 4, "y": 6 },
+                { "x": 6, "y": 9 },
+                { "x": 8, "y": 12 },
+                { "x": 10, "y": 15 },
+                { "x": 12, "y": 18 },
+                { "x": 14, "y": 21 },
+                { "x": 16, "y": 24 },
+                { "x": 18, "y": 27 },
+                { "x": 20, "y": 30 },
+                { "x": 22, "y": 33 },
+                { "x": 24, "y": 36 },
+                { "x": 26, "y": 39 },
+                { "x": 28, "y": 42 },
+                { "x": 30, "y": 45 },
+                { "x": 32, "y": 48 },
+                { "x": 34, "y": 51 },
+                { "x": 36, "y": 54 },
+                { "x": 38, "y": 57 },
+                { "x": 40, "y": 60 },
+                { "x": 42, "y": 63 },
+                { "x": 44, "y": 66 },
+                { "x": 46, "y": 69 },
+                { "x": 48, "y": 72 },
+                { "x": 50, "y": 75 },
+                { "x": 52, "y": 78 },
+                { "x": 54, "y": 81 },
+                { "x": 56, "y": 84 },
+                { "x": 58, "y": 87 },
+                { "x": 60, "y": 90 },
+                { "x": 62, "y": 93 },
+                { "x": 64, "y": 96 },
+                { "x": 66, "y": 99 },
+                { "x": 68, "y": 102 }
+              ]
+            },
+            {
+              "name": "D1",
+              "points": [
+                { "x": 1, "y": -1 },
+                { "x": 3, "y": 2 },
+                { "x": 5, "y": 5 },
+                { "x": 7, "y": 8 },
+                { "x": 9, "y": 11 },
+                { "x": 11, "y": 14 },
+                { "x": 13, "y": 17 },
+                { "x": 15, "y": 20 },
+                { "x": 17, "y": 23 },
+                { "x": 19, "y": 26 },
+                { "x": 21, "y": 29 },
+                { "x": 23, "y": 32 },
+                { "x": 25, "y": 35 },
+                { "x": 27, "y": 38 },
+                { "x": 29, "y": 41 },
+                { "x": 31, "y": 44 },
+                { "x": 33, "y": 47 },
+                { "x": 35, "y": 50 },
+                { "x": 37, "y": 53 },
+                { "x": 39, "y": 56 },
+                { "x": 41, "y": 59 },
+                { "x": 43, "y": 62 },
+                { "x": 45, "y": 65 },
+                { "x": 47, "y": 68 },
+                { "x": 49, "y": 71 },
+                { "x": 51, "y": 74 },
+                { "x": 53, "y": 77 },
+                { "x": 55, "y": 80 },
+                { "x": 57, "y": 83 },
+                { "x": 59, "y": 86 },
+                { "x": 61, "y": 89 },
+                { "x": 63, "y": 92 },
+                { "x": 65, "y": 95 },
+                { "x": 67, "y": 98 },
+                { "x": 69, "y": 101 }
+              ]
+            },
+            {
+              "name": "D2",
+              "points": [
+                { "x": 2, "y": -2 },
+                { "x": 4, "y": 1 },
+                { "x": 6, "y": 4 },
+                { "x": 8, "y": 7 },
+                { "x": 10, "y": 10 },
+                { "x": 12, "y": 13 },
+                { "x": 14, "y": 16 },
+                { "x": 16, "y": 19 },
+                { "x": 18, "y": 22 },
+                { "x": 20, "y": 25 },
+                { "x": 22, "y": 28 },
+                { "x": 24, "y": 31 },
+                { "x": 26, "y": 34 },
+                { "x": 28, "y": 37 },
+                { "x": 30, "y": 40 },
+                { "x": 32, "y": 43 },
+                { "x": 34, "y": 46 },
+                { "x": 36, "y": 49 },
+                { "x": 38, "y": 52 },
+                { "x": 40, "y": 55 },
+                { "x": 42, "y": 58 },
+                { "x": 44, "y": 61 },
+                { "x": 46, "y": 64 },
+                { "x": 48, "y": 67 },
+                { "x": 50, "y": 70 },
+                { "x": 52, "y": 73 },
+                { "x": 54, "y": 76 },
+                { "x": 56, "y": 79 },
+                { "x": 58, "y": 82 },
+                { "x": 60, "y": 85 },
+                { "x": 62, "y": 88 },
+                { "x": 64, "y": 91 },
+                { "x": 66, "y": 94 },
+                { "x": 68, "y": 97 },
+                { "x": 70, "y": 100 }
+              ]
+            },
+            {
+              "name": "D3",
+              "points": [
+                { "x": 3, "y": -3 },
+                { "x": 5, "y": 0 },
+                { "x": 7, "y": 3 },
+                { "x": 9, "y": 6 },
+                { "x": 11, "y": 9 },
+                { "x": 13, "y": 12 },
+                { "x": 15, "y": 15 },
+                { "x": 17, "y": 18 },
+                { "x": 19, "y": 21 },
+                { "x": 21, "y": 24 },
+                { "x": 23, "y": 27 },
+                { "x": 25, "y": 30 },
+                { "x": 27, "y": 33 },
+                { "x": 29, "y": 36 },
+                { "x": 31, "y": 39 },
+                { "x": 33, "y": 42 },
+                { "x": 35, "y": 45 },
+                { "x": 37, "y": 48 },
+                { "x": 39, "y": 51 },
+                { "x": 41, "y": 54 },
+                { "x": 43, "y": 57 },
+                { "x": 45, "y": 60 },
+                { "x": 47, "y": 63 },
+                { "x": 49, "y": 66 },
+                { "x": 51, "y": 69 },
+                { "x": 53, "y": 72 },
+                { "x": 55, "y": 75 },
+                { "x": 57, "y": 78 },
+                { "x": 59, "y": 81 },
+                { "x": 61, "y": 84 },
+                { "x": 63, "y": 87 },
+                { "x": 65, "y": 90 },
+                { "x": 67, "y": 93 },
+                { "x": 69, "y": 96 },
+                { "x": 71, "y": 99 }
+              ]
+            },
+            {
+              "name": "D4",
+              "points": [
+                { "x": 4, "y": -4 },
+                { "x": 6, "y": -1 },
+                { "x": 8, "y": 2 },
+                { "x": 10, "y": 5 },
+                { "x": 12, "y": 8 },
+                { "x": 14, "y": 11 },
+                { "x": 16, "y": 14 },
+                { "x": 18, "y": 17 },
+                { "x": 20, "y": 20 },
+                { "x": 22, "y": 23 },
+                { "x": 24, "y": 26 },
+                { "x": 26, "y": 29 },
+                { "x": 28, "y": 32 },
+                { "x": 30, "y": 35 },
+                { "x": 32, "y": 38 },
+                { "x": 34, "y": 41 },
+                { "x": 36, "y": 44 },
+                { "x": 38, "y": 47 },
+                { "x": 40, "y": 50 },
+                { "x": 42, "y": 53 },
+                { "x": 44, "y": 56 },
+                { "x": 46, "y": 59 },
+                { "x": 48, "y": 62 },
+                { "x": 50, "y": 65 },
+                { "x": 52, "y": 68 },
+                { "x": 54, "y": 71 },
+                { "x": 56, "y": 74 },
+                { "x": 58, "y": 77 },
+                { "x": 60, "y": 80 },
+                { "x": 62, "y": 83 },
+                { "x": 64, "y": 86 },
+                { "x": 66, "y": 89 },
+                { "x": 68, "y": 92 },
+                { "x": 70, "y": 95 },
+                { "x": 72, "y": 98 }
+              ]
+            },
+            {
+              "name": "D5",
+              "points": [
+                { "x": 5, "y": -5 },
+                { "x": 7, "y": -2 },
+                { "x": 9, "y": 1 },
+                { "x": 11, "y": 4 },
+                { "x": 13, "y": 7 },
+                { "x": 15, "y": 10 },
+                { "x": 17, "y": 13 },
+                { "x": 19, "y": 16 },
+                { "x": 21, "y": 19 },
+                { "x": 23, "y": 22 },
+                { "x": 25, "y": 25 },
+                { "x": 27, "y": 28 },
+                { "x": 29, "y": 31 },
+                { "x": 31, "y": 34 },
+                { "x": 33, "y": 37 },
+                { "x": 35, "y": 40 },
+                { "x": 37, "y": 43 },
+                { "x": 39, "y": 46 },
+                { "x": 41, "y": 49 },
+                { "x": 43, "y": 52 },
+                { "x": 45, "y": 55 },
+                { "x": 47, "y": 58 },
+                { "x": 49, "y": 61 },
+                { "x": 51, "y": 64 },
+                { "x": 53, "y": 67 },
+                { "x": 55, "y": 70 },
+                { "x": 57, "y": 73 },
+                { "x": 59, "y": 76 },
+                { "x": 61, "y": 79 },
+                { "x": 63, "y": 82 },
+                { "x": 65, "y": 85 },
+                { "x": 67, "y": 88 },
+                { "x": 69, "y": 91 },
+                { "x": 71, "y": 94 },
+                { "x": 73, "y": 97 }
+              ]
+            },
+            {
+              "name": "D6",
+              "points": [
+                { "x": 6, "y": -6 },
+                { "x": 8, "y": -3 },
+                { "x": 10, "y": 0 },
+                { "x": 12, "y": 3 },
+                { "x": 14, "y": 6 },
+                { "x": 16, "y": 9 },
+                { "x": 18, "y": 12 },
+                { "x": 20, "y": 15 },
+                { "x": 22, "y": 18 },
+                { "x": 24, "y": 21 },
+                { "x": 26, "y": 24 },
+                { "x": 28, "y": 27 },
+                { "x": 30, "y": 30 },
+                { "x": 32, "y": 33 },
+                { "x": 34, "y": 36 },
+                { "x": 36, "y": 39 },
+                { "x": 38, "y": 42 },
+                { "x": 40, "y": 45 },
+                { "x": 42, "y": 48 },
+                { "x": 44, "y": 51 },
+                { "x": 46, "y": 54 },
+                { "x": 48, "y": 57 },
+                { "x": 50, "y": 60 },
+                { "x": 52, "y": 63 },
+                { "x": 54, "y": 66 },
+                { "x": 56, "y": 69 },
+                { "x": 58, "y": 72 },
+                { "x": 60, "y": 75 },
+                { "x": 62, "y": 78 },
+                { "x": 64, "y": 81 },
+                { "x": 66, "y": 84 },
+                { "x": 68, "y": 87 },
+                { "x": 70, "y": 90 },
+                { "x": 72, "y": 93 },
+                { "x": 74, "y": 96 }
+              ]
+            }
+          ]
+        },
+        "width": 300,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 300,
+        "height": 188,
+        "dotRadius": 3,
+        "dotRingWidth": 1,
+        "totalPoints": 200,
+        "legend": {
+          "show": true,
+          "height": 20,
+          "items": [
+            { "index": 0, "label": "D0", "colorIndex": 0, "x": 0, "y": 0, "swatchX": 0, "swatchY": 3, "textX": 13, "textY": 11, "width": 25 },
+            { "index": 1, "label": "D1", "colorIndex": 1, "x": 37, "y": 0, "swatchX": 37, "swatchY": 3, "textX": 50, "textY": 11, "width": 25 },
+            { "index": 2, "label": "D2", "colorIndex": 2, "x": 74, "y": 0, "swatchX": 74, "swatchY": 3, "textX": 87, "textY": 11, "width": 25 },
+            { "index": 3, "label": "D3", "colorIndex": 3, "x": 111, "y": 0, "swatchX": 111, "swatchY": 3, "textX": 124, "textY": 11, "width": 25 },
+            { "index": 4, "label": "D4", "colorIndex": 4, "x": 148, "y": 0, "swatchX": 148, "swatchY": 3, "textX": 161, "textY": 11, "width": 25 },
+            { "index": 5, "label": "D5", "colorIndex": 5, "x": 185, "y": 0, "swatchX": 185, "swatchY": 3, "textX": 198, "textY": 11, "width": 25 }
+          ]
+        },
+        "plot": { "x": 26, "y": 28, "width": 266, "height": 142 },
+        "xScale": {
+          "min": 0,
+          "max": 80,
+          "step": 20,
+          "ticks": [0, 20, 40, 60, 80]
+        },
+        "yScale": {
+          "min": -50,
+          "max": 150,
+          "step": 50,
+          "ticks": [-50, 0, 50, 100, 150]
+        },
+        "xTicks": [
+          { "value": 0, "text": "0", "x": 26, "textX": 26, "textY": 183, "isZero": true },
+          { "value": 20, "text": "20", "x": 92.5, "textX": 92.5, "textY": 183, "isZero": false },
+          { "value": 40, "text": "40", "x": 159, "textX": 159, "textY": 183, "isZero": false },
+          { "value": 60, "text": "60", "x": 225.5, "textX": 225.5, "textY": 183, "isZero": false },
+          { "value": 80, "text": "80", "x": 292, "textX": 292, "textY": 183, "isZero": false }
+        ],
+        "yTicks": [
+          { "value": -50, "text": "-50", "y": 170, "textX": 20, "textY": 173.5, "isZero": false },
+          { "value": 0, "text": "0", "y": 134.5, "textX": 20, "textY": 138, "isZero": true },
+          { "value": 50, "text": "50", "y": 99, "textX": 20, "textY": 102.5, "isZero": false },
+          { "value": 100, "text": "100", "y": 63.5, "textX": 20, "textY": 67, "isZero": false },
+          { "value": 150, "text": "150", "y": 28, "textX": 20, "textY": 31.5, "isZero": false }
+        ],
+        "axisLabels": [],
+        "datasets": [
+          {
+            "index": 0,
+            "name": "D0",
+            "colorIndex": 0,
+            "points": [
+              { "index": 0, "xValue": 0, "yValue": 0, "xText": "0", "yText": "0", "hasZ": false, "zValue": 0, "zText": "", "x": 26, "y": 134.5 },
+              { "index": 1, "xValue": 2, "yValue": 3, "xText": "2", "yText": "3", "hasZ": false, "zValue": 0, "zText": "", "x": 32.65, "y": 132.37 },
+              { "index": 2, "xValue": 4, "yValue": 6, "xText": "4", "yText": "6", "hasZ": false, "zValue": 0, "zText": "", "x": 39.3, "y": 130.24 },
+              { "index": 3, "xValue": 6, "yValue": 9, "xText": "6", "yText": "9", "hasZ": false, "zValue": 0, "zText": "", "x": 45.95, "y": 128.11 },
+              { "index": 4, "xValue": 8, "yValue": 12, "xText": "8", "yText": "12", "hasZ": false, "zValue": 0, "zText": "", "x": 52.6, "y": 125.97999999999999 },
+              { "index": 5, "xValue": 10, "yValue": 15, "xText": "10", "yText": "15", "hasZ": false, "zValue": 0, "zText": "", "x": 59.25, "y": 123.85 },
+              { "index": 6, "xValue": 12, "yValue": 18, "xText": "12", "yText": "18", "hasZ": false, "zValue": 0, "zText": "", "x": 65.9, "y": 121.72 },
+              { "index": 7, "xValue": 14, "yValue": 21, "xText": "14", "yText": "21", "hasZ": false, "zValue": 0, "zText": "", "x": 72.55, "y": 119.59 },
+              { "index": 8, "xValue": 16, "yValue": 24, "xText": "16", "yText": "24", "hasZ": false, "zValue": 0, "zText": "", "x": 79.2, "y": 117.46000000000001 },
+              { "index": 9, "xValue": 18, "yValue": 27, "xText": "18", "yText": "27", "hasZ": false, "zValue": 0, "zText": "", "x": 85.85, "y": 115.33 },
+              { "index": 10, "xValue": 20, "yValue": 30, "xText": "20", "yText": "30", "hasZ": false, "zValue": 0, "zText": "", "x": 92.5, "y": 113.19999999999999 },
+              { "index": 11, "xValue": 22, "yValue": 33, "xText": "22", "yText": "33", "hasZ": false, "zValue": 0, "zText": "", "x": 99.15, "y": 111.07 },
+              { "index": 12, "xValue": 24, "yValue": 36, "xText": "24", "yText": "36", "hasZ": false, "zValue": 0, "zText": "", "x": 105.8, "y": 108.94 },
+              { "index": 13, "xValue": 26, "yValue": 39, "xText": "26", "yText": "39", "hasZ": false, "zValue": 0, "zText": "", "x": 112.45, "y": 106.81 },
+              { "index": 14, "xValue": 28, "yValue": 42, "xText": "28", "yText": "42", "hasZ": false, "zValue": 0, "zText": "", "x": 119.1, "y": 104.67999999999999 },
+              { "index": 15, "xValue": 30, "yValue": 45, "xText": "30", "yText": "45", "hasZ": false, "zValue": 0, "zText": "", "x": 125.75, "y": 102.55 },
+              { "index": 16, "xValue": 32, "yValue": 48, "xText": "32", "yText": "48", "hasZ": false, "zValue": 0, "zText": "", "x": 132.4, "y": 100.42 },
+              { "index": 17, "xValue": 34, "yValue": 51, "xText": "34", "yText": "51", "hasZ": false, "zValue": 0, "zText": "", "x": 139.05, "y": 98.29 },
+              { "index": 18, "xValue": 36, "yValue": 54, "xText": "36", "yText": "54", "hasZ": false, "zValue": 0, "zText": "", "x": 145.7, "y": 96.16 },
+              { "index": 19, "xValue": 38, "yValue": 57, "xText": "38", "yText": "57", "hasZ": false, "zValue": 0, "zText": "", "x": 152.35, "y": 94.03 },
+              { "index": 20, "xValue": 40, "yValue": 60, "xText": "40", "yText": "60", "hasZ": false, "zValue": 0, "zText": "", "x": 159, "y": 91.89999999999999 },
+              { "index": 21, "xValue": 42, "yValue": 63, "xText": "42", "yText": "63", "hasZ": false, "zValue": 0, "zText": "", "x": 165.65, "y": 89.77000000000001 },
+              { "index": 22, "xValue": 44, "yValue": 66, "xText": "44", "yText": "66", "hasZ": false, "zValue": 0, "zText": "", "x": 172.3, "y": 87.64 },
+              { "index": 23, "xValue": 46, "yValue": 69, "xText": "46", "yText": "69", "hasZ": false, "zValue": 0, "zText": "", "x": 178.95, "y": 85.51 },
+              { "index": 24, "xValue": 48, "yValue": 72, "xText": "48", "yText": "72", "hasZ": false, "zValue": 0, "zText": "", "x": 185.6, "y": 83.38 },
+              { "index": 25, "xValue": 50, "yValue": 75, "xText": "50", "yText": "75", "hasZ": false, "zValue": 0, "zText": "", "x": 192.25, "y": 81.25 },
+              { "index": 26, "xValue": 52, "yValue": 78, "xText": "52", "yText": "78", "hasZ": false, "zValue": 0, "zText": "", "x": 198.9, "y": 79.12 },
+              { "index": 27, "xValue": 54, "yValue": 81, "xText": "54", "yText": "81", "hasZ": false, "zValue": 0, "zText": "", "x": 205.55, "y": 76.99 },
+              { "index": 28, "xValue": 56, "yValue": 84, "xText": "56", "yText": "84", "hasZ": false, "zValue": 0, "zText": "", "x": 212.2, "y": 74.86 },
+              { "index": 29, "xValue": 58, "yValue": 87, "xText": "58", "yText": "87", "hasZ": false, "zValue": 0, "zText": "", "x": 218.85, "y": 72.72999999999999 },
+              { "index": 30, "xValue": 60, "yValue": 90, "xText": "60", "yText": "90", "hasZ": false, "zValue": 0, "zText": "", "x": 225.5, "y": 70.60000000000001 },
+              { "index": 31, "xValue": 62, "yValue": 93, "xText": "62", "yText": "93", "hasZ": false, "zValue": 0, "zText": "", "x": 232.15, "y": 68.47 },
+              { "index": 32, "xValue": 64, "yValue": 96, "xText": "64", "yText": "96", "hasZ": false, "zValue": 0, "zText": "", "x": 238.8, "y": 66.34 },
+              { "index": 33, "xValue": 66, "yValue": 99, "xText": "66", "yText": "99", "hasZ": false, "zValue": 0, "zText": "", "x": 245.45, "y": 64.21 },
+              { "index": 34, "xValue": 68, "yValue": 102, "xText": "68", "yText": "102", "hasZ": false, "zValue": 0, "zText": "", "x": 252.1, "y": 62.08 }
+            ]
+          },
+          {
+            "index": 1,
+            "name": "D1",
+            "colorIndex": 1,
+            "points": [
+              { "index": 0, "xValue": 1, "yValue": -1, "xText": "1", "yText": "-1", "hasZ": false, "zValue": 0, "zText": "", "x": 29.325, "y": 135.21 },
+              { "index": 1, "xValue": 3, "yValue": 2, "xText": "3", "yText": "2", "hasZ": false, "zValue": 0, "zText": "", "x": 35.975, "y": 133.07999999999998 },
+              { "index": 2, "xValue": 5, "yValue": 5, "xText": "5", "yText": "5", "hasZ": false, "zValue": 0, "zText": "", "x": 42.625, "y": 130.95 },
+              { "index": 3, "xValue": 7, "yValue": 8, "xText": "7", "yText": "8", "hasZ": false, "zValue": 0, "zText": "", "x": 49.275, "y": 128.82 },
+              { "index": 4, "xValue": 9, "yValue": 11, "xText": "9", "yText": "11", "hasZ": false, "zValue": 0, "zText": "", "x": 55.925, "y": 126.69 },
+              { "index": 5, "xValue": 11, "yValue": 14, "xText": "11", "yText": "14", "hasZ": false, "zValue": 0, "zText": "", "x": 62.575, "y": 124.56 },
+              { "index": 6, "xValue": 13, "yValue": 17, "xText": "13", "yText": "17", "hasZ": false, "zValue": 0, "zText": "", "x": 69.225, "y": 122.43 },
+              { "index": 7, "xValue": 15, "yValue": 20, "xText": "15", "yText": "20", "hasZ": false, "zValue": 0, "zText": "", "x": 75.875, "y": 120.30000000000001 },
+              { "index": 8, "xValue": 17, "yValue": 23, "xText": "17", "yText": "23", "hasZ": false, "zValue": 0, "zText": "", "x": 82.525, "y": 118.17 },
+              { "index": 9, "xValue": 19, "yValue": 26, "xText": "19", "yText": "26", "hasZ": false, "zValue": 0, "zText": "", "x": 89.175, "y": 116.03999999999999 },
+              { "index": 10, "xValue": 21, "yValue": 29, "xText": "21", "yText": "29", "hasZ": false, "zValue": 0, "zText": "", "x": 95.825, "y": 113.91 },
+              { "index": 11, "xValue": 23, "yValue": 32, "xText": "23", "yText": "32", "hasZ": false, "zValue": 0, "zText": "", "x": 102.475, "y": 111.78 },
+              { "index": 12, "xValue": 25, "yValue": 35, "xText": "25", "yText": "35", "hasZ": false, "zValue": 0, "zText": "", "x": 109.125, "y": 109.65 },
+              { "index": 13, "xValue": 27, "yValue": 38, "xText": "27", "yText": "38", "hasZ": false, "zValue": 0, "zText": "", "x": 115.775, "y": 107.52000000000001 },
+              { "index": 14, "xValue": 29, "yValue": 41, "xText": "29", "yText": "41", "hasZ": false, "zValue": 0, "zText": "", "x": 122.425, "y": 105.39 },
+              { "index": 15, "xValue": 31, "yValue": 44, "xText": "31", "yText": "44", "hasZ": false, "zValue": 0, "zText": "", "x": 129.075, "y": 103.26 },
+              { "index": 16, "xValue": 33, "yValue": 47, "xText": "33", "yText": "47", "hasZ": false, "zValue": 0, "zText": "", "x": 135.725, "y": 101.13 },
+              { "index": 17, "xValue": 35, "yValue": 50, "xText": "35", "yText": "50", "hasZ": false, "zValue": 0, "zText": "", "x": 142.375, "y": 99 },
+              { "index": 18, "xValue": 37, "yValue": 53, "xText": "37", "yText": "53", "hasZ": false, "zValue": 0, "zText": "", "x": 149.025, "y": 96.87 },
+              { "index": 19, "xValue": 39, "yValue": 56, "xText": "39", "yText": "56", "hasZ": false, "zValue": 0, "zText": "", "x": 155.67499999999998, "y": 94.74 },
+              { "index": 20, "xValue": 41, "yValue": 59, "xText": "41", "yText": "59", "hasZ": false, "zValue": 0, "zText": "", "x": 162.325, "y": 92.61 },
+              { "index": 21, "xValue": 43, "yValue": 62, "xText": "43", "yText": "62", "hasZ": false, "zValue": 0, "zText": "", "x": 168.975, "y": 90.47999999999999 },
+              { "index": 22, "xValue": 45, "yValue": 65, "xText": "45", "yText": "65", "hasZ": false, "zValue": 0, "zText": "", "x": 175.625, "y": 88.35000000000001 },
+              { "index": 23, "xValue": 47, "yValue": 68, "xText": "47", "yText": "68", "hasZ": false, "zValue": 0, "zText": "", "x": 182.275, "y": 86.22 },
+              { "index": 24, "xValue": 49, "yValue": 71, "xText": "49", "yText": "71", "hasZ": false, "zValue": 0, "zText": "", "x": 188.925, "y": 84.09 },
+              { "index": 25, "xValue": 51, "yValue": 74, "xText": "51", "yText": "74", "hasZ": false, "zValue": 0, "zText": "", "x": 195.575, "y": 81.96 },
+              { "index": 26, "xValue": 53, "yValue": 77, "xText": "53", "yText": "77", "hasZ": false, "zValue": 0, "zText": "", "x": 202.225, "y": 79.83 },
+              { "index": 27, "xValue": 55, "yValue": 80, "xText": "55", "yText": "80", "hasZ": false, "zValue": 0, "zText": "", "x": 208.875, "y": 77.7 },
+              { "index": 28, "xValue": 57, "yValue": 83, "xText": "57", "yText": "83", "hasZ": false, "zValue": 0, "zText": "", "x": 215.525, "y": 75.57 },
+              { "index": 29, "xValue": 59, "yValue": 86, "xText": "59", "yText": "86", "hasZ": false, "zValue": 0, "zText": "", "x": 222.175, "y": 73.44 },
+              { "index": 30, "xValue": 61, "yValue": 89, "xText": "61", "yText": "89", "hasZ": false, "zValue": 0, "zText": "", "x": 228.825, "y": 71.31 },
+              { "index": 31, "xValue": 63, "yValue": 92, "xText": "63", "yText": "92", "hasZ": false, "zValue": 0, "zText": "", "x": 235.475, "y": 69.18 },
+              { "index": 32, "xValue": 65, "yValue": 95, "xText": "65", "yText": "95", "hasZ": false, "zValue": 0, "zText": "", "x": 242.125, "y": 67.05 },
+              { "index": 33, "xValue": 67, "yValue": 98, "xText": "67", "yText": "98", "hasZ": false, "zValue": 0, "zText": "", "x": 248.775, "y": 64.92 },
+              { "index": 34, "xValue": 69, "yValue": 101, "xText": "69", "yText": "101", "hasZ": false, "zValue": 0, "zText": "", "x": 255.425, "y": 62.790000000000006 }
+            ]
+          },
+          {
+            "index": 2,
+            "name": "D2",
+            "colorIndex": 2,
+            "points": [
+              { "index": 0, "xValue": 2, "yValue": -2, "xText": "2", "yText": "-2", "hasZ": false, "zValue": 0, "zText": "", "x": 32.65, "y": 135.92000000000002 },
+              { "index": 1, "xValue": 4, "yValue": 1, "xText": "4", "yText": "1", "hasZ": false, "zValue": 0, "zText": "", "x": 39.3, "y": 133.79 },
+              { "index": 2, "xValue": 6, "yValue": 4, "xText": "6", "yText": "4", "hasZ": false, "zValue": 0, "zText": "", "x": 45.95, "y": 131.66 },
+              { "index": 3, "xValue": 8, "yValue": 7, "xText": "8", "yText": "7", "hasZ": false, "zValue": 0, "zText": "", "x": 52.6, "y": 129.53 },
+              { "index": 4, "xValue": 10, "yValue": 10, "xText": "10", "yText": "10", "hasZ": false, "zValue": 0, "zText": "", "x": 59.25, "y": 127.4 },
+              { "index": 5, "xValue": 12, "yValue": 13, "xText": "12", "yText": "13", "hasZ": false, "zValue": 0, "zText": "", "x": 65.9, "y": 125.27000000000001 },
+              { "index": 6, "xValue": 14, "yValue": 16, "xText": "14", "yText": "16", "hasZ": false, "zValue": 0, "zText": "", "x": 72.55, "y": 123.14 },
+              { "index": 7, "xValue": 16, "yValue": 19, "xText": "16", "yText": "19", "hasZ": false, "zValue": 0, "zText": "", "x": 79.2, "y": 121.01 },
+              { "index": 8, "xValue": 18, "yValue": 22, "xText": "18", "yText": "22", "hasZ": false, "zValue": 0, "zText": "", "x": 85.85, "y": 118.88 },
+              { "index": 9, "xValue": 20, "yValue": 25, "xText": "20", "yText": "25", "hasZ": false, "zValue": 0, "zText": "", "x": 92.5, "y": 116.75 },
+              { "index": 10, "xValue": 22, "yValue": 28, "xText": "22", "yText": "28", "hasZ": false, "zValue": 0, "zText": "", "x": 99.15, "y": 114.62 },
+              { "index": 11, "xValue": 24, "yValue": 31, "xText": "24", "yText": "31", "hasZ": false, "zValue": 0, "zText": "", "x": 105.8, "y": 112.49 },
+              { "index": 12, "xValue": 26, "yValue": 34, "xText": "26", "yText": "34", "hasZ": false, "zValue": 0, "zText": "", "x": 112.45, "y": 110.36 },
+              { "index": 13, "xValue": 28, "yValue": 37, "xText": "28", "yText": "37", "hasZ": false, "zValue": 0, "zText": "", "x": 119.1, "y": 108.22999999999999 },
+              { "index": 14, "xValue": 30, "yValue": 40, "xText": "30", "yText": "40", "hasZ": false, "zValue": 0, "zText": "", "x": 125.75, "y": 106.1 },
+              { "index": 15, "xValue": 32, "yValue": 43, "xText": "32", "yText": "43", "hasZ": false, "zValue": 0, "zText": "", "x": 132.4, "y": 103.97 },
+              { "index": 16, "xValue": 34, "yValue": 46, "xText": "34", "yText": "46", "hasZ": false, "zValue": 0, "zText": "", "x": 139.05, "y": 101.84 },
+              { "index": 17, "xValue": 36, "yValue": 49, "xText": "36", "yText": "49", "hasZ": false, "zValue": 0, "zText": "", "x": 145.7, "y": 99.71 },
+              { "index": 18, "xValue": 38, "yValue": 52, "xText": "38", "yText": "52", "hasZ": false, "zValue": 0, "zText": "", "x": 152.35, "y": 97.58 },
+              { "index": 19, "xValue": 40, "yValue": 55, "xText": "40", "yText": "55", "hasZ": false, "zValue": 0, "zText": "", "x": 159, "y": 95.45 },
+              { "index": 20, "xValue": 42, "yValue": 58, "xText": "42", "yText": "58", "hasZ": false, "zValue": 0, "zText": "", "x": 165.65, "y": 93.32 },
+              { "index": 21, "xValue": 44, "yValue": 61, "xText": "44", "yText": "61", "hasZ": false, "zValue": 0, "zText": "", "x": 172.3, "y": 91.19 },
+              { "index": 22, "xValue": 46, "yValue": 64, "xText": "46", "yText": "64", "hasZ": false, "zValue": 0, "zText": "", "x": 178.95, "y": 89.06 },
+              { "index": 23, "xValue": 48, "yValue": 67, "xText": "48", "yText": "67", "hasZ": false, "zValue": 0, "zText": "", "x": 185.6, "y": 86.93 },
+              { "index": 24, "xValue": 50, "yValue": 70, "xText": "50", "yText": "70", "hasZ": false, "zValue": 0, "zText": "", "x": 192.25, "y": 84.8 },
+              { "index": 25, "xValue": 52, "yValue": 73, "xText": "52", "yText": "73", "hasZ": false, "zValue": 0, "zText": "", "x": 198.9, "y": 82.67 },
+              { "index": 26, "xValue": 54, "yValue": 76, "xText": "54", "yText": "76", "hasZ": false, "zValue": 0, "zText": "", "x": 205.55, "y": 80.54 },
+              { "index": 27, "xValue": 56, "yValue": 79, "xText": "56", "yText": "79", "hasZ": false, "zValue": 0, "zText": "", "x": 212.2, "y": 78.41 },
+              { "index": 28, "xValue": 58, "yValue": 82, "xText": "58", "yText": "82", "hasZ": false, "zValue": 0, "zText": "", "x": 218.85, "y": 76.28 },
+              { "index": 29, "xValue": 60, "yValue": 85, "xText": "60", "yText": "85", "hasZ": false, "zValue": 0, "zText": "", "x": 225.5, "y": 74.14999999999999 },
+              { "index": 30, "xValue": 62, "yValue": 88, "xText": "62", "yText": "88", "hasZ": false, "zValue": 0, "zText": "", "x": 232.15, "y": 72.02000000000001 },
+              { "index": 31, "xValue": 64, "yValue": 91, "xText": "64", "yText": "91", "hasZ": false, "zValue": 0, "zText": "", "x": 238.8, "y": 69.89 },
+              { "index": 32, "xValue": 66, "yValue": 94, "xText": "66", "yText": "94", "hasZ": false, "zValue": 0, "zText": "", "x": 245.45, "y": 67.76 },
+              { "index": 33, "xValue": 68, "yValue": 97, "xText": "68", "yText": "97", "hasZ": false, "zValue": 0, "zText": "", "x": 252.1, "y": 65.63 },
+              { "index": 34, "xValue": 70, "yValue": 100, "xText": "70", "yText": "100", "hasZ": false, "zValue": 0, "zText": "", "x": 258.75, "y": 63.5 }
+            ]
+          },
+          {
+            "index": 3,
+            "name": "D3",
+            "colorIndex": 3,
+            "points": [
+              { "index": 0, "xValue": 3, "yValue": -3, "xText": "3", "yText": "-3", "hasZ": false, "zValue": 0, "zText": "", "x": 35.975, "y": 136.63 },
+              { "index": 1, "xValue": 5, "yValue": 0, "xText": "5", "yText": "0", "hasZ": false, "zValue": 0, "zText": "", "x": 42.625, "y": 134.5 },
+              { "index": 2, "xValue": 7, "yValue": 3, "xText": "7", "yText": "3", "hasZ": false, "zValue": 0, "zText": "", "x": 49.275, "y": 132.37 },
+              { "index": 3, "xValue": 9, "yValue": 6, "xText": "9", "yText": "6", "hasZ": false, "zValue": 0, "zText": "", "x": 55.925, "y": 130.24 },
+              { "index": 4, "xValue": 11, "yValue": 9, "xText": "11", "yText": "9", "hasZ": false, "zValue": 0, "zText": "", "x": 62.575, "y": 128.11 },
+              { "index": 5, "xValue": 13, "yValue": 12, "xText": "13", "yText": "12", "hasZ": false, "zValue": 0, "zText": "", "x": 69.225, "y": 125.97999999999999 },
+              { "index": 6, "xValue": 15, "yValue": 15, "xText": "15", "yText": "15", "hasZ": false, "zValue": 0, "zText": "", "x": 75.875, "y": 123.85 },
+              { "index": 7, "xValue": 17, "yValue": 18, "xText": "17", "yText": "18", "hasZ": false, "zValue": 0, "zText": "", "x": 82.525, "y": 121.72 },
+              { "index": 8, "xValue": 19, "yValue": 21, "xText": "19", "yText": "21", "hasZ": false, "zValue": 0, "zText": "", "x": 89.175, "y": 119.59 },
+              { "index": 9, "xValue": 21, "yValue": 24, "xText": "21", "yText": "24", "hasZ": false, "zValue": 0, "zText": "", "x": 95.825, "y": 117.46000000000001 },
+              { "index": 10, "xValue": 23, "yValue": 27, "xText": "23", "yText": "27", "hasZ": false, "zValue": 0, "zText": "", "x": 102.475, "y": 115.33 },
+              { "index": 11, "xValue": 25, "yValue": 30, "xText": "25", "yText": "30", "hasZ": false, "zValue": 0, "zText": "", "x": 109.125, "y": 113.19999999999999 },
+              { "index": 12, "xValue": 27, "yValue": 33, "xText": "27", "yText": "33", "hasZ": false, "zValue": 0, "zText": "", "x": 115.775, "y": 111.07 },
+              { "index": 13, "xValue": 29, "yValue": 36, "xText": "29", "yText": "36", "hasZ": false, "zValue": 0, "zText": "", "x": 122.425, "y": 108.94 },
+              { "index": 14, "xValue": 31, "yValue": 39, "xText": "31", "yText": "39", "hasZ": false, "zValue": 0, "zText": "", "x": 129.075, "y": 106.81 },
+              { "index": 15, "xValue": 33, "yValue": 42, "xText": "33", "yText": "42", "hasZ": false, "zValue": 0, "zText": "", "x": 135.725, "y": 104.67999999999999 },
+              { "index": 16, "xValue": 35, "yValue": 45, "xText": "35", "yText": "45", "hasZ": false, "zValue": 0, "zText": "", "x": 142.375, "y": 102.55 },
+              { "index": 17, "xValue": 37, "yValue": 48, "xText": "37", "yText": "48", "hasZ": false, "zValue": 0, "zText": "", "x": 149.025, "y": 100.42 },
+              { "index": 18, "xValue": 39, "yValue": 51, "xText": "39", "yText": "51", "hasZ": false, "zValue": 0, "zText": "", "x": 155.67499999999998, "y": 98.29 },
+              { "index": 19, "xValue": 41, "yValue": 54, "xText": "41", "yText": "54", "hasZ": false, "zValue": 0, "zText": "", "x": 162.325, "y": 96.16 },
+              { "index": 20, "xValue": 43, "yValue": 57, "xText": "43", "yText": "57", "hasZ": false, "zValue": 0, "zText": "", "x": 168.975, "y": 94.03 },
+              { "index": 21, "xValue": 45, "yValue": 60, "xText": "45", "yText": "60", "hasZ": false, "zValue": 0, "zText": "", "x": 175.625, "y": 91.89999999999999 },
+              { "index": 22, "xValue": 47, "yValue": 63, "xText": "47", "yText": "63", "hasZ": false, "zValue": 0, "zText": "", "x": 182.275, "y": 89.77000000000001 },
+              { "index": 23, "xValue": 49, "yValue": 66, "xText": "49", "yText": "66", "hasZ": false, "zValue": 0, "zText": "", "x": 188.925, "y": 87.64 },
+              { "index": 24, "xValue": 51, "yValue": 69, "xText": "51", "yText": "69", "hasZ": false, "zValue": 0, "zText": "", "x": 195.575, "y": 85.51 },
+              { "index": 25, "xValue": 53, "yValue": 72, "xText": "53", "yText": "72", "hasZ": false, "zValue": 0, "zText": "", "x": 202.225, "y": 83.38 },
+              { "index": 26, "xValue": 55, "yValue": 75, "xText": "55", "yText": "75", "hasZ": false, "zValue": 0, "zText": "", "x": 208.875, "y": 81.25 },
+              { "index": 27, "xValue": 57, "yValue": 78, "xText": "57", "yText": "78", "hasZ": false, "zValue": 0, "zText": "", "x": 215.525, "y": 79.12 },
+              { "index": 28, "xValue": 59, "yValue": 81, "xText": "59", "yText": "81", "hasZ": false, "zValue": 0, "zText": "", "x": 222.175, "y": 76.99 },
+              { "index": 29, "xValue": 61, "yValue": 84, "xText": "61", "yText": "84", "hasZ": false, "zValue": 0, "zText": "", "x": 228.825, "y": 74.86 },
+              { "index": 30, "xValue": 63, "yValue": 87, "xText": "63", "yText": "87", "hasZ": false, "zValue": 0, "zText": "", "x": 235.475, "y": 72.72999999999999 },
+              { "index": 31, "xValue": 65, "yValue": 90, "xText": "65", "yText": "90", "hasZ": false, "zValue": 0, "zText": "", "x": 242.125, "y": 70.60000000000001 },
+              { "index": 32, "xValue": 67, "yValue": 93, "xText": "67", "yText": "93", "hasZ": false, "zValue": 0, "zText": "", "x": 248.775, "y": 68.47 },
+              { "index": 33, "xValue": 69, "yValue": 96, "xText": "69", "yText": "96", "hasZ": false, "zValue": 0, "zText": "", "x": 255.425, "y": 66.34 },
+              { "index": 34, "xValue": 71, "yValue": 99, "xText": "71", "yText": "99", "hasZ": false, "zValue": 0, "zText": "", "x": 262.075, "y": 64.21 }
+            ]
+          },
+          {
+            "index": 4,
+            "name": "D4",
+            "colorIndex": 4,
+            "points": [
+              { "index": 0, "xValue": 4, "yValue": -4, "xText": "4", "yText": "-4", "hasZ": false, "zValue": 0, "zText": "", "x": 39.3, "y": 137.34 },
+              { "index": 1, "xValue": 6, "yValue": -1, "xText": "6", "yText": "-1", "hasZ": false, "zValue": 0, "zText": "", "x": 45.95, "y": 135.21 },
+              { "index": 2, "xValue": 8, "yValue": 2, "xText": "8", "yText": "2", "hasZ": false, "zValue": 0, "zText": "", "x": 52.6, "y": 133.07999999999998 },
+              { "index": 3, "xValue": 10, "yValue": 5, "xText": "10", "yText": "5", "hasZ": false, "zValue": 0, "zText": "", "x": 59.25, "y": 130.95 },
+              { "index": 4, "xValue": 12, "yValue": 8, "xText": "12", "yText": "8", "hasZ": false, "zValue": 0, "zText": "", "x": 65.9, "y": 128.82 },
+              { "index": 5, "xValue": 14, "yValue": 11, "xText": "14", "yText": "11", "hasZ": false, "zValue": 0, "zText": "", "x": 72.55, "y": 126.69 },
+              { "index": 6, "xValue": 16, "yValue": 14, "xText": "16", "yText": "14", "hasZ": false, "zValue": 0, "zText": "", "x": 79.2, "y": 124.56 },
+              { "index": 7, "xValue": 18, "yValue": 17, "xText": "18", "yText": "17", "hasZ": false, "zValue": 0, "zText": "", "x": 85.85, "y": 122.43 },
+              { "index": 8, "xValue": 20, "yValue": 20, "xText": "20", "yText": "20", "hasZ": false, "zValue": 0, "zText": "", "x": 92.5, "y": 120.30000000000001 },
+              { "index": 9, "xValue": 22, "yValue": 23, "xText": "22", "yText": "23", "hasZ": false, "zValue": 0, "zText": "", "x": 99.15, "y": 118.17 },
+              { "index": 10, "xValue": 24, "yValue": 26, "xText": "24", "yText": "26", "hasZ": false, "zValue": 0, "zText": "", "x": 105.8, "y": 116.03999999999999 },
+              { "index": 11, "xValue": 26, "yValue": 29, "xText": "26", "yText": "29", "hasZ": false, "zValue": 0, "zText": "", "x": 112.45, "y": 113.91 },
+              { "index": 12, "xValue": 28, "yValue": 32, "xText": "28", "yText": "32", "hasZ": false, "zValue": 0, "zText": "", "x": 119.1, "y": 111.78 },
+              { "index": 13, "xValue": 30, "yValue": 35, "xText": "30", "yText": "35", "hasZ": false, "zValue": 0, "zText": "", "x": 125.75, "y": 109.65 },
+              { "index": 14, "xValue": 32, "yValue": 38, "xText": "32", "yText": "38", "hasZ": false, "zValue": 0, "zText": "", "x": 132.4, "y": 107.52000000000001 },
+              { "index": 15, "xValue": 34, "yValue": 41, "xText": "34", "yText": "41", "hasZ": false, "zValue": 0, "zText": "", "x": 139.05, "y": 105.39 },
+              { "index": 16, "xValue": 36, "yValue": 44, "xText": "36", "yText": "44", "hasZ": false, "zValue": 0, "zText": "", "x": 145.7, "y": 103.26 },
+              { "index": 17, "xValue": 38, "yValue": 47, "xText": "38", "yText": "47", "hasZ": false, "zValue": 0, "zText": "", "x": 152.35, "y": 101.13 },
+              { "index": 18, "xValue": 40, "yValue": 50, "xText": "40", "yText": "50", "hasZ": false, "zValue": 0, "zText": "", "x": 159, "y": 99 },
+              { "index": 19, "xValue": 42, "yValue": 53, "xText": "42", "yText": "53", "hasZ": false, "zValue": 0, "zText": "", "x": 165.65, "y": 96.87 },
+              { "index": 20, "xValue": 44, "yValue": 56, "xText": "44", "yText": "56", "hasZ": false, "zValue": 0, "zText": "", "x": 172.3, "y": 94.74 },
+              { "index": 21, "xValue": 46, "yValue": 59, "xText": "46", "yText": "59", "hasZ": false, "zValue": 0, "zText": "", "x": 178.95, "y": 92.61 },
+              { "index": 22, "xValue": 48, "yValue": 62, "xText": "48", "yText": "62", "hasZ": false, "zValue": 0, "zText": "", "x": 185.6, "y": 90.47999999999999 },
+              { "index": 23, "xValue": 50, "yValue": 65, "xText": "50", "yText": "65", "hasZ": false, "zValue": 0, "zText": "", "x": 192.25, "y": 88.35000000000001 },
+              { "index": 24, "xValue": 52, "yValue": 68, "xText": "52", "yText": "68", "hasZ": false, "zValue": 0, "zText": "", "x": 198.9, "y": 86.22 },
+              { "index": 25, "xValue": 54, "yValue": 71, "xText": "54", "yText": "71", "hasZ": false, "zValue": 0, "zText": "", "x": 205.55, "y": 84.09 },
+              { "index": 26, "xValue": 56, "yValue": 74, "xText": "56", "yText": "74", "hasZ": false, "zValue": 0, "zText": "", "x": 212.2, "y": 81.96 },
+              { "index": 27, "xValue": 58, "yValue": 77, "xText": "58", "yText": "77", "hasZ": false, "zValue": 0, "zText": "", "x": 218.85, "y": 79.83 },
+              { "index": 28, "xValue": 60, "yValue": 80, "xText": "60", "yText": "80", "hasZ": false, "zValue": 0, "zText": "", "x": 225.5, "y": 77.7 },
+              { "index": 29, "xValue": 62, "yValue": 83, "xText": "62", "yText": "83", "hasZ": false, "zValue": 0, "zText": "", "x": 232.15, "y": 75.57 },
+              { "index": 30, "xValue": 64, "yValue": 86, "xText": "64", "yText": "86", "hasZ": false, "zValue": 0, "zText": "", "x": 238.8, "y": 73.44 },
+              { "index": 31, "xValue": 66, "yValue": 89, "xText": "66", "yText": "89", "hasZ": false, "zValue": 0, "zText": "", "x": 245.45, "y": 71.31 },
+              { "index": 32, "xValue": 68, "yValue": 92, "xText": "68", "yText": "92", "hasZ": false, "zValue": 0, "zText": "", "x": 252.1, "y": 69.18 },
+              { "index": 33, "xValue": 70, "yValue": 95, "xText": "70", "yText": "95", "hasZ": false, "zValue": 0, "zText": "", "x": 258.75, "y": 67.05 },
+              { "index": 34, "xValue": 72, "yValue": 98, "xText": "72", "yText": "98", "hasZ": false, "zValue": 0, "zText": "", "x": 265.4, "y": 64.92 }
+            ]
+          },
+          {
+            "index": 5,
+            "name": "D5",
+            "colorIndex": 5,
+            "points": [
+              { "index": 0, "xValue": 5, "yValue": -5, "xText": "5", "yText": "-5", "hasZ": false, "zValue": 0, "zText": "", "x": 42.625, "y": 138.05 },
+              { "index": 1, "xValue": 7, "yValue": -2, "xText": "7", "yText": "-2", "hasZ": false, "zValue": 0, "zText": "", "x": 49.275, "y": 135.92000000000002 },
+              { "index": 2, "xValue": 9, "yValue": 1, "xText": "9", "yText": "1", "hasZ": false, "zValue": 0, "zText": "", "x": 55.925, "y": 133.79 },
+              { "index": 3, "xValue": 11, "yValue": 4, "xText": "11", "yText": "4", "hasZ": false, "zValue": 0, "zText": "", "x": 62.575, "y": 131.66 },
+              { "index": 4, "xValue": 13, "yValue": 7, "xText": "13", "yText": "7", "hasZ": false, "zValue": 0, "zText": "", "x": 69.225, "y": 129.53 },
+              { "index": 5, "xValue": 15, "yValue": 10, "xText": "15", "yText": "10", "hasZ": false, "zValue": 0, "zText": "", "x": 75.875, "y": 127.4 },
+              { "index": 6, "xValue": 17, "yValue": 13, "xText": "17", "yText": "13", "hasZ": false, "zValue": 0, "zText": "", "x": 82.525, "y": 125.27000000000001 },
+              { "index": 7, "xValue": 19, "yValue": 16, "xText": "19", "yText": "16", "hasZ": false, "zValue": 0, "zText": "", "x": 89.175, "y": 123.14 },
+              { "index": 8, "xValue": 21, "yValue": 19, "xText": "21", "yText": "19", "hasZ": false, "zValue": 0, "zText": "", "x": 95.825, "y": 121.01 },
+              { "index": 9, "xValue": 23, "yValue": 22, "xText": "23", "yText": "22", "hasZ": false, "zValue": 0, "zText": "", "x": 102.475, "y": 118.88 },
+              { "index": 10, "xValue": 25, "yValue": 25, "xText": "25", "yText": "25", "hasZ": false, "zValue": 0, "zText": "", "x": 109.125, "y": 116.75 },
+              { "index": 11, "xValue": 27, "yValue": 28, "xText": "27", "yText": "28", "hasZ": false, "zValue": 0, "zText": "", "x": 115.775, "y": 114.62 },
+              { "index": 12, "xValue": 29, "yValue": 31, "xText": "29", "yText": "31", "hasZ": false, "zValue": 0, "zText": "", "x": 122.425, "y": 112.49 },
+              { "index": 13, "xValue": 31, "yValue": 34, "xText": "31", "yText": "34", "hasZ": false, "zValue": 0, "zText": "", "x": 129.075, "y": 110.36 },
+              { "index": 14, "xValue": 33, "yValue": 37, "xText": "33", "yText": "37", "hasZ": false, "zValue": 0, "zText": "", "x": 135.725, "y": 108.22999999999999 },
+              { "index": 15, "xValue": 35, "yValue": 40, "xText": "35", "yText": "40", "hasZ": false, "zValue": 0, "zText": "", "x": 142.375, "y": 106.1 },
+              { "index": 16, "xValue": 37, "yValue": 43, "xText": "37", "yText": "43", "hasZ": false, "zValue": 0, "zText": "", "x": 149.025, "y": 103.97 },
+              { "index": 17, "xValue": 39, "yValue": 46, "xText": "39", "yText": "46", "hasZ": false, "zValue": 0, "zText": "", "x": 155.67499999999998, "y": 101.84 },
+              { "index": 18, "xValue": 41, "yValue": 49, "xText": "41", "yText": "49", "hasZ": false, "zValue": 0, "zText": "", "x": 162.325, "y": 99.71 },
+              { "index": 19, "xValue": 43, "yValue": 52, "xText": "43", "yText": "52", "hasZ": false, "zValue": 0, "zText": "", "x": 168.975, "y": 97.58 },
+              { "index": 20, "xValue": 45, "yValue": 55, "xText": "45", "yText": "55", "hasZ": false, "zValue": 0, "zText": "", "x": 175.625, "y": 95.45 },
+              { "index": 21, "xValue": 47, "yValue": 58, "xText": "47", "yText": "58", "hasZ": false, "zValue": 0, "zText": "", "x": 182.275, "y": 93.32 },
+              { "index": 22, "xValue": 49, "yValue": 61, "xText": "49", "yText": "61", "hasZ": false, "zValue": 0, "zText": "", "x": 188.925, "y": 91.19 },
+              { "index": 23, "xValue": 51, "yValue": 64, "xText": "51", "yText": "64", "hasZ": false, "zValue": 0, "zText": "", "x": 195.575, "y": 89.06 },
+              { "index": 24, "xValue": 53, "yValue": 67, "xText": "53", "yText": "67", "hasZ": false, "zValue": 0, "zText": "", "x": 202.225, "y": 86.93 }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

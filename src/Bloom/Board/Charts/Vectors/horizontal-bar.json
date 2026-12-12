@@ -1,0 +1,1254 @@
+{
+  "kind": "horizontalBarChart",
+  "cases": [
+    {
+      "name": "single-series-direct-labels-hand",
+      "input": {
+        "args": {
+          "labels": ["A", "BB"],
+          "series": [
+            {
+              "category": "Count",
+              "values": [20, 80]
+            }
+          ]
+        },
+        "width": 256,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 256,
+        "height": 66,
+        "variant": "grouped",
+        "gap": 2,
+        "zeroX": 26,
+        "showValueLabels": true,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "plot": { "x": 26, "y": 0, "width": 200, "height": 48 },
+        "xScale": {
+          "min": 0,
+          "max": 80,
+          "step": 20,
+          "ticks": [0, 20, 40, 60, 80]
+        },
+        "xTicks": [
+          { "value": 0, "text": "0", "x": 26, "textX": 26, "textY": 61, "isZero": true },
+          { "value": 20, "text": "20", "x": 76, "textX": 76, "textY": 61, "isZero": false },
+          { "value": 40, "text": "40", "x": 126, "textX": 126, "textY": 61, "isZero": false },
+          { "value": 60, "text": "60", "x": 176, "textX": 176, "textY": 61, "isZero": false },
+          { "value": 80, "text": "80", "x": 226, "textX": 226, "textY": 61, "isZero": false }
+        ],
+        "yLabels": [
+          { "index": 0, "text": "A", "x": 20, "y": 15.5, "anchor": "end" },
+          { "index": 1, "text": "BB", "x": 20, "y": 39.5, "anchor": "end" }
+        ],
+        "axisLabels": [],
+        "bars": [
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 0,
+            "series": "Count",
+            "label": "A",
+            "value": 20,
+            "valueText": "20",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 5,
+            "width": 50,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 1,
+            "series": "Count",
+            "label": "BB",
+            "value": 80,
+            "valueText": "80",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 29,
+            "width": 200,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          }
+        ],
+        "valueLabels": [
+          { "barIndex": 0, "text": "20", "x": 81, "y": 15.5, "anchor": "start" },
+          { "barIndex": 1, "text": "80", "x": 231, "y": 39.5, "anchor": "start" }
+        ]
+      }
+    },
+    {
+      "name": "korean-channels-ranked",
+      "input": {
+        "args": {
+          "labels": ["인스타그램 릴스", "유튜브 쇼츠", "뉴스레터", "블로그"],
+          "series": [
+            {
+              "category": "저장 수",
+              "values": [412, 268, 147, 63]
+            }
+          ]
+        },
+        "width": 264,
+        "textWidth": { "perChar": 6, "widePerChar": 10 }
+      },
+      "expected": {
+        "width": 264,
+        "height": 114,
+        "variant": "grouped",
+        "gap": 2,
+        "zeroX": 84,
+        "showValueLabels": true,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "plot": { "x": 84, "y": 0, "width": 150, "height": 96 },
+        "xScale": {
+          "min": 0,
+          "max": 600,
+          "step": 200,
+          "ticks": [0, 200, 400, 600]
+        },
+        "xTicks": [
+          { "value": 0, "text": "0", "x": 84, "textX": 84, "textY": 109, "isZero": true },
+          { "value": 200, "text": "200", "x": 134, "textX": 134, "textY": 109, "isZero": false },
+          { "value": 400, "text": "400", "x": 184, "textX": 184, "textY": 109, "isZero": false },
+          { "value": 600, "text": "600", "x": 234, "textX": 234, "textY": 109, "isZero": false }
+        ],
+        "yLabels": [
+          { "index": 0, "text": "인스타그램 릴스", "x": 78, "y": 15.5, "anchor": "end" },
+          { "index": 1, "text": "유튜브 쇼츠", "x": 78, "y": 39.5, "anchor": "end" },
+          { "index": 2, "text": "뉴스레터", "x": 78, "y": 63.5, "anchor": "end" },
+          { "index": 3, "text": "블로그", "x": 78, "y": 87.5, "anchor": "end" }
+        ],
+        "axisLabels": [],
+        "bars": [
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 0,
+            "series": "저장 수",
+            "label": "인스타그램 릴스",
+            "value": 412,
+            "valueText": "412",
+            "colorIndex": 0,
+            "x": 84,
+            "y": 5,
+            "width": 103,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 1,
+            "series": "저장 수",
+            "label": "유튜브 쇼츠",
+            "value": 268,
+            "valueText": "268",
+            "colorIndex": 0,
+            "x": 84,
+            "y": 29,
+            "width": 67,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 2,
+            "series": "저장 수",
+            "label": "뉴스레터",
+            "value": 147,
+            "valueText": "147",
+            "colorIndex": 0,
+            "x": 84,
+            "y": 53,
+            "width": 36.75,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 3,
+            "series": "저장 수",
+            "label": "블로그",
+            "value": 63,
+            "valueText": "63",
+            "colorIndex": 0,
+            "x": 84,
+            "y": 77,
+            "width": 15.75,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          }
+        ],
+        "valueLabels": [
+          { "barIndex": 0, "text": "412", "x": 192, "y": 15.5, "anchor": "start" },
+          { "barIndex": 1, "text": "268", "x": 156, "y": 39.5, "anchor": "start" },
+          { "barIndex": 2, "text": "147", "x": 125.75, "y": 63.5, "anchor": "start" },
+          { "barIndex": 3, "text": "63", "x": 104.75, "y": 87.5, "anchor": "start" }
+        ]
+      }
+    },
+    {
+      "name": "grouped-negatives-and-nulls-with-axes",
+      "input": {
+        "args": {
+          "labels": ["Alpha", "Beta"],
+          "series": [
+            {
+              "category": "S1",
+              "values": [-40, 60]
+            },
+            {
+              "category": "S2",
+              "values": [null, -20]
+            }
+          ],
+          "variant": "grouped",
+          "xLabel": "Delta",
+          "yLabel": "Group"
+        },
+        "width": 300,
+        "textWidth": { "perChar": 7 }
+      },
+      "expected": {
+        "width": 300,
+        "height": 133,
+        "variant": "grouped",
+        "gap": 2,
+        "zeroX": 125.33333333333333,
+        "showValueLabels": false,
+        "legend": {
+          "show": true,
+          "height": 20,
+          "items": [
+            { "index": 0, "label": "S1", "colorIndex": 0, "x": 0, "y": 0, "swatchX": 0, "swatchY": 3, "textX": 13, "textY": 11, "width": 27 },
+            { "index": 1, "label": "S2", "colorIndex": 1, "x": 39, "y": 0, "swatchX": 39, "swatchY": 3, "textX": 52, "textY": 11, "width": 27 }
+          ]
+        },
+        "plot": { "x": 43, "y": 38, "width": 247, "height": 64 },
+        "xScale": {
+          "min": -50,
+          "max": 100,
+          "step": 50,
+          "ticks": [-50, 0, 50, 100]
+        },
+        "xTicks": [
+          { "value": -50, "text": "-50", "x": 43, "textX": 43, "textY": 115, "isZero": false },
+          { "value": 0, "text": "0", "x": 125.33333333333333, "textX": 125.33333333333333, "textY": 115, "isZero": true },
+          { "value": 50, "text": "50", "x": 207.66666666666666, "textX": 207.66666666666666, "textY": 115, "isZero": false },
+          { "value": 100, "text": "100", "x": 290, "textX": 290, "textY": 115, "isZero": false }
+        ],
+        "yLabels": [
+          { "index": 0, "text": "Alpha", "x": 37, "y": 57.5, "anchor": "end" },
+          { "index": 1, "text": "Beta", "x": 37, "y": 89.5, "anchor": "end" }
+        ],
+        "axisLabels": [
+          { "axis": "y", "text": "Group", "x": 0, "y": 30, "anchor": "start" },
+          { "axis": "x", "text": "Delta", "x": 290, "y": 131, "anchor": "end" }
+        ],
+        "bars": [
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 0,
+            "series": "S1",
+            "label": "Alpha",
+            "value": -40,
+            "valueText": "-40",
+            "colorIndex": 0,
+            "x": 59.46666666666667,
+            "y": 43,
+            "width": 65.86666666666666,
+            "height": 10,
+            "roundedEnd": "left",
+            "radii": { "topLeft": 4, "topRight": 0, "bottomRight": 0, "bottomLeft": 4 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 1,
+            "series": "S1",
+            "label": "Beta",
+            "value": 60,
+            "valueText": "60",
+            "colorIndex": 0,
+            "x": 125.33333333333333,
+            "y": 75,
+            "width": 98.8,
+            "height": 10,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 1,
+            "series": "S2",
+            "label": "Beta",
+            "value": -20,
+            "valueText": "-20",
+            "colorIndex": 1,
+            "x": 92.4,
+            "y": 87,
+            "width": 32.93333333333332,
+            "height": 10,
+            "roundedEnd": "left",
+            "radii": { "topLeft": 4, "topRight": 0, "bottomRight": 0, "bottomLeft": 4 }
+          }
+        ],
+        "valueLabels": []
+      }
+    },
+    {
+      "name": "empty-labels-and-series",
+      "input": {
+        "args": {
+          "labels": [],
+          "series": []
+        },
+        "width": 220,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 220,
+        "height": 42,
+        "variant": "grouped",
+        "gap": 2,
+        "zeroX": 26,
+        "showValueLabels": false,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "plot": { "x": 26, "y": 0, "width": 184, "height": 24 },
+        "xScale": {
+          "min": 0,
+          "max": 3,
+          "step": 1,
+          "ticks": [0, 1, 2, 3]
+        },
+        "xTicks": [
+          { "value": 0, "text": "0", "x": 26, "textX": 26, "textY": 37, "isZero": true },
+          { "value": 1, "text": "1", "x": 87.33333333333333, "textX": 87.33333333333333, "textY": 37, "isZero": false },
+          { "value": 2, "text": "2", "x": 148.66666666666666, "textX": 148.66666666666666, "textY": 37, "isZero": false },
+          { "value": 3, "text": "3", "x": 210, "textX": 210, "textY": 37, "isZero": false }
+        ],
+        "yLabels": [],
+        "axisLabels": [],
+        "bars": [],
+        "valueLabels": []
+      }
+    },
+    {
+      "name": "stacked-limits-7-series-9-labels",
+      "input": {
+        "args": {
+          "labels": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"],
+          "series": [
+            {
+              "category": "Series0",
+              "values": [10, 15, 20, 25, 30, 35, 40, 45, 50]
+            },
+            {
+              "category": "Series1",
+              "values": [10, 15, 20, 25, 30, 35, 40, 45, 50]
+            },
+            {
+              "category": "Series2",
+              "values": [10, 15, 20, 25, 30, 35, 40, 45, 50]
+            },
+            {
+              "category": "Series3",
+              "values": [10, 15, 20, 25, 30, 35, 40, 45, 50]
+            },
+            {
+              "category": "Series4",
+              "values": [10, 15, 20, 25, 30, 35, 40, 45, 50]
+            },
+            {
+              "category": "Series5",
+              "values": [10, 15, 20, 25, 30, 35, 40, 45, 50]
+            },
+            {
+              "category": "Series6",
+              "values": [10, 15, 20, 25, 30, 35, 40, 45, 50]
+            }
+          ],
+          "variant": "stacked"
+        },
+        "width": 320,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 320,
+        "height": 271,
+        "variant": "stacked",
+        "gap": 2,
+        "zeroX": 26,
+        "showValueLabels": false,
+        "legend": {
+          "show": true,
+          "height": 37,
+          "items": [
+            { "index": 0, "label": "Series0", "colorIndex": 0, "x": 0, "y": 0, "swatchX": 0, "swatchY": 3, "textX": 13, "textY": 11, "width": 55 },
+            { "index": 1, "label": "Series1", "colorIndex": 1, "x": 67, "y": 0, "swatchX": 67, "swatchY": 3, "textX": 80, "textY": 11, "width": 55 },
+            { "index": 2, "label": "Series2", "colorIndex": 2, "x": 134, "y": 0, "swatchX": 134, "swatchY": 3, "textX": 147, "textY": 11, "width": 55 },
+            { "index": 3, "label": "Series3", "colorIndex": 3, "x": 201, "y": 0, "swatchX": 201, "swatchY": 3, "textX": 214, "textY": 11, "width": 55 },
+            { "index": 4, "label": "Series4", "colorIndex": 4, "x": 0, "y": 17, "swatchX": 0, "swatchY": 20, "textX": 13, "textY": 28, "width": 55 },
+            { "index": 5, "label": "Series5", "colorIndex": 5, "x": 67, "y": 17, "swatchX": 67, "swatchY": 20, "textX": 80, "textY": 28, "width": 55 }
+          ]
+        },
+        "plot": { "x": 26, "y": 37, "width": 284, "height": 216 },
+        "xScale": {
+          "min": 0,
+          "max": 300,
+          "step": 100,
+          "ticks": [0, 100, 200, 300]
+        },
+        "xTicks": [
+          { "value": 0, "text": "0", "x": 26, "textX": 26, "textY": 266, "isZero": true },
+          { "value": 100, "text": "100", "x": 120.66666666666666, "textX": 120.66666666666666, "textY": 266, "isZero": false },
+          { "value": 200, "text": "200", "x": 215.33333333333331, "textX": 215.33333333333331, "textY": 266, "isZero": false },
+          { "value": 300, "text": "300", "x": 310, "textX": 310, "textY": 266, "isZero": false }
+        ],
+        "yLabels": [
+          { "index": 0, "text": "R1", "x": 20, "y": 52.5, "anchor": "end" },
+          { "index": 1, "text": "R2", "x": 20, "y": 76.5, "anchor": "end" },
+          { "index": 2, "text": "R3", "x": 20, "y": 100.5, "anchor": "end" },
+          { "index": 3, "text": "R4", "x": 20, "y": 124.5, "anchor": "end" },
+          { "index": 4, "text": "R5", "x": 20, "y": 148.5, "anchor": "end" },
+          { "index": 5, "text": "R6", "x": 20, "y": 172.5, "anchor": "end" },
+          { "index": 6, "text": "R7", "x": 20, "y": 196.5, "anchor": "end" },
+          { "index": 7, "text": "R8", "x": 20, "y": 220.5, "anchor": "end" },
+          { "index": 8, "text": "R9", "x": 20, "y": 244.5, "anchor": "end" }
+        ],
+        "axisLabels": [],
+        "bars": [
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 0,
+            "series": "Series0",
+            "label": "R1",
+            "value": 10,
+            "valueText": "10",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 42,
+            "width": 8.466666666666669,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 0,
+            "series": "Series1",
+            "label": "R1",
+            "value": 10,
+            "valueText": "10",
+            "colorIndex": 1,
+            "x": 36.46666666666667,
+            "y": 42,
+            "width": 7.466666666666669,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 0,
+            "series": "Series2",
+            "label": "R1",
+            "value": 10,
+            "valueText": "10",
+            "colorIndex": 2,
+            "x": 45.93333333333334,
+            "y": 42,
+            "width": 7.466666666666669,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 0,
+            "series": "Series3",
+            "label": "R1",
+            "value": 10,
+            "valueText": "10",
+            "colorIndex": 3,
+            "x": 55.400000000000006,
+            "y": 42,
+            "width": 7.4666666666666615,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 0,
+            "series": "Series4",
+            "label": "R1",
+            "value": 10,
+            "valueText": "10",
+            "colorIndex": 4,
+            "x": 64.86666666666667,
+            "y": 42,
+            "width": 7.466666666666654,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 0,
+            "series": "Series5",
+            "label": "R1",
+            "value": 10,
+            "valueText": "10",
+            "colorIndex": 5,
+            "x": 74.33333333333333,
+            "y": 42,
+            "width": 8.466666666666683,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 1,
+            "series": "Series0",
+            "label": "R2",
+            "value": 15,
+            "valueText": "15",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 66,
+            "width": 13.200000000000003,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 1,
+            "series": "Series1",
+            "label": "R2",
+            "value": 15,
+            "valueText": "15",
+            "colorIndex": 1,
+            "x": 41.2,
+            "y": 66,
+            "width": 12.200000000000003,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 1,
+            "series": "Series2",
+            "label": "R2",
+            "value": 15,
+            "valueText": "15",
+            "colorIndex": 2,
+            "x": 55.400000000000006,
+            "y": 66,
+            "width": 12.199999999999989,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 1,
+            "series": "Series3",
+            "label": "R2",
+            "value": 15,
+            "valueText": "15",
+            "colorIndex": 3,
+            "x": 69.6,
+            "y": 66,
+            "width": 12.200000000000017,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 1,
+            "series": "Series4",
+            "label": "R2",
+            "value": 15,
+            "valueText": "15",
+            "colorIndex": 4,
+            "x": 83.80000000000001,
+            "y": 66,
+            "width": 12.199999999999989,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 1,
+            "series": "Series5",
+            "label": "R2",
+            "value": 15,
+            "valueText": "15",
+            "colorIndex": 5,
+            "x": 98,
+            "y": 66,
+            "width": 13.200000000000003,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 2,
+            "series": "Series0",
+            "label": "R3",
+            "value": 20,
+            "valueText": "20",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 90,
+            "width": 17.933333333333337,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 2,
+            "series": "Series1",
+            "label": "R3",
+            "value": 20,
+            "valueText": "20",
+            "colorIndex": 1,
+            "x": 45.93333333333334,
+            "y": 90,
+            "width": 16.93333333333333,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 2,
+            "series": "Series2",
+            "label": "R3",
+            "value": 20,
+            "valueText": "20",
+            "colorIndex": 2,
+            "x": 64.86666666666667,
+            "y": 90,
+            "width": 16.933333333333337,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 2,
+            "series": "Series3",
+            "label": "R3",
+            "value": 20,
+            "valueText": "20",
+            "colorIndex": 3,
+            "x": 83.80000000000001,
+            "y": 90,
+            "width": 16.933333333333323,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 2,
+            "series": "Series4",
+            "label": "R3",
+            "value": 20,
+            "valueText": "20",
+            "colorIndex": 4,
+            "x": 102.73333333333333,
+            "y": 90,
+            "width": 16.933333333333323,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 2,
+            "series": "Series5",
+            "label": "R3",
+            "value": 20,
+            "valueText": "20",
+            "colorIndex": 5,
+            "x": 121.66666666666666,
+            "y": 90,
+            "width": 17.933333333333366,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 3,
+            "series": "Series0",
+            "label": "R4",
+            "value": 25,
+            "valueText": "25",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 114,
+            "width": 22.666666666666664,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 3,
+            "series": "Series1",
+            "label": "R4",
+            "value": 25,
+            "valueText": "25",
+            "colorIndex": 1,
+            "x": 50.666666666666664,
+            "y": 114,
+            "width": 21.666666666666664,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 3,
+            "series": "Series2",
+            "label": "R4",
+            "value": 25,
+            "valueText": "25",
+            "colorIndex": 2,
+            "x": 74.33333333333333,
+            "y": 114,
+            "width": 21.66666666666667,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 3,
+            "series": "Series3",
+            "label": "R4",
+            "value": 25,
+            "valueText": "25",
+            "colorIndex": 3,
+            "x": 98,
+            "y": 114,
+            "width": 21.666666666666657,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 3,
+            "series": "Series4",
+            "label": "R4",
+            "value": 25,
+            "valueText": "25",
+            "colorIndex": 4,
+            "x": 121.66666666666666,
+            "y": 114,
+            "width": 21.666666666666686,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 3,
+            "series": "Series5",
+            "label": "R4",
+            "value": 25,
+            "valueText": "25",
+            "colorIndex": 5,
+            "x": 145.33333333333334,
+            "y": 114,
+            "width": 22.666666666666657,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 4,
+            "series": "Series0",
+            "label": "R5",
+            "value": 30,
+            "valueText": "30",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 138,
+            "width": 27.400000000000006,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 4,
+            "series": "Series1",
+            "label": "R5",
+            "value": 30,
+            "valueText": "30",
+            "colorIndex": 1,
+            "x": 55.400000000000006,
+            "y": 138,
+            "width": 26.400000000000006,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 4,
+            "series": "Series2",
+            "label": "R5",
+            "value": 30,
+            "valueText": "30",
+            "colorIndex": 2,
+            "x": 83.80000000000001,
+            "y": 138,
+            "width": 26.39999999999999,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 4,
+            "series": "Series3",
+            "label": "R5",
+            "value": 30,
+            "valueText": "30",
+            "colorIndex": 3,
+            "x": 112.2,
+            "y": 138,
+            "width": 26.40000000000002,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 4,
+            "series": "Series4",
+            "label": "R5",
+            "value": 30,
+            "valueText": "30",
+            "colorIndex": 4,
+            "x": 140.60000000000002,
+            "y": 138,
+            "width": 26.399999999999977,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 4,
+            "series": "Series5",
+            "label": "R5",
+            "value": 30,
+            "valueText": "30",
+            "colorIndex": 5,
+            "x": 169,
+            "y": 138,
+            "width": 27.400000000000006,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 5,
+            "series": "Series0",
+            "label": "R6",
+            "value": 35,
+            "valueText": "35",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 162,
+            "width": 32.13333333333333,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 5,
+            "series": "Series1",
+            "label": "R6",
+            "value": 35,
+            "valueText": "35",
+            "colorIndex": 1,
+            "x": 60.13333333333333,
+            "y": 162,
+            "width": 31.133333333333333,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 5,
+            "series": "Series2",
+            "label": "R6",
+            "value": 35,
+            "valueText": "35",
+            "colorIndex": 2,
+            "x": 93.26666666666667,
+            "y": 162,
+            "width": 31.133333333333326,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 5,
+            "series": "Series3",
+            "label": "R6",
+            "value": 35,
+            "valueText": "35",
+            "colorIndex": 3,
+            "x": 126.39999999999999,
+            "y": 162,
+            "width": 31.13333333333334,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 5,
+            "series": "Series4",
+            "label": "R6",
+            "value": 35,
+            "valueText": "35",
+            "colorIndex": 4,
+            "x": 159.53333333333333,
+            "y": 162,
+            "width": 31.133333333333354,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 5,
+            "series": "Series5",
+            "label": "R6",
+            "value": 35,
+            "valueText": "35",
+            "colorIndex": 5,
+            "x": 192.66666666666669,
+            "y": 162,
+            "width": 32.1333333333333,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 6,
+            "series": "Series0",
+            "label": "R7",
+            "value": 40,
+            "valueText": "40",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 186,
+            "width": 36.86666666666667,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 6,
+            "series": "Series1",
+            "label": "R7",
+            "value": 40,
+            "valueText": "40",
+            "colorIndex": 1,
+            "x": 64.86666666666667,
+            "y": 186,
+            "width": 35.86666666666666,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 6,
+            "series": "Series2",
+            "label": "R7",
+            "value": 40,
+            "valueText": "40",
+            "colorIndex": 2,
+            "x": 102.73333333333333,
+            "y": 186,
+            "width": 35.86666666666669,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 6,
+            "series": "Series3",
+            "label": "R7",
+            "value": 40,
+            "valueText": "40",
+            "colorIndex": 3,
+            "x": 140.60000000000002,
+            "y": 186,
+            "width": 35.866666666666646,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 6,
+            "series": "Series4",
+            "label": "R7",
+            "value": 40,
+            "valueText": "40",
+            "colorIndex": 4,
+            "x": 178.46666666666667,
+            "y": 186,
+            "width": 35.866666666666646,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 6,
+            "series": "Series5",
+            "label": "R7",
+            "value": 40,
+            "valueText": "40",
+            "colorIndex": 5,
+            "x": 216.33333333333331,
+            "y": 186,
+            "width": 36.8666666666667,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 7,
+            "series": "Series0",
+            "label": "R8",
+            "value": 45,
+            "valueText": "45",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 210,
+            "width": 41.599999999999994,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 7,
+            "series": "Series1",
+            "label": "R8",
+            "value": 45,
+            "valueText": "45",
+            "colorIndex": 1,
+            "x": 69.6,
+            "y": 210,
+            "width": 40.60000000000001,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 7,
+            "series": "Series2",
+            "label": "R8",
+            "value": 45,
+            "valueText": "45",
+            "colorIndex": 2,
+            "x": 112.2,
+            "y": 210,
+            "width": 40.60000000000001,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 7,
+            "series": "Series3",
+            "label": "R8",
+            "value": 45,
+            "valueText": "45",
+            "colorIndex": 3,
+            "x": 154.8,
+            "y": 210,
+            "width": 40.599999999999994,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 7,
+            "series": "Series4",
+            "label": "R8",
+            "value": 45,
+            "valueText": "45",
+            "colorIndex": 4,
+            "x": 197.4,
+            "y": 210,
+            "width": 40.599999999999994,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 7,
+            "series": "Series5",
+            "label": "R8",
+            "value": 45,
+            "valueText": "45",
+            "colorIndex": 5,
+            "x": 240,
+            "y": 210,
+            "width": 41.60000000000002,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 0,
+            "categoryIndex": 8,
+            "series": "Series0",
+            "label": "R9",
+            "value": 50,
+            "valueText": "50",
+            "colorIndex": 0,
+            "x": 26,
+            "y": 234,
+            "width": 46.33333333333333,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 1,
+            "categoryIndex": 8,
+            "series": "Series1",
+            "label": "R9",
+            "value": 50,
+            "valueText": "50",
+            "colorIndex": 1,
+            "x": 74.33333333333333,
+            "y": 234,
+            "width": 45.33333333333333,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 2,
+            "categoryIndex": 8,
+            "series": "Series2",
+            "label": "R9",
+            "value": 50,
+            "valueText": "50",
+            "colorIndex": 2,
+            "x": 121.66666666666666,
+            "y": 234,
+            "width": 45.33333333333334,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 3,
+            "categoryIndex": 8,
+            "series": "Series3",
+            "label": "R9",
+            "value": 50,
+            "valueText": "50",
+            "colorIndex": 3,
+            "x": 169,
+            "y": 234,
+            "width": 45.333333333333314,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 4,
+            "categoryIndex": 8,
+            "series": "Series4",
+            "label": "R9",
+            "value": 50,
+            "valueText": "50",
+            "colorIndex": 4,
+            "x": 216.33333333333331,
+            "y": 234,
+            "width": 45.33333333333337,
+            "height": 14,
+            "roundedEnd": "none",
+            "radii": { "topLeft": 0, "topRight": 0, "bottomRight": 0, "bottomLeft": 0 }
+          },
+          {
+            "seriesIndex": 5,
+            "categoryIndex": 8,
+            "series": "Series5",
+            "label": "R9",
+            "value": 50,
+            "valueText": "50",
+            "colorIndex": 5,
+            "x": 263.6666666666667,
+            "y": 234,
+            "width": 46.333333333333314,
+            "height": 14,
+            "roundedEnd": "right",
+            "radii": { "topLeft": 0, "topRight": 4, "bottomRight": 4, "bottomLeft": 0 }
+          }
+        ],
+        "valueLabels": []
+      }
+    }
+  ]
+}

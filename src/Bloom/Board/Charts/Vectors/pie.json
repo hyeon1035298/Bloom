@@ -1,0 +1,433 @@
+{
+  "kind": "pieChart",
+  "cases": [
+    {
+      "name": "two-slices-pie-below-300-hand",
+      "input": {
+        "args": {
+          "labels": ["East", "West"],
+          "values": [75, 25],
+          "variant": "pie"
+        },
+        "width": 200,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 200,
+        "height": 143,
+        "variant": "pie",
+        "diameter": 100,
+        "cx": 100,
+        "cy": 50,
+        "outerRadius": 50,
+        "innerRadius": 0,
+        "sliceGap": 2,
+        "total": 100,
+        "legendPosition": "bottom",
+        "slices": [
+          {
+            "index": 0,
+            "label": "East",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 75,
+            "valueText": "75",
+            "percent": 75,
+            "percentText": "75%",
+            "colorIndex": 0,
+            "startAngle": 0,
+            "sweepAngle": 270,
+            "endAngle": 270,
+            "largeArc": true,
+            "startX": 100,
+            "startY": 0,
+            "endX": 50,
+            "endY": 50,
+            "innerStartX": 100,
+            "innerStartY": 50,
+            "innerEndX": 100,
+            "innerEndY": 50
+          },
+          {
+            "index": 1,
+            "label": "West",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 25,
+            "valueText": "25",
+            "percent": 25,
+            "percentText": "25%",
+            "colorIndex": 1,
+            "startAngle": 270,
+            "sweepAngle": 90,
+            "endAngle": 360,
+            "largeArc": false,
+            "startX": 50,
+            "startY": 50,
+            "endX": 100,
+            "endY": 0,
+            "innerStartX": 100,
+            "innerStartY": 50,
+            "innerEndX": 100,
+            "innerEndY": 50
+          }
+        ],
+        "rows": [
+          { "index": 0, "label": "East", "isOther": false, "valueText": "75", "percentText": "75%", "colorIndex": 0, "x": 0, "y": 108, "width": 200, "height": 16 },
+          { "index": 1, "label": "West", "isOther": false, "valueText": "25", "percentText": "25%", "colorIndex": 1, "x": 0, "y": 127, "width": 200, "height": 16 }
+        ]
+      }
+    },
+    {
+      "name": "donut-wide-300-right-legend-drops-nonpositive",
+      "input": {
+        "args": {
+          "labels": ["Mobile", "Zero", "Desktop", "Neg", "Tablet", "Bad"],
+          "values": [640, 0, 290, -50, 70, null],
+          "variant": "donut"
+        },
+        "width": 320,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 320,
+        "height": 160,
+        "variant": "donut",
+        "diameter": 160,
+        "cx": 80,
+        "cy": 80,
+        "outerRadius": 80,
+        "innerRadius": 48,
+        "sliceGap": 2,
+        "total": 1000,
+        "legendPosition": "right",
+        "slices": [
+          {
+            "index": 0,
+            "label": "Mobile",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 640,
+            "valueText": "640",
+            "percent": 64,
+            "percentText": "64%",
+            "colorIndex": 0,
+            "startAngle": 0,
+            "sweepAngle": 230.4,
+            "endAngle": 230.4,
+            "largeArc": true,
+            "startX": 80,
+            "startY": 0,
+            "endX": 18.35894057793685,
+            "endY": 130.99391917989516,
+            "innerStartX": 80,
+            "innerStartY": 32,
+            "innerEndX": 43.01536434676211,
+            "innerEndY": 110.5963515079371
+          },
+          {
+            "index": 1,
+            "label": "Desktop",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 290,
+            "valueText": "290",
+            "percent": 29,
+            "percentText": "29%",
+            "colorIndex": 1,
+            "startAngle": 230.4,
+            "sweepAngle": 104.39999999999999,
+            "endAngle": 334.8,
+            "largeArc": false,
+            "startX": 18.35894057793685,
+            "startY": 130.99391917989516,
+            "endX": 45.937656674794226,
+            "endY": 7.6138358027184125,
+            "innerStartX": 43.01536434676211,
+            "innerStartY": 110.5963515079371,
+            "innerEndX": 59.56259400487654,
+            "innerEndY": 36.56830148163105
+          },
+          {
+            "index": 2,
+            "label": "Tablet",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 70,
+            "valueText": "70",
+            "percent": 7,
+            "percentText": "7%",
+            "colorIndex": 2,
+            "startAngle": 334.8,
+            "sweepAngle": 25.19999999999999,
+            "endAngle": 360,
+            "largeArc": false,
+            "startX": 45.937656674794226,
+            "startY": 7.6138358027184125,
+            "endX": 80,
+            "endY": 0,
+            "innerStartX": 59.56259400487654,
+            "innerStartY": 36.56830148163105,
+            "innerEndX": 80,
+            "innerEndY": 32
+          }
+        ],
+        "rows": [
+          { "index": 0, "label": "Mobile", "isOther": false, "valueText": "640", "percentText": "64%", "colorIndex": 0, "x": 176, "y": 53, "width": 144, "height": 16 },
+          { "index": 1, "label": "Desktop", "isOther": false, "valueText": "290", "percentText": "29%", "colorIndex": 1, "x": 176, "y": 72, "width": 144, "height": 16 },
+          { "index": 2, "label": "Tablet", "isOther": false, "valueText": "70", "percentText": "7%", "colorIndex": 2, "x": 176, "y": 91, "width": 144, "height": 16 }
+        ]
+      }
+    },
+    {
+      "name": "folds-sixth-and-later-into-other",
+      "input": {
+        "args": {
+          "labels": ["S1", "Drop", "S2", "S3", "S4", "S5", "S6", "S7"],
+          "values": [120, -10, 80, 80, 40, 40, 15, 25]
+        },
+        "width": 260,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 260,
+        "height": 249,
+        "variant": "pie",
+        "diameter": 130,
+        "cx": 130,
+        "cy": 65,
+        "outerRadius": 65,
+        "innerRadius": 0,
+        "sliceGap": 2,
+        "total": 400,
+        "legendPosition": "bottom",
+        "slices": [
+          {
+            "index": 0,
+            "label": "S1",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 120,
+            "valueText": "120",
+            "percent": 30,
+            "percentText": "30%",
+            "colorIndex": 0,
+            "startAngle": 0,
+            "sweepAngle": 108,
+            "endAngle": 108,
+            "largeArc": false,
+            "startX": 130,
+            "startY": 0,
+            "endX": 191.818673559185,
+            "endY": 85.08610463437158,
+            "innerStartX": 130,
+            "innerStartY": 65,
+            "innerEndX": 130,
+            "innerEndY": 65
+          },
+          {
+            "index": 1,
+            "label": "S2",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 80,
+            "valueText": "80",
+            "percent": 20,
+            "percentText": "20%",
+            "colorIndex": 1,
+            "startAngle": 108,
+            "sweepAngle": 72,
+            "endAngle": 180,
+            "largeArc": false,
+            "startX": 191.818673559185,
+            "startY": 85.08610463437158,
+            "endX": 130,
+            "endY": 130,
+            "innerStartX": 130,
+            "innerStartY": 65,
+            "innerEndX": 130,
+            "innerEndY": 65
+          },
+          {
+            "index": 2,
+            "label": "S3",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 80,
+            "valueText": "80",
+            "percent": 20,
+            "percentText": "20%",
+            "colorIndex": 2,
+            "startAngle": 180,
+            "sweepAngle": 72,
+            "endAngle": 252,
+            "largeArc": false,
+            "startX": 130,
+            "startY": 130,
+            "endX": 68.18132644081501,
+            "endY": 85.0861046343716,
+            "innerStartX": 130,
+            "innerStartY": 65,
+            "innerEndX": 130,
+            "innerEndY": 65
+          },
+          {
+            "index": 3,
+            "label": "S4",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 40,
+            "valueText": "40",
+            "percent": 10,
+            "percentText": "10%",
+            "colorIndex": 3,
+            "startAngle": 252,
+            "sweepAngle": 36,
+            "endAngle": 288,
+            "largeArc": false,
+            "startX": 68.18132644081501,
+            "startY": 85.0861046343716,
+            "endX": 68.18132644081501,
+            "endY": 44.91389536562843,
+            "innerStartX": 130,
+            "innerStartY": 65,
+            "innerEndX": 130,
+            "innerEndY": 65
+          },
+          {
+            "index": 4,
+            "label": "S5",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 40,
+            "valueText": "40",
+            "percent": 10,
+            "percentText": "10%",
+            "colorIndex": 4,
+            "startAngle": 288,
+            "sweepAngle": 36,
+            "endAngle": 324,
+            "largeArc": false,
+            "startX": 68.18132644081501,
+            "startY": 44.91389536562843,
+            "endX": 91.79395860098924,
+            "endY": 12.41389536562842,
+            "innerStartX": 130,
+            "innerStartY": 65,
+            "innerEndX": 130,
+            "innerEndY": 65
+          },
+          {
+            "index": 5,
+            "label": "other",
+            "isOther": true,
+            "foldedCount": 2,
+            "value": 40,
+            "valueText": "40",
+            "percent": 10,
+            "percentText": "10%",
+            "colorIndex": 5,
+            "startAngle": 324,
+            "sweepAngle": 36,
+            "endAngle": 360,
+            "largeArc": false,
+            "startX": 91.79395860098924,
+            "startY": 12.41389536562842,
+            "endX": 130,
+            "endY": 0,
+            "innerStartX": 130,
+            "innerStartY": 65,
+            "innerEndX": 130,
+            "innerEndY": 65
+          }
+        ],
+        "rows": [
+          { "index": 0, "label": "S1", "isOther": false, "valueText": "120", "percentText": "30%", "colorIndex": 0, "x": 0, "y": 138, "width": 260, "height": 16 },
+          { "index": 1, "label": "S2", "isOther": false, "valueText": "80", "percentText": "20%", "colorIndex": 1, "x": 0, "y": 157, "width": 260, "height": 16 },
+          { "index": 2, "label": "S3", "isOther": false, "valueText": "80", "percentText": "20%", "colorIndex": 2, "x": 0, "y": 176, "width": 260, "height": 16 },
+          { "index": 3, "label": "S4", "isOther": false, "valueText": "40", "percentText": "10%", "colorIndex": 3, "x": 0, "y": 195, "width": 260, "height": 16 },
+          { "index": 4, "label": "S5", "isOther": false, "valueText": "40", "percentText": "10%", "colorIndex": 4, "x": 0, "y": 214, "width": 260, "height": 16 },
+          { "index": 5, "label": "other", "isOther": true, "valueText": "40", "percentText": "10%", "colorIndex": 5, "x": 0, "y": 233, "width": 260, "height": 16 }
+        ]
+      }
+    },
+    {
+      "name": "single-positive-slice-no-gap",
+      "input": {
+        "args": {
+          "labels": ["All", "Dropped"],
+          "values": [250, -10]
+        },
+        "width": 240,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 240,
+        "height": 144,
+        "variant": "pie",
+        "diameter": 120,
+        "cx": 120,
+        "cy": 60,
+        "outerRadius": 60,
+        "innerRadius": 0,
+        "sliceGap": 0,
+        "total": 250,
+        "legendPosition": "bottom",
+        "slices": [
+          {
+            "index": 0,
+            "label": "All",
+            "isOther": false,
+            "foldedCount": 1,
+            "value": 250,
+            "valueText": "250",
+            "percent": 100,
+            "percentText": "100%",
+            "colorIndex": 0,
+            "startAngle": 0,
+            "sweepAngle": 360,
+            "endAngle": 360,
+            "largeArc": true,
+            "startX": 120,
+            "startY": 0,
+            "endX": 120,
+            "endY": 0,
+            "innerStartX": 120,
+            "innerStartY": 60,
+            "innerEndX": 120,
+            "innerEndY": 60
+          }
+        ],
+        "rows": [
+          { "index": 0, "label": "All", "isOther": false, "valueText": "250", "percentText": "100%", "colorIndex": 0, "x": 0, "y": 128, "width": 240, "height": 16 }
+        ]
+      }
+    },
+    {
+      "name": "all-nonpositive-empty",
+      "input": {
+        "args": {
+          "labels": ["A", "B"],
+          "values": [0, -20]
+        },
+        "width": 240,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 240,
+        "height": 120,
+        "variant": "pie",
+        "diameter": 120,
+        "cx": 120,
+        "cy": 60,
+        "outerRadius": 60,
+        "innerRadius": 0,
+        "sliceGap": 0,
+        "total": 0,
+        "legendPosition": "bottom",
+        "slices": [],
+        "rows": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "kind": "scale",
+  "cases": [
+    {
+      "name": "bars-from-zero-standard",
+      "input": {
+        "mode": "fromZero",
+        "values": [12, 45, 78],
+        "targetSteps": 4
+      },
+      "expected": {
+        "min": 0,
+        "max": 80,
+        "step": 20,
+        "ticks": [0, 20, 40, 60, 80]
+      }
+    },
+    {
+      "name": "bars-from-zero-with-negatives",
+      "input": {
+        "mode": "fromZero",
+        "values": [-20, 15, 55],
+        "targetSteps": 4
+      },
+      "expected": {
+        "min": -20,
+        "max": 60,
+        "step": 20,
+        "ticks": [-20, 0, 20, 40, 60]
+      }
+    },
+    {
+      "name": "bars-from-zero-empty",
+      "input": {
+        "mode": "fromZero",
+        "values": [],
+        "targetSteps": 4
+      },
+      "expected": {
+        "min": 0,
+        "max": 4,
+        "step": 1,
+        "ticks": [0, 1, 2, 3, 4]
+      }
+    },
+    {
+      "name": "lines-fit-positive-range",
+      "input": {
+        "mode": "fit",
+        "values": [35, 52, 68, 95],
+        "targetSteps": 4
+      },
+      "expected": {
+        "min": 20,
+        "max": 100,
+        "step": 20,
+        "ticks": [20, 40, 60, 80, 100]
+      }
+    },
+    {
+      "name": "lines-fit-negative-range",
+      "input": {
+        "mode": "fit",
+        "values": [-48, -31, -12],
+        "targetSteps": 4
+      },
+      "expected": {
+        "min": -50,
+        "max": -10,
+        "step": 10,
+        "ticks": [-50, -40, -30, -20, -10]
+      }
+    },
+    {
+      "name": "lines-fit-decimals-exact",
+      "input": {
+        "mode": "fit",
+        "values": [0.12, 0.35, 0.74],
+        "targetSteps": 4
+      },
+      "expected": {
+        "min": 0,
+        "max": 0.8,
+        "step": 0.2,
+        "ticks": [0, 0.2, 0.4, 0.6, 0.8]
+      }
+    },
+    {
+      "name": "lines-fit-constant-nonzero",
+      "input": {
+        "mode": "fit",
+        "values": [50, 50, 50],
+        "targetSteps": 4
+      },
+      "expected": {
+        "min": 40,
+        "max": 60,
+        "step": 5,
+        "ticks": [40, 45, 50, 55, 60]
+      }
+    },
+    {
+      "name": "lines-fit-constant-zero",
+      "input": {
+        "mode": "fit",
+        "values": [0, 0],
+        "targetSteps": 4
+      },
+      "expected": {
+        "min": -2,
+        "max": 2,
+        "step": 1,
+        "ticks": [-2, -1, 0, 1, 2]
+      }
+    },
+    {
+      "name": "radar-two-step-narrow",
+      "input": {
+        "mode": "fromZero",
+        "values": [3, 7, 9],
+        "targetSteps": 2
+      },
+      "expected": {
+        "min": 0,
+        "max": 10,
+        "step": 5,
+        "ticks": [0, 5, 10]
+      }
+    }
+  ]
+}

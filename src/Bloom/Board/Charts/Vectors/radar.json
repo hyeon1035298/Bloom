@@ -1,0 +1,696 @@
+{
+  "kind": "radarChart",
+  "cases": [
+    {
+      "name": "four-cardinal-axes-hand",
+      "input": {
+        "args": {
+          "labels": ["N", "E", "S", "W"],
+          "series": [
+            {
+              "category": "A",
+              "values": [8, 4, 6, 2]
+            }
+          ]
+        },
+        "width": 188,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 188,
+        "height": 198,
+        "empty": false,
+        "cx": 94,
+        "cy": 100,
+        "radius": 80,
+        "maxLabelWidth": 64,
+        "dotRadius": 2.5,
+        "fillOpacity": 0.16,
+        "strokeWidth": 2,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "scale": {
+          "min": 0,
+          "max": 8,
+          "step": 2,
+          "ticks": [0, 2, 4, 6, 8]
+        },
+        "axes": [
+          { "index": 0, "rawLabel": "N", "label": "N", "truncated": false, "labelLength": 1, "angle": 0, "x": 94, "y": 20, "labelX": 94, "labelY": 10, "anchor": "middle" },
+          { "index": 1, "rawLabel": "E", "label": "E", "truncated": false, "labelLength": 1, "angle": 90, "x": 174, "y": 100, "labelX": 182, "labelY": 103.5, "anchor": "start" },
+          { "index": 2, "rawLabel": "S", "label": "S", "truncated": false, "labelLength": 1, "angle": 180, "x": 94, "y": 180, "labelX": 94, "labelY": 197, "anchor": "middle" },
+          { "index": 3, "rawLabel": "W", "label": "W", "truncated": false, "labelLength": 1, "angle": 270, "x": 14, "y": 100, "labelX": 6, "labelY": 103.5, "anchor": "end" }
+        ],
+        "rings": [
+          {
+            "value": 2,
+            "text": "2",
+            "radius": 20,
+            "isOuter": false,
+            "labelX": 90,
+            "labelY": 83.5,
+            "points": [
+              { "x": 94, "y": 80 },
+              { "x": 114, "y": 100 },
+              { "x": 94, "y": 120 },
+              { "x": 74, "y": 100 }
+            ]
+          },
+          {
+            "value": 4,
+            "text": "4",
+            "radius": 40,
+            "isOuter": false,
+            "labelX": 90,
+            "labelY": 63.5,
+            "points": [
+              { "x": 94, "y": 60 },
+              { "x": 134, "y": 100 },
+              { "x": 94, "y": 140 },
+              { "x": 54, "y": 100 }
+            ]
+          },
+          {
+            "value": 6,
+            "text": "6",
+            "radius": 60,
+            "isOuter": false,
+            "labelX": 90,
+            "labelY": 43.5,
+            "points": [
+              { "x": 94, "y": 40 },
+              { "x": 154, "y": 100 },
+              { "x": 94, "y": 160 },
+              { "x": 34, "y": 100 }
+            ]
+          },
+          {
+            "value": 8,
+            "text": "8",
+            "radius": 80,
+            "isOuter": true,
+            "labelX": 90,
+            "labelY": 23.5,
+            "points": [
+              { "x": 94, "y": 20 },
+              { "x": 174, "y": 100 },
+              { "x": 94, "y": 180 },
+              { "x": 14, "y": 100 }
+            ]
+          }
+        ],
+        "series": [
+          {
+            "index": 0,
+            "category": "A",
+            "colorIndex": 0,
+            "vertices": [
+              { "index": 0, "label": "N", "hasValue": true, "rawValue": 8, "value": 8, "valueText": "8", "angle": 0, "radius": 80, "x": 94, "y": 20 },
+              { "index": 1, "label": "E", "hasValue": true, "rawValue": 4, "value": 4, "valueText": "4", "angle": 90, "radius": 40, "x": 134, "y": 100 },
+              { "index": 2, "label": "S", "hasValue": true, "rawValue": 6, "value": 6, "valueText": "6", "angle": 180, "radius": 60, "x": 94, "y": 160 },
+              { "index": 3, "label": "W", "hasValue": true, "rawValue": 2, "value": 2, "valueText": "2", "angle": 270, "radius": 20, "x": 74, "y": 100 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "five-axes-two-series-compare",
+      "input": {
+        "args": {
+          "labels": ["가독성", "색감", "여백", "일관성", "개성"],
+          "series": [
+            {
+              "category": "시안 A",
+              "values": [8, 6, 7, 9, 5]
+            },
+            {
+              "category": "시안 B",
+              "values": [6, 9, 5, 6, 8]
+            }
+          ]
+        },
+        "width": 268,
+        "textWidth": { "perChar": 6, "widePerChar": 10 }
+      },
+      "expected": {
+        "width": 268,
+        "height": 250,
+        "empty": false,
+        "cx": 134,
+        "cy": 136,
+        "radius": 96,
+        "maxLabelWidth": 64,
+        "dotRadius": 2.5,
+        "fillOpacity": 0.16,
+        "strokeWidth": 2,
+        "legend": {
+          "show": true,
+          "height": 20,
+          "items": [
+            { "index": 0, "label": "시안 A", "colorIndex": 0, "x": 0, "y": 0, "swatchX": 0, "swatchY": 3, "textX": 13, "textY": 11, "width": 45 },
+            { "index": 1, "label": "시안 B", "colorIndex": 1, "x": 57, "y": 0, "swatchX": 57, "swatchY": 3, "textX": 70, "textY": 11, "width": 45 }
+          ]
+        },
+        "scale": {
+          "min": 0,
+          "max": 10,
+          "step": 5,
+          "ticks": [0, 5, 10]
+        },
+        "axes": [
+          { "index": 0, "rawLabel": "가독성", "label": "가독성", "truncated": false, "labelLength": 3, "angle": 0, "x": 134, "y": 40, "labelX": 134, "labelY": 30, "anchor": "middle" },
+          {
+            "index": 1,
+            "rawLabel": "색감",
+            "label": "색감",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 72,
+            "x": 225.30142556433475,
+            "y": 106.33436854000504,
+            "labelX": 232.90987769469598,
+            "labelY": 101.86223258500547,
+            "anchor": "start"
+          },
+          {
+            "index": 2,
+            "rawLabel": "여백",
+            "label": "여백",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 144,
+            "x": 190.4273842200774,
+            "y": 213.66563145999496,
+            "labelX": 195.1296662384172,
+            "labelY": 229.13776741499453,
+            "anchor": "start"
+          },
+          {
+            "index": 3,
+            "rawLabel": "일관성",
+            "label": "일관성",
+            "truncated": false,
+            "labelLength": 3,
+            "angle": 216,
+            "x": 77.57261577992259,
+            "y": 213.66563145999496,
+            "labelX": 72.8703337615828,
+            "labelY": 229.13776741499453,
+            "anchor": "end"
+          },
+          {
+            "index": 4,
+            "rawLabel": "개성",
+            "label": "개성",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 288,
+            "x": 42.69857443566525,
+            "y": 106.33436854000506,
+            "labelX": 35.09012230530402,
+            "labelY": 101.86223258500547,
+            "anchor": "end"
+          }
+        ],
+        "rings": [
+          {
+            "value": 5,
+            "text": "5",
+            "radius": 48,
+            "isOuter": false,
+            "labelX": 130,
+            "labelY": 91.5,
+            "points": [
+              { "x": 134, "y": 88 },
+              { "x": 179.65071278216737, "y": 121.16718427000252 },
+              { "x": 162.21369211003872, "y": 174.8328157299975 },
+              { "x": 105.7863078899613, "y": 174.8328157299975 },
+              { "x": 88.34928721783263, "y": 121.16718427000254 }
+            ]
+          },
+          {
+            "value": 10,
+            "text": "10",
+            "radius": 96,
+            "isOuter": true,
+            "labelX": 130,
+            "labelY": 43.5,
+            "points": [
+              { "x": 134, "y": 40 },
+              { "x": 225.30142556433475, "y": 106.33436854000504 },
+              { "x": 190.4273842200774, "y": 213.66563145999496 },
+              { "x": 77.57261577992259, "y": 213.66563145999496 },
+              { "x": 42.69857443566525, "y": 106.33436854000506 }
+            ]
+          }
+        ],
+        "series": [
+          {
+            "index": 0,
+            "category": "시안 A",
+            "colorIndex": 0,
+            "vertices": [
+              { "index": 0, "label": "가독성", "hasValue": true, "rawValue": 8, "value": 8, "valueText": "8", "angle": 0, "radius": 76.80000000000001, "x": 134, "y": 59.19999999999999 },
+              {
+                "index": 1,
+                "label": "색감",
+                "hasValue": true,
+                "rawValue": 6,
+                "value": 6,
+                "valueText": "6",
+                "angle": 72,
+                "radius": 57.599999999999994,
+                "x": 188.78085533860084,
+                "y": 118.20062112400304
+              },
+              {
+                "index": 2,
+                "label": "여백",
+                "hasValue": true,
+                "rawValue": 7,
+                "value": 7,
+                "valueText": "7",
+                "angle": 144,
+                "radius": 67.19999999999999,
+                "x": 173.4991689540542,
+                "y": 190.36594202199646
+              },
+              { "index": 3, "label": "일관성", "hasValue": true, "rawValue": 9, "value": 9, "valueText": "9", "angle": 216, "radius": 86.4, "x": 83.21535420193032, "y": 205.89906831399549 },
+              { "index": 4, "label": "개성", "hasValue": true, "rawValue": 5, "value": 5, "valueText": "5", "angle": 288, "radius": 48, "x": 88.34928721783263, "y": 121.16718427000254 }
+            ]
+          },
+          {
+            "index": 1,
+            "category": "시안 B",
+            "colorIndex": 1,
+            "vertices": [
+              { "index": 0, "label": "가독성", "hasValue": true, "rawValue": 6, "value": 6, "valueText": "6", "angle": 0, "radius": 57.599999999999994, "x": 134, "y": 78.4 },
+              { "index": 1, "label": "색감", "hasValue": true, "rawValue": 9, "value": 9, "valueText": "9", "angle": 72, "radius": 86.4, "x": 216.17128300790125, "y": 109.30093168600455 },
+              { "index": 2, "label": "여백", "hasValue": true, "rawValue": 5, "value": 5, "valueText": "5", "angle": 144, "radius": 48, "x": 162.21369211003872, "y": 174.8328157299975 },
+              {
+                "index": 3,
+                "label": "일관성",
+                "hasValue": true,
+                "rawValue": 6,
+                "value": 6,
+                "valueText": "6",
+                "angle": 216,
+                "radius": 57.599999999999994,
+                "x": 100.14356946795355,
+                "y": 182.59937887599696
+              },
+              {
+                "index": 4,
+                "label": "개성",
+                "hasValue": true,
+                "rawValue": 8,
+                "value": 8,
+                "valueText": "8",
+                "angle": 288,
+                "radius": 76.80000000000001,
+                "x": 60.95885954853219,
+                "y": 112.26749483200405
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "narrow-radius-under-60-truncation-nulls-negatives",
+      "input": {
+        "args": {
+          "labels": ["가독성평가항목매우긴이름", "색감", "여백"],
+          "series": [
+            {
+              "category": "시안",
+              "values": [8, null, -3]
+            }
+          ]
+        },
+        "width": 200,
+        "textWidth": { "perChar": 7, "widePerChar": 10 }
+      },
+      "expected": {
+        "width": 200,
+        "height": 102,
+        "empty": false,
+        "cx": 100,
+        "cy": 52,
+        "radius": 32,
+        "maxLabelWidth": 64,
+        "dotRadius": 2.5,
+        "fillOpacity": 0.16,
+        "strokeWidth": 2,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "scale": {
+          "min": 0,
+          "max": 10,
+          "step": 5,
+          "ticks": [0, 5, 10]
+        },
+        "axes": [
+          { "index": 0, "rawLabel": "가독성평가항목매우긴이름", "label": "가독성평가…", "truncated": true, "labelLength": 6, "angle": 0, "x": 100, "y": 20, "labelX": 100, "labelY": 10, "anchor": "middle" },
+          {
+            "index": 1,
+            "rawLabel": "색감",
+            "label": "색감",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 120,
+            "x": 127.71281292110204,
+            "y": 68,
+            "labelX": 134.64101615137756,
+            "labelY": 81,
+            "anchor": "start"
+          },
+          {
+            "index": 2,
+            "rawLabel": "여백",
+            "label": "여백",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 240,
+            "x": 72.28718707889796,
+            "y": 68,
+            "labelX": 65.35898384862244,
+            "labelY": 81,
+            "anchor": "end"
+          }
+        ],
+        "rings": [
+          {
+            "value": 5,
+            "text": "5",
+            "radius": 16,
+            "isOuter": false,
+            "labelX": 96,
+            "labelY": 39.5,
+            "points": [
+              { "x": 100, "y": 36 },
+              { "x": 113.85640646055101, "y": 60 },
+              { "x": 86.14359353944899, "y": 60 }
+            ]
+          },
+          {
+            "value": 10,
+            "text": "10",
+            "radius": 32,
+            "isOuter": true,
+            "labelX": 96,
+            "labelY": 23.5,
+            "points": [
+              { "x": 100, "y": 20 },
+              { "x": 127.71281292110204, "y": 68 },
+              { "x": 72.28718707889796, "y": 68 }
+            ]
+          }
+        ],
+        "series": [
+          {
+            "index": 0,
+            "category": "시안",
+            "colorIndex": 0,
+            "vertices": [
+              { "index": 0, "label": "가독성평가…", "hasValue": true, "rawValue": 8, "value": 8, "valueText": "8", "angle": 0, "radius": 25.6, "x": 100, "y": 26.4 },
+              { "index": 1, "label": "색감", "hasValue": false, "rawValue": 0, "value": 0, "valueText": "", "angle": 120, "radius": 0, "x": 100, "y": 52 },
+              { "index": 2, "label": "여백", "hasValue": true, "rawValue": -3, "value": 0, "valueText": "-3", "angle": 240, "radius": 0, "x": 100, "y": 52 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "fewer-than-3-axes-leaves-empty",
+      "input": {
+        "args": {
+          "labels": ["A", "B"],
+          "series": [
+            {
+              "category": "S",
+              "values": [5, 8]
+            }
+          ]
+        },
+        "width": 240,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 240,
+        "height": 238,
+        "empty": true,
+        "cx": 120,
+        "cy": 120,
+        "radius": 100,
+        "maxLabelWidth": 64,
+        "dotRadius": 2.5,
+        "fillOpacity": 0.16,
+        "strokeWidth": 2,
+        "legend": {
+          "show": false,
+          "height": 0,
+          "items": []
+        },
+        "scale": {
+          "min": 0,
+          "max": 4,
+          "step": 1,
+          "ticks": [0, 1, 2, 3, 4]
+        },
+        "axes": [],
+        "rings": [],
+        "series": []
+      }
+    },
+    {
+      "name": "limits-reached-10-axes-6-series",
+      "input": {
+        "args": {
+          "labels": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10"],
+          "series": [
+            {
+              "category": "S0",
+              "values": [5, 6, 7, 8, 9, 10, 4, 3, 2, 1]
+            },
+            {
+              "category": "S1",
+              "values": [5, 6, 7, 8, 9, 10, 4, 3, 2, 1]
+            },
+            {
+              "category": "S2",
+              "values": [5, 6, 7, 8, 9, 10, 4, 3, 2, 1]
+            },
+            {
+              "category": "S3",
+              "values": [5, 6, 7, 8, 9, 10, 4, 3, 2, 1]
+            },
+            {
+              "category": "S4",
+              "values": [5, 6, 7, 8, 9, 10, 4, 3, 2, 1]
+            },
+            {
+              "category": "S5",
+              "values": [5, 6, 7, 8, 9, 10, 4, 3, 2, 1]
+            }
+          ]
+        },
+        "width": 320,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 320,
+        "height": 258,
+        "empty": false,
+        "cx": 160,
+        "cy": 140,
+        "radius": 100,
+        "maxLabelWidth": 64,
+        "dotRadius": 2.5,
+        "fillOpacity": 0.16,
+        "strokeWidth": 2,
+        "legend": {
+          "show": true,
+          "height": 20,
+          "items": [
+            { "index": 0, "label": "S0", "colorIndex": 0, "x": 0, "y": 0, "swatchX": 0, "swatchY": 3, "textX": 13, "textY": 11, "width": 25 },
+            { "index": 1, "label": "S1", "colorIndex": 1, "x": 37, "y": 0, "swatchX": 37, "swatchY": 3, "textX": 50, "textY": 11, "width": 25 },
+            { "index": 2, "label": "S2", "colorIndex": 2, "x": 74, "y": 0, "swatchX": 74, "swatchY": 3, "textX": 87, "textY": 11, "width": 25 },
+            { "index": 3, "label": "S3", "colorIndex": 3, "x": 111, "y": 0, "swatchX": 111, "swatchY": 3, "textX": 124, "textY": 11, "width": 25 }
+          ]
+        },
+        "scale": {
+          "min": 0,
+          "max": 10,
+          "step": 5,
+          "ticks": [0, 5, 10]
+        },
+        "axes": [
+          { "index": 0, "rawLabel": "A1", "label": "A1", "truncated": false, "labelLength": 2, "angle": 0, "x": 160, "y": 40, "labelX": 160, "labelY": 30, "anchor": "middle" },
+          {
+            "index": 1,
+            "rawLabel": "A2",
+            "label": "A2",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 45,
+            "x": 230.71067811865476,
+            "y": 69.28932188134526,
+            "labelX": 236.36753236814712,
+            "labelY": 61.632467631852876,
+            "anchor": "start"
+          },
+          { "index": 2, "rawLabel": "A3", "label": "A3", "truncated": false, "labelLength": 2, "angle": 90, "x": 260, "y": 140, "labelX": 268, "labelY": 143.5, "anchor": "start" },
+          {
+            "index": 3,
+            "rawLabel": "A4",
+            "label": "A4",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 135,
+            "x": 230.71067811865476,
+            "y": 210.71067811865476,
+            "labelX": 236.36753236814712,
+            "labelY": 225.36753236814712,
+            "anchor": "start"
+          },
+          { "index": 4, "rawLabel": "A5", "label": "A5", "truncated": false, "labelLength": 2, "angle": 180, "x": 160, "y": 240, "labelX": 160, "labelY": 257, "anchor": "middle" },
+          {
+            "index": 5,
+            "rawLabel": "A6",
+            "label": "A6",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 225,
+            "x": 89.28932188134526,
+            "y": 210.71067811865476,
+            "labelX": 83.63246763185288,
+            "labelY": 225.36753236814712,
+            "anchor": "end"
+          },
+          { "index": 6, "rawLabel": "A7", "label": "A7", "truncated": false, "labelLength": 2, "angle": 270, "x": 60, "y": 140, "labelX": 52, "labelY": 143.5, "anchor": "end" },
+          {
+            "index": 7,
+            "rawLabel": "A8",
+            "label": "A8",
+            "truncated": false,
+            "labelLength": 2,
+            "angle": 315,
+            "x": 89.28932188134523,
+            "y": 69.28932188134526,
+            "labelX": 83.63246763185285,
+            "labelY": 61.632467631852876,
+            "anchor": "end"
+          }
+        ],
+        "rings": [
+          {
+            "value": 5,
+            "text": "5",
+            "radius": 50,
+            "isOuter": false,
+            "labelX": 156,
+            "labelY": 93.5,
+            "points": [
+              { "x": 160, "y": 90 },
+              { "x": 195.35533905932738, "y": 104.64466094067262 },
+              { "x": 210, "y": 140 },
+              { "x": 195.35533905932738, "y": 175.35533905932738 },
+              { "x": 160, "y": 190 },
+              { "x": 124.64466094067262, "y": 175.35533905932738 },
+              { "x": 110, "y": 140 },
+              { "x": 124.64466094067262, "y": 104.64466094067262 }
+            ]
+          },
+          {
+            "value": 10,
+            "text": "10",
+            "radius": 100,
+            "isOuter": true,
+            "labelX": 156,
+            "labelY": 43.5,
+            "points": [
+              { "x": 160, "y": 40 },
+              { "x": 230.71067811865476, "y": 69.28932188134526 },
+              { "x": 260, "y": 140 },
+              { "x": 230.71067811865476, "y": 210.71067811865476 },
+              { "x": 160, "y": 240 },
+              { "x": 89.28932188134526, "y": 210.71067811865476 },
+              { "x": 60, "y": 140 },
+              { "x": 89.28932188134523, "y": 69.28932188134526 }
+            ]
+          }
+        ],
+        "series": [
+          {
+            "index": 0,
+            "category": "S0",
+            "colorIndex": 0,
+            "vertices": [
+              { "index": 0, "label": "A1", "hasValue": true, "rawValue": 5, "value": 5, "valueText": "5", "angle": 0, "radius": 50, "x": 160, "y": 90 },
+              { "index": 1, "label": "A2", "hasValue": true, "rawValue": 6, "value": 6, "valueText": "6", "angle": 45, "radius": 60, "x": 202.42640687119285, "y": 97.57359312880715 },
+              { "index": 2, "label": "A3", "hasValue": true, "rawValue": 7, "value": 7, "valueText": "7", "angle": 90, "radius": 70, "x": 230, "y": 140 },
+              { "index": 3, "label": "A4", "hasValue": true, "rawValue": 8, "value": 8, "valueText": "8", "angle": 135, "radius": 80, "x": 216.5685424949238, "y": 196.5685424949238 },
+              { "index": 4, "label": "A5", "hasValue": true, "rawValue": 9, "value": 9, "valueText": "9", "angle": 180, "radius": 90, "x": 160, "y": 230 },
+              { "index": 5, "label": "A6", "hasValue": true, "rawValue": 10, "value": 10, "valueText": "10", "angle": 225, "radius": 100, "x": 89.28932188134526, "y": 210.71067811865476 },
+              { "index": 6, "label": "A7", "hasValue": true, "rawValue": 4, "value": 4, "valueText": "4", "angle": 270, "radius": 40, "x": 120, "y": 140 },
+              { "index": 7, "label": "A8", "hasValue": true, "rawValue": 3, "value": 3, "valueText": "3", "angle": 315, "radius": 30, "x": 138.78679656440357, "y": 118.78679656440357 }
+            ]
+          },
+          {
+            "index": 1,
+            "category": "S1",
+            "colorIndex": 1,
+            "vertices": [
+              { "index": 0, "label": "A1", "hasValue": true, "rawValue": 5, "value": 5, "valueText": "5", "angle": 0, "radius": 50, "x": 160, "y": 90 },
+              { "index": 1, "label": "A2", "hasValue": true, "rawValue": 6, "value": 6, "valueText": "6", "angle": 45, "radius": 60, "x": 202.42640687119285, "y": 97.57359312880715 },
+              { "index": 2, "label": "A3", "hasValue": true, "rawValue": 7, "value": 7, "valueText": "7", "angle": 90, "radius": 70, "x": 230, "y": 140 },
+              { "index": 3, "label": "A4", "hasValue": true, "rawValue": 8, "value": 8, "valueText": "8", "angle": 135, "radius": 80, "x": 216.5685424949238, "y": 196.5685424949238 },
+              { "index": 4, "label": "A5", "hasValue": true, "rawValue": 9, "value": 9, "valueText": "9", "angle": 180, "radius": 90, "x": 160, "y": 230 },
+              { "index": 5, "label": "A6", "hasValue": true, "rawValue": 10, "value": 10, "valueText": "10", "angle": 225, "radius": 100, "x": 89.28932188134526, "y": 210.71067811865476 },
+              { "index": 6, "label": "A7", "hasValue": true, "rawValue": 4, "value": 4, "valueText": "4", "angle": 270, "radius": 40, "x": 120, "y": 140 },
+              { "index": 7, "label": "A8", "hasValue": true, "rawValue": 3, "value": 3, "valueText": "3", "angle": 315, "radius": 30, "x": 138.78679656440357, "y": 118.78679656440357 }
+            ]
+          },
+          {
+            "index": 2,
+            "category": "S2",
+            "colorIndex": 2,
+            "vertices": [
+              { "index": 0, "label": "A1", "hasValue": true, "rawValue": 5, "value": 5, "valueText": "5", "angle": 0, "radius": 50, "x": 160, "y": 90 },
+              { "index": 1, "label": "A2", "hasValue": true, "rawValue": 6, "value": 6, "valueText": "6", "angle": 45, "radius": 60, "x": 202.42640687119285, "y": 97.57359312880715 },
+              { "index": 2, "label": "A3", "hasValue": true, "rawValue": 7, "value": 7, "valueText": "7", "angle": 90, "radius": 70, "x": 230, "y": 140 },
+              { "index": 3, "label": "A4", "hasValue": true, "rawValue": 8, "value": 8, "valueText": "8", "angle": 135, "radius": 80, "x": 216.5685424949238, "y": 196.5685424949238 },
+              { "index": 4, "label": "A5", "hasValue": true, "rawValue": 9, "value": 9, "valueText": "9", "angle": 180, "radius": 90, "x": 160, "y": 230 },
+              { "index": 5, "label": "A6", "hasValue": true, "rawValue": 10, "value": 10, "valueText": "10", "angle": 225, "radius": 100, "x": 89.28932188134526, "y": 210.71067811865476 },
+              { "index": 6, "label": "A7", "hasValue": true, "rawValue": 4, "value": 4, "valueText": "4", "angle": 270, "radius": 40, "x": 120, "y": 140 },
+              { "index": 7, "label": "A8", "hasValue": true, "rawValue": 3, "value": 3, "valueText": "3", "angle": 315, "radius": 30, "x": 138.78679656440357, "y": 118.78679656440357 }
+            ]
+          },
+          {
+            "index": 3,
+            "category": "S3",
+            "colorIndex": 3,
+            "vertices": [
+              { "index": 0, "label": "A1", "hasValue": true, "rawValue": 5, "value": 5, "valueText": "5", "angle": 0, "radius": 50, "x": 160, "y": 90 },
+              { "index": 1, "label": "A2", "hasValue": true, "rawValue": 6, "value": 6, "valueText": "6", "angle": 45, "radius": 60, "x": 202.42640687119285, "y": 97.57359312880715 },
+              { "index": 2, "label": "A3", "hasValue": true, "rawValue": 7, "value": 7, "valueText": "7", "angle": 90, "radius": 70, "x": 230, "y": 140 },
+              { "index": 3, "label": "A4", "hasValue": true, "rawValue": 8, "value": 8, "valueText": "8", "angle": 135, "radius": 80, "x": 216.5685424949238, "y": 196.5685424949238 },
+              { "index": 4, "label": "A5", "hasValue": true, "rawValue": 9, "value": 9, "valueText": "9", "angle": 180, "radius": 90, "x": 160, "y": 230 },
+              { "index": 5, "label": "A6", "hasValue": true, "rawValue": 10, "value": 10, "valueText": "10", "angle": 225, "radius": 100, "x": 89.28932188134526, "y": 210.71067811865476 },
+              { "index": 6, "label": "A7", "hasValue": true, "rawValue": 4, "value": 4, "valueText": "4", "angle": 270, "radius": 40, "x": 120, "y": 140 },
+              { "index": 7, "label": "A8", "hasValue": true, "rawValue": 3, "value": 3, "valueText": "3", "angle": 315, "radius": 30, "x": 138.78679656440357, "y": 118.78679656440357 }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

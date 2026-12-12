@@ -1,0 +1,434 @@
+{
+  "kind": "table",
+  "cases": [
+    {
+      "name": "two-columns-single-page",
+      "input": {
+        "args": {
+          "columns": [
+            {
+              "label": "Code",
+              "data": ["A1", "B2"]
+            },
+            {
+              "label": "Amount",
+              "data": [10, 250],
+              "type": "number"
+            }
+          ]
+        },
+        "width": 208,
+        "textWidth": { "perChar": 8 }
+      },
+      "expected": {
+        "width": 208,
+        "rowCount": 2,
+        "pageSize": 10,
+        "pageCount": 1,
+        "page": 0,
+        "pageNumber": 1,
+        "pageLabel": "1 / 1",
+        "showPager": false,
+        "hasPrev": false,
+        "hasNext": false,
+        "startRow": 0,
+        "endRow": 2,
+        "visibleRowCount": 2,
+        "columns": [
+          { "index": 0, "label": "Code", "type": "string", "align": "left", "naturalWidth": 44, "x": 0, "width": 88 },
+          { "index": 1, "label": "Amount", "type": "number", "align": "right", "naturalWidth": 60, "x": 88, "width": 120 }
+        ]
+      }
+    },
+    {
+      "name": "pagination-second-page-uneven-columns",
+      "input": {
+        "args": {
+          "columns": [
+            {
+              "label": "Name",
+              "data": ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12"]
+            },
+            {
+              "label": "Val",
+              "data": [10, 200],
+              "type": "number"
+            },
+            {
+              "label": "Act",
+              "data": [],
+              "type": "action"
+            }
+          ],
+          "page": 1
+        },
+        "width": 300,
+        "textWidth": { "perChar": 6 }
+      },
+      "expected": {
+        "width": 300,
+        "rowCount": 12,
+        "pageSize": 10,
+        "pageCount": 2,
+        "page": 1,
+        "pageNumber": 2,
+        "pageLabel": "2 / 2",
+        "showPager": true,
+        "hasPrev": true,
+        "hasNext": false,
+        "startRow": 10,
+        "endRow": 12,
+        "visibleRowCount": 2,
+        "columns": [
+          { "index": 0, "label": "Name", "type": "string", "align": "left", "naturalWidth": 36, "x": 0, "width": 108 },
+          { "index": 1, "label": "Val", "type": "number", "align": "right", "naturalWidth": 32, "x": 108, "width": 96 },
+          { "index": 2, "label": "Act", "type": "action", "align": "left", "naturalWidth": 32, "x": 204, "width": 96 }
+        ]
+      }
+    },
+    {
+      "name": "empty-table",
+      "input": {
+        "args": {
+          "columns": []
+        },
+        "width": 240,
+        "textWidth": { "perChar": 7 }
+      },
+      "expected": {
+        "width": 240,
+        "rowCount": 0,
+        "pageSize": 10,
+        "pageCount": 1,
+        "page": 0,
+        "pageNumber": 1,
+        "pageLabel": "1 / 1",
+        "showPager": false,
+        "hasPrev": false,
+        "hasNext": false,
+        "startRow": 0,
+        "endRow": 0,
+        "visibleRowCount": 0,
+        "columns": []
+      }
+    },
+    {
+      "name": "zero-rows-with-headers-clamped-page",
+      "input": {
+        "args": {
+          "columns": [
+            {
+              "label": "A",
+              "data": []
+            },
+            {
+              "label": "B",
+              "data": []
+            }
+          ],
+          "page": 5
+        },
+        "width": 160,
+        "textWidth": { "perChar": 5 }
+      },
+      "expected": {
+        "width": 160,
+        "rowCount": 0,
+        "pageSize": 10,
+        "pageCount": 1,
+        "page": 0,
+        "pageNumber": 1,
+        "pageLabel": "1 / 1",
+        "showPager": false,
+        "hasPrev": false,
+        "hasNext": false,
+        "startRow": 0,
+        "endRow": 0,
+        "visibleRowCount": 0,
+        "columns": [
+          { "index": 0, "label": "A", "type": "string", "align": "left", "naturalWidth": 32, "x": 0, "width": 80 },
+          { "index": 1, "label": "B", "type": "string", "align": "left", "naturalWidth": 32, "x": 80, "width": 80 }
+        ]
+      }
+    },
+    {
+      "name": "limits-reached-9-cols-205-rows",
+      "input": {
+        "args": {
+          "columns": [
+            {
+              "label": "C0",
+              "data": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31,
+                32,
+                33,
+                34,
+                35,
+                36,
+                37,
+                38,
+                39,
+                40,
+                41,
+                42,
+                43,
+                44,
+                45,
+                46,
+                47,
+                48,
+                49,
+                50,
+                51,
+                52,
+                53,
+                54,
+                55,
+                56,
+                57,
+                58,
+                59,
+                60,
+                61,
+                62,
+                63,
+                64,
+                65,
+                66,
+                67,
+                68,
+                69,
+                70,
+                71,
+                72,
+                73,
+                74,
+                75,
+                76,
+                77,
+                78,
+                79,
+                80,
+                81,
+                82,
+                83,
+                84,
+                85,
+                86,
+                87,
+                88,
+                89,
+                90,
+                91,
+                92,
+                93,
+                94,
+                95,
+                96,
+                97,
+                98,
+                99,
+                100,
+                101,
+                102,
+                103,
+                104,
+                105,
+                106,
+                107,
+                108,
+                109,
+                110,
+                111,
+                112,
+                113,
+                114,
+                115,
+                116,
+                117,
+                118,
+                119,
+                120,
+                121,
+                122,
+                123,
+                124,
+                125,
+                126,
+                127,
+                128,
+                129,
+                130,
+                131,
+                132,
+                133,
+                134,
+                135,
+                136,
+                137,
+                138,
+                139,
+                140,
+                141,
+                142,
+                143,
+                144,
+                145,
+                146,
+                147,
+                148,
+                149,
+                150,
+                151,
+                152,
+                153,
+                154,
+                155,
+                156,
+                157,
+                158,
+                159,
+                160,
+                161,
+                162,
+                163,
+                164,
+                165,
+                166,
+                167,
+                168,
+                169,
+                170,
+                171,
+                172,
+                173,
+                174,
+                175,
+                176,
+                177,
+                178,
+                179,
+                180,
+                181,
+                182,
+                183,
+                184,
+                185,
+                186,
+                187,
+                188,
+                189,
+                190,
+                191,
+                192,
+                193,
+                194,
+                195,
+                196,
+                197,
+                198,
+                199,
+                200,
+                201,
+                202,
+                203,
+                204
+              ]
+            },
+            {
+              "label": "C1",
+              "data": ["a"]
+            },
+            {
+              "label": "C2",
+              "data": ["a"]
+            },
+            {
+              "label": "C3",
+              "data": ["a"]
+            },
+            {
+              "label": "C4",
+              "data": ["a"]
+            },
+            {
+              "label": "C5",
+              "data": ["a"]
+            },
+            {
+              "label": "C6",
+              "data": ["a"]
+            },
+            {
+              "label": "C7",
+              "data": ["a"]
+            },
+            {
+              "label": "C8_DROPPED",
+              "data": ["a"]
+            }
+          ],
+          "page": 99
+        },
+        "width": 320,
+        "textWidth": { "perChar": 5 }
+      },
+      "expected": {
+        "width": 320,
+        "rowCount": 200,
+        "pageSize": 10,
+        "pageCount": 20,
+        "page": 19,
+        "pageNumber": 20,
+        "pageLabel": "20 / 20",
+        "showPager": true,
+        "hasPrev": true,
+        "hasNext": false,
+        "startRow": 190,
+        "endRow": 200,
+        "visibleRowCount": 10,
+        "columns": [
+          { "index": 0, "label": "C0", "type": "string", "align": "left", "naturalWidth": 32, "x": 0, "width": 40 },
+          { "index": 1, "label": "C1", "type": "string", "align": "left", "naturalWidth": 32, "x": 40, "width": 40 },
+          { "index": 2, "label": "C2", "type": "string", "align": "left", "naturalWidth": 32, "x": 80, "width": 40 },
+          { "index": 3, "label": "C3", "type": "string", "align": "left", "naturalWidth": 32, "x": 120, "width": 40 },
+          { "index": 4, "label": "C4", "type": "string", "align": "left", "naturalWidth": 32, "x": 160, "width": 40 },
+          { "index": 5, "label": "C5", "type": "string", "align": "left", "naturalWidth": 32, "x": 200, "width": 40 },
+          { "index": 6, "label": "C6", "type": "string", "align": "left", "naturalWidth": 32, "x": 240, "width": 40 },
+          { "index": 7, "label": "C7", "type": "string", "align": "left", "naturalWidth": 32, "x": 280, "width": 40 }
+        ]
+      }
+    }
+  ]
+}
