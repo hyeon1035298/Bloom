@@ -21,8 +21,8 @@ namespace Bloom.App;
 /// (board-2-board), the chat dragged wider (board-2-wide), one card selected with the chat closed (board-2-one); then a
 /// finished Image to Prompt
 /// session in the data folder sent from the lab's 보드로 보내기 (board-3-lab), its cards deleted (the frame goes too), and
-/// a finished Extract Taste session found in the data folder sent the same way (board-4-taste). What each step did is
-/// in board.txt.
+/// a finished Extract Taste session found in the data folder sent the same way (board-4-taste), and live controls hosted
+/// in two cards (board-5-live-*, Captures.BoardLive.cs). What each step did is in board.txt.
 internal static partial class Captures
 {
     private static async Task BoardScreens(Host host, Launcher w, string dir)
@@ -126,6 +126,10 @@ internal static partial class Captures
                 log.AppendLine($"taste: {cards.Count} cards, pieces " + string.Join(" | ", cards.Where(c => c.Image?.Caption is not null).Select(c => $"{c.Image!.Caption} {c.W:0}x{c.H:0}")));
                 Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-4-taste.png"));
             }
+
+            // live controls in the pasted text's and picture's bodies, the sticky over one of them (board-5-*)
+            if (pasted.Find(i => i.Kind == BoardItemKind.Markdown) is { } text && pasted.Find(i => i.Kind == BoardItemKind.Image) is { } picture)
+                await BoardLiveLayer(window, dir, log, text.Id, picture.Id, sticky.Id);
             window.Close();
         }
         catch (Exception e)
