@@ -58,6 +58,7 @@ internal static partial class Captures
         try
         {
             await BoardUiDataScreens(dir, log); // tables and charts (Captures.BoardUiData.cs)
+            await BoardUiDraftScreens(host, dir, log); // the board AI's draft cards (Captures.BoardUiDraft.cs)
             var manager = host.Boards;
             string boardId = manager.Create(Tr("봄 캠페인", "Spring campaign")).Id;
             if (host.OpenBoard(boardId) is not { } window)
