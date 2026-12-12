@@ -62,6 +62,8 @@
     <!-- live cards' catalogs (A2UI basic v1 byte for byte, Apache-2.0, third_party\A2UI; Bloom's board catalog) and the
          basic catalog's icon paths (Material Icons, Apache-2.0, third_party\MaterialIcons); Board\A2ui\A2uiResources.cs -->
     <EmbeddedResource Include="Board\A2ui\Catalogs\*.json" LogicalName="Bloom.Board.A2ui.Catalogs.%(Filename).json" Gzip="true" />
+    <!-- live cards' OpenUI Lang library (LibrarySpec bloom-board@1.0.0); Board\OpenUi\Library\BloomBoardLibrary.cs -->
+    <EmbeddedResource Include="Board\OpenUi\Library\bloom-board.library.json" LogicalName="Bloom.Board.OpenUi.Library.bloom-board.library.json" Gzip="true" />
     <!-- tests\Bloom.Tests checks the internal parsers and rankers directly -->
     <InternalsVisibleTo Include="Bloom.Tests" />
     <!-- what Bloom and its elevated Win-key helper (src\WinKeyHelper, issue #3) share: names, tag, task, the tap rule -->

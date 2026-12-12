@@ -4,6 +4,8 @@
 //   src/js/NN-*.js   the script, joined in name order inside one function scope
 //   ../A2ui/Catalogs  the live cards' catalogs and icon table (the files the C# core embeds), put in before
 //                     62-a2ui-core.js as A2UI_DATA without their prose (descriptions, instructions, titles)
+//   ../OpenUi/Library the live cards' OpenUI library (the file the C# side embeds), put in before
+//                     61-livecard-library.js as OPENUI_LIBRARY, also without its prose
 // No dependency, no network, no timestamp: the same sources always give the same bytes.
 // The page is made to run under `script-src 'nonce-…'` with no 'unsafe-inline': it holds the text <script> exactly
 // once (BoardHostServer puts the response's nonce there) and no inline event handler; the build fails otherwise.
@@ -19,6 +21,7 @@ const src = join(here, "src");
 const read = (p) => readFileSync(p, "utf8").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
 
 const catalogs = join(here, "..", "A2ui", "Catalogs");
+const library = join(here, "..", "OpenUi", "Library", "bloom-board.library.json");
 // Schema keywords that only explain (JSON Schema annotations and the catalog's notes for agents); a renderer reads
 // none of them, so the page leaves them out. Only string values go: a property that happens to be called "title" or
 // "description" is a schema object and stays.
@@ -40,6 +43,9 @@ export function build() {
   const core = files.findIndex((f) => f.startsWith("62-"));
   if (core < 0) throw new Error("build_viewer: 62-a2ui-core.js is missing");
   parts.splice(core, 0, `/* ---- A2UI_DATA from Board/A2ui/Catalogs ---- */\n${data}`);
+  const libraryAt = files.findIndex((f) => f.startsWith("61-"));
+  if (libraryAt < 0) throw new Error("build_viewer: 61-livecard-library.js is missing");
+  parts.splice(libraryAt, 0, `/* ---- OPENUI_LIBRARY from Board/OpenUi/Library ---- */\nconst OPENUI_LIBRARY = ${JSON.stringify(lean(JSON.parse(read(library))))};`);
   const js = parts.join("\n\n");
   const fail = (m) => { throw new Error("build_viewer: " + m); };
   if (/<\/script/i.test(js)) fail("the script holds a closing script tag");
