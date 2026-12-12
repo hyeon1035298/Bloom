@@ -26,12 +26,16 @@ namespace Bloom.App;
 /// through its automation peer (the file's state read back), the chat at its width and at 520 (board-ui-9-chat,
 /// board-ui-10-chat-520), its 보드로 보내기 pressed (the card, its surface id, the line it became;
 /// board-ui-11-chat-moved), Ctrl+Z and Ctrl+Y on the move and 카드로 가기; then an external agent's card whose agent
-/// button waits (board-ui-12-waiting). A control the renderer does not draw yet is logged as missing and its step
-/// skipped.
+/// button waits (board-ui-12-waiting); and the undo notice of a batch that placed that card, with 카드로 가기 while the
+/// card is out of sight (board-ui-13-undo-link). A control the renderer does not draw yet is logged as missing and its
+/// step skipped.
 internal static partial class Captures
 {
     private const string ChatSurfaceId = "shoot-checklist";
     private const double ChatWideForQa = 520;
+
+    /// The batch whose undo notice says it placed the external agent's card.
+    private const string PlacedBatchForQa = "qa-placed";
 
     private static async Task BoardUiChatScreens(Host host, string dir, StringBuilder log)
     {
@@ -58,6 +62,10 @@ internal static partial class Captures
         BoardChatLog.Append(aiDir, new BoardChatMessage(BoardOpFactory.NewId(), manager.ActorId, Tr("나", "Me"), "host", Tr("촬영 전에 챙길 것 정리해 줘", "List what to get ready before the shoot"), null, now - 4000));
         BoardChatLog.Append(aiDir, new BoardChatMessage(BoardOpFactory.NewId(), BoardAiCoordinator.AiAuthorId, "AI", "host", Tr("다섯 가지로 정리했습니다. 체크하면서 쓰면 됩니다.", "Here are five things. Check them off as you go."), null, now - 2000));
         BoardChatLog.Append(aiDir, new BoardChatMessage(BoardAiCoordinator.UiMessagePrefix + ChatSurfaceId, BoardAiCoordinator.UiAuthorId, "AI", "host", ui.Title, null, now));
+        // the notice of a batch that placed a live card on the board (its card comes later, out of sight), in the words
+        // the board_ui call's notice uses
+        const int placed = 1;
+        BoardChatLog.Append(aiDir, new BoardChatMessage(BoardAiCoordinator.UndoMessagePrefix + PlacedBatchForQa, BoardAiCoordinator.UndoAuthorId, "AI", "host", Tr($"AI가 라이브 카드 {placed}개를 놓았습니다", $"AI placed {placed} live cards"), null, now + 1));
 
         if (host.OpenBoard(boardId) is not { } window)
         {
@@ -155,6 +163,24 @@ internal static partial class Captures
         await ViewAt(state, surface, new Point(ext.X + (ext.W / 2), ext.Y + (ext.H / 2) - 60), 1.0);
         Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-12-waiting.png"));
         log.AppendLine("running: not shown (the app's board AI runner is the real CLI; a turn is never started in QA)");
+
+        // the placed card out of sight: the undo notice offers 카드로 가기, which selects it and brings it into sight
+        await ViewAt(state, surface, new Point(900, 300), 1.0);
+        state.SetChatOpen(true, BoardChatTab.Ai);
+        await Task.Delay(400);
+        panel.PlacedCardForQa(PlacedBatchForQa, externalId);
+        await Task.Delay(300);
+        var go = AllIn<Border>(panel).Where(b => AutomationProperties.GetName(b) == Tr("카드로 가기", "Go to card")).ToList();
+        log.AppendLine($"undo notice of a card out of sight: 카드로 가기 links {go.Count}");
+        Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-13-undo-link.png"));
+        if (go.LastOrDefault() is { } link)
+        {
+            state.ClearSelection();
+            Click(link);
+            await Task.Delay(700);
+            Rect seen = BoardPanelKit.Sight(state, chat);
+            log.AppendLine($"카드로 가기 뒤 selected {state.PrimarySelectedId == externalId}, in sight {seen.IntersectsWith(new Rect(ext.X, ext.Y, ext.W, ext.H))}");
+        }
         window.Close();
     }
 

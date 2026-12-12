@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -14,24 +16,37 @@ namespace Bloom.Ui.Board;
 
 /// One live card's program drawn as Bloom controls, for any owner (a card on the canvas, a bubble in the AI chat, a
 /// draft card): fed an OpenUiSession (Show), it draws the session's evaluated tree and never evaluates an expression
-/// itself. Input goes back through the session: each write raises StateWritten with the session's persistable state
-/// (the owner stores it); a button's action runs through OpenUiSession.Trigger, @OpenUrl through the kit's shell, and a
-/// continue_conversation event is raised as AgentAction for the owner to send. A preview (a program still coming) takes
-/// no input. It is also the card's picture (IBoardUiPicture): a copy drawn off the screen.
+/// itself. Input goes back through the session: a check box, a chip and a slider write at once, a text box 400 ms after
+/// the last key or when it loses the focus, and each write raises StateWritten with the session's persistable state
+/// (the owner stores it, one undo step on a board). A button's action runs through OpenUiSession.Trigger: @Set and
+/// @Reset are one write, @OpenUrl and @CopyToClipboard go to the kit's shell, and a continue_conversation event is
+/// raised as AgentAction for the owner to send. A session whose tree has the shape of the one shown updates the
+/// controls in place, so a change from elsewhere never takes the box being typed in away; a new shape rebuilds and puts
+/// what was being typed back on top. A preview (a program still coming) is drawn the same with every button locked and
+/// takes no input. It is also the card's picture (IBoardUiPicture): a copy drawn off the screen.
 internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
 {
     /// Typing is written this long after the last key.
     public const int TypingMs = 400;
 
+    /// The custom action that puts its text on the clipboard (bloom-board's `actions`).
+    private const string CopyAction = "CopyToClipboard";
+
     private readonly LiveCardKit kit;
-    private readonly Func<string, ImageSource?>? image;
     private readonly Border body = new();
     private readonly StackPanel status = new() { Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer typing;
+    private readonly HashSet<string> opened = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> tabs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> touched = new(StringComparer.Ordinal);
+    private readonly HashSet<string> submitted = new(StringComparer.Ordinal);
+    private Func<string, ImageSource?>? image;
     private OpenUiSession? session;
     private LiveCardControls? controls;
+    private string signature = "";
     private BoardUiActionState agent;
-    private bool preview, sent, disposed;
+    private bool preview, sent, rebuilding, disposed;
+    private int shown;
 
     /// `image`: the picture for a media URL the owner has stored (null: an empty frame).
     public LiveCardView(LiveCardKit kit, Func<string, ImageSource?>? image = null)
@@ -74,20 +89,31 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
 
     internal LiveCardKit Kit => kit;
 
-    /// The box built for statement `statementId`, when it is an Input or a DatePicker shown now.
-    internal LiveCardTextEntry? TextEntry(string statementId) => controls?.Text(statementId);
+    /// The box of an Input, a TextArea or a DatePicker shown now: by its $variable, field name, statement or component.
+    internal LiveCardTextEntry? TextEntry(string name) => controls?.Text(name);
 
     /// Shows `next`: in place when its tree has the shape of the one shown, else built anew with the typing kept.
-    /// `preview`: a program still coming (no input). `redraw` builds anew anyway (the owner's pictures changed).
+    /// `preview`: a program still coming (buttons locked, no input); a preview that becomes the real program of the same
+    /// shape changes in place too. `redraw` builds anew anyway (the owner's pictures changed).
     public void Show(OpenUiSession next, bool preview = false, bool redraw = false)
     {
         ArgumentNullException.ThrowIfNull(next);
         if (disposed) return;
-        bool same = ReferenceEquals(next, session) && this.preview == preview;
+        shown++;
         session = next;
-        this.preview = preview;
-        if (!redraw && same && controls is not null) controls.Update(next);
-        else Rebuild();
+        string shape = LiveCardControls.Signature(next);
+        if (!redraw && controls is not null && shape == signature)
+        {
+            if (this.preview != preview) controls.SetPreview(preview);
+            this.preview = preview;
+            controls.Update(next);
+        }
+        else
+        {
+            this.preview = preview;
+            Rebuild(shape);
+        }
+        body.IsHitTestVisible = !preview;
         Changed?.Invoke();
     }
 
@@ -95,7 +121,7 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
     {
         if (disposed || agent == next) return;
         agent = next;
-        controls?.LockAgent(next == BoardUiActionState.Running);
+        controls?.LockAgent(AgentLocked);
         SyncStatus();
         Changed?.Invoke();
     }
@@ -104,12 +130,17 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
     public void Restyle()
     {
         if (disposed || session is null) return;
-        Rebuild();
+        Rebuild(signature);
         Changed?.Invoke();
     }
 
     /// Writes whatever is typed and not written yet (a window closing, a button about to run).
-    public void Flush() => typing.Stop();
+    public void Flush()
+    {
+        typing.Stop();
+        if (controls is null) return;
+        foreach (var entry in controls.Entries.ToList()) Commit(entry);
+    }
 
     public void Dispose()
     {
@@ -117,18 +148,24 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
         disposed = true;
         typing.Stop();
         typing.Tick -= OnTypingPaused;
-        StateWritten = null;
-        AgentAction = null;
-        HandToBoardAi = null;
-        Changed = null;
+        Unhook();
     }
 
-    /// A second view of the same session, laid out off the screen at `size` and drawn.
+    /// A second view of the same session with the typing put in, laid out off the screen at `size` and drawn.
     public ImageSource? Render(Size size, double scale)
     {
         if (disposed || session is null) return null;
         var copy = new LiveCardView(kit, image) { agent = agent, sent = sent };
+        copy.opened.UnionWith(opened);
+        copy.touched.UnionWith(touched);
+        copy.submitted.UnionWith(submitted);
+        foreach (var (key, value) in tabs) copy.tabs[key] = value;
         copy.Show(session, preview);
+        if (controls is not null && copy.controls is { } drawn)
+        {
+            foreach (var entry in controls.Entries.Where(e => e.Dirty))
+                drawn.Entries.FirstOrDefault(e => e.Key == entry.Key)?.Set(entry.Text);
+        }
         try
         {
             return BoardUiLayer.Snapshot(copy, size, scale);
@@ -139,38 +176,90 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
         }
     }
 
+    /// The pictures of the owner that takes this view over (a draft's view becoming a card's).
+    internal void UsePictures(Func<string, ImageSource?> pictures) => image = pictures;
+
+    /// Lets go of every listener: the view changes owner (a draft's view taken by its card) or goes.
+    internal void Unhook()
+    {
+        StateWritten = null;
+        AgentAction = null;
+        HandToBoardAi = null;
+        Changed = null;
+    }
+
     internal ImageSource? ImageFor(string url) => image?.Invoke(url);
 
     internal bool AgentLocked => agent == BoardUiActionState.Running;
 
     // ── what the controls call ──────────────────────────────────────────────────────────────────
 
-    /// A control wrote to the session: the owner gets its persistable state, and the sent note goes.
-    internal void Written()
+    /// A control's value written through the session by `write` (false: refused); `field` is the input's place, whose
+    /// rules show from now on. A refused write is shown back as the state stands.
+    internal bool Write(Func<OpenUiSession, bool> write, string? field)
     {
-        if (disposed || preview || session is null) return;
-        sent = false;
-        SyncStatus();
-        StateWritten?.Invoke(session.PersistableState());
-        Show(session);
+        ArgumentNullException.ThrowIfNull(write);
+        if (disposed || preview || session is null) return false;
+        if (field is not null) touched.Add(field);
+        if (!write(session))
+        {
+            foreach (var error in session.Errors) Log.Write($"[live card] {error.Code}: {error.Message}");
+            Show(session, preview);
+            return false;
+        }
+        Written();
+        return true;
     }
 
-    /// A pressable node pressed: the typing is written first, then its action runs in the session; its writes go to
-    /// the owner, an @OpenUrl to the kit's shell, a continue_conversation event to AgentAction (not while the board AI
-    /// answers).
-    internal void Press(OpenUiNode node)
+    /// A key in a box: written after a pause (a DatePicker waits for Enter or the focus to leave, as half a date is not
+    /// one).
+    internal void Typed(LiveCardTextEntry entry)
+    {
+        if (rebuilding || entry.Setting || disposed) return;
+        entry.Dirty = true;
+        entry.ShowProblem?.Invoke(null);
+        typing.Stop();
+        typing.Start();
+        Changed?.Invoke();
+    }
+
+    /// The focus left a box, or Enter was pressed in a one-line one: its text is written now.
+    internal void Done(LiveCardTextEntry entry)
+    {
+        if (rebuilding || disposed) return;
+        Commit(entry);
+    }
+
+    /// A button pressed: the typing is written first; a button in a form runs only when every field of the form passes
+    /// its rules (else the problems show); then its action runs in the session as the state stands. Its writes go to the
+    /// owner, @OpenUrl and @CopyToClipboard to the kit's shell, a continue_conversation event to AgentAction (not while
+    /// the board AI answers). `node`: the button's node as shown now (a write may have shown a new tree).
+    internal void Press(Func<OpenUiNode> node)
     {
         ArgumentNullException.ThrowIfNull(node);
         if (disposed || preview || session is null) return;
         Flush();
-        var result = session.Trigger(node);
+        if (disposed || session is null) return;
+        var pressed = node();
+        if (pressed.FormName is { } form && session.ValidateForm(form).Count > 0)
+        {
+            submitted.Add(form);
+            Show(session, preview);
+            return;
+        }
+        var result = session.Trigger(pressed);
         foreach (var error in result.Errors) Log.Write($"[live card] {error.Code}: {error.Message}");
         if (result.Writes.Count > 0) Written();
+        else Show(session, preview);
         foreach (var e in result.Events)
         {
             if (e.Type == OpenUiEvent.OpenUrl)
             {
-                if (e.Params["url"]?.GetValue<string>() is { } url && BoardUiUrls.Link(url) is { } link) kit.Shell.OpenLink(link);
+                if (e.Params["url"] is JsonValue url && url.TryGetValue(out string? address) && BoardUiUrls.Link(address) is { } link) kit.Shell.OpenLink(link);
+            }
+            else if (e.Type == CopyAction)
+            {
+                if (e.Params["text"] is JsonValue text && text.TryGetValue(out string? words)) Copy(words);
             }
             else if (e.Type == OpenUiEvent.ContinueConversation && !AgentLocked)
             {
@@ -182,23 +271,108 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
         }
     }
 
-    // ── inside ──────────────────────────────────────────────────────────────────────────────────
-
-    private void OnTypingPaused(object? sender, EventArgs e) => typing.Stop();
-
-    /// Built anew from the session's tree; the controls draw nothing yet, so a card shows its header and status line.
-    private void Rebuild()
+    /// Puts `text` on the clipboard through the kit's shell (a ColorSwatch, @CopyToClipboard).
+    internal void Copy(string text)
     {
-        controls = new LiveCardControls(this, kit);
-        body.Child = session?.Root is { } root ? controls.Build(root) : Failure(session);
-        controls.LockAgent(AgentLocked);
-        SyncStatus();
+        if (disposed || preview || text.Length == 0) return;
+        if (!kit.Shell.Copy(text)) Log.Write("[live card] the clipboard refused a copy");
     }
 
-    /// A program that cannot be drawn says so; the first error (for the agent) is its tooltip.
-    private static FrameworkElement? Failure(OpenUiSession? shown)
+    /// Whether the rules of the field stored at `field` show: once it was written, or its form's button was pressed.
+    internal bool ShowsProblems(string field, string? form) => touched.Contains(field) || (form is not null && submitted.Contains(form));
+
+    /// Opens or closes an accordion section in place.
+    internal void Toggle(string section)
     {
-        if (shown?.Errors.FirstOrDefault(e => !e.IsWarning) is not { } error) return null; // an empty program: nothing yet
+        if (preview) return;
+        if (!opened.Remove(section)) opened.Add(section);
+        Restyle();
+    }
+
+    internal bool IsOpen(string section) => opened.Contains(section);
+
+    internal string? TabOf(string tabsKey) => tabs.TryGetValue(tabsKey, out string? value) ? value : null;
+
+    internal void SelectTab(string tabsKey, string value)
+    {
+        if (preview) return;
+        tabs[tabsKey] = value;
+        Restyle();
+    }
+
+    // ── inside ──────────────────────────────────────────────────────────────────────────────────
+
+    /// The session's state went to the owner, and the sent note goes. An owner that stores the write shows it back
+    /// (Show); one that does not leaves it to this view.
+    private void Written()
+    {
+        if (disposed || session is null) return;
+        sent = false;
+        SyncStatus();
+        int before = shown;
+        StateWritten?.Invoke(session.PersistableState());
+        if (shown == before && !disposed && session is not null) Show(session, preview);
+    }
+
+    private void Commit(LiveCardTextEntry entry)
+    {
+        if (!entry.Dirty) return;
+        if (entry.Write is null)
+        {
+            entry.Dirty = false;
+            return;
+        }
+        string? value = entry.Normalize is { } check ? check(entry.Text) : entry.Text;
+        if (value is null) return; // the problem is shown under the box; the text stays to be fixed
+        entry.Dirty = false;
+        if (!entry.Write(value)) entry.ShowProblem?.Invoke(Tr("값을 저장하지 못했습니다.", "This value could not be saved."));
+    }
+
+    private void OnTypingPaused(object? sender, EventArgs e)
+    {
+        typing.Stop();
+        if (controls is null) return;
+        foreach (var entry in controls.Entries.ToList())
+            if (entry.Normalize is null) Commit(entry);
+    }
+
+    /// Built anew from the session's tree; what was typed and not written goes back into the box of the same place, and
+    /// the focus too when one of them had it.
+    private void Rebuild(string shape)
+    {
+        var typed = controls?.Entries.Where(e => e.Dirty).Select(e => (e.Key, e.Text)).ToList() ?? [];
+        string? focused = controls?.Entries.FirstOrDefault(e => e.Box.IsKeyboardFocusWithin)?.Key;
+        rebuilding = true;
+        try
+        {
+            controls = new LiveCardControls(this, kit, preview);
+            body.Child = session?.Root is { } root ? controls.Build(root) : Failure(session);
+            foreach (var (key, text) in typed) controls.Entries.FirstOrDefault(e => e.Key == key)?.Restore(text);
+            if (focused is not null && controls.Entries.FirstOrDefault(e => e.Key == focused) is { } again)
+            {
+                again.Box.Focus();
+                Keyboard.Focus(again.Box);
+            }
+        }
+        finally
+        {
+            rebuilding = false;
+        }
+        controls.LockAgent(AgentLocked);
+        signature = shape;
+        SyncStatus();
+        if (typed.Count > 0)
+        {
+            typing.Stop();
+            typing.Start();
+        }
+    }
+
+    /// A program that cannot be drawn says so; the first error (for the agent) is its tooltip. A preview says nothing
+    /// (the program is still coming).
+    private TextBlock? Failure(OpenUiSession? shown)
+    {
+        if (preview || shown?.Errors.FirstOrDefault(e => !e.IsWarning) is not { } error) return null; // an empty program: nothing yet
         var words = BoardPanelKit.Wrapped(Tr("라이브 카드를 표시할 수 없습니다.", "This live card cannot be shown."), LiveCardControls.CaptionSize, Theme.P.TextFaint, keepWords: true);
         words.ToolTip = error.Message;
         return words;
