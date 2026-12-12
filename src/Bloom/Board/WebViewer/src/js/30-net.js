@@ -8,6 +8,7 @@ const S = {
   perms: { allowViewReview: false, allowViewCursor: false, allowViewChat: true },
   peers: [], reducer: null, chat: [], chatIds: new Set(), assets: new Map(),
   leases: new Map(), cursors: new Map(), hostNick: "", unread: 0,
+  mine: new Set(),          // the strokes and stamps this connection drew: what a view link's eraser may take
 };
 const PIN_MAX_TRIES = 5;
 const view = () => (S.reducer ? S.reducer.view() : null);
@@ -95,6 +96,7 @@ async function onFrame(f) {
       else setPhase("waiting");
       return;
     case "approved":
+      if (str(f.clientId) !== S.clientId) S.mine.clear(); // the host knows a mark's author by the connection's id
       S.clientId = str(f.clientId); S.role = f.role === "edit" ? "edit" : "view"; S.ticket = str(f.blobTicket);
       S.retry = 0;
       if (S.phase !== "live") setPhase("opening");
@@ -171,6 +173,7 @@ async function onSealed(f) {
   } else if (channel === "cursor") {
     if (from === S.clientId || !Number.isFinite(body.x) || !Number.isFinite(body.y)) return;
     S.cursors.set(from, { x: body.x, y: body.y, at: Date.now() });
+    if (Number.isInteger(body.laser) && body.laser >= 0) addLaser(from, body.laser, body.x, body.y);
     dirty("cursors");
   }
 }
@@ -221,6 +224,7 @@ function addChat(m, sender, fresh, local) {
   if (S.chat.length > 2000) { const drop = S.chat.splice(0, S.chat.length - 2000); for (const d of drop) S.chatIds.delete(d.id); }
   if (fresh && !chatVisible()) S.unread++;
   dirty("chat", "header");
+  if (fresh && sender && sender !== S.clientId && !chatVisible()) chatArrived(nick, text);
 }
 
 /* outbound */
@@ -261,11 +265,14 @@ function sendChat(text, mentionItemId) {
   return true;
 }
 let cursorAt = 0, cursorTimer = 0, cursorNext = null;
-function sendCursor(x, y) {
+/** This participant's pointer, about 11 times a second; while its laser is down (`laser`: the press number) 25 times,
+    so the others' trail has the points to follow it (the host takes 30 a second at most). */
+function sendCursor(x, y, laser) {
   if (!canCursor()) return;
   cursorNext = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+  if (laser != null) cursorNext.laser = laser;
   if (cursorTimer) return;
-  const wait = Math.max(0, 90 - (Date.now() - cursorAt));
+  const wait = Math.max(0, (laser != null ? 40 : 90) - (Date.now() - cursorAt));
   cursorTimer = setTimeout(() => { cursorTimer = 0; cursorAt = Date.now(); if (cursorNext && canCursor()) sendSealed("cursor", JSON.stringify(cursorNext)); }, wait);
 }
 function sendLease(itemId, untilMs) {

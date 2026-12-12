@@ -15,8 +15,8 @@ using Bloom.Search;
 namespace Bloom.Ui.Board;
 
 /// Minimal 40px top header for BoardWindow: window controls (Dew traffic lights / Default window buttons),
-/// outline toggle, inline-editable board title, [보드 | 문서] view switch, undo/redo, markup/share/chat toggles,
-/// live participant chips, and the more-actions menu.
+/// outline toggle, inline-editable board title, [보드 | 문서] view switch, undo/redo, markup/share toggles,
+/// live participant chips, and the more-actions menu. The chat toggle is the tool pill's last button.
 internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
 {
     public const double BarHeight = 40;
@@ -52,9 +52,6 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
     private readonly TextBlock shareLabel;
     private readonly SmoothBorder pendingBadge;
     private readonly TextBlock pendingBadgeText;
-    private readonly SmoothBorder chatButton;
-    private readonly TextBlock chatGlyph;
-    private readonly TextBlock chatLabel;
     private readonly SmoothBorder moreButton;
 
     private readonly PopupMenu moreMenu = new();
@@ -177,7 +174,7 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
 
         Children.Add(left);
 
-        // Right group: peer chips, markup, share, chat, more, Default window buttons
+        // Right group: peer chips, markup, share, more, Default window buttons
         var right = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -245,13 +242,6 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
         };
         WindowChrome.SetIsHitTestVisibleInChrome(shareButton, true);
         right.Children.Add(shareButton);
-
-        chatGlyph = Theme.Glyph(G.Chat, 12, Theme.P.TextDim);
-        chatLabel = Theme.Label(Tr("채팅", "Chat"), 12, Theme.P.Text, Theme.Medium, inBorder: true);
-        chatButton = MakeTogglePill(chatGlyph, chatLabel, Tr("채팅 패널 열기", "Toggle chat panel"),
-            () => state.SetChatOpen(!state.ChatOpen));
-        chatButton.Margin = new Thickness(0, 0, 4, 0);
-        right.Children.Add(chatButton);
 
         moreButton = MakeIconPill(Theme.Glyph(MoreGlyph, 12, Theme.P.TextDim), Tr("더보기", "More actions"), OpenMoreMenu);
         moreButton.Margin = new Thickness(0, 0, 4, 0);
@@ -336,7 +326,6 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
 
         PaintIconActive(outlineButton, outlineGlyph, state.OutlineOpen);
         PaintTogglePill(markupButton, markupGlyph, markupLabel, state.ShowMarkup, hover: false);
-        PaintTogglePill(chatButton, chatGlyph, chatLabel, state.ChatOpen, hover: false);
         PaintShareButton(hover: false);
         RebuildPeerChips();
     }
@@ -622,20 +611,8 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
             ToolTip = tip,
             Child = row,
         };
-        b.MouseEnter += (_, _) =>
-        {
-            bool active = ReferenceEquals(b, markupButton)
-                ? state.ShowMarkup
-                : state.ChatOpen;
-            PaintTogglePill(b, glyph, label, active, hover: true);
-        };
-        b.MouseLeave += (_, _) =>
-        {
-            bool active = ReferenceEquals(b, markupButton)
-                ? state.ShowMarkup
-                : state.ChatOpen;
-            PaintTogglePill(b, glyph, label, active, hover: false);
-        };
+        b.MouseEnter += (_, _) => PaintTogglePill(b, glyph, label, state.ShowMarkup, hover: true);
+        b.MouseLeave += (_, _) => PaintTogglePill(b, glyph, label, state.ShowMarkup, hover: false);
         b.MouseLeftButtonUp += (_, e) =>
         {
             click();

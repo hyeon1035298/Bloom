@@ -43,6 +43,9 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
     private readonly SmoothBorder mainPill;
     private readonly SmoothBorder addCardButton;
     private readonly TextBlock addCardLabel;
+    private readonly SmoothBorder chatButton;
+    private readonly TextBlock chatGlyph;
+    private readonly TextBlock chatLabel;
     private readonly SmoothBorder zoomPill;
     private readonly TextBlock zoomLabel;
     private readonly PopupMenu addCardMenu = new();
@@ -139,6 +142,35 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         };
         toolsRow.Children.Add(addCardButton);
 
+        // the chat window's toggle, last
+        toolsRow.Children.Add(MakePillDivider());
+        chatGlyph = Theme.Glyph(G.Chat, 13, Theme.P.TextDim);
+        chatGlyph.Margin = new Thickness(0, 0, 6, 0);
+        chatLabel = Theme.Label(Tr("채팅", "Chat"), 12.5, Theme.P.Text, Theme.Semi, inBorder: true);
+        var chatRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        chatRow.Children.Add(chatGlyph);
+        chatRow.Children.Add(chatLabel);
+        chatButton = new SmoothBorder
+        {
+            Role = () => Radii.Control(9, ToolButtonSize),
+            Height = ToolButtonSize,
+            Padding = new Thickness(10, 0, 12, 0),
+            Margin = new Thickness(2, 0, 2, 0),
+            BorderThickness = new Thickness(1),
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = Tr("채팅 패널 열기", "Toggle chat panel"),
+            Child = chatRow,
+        };
+        chatButton.MouseEnter += (_, _) => PaintChat(hover: true);
+        chatButton.MouseLeave += (_, _) => PaintChat(hover: false);
+        chatButton.MouseLeftButtonUp += (_, e) =>
+        {
+            state.SetChatOpen(!state.ChatOpen);
+            e.Handled = true;
+        };
+        toolsRow.Children.Add(chatButton);
+
         mainPill = new SmoothBorder
         {
             Role = () => Radii.Control(14, PillHeight),
@@ -232,8 +264,24 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
 
         state.ToolChanged += SyncToolState;
         state.ViewportChanged += SyncZoomLabel;
+        state.UiModeChanged += OnUiModeChanged;
 
         Restyle();
+    }
+
+    private void OnUiModeChanged() => PaintChat(chatButton.IsMouseOver);
+
+    /// Raised while the chat window is open, as the header's toggles are.
+    private void PaintChat(bool hover)
+    {
+        bool open = state.ChatOpen;
+        chatButton.Background = open
+            ? hover ? (UiStyle.Dew ? Theme.P.Dew.CtlHover : Theme.P.BtnHover) : (UiStyle.Dew ? Theme.P.Dew.Ctl : Theme.P.Selected)
+            : hover ? Theme.P.Hover : Brushes.Transparent;
+        chatButton.BorderBrush = open ? (Theme.P.Dark ? Theme.P.CardLine : Theme.P.BtnEdge) : Brushes.Transparent;
+        chatButton.TopLine = open && Theme.P.Dark ? Theme.P.Hilite : null;
+        chatGlyph.Foreground = open ? Theme.P.Text : Theme.P.TextDim;
+        chatLabel.Foreground = open ? Theme.P.Text : Theme.P.TextDim;
     }
 
     public bool HandleKey(Key key) => (addCardMenu.IsOpen && addCardMenu.HandleKey(key)) || (labResults.IsOpen && labResults.HandleKey(key));
@@ -244,6 +292,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         PaintPillSurface(zoomPill);
         PaintPillSurface(contextStrip);
         PaintAddCard(hover: false);
+        PaintChat(hover: false);
         SyncToolState();
         SyncZoomLabel();
     }
@@ -256,6 +305,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
         labResults.Close();
         state.ToolChanged -= SyncToolState;
         state.ViewportChanged -= SyncZoomLabel;
+        state.UiModeChanged -= OnUiModeChanged;
     }
 
     private void PaintPillSurface(SmoothBorder pill)
@@ -753,6 +803,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
                 item.Image.Extension = ext;
                 item.Image.OriginalWidth = w;
                 item.Image.OriginalHeight = h;
+                item.Image.PaletteHex = BoardImagePalette.Of(BoardAssets.AssetPath(state.BoardDir, sha, ext));
 
                 ops.Add(state.Session.Ops.UpsertItem(item, batch));
                 ids.Add(item.Id);

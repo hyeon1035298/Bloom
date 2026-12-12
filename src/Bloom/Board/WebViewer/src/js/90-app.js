@@ -14,7 +14,7 @@ function buildApp() {
   D.markBtn = h("button.tgl.hide-s", { type: "button", onclick: () => { U.markup = !U.markup; U.openPin = null; dirty("layout", "header", "board"); } });
   D.themeBtn = h("button.ib", { type: "button", onclick: () => setTheme(U.theme === "dark" ? "light" : "dark") });
   D.chatBtn = h("button.tgl", { type: "button", onclick: () => setChatOpen(!U.chatOpen) });
-  const header = h("header.hd", D.title, D.viewSeg, h("span.vr.hide-s"), D.e2e, D.role, h("span.grow"), D.avs, h("span.vr.hide-s", { style: { margin: "0 6px 0 10px" } }), D.markBtn, D.themeBtn, D.chatBtn);
+  const header = h("header.hd", D.title, D.viewSeg, h("span.vr.hide-s"), D.e2e, D.role, h("span.grow"), D.avs, h("span.vr.hide-s", { style: { margin: "0 6px 0 10px" } }), D.markBtn, D.themeBtn);
 
   D.grid = h("div.grid");
   D.frames = h("div.layer");
@@ -23,8 +23,9 @@ function buildApp() {
   D.marks = s("svg", { class: "layer mk", "aria-hidden": "true" });
   D.stamps = h("div.layer.mk");
   D.pins = h("div.layer.mk");
+  D.laser = s("svg", { class: "layer", "data-layer": "laser", "aria-hidden": "true" }); // shown whatever the markup switch says: a pointer, not a mark
   D.cursors = h("div.layer");
-  D.world = h("div.world", D.frames, D.links, D.cards, D.marks, D.stamps, D.pins, D.cursors);
+  D.world = h("div.world", D.frames, D.links, D.cards, D.marks, D.stamps, D.pins, D.laser, D.cursors);
   D.tools = h("div.isle.tools", { role: "toolbar", "aria-label": "도구" });
   D.stampPick = h("div.isle.stamppick", { role: "group", "aria-label": "스탬프 고르기", hidden: true });
   D.zoomLabel = h("button.zv.num", { type: "button", title: "100%로 보기", onclick: () => { const r = plateRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1, true); } }, "100%");
@@ -134,20 +135,24 @@ function renderHeader() {
   clear(D.chatBtn).append(icon("chat", 15), "채팅", S.unread && !chatOn ? h("i.unread", { title: `새 메시지 ${S.unread}개` }) : "");
 }
 const TOOL_DEF = dict({
-  select: ["select", "선택 (V)"], hand: ["hand", "이동 (H)"], pen: ["pen", "펜 (P)"], stamp: ["stamp", "스탬프 (S)"], comment: ["comment", "핀 코멘트 (C)"],
+  select: ["select", "선택 (V)"], hand: ["hand", "이동 (H)"], pen: ["pen", "펜 (P)"], eraser: ["eraser", "지우개 (E)"], laser: ["laser", "레이저 포인터 (L)"],
+  stamp: ["stamp", "스탬프 (S)"], comment: ["comment", "핀 코멘트 (C)"],
   sticky: ["note", "포스트잇 (N)"], markdown: ["doc", "마크다운 카드 (M)"], image: ["image", "이미지 올리기 (I)"],
 });
-const TOOL_KEY = dict({ v: "select", h: "hand", p: "pen", s: "stamp", c: "comment", n: "sticky", m: "markdown", i: "image" });
+const TOOL_KEY = dict({ v: "select", h: "hand", p: "pen", e: "eraser", l: "laser", s: "stamp", c: "comment", n: "sticky", m: "markdown", i: "image" });
 function renderTools() {
   const live = S.phase === "live";
-  if ((["pen", "stamp", "comment"].includes(U.tool) && !canReview()) || (["sticky", "markdown"].includes(U.tool) && !canEdit())) U.tool = "select";
+  if ((["pen", "eraser", "stamp", "comment"].includes(U.tool) && !canReview()) || (U.tool === "laser" && !canCursor()) || (["sticky", "markdown"].includes(U.tool) && !canEdit())) U.tool = "select";
   D.plate.dataset.tool = U.tool;
   const btn = (t) => h("button.tool", { type: "button", data: { tool: t }, "aria-pressed": String(U.tool === t), "aria-label": TOOL_DEF[t][1], title: TOOL_DEF[t][1], html: ic(TOOL_DEF[t][0], 18), onclick: () => setTool(t) });
   clear(D.tools);
   append(D.tools, [btn("select"), btn("hand")]);
-  if (live && canReview()) append(D.tools, [h("span.vr"), btn("pen"), btn("stamp"), btn("comment")]);
+  // the marks a link may make, then the laser any link that shows its pointer may use (Bloom's own order: pen, eraser, laser, stamp, comment)
+  const marks = live && canReview() ? [btn("pen"), btn("eraser")] : [], laser = live && canCursor() ? [btn("laser")] : [], review = live && canReview() ? [btn("stamp"), btn("comment")] : [];
+  if (marks.length + laser.length + review.length) append(D.tools, [h("span.vr"), ...marks, ...laser, ...review]);
   if (live && canEdit()) append(D.tools, [h("span.vr"), btn("sticky"), btn("markdown"), btn("image")]);
   if (!canReview() && !canEdit()) append(D.tools, [h("span.vr"), h("span.lock", { title: "이 링크로는 보드를 볼 수만 있습니다", html: ic("lock", 13, 2) }, "보기 전용")]);
+  if (live) append(D.tools, [h("span.vr"), D.chatBtn]); // the chat window's toggle, last (renderHeader keeps its look)
   D.stampPick.hidden = U.tool !== "stamp";
   if (!D.stampPick.hidden) {
     clear(D.stampPick);

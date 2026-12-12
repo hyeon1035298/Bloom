@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using Bloom.Board.Core;
+using Bloom.Board.Design;
 using Bloom.Board.Mcp;
 using Bloom.Core;
 
@@ -81,7 +82,14 @@ internal static class BoardPaste
         string extension = BoardAssets.NormalizeExtension(picture.Extension);
         string sha = BoardAssets.WriteIn(boardDir, bytes, extension);
         BoardWebImageFetcher.TryReadSafeDimensions(bytes, picture.Extension, out int w, out int h);
-        return new BoardImage { AssetHash = sha, Extension = extension, OriginalWidth = w, OriginalHeight = h };
+        return new BoardImage
+        {
+            AssetHash = sha,
+            Extension = extension,
+            OriginalWidth = w,
+            OriginalHeight = h,
+            PaletteHex = BoardImagePalette.Of(BoardAssets.AssetPath(boardDir, sha, extension)),
+        };
     }
 
     private static byte[] EncodePng(BitmapSource bitmap)

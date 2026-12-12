@@ -50,8 +50,9 @@ internal sealed record BoardSharePeers(string BoardId, IReadOnlyList<WaitingClie
 /// A markdown card's soft lock as a guest of the share holds it (relayed, never written to the board).
 internal sealed record BoardLeaseChanged(string BoardId, string ItemId, EditingLease Lease);
 
-/// A guest's pointer on a shared board (board coordinates; relayed, never written to the board).
-internal sealed record BoardCursorMoved(string BoardId, string PeerId, string Nick, double X, double Y);
+/// A guest's pointer on a shared board (board coordinates; relayed, never written to the board). Laser: the number of
+/// the guest's laser press while it is down, else null.
+internal sealed record BoardCursorMoved(string BoardId, string PeerId, string Nick, double X, double Y, int? Laser);
 
 /// What `board_export_frame` asks the renderer for: the frame (null: the whole board) of the board as it stands, written
 /// as a PNG to OutputPath. The agent is told only the returned file's name, never its folder.

@@ -44,9 +44,10 @@ internal enum BoardChatTab
 /// A remote peer's live cursor in board world coordinates.
 internal sealed record BoardRemoteCursor(string PeerId, string Nick, string ColorHex, double WorldX, double WorldY, long UpdatedMs);
 
-/// Ephemeral laser pointer dot (screen/world coordinates, fades out locally). `Stroke` numbers each press: only dots of
-/// one stroke are joined, so a new press while the last trail still fades starts apart from it.
-internal sealed record BoardLaserDot(double WorldX, double WorldY, long CreatedMs, int Stroke);
+/// Ephemeral laser pointer dot (world coordinates, fades out locally). `Stroke` numbers each press of its `Owner` (""
+/// for this board's own pointer, else the guest's id): only dots of one owner's press are joined, so a new press while
+/// the last trail still fades starts apart from it, and two people's trails never join.
+internal sealed record BoardLaserDot(double WorldX, double WorldY, long CreatedMs, int Stroke, string Owner);
 
 /// Drag-and-drop payload when dragging an AI or team chat bubble onto the board surface. `SurfaceId` names the live card
 /// of the AI chat the bubble holds: that one moves to the board as a live card instead of becoming a note.
@@ -380,6 +381,11 @@ internal sealed class BoardUiState
 
     public event Action<string>? OpenInDocViewRequested;
 
+    /// A notice for the board window's notice stack (a saved file, a save that failed).
+    public event Action<BoardNotice>? NoticePosted;
+
+    public void PostNotice(BoardNotice notice) => NoticePosted?.Invoke(notice);
+
     /// The cards sent with AI에게 보내기: the AI chat's context until its next turn is sent or the user clears it,
     /// whatever is selected meanwhile. Empty: the selection goes along instead.
     public IReadOnlyList<string> AiContextIds => aiContextIds;
@@ -537,6 +543,11 @@ internal sealed class BoardUiState
         remoteCursors[cursor.PeerId] = cursor;
         ViewportChanged?.Invoke();
     }
+
+    /// A guest's laser dot while its laser is down: drawn in the same fading trail as the board's own.
+    public event Action<BoardLaserDot>? RemoteLaserDot;
+
+    public void AddRemoteLaserDot(BoardLaserDot dot) => RemoteLaserDot?.Invoke(dot);
 
     public void UpdateLease(string itemId, EditingLease lease)
     {

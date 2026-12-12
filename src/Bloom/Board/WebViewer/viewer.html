@@ -143,7 +143,7 @@ svg { display: block; fill: none; flex: none; }
 .plate { grid-column: 1; grid-row: 2; position: relative; overflow: hidden; background: var(--bg); touch-action: none; user-select: none; -webkit-user-select: none; min-width: 0; outline: 0; }
 .plate[data-tool="hand"], .plate.space { cursor: grab; }
 .plate.panning { cursor: grabbing !important; }
-.plate[data-tool="pen"], .plate[data-tool="comment"], .plate[data-tool="stamp"], .plate[data-tool="sticky"], .plate[data-tool="markdown"] { cursor: crosshair; }
+.plate[data-tool="pen"], .plate[data-tool="eraser"], .plate[data-tool="laser"], .plate[data-tool="comment"], .plate[data-tool="stamp"], .plate[data-tool="sticky"], .plate[data-tool="markdown"] { cursor: crosshair; }
 .grid { position: absolute; inset: 0; background-image: radial-gradient(circle, var(--dot) 1.25px, transparent 1.7px); background-size: 24px 24px; pointer-events: none; }
 .world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
 .layer { position: absolute; left: 0; top: 0; width: 0; height: 0; isolation: isolate; } /* each layer stacks as one: markup always over the cards */
@@ -158,6 +158,8 @@ svg.layer { overflow: visible; width: 1px; height: 1px; pointer-events: none; }
 .tool:hover { background: var(--chip); color: var(--text); }
 .tool[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--accent) 55%, transparent); }
 .tools .vr { height: 18px; }
+.tools .tgl { height: 36px; border-radius: 8px; padding: 0 12px 0 10px; }
+.tools .tgl:hover { background: var(--chip); }
 .tools .lock { height: 28px; padding: 0 10px 0 8px; margin-left: 2px; border-radius: 8px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); background: var(--chip); }
 .zoomp { right: 12px; bottom: 24px; height: 32px; padding: 0 4px; gap: 2px; border-radius: 9px; }
 .zoomp .zv { min-width: 46px; height: 24px; padding: 0 6px; font-size: 12px; color: var(--text); border-radius: 6px; text-align: center; }
@@ -166,6 +168,10 @@ svg.layer { overflow: visible; width: 1px; height: 1px; pointer-events: none; }
 .toast { position: static; height: 36px; padding: 0 14px 0 12px; gap: 9px; font-size: 12.5px; pointer-events: auto; }
 .toast .sp { color: var(--accent-text); display: flex; }
 .toast.err .sp { color: var(--danger); }
+.toast.chatn { height: auto; min-height: 36px; max-width: min(360px, calc(100vw - 32px)); padding: 9px 14px 9px 12px; align-items: flex-start; text-align: left; cursor: pointer; color: var(--text); font: inherit; font-size: 12.5px; }
+.toast.chatn .sp { margin-top: 1px; }
+.chatn-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chatn-m { color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .banner { top: 12px; left: 12px; height: 32px; padding: 0 12px 0 10px; gap: 8px; font-size: 12.5px; z-index: 19; }
 .stamppick { bottom: 72px; left: 50%; transform: translateX(-50%); padding: 6px; gap: 4px; z-index: 27; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); } /* a picker: over the floating panels */
 .stamppick button { height: 40px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; }
@@ -608,6 +614,8 @@ const ICON = dict({
   select: '<path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/>',
   hand: '<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  eraser: '<path d="M9 20h11"/><path d="m4.4 14.6 9.2-9.2a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 19H8.8l-4.4-4.4Z"/><path d="m9 10 5 5"/>',
+  laser: '<path d="m4 20 9.5-9.5"/><path d="M16 3v2.5"/><path d="M16 11v2.5"/><path d="M11.5 8.25H14"/><path d="M18 8.25h2.5"/><path d="m18.8 5.4 1.2-1.2"/><path d="m13.2 5.4-1.2-1.2"/>',
   note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
   stamp: '<path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.66 0-3 1-3 3s1 2 1 3.5V13"/>',
   comment: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/>',
@@ -786,7 +794,8 @@ const ENTITY_ORDER = ["Unknown", "Meta", "Item", "Frame", "Stroke", "Stamp", "Co
 const META_TARGET = "board", DELETED = "$deleted";
 const DERIVED = new Set(["id", "updatedAt", "deletedAt"]);
 const ITEM_KINDS = ["Image", "ColorToken", "Compare", "Typo", "FilePin", "Markdown", "Sticky", "AiTask", "Ui"];
-const REVIEW_KINDS = new Set(["UpsertComment", "UpsertStamp", "UpsertStroke"]);
+// what the review channel carries: new marks, and marks taken away (a view link only its own; the host checks whose)
+const REVIEW_KINDS = new Set(["UpsertComment", "UpsertStamp", "UpsertStroke", "DeleteStamp", "DeleteStroke"]);
 const OP_ENTITY = dict({
   UpsertItem: "Item", DeleteItem: "Item", UpsertFrame: "Frame", DeleteFrame: "Frame", UpsertStroke: "Stroke", DeleteStroke: "Stroke",
   UpsertStamp: "Stamp", DeleteStamp: "Stamp", UpsertComment: "Comment", DeleteComment: "Comment", UpsertLink: "Link", DeleteLink: "Link",
@@ -988,6 +997,7 @@ const S = {
   perms: { allowViewReview: false, allowViewCursor: false, allowViewChat: true },
   peers: [], reducer: null, chat: [], chatIds: new Set(), assets: new Map(),
   leases: new Map(), cursors: new Map(), hostNick: "", unread: 0,
+  mine: new Set(),          // the strokes and stamps this connection drew: what a view link's eraser may take
 };
 const PIN_MAX_TRIES = 5;
 const view = () => (S.reducer ? S.reducer.view() : null);
@@ -1075,6 +1085,7 @@ async function onFrame(f) {
       else setPhase("waiting");
       return;
     case "approved":
+      if (str(f.clientId) !== S.clientId) S.mine.clear(); // the host knows a mark's author by the connection's id
       S.clientId = str(f.clientId); S.role = f.role === "edit" ? "edit" : "view"; S.ticket = str(f.blobTicket);
       S.retry = 0;
       if (S.phase !== "live") setPhase("opening");
@@ -1151,6 +1162,7 @@ async function onSealed(f) {
   } else if (channel === "cursor") {
     if (from === S.clientId || !Number.isFinite(body.x) || !Number.isFinite(body.y)) return;
     S.cursors.set(from, { x: body.x, y: body.y, at: Date.now() });
+    if (Number.isInteger(body.laser) && body.laser >= 0) addLaser(from, body.laser, body.x, body.y);
     dirty("cursors");
   }
 }
@@ -1201,6 +1213,7 @@ function addChat(m, sender, fresh, local) {
   if (S.chat.length > 2000) { const drop = S.chat.splice(0, S.chat.length - 2000); for (const d of drop) S.chatIds.delete(d.id); }
   if (fresh && !chatVisible()) S.unread++;
   dirty("chat", "header");
+  if (fresh && sender && sender !== S.clientId && !chatVisible()) chatArrived(nick, text);
 }
 
 /* outbound */
@@ -1241,11 +1254,14 @@ function sendChat(text, mentionItemId) {
   return true;
 }
 let cursorAt = 0, cursorTimer = 0, cursorNext = null;
-function sendCursor(x, y) {
+/** This participant's pointer, about 11 times a second; while its laser is down (`laser`: the press number) 25 times,
+    so the others' trail has the points to follow it (the host takes 30 a second at most). */
+function sendCursor(x, y, laser) {
   if (!canCursor()) return;
   cursorNext = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+  if (laser != null) cursorNext.laser = laser;
   if (cursorTimer) return;
-  const wait = Math.max(0, 90 - (Date.now() - cursorAt));
+  const wait = Math.max(0, (laser != null ? 40 : 90) - (Date.now() - cursorAt));
   cursorTimer = setTimeout(() => { cursorTimer = 0; cursorAt = Date.now(); if (cursorNext && canCursor()) sendSealed("cursor", JSON.stringify(cursorNext)); }, wait);
 }
 function sendLease(itemId, untilMs) {
@@ -1414,22 +1430,6 @@ function contrastOf(fg, bg) {
   const wc = wcagRatio(fg, bg);
   return { wc, lc: Math.round(Math.abs(apcaLc(fg, bg))), grade: wc >= 7 ? "AAA" : wc >= 4.5 ? "AA" : "미달" };
 }
-/** Up to five colours an image is made of, for a pasted image's palette strip. */
-function imagePalette(bitmap) {
-  const n = 24, cv = document.createElement("canvas");
-  cv.width = n; cv.height = n;
-  const ctx = cv.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(bitmap, 0, 0, n, n);
-  const px = ctx.getImageData(0, 0, n, n).data, buckets = new Map();
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] < 128) continue;
-    const key = (px[i] >> 5) << 6 | (px[i + 1] >> 5) << 3 | (px[i + 2] >> 5);
-    const b = buckets.get(key) || [0, 0, 0, 0];
-    b[0] += px[i]; b[1] += px[i + 1]; b[2] += px[i + 2]; b[3]++;
-    buckets.set(key, b);
-  }
-  return Array.from(buckets.values()).sort((a, b) => b[3] - a[3]).slice(0, 5).map((b) => toHex([b[0] / b[3], b[1] / b[3], b[2] / b[3]]));
-}
 
 /* ---- 50-markdown.js ---- */
 // A small Markdown renderer that only ever builds DOM nodes (no HTML string from a participant's text is parsed):
@@ -1509,7 +1509,7 @@ function toggleTask(text, lineIndex, checked) {
 // The board: viewport (pan, zoom), frames, links, the nine kinds of card, and the markup drawn over them.
 const U = {
   theme: "dark", tool: "select", view: "board", markup: true, chatOpen: false,
-  pan: { x: 0, y: 0 }, zoom: 1, sel: null, openPin: null, composer: null, stampKind: "approve", space: false,
+  pan: { x: 0, y: 0 }, zoom: 1, sel: null, openPin: null, composer: null, stampKind: "approve", space: false, laserPress: 0,
   filter: new Map(),   // image card id → Normal | ValueL | Protan | Deutan | Tritan | FlipH | FlipV (this screen only)
   cmp: new Map(),      // compare card id → { ratio, diff } (this screen only until an editor lets go of the knob)
 };
@@ -2003,10 +2003,21 @@ function createComment(x, y, text, targetItemId) {
   if (targetItemId) c.targetItemId = targetItemId;
   return commit("review", [makeOp("UpsertComment", c.id, null, c)]) ? c : null;
 }
-function createStamp(x, y, kind, itemId) {
-  const { w } = stampSvg(kind), st = { id: newId(), stampKind: kind, x: r2(x - w / 2), y: r2(y - 16), w, h: 32, rotation: [-8, -6, -4, 4, 6][Math.floor(Math.random() * 5)], createdAt: Date.now() };
+/** A stamp of the usual size centred on (x, y), or with `box` ({ x, y, w, h }, a drag of the stamp tool) in that box. */
+function createStamp(x, y, kind, itemId, box) {
+  const { w } = stampSvg(kind), b = box || { x: x - w / 2, y: y - 16, w, h: 32 };
+  const st = { id: newId(), stampKind: kind, x: r2(b.x), y: r2(b.y), w: r2(b.w), h: r2(b.h), rotation: [-8, -6, -4, 4, 6][Math.floor(Math.random() * 5)], createdAt: Date.now() };
   if (itemId) st.attachedToItemId = itemId;
-  return commit("review", [makeOp("UpsertStamp", st.id, null, st)]) ? st : null;
+  if (!commit("review", [makeOp("UpsertStamp", st.id, null, st)])) return null;
+  S.mine.add(st.id);
+  return st;
+}
+/** The box a drag of the stamp tool from `a` to `b` gives: the stamp's own proportions, from the press towards the
+    pointer, half to twelve times its usual size (Bloom's own board: WpfBoardSurface.StampIn). */
+function stampBox(kind, a, b) {
+  const { w } = stampSvg(kind), k = clamp(Math.max(Math.abs(b.x - a.x) / w, Math.abs(b.y - a.y) / 32), 0.5, 12);
+  const bw = w * k, bh = 32 * k;
+  return { x: b.x < a.x ? a.x - bw : a.x, y: b.y < a.y ? a.y - bh : a.y, w: bw, h: bh };
 }
 function thin(points, eps) { // Ramer–Douglas–Peucker
   if (points.length <= 2) return points.slice();
@@ -2025,7 +2036,93 @@ function createStroke(points, itemId) {
   const pts = thin(points, 0.6 / U.zoom).slice(0, 4000).map((p) => ({ x: r2(p.x), y: r2(p.y), p: p.p }));
   const k = { id: newId(), tool: "Pen", colorHex: U.theme === "light" ? "#D8382F" : "#F0716A", width: 2.6, opacity: 1, points: pts, createdAt: Date.now() };
   if (itemId) k.attachedToItemId = itemId;
-  return commit("review", [makeOp("UpsertStroke", k.id, null, k)]) ? k : null;
+  if (!commit("review", [makeOp("UpsertStroke", k.id, null, k)])) return null;
+  S.mine.add(k.id);
+  return k;
+}
+
+/* ---- the eraser: strokes and stamps under the pointer, as Bloom's own board takes them (WpfBoardSurface.EraseAt) ---- */
+/** An edit link takes any mark; a view link that may review only the marks this connection drew. */
+const canErase = (id) => canEdit() || (canReview() && S.mine.has(id));
+function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+  const t = len2 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len2, 0, 1) : 0;
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+/** Board distance from p to what a stroke draws: its outline for rectangles and ellipses, its polyline otherwise. */
+function strokeDist(k, p) {
+  const P = (k.points || []).filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.y));
+  if (!P.length) return Infinity;
+  if (P.length === 1) return Math.hypot(p.x - P[0].x, p.y - P[0].y);
+  if (k.tool === "Rect" || k.tool === "Ellipse") {
+    const a = P[0], b = P[P.length - 1], l = Math.min(a.x, b.x), r = Math.max(a.x, b.x), t = Math.min(a.y, b.y), bt = Math.max(a.y, b.y);
+    if (k.tool === "Rect") {
+      const c = [{ x: l, y: t }, { x: r, y: t }, { x: r, y: bt }, { x: l, y: bt }];
+      return Math.min(...c.map((q, i) => segDist(p, q, c[(i + 1) % 4])));
+    }
+    const rx = Math.max(0.5, (r - l) / 2), ry = Math.max(0.5, (bt - t) / 2), nx = (p.x - l - rx) / rx, ny = (p.y - t - ry) / ry;
+    return Math.abs(Math.hypot(nx, ny) - 1) * Math.min(rx, ry);
+  }
+  let best = Infinity;
+  for (let i = 1; i < P.length; i++) best = Math.min(best, segDist(p, P[i - 1], P[i]));
+  return best;
+}
+/** Takes the marks under p into the drag's `gone` (hidden at once; deleted in one batch when the drag ends). */
+function eraseAt(d, p) {
+  const v = view();
+  if (!v || !U.markup) return;
+  const near = 7 / U.zoom;
+  for (const st of v.stamps) {
+    if (d.gone.has(st.id) || !canErase(st.id) || p.x < st.x || p.y < st.y || p.x > st.x + Math.max(1, st.w) || p.y > st.y + Math.max(1, st.h)) continue;
+    d.gone.set(st.id, "Stamp");
+    const el = cache.stamps.get(st.id); if (el && el.el) el.el.style.visibility = "hidden";
+  }
+  for (const k of v.strokes) {
+    if (d.gone.has(k.id) || !canErase(k.id) || strokeDist(k, p) > near + clamp(num(k.width, 2), 0.5, 64) / 2) continue;
+    d.gone.set(k.id, "Stroke");
+    const el = D.marks.querySelector(`[data-id="${CSS.escape(k.id)}"]`); if (el) el.style.visibility = "hidden";
+  }
+}
+function commitErase(d) {
+  if (!d.gone.size) return;
+  const b = newId(), ops = [];
+  for (const [id, kind] of d.gone) ops.push(makeOp("Delete" + kind, id, null, undefined, b));
+  if (!commit(canEdit() ? "op" : "review", ops)) return unhide(d);
+  for (const id of d.gone.keys()) S.mine.delete(id);
+}
+/** What an eraser drag hid comes back (the drag was cancelled, or this link may not send it). */
+function unhide(d) {
+  for (const id of d.gone.keys()) { const e = cache.stamps.get(id); if (e && e.el) e.el.style.visibility = ""; }
+  dirty("board"); // the strokes are drawn again from the view
+}
+
+/* ---- the laser: everyone's trails, fading as Bloom's own do (WpfBoardSurface.LaserFadeMs); never kept ---- */
+const LASER_FADE_MS = 900;
+const lasers = [];   // { owner, press, x, y, at }, oldest first; owner "" is this page
+let laserFrame = 0;
+function addLaser(owner, press, x, y) {
+  lasers.push({ owner, press, x, y, at: performance.now() });
+  if (lasers.length > 800) lasers.splice(0, lasers.length - 800);
+  if (!laserFrame) laserFrame = requestAnimationFrame(drawLasers);
+}
+/** Each owner's press a trail of its own, thinner and fainter as it ages, and a glowing head where each pointer is. */
+function drawLasers() {
+  laserFrame = 0;
+  const now = performance.now();
+  while (lasers.length && now - lasers[0].at > LASER_FADE_MS) lasers.shift();
+  clear(D.laser);
+  const last = new Map(), heads = new Map();
+  for (const l of lasers) {
+    const age = clamp((now - l.at) / LASER_FADE_MS, 0, 1), key = l.owner + "\u0000" + l.press, q = last.get(key);
+    if (q) D.laser.appendChild(s("line", { x1: q.x, y1: q.y, x2: l.x, y2: l.y, stroke: "var(--danger)", "stroke-width": 4 * (1 - age * 0.6), "stroke-linecap": "round", opacity: 1 - age, "vector-effect": "non-scaling-stroke" }));
+    last.set(key, l); heads.set(l.owner, l);
+  }
+  for (const l of heads.values()) {
+    if (now - l.at >= LASER_FADE_MS) continue;
+    D.laser.appendChild(s("circle", { cx: l.x, cy: l.y, r: 11 / U.zoom, fill: "var(--danger)", opacity: 0.33 }));
+    D.laser.appendChild(s("circle", { cx: l.x, cy: l.y, r: 4.5 / U.zoom, fill: "var(--danger)" }));
+  }
+  if (lasers.length) laserFrame = requestAnimationFrame(drawLasers);
 }
 /** Seals and uploads image files, then puts a card for each at (x, y) on the board (edit links). */
 async function addImages(files, x, y) {
@@ -2037,12 +2134,12 @@ async function addImages(files, x, y) {
       const bytes = new Uint8Array(await file.arrayBuffer()), ext = sniffImage(bytes);
       if (!ext) { toast("PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다", "err"); continue; }
       const bmp = await createImageBitmap(new Blob([bytes]));
-      const palette = imagePalette(bmp), ow = bmp.width, oh = bmp.height;
+      const ow = bmp.width, oh = bmp.height;
       if (bmp.close) bmp.close();
       const sha = await uploadBlob(bytes, ext);
       const w = Math.min(320, ow), hh = Math.round(w * oh / ow) + 64;
       const item = { id: newId(), kind: "Image", x: r2(x + placed * 24), y: r2(y + placed * 24), w, h: hh, z: topZ(), rotation: 0, locked: false, createdAt: Date.now(),
-        image: { assetHash: sha, extension: ext, originalWidth: ow, originalHeight: oh, paletteHex: palette, filter: "Normal" } };
+        image: { assetHash: sha, extension: ext, originalWidth: ow, originalHeight: oh, filter: "Normal" } }; // the host adds the uploader and the colour strip
       const frame = frameAt(item.x, item.y);
       if (frame) item.frameId = frame;
       if (commit("op", [makeOp("UpsertItem", item.id, null, item)])) { placed++; select(item.id); }
@@ -2061,6 +2158,8 @@ function cardAt(clientX, clientY) {
 function onPlateDown(e) {
   if (S.phase !== "live" || e.target.closest(".isle, .pop")) return;
   const t = e.target, card = t.closest(".card"), id = card ? card.dataset.id : null, act = t.closest("[data-act]");
+  // Ctrl+click with any other tool: back to Select, and this press selects as a plain click of Select would
+  if (e.button === 0 && (e.ctrlKey || e.metaKey) && U.tool !== "select" && !U.space) setTool("select");
   // a live card's control takes its own press: no select, no drag, and the focus stays where the control puts it
   if (e.button === 0 && U.tool === "select" && !U.space && t.closest(".card [data-oui]")) return;
   const p = toBoard(e.clientX, e.clientY);
@@ -2069,7 +2168,15 @@ function onPlateDown(e) {
   if (e.button !== 0) return;
   if (act && act.dataset.act === "pin") { U.openPin = U.openPin === act.parentElement.dataset.id ? null : act.parentElement.dataset.id; closeComposer(); return dirty("board"); }
   if (U.tool === "pen") { if (!canReview()) return; e.preventDefault(); const path = s("path", { "data-draft": "", stroke: "var(--mark)", "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }); D.marks.appendChild(path); return startDrag(e, { type: "pen", pts: [{ x: p.x, y: p.y, p: e.pressure || 0.5 }], path, itemId: id }); }
-  if (U.tool === "stamp") { createStamp(p.x, p.y, U.stampKind, id); return; }
+  if (U.tool === "stamp") { if (!canReview()) return; e.preventDefault(); return startDrag(e, { type: "stamp", a: p, itemId: id }); } // a click: the usual size; a drag: sized by it
+  if (U.tool === "eraser") { if (!canReview()) return; e.preventDefault(); startDrag(e, { type: "erase", gone: new Map() }); return eraseAt(drag, p); }
+  if (U.tool === "laser") {
+    if (!canCursor()) return;
+    e.preventDefault();
+    const press = ++U.laserPress;
+    addLaser("", press, p.x, p.y); sendCursor(p.x, p.y, press);
+    return startDrag(e, { type: "laser", press });
+  }
   if (U.tool === "comment") { e.preventDefault(); U.openPin = null; openComposer(r2(p.x), r2(p.y), id); return dirty("board"); }
   if (U.tool === "sticky" || U.tool === "markdown") {
     const made = U.tool === "sticky" ? createSticky(p.x, p.y, "") : createMarkdown(p.x, p.y);
@@ -2124,6 +2231,15 @@ function onPlateMove(e) {
     if (Math.hypot(p.x - last.x, p.y - last.y) * U.zoom < 1.5) return;
     drag.pts.push({ x: p.x, y: p.y, p: e.pressure || 0.5 });
     drag.path.setAttribute("d", strokePath("Pen", drag.pts));
+  } else if (drag.type === "erase") {
+    eraseAt(drag, toBoard(e.clientX, e.clientY));
+  } else if (drag.type === "laser") {
+    const p = toBoard(e.clientX, e.clientY);
+    addLaser("", drag.press, p.x, p.y); sendCursor(p.x, p.y, drag.press);
+  } else if (drag.type === "stamp" && drag.on) {
+    const b = drag.box = stampBox(U.stampKind, drag.a, toBoard(e.clientX, e.clientY));
+    if (!drag.el) { drag.el = buildStamp({ id: "", stampKind: U.stampKind, ...b, rotation: 0 }); drag.el.dataset.draft = ""; D.stamps.appendChild(drag.el); }
+    Object.assign(drag.el.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
   }
 }
 function onPlateUp(e) {
@@ -2133,7 +2249,14 @@ function onPlateUp(e) {
   D.plate.classList.remove("panning");
   if (d.on) dirty("work"); // after the move is drawn: the work card goes beside the card where it landed
   try { D.plate.releasePointerCapture(e.pointerId); } catch { /* released already */ }
-  if (e.type === "pointercancel") { if (d.type === "pen") d.path.remove(); return dirty("board"); }
+  if (e.type === "pointercancel") {
+    if (d.type === "pen") d.path.remove();
+    if (d.type === "stamp" && d.el) d.el.remove();
+    if (d.type === "erase") unhide(d);
+    return dirty("board");
+  }
+  if (d.type === "erase") return commitErase(d);
+  if (d.type === "stamp") { if (d.el) d.el.remove(); createStamp(d.a.x, d.a.y, U.stampKind, d.itemId, d.box); return; }
   if (d.type === "pan" && d.clear) { U.sel = null; U.openPin = null; closeComposer(); dirty("sel", "work", "board"); }
   else if (d.type === "move" && d.moved) { const ops = moveOps(d.id, d.nx, d.ny); if (ops.length) commit("op", ops); else dirty("board"); }
   else if (d.type === "resize" && d.nw) { const b = newId(); commit("op", d.fit ? [makeOp("SetField", d.id, "w", d.nw, b)] : [makeOp("SetField", d.id, "w", d.nw, b), makeOp("SetField", d.id, "h", d.nh, b)]); }
@@ -2167,7 +2290,8 @@ function moveOps(id, nx, ny) {
   return ops;
 }
 function setTool(tool) {
-  const allowed = tool === "select" || tool === "hand" || (["pen", "stamp", "comment"].includes(tool) && canReview()) || (["sticky", "markdown", "image"].includes(tool) && canEdit());
+  const allowed = tool === "select" || tool === "hand" || (["pen", "stamp", "eraser", "comment"].includes(tool) && canReview()) || (tool === "laser" && canCursor())
+    || (["sticky", "markdown", "image"].includes(tool) && canEdit());
   if (!allowed) return;
   if (tool === "image") return D.filePick.click();
   U.tool = tool;
@@ -7306,7 +7430,7 @@ function inspect(it, v) {
     case "Image": {
       const im = it.image || {}, f = filterOf(it);
       out.push(hero(h("i.t", { "data-art": "" }, assetImg(im.assetHash, im.extension, ""))));
-      out.push(section("원본"), kv("크기", num(im.originalWidth) ? `${im.originalWidth} × ${im.originalHeight} px` : "알 수 없음"), kv("형식", (str(im.extension) || "png").toUpperCase()));
+      out.push(section("원본"), kv("크기", num(im.originalWidth) ? `${im.originalWidth} × ${im.originalHeight} px` : "알 수 없음"), kv("형식", (str(im.extension) || "png").toUpperCase()), kv("올린 사람", str(im.addedBy) || "호스트"));
       out.push(section("필터 미리보기", "이 화면에만 적용"));
       out.push(h("div", { style: { display: "flex", flexWrap: "wrap", gap: "6px" } }, Object.keys(FILTER_LABEL).map((k) =>
         h("button.btn.sm" + (k === f ? ".raised" : ".ghost"), { type: "button", "aria-pressed": String(k === f), onclick: () => { U.filter.set(it.id, k); dirty("board", "work"); } }, FILTER_LABEL[k]))));
@@ -7459,6 +7583,36 @@ function buildChat() {
   return D.chatw;
 }
 function setChatOpen(open) { U.chatOpen = open; dirty("header", "work"); }
+/** Someone else's message while the chat window is closed: a chime, the window opens, and a card says who wrote what
+    (a click on it, or six seconds, takes it away). */
+function chatArrived(nick, text) {
+  chime();
+  setChatOpen(true);
+  for (const old of $$(".chatn", D.toasts)) old.remove();
+  const card = h("button.isle.toast.chatn", { type: "button", title: "채팅 보기", onclick: () => { card.remove(); setChatOpen(true); } },
+    h("span.sp", { html: ic("chat", 15) }), h("span.chatn-t", h("b.cut", nick), h("span.chatn-m", text)));
+  D.toasts.appendChild(card);
+  setTimeout(() => card.remove(), 6000);
+}
+let chimeAudio = null;
+/** Bloom's chat chime (two quick rising notes, B5 then E6), made here; silent where the browser gives no sound. */
+function chime() {
+  try {
+    chimeAudio = chimeAudio || new AudioContext();
+    if (chimeAudio.state === "suspended") chimeAudio.resume();
+    const t0 = chimeAudio.currentTime + 0.01;
+    for (const [hz, at] of [[987.77, 0], [1318.51, 0.08]]) {
+      const osc = chimeAudio.createOscillator(), gain = chimeAudio.createGain();
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0, t0 + at);
+      gain.gain.linearRampToValueAtTime(0.16, t0 + at + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.55);
+      osc.connect(gain).connect(chimeAudio.destination);
+      osc.start(t0 + at);
+      osc.stop(t0 + at + 0.6);
+    }
+  } catch { /* no sound here: the card still shows */ }
+}
 function renderChatWindow() {
   const live = S.phase === "live" || S.phase === "reconnecting";
   D.chatw.hidden = !live || !U.chatOpen;
@@ -7803,7 +7957,7 @@ function buildApp() {
   D.markBtn = h("button.tgl.hide-s", { type: "button", onclick: () => { U.markup = !U.markup; U.openPin = null; dirty("layout", "header", "board"); } });
   D.themeBtn = h("button.ib", { type: "button", onclick: () => setTheme(U.theme === "dark" ? "light" : "dark") });
   D.chatBtn = h("button.tgl", { type: "button", onclick: () => setChatOpen(!U.chatOpen) });
-  const header = h("header.hd", D.title, D.viewSeg, h("span.vr.hide-s"), D.e2e, D.role, h("span.grow"), D.avs, h("span.vr.hide-s", { style: { margin: "0 6px 0 10px" } }), D.markBtn, D.themeBtn, D.chatBtn);
+  const header = h("header.hd", D.title, D.viewSeg, h("span.vr.hide-s"), D.e2e, D.role, h("span.grow"), D.avs, h("span.vr.hide-s", { style: { margin: "0 6px 0 10px" } }), D.markBtn, D.themeBtn);
 
   D.grid = h("div.grid");
   D.frames = h("div.layer");
@@ -7812,8 +7966,9 @@ function buildApp() {
   D.marks = s("svg", { class: "layer mk", "aria-hidden": "true" });
   D.stamps = h("div.layer.mk");
   D.pins = h("div.layer.mk");
+  D.laser = s("svg", { class: "layer", "data-layer": "laser", "aria-hidden": "true" }); // shown whatever the markup switch says: a pointer, not a mark
   D.cursors = h("div.layer");
-  D.world = h("div.world", D.frames, D.links, D.cards, D.marks, D.stamps, D.pins, D.cursors);
+  D.world = h("div.world", D.frames, D.links, D.cards, D.marks, D.stamps, D.pins, D.laser, D.cursors);
   D.tools = h("div.isle.tools", { role: "toolbar", "aria-label": "도구" });
   D.stampPick = h("div.isle.stamppick", { role: "group", "aria-label": "스탬프 고르기", hidden: true });
   D.zoomLabel = h("button.zv.num", { type: "button", title: "100%로 보기", onclick: () => { const r = plateRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1, true); } }, "100%");
@@ -7923,20 +8078,24 @@ function renderHeader() {
   clear(D.chatBtn).append(icon("chat", 15), "채팅", S.unread && !chatOn ? h("i.unread", { title: `새 메시지 ${S.unread}개` }) : "");
 }
 const TOOL_DEF = dict({
-  select: ["select", "선택 (V)"], hand: ["hand", "이동 (H)"], pen: ["pen", "펜 (P)"], stamp: ["stamp", "스탬프 (S)"], comment: ["comment", "핀 코멘트 (C)"],
+  select: ["select", "선택 (V)"], hand: ["hand", "이동 (H)"], pen: ["pen", "펜 (P)"], eraser: ["eraser", "지우개 (E)"], laser: ["laser", "레이저 포인터 (L)"],
+  stamp: ["stamp", "스탬프 (S)"], comment: ["comment", "핀 코멘트 (C)"],
   sticky: ["note", "포스트잇 (N)"], markdown: ["doc", "마크다운 카드 (M)"], image: ["image", "이미지 올리기 (I)"],
 });
-const TOOL_KEY = dict({ v: "select", h: "hand", p: "pen", s: "stamp", c: "comment", n: "sticky", m: "markdown", i: "image" });
+const TOOL_KEY = dict({ v: "select", h: "hand", p: "pen", e: "eraser", l: "laser", s: "stamp", c: "comment", n: "sticky", m: "markdown", i: "image" });
 function renderTools() {
   const live = S.phase === "live";
-  if ((["pen", "stamp", "comment"].includes(U.tool) && !canReview()) || (["sticky", "markdown"].includes(U.tool) && !canEdit())) U.tool = "select";
+  if ((["pen", "eraser", "stamp", "comment"].includes(U.tool) && !canReview()) || (U.tool === "laser" && !canCursor()) || (["sticky", "markdown"].includes(U.tool) && !canEdit())) U.tool = "select";
   D.plate.dataset.tool = U.tool;
   const btn = (t) => h("button.tool", { type: "button", data: { tool: t }, "aria-pressed": String(U.tool === t), "aria-label": TOOL_DEF[t][1], title: TOOL_DEF[t][1], html: ic(TOOL_DEF[t][0], 18), onclick: () => setTool(t) });
   clear(D.tools);
   append(D.tools, [btn("select"), btn("hand")]);
-  if (live && canReview()) append(D.tools, [h("span.vr"), btn("pen"), btn("stamp"), btn("comment")]);
+  // the marks a link may make, then the laser any link that shows its pointer may use (Bloom's own order: pen, eraser, laser, stamp, comment)
+  const marks = live && canReview() ? [btn("pen"), btn("eraser")] : [], laser = live && canCursor() ? [btn("laser")] : [], review = live && canReview() ? [btn("stamp"), btn("comment")] : [];
+  if (marks.length + laser.length + review.length) append(D.tools, [h("span.vr"), ...marks, ...laser, ...review]);
   if (live && canEdit()) append(D.tools, [h("span.vr"), btn("sticky"), btn("markdown"), btn("image")]);
   if (!canReview() && !canEdit()) append(D.tools, [h("span.vr"), h("span.lock", { title: "이 링크로는 보드를 볼 수만 있습니다", html: ic("lock", 13, 2) }, "보기 전용")]);
+  if (live) append(D.tools, [h("span.vr"), D.chatBtn]); // the chat window's toggle, last (renderHeader keeps its look)
   D.stampPick.hidden = U.tool !== "stamp";
   if (!D.stampPick.hidden) {
     clear(D.stampPick);

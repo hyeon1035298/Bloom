@@ -54,7 +54,7 @@ internal static partial class Captures
 
             // the menu for both cards, the sticky right-clicked last
             state.SetSelection([imageId, sticky.Id], sticky.Id);
-            var rows = new BoardContextMenu(state).CardItems(() => { });
+            var rows = new BoardContextMenu(state).CardItems(new BoardContextMenu.CardActions(() => { }, _ => { }, _ => { }));
             log.AppendLine("menu: " + string.Join(" | ", rows.Select(r => r.Title.Length == 0 ? "(line)" : r.Title)));
             SaveMenu(rows, Path.Combine(dir, "board-1-menu.png"));
             rows.First(r => r.Glyph == G.Link).Run();

@@ -1,7 +1,7 @@
 // The board: viewport (pan, zoom), frames, links, the nine kinds of card, and the markup drawn over them.
 const U = {
   theme: "dark", tool: "select", view: "board", markup: true, chatOpen: false,
-  pan: { x: 0, y: 0 }, zoom: 1, sel: null, openPin: null, composer: null, stampKind: "approve", space: false,
+  pan: { x: 0, y: 0 }, zoom: 1, sel: null, openPin: null, composer: null, stampKind: "approve", space: false, laserPress: 0,
   filter: new Map(),   // image card id → Normal | ValueL | Protan | Deutan | Tritan | FlipH | FlipV (this screen only)
   cmp: new Map(),      // compare card id → { ratio, diff } (this screen only until an editor lets go of the knob)
 };
@@ -495,10 +495,21 @@ function createComment(x, y, text, targetItemId) {
   if (targetItemId) c.targetItemId = targetItemId;
   return commit("review", [makeOp("UpsertComment", c.id, null, c)]) ? c : null;
 }
-function createStamp(x, y, kind, itemId) {
-  const { w } = stampSvg(kind), st = { id: newId(), stampKind: kind, x: r2(x - w / 2), y: r2(y - 16), w, h: 32, rotation: [-8, -6, -4, 4, 6][Math.floor(Math.random() * 5)], createdAt: Date.now() };
+/** A stamp of the usual size centred on (x, y), or with `box` ({ x, y, w, h }, a drag of the stamp tool) in that box. */
+function createStamp(x, y, kind, itemId, box) {
+  const { w } = stampSvg(kind), b = box || { x: x - w / 2, y: y - 16, w, h: 32 };
+  const st = { id: newId(), stampKind: kind, x: r2(b.x), y: r2(b.y), w: r2(b.w), h: r2(b.h), rotation: [-8, -6, -4, 4, 6][Math.floor(Math.random() * 5)], createdAt: Date.now() };
   if (itemId) st.attachedToItemId = itemId;
-  return commit("review", [makeOp("UpsertStamp", st.id, null, st)]) ? st : null;
+  if (!commit("review", [makeOp("UpsertStamp", st.id, null, st)])) return null;
+  S.mine.add(st.id);
+  return st;
+}
+/** The box a drag of the stamp tool from `a` to `b` gives: the stamp's own proportions, from the press towards the
+    pointer, half to twelve times its usual size (Bloom's own board: WpfBoardSurface.StampIn). */
+function stampBox(kind, a, b) {
+  const { w } = stampSvg(kind), k = clamp(Math.max(Math.abs(b.x - a.x) / w, Math.abs(b.y - a.y) / 32), 0.5, 12);
+  const bw = w * k, bh = 32 * k;
+  return { x: b.x < a.x ? a.x - bw : a.x, y: b.y < a.y ? a.y - bh : a.y, w: bw, h: bh };
 }
 function thin(points, eps) { // Ramer–Douglas–Peucker
   if (points.length <= 2) return points.slice();
@@ -517,7 +528,93 @@ function createStroke(points, itemId) {
   const pts = thin(points, 0.6 / U.zoom).slice(0, 4000).map((p) => ({ x: r2(p.x), y: r2(p.y), p: p.p }));
   const k = { id: newId(), tool: "Pen", colorHex: U.theme === "light" ? "#D8382F" : "#F0716A", width: 2.6, opacity: 1, points: pts, createdAt: Date.now() };
   if (itemId) k.attachedToItemId = itemId;
-  return commit("review", [makeOp("UpsertStroke", k.id, null, k)]) ? k : null;
+  if (!commit("review", [makeOp("UpsertStroke", k.id, null, k)])) return null;
+  S.mine.add(k.id);
+  return k;
+}
+
+/* ---- the eraser: strokes and stamps under the pointer, as Bloom's own board takes them (WpfBoardSurface.EraseAt) ---- */
+/** An edit link takes any mark; a view link that may review only the marks this connection drew. */
+const canErase = (id) => canEdit() || (canReview() && S.mine.has(id));
+function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+  const t = len2 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len2, 0, 1) : 0;
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+/** Board distance from p to what a stroke draws: its outline for rectangles and ellipses, its polyline otherwise. */
+function strokeDist(k, p) {
+  const P = (k.points || []).filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.y));
+  if (!P.length) return Infinity;
+  if (P.length === 1) return Math.hypot(p.x - P[0].x, p.y - P[0].y);
+  if (k.tool === "Rect" || k.tool === "Ellipse") {
+    const a = P[0], b = P[P.length - 1], l = Math.min(a.x, b.x), r = Math.max(a.x, b.x), t = Math.min(a.y, b.y), bt = Math.max(a.y, b.y);
+    if (k.tool === "Rect") {
+      const c = [{ x: l, y: t }, { x: r, y: t }, { x: r, y: bt }, { x: l, y: bt }];
+      return Math.min(...c.map((q, i) => segDist(p, q, c[(i + 1) % 4])));
+    }
+    const rx = Math.max(0.5, (r - l) / 2), ry = Math.max(0.5, (bt - t) / 2), nx = (p.x - l - rx) / rx, ny = (p.y - t - ry) / ry;
+    return Math.abs(Math.hypot(nx, ny) - 1) * Math.min(rx, ry);
+  }
+  let best = Infinity;
+  for (let i = 1; i < P.length; i++) best = Math.min(best, segDist(p, P[i - 1], P[i]));
+  return best;
+}
+/** Takes the marks under p into the drag's `gone` (hidden at once; deleted in one batch when the drag ends). */
+function eraseAt(d, p) {
+  const v = view();
+  if (!v || !U.markup) return;
+  const near = 7 / U.zoom;
+  for (const st of v.stamps) {
+    if (d.gone.has(st.id) || !canErase(st.id) || p.x < st.x || p.y < st.y || p.x > st.x + Math.max(1, st.w) || p.y > st.y + Math.max(1, st.h)) continue;
+    d.gone.set(st.id, "Stamp");
+    const el = cache.stamps.get(st.id); if (el && el.el) el.el.style.visibility = "hidden";
+  }
+  for (const k of v.strokes) {
+    if (d.gone.has(k.id) || !canErase(k.id) || strokeDist(k, p) > near + clamp(num(k.width, 2), 0.5, 64) / 2) continue;
+    d.gone.set(k.id, "Stroke");
+    const el = D.marks.querySelector(`[data-id="${CSS.escape(k.id)}"]`); if (el) el.style.visibility = "hidden";
+  }
+}
+function commitErase(d) {
+  if (!d.gone.size) return;
+  const b = newId(), ops = [];
+  for (const [id, kind] of d.gone) ops.push(makeOp("Delete" + kind, id, null, undefined, b));
+  if (!commit(canEdit() ? "op" : "review", ops)) return unhide(d);
+  for (const id of d.gone.keys()) S.mine.delete(id);
+}
+/** What an eraser drag hid comes back (the drag was cancelled, or this link may not send it). */
+function unhide(d) {
+  for (const id of d.gone.keys()) { const e = cache.stamps.get(id); if (e && e.el) e.el.style.visibility = ""; }
+  dirty("board"); // the strokes are drawn again from the view
+}
+
+/* ---- the laser: everyone's trails, fading as Bloom's own do (WpfBoardSurface.LaserFadeMs); never kept ---- */
+const LASER_FADE_MS = 900;
+const lasers = [];   // { owner, press, x, y, at }, oldest first; owner "" is this page
+let laserFrame = 0;
+function addLaser(owner, press, x, y) {
+  lasers.push({ owner, press, x, y, at: performance.now() });
+  if (lasers.length > 800) lasers.splice(0, lasers.length - 800);
+  if (!laserFrame) laserFrame = requestAnimationFrame(drawLasers);
+}
+/** Each owner's press a trail of its own, thinner and fainter as it ages, and a glowing head where each pointer is. */
+function drawLasers() {
+  laserFrame = 0;
+  const now = performance.now();
+  while (lasers.length && now - lasers[0].at > LASER_FADE_MS) lasers.shift();
+  clear(D.laser);
+  const last = new Map(), heads = new Map();
+  for (const l of lasers) {
+    const age = clamp((now - l.at) / LASER_FADE_MS, 0, 1), key = l.owner + "\u0000" + l.press, q = last.get(key);
+    if (q) D.laser.appendChild(s("line", { x1: q.x, y1: q.y, x2: l.x, y2: l.y, stroke: "var(--danger)", "stroke-width": 4 * (1 - age * 0.6), "stroke-linecap": "round", opacity: 1 - age, "vector-effect": "non-scaling-stroke" }));
+    last.set(key, l); heads.set(l.owner, l);
+  }
+  for (const l of heads.values()) {
+    if (now - l.at >= LASER_FADE_MS) continue;
+    D.laser.appendChild(s("circle", { cx: l.x, cy: l.y, r: 11 / U.zoom, fill: "var(--danger)", opacity: 0.33 }));
+    D.laser.appendChild(s("circle", { cx: l.x, cy: l.y, r: 4.5 / U.zoom, fill: "var(--danger)" }));
+  }
+  if (lasers.length) laserFrame = requestAnimationFrame(drawLasers);
 }
 /** Seals and uploads image files, then puts a card for each at (x, y) on the board (edit links). */
 async function addImages(files, x, y) {
@@ -529,12 +626,12 @@ async function addImages(files, x, y) {
       const bytes = new Uint8Array(await file.arrayBuffer()), ext = sniffImage(bytes);
       if (!ext) { toast("PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다", "err"); continue; }
       const bmp = await createImageBitmap(new Blob([bytes]));
-      const palette = imagePalette(bmp), ow = bmp.width, oh = bmp.height;
+      const ow = bmp.width, oh = bmp.height;
       if (bmp.close) bmp.close();
       const sha = await uploadBlob(bytes, ext);
       const w = Math.min(320, ow), hh = Math.round(w * oh / ow) + 64;
       const item = { id: newId(), kind: "Image", x: r2(x + placed * 24), y: r2(y + placed * 24), w, h: hh, z: topZ(), rotation: 0, locked: false, createdAt: Date.now(),
-        image: { assetHash: sha, extension: ext, originalWidth: ow, originalHeight: oh, paletteHex: palette, filter: "Normal" } };
+        image: { assetHash: sha, extension: ext, originalWidth: ow, originalHeight: oh, filter: "Normal" } }; // the host adds the uploader and the colour strip
       const frame = frameAt(item.x, item.y);
       if (frame) item.frameId = frame;
       if (commit("op", [makeOp("UpsertItem", item.id, null, item)])) { placed++; select(item.id); }
@@ -553,6 +650,8 @@ function cardAt(clientX, clientY) {
 function onPlateDown(e) {
   if (S.phase !== "live" || e.target.closest(".isle, .pop")) return;
   const t = e.target, card = t.closest(".card"), id = card ? card.dataset.id : null, act = t.closest("[data-act]");
+  // Ctrl+click with any other tool: back to Select, and this press selects as a plain click of Select would
+  if (e.button === 0 && (e.ctrlKey || e.metaKey) && U.tool !== "select" && !U.space) setTool("select");
   // a live card's control takes its own press: no select, no drag, and the focus stays where the control puts it
   if (e.button === 0 && U.tool === "select" && !U.space && t.closest(".card [data-oui]")) return;
   const p = toBoard(e.clientX, e.clientY);
@@ -561,7 +660,15 @@ function onPlateDown(e) {
   if (e.button !== 0) return;
   if (act && act.dataset.act === "pin") { U.openPin = U.openPin === act.parentElement.dataset.id ? null : act.parentElement.dataset.id; closeComposer(); return dirty("board"); }
   if (U.tool === "pen") { if (!canReview()) return; e.preventDefault(); const path = s("path", { "data-draft": "", stroke: "var(--mark)", "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }); D.marks.appendChild(path); return startDrag(e, { type: "pen", pts: [{ x: p.x, y: p.y, p: e.pressure || 0.5 }], path, itemId: id }); }
-  if (U.tool === "stamp") { createStamp(p.x, p.y, U.stampKind, id); return; }
+  if (U.tool === "stamp") { if (!canReview()) return; e.preventDefault(); return startDrag(e, { type: "stamp", a: p, itemId: id }); } // a click: the usual size; a drag: sized by it
+  if (U.tool === "eraser") { if (!canReview()) return; e.preventDefault(); startDrag(e, { type: "erase", gone: new Map() }); return eraseAt(drag, p); }
+  if (U.tool === "laser") {
+    if (!canCursor()) return;
+    e.preventDefault();
+    const press = ++U.laserPress;
+    addLaser("", press, p.x, p.y); sendCursor(p.x, p.y, press);
+    return startDrag(e, { type: "laser", press });
+  }
   if (U.tool === "comment") { e.preventDefault(); U.openPin = null; openComposer(r2(p.x), r2(p.y), id); return dirty("board"); }
   if (U.tool === "sticky" || U.tool === "markdown") {
     const made = U.tool === "sticky" ? createSticky(p.x, p.y, "") : createMarkdown(p.x, p.y);
@@ -616,6 +723,15 @@ function onPlateMove(e) {
     if (Math.hypot(p.x - last.x, p.y - last.y) * U.zoom < 1.5) return;
     drag.pts.push({ x: p.x, y: p.y, p: e.pressure || 0.5 });
     drag.path.setAttribute("d", strokePath("Pen", drag.pts));
+  } else if (drag.type === "erase") {
+    eraseAt(drag, toBoard(e.clientX, e.clientY));
+  } else if (drag.type === "laser") {
+    const p = toBoard(e.clientX, e.clientY);
+    addLaser("", drag.press, p.x, p.y); sendCursor(p.x, p.y, drag.press);
+  } else if (drag.type === "stamp" && drag.on) {
+    const b = drag.box = stampBox(U.stampKind, drag.a, toBoard(e.clientX, e.clientY));
+    if (!drag.el) { drag.el = buildStamp({ id: "", stampKind: U.stampKind, ...b, rotation: 0 }); drag.el.dataset.draft = ""; D.stamps.appendChild(drag.el); }
+    Object.assign(drag.el.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
   }
 }
 function onPlateUp(e) {
@@ -625,7 +741,14 @@ function onPlateUp(e) {
   D.plate.classList.remove("panning");
   if (d.on) dirty("work"); // after the move is drawn: the work card goes beside the card where it landed
   try { D.plate.releasePointerCapture(e.pointerId); } catch { /* released already */ }
-  if (e.type === "pointercancel") { if (d.type === "pen") d.path.remove(); return dirty("board"); }
+  if (e.type === "pointercancel") {
+    if (d.type === "pen") d.path.remove();
+    if (d.type === "stamp" && d.el) d.el.remove();
+    if (d.type === "erase") unhide(d);
+    return dirty("board");
+  }
+  if (d.type === "erase") return commitErase(d);
+  if (d.type === "stamp") { if (d.el) d.el.remove(); createStamp(d.a.x, d.a.y, U.stampKind, d.itemId, d.box); return; }
   if (d.type === "pan" && d.clear) { U.sel = null; U.openPin = null; closeComposer(); dirty("sel", "work", "board"); }
   else if (d.type === "move" && d.moved) { const ops = moveOps(d.id, d.nx, d.ny); if (ops.length) commit("op", ops); else dirty("board"); }
   else if (d.type === "resize" && d.nw) { const b = newId(); commit("op", d.fit ? [makeOp("SetField", d.id, "w", d.nw, b)] : [makeOp("SetField", d.id, "w", d.nw, b), makeOp("SetField", d.id, "h", d.nh, b)]); }
@@ -659,7 +782,8 @@ function moveOps(id, nx, ny) {
   return ops;
 }
 function setTool(tool) {
-  const allowed = tool === "select" || tool === "hand" || (["pen", "stamp", "comment"].includes(tool) && canReview()) || (["sticky", "markdown", "image"].includes(tool) && canEdit());
+  const allowed = tool === "select" || tool === "hand" || (["pen", "stamp", "eraser", "comment"].includes(tool) && canReview()) || (tool === "laser" && canCursor())
+    || (["sticky", "markdown", "image"].includes(tool) && canEdit());
   if (!allowed) return;
   if (tool === "image") return D.filePick.click();
   U.tool = tool;

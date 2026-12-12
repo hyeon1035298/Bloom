@@ -217,7 +217,7 @@ const rectOf = (page, sel) => page.evaluate((s) => { const el = document.querySe
 const calm = (page) => page.waitForFunction(() => !document.querySelector(".toast"), { timeout: 8000 }); // the notices have gone
 const toasts = (page) => page.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.textContent));
 async function openChat(page) {
-  if (!(await page.evaluate(() => { const p = document.querySelector(".msgs"); return !!p && p.checkVisibility(); }))) await page.click("header.hd > button.tgl:last-child");
+  if (!(await page.evaluate(() => { const p = document.querySelector(".msgs"); return !!p && p.checkVisibility(); }))) await page.click(".tools > button.tgl");
   await page.waitForFunction(() => document.querySelector(".msgs").checkVisibility() && document.querySelectorAll(".bub").length > 0);
   await sleep(120);
 }
@@ -655,7 +655,7 @@ try {
     const me = host.only();
     host.approve(me.id);
     await waitLive(page, B.count);
-    ok("[review link] badge 보기 with the markup tools, and no card tools", (await page.evaluate(() => document.querySelector(".hd .badge").textContent + " | " + [...document.querySelectorAll(".tools .tool")].map((b) => b.dataset.tool).join(" "))) === "보기 | select hand pen stamp comment");
+    ok("[review link] badge 보기 with the markup tools, and no card tools", (await page.evaluate(() => document.querySelector(".hd .badge").textContent + " | " + [...document.querySelectorAll(".tools .tool")].map((b) => b.dataset.tool).join(" "))) === "보기 | select hand pen eraser laser stamp comment");
     await openChat(page);
     const m1 = B.chat[0], m2 = B.chat[1];
     // onto open board: a pin comment at the exact board point
@@ -695,6 +695,46 @@ try {
     const pw = toBoard(g, p0.x, p0.y);
     ok("[review link] pen, stamp and pin comment tools each send one review frame", stroke.body.value.points.length >= 2 && stroke.body.value.points[0].x === pw.x && stroke.body.value.points[0].y === pw.y && stroke.body.value.tool === "Pen" && typeof stamp.body.value.stampKind === "string" && typed.body.value.x === toBoard(g, p0.x + 100, p0.y + 52).x,
       `stroke of ${stroke.body.value.points.length} points from (${pw.x}, ${pw.y}), stamp "${stamp.body.value.stampKind}"`);
+    // a stamp dragged out to a size, the eraser on this link's own marks, the laser both ways, Ctrl+click back to select
+    await page.click('.tools [data-tool="stamp"]');
+    const s0 = { x: p0.x + 10, y: p0.y + 80 }; // over whatever is there: a stamp goes on a card too
+    await page.mouse.move(s0.x, s0.y); await page.mouse.down(); await page.mouse.move(s0.x + 90, s0.y + 70, { steps: 8 }); await page.mouse.up();
+    const big = await until(() => host.kept(me.id, "review").filter((f) => f.body.kind === "UpsertStamp")[1], "the dragged stamp frame");
+    ok("[review link] a stamp dragged out comes out bigger than a clicked one", big.body.value.w > stamp.body.value.w * 1.5 && big.body.value.h > stamp.body.value.h * 1.5,
+      `clicked ${stamp.body.value.w}×${stamp.body.value.h}, dragged ${big.body.value.w}×${big.body.value.h}`);
+    await page.click('.tools [data-tool="eraser"]');
+    await page.mouse.move(p0.x + 30, p0.y - 12); await page.mouse.down(); await page.mouse.move(p0.x + 30, p0.y + 40, { steps: 10 }); await page.mouse.up();
+    const erased = await until(() => host.kept(me.id, "review").find((f) => f.body.kind === "DeleteStroke"), "the eraser's frame");
+    const mine = new Set(host.kept(me.id, "review").filter((f) => f.body.kind.startsWith("Upsert")).map((f) => f.body.targetId));
+    const deletes = host.kept(me.id, "review").filter((f) => f.body.kind.startsWith("Delete"));
+    ok("[review link] the eraser takes this link's own stroke away on the review channel, and nothing it did not draw", erased.body.targetId === stroke.body.targetId && deletes.every((f) => mine.has(f.body.targetId)),
+      `${deletes.length} delete frame(s)`);
+    await page.click('.tools [data-tool="laser"]');
+    const l0 = { x: p0.x - 40, y: p0.y + 20 };
+    await page.mouse.move(l0.x, l0.y); await page.mouse.down();
+    for (let i = 1; i <= 5; i++) { await page.mouse.move(l0.x + i * 24, l0.y + i * 8, { steps: 2 }); await sleep(60); } // slower than the 40 ms the laser's frames are kept apart
+    const ownTrail = await page.evaluate(() => document.querySelector('svg[data-layer="laser"]').childElementCount);
+    await page.mouse.up();
+    const lasered = await until(() => { const l = host.kept(me.id, "cursor").filter((f) => Number.isInteger(f.body.laser)); return l.length >= 2 && l; }, "the laser's cursor frames");
+    await sleep(1000); // this page's own trail fades
+    for (let i = 0; i < 4; i++) host.fromHost("cursor", { x: 300 + i * 20, y: 200, laser: 7 });
+    const hostTrail = await until(() => page.evaluate(() => document.querySelector('svg[data-layer="laser"]').childElementCount), "the host's laser trail", 2000);
+    ok("[review link] the laser draws a trail, its press goes out with the cursor, and the host's laser is drawn here too", ownTrail > 0 && lasered.every((f) => f.body.laser === lasered[0].body.laser) && hostTrail > 0,
+      `own trail ${ownTrail} shapes, ${lasered.length} laser frames, host trail ${hostTrail} shapes`);
+    await page.click('.tools [data-tool="pen"]');
+    const strokesBefore = host.kept(me.id, "review").filter((f) => f.body.kind === "UpsertStroke").length;
+    const k0 = (await openPoint(page, 40, 40)) || { x: p0.x + 140, y: p0.y };
+    await page.keyboard.down("Control"); await page.mouse.click(k0.x, k0.y); await page.keyboard.up("Control");
+    await sleep(150);
+    const toolNow = await page.evaluate(() => document.querySelector('.tools [aria-pressed="true"]')?.dataset.tool);
+    ok("[review link] Ctrl+click with the pen goes back to select and draws nothing", toolNow === "select" && host.kept(me.id, "review").filter((f) => f.body.kind === "UpsertStroke").length === strokesBefore, `tool ${toolNow}`);
+    // a message while the chat window is closed: it opens, and a card says who wrote what
+    await closeChat(page);
+    await page.waitForFunction(() => !document.querySelector(".msgs").checkVisibility());
+    host.fromHost("chat", { id: id32("arrives"), authorId: "host", authorNick: "호스트", role: "host", text: "새 시안 올렸습니다", mentionItemId: null, createdAt: Date.now() });
+    const arrived = await until(() => page.evaluate(() => { const c = document.querySelector(".toast.chatn"); return c && { who: c.querySelector("b").textContent, text: c.querySelector(".chatn-m").textContent, open: document.querySelector(".msgs").checkVisibility() }; }), "the chat card");
+    ok("[review link] a message while the chat is closed opens the chat and shows a card with who wrote what", arrived.open && arrived.who === "호스트" && arrived.text === "새 시안 올렸습니다", JSON.stringify(arrived));
+    await qa(page, "13b-chat-arrived-light", "light");
     await page.click('.tools [data-tool="select"]');
     await page.mouse.move(p0.x + 200, p0.y - 40, { steps: 4 });
     const cur = await until(() => host.kept(me.id, "cursor")[0], "a cursor frame");
@@ -716,7 +756,7 @@ try {
     await joinAs(page, "지안");
     await waitLive(page, B.count);
     let me = host.only();
-    ok("[edit link] badge 편집 and every tool", (await page.evaluate(() => document.querySelector(".hd .badge").textContent + " | " + [...document.querySelectorAll(".tools .tool")].map((b) => b.dataset.tool).join(" "))) === "편집 | select hand pen stamp comment sticky markdown image");
+    ok("[edit link] badge 편집 and every tool", (await page.evaluate(() => document.querySelector(".hd .badge").textContent + " | " + [...document.querySelectorAll(".tools .tool")].map((b) => b.dataset.tool).join(" "))) === "편집 | select hand pen eraser laser stamp comment sticky markdown image");
     // moving about: Ctrl+wheel zoom between 25% and 300%, the fit button, the zoom buttons, middle-button and Space drags
     const mid = await geom(page), cx = Math.round(mid.left + mid.width / 2), cy = Math.round(mid.top + mid.height / 2);
     await page.mouse.move(cx, cy);
@@ -853,7 +893,7 @@ try {
     const panels = () => page.evaluate(() => {
       const box = (el) => { if (!el || el.hidden || getComputedStyle(el).visibility === "hidden") return null; const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height }; };
       return { work: box(document.querySelector(".workc")), chat: box(document.querySelector(".chatw")), sel: box(document.querySelector(".card.sel")), plate: box(document.querySelector(".plate")), vw: innerWidth, vh: innerHeight,
-        pressed: document.querySelector("header.hd > button.tgl:last-child").getAttribute("aria-pressed"), dock: !!document.querySelector(".dockp"), empty: document.body.innerText.includes("카드를 선택하면"),
+        pressed: document.querySelector(".tools > button.tgl").getAttribute("aria-pressed"), dock: !!document.querySelector(".dockp"), empty: document.body.innerText.includes("카드를 선택하면"),
         kept: localStorage.getItem("bloom.board.chatWidth") };
     });
     /** Bloom's placement rule (BoardWorkCardFloat.Where), in page pixels. */
@@ -930,7 +970,7 @@ try {
     await sleep(60);
     ok("[panels] Escape lets go of the card and the work card goes", !(await panels()).work);
     // the chat window: opened by the header button, closed by its own
-    await page.click("header.hd > button.tgl:last-child");
+    await page.click(".tools > button.tgl");
     await page.waitForSelector(".chatw", { visible: true });
     const c1 = await panels();
     ok("[panels] 채팅 opens a window 12 px from the header, the right edge and above the tool pill, 360 px wide at first",
@@ -948,7 +988,7 @@ try {
     const c3 = await panels();
     ok("[panels] the chat's close button closes it and the header button shows it closed", !c3.chat && c3.pressed === "false" && c3.work && placed(c3), say(c3));
     // the width: dragged by the left edge between 300 and 640, never leaving less than 240 px of the board, kept in this browser
-    await page.click("header.hd > button.tgl:last-child");
+    await page.click(".tools > button.tgl");
     await page.waitForSelector(".chatw", { visible: true });
     const pull = async (toX) => { const g = await rectOf(page, ".cgrip"); await page.mouse.move(g.cx, g.cy); await page.mouse.down(); await page.mouse.move(toX, g.cy, { steps: 8 }); await page.mouse.up(); await sleep(60); return (await panels()).chat.w; };
     const wide = await pull(2), narrow = await pull(1438);
@@ -976,7 +1016,7 @@ try {
     await page.$eval("#nick", (i) => { i.value = ""; });
     await joinAs(page, "지안");
     await waitLive(page, B.count);
-    await page.click("header.hd > button.tgl:last-child");
+    await page.click(".tools > button.tgl");
     await page.waitForSelector(".chatw", { visible: true });
     const again = await panels();
     ok("[panels] opened again in this browser, the chat comes back at the width it was let go at", again.chat && again.chat.w === 452, say(again));

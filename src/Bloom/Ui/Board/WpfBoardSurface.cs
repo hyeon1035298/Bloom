@@ -96,6 +96,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         state.ViewportChanged += OnViewportChanged;
         state.ToolChanged += OnToolChanged;
         state.UiModeChanged += OnUiModeChanged;
+        state.RemoteLaserDot += OnRemoteLaserDot;
         SizeChanged += OnSizeChanged;
         UpdateCursor();
     }
@@ -184,6 +185,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         state.ViewportChanged -= OnViewportChanged;
         state.ToolChanged -= OnToolChanged;
         state.UiModeChanged -= OnUiModeChanged;
+        state.RemoteLaserDot -= OnRemoteLaserDot;
         SizeChanged -= OnSizeChanged;
         settleTimer.Stop();
         settleTimer.Tick -= OnSettle;
@@ -549,6 +551,17 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
                 PaintFailed(stroke.Id, e);
             }
         }
+        if (previewStamp is { } stamp)
+        {
+            try
+            {
+                markupPainter.DrawStamp(dc, stamp, doc, state.BoardDir, lodCache, colors, redraw);
+            }
+            catch (Exception e)
+            {
+                PaintFailed(stamp.Id, e);
+            }
+        }
         dc.Pop();
 
         if (drag == DragMode.Frame && dragStarted)
@@ -561,6 +574,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
             dc.DrawRectangle(ink.SelectionFill, ink.SelectionPen, new Rect(downScreen, lastScreen));
         DrawLaser(dc);
         DrawRemoteCursors(dc);
+        DrawConnecting(dc);
         DrawDropHint(dc);
     }
 
@@ -616,20 +630,20 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         }
     }
 
+    /// Every laser on the board, this one's and the guests': each owner's press a trail of its own that fades as it ages,
+    /// and a glowing head where each owner's pointer is while its last dot is still fresh.
     private void DrawLaser(DrawingContext dc)
     {
         if (laserDots.Count == 0) return;
         long now = NowMs();
-        Point? previous = null;
-        int stroke = laserDots[0].Stroke;
+        var previous = new Dictionary<(string Owner, int Stroke), Point>();
+        var heads = new Dictionary<string, BoardLaserDot>(StringComparer.Ordinal);
         foreach (var dot in laserDots)
         {
             double age = Math.Clamp((now - dot.CreatedMs) / LaserFadeMs, 0, 1);
             byte alpha = (byte)(255 * (1 - age));
             Point p = WorldToScreen(new Point(dot.WorldX, dot.WorldY));
-            if (dot.Stroke != stroke) previous = null; // a new press: not joined to the trail before it
-            stroke = dot.Stroke;
-            if (previous is { } q && alpha > 0)
+            if (previous.TryGetValue((dot.Owner, dot.Stroke), out Point q) && alpha > 0)
             {
                 var pen = new Pen(new SolidColorBrush(WithAlpha(colors.Danger, alpha)), 4 * (1 - (age * 0.6)))
                 {
@@ -638,10 +652,12 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
                 };
                 dc.DrawLine(pen, q, p);
             }
-            previous = p;
+            previous[(dot.Owner, dot.Stroke)] = p;
+            heads[dot.Owner] = dot;
         }
-        if (laserDots[^1] is var head && now - head.CreatedMs < LaserFadeMs)
+        foreach (var head in heads.Values)
         {
+            if (now - head.CreatedMs >= LaserFadeMs) continue;
             Point p = WorldToScreen(new Point(head.WorldX, head.WorldY));
             dc.DrawEllipse(ink.LaserGlow, null, p, 11, 11);
             dc.DrawEllipse(ink.LaserCore, null, p, 4.5, 4.5);
@@ -682,12 +698,17 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
     /// The pill beside the pointer while a chat bubble or a file is dragged over the board.
     private void DrawDropHint(DrawingContext dc)
     {
-        if (dropHint is null) return;
+        if (dropHint is not null) DrawHintPill(dc, dropHint, dropHintScreen);
+    }
+
+    /// An accent pill with `hint` just below and right of the pointer at `at` (screen), kept inside the board.
+    private void DrawHintPill(DrawingContext dc, string hint, Point at)
+    {
         double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var text = Label(dropHint, 12.5, ink.PillText, dip, FontWeights.SemiBold);
+        var text = Label(hint, 12.5, ink.PillText, dip, FontWeights.SemiBold);
         double w = text.Width + 22, h = text.Height + 10;
-        double x = Math.Min(dropHintScreen.X + 16, RenderSize.Width - w - 8);
-        double y = Math.Min(dropHintScreen.Y + 20, RenderSize.Height - h - 8);
+        double x = Math.Min(at.X + 16, RenderSize.Width - w - 8);
+        double y = Math.Min(at.Y + 20, RenderSize.Height - h - 8);
         var pill = new Rect(Math.Max(8, x), Math.Max(8, y), w, h);
         dc.DrawRoundedRectangle(ink.PillFill, ink.PillEdge, pill, h / 2, h / 2);
         dc.DrawText(text, new Point(pill.X + 11, pill.Y + 5));

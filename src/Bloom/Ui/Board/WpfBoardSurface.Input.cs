@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Bloom.Board.App;
 using Bloom.Board.Core;
+using Bloom.Board.Host;
 using Bloom.Board.Mcp;
 using Bloom.Core;
 
@@ -29,6 +30,9 @@ internal sealed partial class WpfBoardSurface
     private const double LaserFadeMs = 900;
 
     private const long CursorSendMs = 50;
+
+    /// A stamp's side in board units: a click's, and the least and most a drag of the stamp tool gives.
+    private const double StampSide = 72, MinStampSide = 24, MaxStampSide = 1200;
 
     private static string DropOnCardHint => Bloom.Core.Lang.Tr("놓아서 카드에 핀 코멘트 부착", "Drop to attach pin comment to card");
     private static string DropOnBoardHint => Bloom.Core.Lang.Tr("놓아서 포스트잇/노트 생성", "Drop to create sticky or note");
@@ -58,6 +62,7 @@ internal sealed partial class WpfBoardSurface
     private Rect resizeOrigin;
     private BoardItem? ghost;
     private BoardStroke? previewStroke;
+    private BoardStamp? previewStamp; // the stamp a drag of the stamp tool is sizing
     private BoardTool placeTool;
     private DispatcherTimer? laserTimer;
     private MarkupRef? selectedMarkup;
@@ -108,6 +113,21 @@ internal sealed partial class WpfBoardSurface
         dragStarted = false;
         shiftOnDown = Shift || Ctrl; // Ctrl adds to and takes from the selection as Shift does
 
+        if (Connecting)
+        {
+            swallowRightUp = e.ChangedButton == MouseButton.Right; // ending 연결하기 with the right button opens no menu
+            FinishConnect(e.ChangedButton, world);
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+click with any other tool: back to Select, and this press selects as a plain click of Select would
+        if (e.ChangedButton == MouseButton.Left && Ctrl && !spaceHeld && state.Tool != BoardTool.Select)
+        {
+            state.SetTool(BoardTool.Select);
+            shiftOnDown = Shift;
+        }
+
         if (e.ChangedButton == MouseButton.Middle || (e.ChangedButton == MouseButton.Left && (spaceHeld || state.Tool == BoardTool.Hand)))
         {
             Begin(DragMode.Pan, e);
@@ -137,7 +157,8 @@ internal sealed partial class WpfBoardSurface
             case BoardTool.Laser:
                 Begin(DragMode.Laser, e);
                 laserStroke++;
-                AddLaserDot(world);
+                AddLaserDot(new BoardLaserDot(world.X, world.Y, NowMs(), laserStroke, ""));
+                PublishCursor(world, now: true); // the guests' trail starts where this one does
                 break;
             case BoardTool.Frame:
                 Begin(DragMode.Frame, e);
@@ -160,7 +181,8 @@ internal sealed partial class WpfBoardSurface
         PublishCursor(world);
         if (drag == DragMode.None)
         {
-            UpdateHover(screen, world);
+            if (Connecting) MoveConnect(screen);
+            else UpdateHover(screen, world);
             return;
         }
         if (!dragStarted && (screen - downScreen).Length >= DragThreshold)
@@ -188,10 +210,13 @@ internal sealed partial class WpfBoardSurface
                 AddDrawPoints(e, world);
                 break;
             case DragMode.Laser:
-                AddLaserDot(world);
+                AddLaserDot(new BoardLaserDot(world.X, world.Y, NowMs(), laserStroke, ""));
                 break;
             case DragMode.Erase:
                 EraseAt(world);
+                break;
+            case DragMode.Place:
+                if (dragStarted && placeTool == BoardTool.Stamp) previewStamp = StampIn(downWorld, world);
                 break;
             case DragMode.Comment:
                 if (dragStarted) DragComment(world);
@@ -203,13 +228,14 @@ internal sealed partial class WpfBoardSurface
         RequestOverlay();
     }
 
-    /// The host's pointer shown to a shared board's guests, 20 times a second at most.
-    private void PublishCursor(Point world)
+    /// The host's pointer shown to a shared board's guests, 20 times a second at most (`now`: at once, a laser press),
+    /// with the laser's press while it is down so their screens draw its trail too.
+    private void PublishCursor(Point world, bool now = false)
     {
-        long now = Environment.TickCount64;
-        if (now - cursorSentAt < CursorSendMs || state.Manager.GetShare(state.BoardId) is not { } share) return;
-        cursorSentAt = now;
-        share.PublishCursor(world.X, world.Y);
+        long tick = Environment.TickCount64;
+        if ((!now && tick - cursorSentAt < CursorSendMs) || state.Manager.GetShare(state.BoardId) is not { } share) return;
+        cursorSentAt = tick;
+        share.PublishCursor(new BoardPointer(world.X, world.Y, drag == DragMode.Laser ? laserStroke : null));
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
@@ -217,7 +243,8 @@ internal sealed partial class WpfBoardSurface
         base.OnMouseUp(e);
         if (e.ChangedButton == MouseButton.Right && drag == DragMode.None && !disposed)
         {
-            OpenContextMenu(e.GetPosition(this));
+            if (swallowRightUp) swallowRightUp = false;
+            else OpenContextMenu(e.GetPosition(this));
             e.Handled = true;
             return;
         }
@@ -400,6 +427,7 @@ internal sealed partial class WpfBoardSurface
         ghost = null;
         drawPoints.Clear();
         previewStroke = null;
+        previewStamp = null;
         erasedStrokes.Clear();
         erasedStamps.Clear();
         ResetCommentDrag();
@@ -520,8 +548,8 @@ internal sealed partial class WpfBoardSurface
         RequestOverlay();
     }
 
-    /// A double-click: a sticky or a pin comment opens for editing, a Markdown card opens in 문서 보기. A comment is
-    /// drawn over the cards, so it is looked for first.
+    /// A double-click: a sticky or a pin comment opens for editing, a Markdown card opens in 문서 보기, any other card is
+    /// pinned or unpinned. A comment is drawn over the cards, so it is looked for first.
     private bool OpenAt(Point screen, Point world)
     {
         if (state.ShowMarkup && HitComment(screen) is { } comment)
@@ -542,7 +570,9 @@ internal sealed partial class WpfBoardSurface
                 state.RequestOpenInDocView(item.Id);
                 return true;
             }
-            return false;
+            // any other card: pinned in place, or its pin taken out (the work card's 압정, one Ctrl+Z step)
+            state.ApplyOps([state.Session.Ops.SetField(item.Id, "locked", !item.Locked, BoardOpFactory.NewBatchId())]);
+            return true;
         }
         return false;
     }
@@ -573,7 +603,8 @@ internal sealed partial class WpfBoardSurface
                 CommitErase();
                 break;
             case DragMode.Place:
-                Place(placeTool, downWorld);
+                if (dragStarted && placeTool == BoardTool.Stamp) PlaceStamp(StampIn(downWorld, world));
+                else Place(placeTool, downWorld);
                 break;
             case DragMode.Comment:
                 CommitCommentMove(world);
@@ -862,9 +893,15 @@ internal sealed partial class WpfBoardSurface
         state.ApplyOps(ops);
     }
 
-    private void AddLaserDot(Point world)
+    /// A guest's laser dot (BoardUiState.RemoteLaserDot): into the same fading trails as this board's own.
+    private void OnRemoteLaserDot(BoardLaserDot dot)
     {
-        laserDots.Add(new BoardLaserDot(world.X, world.Y, NowMs(), laserStroke));
+        if (!disposed) AddLaserDot(dot);
+    }
+
+    private void AddLaserDot(BoardLaserDot dot)
+    {
+        laserDots.Add(dot);
         if (laserTimer is null)
         {
             laserTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
@@ -969,22 +1006,33 @@ internal sealed partial class WpfBoardSurface
         if (edit) state.RequestEditItem(item.Id);
     }
 
-    private void PlaceStamp(Point world)
+    /// A click of the stamp tool: a stamp of the usual size centred on the click.
+    private void PlaceStamp(Point world) =>
+        PlaceStamp(StampAt(new Rect(world.X - (StampSide * 0.5), world.Y - (StampSide * 0.5), StampSide, StampSide), world));
+
+    private void PlaceStamp(BoardStamp stamp) => state.ApplyOps([state.Session.Ops.UpsertStamp(stamp, BoardOpFactory.NewBatchId())]);
+
+    /// A press and drag of the stamp tool: a square from the press to the pointer, MinStampSide to MaxStampSide wide,
+    /// stuck to the card under the press.
+    private BoardStamp StampIn(Point from, Point to)
     {
-        const double size = 72;
-        var stamp = new BoardStamp
-        {
-            Id = BoardOpFactory.NewId(),
-            StampKind = state.ActiveStampKind,
-            X = world.X - (size * 0.5),
-            Y = world.Y - (size * 0.5),
-            W = size,
-            H = size,
-            AttachedToItemId = HitItem(world)?.Id,
-            CreatedAt = NowMs(),
-        };
-        state.ApplyOps([state.Session.Ops.UpsertStamp(stamp, BoardOpFactory.NewBatchId())]);
+        double side = Math.Clamp(Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)), MinStampSide, MaxStampSide);
+        double x = to.X < from.X ? from.X - side : from.X;
+        double y = to.Y < from.Y ? from.Y - side : from.Y;
+        return StampAt(new Rect(x, y, side, side), from);
     }
+
+    private BoardStamp StampAt(Rect area, Point anchor) => new()
+    {
+        Id = previewStamp?.Id ?? BoardOpFactory.NewId(),
+        StampKind = state.ActiveStampKind,
+        X = area.X,
+        Y = area.Y,
+        W = area.Width,
+        H = area.Height,
+        AttachedToItemId = HitItem(anchor)?.Id,
+        CreatedAt = NowMs(),
+    };
 
     private void PlaceComment(Point world)
     {
@@ -1051,6 +1099,11 @@ internal sealed partial class WpfBoardSurface
 
     private void Escape()
     {
+        if (Connecting)
+        {
+            EndConnect();
+            return;
+        }
         if (drag != DragMode.None)
         {
             drag = DragMode.None;
@@ -1296,7 +1349,8 @@ internal sealed partial class WpfBoardSurface
     private void UpdateCursor()
     {
         Cursor? cursor = null;
-        if (drag == DragMode.Pan) cursor = Cursors.ScrollAll;
+        if (Connecting) cursor = Cursors.Cross;
+        else if (drag == DragMode.Pan) cursor = Cursors.ScrollAll;
         else if (spaceHeld || state.Tool == BoardTool.Hand) cursor = Cursors.Hand;
         else if (state.Tool is BoardTool.Pen or BoardTool.Highlighter or BoardTool.Line or BoardTool.Arrow or BoardTool.Rect
                  or BoardTool.Ellipse or BoardTool.Frame or BoardTool.Laser or BoardTool.Eraser)

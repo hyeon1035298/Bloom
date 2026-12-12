@@ -76,7 +76,7 @@ function inspect(it, v) {
     case "Image": {
       const im = it.image || {}, f = filterOf(it);
       out.push(hero(h("i.t", { "data-art": "" }, assetImg(im.assetHash, im.extension, ""))));
-      out.push(section("원본"), kv("크기", num(im.originalWidth) ? `${im.originalWidth} × ${im.originalHeight} px` : "알 수 없음"), kv("형식", (str(im.extension) || "png").toUpperCase()));
+      out.push(section("원본"), kv("크기", num(im.originalWidth) ? `${im.originalWidth} × ${im.originalHeight} px` : "알 수 없음"), kv("형식", (str(im.extension) || "png").toUpperCase()), kv("올린 사람", str(im.addedBy) || "호스트"));
       out.push(section("필터 미리보기", "이 화면에만 적용"));
       out.push(h("div", { style: { display: "flex", flexWrap: "wrap", gap: "6px" } }, Object.keys(FILTER_LABEL).map((k) =>
         h("button.btn.sm" + (k === f ? ".raised" : ".ghost"), { type: "button", "aria-pressed": String(k === f), onclick: () => { U.filter.set(it.id, k); dirty("board", "work"); } }, FILTER_LABEL[k]))));

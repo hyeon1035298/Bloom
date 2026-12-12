@@ -117,7 +117,8 @@ export const cspFor = (nonce) => `default-src 'none'; script-src 'nonce-${nonce}
 export const CSP = cspFor("<one per response>");
 /** The page as a response carries it: the nonce stamped on its one <script> tag. */
 export const stampNonce = (html, nonce) => html.replace("<script>", () => `<script nonce="${nonce}">`);
-const REVIEW_KINDS = new Set(["UpsertComment", "UpsertStamp", "UpsertStroke"]);
+// the review channel adds marks and takes away marks; a view link only its own (BoardHostBridge.AcceptOp: every field written by it)
+const REVIEW_KINDS = new Set(["UpsertComment", "UpsertStamp", "UpsertStroke", "DeleteStamp", "DeleteStroke"]);
 export class MockHost {
   /** opts: { boardId, key, html, snapshot: () => object, pin, requireApproval, perms: { allowViewReview, allowViewCursor, allowViewChat }, blobs: Map<sha, Buffer> } */
   constructor(opts) {
@@ -257,6 +258,7 @@ export class MockHost {
         const max = BigInt(Date.now() + 5 * 60000) << 16n | 0xffffn;
         if (!b || typeof b.opId !== "string" || !b.opId || b.actorId !== c.id || !b.targetId || typeof b.kind !== "string" || note.hlc == null || note.hlc > max) return refuse("refused");
         if (f.channel === "review" && !REVIEW_KINDS.has(b.kind)) return refuse("refused");
+        if (f.channel === "review" && c.role === "view" && b.kind.startsWith("Delete") && !this.kept(c.id, "review").some((n) => n.body.kind.startsWith("Upsert") && n.body.targetId === b.targetId)) return refuse("refused");
       } else if (f.channel === "chat") {
         if (!b || !b.id || b.authorId !== c.id || (b.role && b.role !== c.role)) return refuse("refused");
       } else if (f.channel === "lease") {

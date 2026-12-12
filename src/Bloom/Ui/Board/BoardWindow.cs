@@ -71,6 +71,7 @@ internal sealed class BoardWindow : Window, IStyled
     private readonly BoardOutlinePopover outlinePopover;
     private readonly BoardDocumentView documentView;
     private readonly BoardSharePopover sharePopover;
+    private readonly BoardNoticeStack notices;
 
     // Floating top-center AI Undo Toast
     private readonly SmoothBorder aiToast;
@@ -151,6 +152,7 @@ internal sealed class BoardWindow : Window, IStyled
         outlinePopover = new BoardOutlinePopover(state);
         documentView = new BoardDocumentView(state);
         sharePopover = new BoardSharePopover(state, viewerHtmlProvider);
+        notices = new BoardNoticeStack(state);
 
         // AI Undo Toast
         aiToastText = Theme.T("", 12.5, Theme.P.Text, Theme.Medium, false);
@@ -200,6 +202,8 @@ internal sealed class BoardWindow : Window, IStyled
             aiToastTimer.Stop();
             aiToast.Visibility = Visibility.Collapsed;
         };
+        // the notices start below the AI toast while it shows
+        aiToast.IsVisibleChanged += (_, _) => notices.Margin = new Thickness(0, aiToast.IsVisible ? 12 + aiToast.Height + 8 : 12, 0, 0);
 
         // Board stage: surface + inline editor + floating tool pill + the work card beside the selection + AI undo toast
         boardStage.Children.Add(surface);
@@ -214,6 +218,7 @@ internal sealed class BoardWindow : Window, IStyled
         stageGrid.Children.Add(boardStage);
         stageGrid.Children.Add(documentView);
         stageGrid.Children.Add(chatBubble);
+        stageGrid.Children.Add(notices); // over the chat window it may open, under the popovers
         stageGrid.Children.Add(outlinePopover);
         stageGrid.Children.Add(sharePopover);
         stageGrid.SizeChanged += OnStageSized;
@@ -411,6 +416,7 @@ internal sealed class BoardWindow : Window, IStyled
         outlinePopover.Restyle();
         documentView.Restyle();
         sharePopover.Restyle();
+        notices.Restyle();
         surface.Restyle();
         uiCards.Restyle();
         inlineEditor.Restyle();
@@ -553,8 +559,10 @@ internal sealed class BoardWindow : Window, IStyled
         if (closed || moved.BoardId != state.BoardId) return;
         _ = Dispatcher.BeginInvoke(() =>
         {
-            if (!closed)
-                state.UpdateRemoteCursor(new BoardRemoteCursor(moved.PeerId, moved.Nick, PeerCursorColor, moved.X, moved.Y, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+            if (closed) return;
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            state.UpdateRemoteCursor(new BoardRemoteCursor(moved.PeerId, moved.Nick, PeerCursorColor, moved.X, moved.Y, now));
+            if (moved.Laser is { } press) state.AddRemoteLaserDot(new BoardLaserDot(moved.X, moved.Y, now, press, moved.PeerId));
         });
     }
 
@@ -902,6 +910,7 @@ internal sealed class BoardWindow : Window, IStyled
         toolPill.Dispose();
         outlinePopover.Dispose();
         sharePopover.Dispose();
+        notices.Dispose();
         documentView.Dispose();
         stageGrid.SizeChanged -= OnStageSized;
         chatBubble.SizeChanged -= OnChatSized;

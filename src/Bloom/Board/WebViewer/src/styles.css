@@ -131,7 +131,7 @@ svg { display: block; fill: none; flex: none; }
 .plate { grid-column: 1; grid-row: 2; position: relative; overflow: hidden; background: var(--bg); touch-action: none; user-select: none; -webkit-user-select: none; min-width: 0; outline: 0; }
 .plate[data-tool="hand"], .plate.space { cursor: grab; }
 .plate.panning { cursor: grabbing !important; }
-.plate[data-tool="pen"], .plate[data-tool="comment"], .plate[data-tool="stamp"], .plate[data-tool="sticky"], .plate[data-tool="markdown"] { cursor: crosshair; }
+.plate[data-tool="pen"], .plate[data-tool="eraser"], .plate[data-tool="laser"], .plate[data-tool="comment"], .plate[data-tool="stamp"], .plate[data-tool="sticky"], .plate[data-tool="markdown"] { cursor: crosshair; }
 .grid { position: absolute; inset: 0; background-image: radial-gradient(circle, var(--dot) 1.25px, transparent 1.7px); background-size: 24px 24px; pointer-events: none; }
 .world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
 .layer { position: absolute; left: 0; top: 0; width: 0; height: 0; isolation: isolate; } /* each layer stacks as one: markup always over the cards */
@@ -146,6 +146,8 @@ svg.layer { overflow: visible; width: 1px; height: 1px; pointer-events: none; }
 .tool:hover { background: var(--chip); color: var(--text); }
 .tool[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--accent) 55%, transparent); }
 .tools .vr { height: 18px; }
+.tools .tgl { height: 36px; border-radius: 8px; padding: 0 12px 0 10px; }
+.tools .tgl:hover { background: var(--chip); }
 .tools .lock { height: 28px; padding: 0 10px 0 8px; margin-left: 2px; border-radius: 8px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); background: var(--chip); }
 .zoomp { right: 12px; bottom: 24px; height: 32px; padding: 0 4px; gap: 2px; border-radius: 9px; }
 .zoomp .zv { min-width: 46px; height: 24px; padding: 0 6px; font-size: 12px; color: var(--text); border-radius: 6px; text-align: center; }
@@ -154,6 +156,10 @@ svg.layer { overflow: visible; width: 1px; height: 1px; pointer-events: none; }
 .toast { position: static; height: 36px; padding: 0 14px 0 12px; gap: 9px; font-size: 12.5px; pointer-events: auto; }
 .toast .sp { color: var(--accent-text); display: flex; }
 .toast.err .sp { color: var(--danger); }
+.toast.chatn { height: auto; min-height: 36px; max-width: min(360px, calc(100vw - 32px)); padding: 9px 14px 9px 12px; align-items: flex-start; text-align: left; cursor: pointer; color: var(--text); font: inherit; font-size: 12.5px; }
+.toast.chatn .sp { margin-top: 1px; }
+.chatn-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chatn-m { color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .banner { top: 12px; left: 12px; height: 32px; padding: 0 12px 0 10px; gap: 8px; font-size: 12.5px; z-index: 19; }
 .stamppick { bottom: 72px; left: 50%; transform: translateX(-50%); padding: 6px; gap: 4px; z-index: 27; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); } /* a picker: over the floating panels */
 .stamppick button { height: 40px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; }

@@ -545,6 +545,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             ? $"{image.OriginalWidth} × {image.OriginalHeight} px"
             : Tr("알 수 없음", "Unknown")));
         Add(KeyValue(Tr("형식", "Format"), (string.IsNullOrEmpty(image.Extension) ? "png" : image.Extension).ToUpperInvariant()));
+        Add(KeyValue(Tr("올린 사람", "Added by"), string.IsNullOrWhiteSpace(image.AddedBy) ? state.LocalNick : image.AddedBy));
 
         Add(BoardPanelKit.Section(Tr("보기 필터", "View filter"), Tr("원본은 그대로", "The original is kept")));
         var filters = new WrapPanel();

@@ -36,22 +36,25 @@ internal sealed class BoardContextMenu
         labResults.Close();
     }
 
-    /// The selected cards: 연결하기 or 연결 끊기 (two cards), 잠그기 or 잠금 풀기, AI에게 보내기, 실험실로 보내기 (when a lab
-    /// kind takes one of them), 삭제 (when one is not pinned).
-    public void OpenForCards(Action delete)
+    /// The selected cards: 연결하기 (one card: the next card pressed is connected to it) or, for two, 연결하기 or 연결 끊기,
+    /// 이미지로 저장, 잠그기 or 잠금 풀기, AI에게 보내기, 실험실로 보내기 (when a lab kind takes one of them), 삭제 (when
+    /// one is not pinned). The surface does connecting from one card, saving and deleting.
+    public void OpenForCards(CardActions actions)
     {
-        if (CardItems(delete) is { Count: > 0 } items) menu.Open(items);
+        if (CardItems(actions) is { Count: > 0 } items) menu.Open(items);
     }
 
     /// OpenForCards' rows (empty: no live card selected); QA draws them without opening the menu.
-    internal List<ActionItem> CardItems(Action delete)
+    internal List<ActionItem> CardItems(CardActions actions)
     {
-        ArgumentNullException.ThrowIfNull(delete);
+        ArgumentNullException.ThrowIfNull(actions);
         var cards = state.SelectedItemIds.Select(state.FindLiveItem).OfType<BoardItem>().ToList();
         var items = new List<ActionItem>();
         if (cards.Count == 0) return items;
         var ids = cards.Select(c => c.Id).ToList();
-        if (cards.Count == 2)
+        if (cards.Count == 1)
+            items.Add(new ActionItem { Glyph = G.Link, Title = Tr("연결하기", "Connect"), Run = () => actions.ConnectFrom(ids[0]) });
+        else if (cards.Count == 2)
         {
             string from = state.PrimarySelectedId == ids[1] ? ids[1] : ids[0];
             string to = from == ids[0] ? ids[1] : ids[0];
@@ -59,6 +62,7 @@ internal sealed class BoardContextMenu
                 ? new ActionItem { Glyph = G.Link, Title = Tr("연결 끊기", "Disconnect"), Run = () => Apply(BoardLinks.Disconnect(state.Doc, state.Session.Ops, from, to)) }
                 : new ActionItem { Glyph = G.Link, Title = Tr("연결하기", "Connect"), Run = () => Apply(BoardLinks.Connect(state.Doc, state.Session.Ops, from, to, NowMs())) });
         }
+        items.Add(new ActionItem { Glyph = G.Download, Title = Tr("이미지로 저장", "Save as image"), Run = () => actions.SaveImage(ids) });
         bool anyUnpinned = cards.Any(c => !c.Locked);
         items.Add(new ActionItem { Glyph = G.Lock, Title = anyUnpinned ? Tr("잠그기", "Lock") : Tr("잠금 풀기", "Unlock"), Run = () => SetLocked(ids, anyUnpinned) });
         items.Add(new ActionItem { Glyph = G.Chat, Title = Tr("AI에게 보내기", "Send to AI"), Run = () => state.SendToAi(ids) });
@@ -67,10 +71,14 @@ internal sealed class BoardContextMenu
         if (anyUnpinned)
         {
             items.Add(new ActionItem { Title = "" });
-            items.Add(DeleteItem(delete));
+            items.Add(DeleteItem(actions.Delete));
         }
         return items;
     }
+
+    /// What the card rows hand back to the surface: delete the selection, start connecting from a card, save cards as
+    /// an image.
+    internal sealed record CardActions(Action Delete, Action<string> ConnectFrom, Action<IReadOnlyList<string>> SaveImage);
 
     /// A pin comment, a frame's title strip, a stroke or a stamp: 삭제 alone.
     public void OpenForDelete(Action delete)

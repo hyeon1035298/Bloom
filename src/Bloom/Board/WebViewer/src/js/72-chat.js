@@ -25,6 +25,36 @@ function buildChat() {
   return D.chatw;
 }
 function setChatOpen(open) { U.chatOpen = open; dirty("header", "work"); }
+/** Someone else's message while the chat window is closed: a chime, the window opens, and a card says who wrote what
+    (a click on it, or six seconds, takes it away). */
+function chatArrived(nick, text) {
+  chime();
+  setChatOpen(true);
+  for (const old of $$(".chatn", D.toasts)) old.remove();
+  const card = h("button.isle.toast.chatn", { type: "button", title: "채팅 보기", onclick: () => { card.remove(); setChatOpen(true); } },
+    h("span.sp", { html: ic("chat", 15) }), h("span.chatn-t", h("b.cut", nick), h("span.chatn-m", text)));
+  D.toasts.appendChild(card);
+  setTimeout(() => card.remove(), 6000);
+}
+let chimeAudio = null;
+/** Bloom's chat chime (two quick rising notes, B5 then E6), made here; silent where the browser gives no sound. */
+function chime() {
+  try {
+    chimeAudio = chimeAudio || new AudioContext();
+    if (chimeAudio.state === "suspended") chimeAudio.resume();
+    const t0 = chimeAudio.currentTime + 0.01;
+    for (const [hz, at] of [[987.77, 0], [1318.51, 0.08]]) {
+      const osc = chimeAudio.createOscillator(), gain = chimeAudio.createGain();
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0, t0 + at);
+      gain.gain.linearRampToValueAtTime(0.16, t0 + at + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.55);
+      osc.connect(gain).connect(chimeAudio.destination);
+      osc.start(t0 + at);
+      osc.stop(t0 + at + 0.6);
+    }
+  } catch { /* no sound here: the card still shows */ }
+}
 function renderChatWindow() {
   const live = S.phase === "live" || S.phase === "reconnecting";
   D.chatw.hidden = !live || !U.chatOpen;

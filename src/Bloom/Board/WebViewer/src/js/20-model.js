@@ -4,7 +4,8 @@ const ENTITY_ORDER = ["Unknown", "Meta", "Item", "Frame", "Stroke", "Stamp", "Co
 const META_TARGET = "board", DELETED = "$deleted";
 const DERIVED = new Set(["id", "updatedAt", "deletedAt"]);
 const ITEM_KINDS = ["Image", "ColorToken", "Compare", "Typo", "FilePin", "Markdown", "Sticky", "AiTask", "Ui"];
-const REVIEW_KINDS = new Set(["UpsertComment", "UpsertStamp", "UpsertStroke"]);
+// what the review channel carries: new marks, and marks taken away (a view link only its own; the host checks whose)
+const REVIEW_KINDS = new Set(["UpsertComment", "UpsertStamp", "UpsertStroke", "DeleteStamp", "DeleteStroke"]);
 const OP_ENTITY = dict({
   UpsertItem: "Item", DeleteItem: "Item", UpsertFrame: "Frame", DeleteFrame: "Frame", UpsertStroke: "Stroke", DeleteStroke: "Stroke",
   UpsertStamp: "Stamp", DeleteStamp: "Stamp", UpsertComment: "Comment", DeleteComment: "Comment", UpsertLink: "Link", DeleteLink: "Link",

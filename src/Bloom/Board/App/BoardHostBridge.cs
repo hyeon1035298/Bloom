@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Board.Core;
+using Bloom.Board.Design;
 using Bloom.Board.Host;
 using Bloom.Board.Mcp;
 using Bloom.Core;
@@ -102,8 +103,8 @@ internal sealed partial class BoardHostBridge : IBoardHostBridge
         if (!BoardHostFrameValidator.TryValidateInbound(key, BoardId, clientId, peer.Nick, role, channel, envelope, now, out byte[] plain)) return null;
         byte[]? relay = channel switch
         {
-            BoardHostProtocol.Op => AcceptOp(clientId, role, plain, review: false),
-            BoardHostProtocol.Review => AcceptOp(clientId, role, plain, review: true),
+            BoardHostProtocol.Op => AcceptOp(clientId, peer.Nick, role, plain, review: false),
+            BoardHostProtocol.Review => AcceptOp(clientId, peer.Nick, role, plain, review: true),
             BoardHostProtocol.Lease => AcceptLease(plain),
             BoardHostProtocol.Chat => AcceptChat(plain, now),
             BoardHostProtocol.Cursor => AcceptCursor(clientId, peer.Nick, plain),
@@ -113,21 +114,47 @@ internal sealed partial class BoardHostBridge : IBoardHostBridge
     }
 
     /// An op the validator let through, checked against the board: an upsert never lands on another kind's id (that
-    /// would rewrite a card through a stamp), and on the review channel a view link only adds new marks. Its assets get
-    /// the names it reads them by before the board shows it.
-    private byte[]? AcceptOp(string clientId, ShareRole role, byte[] plain, bool review)
+    /// would rewrite a card through a stamp), and on the review channel a view link only adds new marks and takes away
+    /// only its own (every field of the mark written by this guest). Its assets get the names it reads them by before
+    /// the board shows it.
+    private byte[]? AcceptOp(string clientId, string nick, ShareRole role, byte[] plain, bool review)
     {
         var op = JsonSerializer.Deserialize<BoardOp>(plain, BoardJson.Line);
         if (op is not { IsWellFormed: true }) return null;
+        BoardEntityKind? existing = null;
         if (OpKinds.IsUpsert(op.Kind) || review)
         {
-            var existing = manager.ReadOpen(BoardId, s => s.Snapshot().Clocks.TryGetValue(op.TargetId, out var clock) ? clock?.Kind : null);
+            (existing, bool own) = manager.ReadOpen(BoardId, s => s.Snapshot().Clocks.TryGetValue(op.TargetId, out var clock) && clock is not null
+                ? ((BoardEntityKind?)clock.Kind, WrittenOnlyBy(clock, clientId))
+                : (null, false));
             if (existing is { } kind && kind != OpKinds.EntityOf(op.Kind)) return null;
-            if (review && role == ShareRole.View && existing is not null) return null;
+            if (review && role == ShareRole.View && (OpKinds.IsUpsert(op.Kind) ? existing is not null : !own)) return null;
         }
         EnsureAssetNames(op);
         manager.ApplyRemote(BoardId, [op], clientId);
+        if (existing is null && op.Kind == OpKind.UpsertItem && op.Value?.Deserialize<BoardItem>(BoardJson.Line) is { Image: { } image } item)
+            _ = Task.Run(() => StampUpload(item.Id, image, nick));
         return plain;
+    }
+
+    /// A guest's new picture gets, as the host's own write every participant receives, the guest's nickname and its
+    /// colour strip made here from the uploaded file (the validator dropped any the guest sent).
+    private void StampUpload(string itemId, BoardImage image, string nick)
+    {
+        try
+        {
+            string dir = manager.ReadOpen(BoardId, s => s.Dir);
+            var palette = BoardImagePalette.Of(FindAsset(dir, image.AssetHash));
+            manager.ApplySystem(BoardId, manager.ReadOpen(BoardId, s => new[]
+            {
+                s.Ops.SetField(itemId, "image.addedBy", nick),
+                s.Ops.SetField(itemId, "image.paletteHex", palette),
+            }));
+        }
+        catch (Exception e) when (e is KeyNotFoundException or ObjectDisposedException or IOException or UnauthorizedAccessException)
+        {
+            Log.Error("board upload stamp", e); // the board closed meanwhile: the card keeps no name or strip
+        }
     }
 
     private byte[]? AcceptLease(byte[] plain)
@@ -154,12 +181,22 @@ internal sealed partial class BoardHostBridge : IBoardHostBridge
         return manager.AppendPeerChat(BoardId, kept) ? JsonSerializer.SerializeToUtf8Bytes(BoardChatLog.Clean(kept), BoardJson.Line) : null;
     }
 
-    /// A guest's pointer: told to the host's board view and relayed as {x, y} only.
+    /// Whether every field of a mark was last written by `actorId` (a mark the host or another guest touched is not
+    /// that guest's alone any more).
+    private static bool WrittenOnlyBy(BoardClock clock, string actorId)
+    {
+        if (clock.Fields.Count == 0) return false;
+        foreach (var stamp in clock.Fields.Values)
+            if (!string.Equals(stamp.ActorId, actorId, StringComparison.Ordinal)) return false;
+        return true;
+    }
+
+    /// A guest's pointer: told to the host's board view and relayed as {x, y} (and its laser press) only.
     private byte[]? AcceptCursor(string clientId, string nick, byte[] plain)
     {
-        if (!BoardHostFrameValidator.TryReadCursor(plain, out double x, out double y) || !manager.IsOpen(BoardId)) return null;
-        manager.RaiseCursorMoved(new BoardCursorMoved(BoardId, clientId, nick, x, y));
-        return BoardHostFrameValidator.CursorJson(x, y);
+        if (!BoardHostFrameValidator.TryReadCursor(plain, out var pointer) || !manager.IsOpen(BoardId)) return null;
+        manager.RaiseCursorMoved(new BoardCursorMoved(BoardId, clientId, nick, pointer.X, pointer.Y, pointer.Laser));
+        return BoardHostFrameValidator.CursorJson(pointer);
     }
 
     /// The board's asset `sha256.*` in its assets folder (never outside it); null when there is none.

@@ -30,7 +30,7 @@ internal sealed partial class WpfBoardSurface
         {
             selectedMarkup = null;
             if (!state.SelectedItemIds.Contains(card.Id)) state.SetSelection([card.Id], card.Id);
-            menu.OpenForCards(DeleteSelection);
+            menu.OpenForCards(new BoardContextMenu.CardActions(DeleteSelection, BeginConnect, ids => _ = SaveCardsImageAsync(ids)));
         }
         else if (HitFrameTitle(world) is { } frame)
         {

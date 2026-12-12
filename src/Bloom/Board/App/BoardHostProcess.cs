@@ -178,11 +178,12 @@ internal sealed class BoardHostProcess : IAsyncDisposable
         Observe(s.BroadcastAsync(BoardHostProtocol.Chat, BoardShareWire.SealChat(k, BoardId, message), CancellationToken.None));
     }
 
-    /// The host's own pointer (board coordinates), sealed as {x, y} and sent to every admitted guest.
-    public void PublishCursor(double x, double y)
+    /// The host's own pointer (board coordinates) and its laser press while the laser is down, sealed as {x, y, laser}
+    /// and sent to every admitted guest.
+    public void PublishCursor(BoardPointer pointer)
     {
-        if (!double.IsFinite(x) || !double.IsFinite(y) || !IsLive || server is not { } s || key is not { } k) return;
-        byte[] envelope = BoardCrypto.Seal(k, BoardHostFrameValidator.CursorJson(x, y), BoardShareWire.HostAad(BoardId, BoardHostProtocol.Cursor));
+        if (!double.IsFinite(pointer.X) || !double.IsFinite(pointer.Y) || !IsLive || server is not { } s || key is not { } k) return;
+        byte[] envelope = BoardCrypto.Seal(k, BoardHostFrameValidator.CursorJson(pointer), BoardShareWire.HostAad(BoardId, BoardHostProtocol.Cursor));
         Observe(s.BroadcastAsync(BoardHostProtocol.Cursor, envelope, CancellationToken.None));
     }
 

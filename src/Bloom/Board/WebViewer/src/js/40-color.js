@@ -86,19 +86,3 @@ function contrastOf(fg, bg) {
   const wc = wcagRatio(fg, bg);
   return { wc, lc: Math.round(Math.abs(apcaLc(fg, bg))), grade: wc >= 7 ? "AAA" : wc >= 4.5 ? "AA" : "미달" };
 }
-/** Up to five colours an image is made of, for a pasted image's palette strip. */
-function imagePalette(bitmap) {
-  const n = 24, cv = document.createElement("canvas");
-  cv.width = n; cv.height = n;
-  const ctx = cv.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(bitmap, 0, 0, n, n);
-  const px = ctx.getImageData(0, 0, n, n).data, buckets = new Map();
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] < 128) continue;
-    const key = (px[i] >> 5) << 6 | (px[i + 1] >> 5) << 3 | (px[i + 2] >> 5);
-    const b = buckets.get(key) || [0, 0, 0, 0];
-    b[0] += px[i]; b[1] += px[i + 1]; b[2] += px[i + 2]; b[3]++;
-    buckets.set(key, b);
-  }
-  return Array.from(buckets.values()).sort((a, b) => b[3] - a[3]).slice(0, 5).map((b) => toHex([b[0] / b[3], b[1] / b[3], b[2] / b[3]]));
-}

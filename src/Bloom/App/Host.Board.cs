@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Board.App;
 using Bloom.Board.Core;
+using Bloom.Board.Design;
 using Bloom.Board.Host;
 using Bloom.Board.Mcp;
 using Bloom.Board.WebViewer;
@@ -153,6 +154,7 @@ internal sealed partial class Host
         string extension = BoardAssets.NormalizeExtension(Path.GetExtension(imagePath));
         string sha = BoardAssets.CopyIn(dir, imagePath, extension, out _);
         var (w, h) = ImageSize(BoardAssets.AssetPath(dir, sha, extension));
+        var palette = BoardImagePalette.Of(BoardAssets.AssetPath(dir, sha, extension));
         string itemId = "";
         var ops = manager.Read(boardId, session =>
         {
@@ -168,6 +170,7 @@ internal sealed partial class Host
             item.Image.Extension = extension;
             item.Image.OriginalWidth = w;
             item.Image.OriginalHeight = h;
+            item.Image.PaletteHex = palette;
             itemId = item.Id;
             return (IReadOnlyList<BoardOp>)[session.Ops.UpsertItem(item, BoardOpFactory.NewBatchId())];
         });

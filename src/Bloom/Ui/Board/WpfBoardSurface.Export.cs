@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -10,6 +11,8 @@ using System.Windows.Threading;
 using Bloom.Board.App;
 using Bloom.Board.Core;
 using Bloom.Board.Mcp;
+using Bloom.Core;
+using Bloom.Search;
 
 namespace Bloom.Ui.Board;
 
@@ -82,6 +85,66 @@ internal sealed partial class WpfBoardSurface
         await Task.Run(() => WritePng(bitmap, output), ct);
         return output;
     }
+
+    /// 이미지로 저장: one image card gives its picture file as it was added (its format and pixels); any other card, or
+    /// several, is drawn as board_export_frame draws (2×, ground, with the connectors between them and the markup on
+    /// them) into a PNG. The user names the file; a notice says how it went.
+    private async Task SaveCardsImageAsync(IReadOnlyList<string> ids)
+    {
+        var doc = state.Doc;
+        var chosen = new HashSet<string>(ids, StringComparer.Ordinal);
+        var cards = doc.Items.Where(i => i.DeletedAt is null && chosen.Contains(i.Id)).ToList();
+        if (cards.Count == 0) return;
+        string boardDir = state.BoardDir;
+        string? original = cards is [{ Kind: BoardItemKind.Image, Image: { } image }] ? BoardHostBridge.FindAsset(boardDir, image.AssetHash) : null;
+        string extension = original is null ? "png" : Path.GetExtension(original).TrimStart('.').ToLowerInvariant();
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = SuggestedName(cards[0]),
+            DefaultExt = "." + extension,
+            AddExtension = true,
+            OverwritePrompt = true,
+            Filter = $"{extension.ToUpperInvariant()} (*.{extension})|*.{extension}",
+        };
+        bool? picked = Window.GetWindow(this) is { } owner ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+        if (picked != true) return;
+        string target = dialog.FileName;
+        try
+        {
+            if (original is not null) await Task.Run(() => File.Copy(original, target, overwrite: true));
+            else await ExportFrameAsync(new BoardFrameExport(state.BoardId, null, OnlyCards(doc, chosen), boardDir, target), CancellationToken.None);
+            state.PostNotice(new BoardNotice("save", G.Download, Tr("이미지로 저장했습니다", "Saved as image"), Path.GetFileName(target), [], SavedNoticeStay));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ObjectDisposedException or System.Security.SecurityException)
+        {
+            Log.Error("board save image", e);
+            state.PostNotice(new BoardNotice("save", G.Warning, Tr("이미지로 저장하지 못했습니다", "Couldn't save image"), Tr("다른 위치에 다시 저장하세요.", "Try saving to another location."), [], SavedNoticeStay));
+        }
+    }
+
+    private static readonly TimeSpan SavedNoticeStay = TimeSpan.FromSeconds(4);
+
+    /// A file name from the card: its caption or title, else the kind's word; no character Windows refuses in a name.
+    private static string SuggestedName(BoardItem card)
+    {
+        string name = card.Image?.Caption ?? card.Markdown?.Title ?? "";
+        if (string.IsNullOrWhiteSpace(name)) name = Tr("보드 카드", "Board card");
+        foreach (char bad in Path.GetInvalidFileNameChars()) name = name.Replace(bad, ' ');
+        name = name.Trim();
+        return name.Length > 60 ? name[..60].TrimEnd() : name;
+    }
+
+    /// The board with only the chosen cards on it, the connectors between two of them and the markup on them.
+    private static BoardDoc OnlyCards(BoardDoc doc, HashSet<string> ids) => new()
+    {
+        Meta = doc.Meta,
+        Items = doc.Items.Where(i => ids.Contains(i.Id)).ToList(),
+        Links = doc.Links.Where(l => ids.Contains(l.FromId) && ids.Contains(l.ToId)).ToList(),
+        Strokes = doc.Strokes.Where(s => s.AttachedToItemId is { } on && ids.Contains(on)).ToList(),
+        Stamps = doc.Stamps.Where(s => s.AttachedToItemId is { } on && ids.Contains(on)).ToList(),
+        Comments = doc.Comments.Where(c => c.TargetItemId is { } on && ids.Contains(on)).ToList(),
+        Clocks = doc.Clocks,
+    };
 
     /// Everything inside `bounds`, in board units moved to the origin: ground, frames (only `frame` when one is asked
     /// for), cards by Z, links, markup. Nothing selected or hovered.

@@ -139,12 +139,17 @@ internal sealed class BoardImage
 
     public int OriginalHeight { get; set; }
 
+    /// The picture's main colours (BoardImagePalette), largest share first; the host's to write, never a guest's.
     public List<string> PaletteHex { get; set; } = [];
 
     public ImageFilter Filter { get; set; }
 
     /// The card's title in place of "이미지 W×H" (a taste canvas piece's name); null for a plain picture.
     public string? Caption { get; set; }
+
+    /// The nickname of the guest who put the picture on a shared board, written by the host; null for one added on the
+    /// host's PC.
+    public string? AddedBy { get; set; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ColorSourceMode>))]

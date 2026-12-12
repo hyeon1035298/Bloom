@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -59,24 +60,35 @@ internal static class BoardHostFrameValidator
         }
     }
 
-    /// A pointer's {x, y}: finite numbers within ±MaxCoordinate; written back as exactly that object.
-    public static bool TryReadCursor(ReadOnlySpan<byte> plain, out double x, out double y)
+    /// A pointer's {x, y}: finite numbers within ±MaxCoordinate, and "laser", the press number while its laser is down:
+    /// a whole number from 0, or absent. Written back as exactly that object.
+    public static bool TryReadCursor(ReadOnlySpan<byte> plain, out BoardPointer pointer)
     {
-        x = y = 0;
+        pointer = default;
         using var doc = JsonDocument.Parse(plain.ToArray());
         var root = doc.RootElement;
-        return root.ValueKind == JsonValueKind.Object
-            && root.TryGetProperty("x", out var xe) && IsCoordinate(xe, out x)
-            && root.TryGetProperty("y", out var ye) && IsCoordinate(ye, out y);
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("x", out var xe) || !IsCoordinate(xe, out double x)
+            || !root.TryGetProperty("y", out var ye) || !IsCoordinate(ye, out double y)) return false;
+        int? laser = null;
+        if (root.TryGetProperty("laser", out var le) && le.ValueKind != JsonValueKind.Null)
+        {
+            if (le.ValueKind != JsonValueKind.Number || !le.TryGetInt32(out int press) || press < 0) return false;
+            laser = press;
+        }
+        pointer = new BoardPointer(x, y, laser);
+        return true;
     }
 
-    public static byte[] CursorJson(double x, double y) => JsonSerializer.SerializeToUtf8Bytes(new { x, y }, BoardJson.Line);
+    public static byte[] CursorJson(BoardPointer p) => p.Laser is { } laser
+        ? JsonSerializer.SerializeToUtf8Bytes(new { x = p.X, y = p.Y, laser }, BoardJson.Line)
+        : JsonSerializer.SerializeToUtf8Bytes(new { x = p.X, y = p.Y }, BoardJson.Line);
 
     private static bool ValidateCursor(byte[] plain, out byte[] sanitized)
     {
         sanitized = [];
-        if (!TryReadCursor(plain, out double x, out double y)) return false;
-        sanitized = CursorJson(x, y);
+        if (!TryReadCursor(plain, out var pointer)) return false;
+        sanitized = CursorJson(pointer);
         return true;
     }
 
@@ -85,7 +97,8 @@ internal static class BoardHostFrameValidator
         sanitized = [];
         var op = JsonSerializer.Deserialize<BoardOp>(plain, BoardJson.Line);
         if (op is not { IsWellFormed: true } || !string.Equals(op.ActorId, clientId, StringComparison.Ordinal)) return false;
-        if (reviewOnly && op.Kind is not (OpKind.UpsertComment or OpKind.UpsertStamp or OpKind.UpsertStroke)) return false;
+        // the review channel adds marks and takes marks away; whose marks a view link may take, the bridge checks
+        if (reviewOnly && op.Kind is not (OpKind.UpsertComment or OpKind.UpsertStamp or OpKind.UpsertStroke or OpKind.DeleteStamp or OpKind.DeleteStroke)) return false;
         if (!Hlc.IsWithinFutureDrift(op.Hlc, nowMs)) return false;
         if (op.OpId.Length > MaxIdLength || op.TargetId.Length > MaxIdLength || op.BatchId is { Length: > MaxIdLength }) return false;
         if (BoardAssets.StripInboundOp(op) is not { } clean) return false;
@@ -93,6 +106,7 @@ internal static class BoardHostFrameValidator
         {
             if (clean.Field is not { } field || !BoardReducer.IsField(field)) return false;
             if (field.Equals("author", StringComparison.OrdinalIgnoreCase)) return false; // a comment's author is the host's to set
+            if (IsHostWrittenImageField(field)) return false;
             if (!CheckLiveCardField(field, clean.Value)) return false;
             if (clean.Value is { } value && !CheckField(field, value)) return false;
         }
@@ -103,6 +117,8 @@ internal static class BoardHostFrameValidator
             if (clean.Kind == OpKind.UpsertItem && CarriesLiveCard(value)) return false;
             if (!CheckPlace(clean.Kind, entity)) return false;
             if (clean.Kind == OpKind.UpsertComment) entity["author"] = peerNick;
+            if (clean.Kind == OpKind.UpsertItem && TryGetPropertyIgnoreCase(entity, "image", out var image) && image is JsonObject picture)
+                foreach (string name in HostWrittenImageFields) RemoveIgnoreCase(picture, name);
             clean = clean with { Value = BoardJson.Parse(entity.ToJsonString()) };
         }
         // rebuilt from BoardOp's own fields: anything else the guest put in the op is not passed on
@@ -125,7 +141,7 @@ internal static class BoardHostFrameValidator
 
     /// A live card's program is the host's agents' to write: a guest writes none of its payload but the state, never
     /// turns a card into one, and its state stays within OpenUiLimits with no prototype key anywhere. Only an edit link
-    /// gets here with a SetField at all (a view link's channel takes comments, stamps and strokes only).
+    /// gets here with a SetField at all (a view link's channel takes comments, stamps and strokes, and deletes of the last two).
     private static bool CheckLiveCardField(string field, JsonElement? value)
     {
         if (field.Equals("kind", StringComparison.OrdinalIgnoreCase)) return value is not { } kind || !ReadsAsLiveCard(kind);
@@ -181,6 +197,35 @@ internal static class BoardHostFrameValidator
             default:
                 return true;
         }
+    }
+
+    /// An image card's fields the host writes (who put it there, its colour strip): a guest's are dropped from its upload
+    /// and a guest's SetField of them, or of the whole image, is refused.
+    private static readonly string[] HostWrittenImageFields = ["addedBy", "paletteHex"];
+
+    private static bool IsHostWrittenImageField(string field)
+    {
+        if (field.Equals("image", StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (string name in HostWrittenImageFields)
+            if (field.Equals("image." + name, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonObject node, string name, out JsonNode? value)
+    {
+        foreach (var (key, child) in node)
+            if (key.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = child;
+                return true;
+            }
+        value = null;
+        return false;
+    }
+
+    private static void RemoveIgnoreCase(JsonObject node, string name)
+    {
+        foreach (string key in node.Select(p => p.Key).Where(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList()) node.Remove(key);
     }
 
     /// Cards, frames and stamps need a finite place and a size above 0; a comment a finite place.

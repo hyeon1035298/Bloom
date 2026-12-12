@@ -8,8 +8,8 @@ using Bloom.Core;
 namespace Bloom.Ui;
 
 /// The notices' sounds, made here (no sound files to ship): short sine notes with a soft attack and a ringing tail, one
-/// figure per kind — 진행 중 one note, 작업 완료 two rising, 승인 대기 the same note twice, 한도 two falling, 복구 three
-/// rising. Volume from 설정 > 알림 > 효과음; each figure is made once per volume.
+/// figure per kind — 진행 중 one note, 작업 완료 two rising, 승인 대기 the same note twice, 한도 two falling, a board's
+/// team chat message two quick rising, 복구 three rising. Volume from 설정 > 알림 > 효과음; each figure is made once per volume.
 internal static class Chimes
 {
     private const int Rate = 44100;
@@ -41,6 +41,7 @@ internal static class Chimes
         "done" => new[] { (783.99, 0.0), (1174.66, 0.11) }, // G5 → D6
         "waiting" => new[] { (880.0, 0.0), (880.0, 0.17) }, // A5 A5
         "limit" => new[] { (783.99, 0.0), (587.33, 0.15) }, // G5 → D5
+        "chat" => new[] { (987.77, 0.0), (1318.51, 0.08) }, // B5 → E6, quick
         _ => new[] { (659.25, 0.0), (783.99, 0.09), (1046.5, 0.18) }, // E5 G5 C6
     };
 

@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Board.Core;
+using Bloom.Board.Design;
 using Bloom.Board.Mcp;
 using Bloom.Core;
 
@@ -17,7 +18,8 @@ internal sealed partial class BoardMcpBackend
     public const int MaxPaletteColors = 64;
 
     /// An image copied or downloaded into the board's assets before the batch is made.
-    private sealed record PreparedAsset(string Sha256, string Extension, int Width, int Height);
+    /// A picture in the board's assets, with its colour strip made before the board's lock is taken.
+    private sealed record PreparedAsset(string Sha256, string Extension, int Width, int Height, List<string> Palette);
 
     /// Images are copied (assetPath) or downloaded (imageUrl) into the assets first, then every entry becomes one op of a
     /// single batch, or none does (an asset already copied stays: content-addressed, it is just unused).
@@ -160,6 +162,7 @@ internal sealed partial class BoardMcpBackend
             item.Image.Extension = asset.Extension;
             item.Image.OriginalWidth = asset.Width;
             item.Image.OriginalHeight = asset.Height;
+            item.Image.PaletteHex = asset.Palette;
             size = Fit(asset.Width, asset.Height, 480);
         }
         else throw new BoardMcpException("Unknown kind: " + n.Kind);
@@ -232,8 +235,9 @@ internal sealed partial class BoardMcpBackend
         {
             throw new BoardMcpException("Could not read the image: " + Path.GetFileName(path));
         }
-        var (w, h) = Dimensions(BoardAssets.AssetPath(dir, sha, extension));
-        return new PreparedAsset(sha, extension, w, h);
+        string file = BoardAssets.AssetPath(dir, sha, extension);
+        var (w, h) = Dimensions(file);
+        return new PreparedAsset(sha, extension, w, h, BoardImagePalette.Of(file));
     }
 
     private async Task<PreparedAsset> FetchAsync(string dir, string url, CancellationToken ct)
@@ -250,7 +254,7 @@ internal sealed partial class BoardMcpBackend
             Directory.CreateDirectory(BoardAssets.AssetsDir(dir));
             AtomicFile.WriteBytes(file, bytes, durable: false);
         }
-        return new PreparedAsset(sha, extension, w, h);
+        return new PreparedAsset(sha, extension, w, h, BoardImagePalette.Of(file));
     }
 
     /// The pixel size from the file's header (PNG, JPEG, GIF, WebP); 0 × 0 for other formats.

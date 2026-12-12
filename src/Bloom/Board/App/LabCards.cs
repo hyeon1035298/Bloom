@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Bloom.Board.Core;
+using Bloom.Board.Design;
 using Bloom.Board.Mcp;
 using Bloom.Core;
 using Bloom.Lab;
@@ -305,6 +306,7 @@ internal static class LabCards
             item.Image.Extension = extension;
             item.Image.OriginalWidth = w;
             item.Image.OriginalHeight = h;
+            item.Image.PaletteHex = BoardImagePalette.Of(BoardAssets.AssetPath(boardDir, sha, extension));
             (item.W, item.H) = Fit(w, h);
             return [item];
         }
