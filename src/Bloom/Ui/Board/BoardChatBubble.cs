@@ -29,7 +29,8 @@ internal sealed class BoardChatBubble : SmoothBorder, IDisposable
     private double dragFromX, dragFromWidth;
     private bool dragged, repaintQueued, disposed;
 
-    public BoardChatBubble(BoardUiState state)
+    /// `pictures`: the window's decoded pictures, for the chat's live cards (none: their pictures show as empty frames).
+    public BoardChatBubble(BoardUiState state, BoardLodCache? pictures = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         this.state = state;
@@ -40,7 +41,7 @@ internal sealed class BoardChatBubble : SmoothBorder, IDisposable
         Visibility = Visibility.Collapsed;
         Width = KeptWidth;
 
-        chat = new BoardChatPanel(state);
+        chat = new BoardChatPanel(state, pictures);
         gripMark = new SmoothBorder
         {
             Width = 3,

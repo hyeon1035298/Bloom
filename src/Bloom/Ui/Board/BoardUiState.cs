@@ -48,14 +48,16 @@ internal sealed record BoardRemoteCursor(string PeerId, string Nick, string Colo
 /// one stroke are joined, so a new press while the last trail still fades starts apart from it.
 internal sealed record BoardLaserDot(double WorldX, double WorldY, long CreatedMs, int Stroke);
 
-/// Drag-and-drop payload when dragging an AI or team chat bubble onto the board surface.
+/// Drag-and-drop payload when dragging an AI or team chat bubble onto the board surface. `SurfaceId` names the live card
+/// of the AI chat the bubble holds: that one moves to the board as a live card instead of becoming a note.
 internal sealed record BoardChatDragPayload(
     string MessageId,
     string Author,
     string Text,
     bool FromAi,
     string? SourceUrl = null,
-    string? MentionItemId = null)
+    string? MentionItemId = null,
+    string? SurfaceId = null)
 {
     public const string DragFormat = "Bloom.Board.ChatMessage";
 }
@@ -578,9 +580,11 @@ internal sealed class BoardUiState
 
     /// Single source of truth for dropping a chat bubble (AI or Team) or clicking [보드로 보내기].
     /// Dropped onto a card -> attaches a BoardPinComment to that card; dropped on empty board -> Sticky or Markdown card.
+    /// A live card of the AI chat moves to the board at the point wherever it is dropped (MoveChatSurfaceAt).
     public string DropChatMessageAt(BoardChatDragPayload payload, double worldX, double worldY, string? targetItemId = null)
     {
         ArgumentNullException.ThrowIfNull(payload);
+        if (payload.SurfaceId is { } surfaceId) return MoveChatSurfaceAt(surfaceId, worldX, worldY) ?? "";
         string text = (payload.Text ?? "").Trim();
         if (text.Length == 0) return "";
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -635,6 +639,27 @@ internal sealed class BoardUiState
         ApplyOps([Session.Ops.UpsertItem(sticky, batch)]);
         SetSelection([sticky.Id], sticky.Id);
         return sticky.Id;
+    }
+
+    /// A live card of the AI chat sent to the board: it becomes a live card at (worldX, worldY) as the user's own step
+    /// (one Ctrl+Z), its chat file keeps only the card's id (BoardUiChatStore.MoveToBoard), and the card is selected.
+    /// The card's id; null when the surface is gone or was moved already.
+    public string? MoveChatSurfaceAt(string surfaceId, double worldX, double worldY)
+    {
+        if (Session.IsClosed) return null;
+        string? id;
+        ApplyingOwnOps = true;
+        try
+        {
+            id = Manager.UiChat.MoveToBoard(BoardId, surfaceId, worldX, worldY);
+        }
+        finally
+        {
+            ApplyingOwnOps = false;
+        }
+        RefreshSnapshot();
+        if (id is not null) SetSelection([id], id);
+        return id;
     }
 
     public static Rect ComputeContentBounds(BoardDoc doc)

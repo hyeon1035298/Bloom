@@ -43,8 +43,18 @@ internal static class BoardPanelKit
     /// open), each one after the first (`nth`) a step down and right of the last so they do not cover one another.
     internal static Point SendTarget(BoardUiState state, DependencyObject from, int nth, string? mentionItemId = null)
     {
-        const double FallbackWidth = 960, FallbackHeight = 640, Step = 22, Cascade = 6, Beside = 24;
+        const double Step = 22, Cascade = 6, Beside = 24;
         if (state.FindLiveItem(mentionItemId) is { } named) return new Point(Math.Round(named.X + named.W + Beside), Math.Round(named.Y));
+        Rect sight = Sight(state, from);
+        double shift = (nth % Cascade) * Step;
+        return new Point(Math.Round(sight.X + (sight.Width / 2) - 110 + shift), Math.Round(sight.Y + (sight.Height / 2) - 70 + shift));
+    }
+
+    /// The part of the board in sight, in board coordinates: the window's board below its header, left of the chat while
+    /// that is open.
+    internal static Rect Sight(BoardUiState state, DependencyObject from)
+    {
+        const double FallbackWidth = 960, FallbackHeight = 640;
         double width = FallbackWidth, height = FallbackHeight;
         if (Window.GetWindow(from) is { } window && window.ActualWidth > 0 && window.ActualHeight > 0)
         {
@@ -53,9 +63,7 @@ internal static class BoardPanelKit
             width = Math.Max(200, (window.ActualWidth / scale) - (state.ChatOpen ? BoardChatBubble.KeptWidth + (Gap * 2) : 0));
             height = Math.Max(200, (window.ActualHeight / scale) - BoardHeaderBar.BarHeight);
         }
-        Point centre = state.Viewport.ScreenToWorld(new Point(width / 2, height / 2));
-        double shift = (nth % Cascade) * Step;
-        return new Point(Math.Round(centre.X - 110 + shift), Math.Round(centre.Y - 70 + shift));
+        return state.Viewport.ScreenToWorld(new Rect(0, 0, width, height));
     }
 
     // ── what the panels are built from ──────────────────────────────────────────────────────────

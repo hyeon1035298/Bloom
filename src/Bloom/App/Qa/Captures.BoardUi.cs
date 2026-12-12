@@ -30,7 +30,8 @@ namespace Bloom.App;
 /// typed in; a pen stroke across the card (board-ui-2-pen); 50%, 200% and 30% where the card is its picture
 /// (board-ui-3..5); a gallery card with every component (board-ui-6-gallery) and its local actions through a recorder
 /// (no browser, no clipboard); the first scene in 기본 and 이슬, dark and light (board-ui-7-*); the PNG export
-/// (board-ui-8-export). What each step found is in board-ui.txt.
+/// (board-ui-8-export); then the AI chat's live card and an external agent's card on a second board
+/// (Captures.BoardUiChat.cs, board-ui-9..12). What each step found is in board-ui.txt.
 internal static partial class Captures
 {
     private const string BasicCatalog = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
@@ -199,6 +200,12 @@ internal static partial class Captures
             state.ApplyOps([state.Session.Ops.DeleteItem(galleryId)]);
             log.AppendLine($"gallery deleted: hosted {surface.UiLayer.Count}, views {cards.CardIds.Count}");
             window.Close();
+
+            // the AI chat's live card and an external agent's waiting card, in the look the run started with
+            settings.UiStyle = style;
+            Theme.Apply(settings.Theme);
+            UiStyle.RaiseChanged();
+            await BoardUiChatScreens(host, dir, log);
         }
         catch (Exception e)
         {

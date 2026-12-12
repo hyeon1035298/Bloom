@@ -126,7 +126,7 @@ internal sealed class BoardWindow : Window, IStyled
         markupPainter = new BoardMarkupPainter();
         surface = new WpfBoardSurface(state, cardPainter, markupPainter, lodCache);
         inlineEditor = new BoardInlineEditor(state);
-        chatBubble = new BoardChatBubble(state);
+        chatBubble = new BoardChatBubble(state, lodCache);
         workFloat = new BoardWorkCardFloat(state, surface, inlineEditor, () => chatBubble.Room);
         uiCards = new BoardUiCards(state, surface.UiLayer, lodCache);
 
@@ -833,6 +833,7 @@ internal sealed class BoardWindow : Window, IStyled
         {
             if (inlineEditor.IsEditing) inlineEditor.CommitAndClose();
             uiCards.Flush();
+            chatBubble.Panel.FlushSurfaces();
             headerBar.CommitPendingEdit();
             documentView.CommitPending();
         }

@@ -23,9 +23,10 @@ namespace Bloom.Ui.Board;
 /// [AI 작업 실행 취소] per batch it made; the tool it is calling only on the status line) and a composer that sends the
 /// cards sent with AI에게 보내기 or the selected ones along; the
 /// 팀 tab is the chat kept with a shared board, with @card mentions. A bubble can go onto the board: by its 보드로 보내기
-/// button (to the middle of what is in sight) or dragged there (BoardChatDragPayload). BoardManager and its AI raise
-/// their events on whatever thread did the work, so every handler here only posts to the dispatcher.
-internal sealed class BoardChatPanel : Border, IDisposable
+/// button (to the middle of what is in sight) or dragged there (BoardChatDragPayload). A line of the board AI's that
+/// points to a live card holds it live (BoardChatPanel.Surfaces.cs). BoardManager and its AI raise their events on
+/// whatever thread did the work, so every handler here only posts to the dispatcher.
+internal sealed partial class BoardChatPanel : Border, IDisposable
 {
     private const string AiKey = "ai", TeamKey = "team";
 
@@ -72,10 +73,12 @@ internal sealed class BoardChatPanel : Border, IDisposable
     private double bubbleMaxWidth = MinBubbleWidth;
     private bool active, running, starting, mentionDismissed, disposed;
 
-    public BoardChatPanel(BoardUiState state)
+    /// `pictures`: the window's decoded pictures, for the live cards in the AI tab.
+    public BoardChatPanel(BoardUiState state, BoardLodCache? pictures = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         this.state = state;
+        this.pictures = pictures;
         boardId = state.BoardId;
         running = state.Manager.Ai.ActiveOn(boardId) is not null;
 
@@ -255,6 +258,9 @@ internal sealed class BoardChatPanel : Border, IDisposable
         state.Manager.Ai.ToolUsed += OnAiTool;
         state.Manager.Ai.UndoAvailable += OnAiUndo;
         state.Manager.Ai.RunChanged += OnAiRun;
+        state.Manager.UiChat.Changed += OnUiChatChanged;
+        state.Manager.UiEvents.StateChanged += OnUiActionState;
+        state.SnapshotChanged += OnBoardChanged;
 
         PaintMentionCard();
         UpdateContext();
@@ -277,14 +283,16 @@ internal sealed class BoardChatPanel : Border, IDisposable
         SyncTab();
     }
 
-    /// The chat window is `width` wide now: the message bubbles may be as wide as its share of that, and the loaded
-    /// conversations are drawn again when that moved.
+    /// The chat window is `width` wide now: the message bubbles may be as wide as its share of that, a live card's bubble
+    /// takes the row but its 보드로 보내기 button, and the loaded conversations are drawn again when that moved.
     public void SetWidth(double width)
     {
         if (disposed) return;
         double next = Math.Max(MinBubbleWidth, Math.Round((width - FeedSides) * BubbleShare));
-        if (Math.Abs(next - bubbleMaxWidth) < 1) return;
+        double live = Math.Max(MinSurfaceWidth, Math.Round(width - FeedSides - SurfaceSendRoom));
+        if (Math.Abs(next - bubbleMaxWidth) < 1 && Math.Abs(live - surfaceWidth) < 1) return;
         bubbleMaxWidth = next;
+        surfaceWidth = live;
         if (ai.Loaded) Render(ai, keepPlace: true);
         if (team.Loaded) Render(team, keepPlace: true);
     }
@@ -294,6 +302,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
     {
         if (disposed) return;
         colors = BoardCanvasColors.FromTheme();
+        RestyleSurfaces();
         if (ai.Loaded) Render(ai, keepPlace: true);
         if (team.Loaded) Render(team, keepPlace: true);
         PaintMentionCard();
@@ -304,7 +313,11 @@ internal sealed class BoardChatPanel : Border, IDisposable
     public void Dispose()
     {
         if (disposed) return;
+        DisposeSurfaces(); // first: what is typed in them is written while the pane still stands
         disposed = true;
+        state.Manager.UiChat.Changed -= OnUiChatChanged;
+        state.Manager.UiEvents.StateChanged -= OnUiActionState;
+        state.SnapshotChanged -= OnBoardChanged;
         state.SelectionChanged -= OnSelectionChanged;
         state.AiContextChanged -= OnSelectionChanged;
         state.AiBoxFocusRequested -= OnAiBoxFocusRequested;
@@ -401,6 +414,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
             else if (e.State == BoardAiRunState.Stopped) Note(ai, Tr("AI 작업을 중지했습니다.", "The AI task was stopped."));
             UpdateAiSend();
             UpdateStatus();
+            SyncSurfaceAgents();
         });
     }
 
@@ -542,6 +556,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
             Note(feed, Tr("대화 기록을 지우지 못했습니다. 다시 시도가 필요합니다.", "Could not clear the conversation. Please try again."));
             return;
         }
+        if (feed.IsAi) DisposeSurfaces(); // their lines are gone
         feed.All.Clear();
         feed.Ids.Clear();
         feed.FirstShown = 0;
@@ -667,9 +682,9 @@ internal sealed class BoardChatPanel : Border, IDisposable
         feed.Stack.Children.Add(feed.IsAi ? AiRow(message, head, when) : TeamRow(message, head, when));
     }
 
-    /// In the AI stream the answers and the undo notices are one side, the prompts the other.
+    /// In the AI stream the answers, the undo notices and the live cards are one side, the prompts the other.
     private static bool AiSide(BoardChatMessage message) =>
-        message.AuthorId is BoardAiCoordinator.AiAuthorId or BoardAiCoordinator.UndoAuthorId;
+        message.AuthorId is BoardAiCoordinator.AiAuthorId or BoardAiCoordinator.UndoAuthorId or BoardAiCoordinator.UiAuthorId;
 
     private static DateTime TimeOf(long unixMs)
     {
@@ -761,7 +776,8 @@ internal sealed class BoardChatPanel : Border, IDisposable
     };
 
     /// A bubble that can go onto the board: dragged there once the pointer has moved past DragThreshold (a press
-    /// that moves less stays a click for the chips inside), or by its right-click menu.
+    /// that moves less stays a click for the chips inside), or by its right-click menu. A live card's bubble passes its
+    /// title line here, so its controls keep their own presses and drags; what is typed in it is written before it goes.
     private void MakeDraggable(FrameworkElement bubble, BoardChatDragPayload payload)
     {
         Point? pressed = null;
@@ -780,6 +796,7 @@ internal sealed class BoardChatPanel : Border, IDisposable
             if ((e.GetPosition(bubble) - from).Length <= DragThreshold) return;
             pressed = null;
             e.Handled = true;
+            if (payload.SurfaceId is { } surfaceId) FlushSurface(surfaceId);
             try
             {
                 DragDrop.DoDragDrop(bubble, new DataObject(BoardChatDragPayload.DragFormat, payload), DragDropEffects.Copy);
@@ -791,23 +808,27 @@ internal sealed class BoardChatPanel : Border, IDisposable
         };
         bubble.MouseRightButtonUp += (_, e) =>
         {
-            menu.Open(
-            [
-                new ActionItem { Title = Tr("보드로 보내기", "Send to board"), Glyph = G.NewWindow, Run = () => SendToBoard(payload) },
-                new ActionItem { Title = Tr("복사", "Copy"), Glyph = G.Copy, Run = () => Launch.Copy(payload.Text) },
-            ]);
+            var send = new ActionItem { Title = Tr("보드로 보내기", "Send to board"), Glyph = G.NewWindow, Run = () => SendToBoard(payload) };
+            menu.Open(payload.SurfaceId is null
+                ? [send, new ActionItem { Title = Tr("복사", "Copy"), Glyph = G.Copy, Run = () => Launch.Copy(payload.Text) }]
+                : [send]);
             e.Handled = true;
         };
     }
 
     /// [보드로 보내기]: the message becomes a card beside the one it names, else near the middle of the part of the
-    /// board in sight.
+    /// board in sight; a live card moves to a free place there.
     private void SendToBoard(BoardChatDragPayload payload)
     {
         if (disposed) return;
-        Point at = BoardPanelKit.SendTarget(state, this, sendCount++, payload.MentionItemId);
         try
         {
+            if (payload.SurfaceId is { } surfaceId)
+            {
+                SendSurfaceToBoard(surfaceId);
+                return;
+            }
+            Point at = BoardPanelKit.SendTarget(state, this, sendCount++, payload.MentionItemId);
             state.DropChatMessageAt(payload, at.X, at.Y);
         }
         catch (Exception e) when (e is ObjectDisposedException or KeyNotFoundException or IOException or UnauthorizedAccessException)
@@ -863,6 +884,12 @@ internal sealed class BoardChatPanel : Border, IDisposable
         if (message.AuthorId == BoardAiCoordinator.UndoAuthorId)
         {
             panel.Children.Add(UndoCard(message));
+            return panel;
+        }
+
+        if (BoardUiChatStore.SurfaceIdOf(message) is { } surfaceId)
+        {
+            panel.Children.Add(SurfaceSlot(surfaceId));
             return panel;
         }
 
