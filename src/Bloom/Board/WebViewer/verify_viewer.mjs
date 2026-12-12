@@ -11,6 +11,9 @@
 //   5. live cards: the A2UI vectors (Board/A2ui/Vectors, the same files the C# tests run) against the core inside
 //      viewer.html in Node, then a live card drawn for an edit link (its writes sealed as SetField ui.data, typed
 //      text kept over a change from the host) and a view link (values follow, nothing is sent).
+//   6. the floating panels as Bloom's board has them: the work card beside the selection (its side, hidden while the
+//      board is dragged or zoomed, clear of the chat) and the chat window (opened and closed, its width dragged within
+//      its range and kept in the browser, kept in the document view).
 // usage: node verify_viewer.mjs [--shots <folder>]     (screenshots go to the folder, default: the OS temp folder)
 // needs: puppeteer-core and ws (see verify_lib.mjs), and a Chrome or Edge (CHROME_PATH to name one).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
@@ -209,6 +212,7 @@ async function openChat(page) {
   await page.waitForFunction(() => document.querySelector(".msgs").checkVisibility() && document.querySelectorAll(".bub").length > 0);
   await sleep(120);
 }
+const closeChat = (page) => page.click('.chatw button[aria-label="채팅 닫기"]');
 async function sendChatLine(page, text) { await page.click(".dfoot input"); await page.type(".dfoot input", text); await page.keyboard.press("Enter"); }
 /** Drags the chat bubble `mid` to a screen point; reports what the page showed just before the drop. */
 async function dragBubble(page, mid, to, opts = {}) {
@@ -294,7 +298,7 @@ function collect() {
     }
   }
   // the floating pieces of the screen must not sit on each other
-  const floats = [...document.querySelectorAll(".isle, .dockp, header.hd, .pop, .toast")].filter(shown);
+  const floats = [...document.querySelectorAll(".isle, .workc, .chatw, header.hd, .pop, .toast")].filter(shown);
   for (let i = 0; i < floats.length; i++) for (let j = i + 1; j < floats.length; j++) {
     const a = floats[i].getBoundingClientRect(), b = floats[j].getBoundingClientRect();
     if (floats[i].contains(floats[j]) || floats[j].contains(floats[i])) continue;
@@ -310,7 +314,7 @@ function collect() {
       const top = document.elementsFromPoint(x + w * k, y + h / 2).find((e) => e === el || paints(e));
       if (!top || !(top === el || el.contains(top) || top.contains(el))) return;
     }
-    const home = el.closest(".card, .dockp, .gcard, header.hd, .isle, .pop, .gb, .gh, .bub");
+    const home = el.closest(".card, .workc, .chatw, .gcard, header.hd, .isle, .pop, .gb, .gh, .bub");
     if (home && !rotated(el) && !el.closest("[data-art]")) { const b = home.getBoundingClientRect(); if (r.left < b.left - 1.5 || r.right > b.right + 1.5 || r.top < b.top - 1.5 || r.bottom > b.bottom + 1.5) out.spill.push(`${name(el)}  out of ${home.className || home.tagName}  "${text.slice(0, 36)}"`); }
     const c = rgba(color);
     out.texts.push({ text: text.slice(0, 36), at: name(el), x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), color: [c[0], c[1], c[2], c[3] * opacityOf(el)], kind,
@@ -531,8 +535,8 @@ try {
     ok("[view link] approved: the snapshot sealed with AAD \"<boardId>:snapshot\" opens in WebCrypto and all cards are drawn", snap === 1 && (await page.evaluate(() => document.querySelectorAll(".card").length)) === B.count,
       `${B.count} cards, kinds: ` + (await page.evaluate(() => [...new Set([...document.querySelectorAll(".card")].map((c) => c.dataset.kind))].join(" "))));
     const head = await page.evaluate(() => ({ title: document.querySelector(".hd .ttl").textContent, lock: document.querySelector(".hd .e2e").textContent, role: document.querySelector(".hd .badge").textContent, tools: [...document.querySelectorAll(".tools .tool")].map((b) => b.dataset.tool).join(" "), ro: document.querySelector(".tools .lock")?.textContent,
-      h: document.querySelector("header.hd").getBoundingClientRect().height, dock: document.querySelector(".dockp").getBoundingClientRect().width, zoom: document.querySelector(".zv").textContent }));
-    ok("[view link] header 40px, lock pill 종단간 암호화, badge 보기, dock 304px, tools select and hand only", head.h === 40 && head.lock === "종단간 암호화" && head.role === "보기" && head.dock === 304 && head.tools === "select hand" && head.ro === "보기 전용" && head.title === "여름 시즌 브랜딩 시안", JSON.stringify(head));
+      h: document.querySelector("header.hd").getBoundingClientRect().height, dock: !!document.querySelector(".dockp"), work: document.querySelector(".workc").hidden, zoom: document.querySelector(".zv").textContent }));
+    ok("[view link] header 40px, lock pill 종단간 암호화, badge 보기, no dock and no work card with nothing selected, tools select and hand only", head.h === 40 && head.lock === "종단간 암호화" && head.role === "보기" && !head.dock && head.work && head.tools === "select hand" && head.ro === "보기 전용" && head.title === "여름 시즌 브랜딩 시안", JSON.stringify(head));
     // the 10.5 MB picture: two sealed chunks, each asked for with the ticket, then checked against its SHA-256 name
     const chunks = host.http.filter((h) => h.url.startsWith(`/blob/${B.hero}/`));
     const heroImg = await page.evaluate((id) => { const i = document.querySelector(`.card[data-id="${id}"] img`); return { w: i.naturalWidth, h: i.naturalHeight, src: i.src.slice(0, 5) }; }, B.ids.img);
@@ -540,7 +544,7 @@ try {
       chunks.length === 2 && chunks.every((c, i) => c.status === 200 && c.url.startsWith(`/blob/${B.hero}/${i}?`) && c.headers["x-bloom-ticket"] === me.ticket && c.url.includes("t=" + host.viewToken) && c.url.includes("cid=" + me.id)) && heroImg.w === 1920 && heroImg.h === 1830 && heroImg.src === "blob:",
       `${chunks.length} chunks of ${B.blobs.get(B.hero).length} bytes, picture ${heroImg.w}x${heroImg.h}`);
     if (B.font) ok("[view link] a board font file is opened and used under the CSP (FontFace from bytes)", await page.evaluate((n) => document.fonts.check(`16px "${n}"`) && [...document.fonts].some((f) => f.family.replace(/"/g, "") === n && f.status === "loaded"), "bloom-" + B.font.slice(0, 16)));
-    // the work card dock
+    // the work card beside the selection
     await page.mouse.click(...Object.values(await rectOf(page, `.card[data-id="${B.ids.color}"] .chead`)).slice(4, 6));
     await page.waitForFunction((id) => document.querySelector(`.card[data-id="${id}"]`).classList.contains("sel"), {}, B.ids.color);
     await qa(page, "04-board-workcard-dark", "dark");
@@ -611,7 +615,7 @@ try {
     await page.click("header.hd > button.ib"); // to the light screen
     await calm(page);
     await qa(page, "07-board-chat-light", "light");
-    await page.click('.dockp [data-tab="work"]');
+    await closeChat(page);
     await page.mouse.click(...Object.values(await rectOf(page, `.card[data-id="${B.ids.color}"] .chead`)).slice(4, 6));
     await qa(page, "08-board-workcard-light", "light");
     host.revoke(me.id);
@@ -802,7 +806,7 @@ try {
     await page.click("header.hd > button.ib");
     await qa(page, "19-doc-light", "light");
     await page.click('.hd [data-view="board"]');
-    await page.click('.dockp [data-tab="work"]');
+    await closeChat(page);
     await page.mouse.click(...Object.values(await rectOf(page, `.card[data-id="${B.ids.md}"] .chead`)).slice(4, 6));
     await qa(page, "20-edit-board-workcard-light", "light");
     // the connection drops and comes back
@@ -813,14 +817,154 @@ try {
     await page.waitForFunction(() => document.querySelector(".hd .e2e").textContent === "종단간 암호화", { timeout: 15000 });
     await sleep(400);
     me = host.only();
-    await page.click('.dockp [data-tab="chat"]');
-    await sleep(200);
+    await openChat(page);
     await sendChatLine(page, "다시 연결되었습니다");
     const again = await until(() => host.kept(me.id, "chat")[0], "a chat frame after the reconnect");
     ok("[edit link] a dropped connection is shown, then rejoined with a new id, and frames are sealed for the new id", /연결이 끊어졌습니다/.test(banner || "") && me.id !== oldId && again.body.authorId === me.id && (await page.evaluate(() => document.querySelectorAll(".card").length)) >= B.count, `banner "${banner}"`);
     const refused = host.frames.filter((f) => !f.kept);
     ok("[edit link] the host kept every frame this page sent (sender-bound labels, actor ids, clock range)", refused.length === 0, refused.map((f) => `${f.channel}: ${f.reason}`).join(", ") || `${host.frames.length} frames, ${new Set(host.frames.filter((f) => f.envelope).map((f) => f.envelope.subarray(1, 13).toString("hex"))).size} distinct nonces`);
     quiet("edit link", host, log, host.key);
+    await page.close();
+  });
+
+  /* F. the floating panels as Bloom's board has them: the work card beside the selection, the chat window and its width */
+  await scenario("panels", async () => {
+    const host = await startHost(html, { pin: null, requireApproval: false });
+    hosts.push(host);
+    const B = host.board, link = host.link("edit"), { page, log } = await openGuest(browser, host, link, "dark");
+    await joinAs(page, "지안");
+    await waitLive(page, B.count);
+    const panels = () => page.evaluate(() => {
+      const box = (el) => { if (!el || el.hidden || getComputedStyle(el).visibility === "hidden") return null; const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height }; };
+      return { work: box(document.querySelector(".workc")), chat: box(document.querySelector(".chatw")), sel: box(document.querySelector(".card.sel")), plate: box(document.querySelector(".plate")), vw: innerWidth, vh: innerHeight,
+        pressed: document.querySelector("header.hd > button.tgl:last-child").getAttribute("aria-pressed"), dock: !!document.querySelector(".dockp"), empty: document.body.innerText.includes("카드를 선택하면"),
+        kept: localStorage.getItem("bloom.board.chatWidth") };
+    });
+    /** Bloom's placement rule (BoardWorkCardFloat.Where), in page pixels. */
+    const where = (q) => {
+      const s = q.sel, P = q.plate, w = q.work.w, hh = q.work.h, right = P.right - 12 - (q.chat ? q.chat.w + 12 : 0), bottom = P.bottom - 76;
+      const top = Math.min(Math.max(s.top, P.top + 12), Math.max(P.top + 12, bottom - hh));
+      if (s.right + 12 + w <= right) return { x: s.right + 12, y: top, side: "right" };
+      if (s.left - 12 - w >= P.left + 12) return { x: s.left - 12 - w, y: top, side: "left" };
+      const x = Math.min(Math.max(s.left, P.left + 12), Math.max(P.left + 12, right - w));
+      if (s.bottom + 12 + hh <= bottom) return { x, y: s.bottom + 12, side: "below" };
+      if (s.top - 12 - hh >= P.top + 12) return { x, y: s.top - 12 - hh, side: "above" };
+      return { x, y: top, side: "clamped" };
+    };
+    const placed = (q) => { if (!q.work || !q.sel) return null; const w = where(q); return Math.abs(q.work.left - w.x) <= 1 && Math.abs(q.work.top - w.y) <= 1 && w.side; };
+    const inside = (q) => q.work.left >= q.plate.left + 11 && q.work.right <= q.plate.right - 11 && q.work.top >= q.plate.top + 11 && q.work.bottom <= q.plate.bottom - 75;
+    const apart = (a, b) => !a || !b || Math.min(a.right, b.right) - Math.max(a.left, b.left) <= 0 || Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) <= 0;
+    const say = (q) => JSON.stringify({ work: q.work && [q.work.left, q.work.top, q.work.w, q.work.h].map(Math.round), sel: q.sel && [q.sel.left, q.sel.top, q.sel.right, q.sel.bottom].map(Math.round), chat: q.chat && [q.chat.left, q.chat.top, q.chat.w, q.chat.bottom].map(Math.round) });
+    /** A card fully in sight whose right side has room for the work card ("right"), or only its left ("left"); a spot on it to press. */
+    const pick = (side, chatRoom = 0) => page.evaluate((side, chatRoom) => {
+      const p = document.querySelector(".plate").getBoundingClientRect();
+      for (const c of document.querySelectorAll(".card")) {
+        const r = c.getBoundingClientRect();
+        if ((c.getAttribute("style") || "").includes("rotate") || r.left < p.left + 12 || r.top < p.top + 12 || r.right > p.right - 12 - chatRoom || r.bottom > p.bottom - 90) continue;
+        const right = r.right + 12 + 304 <= p.right - 12 - chatRoom, left = r.left - 12 - 304 >= p.left + 12;
+        if (side === "right" ? !right : right || !left) continue;
+        for (const [x, y] of [[r.left + 14, r.top + 8], [r.left + r.width / 2, r.top + 8], [r.left + 14, r.bottom - 8]]) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && hit.closest(".card") === c && !hit.closest("button, a, input, textarea, [data-a2i], [data-act], .pinc, .stampv")) return { id: c.dataset.id, x: Math.round(x), y: Math.round(y) };
+        }
+      }
+      return null;
+    }, side, chatRoom);
+    const press = async (spot) => { await page.mouse.click(spot.x, spot.y); await page.waitForFunction((id) => document.querySelector(`.card[data-id="${id}"]`).classList.contains("sel") && !document.querySelector(".workc").hidden && getComputedStyle(document.querySelector(".workc")).visibility !== "hidden", {}, spot.id); await sleep(60); };
+
+    const none = await panels();
+    ok("[panels] no dock and no empty panel: with nothing selected there is no work card", !none.dock && !none.empty && !none.work && !none.chat && none.pressed === "false" && Math.round(none.plate.w) === 1440, `board ${Math.round(none.plate.w)} px wide`);
+    const r1 = await pick("right");
+    await press(r1);
+    const q1 = await panels();
+    ok("[panels] a selected card with room on its right gets the 304 px work card there, top level with the card, inside the board and above the tool pill",
+      q1.work && q1.work.w === 304 && placed(q1) === "right" && Math.abs(q1.work.left - (q1.sel.right + 12)) <= 1 && inside(q1), say(q1));
+    await qa(page, "27-panels-workcard-dark", "dark");
+    // a drag on the board hides it until the drag ends; then it is beside the card where the view put it
+    const spot = await openPoint(page, 60, 60);
+    await page.mouse.move(spot.x, spot.y); await page.mouse.down(); await page.mouse.move(spot.x - 30, spot.y + 20, { steps: 6 });
+    const mid = await panels();
+    await page.mouse.up();
+    await sleep(60);
+    const q2 = await panels();
+    ok("[panels] while the board is dragged the work card is hidden; let go, it is beside the card again where the pan put it",
+      !mid.work && q2.work && placed(q2) && Math.abs(q2.sel.left - q1.sel.left + 30) <= 1 && Math.abs(q2.sel.top - q1.sel.top - 20) <= 1, `${say(mid)} → ${say(q2)}`);
+    // a wheel pan: it follows at once
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.wheel({ deltaY: 40 });
+    await sleep(60);
+    const q3 = await panels();
+    ok("[panels] a wheel pan moves the work card with the card", q3.work && placed(q3) && Math.abs(q3.sel.top - q2.sel.top + 40) <= 1, say(q3));
+    // a zoom: hidden until the zoom has been still a moment
+    await page.keyboard.down("Control"); await page.mouse.wheel({ deltaY: -120 }); await page.keyboard.up("Control");
+    await sleep(40);
+    const zooming = await panels();
+    await sleep(400);
+    const q4 = await panels();
+    ok("[panels] a zoom hides the work card, and once the zoom is still it is placed beside the card again", !zooming.work && q4.work && !!placed(q4) && inside(q4), `${say(zooming)} → ${say(q4)}`);
+    await page.click('button[aria-label="화면에 맞추기"]');
+    await sleep(450);
+    const l1 = await pick("left");
+    if (l1) {
+      await press(l1);
+      const q5 = await panels();
+      ok("[panels] a card with no room on its right gets the work card on its left", q5.work && placed(q5) === "left" && Math.abs(q5.work.right - (q5.sel.left - 12)) <= 1 && inside(q5), say(q5));
+    }
+    await page.keyboard.press("Escape");
+    await sleep(60);
+    ok("[panels] Escape lets go of the card and the work card goes", !(await panels()).work);
+    // the chat window: opened by the header button, closed by its own
+    await page.click("header.hd > button.tgl:last-child");
+    await page.waitForSelector(".chatw", { visible: true });
+    const c1 = await panels();
+    ok("[panels] 채팅 opens a window 12 px from the header, the right edge and above the tool pill, 360 px wide at first",
+      c1.chat && c1.pressed === "true" && c1.chat.top === c1.plate.top + 12 && c1.chat.right === c1.vw - 12 && c1.chat.bottom === c1.plate.bottom - 76 && c1.chat.w === 360 && c1.kept === null, say(c1));
+    const r2 = await pick("right", c1.chat.w + 12);
+    await press(r2);
+    const c2 = await panels();
+    ok("[panels] with the chat open the work card keeps clear of it, inside the board", c2.work && placed(c2) && apart(c2.work, c2.chat) && inside(c2), say(c2));
+    await qa(page, "28-panels-chat-workcard-dark", "dark");
+    await page.click("header.hd > button.ib");
+    await qa(page, "29-panels-chat-workcard-light", "light");
+    await page.click("header.hd > button.ib");
+    await closeChat(page);
+    await sleep(60);
+    const c3 = await panels();
+    ok("[panels] the chat's close button closes it and the header button shows it closed", !c3.chat && c3.pressed === "false" && c3.work && placed(c3), say(c3));
+    // the width: dragged by the left edge between 300 and 640, never leaving less than 240 px of the board, kept in this browser
+    await page.click("header.hd > button.tgl:last-child");
+    await page.waitForSelector(".chatw", { visible: true });
+    const pull = async (toX) => { const g = await rectOf(page, ".cgrip"); await page.mouse.move(g.cx, g.cy); await page.mouse.down(); await page.mouse.move(toX, g.cy, { steps: 8 }); await page.mouse.up(); await sleep(60); return (await panels()).chat.w; };
+    const wide = await pull(2), narrow = await pull(1438);
+    await page.setViewport({ width: 800, height: 900, deviceScaleFactor: 1 });
+    await sleep(200);
+    const small = await pull(2);
+    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+    await sleep(200);
+    const g0 = await rectOf(page, ".cgrip"), w0 = (await panels()).chat.w;
+    const set = await pull(Math.round(g0.cx - (452 - w0)));
+    const kept = (await panels()).kept;
+    ok("[panels] the chat's left edge drags it 640 px wide at most and 300 px at least, and on an 800 px window no wider than leaves 240 px of the board",
+      wide === 640 && narrow === 300 && small === 800 - 24 - 240 && set === 452 && kept === "452", `${wide}, ${narrow}, ${small} on 800 px, then ${set} kept as ${kept}`);
+    // the document view keeps the chat, down to the bottom
+    await page.click('.hd [data-view="doc"]');
+    await page.waitForFunction(() => document.querySelector(".docv").checkVisibility());
+    await sleep(60);
+    const d1 = await panels();
+    ok("[panels] the document view keeps the chat window, 12 px from the bottom, and shows no work card", d1.chat && d1.chat.bottom === d1.vh - 12 && d1.chat.w === 452 && !d1.work, say(d1));
+    await qa(page, "30-panels-doc-chat-dark", "dark", 40); // the chat covers part of the page
+    // the page opened again: the width is still there
+    await page.goto("about:blank");
+    await page.goto(link);
+    await page.waitForSelector("#nick");
+    await page.$eval("#nick", (i) => { i.value = ""; });
+    await joinAs(page, "지안");
+    await waitLive(page, B.count);
+    await page.click("header.hd > button.tgl:last-child");
+    await page.waitForSelector(".chatw", { visible: true });
+    const again = await panels();
+    ok("[panels] opened again in this browser, the chat comes back at the width it was let go at", again.chat && again.chat.w === 452, say(again));
+    quiet("panels", host, log, host.key);
     await page.close();
   });
 
@@ -899,6 +1043,13 @@ try {
     await page.evaluate(() => document.querySelector(".docv .blk .a2").closest(".blk").scrollIntoView({ block: "start" })); // the document view scrolls; the card is near its end
     await qa(page, "26-live-card-doc-light", "light", 20);
     await page.click('.hd [data-view="board"]');
+    await page.waitForFunction(() => document.querySelector(".plate").checkVisibility());
+    // its work card: who made it and when it changed, as Bloom's says
+    await tap(page, `${card} .lhead`);
+    await page.waitForSelector(".workc .kv", { visible: true });
+    const rows = await page.evaluate(() => [...document.querySelectorAll(".workc .kv")].map((k) => k.textContent));
+    ok("[live card] selected, it gets the work card beside it with 만든 곳 보드 AI and 바뀐 때", rows.includes("만든 곳보드 AI") && rows.some((r) => /^바뀐 때(방금|\d+분 전)$/.test(r)), rows.join(" | "));
+    await page.keyboard.press("Escape");
     // the view link: every control is off, and pressing one sends nothing
     const v1 = await look(viewer.page);
     await viewer.page.click('button[aria-label="화면에 맞추기"]');
@@ -1048,7 +1199,7 @@ try {
     ok("[hardening] an inbound message that says mine: true is still drawn as someone else's (a guest's and the host's)", chat.mine.every((m) => m === false), `drawn as mine: ${chat.mine.join(", ")}`);
     ok("[hardening] an inbound message dated ten days ahead or in 1970 is placed within five minutes of now, and direction marks and control characters are taken out of its text",
       chat.text === "시안 B도 함께 검토 바랍니다" && !chat.days.some((d) => d === chat.farDay || /19\d\d/.test(d)), `days shown: ${chat.days.join(", ")}; text "${chat.text}"`);
-    await page.click('.dockp [data-tab="work"]');
+    await closeChat(page);
     host.fromGhost(ghost, "lease", { itemId: B.ids.md, lease: { actorId: ghost, nickname: "도윤", leaseUntilUtcMs: Date.now() + 3600000 } });
     await page.waitForFunction((id) => !!document.querySelector(`.card[data-id="${id}"] .lease`), {}, B.ids.md);
     const leaseChip = await page.evaluate((id) => document.querySelector(`.card[data-id="${id}"] .lease`).textContent, B.ids.md);
@@ -1085,8 +1236,8 @@ try {
     await page.waitForSelector(`.card[data-id="${pin}"]`);
     await (await page.createCDPSession()).send("Page.setDownloadBehavior", { behavior: "deny" }); // nothing is written to this PC's download folder
     await page.mouse.click(...Object.values(await rectOf(page, `.card[data-id="${pin}"] .pthumb`)).slice(4, 6));
-    await page.waitForSelector(".dockp .rowb .btn.raised");
-    await page.click(".dockp .rowb .btn.raised");
+    await page.waitForSelector(".workc .rowb .btn.raised", { visible: true });
+    await page.click(".workc .rowb .btn.raised");
     const blobTypes = await until(async () => { const list = await page.evaluate(() => window.__blobs); return list.some((b) => b.size === svg.length) && list; }, "the SVG's blob: URL");
     ok("[hardening] an .svg file's blob: URL is application/octet-stream (never image/svg+xml), while the board's pictures keep image/png and image/bmp",
       blobTypes.find((b) => b.size === svg.length).type === "application/octet-stream" && !blobTypes.some((b) => /svg|html|xml/i.test(b.type)) && blobTypes.some((b) => b.type === "image/png") && blobTypes.some((b) => b.type === "image/bmp") && !(await page.evaluate(() => window.__svgRan)),
@@ -1097,6 +1248,8 @@ try {
     // 6. moving a card as Bloom's board does: its frame, and the stroke, stamp and comment stuck to it, in one batch
     const frameCount = () => page.evaluate((id) => document.querySelector(`.layer > div[data-id="${id}"] .ftag span`)?.textContent || "", B.ids.frame);
     const dragCard = async (id, sdx, sdy, grab) => {
+      await page.keyboard.press("Escape"); // the work card of the card moved last would cover the next one
+      await sleep(60);
       const g = await geom(page), box = await rectOf(page, `.card[data-id="${id}"]`), from = { x: Math.round(box.x + grab[0] * g.zoom), y: Math.round(box.y + box.h - grab[1] * g.zoom) }, n0 = host.kept(me.id, "op").length;
       const at = await page.evaluate((x, y) => { const el = document.elementFromPoint(x, y), card = el && el.closest(".card"); return card && !el.closest("button, a, [data-act]") ? card.dataset.id : null; }, from.x, from.y);
       if (at !== id) throw new Error(`the grab point (${from.x}, ${from.y}) is not on the card: ${at}`);

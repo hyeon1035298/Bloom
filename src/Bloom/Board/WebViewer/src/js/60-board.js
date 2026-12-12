@@ -1,6 +1,6 @@
 // The board: viewport (pan, zoom), frames, links, the nine kinds of card, and the markup drawn over them.
 const U = {
-  theme: "dark", tool: "select", view: "board", markup: true, dockOpen: true, dockTab: "work",
+  theme: "dark", tool: "select", view: "board", markup: true, chatOpen: false,
   pan: { x: 0, y: 0 }, zoom: 1, sel: null, openPin: null, composer: null, stampKind: "approve", space: false,
   filter: new Map(),   // image card id → Normal | ValueL | Protan | Deutan | Tritan | FlipH | FlipV (this screen only)
   cmp: new Map(),      // compare card id → { ratio, diff } (this screen only until an editor lets go of the knob)
@@ -53,6 +53,7 @@ function applyView(animate) {
   D.grid.style.backgroundSize = `${cell}px ${cell}px`;
   D.grid.style.backgroundPosition = `${U.pan.x - cell / 2 + 4 * U.zoom}px ${U.pan.y - cell / 2 + 4 * U.zoom}px`;
   if (D.zoomLabel) D.zoomLabel.textContent = Math.round(U.zoom * 100) + "%";
+  viewMoved(animate);
   placePopovers();
 }
 function zoomAt(clientX, clientY, zoom, animate) {
@@ -109,7 +110,7 @@ function focusCard(id) {
 function select(id) {
   if (U.sel === id) return;
   U.sel = id;
-  dirty("sel", "dock");
+  dirty("sel", "work");
 }
 
 /* ---- keyed layers ---- */
@@ -234,6 +235,7 @@ function placePopovers() {
     if (c) placeNear(D.pinPop, c.x, c.y);
   }
   if (D.composer && U.composer) placeNear(D.composer, U.composer.x, U.composer.y);
+  placeWork();
 }
 function placeNear(pop, bx, by) {
   const r = plateRect(), p = toScreen(bx, by), w = pop.offsetWidth || 264, hh = pop.offsetHeight || 120;
@@ -325,7 +327,7 @@ function cardImage(it, v) {
   applyFilter(img, f);
   const pal = (Array.isArray(im.paletteHex) ? im.paletteHex : []).map(cssHex).filter(Boolean).slice(0, 8);
   const cvd = ["Protan", "Deutan", "Tritan"];
-  const setF = (next) => { U.filter.set(it.id, next); dirty("board", "dock"); };
+  const setF = (next) => { U.filter.set(it.id, next); dirty("board", "work"); };
   return cardShell(it, "", h("div.cin",
     h("div.art", { "data-art": "" }, img),
     pal.length ? h("div.pal", pal.map((c) => h("i", { style: { background: c } }))) : null,
@@ -380,7 +382,7 @@ function cardCompare(it, v) {
   }
   return cardShell(it, "", h("div.cin", art,
     h("div.foot", h("span.grow.cut", cardTitle(it, v)), st.diff ? null : h("span.num", { data: { role: "pct" }, style: { color: "var(--faint)" } }, pct + "%"), h("span.vr", { style: { margin: "0 3px" } }), h("span", "디프"),
-      h("button.sw", { type: "button", role: "switch", "aria-pressed": String(st.diff), "aria-label": "차이 보기", onclick: () => { U.cmp.set(it.id, { ...st, diff: !st.diff }); dirty("board", "dock"); } }))));
+      h("button.sw", { type: "button", role: "switch", "aria-pressed": String(st.diff), "aria-label": "차이 보기", onclick: () => { U.cmp.set(it.id, { ...st, diff: !st.diff }); dirty("board", "work"); } }))));
 }
 /** Draws where A and B differ into `canvas`: the unchanged parts as a dim grey of A, the changed ones in the accent. */
 async function diffInto(canvas, c) {
@@ -413,7 +415,7 @@ function typoFamily(t) {
   const fallback = '"Pretendard", "Segoe UI", "Malgun Gothic", sans-serif';
   if (isSha256(t.assetHash)) {
     const name = "bloom-" + t.assetHash.slice(0, 16), epoch = fontEpoch;
-    if (!fontFaces.has(name)) fontFaces.set(name, loadBlob(t.assetHash, t.assetExtension).then((b) => { const face = new FontFace(name, b.bytes.buffer); return face.load().then(() => { if (epoch !== fontEpoch) return; document.fonts.add(face); boardFonts.add(face); dirty("board", "dock"); }); }).catch(() => {}));
+    if (!fontFaces.has(name)) fontFaces.set(name, loadBlob(t.assetHash, t.assetExtension).then((b) => { const face = new FontFace(name, b.bytes.buffer); return face.load().then(() => { if (epoch !== fontEpoch) return; document.fonts.add(face); boardFonts.add(face); dirty("board", "work"); }); }).catch(() => {}));
     return `"${name}", ${fallback}`;
   }
   const fam = str(t.fontFamily).replace(/["\\\n\r;{}]/g, "").trim().slice(0, 80);
@@ -564,7 +566,7 @@ function onPlateDown(e) {
   if (U.tool === "sticky" || U.tool === "markdown") {
     const made = U.tool === "sticky" ? createSticky(p.x, p.y, "") : createMarkdown(p.x, p.y);
     setTool("select");
-    if (made) { select(made.id); U.dockOpen = true; U.dockTab = "work"; dirty("layout", "dock"); requestAnimationFrame(() => { const ta = $(".dockp .ta"); if (ta) ta.focus(); }); }
+    if (made) { select(made.id); requestAnimationFrame(() => { const ta = $(".workc .ta"); if (ta) ta.focus({ preventScroll: true }); }); }
     return;
   }
   if (act && act.dataset.act === "knob" && id) { e.preventDefault(); select(id); return startDrag(e, { type: "knob", id, card }); }
@@ -588,6 +590,7 @@ function onPlateMove(e) {
   if (S.phase === "live" && !drag) { const p = toBoard(e.clientX, e.clientY); sendCursor(p.x, p.y); }
   if (!drag || e.pointerId !== drag.pointer) return;
   const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (!drag.on && Math.hypot(dx, dy) >= 3) { drag.on = true; placeWork(); } // the work card keeps out of the way until the drag ends
   if (drag.type === "pan") {
     if (drag.soft && Math.hypot(dx, dy) < 4) return;
     drag.soft = false; drag.clear = false; D.plate.classList.add("panning");
@@ -620,14 +623,15 @@ function onPlateUp(e) {
   const d = drag;
   drag = null;
   D.plate.classList.remove("panning");
+  if (d.on) dirty("work"); // after the move is drawn: the work card goes beside the card where it landed
   try { D.plate.releasePointerCapture(e.pointerId); } catch { /* released already */ }
   if (e.type === "pointercancel") { if (d.type === "pen") d.path.remove(); return dirty("board"); }
-  if (d.type === "pan" && d.clear) { U.sel = null; U.openPin = null; closeComposer(); dirty("sel", "dock", "board"); }
+  if (d.type === "pan" && d.clear) { U.sel = null; U.openPin = null; closeComposer(); dirty("sel", "work", "board"); }
   else if (d.type === "move" && d.moved) { const ops = moveOps(d.id, d.nx, d.ny); if (ops.length) commit("op", ops); else dirty("board"); }
   else if (d.type === "resize" && d.nw) { const b = newId(); commit("op", d.fit ? [makeOp("SetField", d.id, "w", d.nw, b)] : [makeOp("SetField", d.id, "w", d.nw, b), makeOp("SetField", d.id, "h", d.nh, b)]); }
   else if (d.type === "knob" && d.ratio != null) {
     const it = view().byId.get(d.id), st = it ? cmpState(it) : null;
-    if (st) { U.cmp.set(d.id, { ...st, ratio: d.ratio }); if (canEdit()) commit("op", [makeOp("SetField", d.id, "compare.splitRatio", r2(d.ratio))]); dirty("board", "dock"); }
+    if (st) { U.cmp.set(d.id, { ...st, ratio: d.ratio }); if (canEdit()) commit("op", [makeOp("SetField", d.id, "compare.splitRatio", r2(d.ratio))]); dirty("board", "work"); }
   } else if (d.type === "pen") { d.path.remove(); if (d.pts.length > 1) createStroke(d.pts, d.itemId); }
 }
 function onPlateWheel(e) {

@@ -90,7 +90,7 @@ svg { display: block; fill: none; flex: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* shell */
-#app { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 40px minmax(0, 1fr); background: var(--bg); }
+#app { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 40px minmax(0, 1fr); background: var(--bg); }
 #float { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
 #float > * { pointer-events: auto; }
 #fx { position: absolute; }
@@ -167,7 +167,7 @@ svg.layer { overflow: visible; width: 1px; height: 1px; pointer-events: none; }
 .toast .sp { color: var(--accent-text); display: flex; }
 .toast.err .sp { color: var(--danger); }
 .banner { top: 12px; left: 12px; height: 32px; padding: 0 12px 0 10px; gap: 8px; font-size: 12.5px; z-index: 19; }
-.stamppick { bottom: 72px; left: 50%; transform: translateX(-50%); padding: 6px; gap: 4px; z-index: 16; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); }
+.stamppick { bottom: 72px; left: 50%; transform: translateX(-50%); padding: 6px; gap: 4px; z-index: 27; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); } /* a picker: over the floating panels */
 .stamppick button { height: 40px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center; }
 .stamppick button:hover { background: var(--chip); }
 .stamppick button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -345,11 +345,18 @@ textarea.a2in { resize: none; overflow: hidden; field-sizing: content; }
 .menu button i { width: 9px; height: 9px; border-radius: 3px; background: var(--accent); flex: none; }
 .menu .none { padding: 7px 10px; font-size: 12px; color: var(--faint); white-space: nowrap; }
 
-/* contextual dock 304 */
-.dockp { grid-column: 2; grid-row: 2; width: 304px; display: flex; flex-direction: column; background: var(--chrome); box-shadow: inset 1px 0 0 var(--line); z-index: 20; min-height: 0; }
-.dtop { height: 48px; flex: none; padding: 0 8px 0 14px; display: flex; align-items: center; gap: 6px; box-shadow: inset 0 -1px 0 var(--line); margin-left: 1px; }
-.dsub { height: 44px; flex: none; padding: 0 14px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.dbody { flex: 1; min-height: 0; padding: 14px 14px 16px; overflow-y: auto; overflow-x: hidden; }
+/* floating panels: the work card 304 beside the selection, the chat window over the board's right edge */
+.workc, .chatw { position: absolute; background: var(--popup); box-shadow: 0 0 0 1px var(--line2), 0 14px 32px -10px var(--sh), 0 2px 6px -2px var(--sh2); }
+.workc { z-index: 25; left: 0; top: 0; width: 304px; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+.chatw { z-index: 26; top: 52px; right: 12px; bottom: 76px; width: 360px; border-radius: 14px; display: flex; flex-direction: column; min-height: 0; }
+.chatw.doc { bottom: 12px; }
+.chtop { height: 48px; flex: none; padding: 0 8px 0 14px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.chtop b { font-size: 12.5px; }
+.cgrip { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; z-index: 1; display: grid; place-items: center; cursor: ew-resize; touch-action: none; border-radius: 14px 0 0 14px; }
+.cgrip i { width: 3px; height: 28px; border-radius: 1.5px; background: var(--faint); opacity: .55; }
+.cgrip:hover i, .cgrip:focus-visible i, body.sizing .cgrip i { opacity: 1; }
+body.sizing, body.sizing * { cursor: ew-resize !important; user-select: none; -webkit-user-select: none; }
+.dbody { flex: 1 1 auto; min-height: 0; padding: 14px 14px 16px; overflow-y: auto; overflow-x: hidden; }
 .it { font-size: 11px; line-height: 16px; font-weight: 600; color: var(--faint); letter-spacing: .2px; margin: 15px 0 8px; display: flex; align-items: center; gap: 6px; min-height: 16px; white-space: nowrap; }
 .it em { font-weight: 400; letter-spacing: 0; color: var(--dim); }
 .ihero { display: flex; align-items: center; gap: 10px; }
@@ -399,7 +406,7 @@ textarea.a2in { resize: none; overflow: hidden; field-sizing: content; }
 .brow { display: flex; align-items: flex-end; gap: 4px; flex: none; }
 .brow.me { flex-direction: row-reverse; }
 .brow + .brow { margin-top: 5px; }
-.bub { max-width: 232px; padding: 8px 11px 9px; border-radius: var(--r-bub); font-size: 12.5px; line-height: 19px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); border-bottom-left-radius: 4px;
+.bub { max-width: max(232px, 80%); padding: 8px 11px 9px; border-radius: var(--r-bub); font-size: 12.5px; line-height: 19px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); border-bottom-left-radius: 4px;
   white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: pan-y; min-width: 0; }
 .bub.me { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r-bub); border-bottom-right-radius: 4px; }
 .bub.lift { outline: 1.5px dashed var(--accent-text); outline-offset: 2px; }
@@ -467,7 +474,6 @@ body.dragging.nodrop, body.dragging.nodrop * { cursor: not-allowed !important; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 860px) {
-  .dockp { position: absolute; right: 0; top: 40px; bottom: 0; box-shadow: inset 1px 0 0 var(--line), -18px 0 40px -18px var(--sh); max-width: 100vw; }
   .hd .hide-s { display: none; }
   .ttl { max-width: 120px; }
 }
@@ -896,7 +902,7 @@ function stampOf(clock, name) {
   return st ? { h: toBig(st.h), a: str(st.a) } : { h: 0n, a: "" };
 }
 
-/** What a card is called in lists, mentions and the dock. */
+/** What a card is called in lists, mentions and the work card. */
 function cardTitle(item, view) {
   const index = () => { let n = 0; for (const it of view.items) { if (it.kind === item.kind) n++; if (it.id === item.id) break; } return n; };
   const first = (t) => { const line = str(t).split(/\r?\n/).map((x) => x.trim()).find(Boolean) || ""; return Array.from(line).slice(0, 28).join(""); };
@@ -945,7 +951,7 @@ function dirty(...what) {
 function setPhase(phase, reason) {
   S.phase = phase;
   if (reason !== undefined) S.endReason = reason;
-  dirty("gate", "header", "tools", "dock", "chat", "board");
+  dirty("gate", "header", "tools", "work", "chat", "board");
 }
 
 function wsUrl() {
@@ -1076,7 +1082,7 @@ async function onSealed(f) {
       hlc.receive(op.hlc);
       if (S.reducer.apply(op)) changed = true;
     }
-    if (changed) dirty("board", "dock", "chat");
+    if (changed) dirty("board", "work", "chat");
   } else if (channel === "chat") {
     if (!body || typeof body !== "object" || (!fromHost && body.authorId !== from)) return;
     addChat(body, fromHost ? "host" : from, true);
@@ -1084,7 +1090,7 @@ async function onSealed(f) {
     const lease = isObj(body.lease) ? body.lease : null;
     if (!str(body.itemId) || !lease || (!fromHost && lease.actorId !== from)) return;
     S.leases.set(body.itemId, { actorId: str(lease.actorId), nick: peerNick(from) || cleanText(lease.nickname, 32), until: Math.min(num(lease.leaseUntilUtcMs), Date.now() + LEASE_MAX_MS) });
-    dirty("board", "dock");
+    dirty("board", "work");
   } else if (channel === "cursor") {
     if (from === S.clientId || !Number.isFinite(body.x) || !Number.isFinite(body.y)) return;
     S.cursors.set(from, { x: body.x, y: body.y, at: Date.now() });
@@ -1164,7 +1170,7 @@ function commit(channel, ops) {
   if (!allowed || !S.reducer) return false;
   if (channel === "review" && ops.some((o) => !REVIEW_KINDS.has(o.kind))) return false;
   for (const op of ops) { S.reducer.apply(op); sendSealed(channel, opJson(op)); }
-  dirty("board", "dock", "chat");
+  dirty("board", "work", "chat");
   return true;
 }
 function sendChat(text, mentionItemId) {
@@ -1445,7 +1451,7 @@ function toggleTask(text, lineIndex, checked) {
 /* ---- 60-board.js ---- */
 // The board: viewport (pan, zoom), frames, links, the nine kinds of card, and the markup drawn over them.
 const U = {
-  theme: "dark", tool: "select", view: "board", markup: true, dockOpen: true, dockTab: "work",
+  theme: "dark", tool: "select", view: "board", markup: true, chatOpen: false,
   pan: { x: 0, y: 0 }, zoom: 1, sel: null, openPin: null, composer: null, stampKind: "approve", space: false,
   filter: new Map(),   // image card id → Normal | ValueL | Protan | Deutan | Tritan | FlipH | FlipV (this screen only)
   cmp: new Map(),      // compare card id → { ratio, diff } (this screen only until an editor lets go of the knob)
@@ -1498,6 +1504,7 @@ function applyView(animate) {
   D.grid.style.backgroundSize = `${cell}px ${cell}px`;
   D.grid.style.backgroundPosition = `${U.pan.x - cell / 2 + 4 * U.zoom}px ${U.pan.y - cell / 2 + 4 * U.zoom}px`;
   if (D.zoomLabel) D.zoomLabel.textContent = Math.round(U.zoom * 100) + "%";
+  viewMoved(animate);
   placePopovers();
 }
 function zoomAt(clientX, clientY, zoom, animate) {
@@ -1554,7 +1561,7 @@ function focusCard(id) {
 function select(id) {
   if (U.sel === id) return;
   U.sel = id;
-  dirty("sel", "dock");
+  dirty("sel", "work");
 }
 
 /* ---- keyed layers ---- */
@@ -1679,6 +1686,7 @@ function placePopovers() {
     if (c) placeNear(D.pinPop, c.x, c.y);
   }
   if (D.composer && U.composer) placeNear(D.composer, U.composer.x, U.composer.y);
+  placeWork();
 }
 function placeNear(pop, bx, by) {
   const r = plateRect(), p = toScreen(bx, by), w = pop.offsetWidth || 264, hh = pop.offsetHeight || 120;
@@ -1770,7 +1778,7 @@ function cardImage(it, v) {
   applyFilter(img, f);
   const pal = (Array.isArray(im.paletteHex) ? im.paletteHex : []).map(cssHex).filter(Boolean).slice(0, 8);
   const cvd = ["Protan", "Deutan", "Tritan"];
-  const setF = (next) => { U.filter.set(it.id, next); dirty("board", "dock"); };
+  const setF = (next) => { U.filter.set(it.id, next); dirty("board", "work"); };
   return cardShell(it, "", h("div.cin",
     h("div.art", { "data-art": "" }, img),
     pal.length ? h("div.pal", pal.map((c) => h("i", { style: { background: c } }))) : null,
@@ -1825,7 +1833,7 @@ function cardCompare(it, v) {
   }
   return cardShell(it, "", h("div.cin", art,
     h("div.foot", h("span.grow.cut", cardTitle(it, v)), st.diff ? null : h("span.num", { data: { role: "pct" }, style: { color: "var(--faint)" } }, pct + "%"), h("span.vr", { style: { margin: "0 3px" } }), h("span", "디프"),
-      h("button.sw", { type: "button", role: "switch", "aria-pressed": String(st.diff), "aria-label": "차이 보기", onclick: () => { U.cmp.set(it.id, { ...st, diff: !st.diff }); dirty("board", "dock"); } }))));
+      h("button.sw", { type: "button", role: "switch", "aria-pressed": String(st.diff), "aria-label": "차이 보기", onclick: () => { U.cmp.set(it.id, { ...st, diff: !st.diff }); dirty("board", "work"); } }))));
 }
 /** Draws where A and B differ into `canvas`: the unchanged parts as a dim grey of A, the changed ones in the accent. */
 async function diffInto(canvas, c) {
@@ -1858,7 +1866,7 @@ function typoFamily(t) {
   const fallback = '"Pretendard", "Segoe UI", "Malgun Gothic", sans-serif';
   if (isSha256(t.assetHash)) {
     const name = "bloom-" + t.assetHash.slice(0, 16), epoch = fontEpoch;
-    if (!fontFaces.has(name)) fontFaces.set(name, loadBlob(t.assetHash, t.assetExtension).then((b) => { const face = new FontFace(name, b.bytes.buffer); return face.load().then(() => { if (epoch !== fontEpoch) return; document.fonts.add(face); boardFonts.add(face); dirty("board", "dock"); }); }).catch(() => {}));
+    if (!fontFaces.has(name)) fontFaces.set(name, loadBlob(t.assetHash, t.assetExtension).then((b) => { const face = new FontFace(name, b.bytes.buffer); return face.load().then(() => { if (epoch !== fontEpoch) return; document.fonts.add(face); boardFonts.add(face); dirty("board", "work"); }); }).catch(() => {}));
     return `"${name}", ${fallback}`;
   }
   const fam = str(t.fontFamily).replace(/["\\\n\r;{}]/g, "").trim().slice(0, 80);
@@ -2009,7 +2017,7 @@ function onPlateDown(e) {
   if (U.tool === "sticky" || U.tool === "markdown") {
     const made = U.tool === "sticky" ? createSticky(p.x, p.y, "") : createMarkdown(p.x, p.y);
     setTool("select");
-    if (made) { select(made.id); U.dockOpen = true; U.dockTab = "work"; dirty("layout", "dock"); requestAnimationFrame(() => { const ta = $(".dockp .ta"); if (ta) ta.focus(); }); }
+    if (made) { select(made.id); requestAnimationFrame(() => { const ta = $(".workc .ta"); if (ta) ta.focus({ preventScroll: true }); }); }
     return;
   }
   if (act && act.dataset.act === "knob" && id) { e.preventDefault(); select(id); return startDrag(e, { type: "knob", id, card }); }
@@ -2033,6 +2041,7 @@ function onPlateMove(e) {
   if (S.phase === "live" && !drag) { const p = toBoard(e.clientX, e.clientY); sendCursor(p.x, p.y); }
   if (!drag || e.pointerId !== drag.pointer) return;
   const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (!drag.on && Math.hypot(dx, dy) >= 3) { drag.on = true; placeWork(); } // the work card keeps out of the way until the drag ends
   if (drag.type === "pan") {
     if (drag.soft && Math.hypot(dx, dy) < 4) return;
     drag.soft = false; drag.clear = false; D.plate.classList.add("panning");
@@ -2065,14 +2074,15 @@ function onPlateUp(e) {
   const d = drag;
   drag = null;
   D.plate.classList.remove("panning");
+  if (d.on) dirty("work"); // after the move is drawn: the work card goes beside the card where it landed
   try { D.plate.releasePointerCapture(e.pointerId); } catch { /* released already */ }
   if (e.type === "pointercancel") { if (d.type === "pen") d.path.remove(); return dirty("board"); }
-  if (d.type === "pan" && d.clear) { U.sel = null; U.openPin = null; closeComposer(); dirty("sel", "dock", "board"); }
+  if (d.type === "pan" && d.clear) { U.sel = null; U.openPin = null; closeComposer(); dirty("sel", "work", "board"); }
   else if (d.type === "move" && d.moved) { const ops = moveOps(d.id, d.nx, d.ny); if (ops.length) commit("op", ops); else dirty("board"); }
   else if (d.type === "resize" && d.nw) { const b = newId(); commit("op", d.fit ? [makeOp("SetField", d.id, "w", d.nw, b)] : [makeOp("SetField", d.id, "w", d.nw, b), makeOp("SetField", d.id, "h", d.nh, b)]); }
   else if (d.type === "knob" && d.ratio != null) {
     const it = view().byId.get(d.id), st = it ? cmpState(it) : null;
-    if (st) { U.cmp.set(d.id, { ...st, ratio: d.ratio }); if (canEdit()) commit("op", [makeOp("SetField", d.id, "compare.splitRatio", r2(d.ratio))]); dirty("board", "dock"); }
+    if (st) { U.cmp.set(d.id, { ...st, ratio: d.ratio }); if (canEdit()) commit("op", [makeOp("SetField", d.id, "compare.splitRatio", r2(d.ratio))]); dirty("board", "work"); }
   } else if (d.type === "pen") { d.path.remove(); if (d.pts.length > 1) createStroke(d.pts, d.itemId); }
 }
 function onPlateWheel(e) {
@@ -4155,47 +4165,70 @@ function uiDate(text, mode, min, max) {
   return t;
 }
 
-/* ---- 70-dock.js ---- */
-// The 304px dock: [작업 카드 | 채팅]. The work card pane inspects the selected card (and edits it on an edit link);
-// the chat pane is the team's sealed chat, with @card mentions and bubbles that can be sent or dragged onto the board.
-const ROLE_LABEL = dict({ host: "호스트", edit: "편집", view: "보기" });
-const chatVisible = () => S.phase === "live" && U.dockOpen && U.dockTab === "chat";
-let workSig = "";
+/* ---- 70-work.js ---- */
+// The work card: a 304px panel floating over the board beside the selected card, the way Bloom's board places it
+// (BoardWorkCardFloat). It inspects the card (and edits it on an edit link); with nothing selected there is none.
+const GAP = 12;             // the floating panels' distance from the board's edges and from the selection
+const BOTTOM_RESERVE = 76;  // the tool pill's band along the board's bottom (16 below it, 48 tall) and a gap above it
+const SETTLE_MS = 220;      // how long the zoom must stay put before the work card comes back
+const GLIDE_MS = 300;       // an animated move of the view (applyView(true) runs .28s)
+let workSig = "", settleTimer = 0, zoomSeen = 1;
 
-function renderDock() {
-  const show = S.phase === "live" || S.phase === "reconnecting";
-  D.dock.hidden = !show || !U.dockOpen;
-  if (D.dock.hidden) return;
-  for (const b of $$("[data-tab]", D.dockTabs)) b.setAttribute("aria-selected", String(b.dataset.tab === U.dockTab));
-  D.work.hidden = U.dockTab !== "work";
-  D.chatPane.hidden = U.dockTab !== "chat";
-  if (U.dockTab === "work") renderWork();
-  else { if (S.unread) { S.unread = 0; dirty("header"); } renderChat(); }
-}
-
-/* ---- work card ---- */
+/** The work card's contents for the selected card, drawn again only when the card or what it shows changed. */
 function renderWork() {
   const v = view();
-  if (!v) return;
-  const it = U.sel ? v.byId.get(U.sel) : null;
-  const lease = it ? S.leases.get(it.id) : null;
-  const sig = it ? it.id + "|" + JSON.stringify(it) + "|" + canEdit() + "|" + (U.filter.get(it.id) || "") + "|" + JSON.stringify(U.cmp.get(it.id) || 0) + "|" + (lease ? lease.nick + lease.until : "")
-    : "none|" + v.items.length + "|" + v.frames.length + "|" + v.comments.map((c) => c.id + !!c.resolved).join();
-  if (sig === workSig) return;
+  const it = v && U.sel ? v.byId.get(U.sel) : null;
+  if (!it) {
+    if (workSig) { workSig = ""; clear(D.work); }
+    return placeWork();
+  }
+  const lease = S.leases.get(it.id);
+  const sig = it.id + "|" + JSON.stringify(it) + "|" + canEdit() + "|" + (U.filter.get(it.id) || "") + "|" + JSON.stringify(U.cmp.get(it.id) || 0) + "|" + (lease ? lease.nick + lease.until : "");
   const active = document.activeElement;
-  if (it && active && D.work.contains(active) && /^(TEXTAREA|INPUT)$/.test(active.tagName) && workSig.startsWith(it.id + "|")) return; // typing: keep the field
-  workSig = sig;
-  clear(D.work);
-  if (!it) return void D.work.appendChild(workEmpty(v));
-  append(D.work, inspect(it, v));
+  const typing = active && D.work.contains(active) && /^(TEXTAREA|INPUT)$/.test(active.tagName) && workSig.startsWith(it.id + "|"); // keep the field
+  if (sig !== workSig && !typing) {
+    workSig = sig;
+    clear(D.work);
+    append(D.work, inspect(it, v));
+  }
+  placeWork();
 }
-function workEmpty(v) {
-  const open = v.comments.filter((c) => !c.resolved);
-  return h("div.empty", h("i.tile", { html: ic("select", 18) }), h("div", "카드를 선택하면 세부 정보가 여기에 표시됩니다"),
-    h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", justifyContent: "center" } }, h("span.chipx", `카드 ${v.items.length}`), h("span.chipx", `프레임 ${v.frames.length}`), h("span.chipx", `열린 코멘트 ${open.length}`)),
-    open.length ? h("div", { style: { display: "flex", flexDirection: "column", gap: "6px", width: "100%", marginTop: "6px" } }, open.slice(0, 5).map((c) =>
-      h("button.pick", { type: "button", style: { marginTop: "0", height: "30px", width: "100%" }, onclick: () => { U.openPin = c.id; const r = plateRect(); U.pan.x = Math.round(r.width / 2 - c.x * U.zoom); U.pan.y = Math.round(r.height / 2 - c.y * U.zoom); applyView(true); dirty("board"); } },
-        h("i.av.xs", { style: { width: "18px", height: "18px", borderRadius: "50%" } }, initials(c.author)), h("span.cut.grow", { style: { textAlign: "left", color: "var(--text)" } }, str(c.text))))) : null);
+/** The view moved: a zoom change or a glide hides the work card until the view is still again. */
+function viewMoved(animate) {
+  if (!animate && U.zoom === zoomSeen) return;
+  zoomSeen = U.zoom;
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => { settleTimer = 0; placeWork(); }, animate ? GLIDE_MS : SETTLE_MS);
+}
+/** Shown or not, and where: worked out again whenever the selection, the board, the view or the room changes. */
+function placeWork() {
+  const el = D.workc, v = view();
+  const it = v && U.view === "board" && !D.plate.hidden && U.sel ? v.byId.get(U.sel) : null;
+  el.hidden = !it;
+  if (!it) return;
+  const r = plateRect(), a = toScreen(it.x, it.y);
+  const sel = { left: a.x, top: a.y, right: a.x + Math.max(1, it.w) * U.zoom, bottom: a.y + Math.max(1, it.h) * U.zoom };
+  const away = sel.right <= 0 || sel.bottom <= 0 || sel.left >= r.width || sel.top >= r.height;
+  if (settleTimer || (drag && drag.on) || r.width < 1 || away) { el.style.visibility = "hidden"; return; }
+  el.style.maxHeight = Math.max(120, r.height - GAP - BOTTOM_RESERVE) + "px";
+  const chatRoom = D.chatw.hidden ? 0 : D.chatw.offsetWidth + GAP;
+  const [x, y] = workWhere(sel, r.width, r.height, el.offsetWidth, el.offsetHeight, chatRoom);
+  el.style.left = Math.round(r.left + x) + "px";
+  el.style.top = Math.round(r.top + y) + "px";
+  el.style.visibility = "";
+}
+/** The card's place, in the board view's pixels, for a selection `sel` on a `sw` x `sh` board with the chat taking
+    `chatRoom` at its right: beside the selection (right, else left) with its top at the selection's; when neither side
+    has room, below it, else above it; else as near as the room allows. Always between the board's top and the tool pill. */
+function workWhere(sel, sw, sh, w, hh, chatRoom) {
+  const right = sw - GAP - chatRoom, bottom = sh - BOTTOM_RESERVE;
+  const top = clamp(sel.top, GAP, Math.max(GAP, bottom - hh));
+  if (sel.right + GAP + w <= right) return [sel.right + GAP, top];
+  if (sel.left - GAP - w >= GAP) return [sel.left - GAP - w, top];
+  const x = clamp(sel.left, GAP, Math.max(GAP, right - w));
+  if (sel.bottom + GAP + hh <= bottom) return [x, sel.bottom + GAP];
+  if (sel.top - GAP - hh >= GAP) return [x, sel.top - GAP - hh];
+  return [x, top];
 }
 const kv = (k, val) => h("div.kv", h("span", k), h("span", val));
 const section = (label, extra) => h("div.it", label, extra ? [h("span.grow"), h("em", extra)] : null);
@@ -4214,13 +4247,13 @@ function inspect(it, v) {
       out.push(section("원본"), kv("크기", num(im.originalWidth) ? `${im.originalWidth} × ${im.originalHeight} px` : "알 수 없음"), kv("형식", (str(im.extension) || "png").toUpperCase()));
       out.push(section("필터 미리보기", "이 화면에만 적용"));
       out.push(h("div", { style: { display: "flex", flexWrap: "wrap", gap: "6px" } }, Object.keys(FILTER_LABEL).map((k) =>
-        h("button.btn.sm" + (k === f ? ".raised" : ".ghost"), { type: "button", "aria-pressed": String(k === f), onclick: () => { U.filter.set(it.id, k); dirty("board", "dock"); } }, FILTER_LABEL[k]))));
+        h("button.btn.sm" + (k === f ? ".raised" : ".ghost"), { type: "button", "aria-pressed": String(k === f), onclick: () => { U.filter.set(it.id, k); dirty("board", "work"); } }, FILTER_LABEL[k]))));
       const pal = (Array.isArray(im.paletteHex) ? im.paletteHex : []).map(cssHex).filter(Boolean).slice(0, 8);
       if (pal.length) out.push(section("팔레트", "눌러서 HEX 복사"), h("div.swatches", pal.map((c) => h("button.mono", { type: "button", "aria-label": c + " 복사", onclick: () => copyText(c).then(copied(c)) }, h("i", { "data-art": "", style: { background: c } }), c))));
       break;
     }
     case "Compare": {
-      const st = cmpState(it), setSt = (next) => { U.cmp.set(it.id, { ...st, ...next }); dirty("board", "dock"); };
+      const st = cmpState(it), setSt = (next) => { U.cmp.set(it.id, { ...st, ...next }); dirty("board", "work"); };
       out.push(hero(tileIcon("split")), section("보기 방식"),
         h("div.row", h("div.seg.fill.plain", { role: "group" }, h("button", { type: "button", "aria-pressed": String(!st.diff), onclick: () => setSt({ diff: false }) }, "나란히"), h("button", { type: "button", "aria-pressed": String(st.diff), onclick: () => setSt({ diff: true }) }, "디프"))),
         kv("분할 위치", Math.round(st.ratio * 100) + "%"), h("div.note", edit ? "카드의 손잡이를 끌면 모든 참가자에게 같은 위치로 보입니다." : "카드의 손잡이를 끌어 이전과 이후를 견줄 수 있습니다."));
@@ -4242,7 +4275,7 @@ function inspect(it, v) {
     }
     case "Markdown": out.push(...inspectMarkdown(it, hero, tileIcon)); break;
     case "Sticky": out.push(...inspectSticky(it, hero)); break;
-    case "Ui": out.push(hero(tileIcon("spark"))); break;
+    case "Ui": out.push(hero(tileIcon("spark")), ...inspectUi(it)); break;
     default: {
       const a = it.aiTask || {}, st = AI_STATUS[a.status] || AI_STATUS.Running;
       const cards = (ids) => (Array.isArray(ids) ? ids : []).map((id) => v.byId.get(id)).filter(Boolean);
@@ -4255,6 +4288,18 @@ function inspect(it, v) {
   out.push(section("배치"), kv("위치", `${Math.round(it.x)}, ${Math.round(it.y)}`), kv("크기", `${Math.round(it.w)} × ${Math.round(it.h)}`), it.locked ? kv("고정", "고정됨") : null);
   if (edit) out.push(h("div.rowb", h("button.btn.ghost.sm", { type: "button", html: ic("trash", 12, 1.9), onclick: deleteSelected }, "카드 지우기")));
   return out;
+}
+/** A live card's rows, as Bloom's work card has them: who made it and when it last changed. Its controls are on the card. */
+function inspectUi(it) {
+  const ui = it.ui || {}, at = Math.max(num(it.updatedAt), num(it.createdAt));
+  return [h("div", { style: { marginTop: "14px" } }, kv("만든 곳", ui.agent === "external" ? "외부 에이전트" : "보드 AI"), at ? kv("바뀐 때", agoLabel(at)) : null)];
+}
+/** When, said the way Bloom says it (ToolUi.Ago): 방금, N분 전, the time today, else the month and day. */
+function agoLabel(ms) {
+  const d = Date.now() - ms, at = new Date(ms);
+  if (d < 60000) return "방금";
+  if (d < 3600000) return `${Math.floor(d / 60000)}분 전`;
+  return dayLabel(ms) === "오늘" ? timeFmt.format(at) : `${at.getMonth() + 1}월 ${at.getDate()}일`;
 }
 function inspectColor(it, hero) {
   const t = it.colorToken || {}, scale = tokenScale(t), seed = parseHex(t.seedHex), out = [];
@@ -4288,7 +4333,7 @@ function inspectSticky(it, hero) {
   const st = it.sticky || {}, slot = str(st.colorSlot, "Amber"), out = [hero(h("i.t", { data: { slot }, style: { background: "var(--s-bg)" } }))];
   if (!canEdit()) return out.concat(section("내용"), h("div.md", { style: { whiteSpace: "pre-wrap" } }, str(st.text) || "내용 없음"));
   const save = debounced((text) => commit("op", [makeOp("SetField", it.id, "sticky.text", text)]), 350);
-  const ta = h("textarea.ta", { maxlength: 4000, placeholder: "포스트잇 내용", "aria-label": "포스트잇 내용", oninput: (e) => save(e.target.value), onblur: () => { save.flush(); workSig = ""; dirty("dock"); } });
+  const ta = h("textarea.ta", { maxlength: 4000, placeholder: "포스트잇 내용", "aria-label": "포스트잇 내용", oninput: (e) => save(e.target.value), onblur: () => { save.flush(); workSig = ""; dirty("work"); } });
   ta.value = str(st.text);
   out.push(section("내용"), ta, section("색"), h("div.slots", ["Amber", "Rose", "Mint", "Sky", "Lavender", "Neutral"].map((k) =>
     h("button", { type: "button", data: { slot: k }, "aria-pressed": String(k === slot), "aria-label": SLOT_LABEL[k], onclick: () => commit("op", [makeOp("SetField", it.id, "sticky.colorSlot", k)]) }))));
@@ -4306,7 +4351,7 @@ function inspectMarkdown(it, hero, tileIcon) {
   const saveText = debounced((text) => commit("op", [makeOp("SetField", it.id, "markdown.text", text)]), 450);
   const saveTitle = debounced((title) => commit("op", [makeOp("SetField", it.id, "markdown.title", title)]), 450);
   const hold = () => { clearInterval(leaseTimer); sendLease(it.id, Date.now() + 30000); leaseTimer = setInterval(() => sendLease(it.id, Date.now() + 30000), 20000); };
-  const release = () => { clearInterval(leaseTimer); leaseTimer = 0; saveText.flush(); saveTitle.flush(); sendLease(it.id, 0); workSig = ""; dirty("dock"); };
+  const release = () => { clearInterval(leaseTimer); leaseTimer = 0; saveText.flush(); saveTitle.flush(); sendLease(it.id, 0); workSig = ""; dirty("work"); };
   const title = h("input.inp", { type: "text", maxlength: 120, "aria-label": "문서 제목", oninput: (e) => saveTitle(e.target.value), onfocus: hold, onblur: release });
   title.value = str(m.title);
   const ta = h("textarea.ta", { style: { minHeight: "220px" }, maxlength: 60000, placeholder: "마크다운으로 입력", "aria-label": "문서 내용", spellcheck: "false", oninput: (e) => saveText(e.target.value), onfocus: hold, onblur: release });
@@ -4324,18 +4369,85 @@ async function downloadPin(pin, button) {
   button.disabled = false;
 }
 
-/* ---- chat ---- */
+/* ---- 72-chat.js ---- */
+// The chat window over the board's right edge (BoardChatBubble): the team's sealed chat, with @card mentions and
+// bubbles that can be sent or dragged onto the board. It sits GAP in from the edges, from under the header down to just
+// above the tool pill (to the bottom in the document view). Its left edge drags it CHAT_MIN to CHAT_MAX wide, never so
+// wide that less than BOARD_ROOM of the board stays in sight; the width it is let go at is kept in this browser.
+const ROLE_LABEL = dict({ host: "호스트", edit: "편집", view: "보기" });
+const CHAT_MIN = 300, CHAT_MAX = 640, CHAT_WIDTH = 360, BOARD_ROOM = 240, CHAT_KEY = "bloom.board.chatWidth";
+const chatVisible = () => S.phase === "live" && U.chatOpen;
+let chatWidth = CHAT_WIDTH; // as last let go, before it is fitted to the room there is
 let mention = null;      // { id, title } chosen from the @ list for the message being typed
 let mentionList = null;  // the open @ list: { items, index, start }
-function buildChatPane() {
+function buildChat() {
+  try { const kept = Number(localStorage.getItem(CHAT_KEY)); if (kept > 0) chatWidth = clamp(kept, CHAT_MIN, CHAT_MAX); } catch { /* storage is off */ }
   D.pstrip = h("div.pstrip");
   D.msgs = h("div.msgs", { role: "log", "aria-live": "polite", "aria-label": "팀 채팅" });
   D.chatFoot = h("div.dfoot");
-  D.chatPane = h("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" }, hidden: true },
-    h("div.dsub", h("b.sb", { style: { fontSize: "12.5px" } }, "팀 채팅"), h("span.grow"), h("span.e2e", { title: "메시지는 참가자의 브라우저에서만 풀립니다" }, h("span.okc", { html: ic("shield", 13, 1.9) }), "종단간 암호화")),
+  D.chatGrip = h("div.cgrip", { role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "끌어서 너비 조절", title: "끌어서 너비 조절", "aria-valuemin": String(CHAT_MIN), "aria-valuemax": String(CHAT_MAX) }, h("i"));
+  D.chatGrip.addEventListener("pointerdown", onGripDown);
+  D.chatGrip.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); keepChatWidth(fitChat(D.chatw.offsetWidth + (e.key === "ArrowLeft" ? 16 : -16))); } });
+  D.chatw = h("aside.chatw", { "aria-label": "팀 채팅", hidden: true }, D.chatGrip,
+    h("div.chtop", h("b.sb.grow", "팀 채팅"), h("span.e2e", { title: "메시지는 참가자의 브라우저에서만 풀립니다" }, h("span.okc", { html: ic("shield", 13, 1.9) }), "종단간 암호화"),
+      h("button.ib", { type: "button", "aria-label": "채팅 닫기", title: "채팅 닫기", html: ic("x", 15), onclick: () => setChatOpen(false) })),
     D.pstrip, D.msgs, D.chatFoot);
   D.msgs.addEventListener("pointerdown", onBubbleDown);
-  return D.chatPane;
+  addEventListener("resize", () => { if (!D.chatw.hidden) { fitChat(chatWidth); placeWork(); } });
+  return D.chatw;
+}
+function setChatOpen(open) { U.chatOpen = open; dirty("header", "work"); }
+function renderChatWindow() {
+  const live = S.phase === "live" || S.phase === "reconnecting";
+  D.chatw.hidden = !live || !U.chatOpen;
+  if (D.chatw.hidden) return;
+  D.chatw.classList.toggle("doc", U.view === "doc");
+  fitChat(chatWidth);
+  if (S.unread) { S.unread = 0; dirty("header"); }
+  renderChat();
+}
+/** Sets the window `w` wide as far as the room allows; returns the width it got. */
+function fitChat(w) {
+  const room = Math.max(CHAT_MIN, Math.min(CHAT_MAX, D.app.clientWidth - GAP * 2 - BOARD_ROOM));
+  const got = Math.round(clamp(w, CHAT_MIN, room));
+  D.chatw.style.width = got + "px";
+  D.chatGrip.setAttribute("aria-valuenow", String(got));
+  return got;
+}
+function keepChatWidth(w) {
+  placeWork();
+  if (w === chatWidth) return;
+  chatWidth = w;
+  try { localStorage.setItem(CHAT_KEY, String(w)); } catch { /* storage is off */ }
+}
+let gripDrag = null;
+function onGripDown(e) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  gripDrag = { x: e.clientX, w: D.chatw.offsetWidth, pointer: e.pointerId, moved: false };
+  try { D.chatGrip.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
+  D.chatGrip.addEventListener("pointermove", onGripMove);
+  D.chatGrip.addEventListener("pointerup", onGripUp);
+  D.chatGrip.addEventListener("pointercancel", onGripUp);
+  document.body.classList.add("sizing");
+}
+function onGripMove(e) {
+  if (!gripDrag || e.pointerId !== gripDrag.pointer) return;
+  gripDrag.moved = true;
+  fitChat(gripDrag.w + gripDrag.x - e.clientX);
+  placeWork();
+}
+/** The drag ended: the width it was let go at is kept (a press with no drag keeps nothing). */
+function onGripUp(e) {
+  if (!gripDrag || e.pointerId !== gripDrag.pointer) return;
+  const moved = gripDrag.moved;
+  gripDrag = null;
+  try { D.chatGrip.releasePointerCapture(e.pointerId); } catch { /* released already */ }
+  D.chatGrip.removeEventListener("pointermove", onGripMove);
+  D.chatGrip.removeEventListener("pointerup", onGripUp);
+  D.chatGrip.removeEventListener("pointercancel", onGripUp);
+  document.body.classList.remove("sizing");
+  if (moved) keepChatWidth(D.chatw.offsetWidth);
 }
 let footSig = "", chatDraft = ""; // the draft outlives the field, which is drawn again when the connection or the rights change
 function renderChatFoot() {
@@ -4613,8 +4725,9 @@ function docBlock(it, v) {
 }
 
 /* ---- 90-app.js ---- */
-// The page: the fixed screen (40px header, board plate, tool pill, dock), the gate in front of it (nickname, PIN,
-// waiting room, endings), and start-up — where the key is taken out of the address and kept in memory only.
+// The page: the fixed screen (40px header, board plate, tool pill, the floating work card and chat), the gate in front
+// of it (nickname, PIN, waiting room, endings), and start-up — where the key is taken out of the address and kept in
+// memory only.
 function buildApp() {
   const app = $("#app");
   D.app = app;
@@ -4627,7 +4740,7 @@ function buildApp() {
   D.avs = h("div.avs");
   D.markBtn = h("button.tgl.hide-s", { type: "button", onclick: () => { U.markup = !U.markup; U.openPin = null; dirty("layout", "header", "board"); } });
   D.themeBtn = h("button.ib", { type: "button", onclick: () => setTheme(U.theme === "dark" ? "light" : "dark") });
-  D.chatBtn = h("button.tgl", { type: "button", onclick: () => { if (U.dockOpen && U.dockTab === "chat") U.dockOpen = false; else { U.dockOpen = true; U.dockTab = "chat"; } dirty("layout", "header", "dock"); } });
+  D.chatBtn = h("button.tgl", { type: "button", onclick: () => setChatOpen(!U.chatOpen) });
   const header = h("header.hd", D.title, D.viewSeg, h("span.vr.hide-s"), D.e2e, D.role, h("span.grow"), D.avs, h("span.vr.hide-s", { style: { margin: "0 6px 0 10px" } }), D.markBtn, D.themeBtn, D.chatBtn);
 
   D.grid = h("div.grid");
@@ -4657,19 +4770,15 @@ function buildApp() {
   D.plate.addEventListener("drop", (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); const p = toBoard(e.clientX, e.clientY); addImages(e.dataTransfer.files, p.x, p.y); });
   D.doc = h("main.docv", { hidden: true, "aria-label": "문서 보기" });
 
-  D.dockTabs = h("div.seg.fill", { role: "tablist", "aria-label": "도크" },
-    h("button", { type: "button", role: "tab", data: { tab: "work" }, onclick: () => { U.dockTab = "work"; dirty("dock", "header"); } }, "작업 카드"),
-    h("button", { type: "button", role: "tab", data: { tab: "chat" }, onclick: () => { U.dockTab = "chat"; dirty("dock", "header"); } }, "채팅"));
   D.work = h("div.dbody");
-  D.dock = h("aside.dockp", { "aria-label": "작업 카드와 채팅" },
-    h("div.dtop", D.dockTabs, h("button.ib", { type: "button", "aria-label": "도크 접기", title: "도크 접기", html: ic("collapse", 15), onclick: () => { U.dockOpen = false; dirty("layout", "header", "dock"); } })),
-    D.work, buildChatPane());
+  D.workc = h("aside.workc", { "aria-label": "작업 카드", hidden: true }, D.work);
   D.filePick = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true, hidden: true, "aria-hidden": "true", tabindex: "-1",
     onchange: (e) => { const r = plateRect(), p = toBoard(r.left + r.width / 2 - 160, r.top + r.height / 2 - 140); addImages(e.target.files, p.x, p.y); e.target.value = ""; } });
   D.toasts = h("div.toasts", { style: { top: "52px" }, role: "status", "aria-live": "polite" });
   $("#float").appendChild(D.toasts);
-  append(app, [header, D.plate, D.doc, D.dock, D.filePick]);
+  append(app, [header, D.plate, D.doc, D.workc, buildChat(), D.filePick]);
   new ResizeObserver(() => placePopovers()).observe(D.plate);
+  new ResizeObserver(() => placeWork()).observe(D.workc); // its height follows what it shows
 }
 function setView(v) { U.view = v; U.openPin = null; closeComposer(); dirty("layout", "header", "board"); }
 function setTheme(t) {
@@ -4698,7 +4807,7 @@ function renderAll(f) {
   if (f.has("board")) { renderBoard(); renderDoc(); }
   else if (f.has("sel")) renderSelection();
   if (f.has("cursors") || f.has("board")) renderCursors();
-  if (f.has("dock") || f.has("chat") || f.has("layout") || f.has("sel")) renderDock();
+  if (f.has("work") || f.has("chat") || f.has("layout") || f.has("sel")) { renderChatWindow(); renderWork(); } // the chat first: the work card keeps clear of it
 }
 /** Takes every drawn piece of the board out of the page: after a rejection, a revocation or the share ending, nothing
  *  of the board is left behind the gate, in the DOM, as a decrypted file or as a decrypted font in document.fonts. */
@@ -4746,7 +4855,7 @@ function renderHeader() {
   D.themeBtn.title = U.theme === "dark" ? "밝은 화면으로" : "어두운 화면으로";
   D.themeBtn.setAttribute("aria-label", D.themeBtn.title);
   clear(D.themeBtn).append(icon(U.theme === "dark" ? "sun" : "moon", 16));
-  const chatOn = U.dockOpen && U.dockTab === "chat";
+  const chatOn = U.chatOpen;
   D.chatBtn.setAttribute("aria-pressed", String(chatOn));
   D.chatBtn.title = chatOn ? "채팅 닫기" : "채팅 열기";
   clear(D.chatBtn).append(icon("chat", 15), "채팅", S.unread && !chatOn ? h("i.unread", { title: `새 메시지 ${S.unread}개` }) : "");
@@ -4869,8 +4978,8 @@ function onLive(first) {
   for (const m of Object.values(cache)) { for (const c of m.values()) c.el.remove(); m.clear(); }
   workSig = ""; chatSig = ""; footSig = ""; docSig = "";
   S.snapSeq = (S.snapSeq || 0) + 1;
-  if (first) { U.tool = "select"; if (innerWidth <= 860) U.dockOpen = false; }
-  dirty("gate", "layout", "header", "tools", "board", "dock", "chat");
+  if (first) U.tool = "select";
+  dirty("gate", "layout", "header", "tools", "board", "work", "chat");
   if (first) requestAnimationFrame(() => requestAnimationFrame(() => fitView(false)));
   else requestAnimationFrame(() => applyView(false));
 }
@@ -4878,7 +4987,7 @@ function onLive(first) {
 addEventListener("keydown", (e) => {
   if (S.phase !== "live" || U.view !== "board") return;
   const typing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], [data-a2i]");
-  if (e.key === "Escape") { closeMenu(); if (typing) return; closeComposer(); U.openPin = null; if (U.tool !== "select") setTool("select"); else if (U.sel) { U.sel = null; dirty("sel", "dock"); } return dirty("board"); }
+  if (e.key === "Escape") { closeMenu(); if (typing) return; closeComposer(); U.openPin = null; if (U.tool !== "select") setTool("select"); else if (U.sel) { U.sel = null; dirty("sel", "work"); } return dirty("board"); }
   if (typing) return;
   if (e.key === " " && !e.repeat && !(e.target instanceof Element && e.target.closest("button, a"))) { U.space = true; D.plate.classList.add("space"); e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey) {
