@@ -1349,6 +1349,208 @@ try {
     quiet("hardening", host, log, host.key);
     await page.close();
   });
+
+  /* F. a live card's table and the nine charts (66-livecard-data.js): each drawn from a program, then its SVG or table
+        counted and placed against the numbers LiveCardCharts.layout gives for the same props and width */
+  await scenario("data parts", async () => {
+    const section = (head) => {
+      const from = html.indexOf(`/* ---- ${head}`), to = html.indexOf("\n/* ---- ", from + 10);
+      if (from < 0 || to < 0) throw new Error(`viewer.html holds no ${head}`);
+      return html.slice(from, to);
+    };
+    const css = html.slice(html.indexOf("<style>") + 7, html.indexOf("</style>"));
+    const script = `(() => {\n"use strict";\n${["OPENUI_LIBRARY", "00-util.js", "61-livecard-library.js", "62-openui-core.js", "63-livecard-charts.js", "66-livecard-data.js"].map(section).join("\n")}\n`
+      + "window.dvt = { OpenUi, LiveCardLibrary, LiveCardCharts, uiDataPart, dvMeasure, found: {} };\n})();";
+    const W = 272; // a card 300 wide with the 14px side padding of a live card's body
+    const rowNumbers = Array.from({ length: 25 }, (_, i) => i + 1), rowNames = rowNumbers.map((i) => `행 ${i}`);
+    const program = `root = Stack([tbl, split, bar, bar6, hbar, line, area, pie, radial, radar, scatter])
+tbl = Table([Col("번호", ${JSON.stringify(rowNumbers)}, "number"), Col("이름", ${JSON.stringify(rowNames)})])
+split = SingleStackedBarChart(["스튜디오", "모델", "소품", "보정", "식비"], [120, 90, 45, 60, 25])
+bar = BarChart(["1주", "2주", "3주", "4주"], [Series("계획", [80, 90, 100, 70]), Series("집행", [75, 96, 60, null])], "grouped", null, "만 원")
+bar6 = BarChart(["가", "나"], [Series("a", [1, 2]), Series("b", [2, 3]), Series("c", [3, 4]), Series("d", [4, 5]), Series("e", [5, 6]), Series("f", [6, 7])], "stacked")
+hbar = HorizontalBarChart(["인스타그램 릴스", "유튜브 쇼츠", "뉴스레터", "블로그"], [Series("저장 수", [412, 268, 147, 63])])
+line = LineChart(["월", "화", "수", "목", "금", "토", "일"], [Series("인스타그램", [12, 18, 15, 22, 30, 41, 36]), Series("뉴스레터", [8, 9, null, 11, 13, 9, 7])], "linear", "요일", "문의 수")
+area = AreaChart(["1주", "2주", "3주", "4주", "5주", "6주"], [Series("인스타그램", [120, 180, 240, 310, 420, 390]), Series("뉴스레터", [80, 90, 140, 120, 160, 150])], "linear", null, "방문 수")
+pie = PieChart(["a", "b", "c", "d", "e", "f", "g", "h"], [30, 25, 20, 10, 6, 4, 3, 2], "donut")
+radial = RadialChart(["인스타그램", "유튜브", "뉴스레터", "블로그"], [92, 71, 54, 0])
+radar = RadarChart(["가독성", "색감", "여백", "일관성", "개성"], [Series("시안 A", [8, 6, 7, 9, 5]), Series("시안 B", [6, 9, 5, 6, 8])])
+scatter = ScatterChart([ScatterSeries("릴스", [Point(12, 140), Point(18, 260), Point(24, 310), Point(31, 280, 4), Point(45, 190)]), ScatterSeries("쇼츠", [Point(15, 90), Point(22, 150), Point(38, 170), Point(52, 120)])], "길이(초)", "저장 수")`;
+    const ids = ["tbl", "split", "bar", "bar6", "hbar", "line", "area", "pie", "radial", "radar", "scatter"];
+    const context = await browser.createBrowserContext(), page = await context.newPage();
+    lastPage = page;
+    const problems = [];
+    page.on("pageerror", (e) => problems.push("page error: " + (e && e.message ? e.message : e)));
+    page.on("console", (m) => { if (["error", "warn", "warning"].includes(m.type())) problems.push(`console ${m.type()}: ${m.text()}`); });
+    page.on("request", (r) => { if (!r.url().startsWith("about:") && !r.url().startsWith("data:")) problems.push("request: " + r.url()); });
+    await page.setViewport({ width: 332, height: 2800, deviceScaleFactor: 1 });
+    await page.setContent(`<!doctype html><html lang="ko" data-theme="dark"><head><meta charset="utf-8"><style>${css}</style></head><body><div id="m"></div></body></html>`);
+    await page.addScriptTag({ content: script });
+    // a body the way a live card's is: the card ground, 14px of padding at the sides, a part under each other
+    const mount = (lang) => page.evaluate((program, W, lang) => {
+      document.documentElement.lang = lang;
+      const { OpenUi, LiveCardLibrary, uiDataPart, found } = window.dvt, data = new Set(["Table", "BarChart", "HorizontalBarChart", "LineChart", "AreaChart", "PieChart", "RadarChart", "RadialChart", "ScatterChart", "SingleStackedBarChart"]);
+      const session = OpenUi.open(OpenUi.loadLibrary(LiveCardLibrary.spec, LiveCardLibrary.functions), program);
+      for (const k of Object.keys(found)) delete found[k];
+      const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object" && typeof v.type === "string" && v.props) { if (data.has(v.type)) found[v.statementId] = v; else walk(v.props); } else if (v && typeof v === "object") Object.values(v).forEach(walk); };
+      walk(session.root);
+      const m = document.getElementById("m");
+      m.replaceChildren();
+      for (const [id, node] of Object.entries(found)) {
+        const card = document.createElement("div");
+        card.className = "tcard"; card.dataset.id = id;
+        card.style.cssText = `width:${W + 28}px;padding:12px 14px 14px;background:var(--card);margin-bottom:10px;color:var(--text);font-size:12.5px`;
+        card.appendChild(uiDataPart(node, { key: "verify" }));
+        m.appendChild(card);
+      }
+      return { ids: Object.keys(found), errors: session.errors.map((e) => `${e.code}: ${e.message}`) };
+    }, program, W, lang);
+    const drawn = () => page.waitForFunction((n) => document.querySelectorAll(".tcard .dv svg, .tcard .dv table").length === n, { timeout: 10000 }, ids.length);
+    const made = await mount("ko");
+    await drawn();
+    ok("[data parts] the program holds a table and each of the nine charts, and the core reads it without an error", made.ids.join() === ids.join() && made.errors.length === 0, `${made.ids.join(" ")} | ${made.errors.join("; ")}`);
+
+    const inspect = () => page.evaluate((W) => {
+      const { LiveCardCharts: C, dvMeasure, found } = window.dvt, out = [];
+      const el = (id) => document.querySelector(`.tcard[data-id="${id}"] .dv`);
+      const check = (name, cond, detail) => out.push([name, !!cond, detail === undefined ? "" : String(detail)]);
+      const near = (a, b) => Math.abs(a - b) <= 0.06, sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
+      const measure = dvMeasure(el("bar"), 10), all = (id, sel) => [...el(id).querySelectorAll(sel)], svgOf = (id) => el(id).querySelector("svg");
+      const sized = (id, L) => { const g = svgOf(id); return +g.getAttribute("width") === W && near(+g.getAttribute("height"), L.height) && g.getAttribute("viewBox") === `0 0 ${W} ${Math.round(L.height * 100) / 100}`; };
+      const titles = (id) => all(id, "title").map((t) => t.textContent);
+      const bbox = (node) => node.getBBox();
+      // a bar chart
+      let L = C.layout.barChart(found.bar.props, W, measure), bars = all("bar", "path.dvbar"), lab = svgOf("bar").getAttribute("aria-label");
+      check("BarChart: one SVG of the layout's size, a path per bar placed where the layout puts it", sized("bar", L) && bars.length === L.bars.length && bars.length === 7
+        && bars.every((p, i) => { const b = bbox(p), e = L.bars[i]; return near(b.x, e.x) && near(b.y, e.y) && near(b.width, e.width) && near(b.height, e.height); }), `${bars.length} bars of ${L.bars.length}, ${W}x${L.height}`);
+      check("BarChart: a hover text per bar (label, series, value), a legend entry per series, a line and number per tick, an axis name",
+        titles("bar").length === L.bars.length && titles("bar")[0] === `${L.bars[0].label}, ${L.bars[0].series}, ${L.bars[0].valueText}` && all("bar", "rect.dvsw").length === L.legend.items.length
+        && all("bar", "line.dvgrid, line.dvaxis").length === L.yTicks.length && all("bar", "text").filter((t) => t.textContent === "만 원").length === 1, titles("bar")[0]);
+      check("BarChart: named for a screen reader by its kind, its axis and its series", lab === "막대 차트, 세로축 만 원, 계열 계획, 집행", lab);
+      // a bar chart of six series
+      L = C.layout.barChart(found.bar6.props, W, measure);
+      const six = all("bar6", "path.dvbar"), fills = [0, 1, 2, 3, 4, 5].map((k) => getComputedStyle(six.find((p) => p.classList.contains("m" + (k + 1)))).fill);
+      check("BarChart (stacked, six series): a bar per mark, each series in a colour of its own", six.length === L.bars.length && six.length === 12 && new Set(fills).size === 6, fills.join(" "));
+      // a horizontal bar chart
+      L = C.layout.horizontalBarChart(found.hbar.props, W, measure);
+      bars = all("hbar", "path.dvbar");
+      check("HorizontalBarChart: a path per bar placed by the layout, a value after each, a name per row", sized("hbar", L) && bars.length === L.bars.length && bars.length === 4
+        && bars.every((p, i) => { const b = bbox(p), e = L.bars[i]; return near(b.x, e.x) && near(b.y, e.y) && near(b.width, e.width) && near(b.height, e.height); })
+        && all("hbar", "text.dvv").length === L.valueLabels.length && all("hbar", "line.dvgrid, line.dvaxis").length === L.xTicks.length, `${bars.length} bars`);
+      // a line chart: a gap where a value is null
+      L = C.layout.lineChart(found.line.props, W, measure);
+      let dots = all("line", "circle.dvpt");
+      check("LineChart: a polyline per unbroken run (the null cuts one), a dot per value at the layout's place, a hover text per dot",
+        sized("line", L) && all("line", "polyline.dvln").length === sum(L.series, (s) => s.segments.length) && all("line", "polyline.dvln").length === 3 && dots.length === sum(L.series, (s) => s.points.length) && dots.length === 13
+        && dots.every((d, i) => { const pts = L.series.flatMap((s) => s.points); return near(+d.getAttribute("cx"), pts[i].x) && near(+d.getAttribute("cy"), pts[i].y); }) && titles("line").length === dots.length, `${dots.length} dots`);
+      check("LineChart: both axis names are drawn", all("line", "text.dvaxt").map((t) => t.textContent).sort().join() === "문의 수,요일");
+      // an area chart (two series stack)
+      L = C.layout.areaChart(found.area.props, W, measure);
+      const bands = all("area", "polygon.dvband"), cols = all("area", "rect.dvhit"), first = cols[0] ? cols[0].querySelector("title").textContent : "";
+      check("AreaChart: a band and an upper line per series, and a hover column per label that lists every series", sized("area", L) && L.stacked && bands.length === sum(L.series, (s) => s.bands.length) && bands.length === 2
+        && all("area", "polyline.dvln").length === 2 && cols.length === 6 && first === "1주\n인스타그램, 120\n뉴스레터, 80", JSON.stringify(first));
+      // a pie chart: the rest folded into 기타
+      L = C.layout.pieChart(found.pie.props, W);
+      const slices = all("pie", "path.dvslice"), rows = all("pie", "g.dvrow"), words = all("pie", "text").map((t) => t.textContent);
+      check("PieChart: a path per slice (the sixth folds the rest), a row per slice, the folded one named 기타", sized("pie", L) && slices.length === L.slices.length && slices.length === 6 && rows.length === L.rows.length
+        && words.includes("기타") && !words.includes("other") && titles("pie").some((t) => t.startsWith("기타, 9, 9%")) && L.slices[5].foldedCount === 3, `${slices.length} slices, ${rows.length} rows, texts ${words.slice(0, 18).join("|")}`);
+      check("PieChart: each slice path starts at the layout's arc start", slices.every((p, i) => p.getAttribute("d").startsWith(`M${Math.round(L.slices[i].startX * 100) / 100},${Math.round(L.slices[i].startY * 100) / 100}A`)));
+      // a single stacked bar
+      L = C.layout.singleStackedBarChart(found.split.props, W);
+      bars = all("split", "path.dvbar");
+      check("SingleStackedBarChart: a segment per item placed by the layout, a row of value and share per item", sized("split", L) && bars.length === L.slices.length && bars.length === 5 && all("split", "g.dvrow").length === L.rows.length
+        && bars.every((p, i) => { const b = bbox(p), e = L.slices[i]; return near(b.x, e.x) && near(b.width, e.width) && near(b.height, e.height); }) && all("split", "text.dvpc").length === 5, `${bars.length} segments`);
+      // a radial chart
+      L = C.layout.radialChart(found.radial.props, W);
+      check("RadialChart: a ring per item with its track, an arc for each ring that has a value (the 0 keeps only its track), a row per item",
+        sized("radial", L) && all("radial", "g.dvring").length === L.rings.length && all("radial", "path.dvtrack").length === L.rings.length && all("radial", "path.dvarc").length === L.rings.filter((r) => r.hasArc).length && L.rings.filter((r) => r.hasArc).length === 3
+        && all("radial", "g.dvrow").length === L.rows.length && all("radial", "text.dvpc").length === 0, `${all("radial", "g.dvring").length} rings`);
+      // a radar chart
+      L = C.layout.radarChart(found.radar.props, W, measure);
+      check("RadarChart: a grid ring per tick, an axis line and a name per axis, a filled shape per series, a dot per value", sized("radar", L) && !L.empty
+        && all("radar", "polygon.dvgrid").length === L.rings.length && all("radar", "line.dvgrid").length === L.axes.length && all("radar", "polygon.dvser").length === L.series.length
+        && all("radar", "circle.dvpt").length === sum(L.series, (s) => s.vertices.filter((v) => v.hasValue).length) && all("radar", "circle.dvpt").length === 10, `${L.rings.length} rings, ${L.axes.length} axes`);
+      // a scatter chart
+      L = C.layout.scatterChart(found.scatter.props, W, measure);
+      dots = all("scatter", "circle.dvpt");
+      check("ScatterChart: a dot per point at the layout's place, a hover text naming the set and both values (and z), a grid line per tick, both axis names",
+        sized("scatter", L) && dots.length === L.totalPoints && dots.length === 9 && dots.every((d, i) => { const pts = L.datasets.flatMap((s) => s.points); return near(+d.getAttribute("cx"), pts[i].x) && near(+d.getAttribute("cy"), pts[i].y); })
+        && titles("scatter").includes("릴스, x 31, y 280, z 4") && all("scatter", "line.dvgrid").length === L.xTicks.length + L.yTicks.length && all("scatter", "text.dvaxt").length === 2, titles("scatter")[3]);
+      // a table of 25 rows: ten to a page
+      const page = (n) => { const t = el("tbl"); return { rows: t.querySelectorAll("tbody tr").length, label: t.querySelector(".dvpg span")?.textContent, first: t.querySelector("tbody td")?.textContent, prev: t.querySelector(".pv")?.disabled, next: t.querySelector(".nx")?.disabled }; };
+      L = C.layout.table(found.tbl.props, W, dvMeasure(el("tbl"), 11));
+      const t = el("tbl"), cs = [...t.querySelectorAll("col")].map((c) => parseFloat(c.style.width));
+      check("Table: the first of three pages, ten rows of the layout's columns, the number column on the right, 1 / 3", L.pageCount === 3 && t.querySelectorAll("th").length === L.columns.length && cs.join() === L.columns.map((c) => c.width).join() && Math.abs(sum(cs, (v) => v) - W) <= 1
+        && JSON.stringify(page()) === JSON.stringify({ rows: 10, label: "1 / 3", first: "1", prev: true, next: false }) && getComputedStyle(t.querySelector("td.n")).textAlign === "right" && t.querySelectorAll("td.n").length === 10, JSON.stringify(page()));
+      return out;
+    }, W);
+    for (const [name, pass, detail] of await inspect()) ok("[data parts] " + name, pass, detail);
+
+    // the pager: Next twice (a page of five), Back once, and a redraw of the card keeps the page
+    const tableAt = () => page.evaluate(() => { const t = document.querySelector('.tcard[data-id="tbl"] .dv'); return { rows: t.querySelectorAll("tbody tr").length, label: t.querySelector(".dvpg span").textContent, first: t.querySelector("tbody td").textContent, prev: t.querySelector(".pv").disabled, next: t.querySelector(".nx").disabled, focus: document.activeElement && document.activeElement.className }; });
+    const press = (cls) => page.evaluate((c) => document.querySelector(`.tcard[data-id="tbl"] .${c}`).click(), cls);
+    await press("nx"); const second = await tableAt();
+    await press("nx"); const third = await tableAt();
+    await press("pv"); const back = await tableAt();
+    ok("[data parts] Table: Next goes to 2 / 3 (rows 11 to 20) and 3 / 3 (five rows, Next off, focus on Back), Back returns to 2 / 3",
+      JSON.stringify([second.rows, second.label, second.first, second.prev]) === '[10,"2 / 3","11",false]' && JSON.stringify([third.rows, third.label, third.first, third.next, third.focus]) === '[5,"3 / 3","21",true,"pv"]' && back.label === "2 / 3" && back.first === "11",
+      JSON.stringify([second, third, back]));
+    await mount("ko");
+    await drawn();
+    const kept = await tableAt();
+    ok("[data parts] Table: the card drawn again shows the page it was on", kept.label === "2 / 3" && kept.first === "11", JSON.stringify(kept));
+
+    // the series colours: the accent first, then the ring of Palette.cs, in both themes
+    const palette = readFileSync(join(here, "..", "..", "Ui", "Theme", "Palette.cs"), "utf8"), accents = {};
+    for (const m of palette.matchAll(/new\("(\w+)",\s*Tr\([^)]*\),\s*0x[0-9A-F]{2}([0-9A-F]{6}),\s*0x[0-9A-F]{2}([0-9A-F]{6})/gi)) accents[m[1]] = { dark: "#" + m[2].toUpperCase(), light: "#" + m[3].toUpperCase() };
+    const ring = ["lavender", "tangerine", "sky", "mint", "lemon"], rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+    const shades = (theme) => page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme;
+      const probe = document.createElement("i");
+      document.body.appendChild(probe);
+      const read = (v) => { probe.style.color = v; return getComputedStyle(probe).color; };
+      const out = { series: [1, 2, 3, 4, 5, 6].map((k) => read(`var(--s${k})`)), accent: read("var(--accent)") };
+      probe.remove();
+      return out;
+    }, theme);
+    for (const theme of ["dark", "light"]) {
+      const got = await shades(theme);
+      ok(`[data parts] series colours in the ${theme} theme: the accent, then lavender, tangerine, sky, mint, lemon from Palette.cs`,
+        got.series[0] === got.accent && got.series.slice(1).join() === ring.map((k) => rgb(accents[k][theme])).join(), got.series.join(" | "));
+    }
+
+    // colours and contrast of what is drawn, in both themes, and a picture of each
+    const contrast = (a, b) => ratio(a, b);
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+      const seen = await page.evaluate(() => {
+        const rgba = (v) => (v.match(/[\d.]+/g) || []).map(Number), pure = [], words = new Map(), ground = rgba(getComputedStyle(document.querySelector(".tcard")).backgroundColor);
+        for (const e of document.querySelectorAll(".tcard *")) {
+          const cs = getComputedStyle(e), svg = e instanceof SVGElement, hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
+          for (const [prop, v] of [["fill", svg ? cs.fill : "none"], ["stroke", svg ? cs.stroke : "none"], ["color", hasText && !svg ? cs.color : "none"], ["background", cs.backgroundColor], ["border", parseFloat(cs.borderBottomWidth) > 0 ? cs.borderBottomColor : "none"]]) {
+            const c = rgba(v);
+            if (c.length >= 3 && (c[3] === undefined || c[3] > 0) && c[0] === c[1] && c[1] === c[2] && (c[0] === 0 || c[0] === 255)) pure.push(`${e.tagName}.${e.getAttribute("class")} ${prop} ${v}`);
+          }
+          if (hasText && !e.closest("button:disabled") && !(e instanceof SVGTitleElement)) words.set(svg ? cs.fill : cs.color, e.textContent.trim().slice(0, 12));
+        }
+        return { pure, ground, words: [...words].map(([c, t]) => ({ c: rgba(c), t })) };
+      });
+      const low = seen.words.filter((w) => contrast(w.c.slice(0, 3), seen.ground.slice(0, 3)) < 4.5);
+      ok(`[data parts] ${theme}: no pure white or black anywhere, and every text colour reads at 4.5:1 on the card`, !seen.pure.length && !low.length && seen.words.length >= 3,
+        [...seen.pure.slice(0, 4), ...low.map((w) => `${w.t} ${contrast(w.c.slice(0, 3), seen.ground.slice(0, 3)).toFixed(2)}`)].join("\n") || `${seen.words.length} text colours, lowest ${Math.min(...seen.words.map((w) => contrast(w.c.slice(0, 3), seen.ground.slice(0, 3)))).toFixed(2)}:1`);
+      writeFileSync(join(SHOTS, `40-data-parts-${theme}.png`), Buffer.from(await page.screenshot({ type: "png", fullPage: true })));
+    }
+
+    // the page's own language names the folded slice and the parts
+    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await mount("en");
+    await drawn();
+    const english = await page.evaluate(() => ({ other: [...document.querySelectorAll('.tcard[data-id="pie"] text')].map((t) => t.textContent).includes("Other"), label: document.querySelector('.tcard[data-id="pie"] svg').getAttribute("aria-label"), back: document.querySelector('.tcard[data-id="tbl"] .pv').getAttribute("aria-label") }));
+    ok("[data parts] with <html lang=\"en\"> the folded slice is Other and the names are English", english.other && /^Pie chart/.test(english.label) && english.back === "Back", JSON.stringify(english));
+    ok("[data parts] no console or page error and no request (nothing else loaded)", !problems.length, problems.slice(0, 6).join("\n"));
+    left("[data parts] a card's body hands its Table and chart nodes to uiDataPart", "uiBody is item F's and is not drawn yet");
+    await page.close();
+    await context.close();
+  });
 } finally {
   await browser.close();
   for (const h of hosts) await h.close();
