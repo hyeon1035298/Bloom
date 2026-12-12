@@ -28,6 +28,9 @@ internal sealed class BoardUiCards : IDisposable
     private readonly BoardUiLayer layer;
     private readonly BoardLodCache? images;
     private readonly Dictionary<string, Card> cards = new(StringComparer.Ordinal);
+
+    /// Draft views taken over for cards the board's snapshot does not hold yet, by card id.
+    private readonly Dictionary<string, LiveCardView> taken = new(StringComparer.Ordinal);
     private bool disposed;
 
     /// `images`: the window's decoded pictures (none: every picture shows as an empty frame).
@@ -56,9 +59,28 @@ internal sealed class BoardUiCards : IDisposable
 
     public LiveCardView? ViewOf(string itemId) => cards.TryGetValue(itemId, out var card) ? card.View : null;
 
-    /// The board AI's draft of the card `itemId` landed as that card: its view becomes the card's, so what is shown does
-    /// not blink. False when it was not taken (the draft layer disposes the draft then).
-    public bool TakeOver(string itemId, LiveCardDraftView draft) => false;
+    /// The board AI's draft of the card `itemId` landed as that card: its view becomes the card's, shown the stored
+    /// program in place over the draft's drawing, so what is shown does not blink. A card not in the board's snapshot
+    /// yet takes the view when it comes. False when it was not taken (the draft layer disposes the draft then).
+    public bool TakeOver(string itemId, LiveCardDraftView draft)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(itemId);
+        ArgumentNullException.ThrowIfNull(draft);
+        if (disposed) return false;
+        var view = draft.Detach();
+        if (state.FindLiveItem(itemId) is not { Kind: BoardItemKind.Ui, Ui: { } ui })
+        {
+            if (taken.Remove(itemId, out var older)) older.Dispose();
+            taken[itemId] = view;
+            return true;
+        }
+        var old = cards.TryGetValue(itemId, out var had) ? had.View : null;
+        var card = Host(itemId, view);
+        Show(card, ui);
+        old?.Dispose();
+        SyncActions();
+        return true;
+    }
 
     /// Hosts, updates or removes a view for each live card of the board as it stands.
     public void Sync()
@@ -72,15 +94,10 @@ internal sealed class BoardUiCards : IDisposable
             seen.Add(item.Id);
             if (!cards.TryGetValue(item.Id, out var card))
             {
-                card = Host(item.Id);
+                card = Host(item.Id, taken.Remove(item.Id, out var drawn) ? drawn : null);
                 changed = true;
             }
-            string key = KeyOf(ui);
-            if (key == card.Key) continue;
-            bool pictures = card.Pictures != PicturesOf(ui);
-            card.Key = key;
-            card.Pictures = PicturesOf(ui);
-            card.View.Show(BoardUiPrograms.Open(ui), redraw: pictures);
+            Show(card, ui);
         }
         foreach (string id in cards.Keys.Where(id => !seen.Contains(id)).ToList())
         {
@@ -117,6 +134,8 @@ internal sealed class BoardUiCards : IDisposable
             card.View.Dispose();
         }
         cards.Clear();
+        foreach (var view in taken.Values) view.Dispose();
+        taken.Clear();
         Sent = null;
     }
 
@@ -150,9 +169,11 @@ internal sealed class BoardUiCards : IDisposable
         }
     }
 
-    private Card Host(string itemId)
+    /// A card's view hosted on the layer: `drawn` (a draft's view it takes over) or a new one.
+    private Card Host(string itemId, LiveCardView? drawn = null)
     {
-        var view = new LiveCardView(Kit, url => PictureFor(itemId, url));
+        var view = drawn ?? new LiveCardView(Kit);
+        view.UsePictures(url => PictureFor(itemId, url));
         view.StateWritten += written => Write(itemId, written);
         view.AgentAction += e => Send(itemId, e);
         view.HandToBoardAi += () => HandOver(itemId);
@@ -161,6 +182,18 @@ internal sealed class BoardUiCards : IDisposable
         cards[itemId] = card;
         layer.Host(itemId, view, view);
         return card;
+    }
+
+    /// Shows a card's stored program, state and pictures in its view, unless none of them changed since it was last
+    /// shown; new pictures build the view anew.
+    private static void Show(Card card, BoardUi ui)
+    {
+        string key = KeyOf(ui);
+        if (key == card.Key) return;
+        bool pictures = card.Pictures != PicturesOf(ui);
+        card.Key = key;
+        card.Pictures = PicturesOf(ui);
+        card.View.Show(BoardUiPrograms.Open(ui), redraw: pictures);
     }
 
     /// What a view is shown from: when none of it changed, a snapshot of the board (a move, another card) leaves it be.

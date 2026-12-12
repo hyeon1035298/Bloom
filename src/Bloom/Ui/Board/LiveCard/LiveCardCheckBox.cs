@@ -22,7 +22,7 @@ internal sealed class LiveCardCheckBox : SmoothBorder
 
     private readonly SmoothBorder box;
     private readonly FrameworkElement tick;
-    private readonly TextBlock label;
+    private readonly TextBlock label, about;
     private string labelText = "";
     private bool on;
 
@@ -48,13 +48,20 @@ internal sealed class LiveCardCheckBox : SmoothBorder
         label = Theme.T("", LiveCardControls.BodySize, Theme.P.Text, Theme.Regular, false);
         label.TextWrapping = TextWrapping.Wrap;
         label.VerticalAlignment = VerticalAlignment.Top;
+        about = Theme.T("", LiveCardControls.CaptionSize, Theme.P.TextDim, Theme.Regular, false);
+        about.TextWrapping = TextWrapping.Wrap;
+        about.Margin = new Thickness(0, 2, 0, 0);
+        about.Visibility = Visibility.Collapsed;
+        var words = new StackPanel();
+        words.Children.Add(label);
+        words.Children.Add(about);
 
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.Children.Add(box);
-        Grid.SetColumn(label, 1);
-        row.Children.Add(label);
+        Grid.SetColumn(words, 1);
+        row.Children.Add(words);
         Child = row;
 
         MouseEnter += (_, _) => Background = Theme.P.Hover;
@@ -81,6 +88,17 @@ internal sealed class LiveCardCheckBox : SmoothBorder
         {
             labelText = value;
             label.Text = Hangul.KeepAll(value);
+        }
+    }
+
+    /// A smaller line under the label (none when empty).
+    public string Description
+    {
+        get => about.Text;
+        set
+        {
+            about.Text = Hangul.KeepAll(value);
+            about.Visibility = value.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 

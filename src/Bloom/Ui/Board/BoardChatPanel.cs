@@ -389,8 +389,10 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
         if (e.BoardId != boardId) return;
         string id = BoardAiCoordinator.UndoMessagePrefix + e.BatchId;
         string summary = e.Summary;
+        string? placed = PlacedCardOf(e);
         Post(() =>
         {
+            if (placed is not null) placedCards[e.BatchId] = placed;
             if (!ai.Loaded) return;
             int at = ai.All.FindIndex(m => m.Id == id);
             if (at < 0)
@@ -917,17 +919,26 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
         return header;
     }
 
-    /// The notice of a batch the AI applied, with [AI 작업 실행 취소] while the batch can still be taken back.
+    /// The notice of a batch the AI applied, with [AI 작업 실행 취소] while the batch can still be taken back, and 카드로 가기
+    /// when the live card it placed is out of sight.
     private SmoothBorder UndoCard(BoardChatMessage message)
     {
         var body = new StackPanel();
         body.Children.Add(BoardPanelKit.Wrapped(message.Text, 12, Theme.P.Text));
+        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         if (BoardAiCoordinator.BatchIdOf(message) is { } batch && state.Manager.CanUndoAiBatch(boardId, batch))
         {
             var undo = BoardPanelKit.TextButton(Tr("AI 작업 실행 취소", "Undo AI work"), () => UndoBatch(batch), G.Undo);
-            undo.Margin = new Thickness(0, 8, 0, 0);
-            body.Children.Add(undo);
+            undo.Margin = new Thickness(0, 0, 12, 0);
+            actions.Children.Add(undo);
         }
+        if (PlacedOutOfSight(message) is { } cardId)
+        {
+            var go = GoToCard(cardId);
+            go.VerticalAlignment = VerticalAlignment.Center;
+            actions.Children.Add(go);
+        }
+        if (actions.Children.Count > 0) body.Children.Add(actions);
         return new SmoothBorder
         {
             Child = body,

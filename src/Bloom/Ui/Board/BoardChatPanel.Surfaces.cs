@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Bloom.Board.App;
+using Bloom.Board.Core;
 using Bloom.Board.OpenUi;
 using Bloom.Core;
 using Bloom.Search;
@@ -28,6 +29,9 @@ internal sealed partial class BoardChatPanel
     private const double MinSurfaceWidth = 240;
 
     private readonly Dictionary<string, ChatSurface> surfaces = new(StringComparer.Ordinal);
+
+    /// The live card each AI batch of this conversation placed on the board, by batch id.
+    private readonly Dictionary<string, string> placedCards = new(StringComparer.Ordinal);
     private readonly BoardLodCache? pictures;
     private LiveCardKit? surfaceKit;
     private double surfaceWidth = MinSurfaceWidth;
@@ -202,6 +206,29 @@ internal sealed partial class BoardChatPanel
             e.Handled = true;
         };
         return link;
+    }
+
+    /// The live card an AI batch placed on the board (null when it placed none), for its undo notice's 카드로 가기.
+    /// BoardAiUndo does not name the placed card yet, so this gives none and the notice shows no link until it does.
+    private static string? PlacedCardOf(BoardAiUndo e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        return null;
+    }
+
+    /// QA: tells the panel that batch `batchId` placed card `itemId`, as the undo notice will.
+    internal void PlacedCardForQa(string batchId, string itemId)
+    {
+        placedCards[batchId] = itemId;
+        Render(ai, keepPlace: true);
+    }
+
+    /// The live card an undo notice's batch placed, when it is still on the board and out of sight now.
+    private string? PlacedOutOfSight(BoardChatMessage notice)
+    {
+        if (BoardAiCoordinator.BatchIdOf(notice) is not { } batch || !placedCards.TryGetValue(batch, out string? cardId)) return null;
+        if (state.FindLiveItem(cardId) is not { } card) return null;
+        return BoardPanelKit.Sight(state, this).IntersectsWith(new Rect(card.X, card.Y, card.W, card.H)) ? null : cardId;
     }
 
     /// 보드로 보내기 of a live card: what is typed in it written first, then the card made at the free place in sight

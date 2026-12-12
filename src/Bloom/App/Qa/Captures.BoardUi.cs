@@ -80,7 +80,8 @@ internal static partial class Captures
             state.ApplyOps([Moved(state, imageId, -700, -300, 300, 200, 0, state.NextZ())]);
             string assetName = BoardAssets.AssetName(image.Image!.AssetHash, image.Image.Extension);
 
-            string checklistId = PlaceLive(manager, boardId, Checklist(), -360, -320, 274);
+            // an external agent's checklist: its agent button queues the event instead of starting a board AI turn
+            string checklistId = PlaceLive(manager, boardId, Checklist(BoardUi.AgentExternal), -360, -320, 274);
             string galleryId = PlaceLive(manager, boardId, Gallery(assetName), 40, -320, 300);
             state.RefreshSnapshot();
             await Task.Delay(900);
@@ -142,7 +143,11 @@ internal static partial class Captures
             await Task.Delay(300);
             manager.UiEvents.StateChanged -= Count;
             cards.Sent -= Keep;
-            log.AppendLine($"agent button: drawn {asked}, sent {sent.Count}, StateChanged {told}, state {manager.UiEvents.StateOf(boardId, checklistId)}, view {checklist.AgentState}");
+            string waits = $"state {manager.UiEvents.StateOf(boardId, checklistId)}, view {checklist.AgentState}";
+            // the card's agent takes the event as board_ui_events gives it, and the card stops waiting
+            var taken = await manager.UiEvents.TakeAsync(boardId, null, TimeSpan.Zero, CancellationToken.None);
+            await Task.Delay(200);
+            log.AppendLine($"agent button: drawn {asked}, sent {sent.Count}, StateChanged {told}, {waits}; taken {taken.Events.Count}, then state {manager.UiEvents.StateOf(boardId, checklistId)}, view {checklist.AgentState}");
             foreach (string message in sent) log.AppendLine("  " + message);
 
             // the memo typed in, and the agent's change to the same card arriving meanwhile
@@ -198,6 +203,9 @@ internal static partial class Captures
             await Task.Delay(300);
             log.AppendLine($"local actions: open drawn {opened}, swatch drawn {swatch is not null}, opened [{string.Join(", ", shell.Opened)}], copied [{string.Join(", ", shell.Copied)}]");
 
+            // the checklist as a draft still being written, then whole: a preview, every button drawn locked
+            PreviewShot(cards.Kit, Checklist().Program, Path.Combine(dir, "board-ui-14-preview.png"), log);
+
             // the first scene in 기본 and 이슬, dark and light
             state.SetSelection([checklistId], checklistId);
             foreach (string look in new[] { UiStyle.DefaultKey, UiStyle.DewKey })
@@ -242,6 +250,22 @@ internal static partial class Captures
             BoardWindow.OffScreenForQa = offscreen;
             await File.WriteAllTextAsync(Path.Combine(dir, "board-ui.txt"), log.ToString());
         }
+    }
+
+    /// A draft view fed `program` in two pieces, laid out off the screen at a card's width on the card's fill and saved;
+    /// what the preview holds goes to the log.
+    private static void PreviewShot(LiveCardKit kit, string program, string file, StringBuilder log)
+    {
+        const double width = 274;
+        using var draft = new LiveCardDraftView(kit) { Width = width, Background = Theme.P.Card };
+        draft.Feed(Tr("촬영 준비 체크리스트", "Shoot prep checklist"), program[..(program.Length / 2)]);
+        int half = AllIn<LiveCardCheckBox>(draft.View).Count();
+        draft.Feed(Tr("촬영 준비 체크리스트", "Shoot prep checklist"), program);
+        draft.Measure(new Size(width, double.PositiveInfinity));
+        draft.Arrange(new Rect(draft.DesiredSize));
+        var buttons = AllIn<InvokeBorder>(draft.View).ToList();
+        log.AppendLine($"preview: half way {half} check boxes, whole {AllIn<LiveCardCheckBox>(draft.View).Count()}, preview {draft.View.IsPreview}, buttons {buttons.Count} (pressable {buttons.Count(b => b.IsEnabled)})");
+        Shots.Save(draft, file);
     }
 
     /// A live card from `ui` placed as an agent's batch would place it (its height is measured once it shows).
@@ -319,8 +343,8 @@ internal static partial class Captures
     };
 
     /// The approved look's checklist: a Progress over five check boxes, a memo, an agent button and a plain button that
-    /// clears every item with @Set.
-    private static BoardUi Checklist()
+    /// clears every item with @Set. `agent`: who answers its agent button (the board AI unless named).
+    private static BoardUi Checklist(string agent = BoardUi.AgentBoard)
     {
         string program = $"""
             root = Stack([bar, list, memo, btns])
@@ -338,7 +362,7 @@ internal static partial class Captures
             ask = Button({Q(Tr("남은 일 AI에게 묻기", "Ask AI what is left"))}, @ToAssistant({Q(Tr("남은 일을 정리해 주세요", "List what is left"))}), "primary")
             clear = Button({Q(Tr("모두 해제", "Clear all"))}, @Set($done, {"{}"}), "tertiary")
             """;
-        return LiveUi("checklist", Tr("촬영 준비 체크리스트", "Shoot prep checklist"), program, BoardUi.AgentBoard);
+        return LiveUi("checklist", Tr("촬영 준비 체크리스트", "Shoot prep checklist"), program, agent);
     }
 
     /// One of every component but the data parts: words, a stored picture and one this PC does not have, a card, tabs,
