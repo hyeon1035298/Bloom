@@ -352,7 +352,9 @@ function collect() {
 }
 const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-const FORBIDDEN = /캔버스|스튜디오|랩|raycast|lorem|ipsum|hana\s*commission|commission\s*tool|comission/gi;
+// Words the viewer's own copy avoids. Other products' and private names are caught where every committed line is read
+// before a push, so this list does not repeat them.
+const FORBIDDEN = /캔버스|스튜디오|랩|lorem|ipsum/gi;
 const HAEYO = /[가-힣]*(?:요|죠)(?![가-힣])/g, HAEYO_NOUNS = /(?:필요|개요|주요|중요|수요|소요|강요|동요|불필요)$/;
 function wording(text) {
   const bad = [...(text.match(FORBIDDEN) || [])];
