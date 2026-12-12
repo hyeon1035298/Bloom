@@ -210,7 +210,11 @@ function uiRuleText(msg) {
 }
 function uiPart(n, ctx, path, label) {
   const p = n.props, c = ctx.c;
-  if (UI_DATA_PARTS.has(n.type)) return uiDataPart(n, (k, key) => uiNode(k, ctx, path + "/" + key));
+  if (UI_DATA_PARTS.has(n.type)) {
+    // a component in a table cell is keyed by its statement when it has one, else by its place in the drawing
+    let cell = 0;
+    return uiDataPart(n, { key: c.it.id, drawNode: (k) => uiNode(k, ctx, path + "/" + (k.statementId || "cell" + cell++)) });
+  }
   switch (n.type) {
     case "Stack": {
       const row = p.direction === "row", el = h("div.ouibox." + (row ? "row" : "col") + (p.wrap === true ? ".wrap" : ""), uiKids(p.children, ctx, path));

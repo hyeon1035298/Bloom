@@ -128,7 +128,7 @@ function makeBoard(boardId, live) {
 /** The live card of the mock's scene C: a picture the host saved, a progress bar over a checklist, a memo, a choice, a
     swatch, an agent button and a local one. An OpenUI Lang program as an agent would write it. */
 const COVER = "https://example.com/cover.png";
-const LIVE_PROGRAM = `root = Stack([cover, bar, list, memo, mood, accent, acts])
+const LIVE_PROGRAM = `root = Stack([cover, bar, list, memo, mood, accent, acts, plan, week])
 cover = Image("참고 이미지", "${COVER}")
 $done = {concept: true, model: true, place: true}
 bar = Progress(@CountChecked($done), 5, "준비 진행")
@@ -143,6 +143,8 @@ memo = FormControl("메모", TextArea("memo", null, 3, null, $memo))
 $mood = "bright"
 mood = FormControl("분위기", RadioGroup("mood", [RadioItem("밝게", "", "bright"), RadioItem("차분하게", "", "calm")], null, null, $mood))
 accent = ColorSwatch("#FF7A9E", "포인트 컬러")
+plan = Table([Col("장면", ["오프닝", "제품 컷"]), Col("컷 수", [4, 6], "number")])
+week = BarChart(["1일", "2일"], [Series("촬영", [3, 5])])
 acts = Buttons([ask, wipe, copy, go, bad])
 ask = Button("남은 일 AI에게 묻기", @ToAssistant("남은 일을 정리해 주세요"), "primary")
 wipe = Button("메모 비우기", @Set($memo, ""), "tertiary")
@@ -1014,7 +1016,11 @@ try {
       JSON.stringify(first));
     ok("[live card] the agent button is off for a guest, with 호스트만 실행할 수 있습니다", first.ask === "true 호스트만 실행할 수 있습니다" && first.lock === "AI 버튼은 호스트만 실행할 수 있습니다", `${first.ask} | ${first.lock}`);
     ok("[live card] the buttons that only set a value, copy or open a link work for an edit link", first.wipeOff === false && first.copyOff === false && first.goOff === false && first.badOff === false, JSON.stringify([first.wipeOff, first.copyOff, first.goOff, first.badOff]));
-    left("[live card] a table and a chart drawn in the card", "waits for item I (66-livecard-data.js)");
+    const parts = await page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      return el && { rows: el.querySelectorAll(".dvtbl tbody tr").length, bars: el.querySelectorAll(".dvchart svg path.dvbar").length };
+    }, card);
+    ok("[live card] its Table and BarChart nodes are drawn in the card body (two rows, the chart as SVG with its bars)", parts && parts.rows === 2 && parts.bars >= 2, JSON.stringify(parts));
     await page.click('button[aria-label="화면에 맞추기"]');
     await sleep(400);
     // a check: sent at once as the whole persistable state
@@ -1547,7 +1553,6 @@ scatter = ScatterChart([ScatterSeries("릴스", [Point(12, 140), Point(18, 260),
     const english = await page.evaluate(() => ({ other: [...document.querySelectorAll('.tcard[data-id="pie"] text')].map((t) => t.textContent).includes("Other"), label: document.querySelector('.tcard[data-id="pie"] svg').getAttribute("aria-label"), back: document.querySelector('.tcard[data-id="tbl"] .pv').getAttribute("aria-label") }));
     ok("[data parts] with <html lang=\"en\"> the folded slice is Other and the names are English", english.other && /^Pie chart/.test(english.label) && english.back === "Back", JSON.stringify(english));
     ok("[data parts] no console or page error and no request (nothing else loaded)", !problems.length, problems.slice(0, 6).join("\n"));
-    left("[data parts] a card's body hands its Table and chart nodes to uiDataPart", "uiBody is item F's and is not drawn yet");
     await page.close();
     await context.close();
   });
