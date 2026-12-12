@@ -304,6 +304,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
         if (disposed) return;
         colors = BoardCanvasColors.FromTheme();
         RestyleSurfaces();
+        RestyleDrafts();
         if (ai.Loaded) Render(ai, keepPlace: true);
         if (team.Loaded) Render(team, keepPlace: true);
         PaintMentionCard();
@@ -315,6 +316,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
     {
         if (disposed) return;
         DisposeSurfaces(); // first: what is typed in them is written while the pane still stands
+        ClearDrafts();
         disposed = true;
         state.Manager.UiChat.Changed -= OnUiChatChanged;
         state.Manager.UiEvents.StateChanged -= OnUiActionState;
@@ -465,6 +467,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
             EnsureLoaded(feed);
             feed.Unread = 0;
         }
+        SyncDrafts();
         UpdateStatus();
     }
 
@@ -639,6 +642,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
             feed.All.Add(message);
             if (previous is null) Render(feed, keepPlace: false); // the empty state goes
             else AddRows(feed, message, previous);
+            if (feed.IsAi) AfterAiMessage(message);
             if (stick) ScrollToEnd(feed);
         }
         bool looking = active && Current == feed;
@@ -672,6 +676,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
             AddRows(feed, feed.All[i], previous);
             previous = feed.All[i];
         }
+        if (feed.IsAi) RedrawDrafts();
         if (keepPlace && !atEnd) feed.Scroll.ScrollToVerticalOffset(offset);
         else ScrollToEnd(feed);
     }
@@ -872,18 +877,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
             return panel;
         }
 
-        if (head)
-        {
-            var mark = new SmoothBorder { Width = 18, Height = 18, CornerRadius = Radii.Row(5), Background = Theme.P.Tile, Child = Theme.Sparkle(10, Theme.P.TileFg), Margin = new Thickness(0, 0, 6, 0) };
-            var name = Theme.T("AI", 12, Theme.P.Text, Theme.Semi, false);
-            var time = Theme.T(Clock(when), 11, Theme.P.TextFaint, Theme.Regular, false);
-            time.Margin = new Thickness(7, 0, 0, 0);
-            var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
-            header.Children.Add(mark);
-            header.Children.Add(name);
-            header.Children.Add(time);
-            panel.Children.Add(header);
-        }
+        if (head) panel.Children.Add(AiHeader(when));
 
         if (message.AuthorId == BoardAiCoordinator.UndoAuthorId)
         {
@@ -909,6 +903,20 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
             panel.Children.Add(chips);
         }
         return panel;
+    }
+
+    /// The AI's mark, name and time over its lines (and over what it is still writing).
+    private static StackPanel AiHeader(DateTime when)
+    {
+        var mark = new SmoothBorder { Width = 18, Height = 18, CornerRadius = Radii.Row(5), Background = Theme.P.Tile, Child = Theme.Sparkle(10, Theme.P.TileFg), Margin = new Thickness(0, 0, 6, 0) };
+        var name = Theme.T("AI", 12, Theme.P.Text, Theme.Semi, false);
+        var time = Theme.T(Clock(when), 11, Theme.P.TextFaint, Theme.Regular, false);
+        time.Margin = new Thickness(7, 0, 0, 0);
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
+        header.Children.Add(mark);
+        header.Children.Add(name);
+        header.Children.Add(time);
+        return header;
     }
 
     private static TextBlock MineHeader(string text)
