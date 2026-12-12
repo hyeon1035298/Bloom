@@ -18,7 +18,9 @@ namespace Bloom.App;
 /// `--qa-set board`: a board window off the screen. Two cards selected and the rows their right-click menu shows
 /// (board-1-menu), the menu's 연결하기 run, a picture and a text pasted (handed to the paste path, the clipboard left
 /// alone), a pin comment moved onto a card, the two cards sent to AI (board-2-board); then a finished Image to Prompt
-/// session in the data folder sent from the lab's 보드로 보내기 (board-3-lab). What each step did is in board.txt.
+/// session in the data folder sent from the lab's 보드로 보내기 (board-3-lab), its cards deleted (the frame goes too), and
+/// a finished Extract Taste session found in the data folder sent the same way (board-4-taste). What each step did is
+/// in board.txt.
 internal static partial class Captures
 {
     private static async Task BoardScreens(Host host, Launcher w, string dir)
@@ -93,6 +95,21 @@ internal static partial class Captures
             var frame = placed is { Count: > 0 } ? state.Doc.Frames.FirstOrDefault(f => f.Id == placed[0]) : null;
             log.AppendLine($"send to board: {placed?.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "failed"} placed, frame \"{frame?.Title}\"");
             Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-3-lab.png"));
+
+            // every card in the result frame deleted: the frame goes with them
+            var inFrame = state.Doc.Items.Where(i => i.DeletedAt is null && frame is not null && i.FrameId == frame.Id).Select(i => i.Id).ToList();
+            state.ApplyOps(BoardDeletes.Cards(state.Doc, state.Session.Ops, inFrame, BoardOpFactory.NewBatchId()));
+            log.AppendLine($"delete its {inFrame.Count} cards: frame {(state.Doc.Frames.Exists(f => f.Id == frame?.Id) ? "kept" : "gone")}");
+
+            // a finished Extract Taste session put in the data folder beforehand, sent the same way
+            if (LabStore.All().FirstOrDefault(x => x.Kind == LabKind.Taste && x.Status == LabStatus.Done) is { } taste)
+            {
+                var tastePlaced = host.SendLabToBoard(taste);
+                await Task.Delay(2000);
+                var cards = state.Doc.Items.Where(i => tastePlaced?.Contains(i.Id) == true).ToList();
+                log.AppendLine($"taste: {cards.Count} cards, pieces " + string.Join(" | ", cards.Where(c => c.Image?.Caption is not null).Select(c => $"{c.Image!.Caption} {c.W:0}x{c.H:0}")));
+                Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-4-taste.png"));
+            }
             window.Close();
         }
         catch (Exception e)

@@ -15,6 +15,9 @@ internal sealed class BoardPlacement
     /// Room at a frame's top for its title.
     public const double FrameHeader = 40;
 
+    /// A card's title strip, above its body (BoardCardPainter draws it).
+    public const double CardHeader = 26;
+
     private readonly double baseY;
     private readonly Dictionary<string, (double X, double Y, double RowH)> inFrames = new(StringComparer.Ordinal);
     private double cursorX;

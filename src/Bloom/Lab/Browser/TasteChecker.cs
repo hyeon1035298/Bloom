@@ -14,7 +14,9 @@ namespace Bloom.Lab;
 internal static class TasteChecker
 {
     private const int CanvasWidth = 1440, ViewportHeight = 900, MinItemWidth = 320;
-    private const double ItemScale = 2;
+
+    /// The pieces' shots are drawn this many times larger than the canvas's pixels.
+    public const double ItemScale = 2;
     private const int SoloSettleMs = 900, ResizeSettleMs = 300;
 
     private static readonly Regex Picture = new(@"\.(png|jpe?g|webp|gif|avif|heic|tiff?|bmp|mp4|mov|webm)$", RegexOptions.IgnoreCase);
@@ -53,7 +55,7 @@ internal static class TasteChecker
                 await page.Delay(ResizeSettleMs);
                 box = await FrameBox(page);
             }
-            string shot = Path.Combine(outDir, Unsafe.Replace(id, "_") + ".png");
+            string shot = Path.Combine(outDir, ShotName(id));
             await page.Screenshot(shot, box);
             shots.Add(shot);
         }
@@ -62,6 +64,9 @@ internal static class TasteChecker
         FolderProblems(file, problems);
         return new TasteCheck(title, shots.Count, problems, warnings, console, shots);
     }
+
+    /// The file a piece's shot is saved as in the check folder.
+    public static string ShotName(string id) => Unsafe.Replace(id, "_") + ".png";
 
     private static async Task<PageClip> FrameBox(BrowserPage page)
     {

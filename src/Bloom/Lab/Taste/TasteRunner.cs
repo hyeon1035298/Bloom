@@ -163,7 +163,7 @@ internal sealed class TasteRunner
     private async Task<TasteCheck> CheckOnce(CancellationToken ct)
     {
         var step = chat.Begin(TasteStage.Check.Name());
-        var check = await HeadlessBrowser.Check(TasteFiles.Canvas(session), Path.Combine(TasteFiles.Round(session, NextRound()), "check"), ct);
+        var check = await HeadlessBrowser.Check(TasteFiles.Canvas(session), Path.Combine(TasteFiles.Round(session, NextRound()), TasteFiles.CheckDir), ct);
         int found = check.Problems.Count;
         step.End(LabStatus.Done, note: check.Passed ? Tr("통과", "Passed") : Tr($"고칠 곳 {found}개", $"{found} to fix"));
         return check;

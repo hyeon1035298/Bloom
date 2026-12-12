@@ -11,6 +11,9 @@ internal static class TasteFiles
     public const string SummaryName = "summary.json";
     public const string PreviewName = "preview.png";
 
+    /// The folder in a round where the gate saves each piece's shot.
+    public const string CheckDir = "check";
+
     /// The template's files copied beside the canvas (Assets\Lab\taste in the output).
     private const string TemplateDir = @"Assets\Lab\taste";
 

@@ -180,7 +180,7 @@ internal static class BoardPaintKit
 internal sealed partial class BoardCardPainter : IBoardCardPainter
 {
     private const double Radius = 10;
-    private const double Header = 26;
+    private const double Header = Bloom.Board.App.BoardPlacement.CardHeader;
     private const double Pad = 12;
     private const int MaxShownText = 2000;
     private const int MaxPreviewLines = 40;
@@ -330,6 +330,7 @@ internal sealed partial class BoardCardPainter : IBoardCardPainter
 
     private static string TitleOf(BoardItem item) => item.Kind switch
     {
+        BoardItemKind.Image when item.Image is { Caption: { Length: > 0 } caption } => caption,
         BoardItemKind.Image => item.Image is { OriginalWidth: > 0, OriginalHeight: > 0 } image
             ? Tr($"이미지 {image.OriginalWidth}×{image.OriginalHeight}", $"Image {image.OriginalWidth}×{image.OriginalHeight}")
             : Tr("이미지", "Image"),

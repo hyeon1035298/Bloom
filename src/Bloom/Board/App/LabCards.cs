@@ -14,17 +14,18 @@ namespace Bloom.Board.App;
 
 /// A 디자인 실험실 session's results as board cards, by kind, laid out in one frame titled with the session:
 /// Image to Prompt: the prompt (one line and its layers) as a Markdown card, its pictures (grid.png, drawings) as image
-/// cards. Extract Taste: a colour token card per colour of the summary, the summary (feel, fonts, rules) as a Markdown
-/// card and the canvas (index.html) as a file pin. Device Frames: each saved PNG as an image card. Type QA: the best
-/// round's measured picture as an image card and its summary.md as a file pin.
+/// cards. Extract Taste: each piece of the canvas as the gate shot it (an image card at the canvas's own size, titled
+/// with the piece's name), a colour token card per colour of the summary, the summary (feel, fonts, rules) as a
+/// Markdown card and the canvas (index.html) as a file pin. Device Frames: each saved PNG as an image card. Type QA: the
+/// best round's measured picture as an image card and its summary.md as a file pin.
 /// Files are copied into the board's assets (the lab folder stays the source); a missing file is skipped, and only files
 /// inside the session's own folder are read. No board, window or manager here: the callers apply the ops.
 internal static class LabCards
 {
-    /// The widest a row of cards inside the bundle's frame gets before the next card starts a new row.
-    public const double MaxRowWidth = 1100;
-
     public const double MinFrameWidth = 320;
+
+    /// Between a bundle's cards: their titles sit inside them, so about half the taste canvas's gaps.
+    private const double WallGap = 48;
 
     private const double ImageSide = 360, MarkdownW = 320, MarkdownH = 240, PinW = 260, PinH = 96, ColorW = 340, ColorH = 160;
     private const double UnknownImageW = 320, UnknownImageH = 240, MinImageSide = 48;
@@ -63,29 +64,24 @@ internal static class LabCards
         return new LabBundle(Title(s), cards, keys);
     }
 
-    /// The bundle laid out in rows inside a new frame (copies of its cards; the bundle is left as it is). The frame's
-    /// top-left is (x, y) when given, else the first free place right of `beside` (going down past what is there), else
-    /// the board's next free place (BoardPlacement); the cards stack above every card on the board.
+    /// The bundle packed like the taste canvas (LabWall) inside a new frame (copies of its cards; the bundle is left as
+    /// it is). The frame's top-left is (x, y) when given, else the first free place right of `beside` (going down past
+    /// what is there), else the board's next free place (BoardPlacement); the cards stack above every card on the board.
     public static (BoardFrame Frame, List<BoardItem> Cards) Lay(LabBundle bundle, BoardDoc doc, double? x = null, double? y = null, BoardItem? beside = null, long? nowUtcMs = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentNullException.ThrowIfNull(doc);
         var cards = bundle.Cards.Select(c => BoardJson.Clone(c.Item)).ToList();
-        double cx = BoardPlacement.Gap, cy = BoardPlacement.FrameHeader, rowH = 0, right = 0;
-        foreach (var card in cards)
+        var spots = LabWall.Pack(cards.Select(c => (c.W, c.H)).ToList(), WallGap, WallGap);
+        double right = 0, bottom = 0;
+        for (int i = 0; i < cards.Count; i++)
         {
-            if (cx > BoardPlacement.Gap && cx + card.W > BoardPlacement.Gap + MaxRowWidth)
-            {
-                cx = BoardPlacement.Gap;
-                cy += rowH + BoardPlacement.Gap;
-                rowH = 0;
-            }
-            (card.X, card.Y) = (cx, cy); // inside the frame for now
-            cx += card.W + BoardPlacement.Gap;
-            rowH = Math.Max(rowH, card.H);
+            var card = cards[i];
+            (card.X, card.Y) = (BoardPlacement.Gap + spots[i].X, BoardPlacement.FrameHeader + spots[i].Y); // inside the frame for now
             right = Math.Max(right, card.X + card.W);
+            bottom = Math.Max(bottom, card.Y + card.H);
         }
-        double w = Math.Max(MinFrameWidth, right + BoardPlacement.Gap), h = cy + rowH + BoardPlacement.Gap;
+        double w = Math.Max(MinFrameWidth, right + BoardPlacement.Gap), h = Math.Max(BoardPlacement.FrameHeader, bottom) + BoardPlacement.Gap;
         var place = new BoardPlacement(doc);
         (double X, double Y) auto = x is not null && y is not null ? (0.0, 0.0)
             : beside is not null ? FreeSpot(doc, BoardPlacement.Beside(beside), w, h)
@@ -153,6 +149,12 @@ internal static class LabCards
                 }
                 break;
             case LabKind.Taste:
+                foreach (var piece in TastePieces.Read(s))
+                {
+                    string key = Relative(s, piece.Shot);
+                    string? shot = Inside(s, key);
+                    sources.Add((key, (dir, now) => PieceCard(dir, shot, piece.Name, now)));
+                }
                 var canvas = s.Results.Find(r => Same(r.Path, Relative(s, TasteFiles.Canvas(s))));
                 var summary = s.Results.Find(r => Same(r.Path, Relative(s, TasteFiles.Summary(s)))) ?? canvas;
                 if (summary is not null) sources.Add((summary.Path, (_, now) => TasteCards(s, now)));
@@ -311,6 +313,21 @@ internal static class LabCards
             Log.Error("lab cards " + Path.GetFileName(file), e);
             return [];
         }
+    }
+
+    /// A taste piece's shot as an image card at the canvas's own size (the shot is TasteChecker.ItemScale times it),
+    /// titled with the piece's name.
+    private static List<BoardItem> PieceCard(string boardDir, string? shot, string name, long now)
+    {
+        var cards = FileCard(boardDir, shot, now);
+        foreach (var card in cards)
+        {
+            if (card.Image is not { } image) continue;
+            image.Caption = name;
+            if (image.OriginalWidth > 0 && image.OriginalHeight > 0)
+                (card.W, card.H) = (image.OriginalWidth / TasteChecker.ItemScale, (image.OriginalHeight / TasteChecker.ItemScale) + BoardPlacement.CardHeader);
+        }
+        return cards;
     }
 
     /// The file as a pin, copied into the board (200 MB at most); nothing when it is not there or too large.

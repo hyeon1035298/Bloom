@@ -430,7 +430,9 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
     private void Delete(IReadOnlyList<BoardItem> targets)
     {
         string batch = BoardOpFactory.NewBatchId();
-        Apply(targets.Select(t => Ops.DeleteItem(t.Id, batch)).ToList());
+        var ops = targets.Select(t => Ops.DeleteItem(t.Id, batch)).ToList();
+        ops.AddRange(BoardDeletes.EmptiedFrames(state.Doc, Ops, targets.Select(t => t.Id).ToHashSet(StringComparer.Ordinal), batch));
+        Apply(ops);
     }
 
     // ── nothing selected, several selected ──────────────────────────────────────────────────────

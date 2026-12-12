@@ -135,6 +135,9 @@ internal sealed class BoardImage
     public List<string> PaletteHex { get; set; } = [];
 
     public ImageFilter Filter { get; set; }
+
+    /// The card's title in place of "이미지 W×H" (a taste canvas piece's name); null for a plain picture.
+    public string? Caption { get; set; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ColorSourceMode>))]
