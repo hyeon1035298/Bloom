@@ -97,7 +97,7 @@ internal sealed class BoardMcpHandler
                 BoardMcpPolicy.LabAddTool => await policy.AddLabResults(Str(a, "boardId"), Str(a, "batchId"), Str(a, "sessionId"), ct).ConfigureAwait(false),
                 BoardMcpPolicy.UiTool => await policy.Ui(Str(a, "boardId"), Str(a, "batchId"), Str(a, "target"), Str(a, "title"),
                     Num(a, "x"), Num(a, "y"), Num(a, "w"), Str(a, "frameId"), Property(a, "messages"), ct).ConfigureAwait(false),
-                BoardMcpPolicy.UiCatalogTool => BoardMcpPolicy.UiCatalog(),
+                BoardMcpPolicy.UiCatalogTool => policy.UiCatalog(),
                 BoardMcpPolicy.UiEventsTool => await policy.UiEvents(Str(a, "boardId"), Str(a, "surfaceId"), Num(a, "waitSeconds"), ct).ConfigureAwait(false),
                 _ => throw new BoardMcpException("Unknown tool: " + tool),
             };

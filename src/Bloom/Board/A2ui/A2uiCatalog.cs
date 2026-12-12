@@ -24,6 +24,9 @@ internal sealed class A2uiCatalog
 
     public const string CommonPrefix = "common_types.json#/$defs/";
 
+    /// The basic catalog's id (Catalogs\basic-v1.catalog.json).
+    public const string BasicId = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
+
     /// The board catalog's id (Catalogs\bloom-board-v1.catalog.json).
     public const string BoardId = "urn:bloom:board:catalog:v1";
 

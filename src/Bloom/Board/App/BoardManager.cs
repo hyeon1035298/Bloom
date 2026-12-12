@@ -45,6 +45,7 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         UiSurfaces = new BoardUiSurfaces(this, this.options.ImageDownloader ?? BoardWebImageFetcher.DownloadAsync);
         UiChat = new BoardUiChatStore(this);
         UiEvents = new BoardUiEvents(this);
+        UiCatalogs = new BoardUiCatalogs(this);
     }
 
     public BoardStore Store { get; }
@@ -70,6 +71,9 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
 
     /// The board AI's live surfaces in its chat.
     public BoardUiChatStore UiChat { get; }
+
+    /// The live cards' catalogs, parsed while a board is open (board_ui, board_ui_catalog).
+    public BoardUiCatalogs UiCatalogs { get; }
 
     /// The board MCP's pipe name, the one `Bloom.exe --board-mcp <pipe>` relays to.
     public string McpPipeName => options.McpPipeName ?? (defaultPipe ??= Paths.Pipe(BoardMcpHost.PipeSuffix));

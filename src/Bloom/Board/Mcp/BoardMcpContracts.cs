@@ -52,6 +52,9 @@ internal interface IBoardMcpBackend
     /// board_ui_events: the queued messages of the board's external live cards (those of `surfaceId` only, when given),
     /// taken off the queue; with none queued, waits up to `wait` for the first.
     Task<BoardMcpUiEvents> UiEventsAsync(string boardId, string? surfaceId, TimeSpan wait, CancellationToken ct);
+
+    /// board_ui_catalog: the two catalogs and the example (BoardMcpUiCatalog), the same for every caller.
+    JsonElement UiCatalog();
 }
 
 /// board_ui after the policy checked it. Messages is the list of A2UI messages as sent; Target is TargetBoard or

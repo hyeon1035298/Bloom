@@ -1,3 +1,5 @@
+using System;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bloom.Board.A2ui;
 
@@ -5,7 +7,8 @@ namespace Bloom.Board.Mcp;
 
 /// board_ui_catalog's answer: the two catalogs live cards are drawn from, as built in, and one short board_ui example
 /// (a checklist whose Progress counts its checked CheckBoxes with aggregate, a setValue button that runs on the board,
-/// and an agent button that sends an action). Read from the build on each call; nothing is kept.
+/// and an agent button that sends an action). Built from the parsed catalogs it is handed; BoardUiCatalogs keeps the
+/// answer while a board is open.
 internal static class BoardMcpUiCatalog
 {
     /// A board_ui `messages` list. BoardMcpTests applies it to make sure it stays valid against the catalogs.
@@ -61,10 +64,20 @@ internal static class BoardMcpUiCatalog
         + "(setValue, toggleValue, copyText, openUrl) runs on the board; a Button's event reaches you as an A2UI action message. "
         + "Images load only from https PNG, JPEG, GIF or WebP URLs or data: URLs, fetched once by Bloom. A card's height follows its content.";
 
-    public static JsonObject Build() => new()
+    /// The answer from parsed catalogs (the basic catalog first), as an immutable element any number of calls can share.
+    public static JsonElement Build(A2uiCatalogSet catalogs)
     {
-        ["catalogs"] = new JsonArray(A2uiResources.Read(A2uiResources.BasicCatalog), A2uiResources.Read(A2uiResources.BoardCatalog)),
-        ["notes"] = Notes,
-        ["example"] = JsonNode.Parse(Example),
-    };
+        ArgumentNullException.ThrowIfNull(catalogs);
+        var answer = new JsonObject
+        {
+            ["catalogs"] = new JsonArray(Catalog(catalogs, A2uiCatalog.BasicId), Catalog(catalogs, A2uiCatalog.BoardId)),
+            ["notes"] = Notes,
+            ["example"] = JsonNode.Parse(Example),
+        };
+        return JsonSerializer.SerializeToElement(answer);
+    }
+
+    // a copy: the set's own JSON stays where it is (a node has one parent)
+    private static JsonNode Catalog(A2uiCatalogSet catalogs, string id) =>
+        (catalogs.Find(id) ?? throw new InvalidOperationException("The catalog set has no " + id + ".")).Json.DeepClone();
 }

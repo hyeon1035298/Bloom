@@ -58,8 +58,8 @@ internal sealed partial class BoardMcpPolicy
         return result;
     }
 
-    /// board_ui_catalog: the same for every caller, read fresh from the build.
-    public static JsonObject UiCatalog() => BoardMcpUiCatalog.Build();
+    /// board_ui_catalog: the same for every caller.
+    public JsonElement UiCatalog() => backend.UiCatalog();
 
     public async Task<BoardMcpUiEvents> UiEvents(string? boardId, string? surfaceId, double? waitSeconds, CancellationToken ct)
     {

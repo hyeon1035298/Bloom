@@ -55,8 +55,8 @@ internal sealed class BoardUiSurfaces
     public async Task<BoardMcpUiResult> ApplyAsync(string boardId, string batchId, BoardMcpUiCall call, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(call);
-        var catalogs = A2uiCatalogSet.BuiltIn(); // kept for this call only: nothing outlives it
-        var doc = manager.Snapshot(boardId);
+        var doc = manager.Snapshot(boardId); // opens the board first, so the catalogs below are kept while it is open
+        var catalogs = manager.UiCatalogs.Set();
         var checkedFirst = A2uiBatch.Apply(call.Messages, id => Lookup(boardId, doc, id, call.BoardAi, catalogs), catalogs);
         if (!checkedFirst.Ok) return Failed(batchId, checkedFirst.ErrorMessages);
         if (call.Target == BoardMcpUiCall.TargetChat && BadChatId(call.Messages, checkedFirst, doc) is { } bad) return Failed(batchId, [bad.ToMessage()]);
