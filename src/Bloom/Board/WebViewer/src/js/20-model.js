@@ -3,7 +3,7 @@
 const ENTITY_ORDER = ["Unknown", "Meta", "Item", "Frame", "Stroke", "Stamp", "Comment", "Link"];
 const META_TARGET = "board", DELETED = "$deleted";
 const DERIVED = new Set(["id", "updatedAt", "deletedAt"]);
-const ITEM_KINDS = ["Image", "ColorToken", "Compare", "Typo", "FilePin", "Markdown", "Sticky", "AiTask"];
+const ITEM_KINDS = ["Image", "ColorToken", "Compare", "Typo", "FilePin", "Markdown", "Sticky", "AiTask", "Ui"];
 const REVIEW_KINDS = new Set(["UpsertComment", "UpsertStamp", "UpsertStroke"]);
 const OP_ENTITY = dict({
   UpsertItem: "Item", DeleteItem: "Item", UpsertFrame: "Frame", DeleteFrame: "Frame", UpsertStroke: "Stroke", DeleteStroke: "Stroke",
@@ -189,7 +189,8 @@ function cardTitle(item, view) {
     case "ColorToken": return "컬러 토큰 " + (str(item.colorToken && item.colorToken.seedHex).toUpperCase() || index());
     case "Compare": return "비교 " + index();
     case "AiTask": return first(item.aiTask && item.aiTask.summary) || "AI 작업 " + index();
+    case "Ui": return first(item.ui && item.ui.title) || "라이브 카드 " + index();
     default: return first(item.image && item.image.caption) || "이미지 " + index();
   }
 }
-const KIND_LABEL = dict({ Image: "이미지", ColorToken: "컬러 토큰", Compare: "비교", Typo: "글꼴 견본", FilePin: "파일", Markdown: "마크다운", Sticky: "포스트잇", AiTask: "AI 작업" });
+const KIND_LABEL = dict({ Image: "이미지", ColorToken: "컬러 토큰", Compare: "비교", Typo: "글꼴 견본", FilePin: "파일", Markdown: "마크다운", Sticky: "포스트잇", AiTask: "AI 작업", Ui: "라이브 카드" });

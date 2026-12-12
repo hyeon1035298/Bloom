@@ -2,6 +2,8 @@
 //   src/shell.html   the page with /*{{CSS}}*/ and /*{{JS}}*/ slots
 //   src/styles.css   all the styles
 //   src/js/NN-*.js   the script, joined in name order inside one function scope
+//   ../A2ui/Catalogs  the live cards' catalogs and icon table (the files the C# core embeds), put in before
+//                     62-a2ui-core.js as A2UI_DATA without their prose (descriptions, instructions, titles)
 // No dependency, no network, no timestamp: the same sources always give the same bytes.
 // The page is made to run under `script-src 'nonce-…'` with no 'unsafe-inline': it holds the text <script> exactly
 // once (BoardHostServer puts the response's nonce there) and no inline event handler; the build fails otherwise.
@@ -16,11 +18,29 @@ const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, "src");
 const read = (p) => readFileSync(p, "utf8").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
 
+const catalogs = join(here, "..", "A2ui", "Catalogs");
+// Schema keywords that only explain (JSON Schema annotations and the catalog's notes for agents); a renderer reads
+// none of them, so the page leaves them out. Only string values go: a property that happens to be called "title" or
+// "description" is a schema object and stays.
+const PROSE = new Set(["description", "instructions", "title", "$schema"]);
+const lean = (v) => (Array.isArray(v) ? v.map(lean) : v && typeof v === "object"
+  ? Object.fromEntries(Object.entries(v).filter(([k, x]) => !(PROSE.has(k) && typeof x === "string")).map(([k, x]) => [k, lean(x)])) : v);
+/** The catalogs and icons the page carries: { basic, board, icons }. */
+function a2uiData() {
+  const json = (name) => JSON.parse(read(join(catalogs, name + ".json")));
+  return { basic: lean(json("basic-v1.catalog")), board: lean(json("bloom-board-v1.catalog")), icons: json("icons").icons };
+}
+
 export function build() {
   const shell = read(join(src, "shell.html"));
   const css = read(join(src, "styles.css")).trim();
   const files = readdirSync(join(src, "js")).filter((f) => /^\d\d-[\w-]+\.js$/.test(f)).sort();
-  const js = files.map((f) => `/* ---- ${f} ---- */\n${read(join(src, "js", f)).trim()}`).join("\n\n");
+  const data = `const A2UI_DATA = ${JSON.stringify(a2uiData())};`;
+  const parts = files.map((f) => `/* ---- ${f} ---- */\n${read(join(src, "js", f)).trim()}`);
+  const core = files.findIndex((f) => f.startsWith("62-"));
+  if (core < 0) throw new Error("build_viewer: 62-a2ui-core.js is missing");
+  parts.splice(core, 0, `/* ---- A2UI_DATA from Board/A2ui/Catalogs ---- */\n${data}`);
+  const js = parts.join("\n\n");
   const fail = (m) => { throw new Error("build_viewer: " + m); };
   if (/<\/script/i.test(js)) fail("the script holds a closing script tag");
   if (/<\/style/i.test(css)) fail("the styles hold a closing style tag");
@@ -51,4 +71,4 @@ if (process.argv.includes("--check")) {
 }
 writeFileSync(out, bytes);
 console.log(`viewer.html  ${bytes.length} bytes (${(bytes.length / 1024).toFixed(1)} KB)  sha256 ${sha}`);
-console.log(`  from shell.html + styles.css + ${files.length} scripts: ${files.join(", ")}`);
+console.log(`  from shell.html + styles.css + ${files.length} scripts: ${files.join(", ")} + the A2UI catalogs`);

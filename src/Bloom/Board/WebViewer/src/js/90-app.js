@@ -97,7 +97,7 @@ function wipeBoard() {
   closeComposer(); closeMenu(); closeMentions();
   workSig = ""; chatSig = ""; footSig = ""; docSig = "";
   D.title.textContent = ""; D.title.title = ""; document.title = "Bloom 보드";
-  blobUrl.clear(); dropBlobs(); dropFonts();
+  uiPrune(null); blobUrl.clear(); dropBlobs(); dropFonts();
 }
 function renderLayout() {
   D.plate.hidden = U.view !== "board";
@@ -262,7 +262,7 @@ function onLive(first) {
 
 addEventListener("keydown", (e) => {
   if (S.phase !== "live" || U.view !== "board") return;
-  const typing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]");
+  const typing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], [data-a2i]");
   if (e.key === "Escape") { closeMenu(); if (typing) return; closeComposer(); U.openPin = null; if (U.tool !== "select") setTool("select"); else if (U.sel) { U.sel = null; dirty("sel", "dock"); } return dirty("board"); }
   if (typing) return;
   if (e.key === " " && !e.repeat && !(e.target instanceof Element && e.target.closest("button, a"))) { U.space = true; D.plate.classList.add("space"); e.preventDefault(); return; }
