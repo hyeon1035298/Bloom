@@ -42,6 +42,8 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         McpPolicy = new BoardMcpPolicy(McpBackend, this.options.UtcNow) { IsSharedBoard = IsShared, OnBatchApplied = OnMcpBatch };
         Ai = new BoardAiCoordinator(this, this.options.AiRunner ?? new ClaudeBoardRunner());
         Lab = new BoardLabBridge(this, this.options);
+        UiSurfaces = new BoardUiSurfaces(this, this.options.ImageDownloader ?? BoardWebImageFetcher.DownloadAsync);
+        UiChat = new BoardUiChatStore(this);
         UiEvents = new BoardUiEvents(this);
     }
 
@@ -62,6 +64,12 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
 
     /// Live cards' agent actions: to a board AI turn or an external agent's queue.
     public BoardUiEvents UiEvents { get; }
+
+    /// Agents' A2UI messages onto the board's live cards (board_ui).
+    public BoardUiSurfaces UiSurfaces { get; }
+
+    /// The board AI's live surfaces in its chat.
+    public BoardUiChatStore UiChat { get; }
 
     /// The board MCP's pipe name, the one `Bloom.exe --board-mcp <pipe>` relays to.
     public string McpPipeName => options.McpPipeName ?? (defaultPipe ??= Paths.Pipe(BoardMcpHost.PipeSuffix));

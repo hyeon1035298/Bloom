@@ -26,6 +26,10 @@ internal sealed record BoardChanged(string BoardId, BoardChangeSource Source, IR
 /// A team chat message kept in the board's chat.jsonl: typed here (FromPeer false) or sent by a guest of the share.
 internal sealed record BoardChatAppended(string BoardId, BoardChatMessage Message, bool FromPeer);
 
+/// A live surface in the board AI's chat was made, changed, filled in, removed or moved to the board
+/// (BoardUiChatStore.Find has it as it is now; null when removed).
+internal sealed record BoardUiChatChanged(string BoardId, string SurfaceId);
+
 /// How far a share is.
 internal enum BoardShareState
 {
