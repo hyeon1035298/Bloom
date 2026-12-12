@@ -84,6 +84,7 @@ function inspect(it, v) {
     }
     case "Markdown": out.push(...inspectMarkdown(it, hero, tileIcon)); break;
     case "Sticky": out.push(...inspectSticky(it, hero)); break;
+    case "Ui": out.push(hero(tileIcon("spark"))); break;
     default: {
       const a = it.aiTask || {}, st = AI_STATUS[a.status] || AI_STATUS.Running;
       const cards = (ids) => (Array.isArray(ids) ? ids : []).map((id) => v.byId.get(id)).filter(Boolean);

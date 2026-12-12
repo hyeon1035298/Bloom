@@ -6,8 +6,9 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { createServer } from "node:http";
 import { deflateSync, inflateSync, crc32 } from "node:zlib";
 import { createRequire } from "node:module";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import vm from "node:vm";
 
 // The two packages this needs (puppeteer-core, ws) are not dependencies of the repository. They are taken from the
 // folder BLOOM_VERIFY_MODULES names, from a normal install next to this file, or from the global npm folder (also
@@ -269,4 +270,222 @@ export class MockHost {
   /** The frames a participant sent on `channel` that the host kept. */
   kept(clientId, channel) { return this.frames.filter((n) => n.clientId === clientId && n.kept && (!channel || n.channel === channel)); }
   only() { const list = [...this.clients.values()]; return list[list.length - 1]; }
+}
+
+/* ---- the live cards' A2UI vectors (Board/A2ui/Vectors) against the JS core, by the rules of the C# vector runner ---- */
+/** The core as viewer.html carries it (the A2UI_DATA block and 62-a2ui-core.js), run in this process. */
+export function loadA2ui(html) {
+  const from = html.indexOf("/* ---- A2UI_DATA"), core = html.indexOf("/* ---- 62-a2ui-core.js ---- */", from), next = html.indexOf("\n/* ---- ", core + 10);
+  if (from < 0 || core < 0 || next < 0) throw new Error("viewer.html holds no A2UI core");
+  return new vm.Script(`(() => {\n"use strict";\n${html.slice(from, next)}\nreturn A2ui;\n})()`, { filename: "viewer.html#a2ui" }).runInThisContext();
+}
+const CATEGORIES = { ValidationError: ["Validation", "Integrity", "Recursion"], IntegrityError: ["Integrity", "Recursion"], RecursionError: ["Recursion"], CatalogError: ["Catalog"],
+  DataError: ["Data"], ExpressionError: ["Expression", "Execution"], ParseError: ["Expression"], StateError: ["Integrity"] };
+/** Runs every vector file in `dir` (skips.json lists the cases left out of them, with reasons): { files: [{ file, cases, passed, failures }], skipped }. */
+export function runA2uiVectors(A, dir) {
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "skips.json").sort();
+  const results = files.map((file) => {
+    const cases = JSON.parse(readFileSync(join(dir, file), "utf8")).cases, failures = [];
+    let passed = 0;
+    for (const c of cases) {
+      try { vectorCase(A, c); passed++; } catch (e) { failures.push(`${c.name}: ${e && e.message}`); }
+    }
+    return { file, cases: cases.length, passed, failures };
+  });
+  return { files: results, skipped: JSON.parse(readFileSync(join(dir, "skips.json"), "utf8")).skips.length };
+}
+/** One case: a step's `expect` is a subset match, a list of components is exhaustive, a data model is compared whole, an
+    error's `message` is a regular expression searched in the error's message, and a category names the core's kinds. */
+function vectorCase(A, c) {
+  const fail = (m) => { throw new Error(m); };
+  const own = (o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k);
+  const json = (v) => (v === undefined ? "undefined" : JSON.stringify(v));
+  const matches = (exp, act, loose) => {
+    if (Array.isArray(exp)) return Array.isArray(act) && act.length === exp.length && exp.every((e, i) => matches(e, act[i], loose));
+    if (exp !== null && typeof exp === "object") return act !== null && typeof act === "object" && !Array.isArray(act)
+      && Object.entries(exp).every(([k, e]) => matches(e, act[k], loose) && (e !== null || !own(act, k) || act[k] === null));
+    if (A.deepEquals(exp, act)) return true;
+    return loose && !(act !== null && typeof act === "object") && exp !== null && exp !== undefined && A.toText(exp) === A.toText(act);
+  };
+  const same = (exp, act, loose, what) => { if (!matches(exp, act, loose)) fail(`${what}: expected ${json(exp)}, got ${json(act)}`); };
+  const expectError = (exp, actual, what) => {
+    if (!actual) fail(`${what}: expected an error ${json(exp)}, got none`);
+    if (exp === null || typeof exp !== "object") return;
+    if (typeof exp.category === "string") {
+      const kinds = CATEGORIES[exp.category] || fail(`${what}: unknown error category ${exp.category}`);
+      if (!kinds.includes(actual.kind)) fail(`${what}: expected a ${exp.category}, got ${actual.kind} (${actual.message})`);
+    }
+    if (typeof exp.message === "string" && !new RegExp(exp.message).test(actual.message)) fail(`${what}: the message '${actual.message}' does not contain /${exp.message}/`);
+    if (typeof exp.code === "string" && exp.code !== A.codeOf(actual)) fail(`${what}: expected code ${exp.code}, got ${A.codeOf(actual)} (${actual.message})`);
+    if (typeof exp.surfaceId === "string" && exp.surfaceId !== actual.surfaceId) fail(`${what}: expected surface ${exp.surfaceId}, got ${actual.surfaceId}`);
+    if (exp.rendererError && typeof exp.rendererError === "object") {
+      // the code and the surface are compared; the wording of a message and the exact path are each renderer's own
+      const shape = structuredClone(exp.rendererError);
+      if (shape.error && typeof shape.error === "object") { delete shape.error.message; delete shape.error.path; }
+      same(shape, A.errorMessage(actual), false, what + " rendererError");
+    }
+  };
+  const errorOf = (e) => { if (e instanceof A.Fault) return e.error; throw e; };
+  const catalogs = () => {
+    const set = A.CatalogSet.builtIn();
+    for (const f of c.catalogs || []) set.add(A.Catalog.load(structuredClone(f)));
+    for (const alias of c.catalogAliases || []) set.add(set.find(A.BASIC_ID), alias);
+    return set;
+  };
+  switch (c.action) {
+    case "data_model": {
+      let root = own(c, "initial") ? structuredClone(c.initial) : {}, lastInput = null, watching = true, n = 0;
+      const watch = c.watch || [];
+      for (const st of c.steps) {
+        const what = `step ${n++} (${st.op} ${st.path})`, path = typeof st.path === "string" ? st.path : "/";
+        const before = watch.map((p) => structuredClone(A.Pointer.get(root, p)));
+        try {
+          switch (st.op) {
+            case "get": {
+              const v = A.Pointer.get(root, path);
+              if (own(st, "expect")) same(st.expect, v ?? null, false, what);
+              if (st.expect_absent === true && v !== undefined) fail(`${what}: expected nothing, got ${json(v)}`);
+              if (typeof st.expect_type === "string" && !(st.expect_type === "list" ? Array.isArray(v) : v !== null && typeof v === "object" && !Array.isArray(v))) fail(`${what}: expected a ${st.expect_type}`);
+              break;
+            }
+            case "set": lastInput = own(st, "value") ? structuredClone(st.value) : null; root = A.Pointer.set(root, path, structuredClone(lastInput)); break;
+            case "delete": root = A.Pointer.set(root, path, null); break;
+            case "dispose": watching = false; break;
+            case "mutate_input": lastInput = A.Pointer.set(lastInput, path, own(st, "value") ? structuredClone(st.value) : null); break;
+            default: fail(`${what}: unknown op`);
+          }
+          if (own(st, "expectError")) fail(`${what}: expected an error`);
+        } catch (e) {
+          if (!own(st, "expectError") || !(e instanceof A.Fault)) throw e;
+          expectError(st.expectError, e.error, what);
+        }
+        if (Array.isArray(st.expect_notified)) {
+          const changed = watching ? watch.filter((p, i) => !A.deepEquals(before[i], A.Pointer.get(root, p))).sort() : [];
+          const expected = st.expect_notified.slice().sort();
+          if (changed.join("|") !== expected.join("|")) fail(`${what}: expected notifications [${expected}], got [${changed}]`);
+        }
+        if (st.expect_values) for (const [p, v] of Object.entries(st.expect_values)) same(v, A.Pointer.get(root, p) ?? null, false, `${what} value at ${p}`);
+      }
+      return;
+    }
+    case "parse_expression_template": {
+      let parts;
+      try { parts = A.parseTemplate(c.input); } catch (e) {
+        if (!own(c, "expectError")) throw e;
+        return expectError(c.expectError, errorOf(e), "parse");
+      }
+      if (own(c, "expectError")) fail("expected an error, got " + json(parts));
+      return same(c.expect, parts, false, "parts");
+    }
+    case "validate":
+    case "process_messages": {
+      const set = catalogs(), strict = c.strictMode !== false, surfaces = new Map();
+      const expectSurfaces = (expect, what) => {
+        if (!expect.surfaces || typeof expect.surfaces !== "object") return;
+        for (const [id, e] of Object.entries(expect.surfaces)) {
+          const state = surfaces.get(id), atS = `${what} surface ${id}`;
+          if (own(e, "exists") && (e.exists === true) !== !!state) fail(`${atS}: exists should be ${e.exists}`);
+          if (!state) { if (Object.keys(e).some((k) => k !== "exists")) fail(`${atS}: the surface does not exist`); continue; }
+          const tree = state.resolve(set), find = (nid) => tree.nodes.find((x) => x.id === nid);
+          const view = (cid) => { // a component as the vectors describe it: its stored form with the resolved properties in place
+            const node = find(cid), raw = state.componentsJson().find((x) => x.id === (node ? node.componentId : cid)), out = {};
+            if (raw) for (const [k, v] of Object.entries(raw)) out[k.startsWith("@@") ? k.slice(1) : k] = v;
+            if (!node) return out;
+            out.id = node.id; out.component = node.type;
+            for (const [k, v] of Object.entries(node.props)) out[k] = v;
+            return out;
+          };
+          for (const [key, value] of Object.entries(e)) {
+            switch (key) {
+              case "exists": break;
+              case "components":
+                if (Array.isArray(value)) {
+                  if (value.length !== state.components.length) fail(`${atS}: expected ${value.length} components, got ${state.components.length}`);
+                  for (const item of value) same(item, view(item.id), true, `${atS} component ${item.id}`);
+                } else for (const [cid, item] of Object.entries(value)) same(item, view(cid), true, `${atS} component ${cid}`);
+                break;
+              case "dataModel": if (!A.deepEquals(value, state.dataJson())) fail(`${atS}: data model ${json(state.dataJson())}, expected ${json(value)}`); break;
+              case "sendDataModel": same(value, state.sendDataModel, false, atS + " sendDataModel"); break;
+              case "metadata": same(value, state.metadata, false, atS + " metadata"); break;
+              case "isValid": case "validationErrors": case "validationResults": case "validationResult":
+                for (const [cid, v] of Object.entries(value)) {
+                  const node = find(cid) || fail(`${atS}: no node ${cid} (${(tree.error || (tree.nodes.find((x) => x.error) || {}).error || {}).message})`), val = node.validation;
+                  const actual = key === "isValid" ? val.isValid : key === "validationErrors" ? val.errors : key === "validationResults" ? val.results : val.results.length ? val.results[0] : { valid: true };
+                  same(v, actual, false, `${atS} ${key} of ${cid}`);
+                }
+                break;
+              default: fail(`${atS}: no check for '${key}'`);
+            }
+          }
+        }
+      };
+      const steps = c.steps || [{ messages: c.messages ?? c.payload }];
+      let lastError = null, n = 0;
+      for (const st of steps) {
+        const what = "step " + n++;
+        const r = A.applyBatch(structuredClone(st.messages ?? st.payload), (id) => surfaces.get(id) || null, set, { strict });
+        if (r.errors.length) lastError = r.errors[0];
+        if (own(st, "expectError")) { expectError(st.expectError, r.errors[0], what); continue; }
+        if (r.errors.length && !own(c, "expectError")) fail(`${what}: ${A.codeOf(r.errors[0])} ${r.errors[0].message} at ${r.errors[0].path}`);
+        for (const ch of r.changes) { if (ch.state) surfaces.set(ch.surfaceId, ch.state); else surfaces.delete(ch.surfaceId); }
+        if (st.expect && typeof st.expect === "object") expectSurfaces(st.expect, what);
+      }
+      if (own(c, "expectError") && !c.steps) expectError(c.expectError, lastError, "messages");
+      else if (own(c, "expectError") && !lastError) fail("expected an error, got none");
+      else if (own(c, "expectError")) expectError(c.expectError, lastError, "messages");
+      if (c.expect && typeof c.expect === "object") expectSurfaces(c.expect, "end");
+      return;
+    }
+    case "evaluate_function": {
+      const name = c.function, args = structuredClone(c.args || {});
+      let result;
+      try {
+        const set = catalogs(), data = own(c, "dataModel") ? structuredClone(c.dataModel) : {};
+        if (c.surface && typeof c.surface === "object") {
+          const call = { "@call": name, args };
+          if (own(c, "catalogId")) call.catalogId = structuredClone(c.catalogId);
+          result = A.call(call, A.scope(data, set, set.find(c.surface.catalogId), { checkArgs: true }), 1);
+        } else {
+          const scope = A.scope(data, set, set.find(A.BASIC_ID), { userActivation: true });
+          if (name === "formatString") result = A.formatTemplate(A.toText(args.value), scope, 1);
+          else if (name === "openUrl") {
+            const action = A.resolveAction({ functionCall: { "@call": "openUrl", args } }, scope, "surface", "component");
+            if (action.error) throw new A.Fault(action.error);
+            result = null;
+          } else result = A.invoke(name, args, scope);
+        }
+      } catch (e) {
+        if (!own(c, "expectError")) throw e;
+        return expectError(c.expectError, errorOf(e), name);
+      }
+      if (own(c, "expectError")) fail(`${name}: expected an error, got ${json(result)}`);
+      return same(c.expect, result ?? null, false, name);
+    }
+    case "dispatch_action": {
+      const set = catalogs(), scopePath = typeof c.scope === "string" ? c.scope : "", last = scopePath.split("/").pop();
+      const scope = A.scope(own(c, "dataModel") ? structuredClone(c.dataModel) : {}, set, set.find(A.BASIC_ID),
+        { path: scopePath, index: /^[0-9]+$/.test(last) ? Number(last) : null, userActivation: c.userActivation !== false });
+      const action = A.resolveAction(c.actionPayload, scope, c.surfaceId ?? "surface", c.sourceComponentId ?? "component");
+      if (own(c, "expectError")) expectError(c.expectError, action.error, "dispatch");
+      else if (action.error) fail(`dispatch: ${A.codeOf(action.error)} ${action.error.message}`);
+      if (own(c, "expectDispatched")) {
+        if (c.expectDispatched === null) { if (action.kind === "SendToAgent") fail("expected no event to leave"); }
+        else {
+          if (action.kind !== "SendToAgent") fail(`expected an event, got ${action.kind}`);
+          const sent = A.actionMessage(action, Date.now()).action;
+          for (const [k, v] of Object.entries(c.expectDispatched)) {
+            if (k === "timestampIso8601") { if (Number.isNaN(Date.parse(sent.timestamp))) fail("timestamp is not ISO 8601"); }
+            else same(v, sent[k], false, k);
+          }
+        }
+      }
+      if (own(c, "expectDataModel")) same(c.expectDataModel, action.data, false, "data model");
+      if (own(c, "expectCopied")) {
+        if (action.kind !== "CopyText") fail(`expected a copy, got ${action.kind}`);
+        same(c.expectCopied, action.text, false, "copied text");
+      }
+      return;
+    }
+    default: fail(`no runner for action '${c.action}'`);
+  }
 }

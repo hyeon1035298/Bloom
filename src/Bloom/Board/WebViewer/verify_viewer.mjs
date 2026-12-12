@@ -7,7 +7,10 @@
 //   3. what must hold against a hostile participant or relay (run on the model's source in Node, then through the wire
 //      in the browser): the nonce-only script policy, prototype keys in field names, an SVG's blob type, a message
 //      that calls itself this page's own, leases and message dates out of range, clock values with spaces;
-//   4. an edit link writing a move and a delete the way Bloom's own board does (frame, stuck markup, links).
+//   4. an edit link writing a move and a delete the way Bloom's own board does (frame, stuck markup, links);
+//   5. live cards: the A2UI vectors (Board/A2ui/Vectors, the same files the C# tests run) against the core inside
+//      viewer.html in Node, then a live card drawn for an edit link (its writes sealed as SetField ui.data, typed
+//      text kept over a change from the host) and a view link (values follow, nothing is sent).
 // usage: node verify_viewer.mjs [--shots <folder>]     (screenshots go to the folder, default: the OS temp folder)
 // needs: puppeteer-core and ws (see verify_lib.mjs), and a Chrome or Edge (CHROME_PATH to name one).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
@@ -16,7 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
-import { MockHost, puppeteer, findBrowser, seal, tryOpen, aad, sha256, makePng, makeBmp, readPng, hlcNow, token, b64url, CSP, stampNonce } from "./verify_lib.mjs";
+import { MockHost, puppeteer, findBrowser, seal, tryOpen, aad, sha256, makePng, makeBmp, readPng, hlcNow, token, b64url, CSP, stampNonce, loadA2ui, runA2uiVectors } from "./verify_lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argShots = process.argv.indexOf("--shots");
@@ -65,7 +68,7 @@ function artLanding(w, h, variant) { // a landing hero, before (0) and after (1)
 function artTexture(w, h) { // what the AI task made: a soft woven texture
   return (x, y) => { const a = (Math.sin(x / 9) + Math.sin(y / 7) + Math.sin((x + y) / 13)) / 6 + 0.5; return mix([226, 120, 150], [248, 214, 150], a); };
 }
-function makeBoard(boardId) {
+function makeBoard(boardId, live) {
   const now = Date.now(), blobs = new Map(), assets = [];
   const asset = (bytes, extension) => { const sha = sha256(bytes); blobs.set(sha, bytes); assets.push({ sha256: sha, extension, length: bytes.length, chunks: Math.max(1, Math.ceil(bytes.length / (10 * 1024 * 1024))) }); return sha; };
   const hero = asset(makeBmp(1920, 1830, artHero(1920, 1830)), "bmp");   // 10.5 MB: two sealed chunks
@@ -75,7 +78,7 @@ function makeBoard(boardId) {
   const thumb = asset(makePng(96, 96, (x, y) => mix([242, 153, 58], [255, 122, 158], (x + y) / 192)), "png");
   const fontPath = ["georgiab.ttf", "georgia.ttf", "arialbd.ttf"].map((f) => join(process.env.WINDIR || "C:/Windows", "Fonts", f)).find((p) => existsSync(p));
   const font = fontPath ? asset(readFileSync(fontPath), "ttf") : null;
-  const ids = Object.fromEntries(["frame", "img", "color", "compare", "typo", "md", "s1", "ai", "img2", "pin", "s2", "l1", "l2", "k1", "k2", "st1", "st2", "c1", "c2", "ghost"].map((n) => [n, id32(n)]));
+  const ids = Object.fromEntries(["frame", "img", "color", "compare", "typo", "md", "s1", "ai", "img2", "pin", "s2", "l1", "l2", "k1", "k2", "st1", "st2", "c1", "c2", "ghost", "ui"].map((n) => [n, id32(n)]));
   const card = (id, kind, x, y, w, h, z, more) => ({ id, kind, x, y, w, h, z, rotation: 0, locked: false, createdAt: now - 3600000 + z * 1000, updatedAt: now - 600000, ...more });
   const inFrame = { frameId: ids.frame };
   const items = [
@@ -91,6 +94,7 @@ function makeBoard(boardId) {
     card(ids.pin, "FilePin", 760, 438, 320, 72, 9, { filePin: { fileName: "brand_guide_v3.pdf", extension: "pdf", bytes: 2480000, storageMode: "Embedded", previewThumbHash: thumb } }),
     card(ids.s2, "Sticky", 760, 536, 200, 104, 10, { sticky: { text: "버튼 색은 로즈 500으로 확정", colorSlot: "Mint" } }),
   ];
+  if (live) items.push(card(ids.ui, "Ui", 1110, 0, 320, 620, 11, { ui: liveUi(thumb) }));
   const stamp = hlcNow() - (600000n << 16n); // ten minutes ago, as a hybrid logical clock value (about 2^57: past what a JS number holds)
   const doc = {
     meta: { id: boardId, title: "여름 시즌 브랜딩 시안", overviewMarkdown: "여름 시즌 캠페인의 **1차 시안**입니다.", createdAt: now - 86400000, updatedAt: now - 600000 },
@@ -112,8 +116,34 @@ function makeBoard(boardId) {
   ];
   return { doc, blobs, assets, ids, chat, hero, font, stamp, count: items.length };
 }
+/** The live card of the mock's scene C: a picture the host saved, a progress bar over a checklist, a memo, chips, a
+    swatch, an agent button and a local one. Built against the A2UI catalogs as an agent would send it. */
+const BASIC = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json", BOARD = "urn:bloom:board:catalog:v1";
+const COVER = "https://example.com/cover.png";
+function liveUi(thumb) {
+  const count = (more) => ({ "@call": "aggregate", catalogId: BOARD, args: { items: { "@path": "/tasks" }, op: "count", ...more } });
+  return {
+    surfaceId: "shoot-prep", catalogId: BASIC, title: "촬영 준비 체크리스트", sendDataModel: true, agent: "board", images: { [COVER]: thumb + ".png" },
+    components: [
+      { id: "root", component: "Column", children: ["cover", "bar", "list", "memo", "mood", "accent", "acts"] },
+      { id: "cover", component: "Image", url: COVER, variant: "smallFeature", fit: "cover", description: "참고 이미지" },
+      { id: "bar", component: "Progress", "@catalogId": BOARD, value: count({ field: "done" }), max: count({}), label: "준비 진행" },
+      { id: "list", component: "List", children: { path: "/tasks", componentId: "task" } },
+      { id: "task", component: "CheckBox", label: { "@path": "title" }, value: { "@path": "done" } },
+      { id: "memo", component: "TextField", label: "메모", value: { "@path": "/memo" }, variant: "longText" },
+      { id: "mood", component: "ChoicePicker", label: "분위기", displayStyle: "chips", variant: "mutuallyExclusive", options: [{ label: "밝게", value: "bright" }, { label: "차분하게", value: "calm" }], value: { "@path": "/mood" } },
+      { id: "accent", component: "ColorSwatch", "@catalogId": BOARD, hex: "#FF7A9E", name: "포인트 컬러" },
+      { id: "acts", component: "Row", children: ["ask", "wipe"] },
+      { id: "ask", component: "Button", variant: "primary", child: "askText", action: { event: { name: "ask_remaining", context: { memo: { "@path": "/memo" } } } } },
+      { id: "askText", component: "Text", text: "남은 일 AI에게 묻기" },
+      { id: "wipe", component: "Button", variant: "borderless", child: "wipeText", action: { functionCall: { "@call": "setValue", catalogId: BOARD, args: { path: "/memo", value: "" } } } },
+      { id: "wipeText", component: "Text", text: "메모 비우기" },
+    ],
+    data: { tasks: ["콘셉트 보드 확정", "모델 섭외", "장소 예약", "소품 목록 정리", "촬영 순서표 공유"].map((title, i) => ({ title, done: i < 3 })), memo: "오전 빛이 좋은 공간으로", mood: ["bright"] },
+  };
+}
 async function startHost(html, opts = {}) {
-  const boardId = "board_" + token(9), key = randomBytes(32), board = makeBoard(boardId);
+  const boardId = "board_" + token(9), key = randomBytes(32), board = makeBoard(boardId, opts.live);
   const host = new MockHost({ boardId, key, html, blobs: board.blobs, ...opts });
   host.snapshot = () => ({ version: 1, board: board.doc, assets: board.assets, chat: board.chat, permissions: host.perms, hostSender: "host" });
   host.ghosts = [{ id: board.ids.ghost, nick: "도윤", role: "edit" }];
@@ -295,7 +325,7 @@ function collect() {
     const cs = getComputedStyle(el);
     for (const r of range.getClientRects()) if (r.width >= 2 && r.height >= 2) addText(el, r, text, el instanceof SVGElement ? cs.fill : cs.color, "text");
   }
-  for (const el of document.querySelectorAll("input:not([type=file]), textarea")) {
+  for (const el of document.querySelectorAll("input:not([type=file]):not([type=range]), textarea")) {
     if (!shown(el)) continue;
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el), pad = { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight), top: r.top + 2, bottom: r.bottom - 2, width: 9, height: 9 };
     if (el.value) addText(el, pad, el.type === "password" ? "(password)" : el.value, cs.color, "value");
@@ -316,13 +346,14 @@ function wording(text) {
   for (const m of text.match(HAEYO) || []) if (!HAEYO_NOUNS.test(m)) bad.push(m);
   return [...new Set(bad)];
 }
-/** One screen state: a screenshot in the folder, then every screen rule against it. */
-async function qa(page, label, theme) {
+/** One screen state: a screenshot in the folder, then every screen rule against it. `fewest` lowers the count of
+    measured texts expected of a live board, for a screen whose text is mostly in controls that are off (not measured). */
+async function qa(page, label, theme, fewest) {
   await sleep(350); // transitions over
   const shot = Buffer.from(await page.screenshot({ type: "png" }));
   writeFileSync(join(SHOTS, label + ".png"), shot);
   const png = readPng(shot), d = await page.evaluate(collect), px = png.data, problems = [];
-  const atLeast = (await page.evaluate(() => !document.querySelector("#app").hidden)) ? 60 : 4; // a guard against a check that measures nothing
+  const atLeast = (await page.evaluate(() => !document.querySelector("#app").hidden)) ? fewest || 60 : 4; // a guard against a check that measures nothing
   let white = 0, black = 0, first = null;
   for (let i = 0; i < px.length; i += 4) {
     const v = px[i];
@@ -389,9 +420,9 @@ console.log("screenshots: " + SHOTS);
   try { current = execFileSync(process.execPath, [join(here, "build_viewer.mjs"), "--check"], { encoding: "utf8" }).trim(); } catch (e) { current = ""; }
   ok("viewer.html is what the sources build", /is current/.test(current), current || "run node build_viewer.mjs");
   const bytes = Buffer.byteLength(html);
-  const outside = html.match(/https?:\/\/(?!www\.w3\.org\/)[a-z0-9-]+\.[a-z]{2,}[^\s"'`)]*/gi) || [];
+  const outside = html.match(/https?:\/\/(?!www\.w3\.org\/|a2ui\.org\/specification\/)[a-z0-9-]+\.[a-z]{2,}[^\s"'`)]*/gi) || []; // an A2UI catalog id names a catalog; nothing is fetched from it
   ok("one file, nothing loaded from elsewhere", !/<link[^>]+href=["'](?!data:)|<script[^>]+src=|@import|url\(\s*["']?(?:https?:)?\/\//i.test(html) && !outside.length, outside.slice(0, 4).join(" ") || `${bytes} bytes (${(bytes / 1024).toFixed(1)} KB)`);
-  const said = wording(html), personal = html.match(/[\w.+-]+@[\w-]+\.[a-z]{2,}|[A-Za-z]:\\Users|\/Users\/|\/home\/\w+/g) || [];
+  const said = wording(html), personal = html.match(/[\w.+-]+@(?!example\.(?:com|org|net)\b)[\w-]+\.[a-z]{2,}|[A-Za-z]:\\Users|\/Users\/|\/home\/\w+/g) || []; // example.com and its kin are no one's address (the A2UI email check names one)
   ok("source wording: no forbidden term, no 해요체, no personal detail", !said.length && !personal.length, [...said, ...personal].slice(0, 8).join(", "));
   const pure = html.match(/#(?:fff|ffffff|000|000000)\b(?!["'][^\n]{0,80}inkHex)|rgba?\(\s*(?:0\s*,\s*0\s*,\s*0|255\s*,\s*255\s*,\s*255)\s*[,)]|\b(?:white|black)\s*[;})]/gi) || [];
   ok("source colours: no pure white or black", !pure.length, pure.slice(0, 6).join(" "));
@@ -458,6 +489,14 @@ console.log("screenshots: " + SHOTS);
     `selection: ${picked.colors.map(M.toHex).join(" ")}; seed: ${seeded.colors.length} steps`);
   const table = M.dict({ a: 1 });
   ok("lookup tables have no prototype: a key from the wire finds only what was put there", table.a === 1 && table.constructor === undefined && table.toString === undefined && table.__proto__ === undefined && Object.isFrozen(table));
+}
+
+/* ---- live cards: the A2UI vectors against the core as viewer.html carries it ---- */
+{
+  const r = runA2uiVectors(loadA2ui(html), join(here, "..", "A2ui", "Vectors"));
+  const cases = r.files.reduce((n, f) => n + f.cases, 0), pass = r.files.reduce((n, f) => n + f.passed, 0);
+  ok(`A2UI vectors in Node: ${pass}/${cases} passed, ${r.skipped} skipped (skips.json)`, cases > 0 && pass === cases,
+    r.files.flatMap((f) => f.failures.map((x) => `${f.file} ${x}`)).slice(0, 6).join("\n") || r.files.map((f) => `${f.file.replace(".json", "")} ${f.passed}/${f.cases}`).join(", "));
 }
 
 const browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ["--font-render-hinting=none", "--force-color-profile=srgb", "--hide-scrollbars", "--no-first-run"] });
@@ -782,6 +821,99 @@ try {
     const refused = host.frames.filter((f) => !f.kept);
     ok("[edit link] the host kept every frame this page sent (sender-bound labels, actor ids, clock range)", refused.length === 0, refused.map((f) => `${f.channel}: ${f.reason}`).join(", ") || `${host.frames.length} frames, ${new Set(host.frames.filter((f) => f.envelope).map((f) => f.envelope.subarray(1, 13).toString("hex"))).size} distinct nonces`);
     quiet("edit link", host, log, host.key);
+    await page.close();
+  });
+
+  /* E. a live card: an edit link fills it in, a view link watches */
+  await scenario("live card", async () => {
+    const host = await startHost(html, { pin: null, requireApproval: false, live: true });
+    hosts.push(host);
+    const B = host.board, card = `.card.live[data-id="${B.ids.ui}"]`, ui = B.doc.items.find((i) => i.kind === "Ui").ui;
+    // a press at a control's own place on the screen (a click helper that scrolls would move the board view instead)
+    const tap = async (p, sel, i = 0) => {
+      const at = await p.evaluate((s, i) => { const b = document.querySelectorAll(s)[i]; if (!b) return null; const q = b.getBoundingClientRect(); return { x: q.left + Math.min(12, q.width / 2), y: q.top + q.height / 2 }; }, sel, i);
+      if (!at) throw new Error("nothing at " + sel);
+      await p.mouse.click(at.x, at.y);
+    };
+    const viewer = await openGuest(browser, host, host.link("view"), "dark");
+    await joinAs(viewer.page, "민서");
+    await waitLive(viewer.page, B.count);
+    const watcher = host.only();
+    const { page, log } = await openGuest(browser, host, host.link("edit"), "dark");
+    await joinAs(page, "지안");
+    await waitLive(page, B.count);
+    const me = host.only();
+    const look = (p) => p.evaluate((sel) => {
+      const el = document.querySelector(sel), img = el && el.querySelector(".a2img img"), ask = el && [...el.querySelectorAll("button.a2b")].find((b) => b.textContent === "남은 일 AI에게 묻기");
+      return el && { head: el.querySelector(".lhead").textContent, checks: [...el.querySelectorAll(".a2chk")].map((b) => b.getAttribute("aria-checked") === "true"), off: [...el.querySelectorAll(".a2chk, .a2chip, .a2in")].every((b) => b.disabled),
+        bar: el.querySelector(".a2bar i").style.width, memo: el.querySelector("textarea.a2in").value, chips: [...el.querySelectorAll(".a2chip")].map((b) => b.getAttribute("aria-pressed") === "true"),
+        img: img ? img.naturalWidth : 0, ask: ask ? ask.disabled + " " + ask.title : "", lock: el.querySelector(".a2lock")?.textContent || "", swatch: el.querySelector(".a2sw")?.title || "" };
+    }, card);
+    const first = await look(page);
+    ok("[live card] drawn: title and 라이브 chip, the picture from ui.images through the sealed blob path, progress 60% over five checks, memo, chips, swatch",
+      first && first.head === "촬영 준비 체크리스트라이브" && first.img === 96 && first.bar === "60%" && first.checks.join() === "true,true,true,false,false" && first.memo === "오전 빛이 좋은 공간으로" && first.chips.join() === "true,false" && first.swatch === "#FF7A9E 복사" && !first.off
+        && host.http.some((r) => r.url.startsWith(`/blob/${ui.images[COVER].slice(0, 64)}/0?`)),
+      JSON.stringify(first));
+    ok("[live card] the agent button is off for a guest, with 호스트만 실행할 수 있습니다", first.ask === "true 호스트만 실행할 수 있습니다" && first.lock === "AI 버튼은 호스트만 실행할 수 있습니다", `${first.ask} | ${first.lock}`);
+    await page.click('button[aria-label="화면에 맞추기"]');
+    await sleep(400);
+    // a check: sent at once as the whole data model
+    const n0 = host.kept(me.id, "op").length;
+    await tap(page, `${card} .a2chk`, 3);
+    const tick = await until(() => host.kept(me.id, "op")[n0], "the live card's op frame");
+    const want = { ...ui.data };
+    want.tasks = want.tasks.map((t, i) => (i === 3 ? { ...t, done: true } : t));
+    ok("[live card] an edit link's check is sealed as SetField ui.data on the card, and the host opens the whole new data model",
+      tick.body.kind === "SetField" && tick.body.field === "ui.data" && tick.body.targetId === B.ids.ui && JSON.stringify(tick.body.value) === JSON.stringify(want) && !tick.body.value.memo.includes("확인"), tick.text.slice(0, 160));
+    await page.waitForFunction((sel) => document.querySelector(sel + " .a2bar i").style.width === "80%", {}, card);
+    await viewer.page.waitForFunction((sel) => document.querySelectorAll(sel + ' .a2chk[aria-checked="true"]').length === 4, { timeout: 5000 }, card);
+    ok("[live card] the view link sees the check and the progress bar follow, live", (await look(viewer.page)).bar === "80%");
+    // a chip: at once
+    const n1 = host.kept(me.id, "op").length;
+    await tap(page, `${card} .a2chip`, 1);
+    const chip = await until(() => host.kept(me.id, "op")[n1], "the chip's op frame");
+    ok("[live card] a chip is sent at once (mood [\"calm\"])", chip.body.field === "ui.data" && JSON.stringify(chip.body.value.mood) === '["calm"]');
+    // typing: kept here until the keys stop, and laid over a change from the host that comes in meanwhile
+    const n2 = host.kept(me.id, "op").length;
+    await tap(page, `${card} textarea.a2in`);
+    await page.keyboard.press("End");
+    await page.keyboard.type(" 확인");
+    const early = host.kept(me.id, "op").length === n2;
+    const remote = { ...chip.body.value, tasks: chip.body.value.tasks.map((t, i) => (i === 0 ? { ...t, done: false } : t)) };
+    host.fromHost("op", [{ opId: id32("ui-remote"), hlc: hlcNow(1), actorId: "host", targetId: B.ids.ui, kind: "SetField", field: "ui.data", value: remote }]);
+    await page.waitForFunction((sel) => document.querySelector(sel + " .a2chk").getAttribute("aria-checked") === "false", {}, card);
+    const during = await page.evaluate((sel) => ({ memo: document.querySelector(sel + " textarea.a2in").value, focused: document.activeElement === document.querySelector(sel + " textarea.a2in") }), card);
+    const typed = await until(() => host.kept(me.id, "op")[n2], "the memo's op frame");
+    ok("[live card] typed text waits for the keys to stop (400 ms), stays on screen and focused over the host's change, then goes out on top of it",
+      early && during.memo === "오전 빛이 좋은 공간으로 확인" && during.focused && typed.body.value.memo === "오전 빛이 좋은 공간으로 확인" && typed.body.value.tasks[0].done === false && typed.body.value.tasks[3].done === true,
+      JSON.stringify(during) + " → " + JSON.stringify(typed.body.value.memo));
+    await page.click('button[aria-label="화면에 맞추기"]');
+    await calm(page);
+    await qa(page, "23-live-card-dark", "dark");
+    await page.click("header.hd > button.ib");
+    await qa(page, "24-live-card-light", "light");
+    // the document view draws the same card read only
+    await page.click('.hd [data-view="doc"]');
+    await page.waitForFunction(() => document.querySelector(".docv").checkVisibility() && !!document.querySelector(".docv .blk .a2 .a2chk"));
+    ok("[live card] the document view draws the card read only", await page.evaluate(() => [...document.querySelectorAll(".docv .a2 .a2chk, .docv .a2 .a2in")].every((b) => b.disabled)));
+    await page.evaluate(() => document.querySelector(".docv .blk .a2").closest(".blk").scrollIntoView({ block: "start" })); // the document view scrolls; the card is near its end
+    await qa(page, "26-live-card-doc-light", "light", 20);
+    await page.click('.hd [data-view="board"]');
+    // the view link: every control is off, and pressing one sends nothing
+    const v1 = await look(viewer.page);
+    await viewer.page.click('button[aria-label="화면에 맞추기"]');
+    await sleep(300);
+    await tap(viewer.page, `${card} .a2chk`);
+    await tap(viewer.page, `${card} .a2chip`);
+    await sleep(300);
+    const sentByViewer = host.frames.filter((f) => f.clientId === watcher.id && f.channel !== "chat");
+    ok("[live card] a view link shows the values with every control off and sends no frame", v1.off && v1.memo === "오전 빛이 좋은 공간으로 확인" && sentByViewer.length === 0, `frames from the view link: ${sentByViewer.map((f) => f.channel).join(", ") || "none"}`);
+    await qa(viewer.page, "25-live-card-view-dark", "dark");
+    const refused = host.frames.filter((f) => !f.kept);
+    ok("[live card] the host kept every frame the edit link sent", refused.length === 0, refused.map((f) => `${f.channel}: ${f.reason}`).join(", ") || `${host.kept(me.id, "op").length} ops`);
+    quiet("live card, edit link", host, log, host.key);
+    quiet("live card, view link", host, viewer.log, host.key);
+    await viewer.page.close();
     await page.close();
   });
 

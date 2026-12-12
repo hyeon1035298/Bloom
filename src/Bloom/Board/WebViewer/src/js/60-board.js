@@ -1,4 +1,4 @@
-// The board: viewport (pan, zoom), frames, links, the eight kinds of card, and the markup drawn over them.
+// The board: viewport (pan, zoom), frames, links, the nine kinds of card, and the markup drawn over them.
 const U = {
   theme: "dark", tool: "select", view: "board", markup: true, dockOpen: true, dockTab: "work",
   pan: { x: 0, y: 0 }, zoom: 1, sel: null, openPin: null, composer: null, stampKind: "approve", space: false,
@@ -120,7 +120,7 @@ function sync(layer, map, list, sigOf, build) {
     const sig = sigOf(o), had = map.get(o.id);
     if (had && had.sig === sig) continue;
     const el = build(o);
-    if (had) had.el.replaceWith(el); else layer.appendChild(el);
+    if (had) { if (had.el !== el) had.el.replaceWith(el); } else layer.appendChild(el); // a live card returns its own element again
     map.set(o.id, { el, sig });
   }
   for (const [id, c] of map) if (!keep.has(id)) { c.el.remove(); map.delete(id); }
@@ -136,6 +136,7 @@ function renderBoard() {
     const lease = S.leases.get(it.id);
     return JSON.stringify(it) + "|" + (U.filter.get(it.id) || "") + "|" + JSON.stringify(U.cmp.get(it.id) || 0) + "|" + (lease && lease.until > now ? lease.nick : "") + "|" + edit;
   }, (it) => buildCard(it, v));
+  uiPrune(v);
   order.forEach((it, i) => { const c = cache.cards.get(it.id); if (c) c.el.style.zIndex = String(i + 1); });
   renderLinks(v);
   renderStrokes(v);
@@ -313,6 +314,7 @@ function buildCard(it, v) {
       case "FilePin": return cardFile(it);
       case "Markdown": return cardMarkdown(it);
       case "Sticky": return cardSticky(it);
+      case "Ui": return cardUi(it, v);
       default: return cardAi(it, v);
     }
   } catch { return cardShell(it, "", h("div.cin", h("div.art", h("div.ph", "표시할 수 없는 카드입니다")))); }
@@ -549,6 +551,8 @@ function cardAt(clientX, clientY) {
 function onPlateDown(e) {
   if (S.phase !== "live" || e.target.closest(".isle, .pop")) return;
   const t = e.target, card = t.closest(".card"), id = card ? card.dataset.id : null, act = t.closest("[data-act]");
+  // a live card's control takes its own press: no select, no drag, and the focus stays where the control puts it
+  if (e.button === 0 && U.tool === "select" && !U.space && t.closest(".card [data-a2i]")) return;
   const p = toBoard(e.clientX, e.clientY);
   D.plate.focus({ preventScroll: true });
   if (e.button === 1 || (e.button === 0 && (U.space || U.tool === "hand"))) { e.preventDefault(); return startDrag(e, { type: "pan", px: U.pan.x, py: U.pan.y }); }
@@ -564,7 +568,7 @@ function onPlateDown(e) {
     return;
   }
   if (act && act.dataset.act === "knob" && id) { e.preventDefault(); select(id); return startDrag(e, { type: "knob", id, card }); }
-  if (act && act.dataset.act === "resize" && id) { e.preventDefault(); const it = view().byId.get(id); return startDrag(e, { type: "resize", id, card, w: it.w, h: it.h }); }
+  if (act && act.dataset.act === "resize" && id) { e.preventDefault(); const it = view().byId.get(id); return startDrag(e, { type: "resize", id, card, w: it.w, h: it.h, fit: it.kind === "Ui" }); } // a live card's height follows its content
   if (id) {
     select(id);
     U.openPin = null; closeComposer();
@@ -595,7 +599,7 @@ function onPlateMove(e) {
     drag.card.style.left = drag.nx + "px"; drag.card.style.top = drag.ny + "px";
   } else if (drag.type === "resize") {
     drag.nw = Math.round(clamp(drag.w + dx / U.zoom, 80, 4000)); drag.nh = Math.round(clamp(drag.h + dy / U.zoom, 48, 4000));
-    drag.card.style.width = drag.nw + "px"; drag.card.style.height = drag.nh + "px";
+    drag.card.style.width = drag.nw + "px"; if (!drag.fit) drag.card.style.height = drag.nh + "px";
   } else if (drag.type === "knob") {
     const art = drag.card.querySelector(".art"), r = art.getBoundingClientRect();
     const ratio = clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1), pct = Math.round(ratio * 100);
@@ -620,7 +624,7 @@ function onPlateUp(e) {
   if (e.type === "pointercancel") { if (d.type === "pen") d.path.remove(); return dirty("board"); }
   if (d.type === "pan" && d.clear) { U.sel = null; U.openPin = null; closeComposer(); dirty("sel", "dock", "board"); }
   else if (d.type === "move" && d.moved) { const ops = moveOps(d.id, d.nx, d.ny); if (ops.length) commit("op", ops); else dirty("board"); }
-  else if (d.type === "resize" && d.nw) { const b = newId(); commit("op", [makeOp("SetField", d.id, "w", d.nw, b), makeOp("SetField", d.id, "h", d.nh, b)]); }
+  else if (d.type === "resize" && d.nw) { const b = newId(); commit("op", d.fit ? [makeOp("SetField", d.id, "w", d.nw, b)] : [makeOp("SetField", d.id, "w", d.nw, b), makeOp("SetField", d.id, "h", d.nh, b)]); }
   else if (d.type === "knob" && d.ratio != null) {
     const it = view().byId.get(d.id), st = it ? cmpState(it) : null;
     if (st) { U.cmp.set(d.id, { ...st, ratio: d.ratio }); if (canEdit()) commit("op", [makeOp("SetField", d.id, "compare.splitRatio", r2(d.ratio))]); dirty("board", "dock"); }

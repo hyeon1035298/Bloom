@@ -27,6 +27,7 @@ function docBlock(it, v) {
   switch (it.kind) {
     case "Markdown": blk.appendChild(renderMarkdown(str(it.markdown && it.markdown.text)).el); break;
     case "Sticky": blk.appendChild(h("div.quote", { data: { slot: str(it.sticky && it.sticky.colorSlot, "Amber") } }, str(it.sticky && it.sticky.text))); break;
+    case "Ui": blk.appendChild(uiStatic(it)); break;
     case "Image": blk.appendChild(h("div", { "data-art": "" }, assetImg(it.image && it.image.assetHash, it.image && it.image.extension, cardTitle(it, v)))); break;
     case "Compare": { const c = it.compare || {}; blk.appendChild(h("div.pairimg", { "data-art": "" }, assetImg(c.assetHashA, c.extensionA, "이전"), assetImg(c.assetHashB, c.extensionB, "이후"))); break; }
     case "ColorToken": { const sc = tokenScale(it.colorToken || {}); if (sc.colors.length) { const st = scaleStrip(sc, 28, 7); st.dataset.art = ""; blk.append(st, h("div.steplabs", { style: { marginTop: "5px" } }, sc.steps.map((n) => h("span.steplab.num", String(n))))); } break; }
