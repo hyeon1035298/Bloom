@@ -318,7 +318,7 @@ internal sealed class BoardToolPill : Grid, IStyled, IDisposable
             Margin = new Thickness(1, 0, 1, 0),
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
-            ToolTip = Tr("도형 (사각형 · 원 · 화살표 · 선)", "Shape (Rect · Ellipse · Arrow · Line)"),
+            ToolTip = Tr("도형 (사각형, 원, 화살표, 선)", "Shape (Rect · Ellipse · Arrow · Line)"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = icon,
         };

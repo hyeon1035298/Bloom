@@ -357,7 +357,7 @@ function cardColor(it) {
   Object.assign(strip.style, { marginTop: "12px", flex: "1 1 20px", minHeight: "14px", maxHeight: "56px" });
   strip.dataset.art = "";
   return cardShell(it, "", h("div.cin.cpad",
-    h("div.chead", h("i.cdot", { style: { background: seed || "var(--chip)" } }), h("b", "컬러 · 토큰"), h("span.chipx", { style: { height: "20px" } }, SOURCE_LABEL[t.sourceMode] || "시드"), h("span.grow"), h("span.mono", { style: { fontSize: "12px", color: "var(--dim)" } }, seed || "")),
+    h("div.chead", h("i.cdot", { style: { background: seed || "var(--chip)" } }), h("b", "컬러 토큰"), h("span.chipx", { style: { height: "20px" } }, SOURCE_LABEL[t.sourceMode] || "시드"), h("span.grow"), h("span.mono", { style: { fontSize: "12px", color: "var(--dim)" } }, seed || "")),
     scale.colors.length ? [strip,
       h("div.steplabs", { style: { marginTop: "6px" } }, scale.steps.map((n, i) => h("span.steplab.num" + (i === scale.seedIndex ? ".on" : ""), String(n))))] : h("div.note", "시드 색이 아직 없습니다"),
     pair ? h("div.row", { style: { margin: "12px 0 14px", gap: "9px", height: "30px", flex: "none", whiteSpace: "nowrap" } },
@@ -444,7 +444,7 @@ function cardFile(it) {
     h("div.pthumb", { "data-art": "" }, isSha256(p.previewThumbHash) ? assetImg(p.previewThumbHash, "png", "") : ext ? ext : h("span", { html: ic("file", 18) })),
     h("div.grow", h("div.sb.cut", { style: { fontSize: "13px", lineHeight: "18px" } }, str(p.fileName) || "이름 없는 파일"),
       h("div.row", { style: { marginTop: "4px", gap: "6px", fontSize: "11.5px", lineHeight: "16px", color: "var(--dim)", whiteSpace: "nowrap" } },
-        embedded ? [h("i.led"), h("span.cut", `${bytesLabel(p.bytes)} · 보드에 내장`)] : h("span.chipx", { style: { height: "20px", padding: "0 8px 0 7px" }, html: ic("pc", 11) }, `${bytesLabel(p.bytes)} · 호스트 PC 전용`))))));
+        embedded ? [h("i.led"), h("span.cut", `${bytesLabel(p.bytes)}, 보드에 내장`)] : h("span.chipx", { style: { height: "20px", padding: "0 8px 0 7px" }, html: ic("pc", 11) }, `${bytesLabel(p.bytes)}, 호스트 PC 전용`))))));
 }
 function cardMarkdown(it) {
   const m = it.markdown || {}, lease = S.leases.get(it.id), held = lease && lease.until > Date.now() && lease.actorId !== S.clientId;

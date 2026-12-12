@@ -120,7 +120,7 @@ function renderHeader() {
   for (const b of $$("button", D.viewSeg)) b.setAttribute("aria-selected", String(b.dataset.view === U.view));
   const others = S.peers.filter((p) => p.id !== S.clientId);
   clear(D.avs);
-  append(D.avs, [h("i.av.host", { title: (S.hostNick || "호스트") + " · 호스트" }, initials(S.hostNick || "호스트")), h("i.av.me", { title: S.nick + " · 나" }, initials(S.nick)),
+  append(D.avs, [h("i.av.host", { title: (S.hostNick || "호스트") + " (호스트)" }, initials(S.hostNick || "호스트")), h("i.av.me", { title: S.nick + " (나)" }, initials(S.nick)),
     others.slice(0, 3).map((p) => h("i.av", { title: `${p.nick} · ${ROLE_LABEL[p.role]}` }, initials(p.nick))), others.length > 3 ? h("i.av.more", { title: others.slice(3).map((p) => p.nick).join(", ") }, "+" + (others.length - 3)) : null]);
   D.markBtn.setAttribute("aria-pressed", String(U.markup));
   D.markBtn.title = U.markup ? "마크업 숨기기" : "마크업 보기";

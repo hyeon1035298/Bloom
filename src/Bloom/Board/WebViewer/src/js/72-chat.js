@@ -146,7 +146,7 @@ function renderChat() {
   const guests = S.peers.filter((p) => p.id !== S.clientId);
   clear(D.pstrip);
   append(D.pstrip, [h("i.av.xs.host", initials(S.hostNick || "호스트")), h("i.av.xs.me", initials(S.nick)), guests.slice(0, 3).map((p) => h("i.av.xs", initials(p.nick))),
-    h("span.cut", `호스트 · 참가자 ${guests.length + 1}명`), h("span.grow"), h("i.led" + (S.phase === "live" ? "" : ".warn")), h("span", S.phase === "live" ? "실시간" : "연결 중")]);
+    h("span.cut", `호스트와 참가자 ${guests.length + 1}명`), h("span.grow"), h("i.led" + (S.phase === "live" ? "" : ".warn")), h("span", S.phase === "live" ? "실시간" : "연결 중")]);
   const titles = S.chat.map((m) => (m.mentionItemId ? (v.byId.has(m.mentionItemId) ? cardTitle(v.byId.get(m.mentionItemId), v) : "-") : "")).join("|");
   const sig = S.chat.length + "|" + (S.chat.length ? S.chat[S.chat.length - 1].id : "") + "|" + titles + "|" + canEdit() + canReview();
   if (sig === chatSig || bdrag) return; // a bubble in the hand keeps its element; drawn again when it lands
@@ -163,7 +163,7 @@ function renderChat() {
     if (!prev || dayLabel(prev.createdAt) !== day) { D.msgs.appendChild(h("span.day", day)); prev = null; }
     const time = timeFmt.format(new Date(m.createdAt));
     if (!prev || prev.authorId !== m.authorId || prev.mine !== m.mine || m.createdAt - prev.createdAt > 5 * 60000)
-      D.msgs.appendChild(m.mine ? h("div.mh.me", h("span", `나 · ${ROLE_LABEL[m.role]} · ${time}`))
+      D.msgs.appendChild(m.mine ? h("div.mh.me", h("span", `나, ${ROLE_LABEL[m.role]}, ${time}`))
         : h("div.mh", h("i.av.xs" + (m.role === "host" ? ".host" : ""), initials(m.nick)), h("b.cut", m.nick), h("span.role", ROLE_LABEL[m.role]), h("span", time)));
     const bub = h("div.bub" + (m.mine ? ".me" : ""), { data: { mid: m.id }, title: "끌어서 보드에 놓기" }, bubbleContent(m, v));
     D.msgs.appendChild(h("div.brow" + (m.mine ? ".me" : ""), bub, h("button.tob", { type: "button", data: { send: m.id }, "aria-label": "보드로 보내기", title: "보드로 보내기", html: ic("tonote", 13, 1.9), onclick: (e) => sendToBoard(m, e.currentTarget) })));

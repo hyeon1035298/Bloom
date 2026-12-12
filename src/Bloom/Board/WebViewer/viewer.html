@@ -1808,7 +1808,7 @@ function cardColor(it) {
   Object.assign(strip.style, { marginTop: "12px", flex: "1 1 20px", minHeight: "14px", maxHeight: "56px" });
   strip.dataset.art = "";
   return cardShell(it, "", h("div.cin.cpad",
-    h("div.chead", h("i.cdot", { style: { background: seed || "var(--chip)" } }), h("b", "컬러 · 토큰"), h("span.chipx", { style: { height: "20px" } }, SOURCE_LABEL[t.sourceMode] || "시드"), h("span.grow"), h("span.mono", { style: { fontSize: "12px", color: "var(--dim)" } }, seed || "")),
+    h("div.chead", h("i.cdot", { style: { background: seed || "var(--chip)" } }), h("b", "컬러 토큰"), h("span.chipx", { style: { height: "20px" } }, SOURCE_LABEL[t.sourceMode] || "시드"), h("span.grow"), h("span.mono", { style: { fontSize: "12px", color: "var(--dim)" } }, seed || "")),
     scale.colors.length ? [strip,
       h("div.steplabs", { style: { marginTop: "6px" } }, scale.steps.map((n, i) => h("span.steplab.num" + (i === scale.seedIndex ? ".on" : ""), String(n))))] : h("div.note", "시드 색이 아직 없습니다"),
     pair ? h("div.row", { style: { margin: "12px 0 14px", gap: "9px", height: "30px", flex: "none", whiteSpace: "nowrap" } },
@@ -1895,7 +1895,7 @@ function cardFile(it) {
     h("div.pthumb", { "data-art": "" }, isSha256(p.previewThumbHash) ? assetImg(p.previewThumbHash, "png", "") : ext ? ext : h("span", { html: ic("file", 18) })),
     h("div.grow", h("div.sb.cut", { style: { fontSize: "13px", lineHeight: "18px" } }, str(p.fileName) || "이름 없는 파일"),
       h("div.row", { style: { marginTop: "4px", gap: "6px", fontSize: "11.5px", lineHeight: "16px", color: "var(--dim)", whiteSpace: "nowrap" } },
-        embedded ? [h("i.led"), h("span.cut", `${bytesLabel(p.bytes)} · 보드에 내장`)] : h("span.chipx", { style: { height: "20px", padding: "0 8px 0 7px" }, html: ic("pc", 11) }, `${bytesLabel(p.bytes)} · 호스트 PC 전용`))))));
+        embedded ? [h("i.led"), h("span.cut", `${bytesLabel(p.bytes)}, 보드에 내장`)] : h("span.chipx", { style: { height: "20px", padding: "0 8px 0 7px" }, html: ic("pc", 11) }, `${bytesLabel(p.bytes)}, 호스트 PC 전용`))))));
 }
 function cardMarkdown(it) {
   const m = it.markdown || {}, lease = S.leases.get(it.id), held = lease && lease.until > Date.now() && lease.actorId !== S.clientId;
@@ -4518,7 +4518,7 @@ function renderChat() {
   const guests = S.peers.filter((p) => p.id !== S.clientId);
   clear(D.pstrip);
   append(D.pstrip, [h("i.av.xs.host", initials(S.hostNick || "호스트")), h("i.av.xs.me", initials(S.nick)), guests.slice(0, 3).map((p) => h("i.av.xs", initials(p.nick))),
-    h("span.cut", `호스트 · 참가자 ${guests.length + 1}명`), h("span.grow"), h("i.led" + (S.phase === "live" ? "" : ".warn")), h("span", S.phase === "live" ? "실시간" : "연결 중")]);
+    h("span.cut", `호스트와 참가자 ${guests.length + 1}명`), h("span.grow"), h("i.led" + (S.phase === "live" ? "" : ".warn")), h("span", S.phase === "live" ? "실시간" : "연결 중")]);
   const titles = S.chat.map((m) => (m.mentionItemId ? (v.byId.has(m.mentionItemId) ? cardTitle(v.byId.get(m.mentionItemId), v) : "-") : "")).join("|");
   const sig = S.chat.length + "|" + (S.chat.length ? S.chat[S.chat.length - 1].id : "") + "|" + titles + "|" + canEdit() + canReview();
   if (sig === chatSig || bdrag) return; // a bubble in the hand keeps its element; drawn again when it lands
@@ -4535,7 +4535,7 @@ function renderChat() {
     if (!prev || dayLabel(prev.createdAt) !== day) { D.msgs.appendChild(h("span.day", day)); prev = null; }
     const time = timeFmt.format(new Date(m.createdAt));
     if (!prev || prev.authorId !== m.authorId || prev.mine !== m.mine || m.createdAt - prev.createdAt > 5 * 60000)
-      D.msgs.appendChild(m.mine ? h("div.mh.me", h("span", `나 · ${ROLE_LABEL[m.role]} · ${time}`))
+      D.msgs.appendChild(m.mine ? h("div.mh.me", h("span", `나, ${ROLE_LABEL[m.role]}, ${time}`))
         : h("div.mh", h("i.av.xs" + (m.role === "host" ? ".host" : ""), initials(m.nick)), h("b.cut", m.nick), h("span.role", ROLE_LABEL[m.role]), h("span", time)));
     const bub = h("div.bub" + (m.mine ? ".me" : ""), { data: { mid: m.id }, title: "끌어서 보드에 놓기" }, bubbleContent(m, v));
     D.msgs.appendChild(h("div.brow" + (m.mine ? ".me" : ""), bub, h("button.tob", { type: "button", data: { send: m.id }, "aria-label": "보드로 보내기", title: "보드로 보내기", html: ic("tonote", 13, 1.9), onclick: (e) => sendToBoard(m, e.currentTarget) })));
@@ -4692,7 +4692,7 @@ function renderDoc() {
   const sig = S.reducer.version + "|" + v.items.length + "|" + blobUrl.size;
   if (sig === docSig) return;
   docSig = sig;
-  const page = h("div.page", h("h1", str(v.meta.title) || "제목 없는 보드"), h("div.lede", `카드 ${v.items.length} · 프레임 ${v.frames.length} · 코멘트 ${v.comments.length}`));
+  const page = h("div.page", h("h1", str(v.meta.title) || "제목 없는 보드"), h("div.lede", `카드 ${v.items.length}, 프레임 ${v.frames.length}, 코멘트 ${v.comments.length}`));
   if (str(v.meta.overviewMarkdown).trim()) page.appendChild(h("div.blk", renderMarkdown(v.meta.overviewMarkdown).el));
   const reading = (a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x);
   const groups = v.frames.slice().sort(reading).map((f) => ({ title: str(f.title) || "이름 없는 프레임", color: cssHex(f.colorTag), items: v.items.filter((i) => i.frameId === f.id).sort(reading) }));
@@ -4847,7 +4847,7 @@ function renderHeader() {
   for (const b of $$("button", D.viewSeg)) b.setAttribute("aria-selected", String(b.dataset.view === U.view));
   const others = S.peers.filter((p) => p.id !== S.clientId);
   clear(D.avs);
-  append(D.avs, [h("i.av.host", { title: (S.hostNick || "호스트") + " · 호스트" }, initials(S.hostNick || "호스트")), h("i.av.me", { title: S.nick + " · 나" }, initials(S.nick)),
+  append(D.avs, [h("i.av.host", { title: (S.hostNick || "호스트") + " (호스트)" }, initials(S.hostNick || "호스트")), h("i.av.me", { title: S.nick + " (나)" }, initials(S.nick)),
     others.slice(0, 3).map((p) => h("i.av", { title: `${p.nick} · ${ROLE_LABEL[p.role]}` }, initials(p.nick))), others.length > 3 ? h("i.av.more", { title: others.slice(3).map((p) => p.nick).join(", ") }, "+" + (others.length - 3)) : null]);
   D.markBtn.setAttribute("aria-pressed", String(U.markup));
   D.markBtn.title = U.markup ? "마크업 숨기기" : "마크업 보기";

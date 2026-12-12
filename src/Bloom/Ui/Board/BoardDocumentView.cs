@@ -653,7 +653,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         string fileName = Path.GetFileName(path);
         if (DocLink.IsNetwork(path))
         {
-            syncStatusText.Text = Tr($"{fileName} · 네트워크 경로는 자동 동기화 제외", $"{fileName} · Network path excluded from auto-sync");
+            syncStatusText.Text = Tr($"{fileName}, 네트워크 경로는 자동 동기화 제외", $"{fileName} · Network path excluded from auto-sync");
             syncReloadBtn.Visibility = Visibility.Collapsed;
             syncForceSaveBtn.Visibility = Visibility.Collapsed;
             syncBar.Visibility = Visibility.Visible;
@@ -662,7 +662,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
 
         if (!File.Exists(path))
         {
-            syncStatusText.Text = Tr($"{fileName} · 연결된 파일 없음", $"{fileName} · Linked file not found");
+            syncStatusText.Text = Tr($"{fileName}, 연결된 파일 없음", $"{fileName} · Linked file not found");
             syncReloadBtn.Visibility = Visibility.Collapsed;
             syncForceSaveBtn.Visibility = Visibility.Visible;
             syncBar.Visibility = Visibility.Visible;
@@ -678,8 +678,8 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         syncReloadBtn.Visibility = Visibility.Collapsed;
         syncForceSaveBtn.Visibility = Visibility.Collapsed;
         syncStatusText.Text = disk.ReadOnly is not null
-            ? Tr($"{fileName} · 읽기 전용 ({disk.ReadOnly})", $"{fileName} · Read-only ({disk.ReadOnly})")
-            : Tr($"{fileName} · 디스크 파일과 연결됨", $"{fileName} · Linked to disk file");
+            ? Tr($"{fileName}, 읽기 전용 ({disk.ReadOnly})", $"{fileName} · Read-only ({disk.ReadOnly})")
+            : Tr($"{fileName}, 디스크 파일과 연결됨", $"{fileName} · Linked to disk file");
         syncBar.Visibility = Visibility.Visible;
     }
 
@@ -752,7 +752,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         ApplyExternalDiskText(read.Text);
         syncReloadBtn.Visibility = Visibility.Collapsed;
         syncForceSaveBtn.Visibility = Visibility.Collapsed;
-        syncStatusText.Text = Tr($"{Path.GetFileName(linkedPath ?? "")} · 디스크에서 다시 읽음", $"{Path.GetFileName(linkedPath ?? "")} · Reloaded from disk");
+        syncStatusText.Text = Tr($"{Path.GetFileName(linkedPath ?? "")}, 디스크에서 다시 읽음", $"{Path.GetFileName(linkedPath ?? "")} · Reloaded from disk");
     }
 
     private void SaveToLinkedFile(bool force)
@@ -778,21 +778,21 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
                 diskConflict = false;
                 syncReloadBtn.Visibility = Visibility.Collapsed;
                 syncForceSaveBtn.Visibility = Visibility.Collapsed;
-                syncStatusText.Text = Tr($"{name} · 디스크 동기화됨", $"{name} · Synced to disk");
+                syncStatusText.Text = Tr($"{name}, 디스크 동기화됨", $"{name} · Synced to disk");
                 break;
             case DocSaved.Conflict:
                 diskConflict = true;
-                ShowDiskConflict(Tr($"{name} · 외부 변경 충돌", $"{name} · External change conflict"), canReload: true);
+                ShowDiskConflict(Tr($"{name}, 외부 변경 충돌", $"{name} · External change conflict"), canReload: true);
                 break;
             case DocSaved.Gone:
                 diskConflict = true;
-                ShowDiskConflict(Tr($"{name} · 파일 없음", $"{name} · File missing"), canReload: false);
+                ShowDiskConflict(Tr($"{name}, 파일 없음", $"{name} · File missing"), canReload: false);
                 break;
             case DocSaved.Busy:
-                syncStatusText.Text = Tr($"{name} · 다른 프로그램이 사용 중", $"{name} · In use by another program");
+                syncStatusText.Text = Tr($"{name}, 다른 프로그램이 사용 중", $"{name} · In use by another program");
                 break;
             default:
-                syncStatusText.Text = Tr($"{name} · 동기화 실패", $"{name} · Sync failed") + (string.IsNullOrEmpty(reason) ? "" : " " + reason);
+                syncStatusText.Text = Tr($"{name}, 동기화 실패", $"{name} · Sync failed") + (string.IsNullOrEmpty(reason) ? "" : " " + reason);
                 break;
         }
     }

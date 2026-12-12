@@ -6,7 +6,7 @@ function renderDoc() {
   const sig = S.reducer.version + "|" + v.items.length + "|" + blobUrl.size;
   if (sig === docSig) return;
   docSig = sig;
-  const page = h("div.page", h("h1", str(v.meta.title) || "제목 없는 보드"), h("div.lede", `카드 ${v.items.length} · 프레임 ${v.frames.length} · 코멘트 ${v.comments.length}`));
+  const page = h("div.page", h("h1", str(v.meta.title) || "제목 없는 보드"), h("div.lede", `카드 ${v.items.length}, 프레임 ${v.frames.length}, 코멘트 ${v.comments.length}`));
   if (str(v.meta.overviewMarkdown).trim()) page.appendChild(h("div.blk", renderMarkdown(v.meta.overviewMarkdown).el));
   const reading = (a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x);
   const groups = v.frames.slice().sort(reading).map((f) => ({ title: str(f.title) || "이름 없는 프레임", color: cssHex(f.colorTag), items: v.items.filter((i) => i.frameId === f.id).sort(reading) }));
