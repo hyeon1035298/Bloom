@@ -34,6 +34,7 @@ internal sealed class BoardAiCardDraft
     /// All its arguments came (BoardAiToolEnd); the card waits for the tool's answer.
     public bool Ended { get; set; }
 
-    /// The tool refused the call: the draft goes without a card.
+    /// The tool refused the call: no card came of it. The draft stays drawn as still being written until the agent sends
+    /// the card again (the new draft takes its place) or the turn ends.
     public bool Refused { get; set; }
 }
