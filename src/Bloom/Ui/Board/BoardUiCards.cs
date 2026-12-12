@@ -6,17 +6,17 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Bloom.Board.A2ui;
 using Bloom.Board.App;
 using Bloom.Board.Core;
+using Bloom.Board.OpenUi;
 using Bloom.Core;
 
 namespace Bloom.Ui.Board;
 
-/// The live cards of an open board on its canvas: one A2uiView per live card, hosted in the surface's BoardUiLayer,
-/// shown the card's stored surface whenever its components, data or pictures change, and taken out when the card is
-/// deleted. A write from a view is one SetData through ApplyLocal (one Ctrl+Z step); the content height the layer
-/// measures sets the card's height through ApplySystem (never on the undo stack); an agent action goes to
+/// The live cards of an open board on its canvas: one LiveCardView per live card, hosted in the surface's BoardUiLayer,
+/// shown the card's stored program whenever its program, state or pictures change, and taken out when the card is
+/// deleted. A write from a view is one SetState through ApplyLocal (one Ctrl+Z step); the content height the layer
+/// measures sets the card's height through ApplySystem (never on the undo stack); an agent event goes to
 /// BoardUiEvents, and every view follows where its card's action stands (Running for all while the board AI answers on
 /// this board). Belongs to the board window, which disposes it before the surface.
 internal sealed class BoardUiCards : IDisposable
@@ -31,14 +31,14 @@ internal sealed class BoardUiCards : IDisposable
     private bool disposed;
 
     /// `images`: the window's decoded pictures (none: every picture shows as an empty frame).
-    public BoardUiCards(BoardUiState state, BoardUiLayer layer, BoardLodCache? images, IA2uiShell? shell = null)
+    public BoardUiCards(BoardUiState state, BoardUiLayer layer, BoardLodCache? images, ILiveCardShell? shell = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(layer);
         this.state = state;
         this.layer = layer;
         this.images = images;
-        Kit = new A2uiKit(shell);
+        Kit = new LiveCardKit(shell);
         state.SnapshotChanged += Sync;
         layer.ContentHeightChanged += OnContentHeight;
         state.Manager.UiEvents.StateChanged += OnActionState;
@@ -46,15 +46,19 @@ internal sealed class BoardUiCards : IDisposable
         Sync();
     }
 
-    /// An agent action went to BoardUiEvents: the card's id and the message sent.
-    public event Action<string, JsonObject>? Sent;
+    /// An agent event went to BoardUiEvents: the card's id and the event sent.
+    public event Action<string, OpenUiEvent>? Sent;
 
     /// What the views draw with; QA swaps its Shell for a recorder.
-    public A2uiKit Kit { get; }
+    public LiveCardKit Kit { get; }
 
     public IReadOnlyCollection<string> CardIds => cards.Keys;
 
-    public A2uiView? ViewOf(string itemId) => cards.TryGetValue(itemId, out var card) ? card.View : null;
+    public LiveCardView? ViewOf(string itemId) => cards.TryGetValue(itemId, out var card) ? card.View : null;
+
+    /// The board AI's draft of the card `itemId` landed as that card: its view becomes the card's, so what is shown does
+    /// not blink. False when it was not taken (the draft layer disposes the draft then).
+    public bool TakeOver(string itemId, LiveCardDraftView draft) => false;
 
     /// Hosts, updates or removes a view for each live card of the board as it stands.
     public void Sync()
@@ -76,7 +80,7 @@ internal sealed class BoardUiCards : IDisposable
             bool pictures = card.Pictures != PicturesOf(ui);
             card.Key = key;
             card.Pictures = PicturesOf(ui);
-            card.View.Show(Load(ui), redraw: pictures);
+            card.View.Show(BoardUiPrograms.Open(ui), redraw: pictures);
         }
         foreach (string id in cards.Keys.Where(id => !seen.Contains(id)).ToList())
         {
@@ -116,13 +120,13 @@ internal sealed class BoardUiCards : IDisposable
         Sent = null;
     }
 
-    /// A view's write: the card's whole data model replaced, one op on the user's undo stack.
-    internal void Write(string itemId, JsonObject data)
+    /// A view's write: the card's whole state replaced, one op on the user's undo stack.
+    internal void Write(string itemId, JsonObject written)
     {
         if (disposed || state.FindLiveItem(itemId) is not { Kind: BoardItemKind.Ui }) return;
         try
         {
-            state.ApplyOps([BoardUiOps.SetData(state.Session.Ops, itemId, JsonSerializer.SerializeToElement(data))]);
+            state.ApplyOps([BoardUiOps.SetState(state.Session.Ops, itemId, JsonSerializer.SerializeToElement(written))]);
         }
         catch (Exception e) when (e is ObjectDisposedException or KeyNotFoundException or IOException or UnauthorizedAccessException)
         {
@@ -148,9 +152,9 @@ internal sealed class BoardUiCards : IDisposable
 
     private Card Host(string itemId)
     {
-        var view = new A2uiView(Kit, url => PictureFor(itemId, url));
-        view.DataWritten += data => Write(itemId, data);
-        view.AgentAction += action => Send(itemId, action);
+        var view = new LiveCardView(Kit, url => PictureFor(itemId, url));
+        view.StateWritten += written => Write(itemId, written);
+        view.AgentAction += e => Send(itemId, e);
         view.HandToBoardAi += () => HandOver(itemId);
         view.Changed += () => layer.InvalidatePicture(itemId);
         var card = new Card(view);
@@ -159,19 +163,8 @@ internal sealed class BoardUiCards : IDisposable
         return card;
     }
 
-    private A2uiSurfaceState Load(BoardUi ui) => A2uiSurfaceState.Load(
-        ui.SurfaceId,
-        ui.CatalogId.Length > 0 ? ui.CatalogId : null,
-        ui.SendDataModel,
-        NodeOf(ui.Components),
-        NodeOf(ui.Data),
-        Kit.Catalogs);
-
-    private static JsonNode? NodeOf(JsonElement value) => value.ValueKind == JsonValueKind.Undefined ? null : JsonNode.Parse(value.GetRawText());
-
     /// What a view is shown from: when none of it changed, a snapshot of the board (a move, another card) leaves it be.
-    private static string KeyOf(BoardUi ui) => string.Join('\n',
-        ui.SurfaceId, ui.CatalogId, ui.SendDataModel ? "1" : "0", Raw(ui.Components), Raw(ui.Data), PicturesOf(ui));
+    private static string KeyOf(BoardUi ui) => string.Join('\n', ui.SurfaceId, ui.Library, ui.Program, Raw(ui.State), PicturesOf(ui));
 
     private static string PicturesOf(BoardUi ui) => string.Join('\n', ui.Images.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
 
@@ -188,12 +181,11 @@ internal sealed class BoardUiCards : IDisposable
 
     private ImageSource? PictureFor(string itemId, string url) => Picture(images, state.BoardDir, state.FindLiveItem(itemId)?.Ui?.Images, url);
 
-    private void Send(string itemId, A2uiNodeAction action)
+    private void Send(string itemId, OpenUiEvent e)
     {
         if (disposed) return;
-        var message = action.ToMessage(DateTimeOffset.UtcNow);
-        state.Manager.UiEvents.Send(state.BoardId, itemId, message);
-        Sent?.Invoke(itemId, message);
+        state.Manager.UiEvents.Send(state.BoardId, itemId, e);
+        Sent?.Invoke(itemId, e);
         SyncActions();
     }
 
@@ -238,9 +230,9 @@ internal sealed class BoardUiCards : IDisposable
     }
 
     /// One hosted card: its view and what it was last shown from.
-    private sealed class Card(A2uiView view)
+    private sealed class Card(LiveCardView view)
     {
-        public A2uiView View { get; } = view;
+        public LiveCardView View { get; } = view;
 
         public string Key { get; set; } = "";
 

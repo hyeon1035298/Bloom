@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Bloom.Board.A2ui;
 using Bloom.Board.Core;
+using Bloom.Board.OpenUi;
 using Bloom.Core;
 
 namespace Bloom.Board.App;
@@ -76,21 +76,14 @@ internal sealed class BoardUiChatStore
         }
     }
 
-    /// The user's input on a bubble: the whole new data model (A2uiSurfaceState.Write's result). False when the surface
-    /// is gone or moved, or the data passes a limit.
-    public bool WriteData(string boardId, string surfaceId, JsonObject data)
+    /// The user's input on a bubble: the whole new stored state (OpenUiSession.PersistableState). False when the surface
+    /// is gone or moved, or the state passes a limit.
+    public bool WriteState(string boardId, string surfaceId, JsonObject state)
     {
-        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(state);
         if (Find(boardId, surfaceId) is not { Moved: false } surface) return false;
-        try
-        {
-            A2uiJson.CheckData(data);
-        }
-        catch (A2uiException)
-        {
-            return false;
-        }
-        Save(boardId, surface with { Data = BoardJson.Parse(data.ToJsonString()) });
+        if (OpenUiJson.Utf8Size(state) > OpenUiLimits.MaxStateBytes || OpenUiJson.Depth(state) > OpenUiLimits.MaxStateDepth) return false;
+        Save(boardId, surface with { State = BoardJson.Parse(state.ToJsonString()) });
         return true;
     }
 
@@ -109,11 +102,10 @@ internal sealed class BoardUiChatStore
             var ui = new BoardUi
             {
                 SurfaceId = id,
-                CatalogId = surface.CatalogId ?? "",
+                Library = surface.Library,
                 Title = surface.Title,
-                Components = surface.Components ?? BoardJson.EmptyArray,
-                Data = surface.Data ?? BoardJson.EmptyObject,
-                SendDataModel = surface.SendDataModel,
+                Program = surface.Program ?? "",
+                State = surface.State ?? BoardJson.EmptyObject,
                 Agent = BoardUi.AgentBoard,
                 Images = new Dictionary<string, string>(surface.Images, StringComparer.Ordinal),
             };
@@ -141,7 +133,7 @@ internal sealed class BoardUiChatStore
         BoardManager.Raise(Changed, new BoardUiChatChanged(boardId, surface.SurfaceId));
     }
 
-    /// The board AI's deleteSurface: the file goes (its chat line stays and shows nothing). False when there was none.
+    /// The board AI's board_ui delete of a chat surface: the file goes (its chat line stays and shows nothing). False when there was none.
     internal bool Remove(string boardId, string surfaceId)
     {
         if (!IsSurfaceId(surfaceId)) return false;

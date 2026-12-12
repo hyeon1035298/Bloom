@@ -95,13 +95,13 @@ internal sealed class BoardMcpHandler
                 BoardMcpPolicy.ExportTool => new { fileName = await policy.Export(Str(a, "boardId"), Str(a, "frameId"), ct).ConfigureAwait(false), boardId = Str(a, "boardId") },
                 BoardMcpPolicy.LabListTool => new { sessions = await policy.LabList(ct).ConfigureAwait(false) },
                 BoardMcpPolicy.LabAddTool => await policy.AddLabResults(Str(a, "boardId"), Str(a, "batchId"), Str(a, "sessionId"), ct).ConfigureAwait(false),
-                BoardMcpPolicy.UiTool => await policy.Ui(Str(a, "boardId"), Str(a, "batchId"), Str(a, "target"), Str(a, "title"),
-                    Num(a, "x"), Num(a, "y"), Num(a, "w"), Str(a, "frameId"), Property(a, "messages"), ct).ConfigureAwait(false),
-                BoardMcpPolicy.UiCatalogTool => policy.UiCatalog(),
+                BoardMcpPolicy.UiTool => await policy.Ui(Str(a, "boardId"), Str(a, "batchId"), Str(a, "surfaceId"), Str(a, "target"), Str(a, "title"),
+                    Num(a, "x"), Num(a, "y"), Num(a, "w"), Str(a, "frameId"), Str(a, "program"), Str(a, "patch"), Property(a, "state"), Bool(a, "delete"), ct).ConfigureAwait(false),
+                BoardMcpPolicy.UiLibraryTool => policy.UiLibrary(),
                 BoardMcpPolicy.UiEventsTool => await policy.UiEvents(Str(a, "boardId"), Str(a, "surfaceId"), Num(a, "waitSeconds"), ct).ConfigureAwait(false),
                 _ => throw new BoardMcpException("Unknown tool: " + tool),
             };
-            // a board_ui whose messages failed changed nothing: its result carries the A2UI errors to fix and resend
+            // a board_ui whose program failed changed nothing: its result carries the errors to fix and resend
             return (JsonSerializer.Serialize(payload, Json), payload is BoardMcpUiResult { Errors.Count: > 0 });
         }
         catch (BoardMcpException e)

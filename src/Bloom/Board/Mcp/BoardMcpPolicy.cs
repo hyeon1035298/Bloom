@@ -24,14 +24,11 @@ internal sealed partial class BoardMcpPolicy
     public const string LabListTool = "lab_list";
     public const string LabAddTool = "board_add_lab_results";
     public const string UiTool = "board_ui";
-    public const string UiCatalogTool = "board_ui_catalog";
+    public const string UiLibraryTool = "board_ui_library";
     public const string UiEventsTool = "board_ui_events";
 
     /// This many deletions in one call, or more, need the user's yes.
     public const int BulkDelete = 5;
-
-    /// A2UI messages in one board_ui call.
-    public const int MaxUiMessages = 200;
 
     /// How long board_ui_events waits for a message when none is queued, by default and at most. Codex gives one MCP
     /// tool call 60 s unless the server's tool_timeout_sec says otherwise; Claude Code gives a stdio server's call far
@@ -49,7 +46,7 @@ internal sealed partial class BoardMcpPolicy
     /// What board_add_items can make.
     public static readonly string[] Kinds = ["markdown", "sticky", "image", "palette", "frame", "stamp", "link"];
 
-    private static readonly string[] Tools = [ListTool, ReadTool, AddTool, UpdateTool, DeleteTool, ExportTool, LabListTool, LabAddTool, UiTool, UiCatalogTool, UiEventsTool];
+    private static readonly string[] Tools = [ListTool, ReadTool, AddTool, UpdateTool, DeleteTool, ExportTool, LabListTool, LabAddTool, UiTool, UiLibraryTool, UiEventsTool];
     private static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".svg" };
     private const string BatchPrefix = "mcp-";
 
@@ -88,6 +85,10 @@ internal sealed partial class BoardMcpPolicy
     /// Told after every write, for the undo notice. Called on a background thread.
     public Action<BoardUndoNotice>? OnBatchApplied { get; set; }
 
+    /// Told what each board_ui call did (board id, the call as checked, its result, errors included), so the board AI's
+    /// drafts can close the one the call was written from (BoardAiCoordinator.OnUiCall). Called on a background thread.
+    public Action<string, BoardMcpUiCall, BoardMcpUiResult>? OnUiCall { get; set; }
+
     public static bool IsTool(string name) => Array.IndexOf(Tools, name) >= 0;
 
     public static bool IsDestructiveDelete(int itemCount, bool deleteBoard, bool clearAll) => deleteBoard || clearAll || itemCount >= BulkDelete;
@@ -100,6 +101,7 @@ internal sealed partial class BoardMcpPolicy
         IsSharedBoard = IsSharedBoard,
         ApproveLocalAssets = ApproveLocalAssets,
         OnBatchApplied = OnBatchApplied,
+        OnUiCall = OnUiCall,
     };
 
     public async Task<IReadOnlyList<BoardMcpSummary>> List(CancellationToken ct)

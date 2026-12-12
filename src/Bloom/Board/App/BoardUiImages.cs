@@ -1,18 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using Bloom.Board.A2ui;
 using Bloom.Board.Core;
 using Bloom.Board.Mcp;
+using Bloom.Board.OpenUi;
 using Bloom.Core;
 
 namespace Bloom.Board.App;
 
-/// The pictures of the surfaces one board_ui call writes. Each picture URL the surface shows (an Image's url, a Video's
-/// poster, after bindings and templates resolve) is fetched once by this PC through BoardWebImageFetcher's guard (HTTPS
+/// The pictures of the surface one board_ui call writes. Each picture URL the surface shows (an Image's src, as the
+/// program evaluates with the state it is written with) is fetched once by this PC through BoardWebImageFetcher's guard (HTTPS
 /// on 443, public addresses, 3 redirects, 20 MB, PNG, JPEG, GIF or WebP) or decoded from a base64 data: URL of those four
 /// kinds, and stored as a board asset: the table maps the URL to the asset's file name. The renderer and the share's
 /// guests show only what the table lists and never open a URL themselves. A picture that fails stays out of the table
@@ -29,8 +30,8 @@ internal sealed class BoardUiImages
     private const string HttpsScheme = "https:";
     private const string Base64Marker = ";base64";
 
-    /// The components whose resolved property is a picture to show.
-    private static readonly (string Type, string Property)[] Pictures = [("Image", "url"), ("Video", "posterUrl")];
+    /// The components whose evaluated prop is a picture to show.
+    private static readonly (string Type, string Prop)[] Pictures = [("Image", "src")];
 
     private readonly string boardDir;
     private readonly BoardImageDownloader download;
@@ -47,35 +48,41 @@ internal sealed class BoardUiImages
 
     public List<BoardMcpUiImageError> Errors { get; } = [];
 
-    /// The picture table for `state`: what `kept` (the surface's table so far) has for a URL still shown, else fetched now.
-    public async Task<Dictionary<string, string>> TableAsync(A2uiSurfaceState state, IReadOnlyDictionary<string, string>? kept, A2uiCatalogSet catalogs, CancellationToken ct)
+    /// The picture table for surface `surfaceId` rendered as `session`: what `kept` (the surface's table so far) has for a
+    /// URL still shown, else fetched now.
+    public async Task<Dictionary<string, string>> TableAsync(string surfaceId, OpenUiSession session, IReadOnlyDictionary<string, string>? kept, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
         var table = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string url in UrlsOf(state, catalogs))
+        foreach (string url in UrlsOf(session))
         {
-            if (A2uiJson.IsForbiddenKey(url)) continue; // never a key of the table: a guest's viewer reads it as a JS object
+            if (BoardReducer.IsPrototypeKey(url)) continue; // never a key of the table: a guest's viewer reads it as a JS object
             if (kept is not null && kept.TryGetValue(url, out var name) && BoardAssets.IsAssetName(name) && File.Exists(Path.Combine(BoardAssets.AssetsDir(boardDir), name)))
             {
                 table[url] = name;
                 continue;
             }
-            if (await AssetAsync(state.SurfaceId, url, ct).ConfigureAwait(false) is { } asset) table[url] = asset;
+            if (await AssetAsync(surfaceId, url, ct).ConfigureAwait(false) is { } asset) table[url] = asset;
         }
         return table;
     }
 
-    /// The picture URLs the surface shows, each once, as the tree resolved them.
-    public static List<string> UrlsOf(A2uiSurfaceState state, A2uiCatalogSet catalogs)
+    /// The picture URLs the rendered tree shows, each once, in tree order.
+    public static List<string> UrlsOf(OpenUiSession session)
     {
-        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
         var urls = new List<string>();
-        foreach (var node in state.Resolve(catalogs).Nodes)
+        if (session.Root is not { } root) return urls;
+        var pending = new Stack<OpenUiNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
         {
-            foreach (var (type, property) in Pictures)
+            var node = pending.Pop();
+            foreach (var (type, prop) in Pictures)
             {
-                if (node.Type == type && A2uiJson.AsString(node.Props[property]) is { Length: > 0 } url && !urls.Contains(url)) urls.Add(url);
+                if (node.Type == type && node.Prop(prop).AsString() is { Length: > 0 } url && !urls.Contains(url)) urls.Add(url);
             }
+            foreach (var child in node.Children().Reverse()) pending.Push(child);
         }
         return urls;
     }

@@ -36,20 +36,24 @@ internal sealed partial class WpfBoardSurface
     {
         get
         {
-            if (!disposed) yield return uiLayer;
+            if (disposed) yield break;
+            yield return uiLayer;
+            yield return draftLayer;
         }
     }
 
-    /// The layer is measured and arranged at the surface's size; its children sit at board coordinates inside it.
+    /// The layers are measured and arranged at the surface's size; their children sit at board coordinates inside them.
     protected override Size MeasureOverride(Size availableSize)
     {
         uiLayer.Measure(availableSize);
+        draftLayer.Measure(availableSize);
         return default;
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         uiLayer.Arrange(new Rect(finalSize));
+        draftLayer.Arrange(new Rect(finalSize));
         return finalSize;
     }
 

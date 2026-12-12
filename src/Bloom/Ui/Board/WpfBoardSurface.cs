@@ -75,8 +75,9 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         this.cardPainter = cardPainter;
         this.markupPainter = markupPainter;
         this.lodCache = lodCache;
-        visuals = new VisualCollection(this) { groundLayer, frameLayer, cardLayer, uiLayer, linkLayer, markupLayer, overlayLayer };
+        visuals = new VisualCollection(this) { groundLayer, frameLayer, cardLayer, uiLayer, draftLayer, linkLayer, markupLayer, overlayLayer };
         InitUiLayer();
+        InitDraftLayer();
         colors = BoardCanvasColors.FromTheme();
         ink = new Ink(colors);
         redraw = Invalidate;
@@ -190,6 +191,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         DisposeInput();
         CloseContextMenu();
         DisposeUiLayer();
+        DisposeDraftLayer();
         visuals.Clear();
         liveItems = [];
         liveById = new(StringComparer.Ordinal);
@@ -320,6 +322,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         frameLayer.Transform = world;
         cardLayer.Transform = world;
         uiLayer.RenderTransform = world;
+        draftLayer.RenderTransform = world;
         linkLayer.Transform = world;
         markupLayer.Transform = world;
         groundDirty = true;
