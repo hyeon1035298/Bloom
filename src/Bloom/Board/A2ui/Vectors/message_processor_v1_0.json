@@ -1,0 +1,4993 @@
+{
+ "suite": "message_processor_v1_0",
+ "source": "conformance/core/message_processor_v1_0.yaml",
+ "commit": "bca22d08d6370835e4aab877d4ec5d7cd11b4511",
+ "cases": [
+  {
+   "name": "test_v10_create_surface_inline_initialization",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10",
+      "catalogId": "test-catalog-v10",
+      "sendDataModel": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": [
+         "text1"
+        ]
+       },
+       {
+        "id": "text1",
+        "component": "Text",
+        "text": "Inline Text"
+       }
+      ],
+      "dataModel": {
+       "counter": 42
+      }
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10": {
+      "exists": true,
+      "sendDataModel": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": [
+         "text1"
+        ]
+       },
+       {
+        "id": "text1",
+        "component": "Text",
+        "text": "Inline Text"
+       }
+      ],
+      "dataModel": {
+       "counter": 42
+      }
+     }
+    }
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_create_surface_optional_catalog_id",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_nocat"
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_nocat": {
+      "exists": true
+     }
+    }
+   }
+  },
+  {
+   "name": "test_v10_create_surface_with_metadata_extensions",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_meta",
+      "catalogId": "test-catalog-v10",
+      "metadata": {
+       "extensions": {
+        "a2ui_experimental": {
+         "streaming": true
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_meta": {
+      "exists": true
+     }
+    }
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_create_surface_metadata_extension_key_must_be_identifier",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_meta_bad_key",
+      "catalogId": "test-catalog-v10",
+      "metadata": {
+       "extensions": {
+        "a2ui:experimental": {
+         "streaming": true
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError"
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_create_surface_metadata_only_holds_extensions",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_meta_bad_field",
+      "catalogId": "test-catalog-v10",
+      "metadata": {
+       "owner": "me"
+      }
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError"
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_update_data_model_deletion",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_del",
+      "catalogId": "test-catalog-v10",
+      "dataModel": {
+       "user": {
+        "name": "Alice",
+        "temporaryToken": "abc123xyz"
+       }
+      }
+     }
+    },
+    {
+     "version": "1.0",
+     "updateDataModel": {
+      "surfaceId": "s_v10_del",
+      "path": "/user/temporaryToken",
+      "value": null
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_del": {
+      "dataModel": {
+       "user": {
+        "name": "Alice"
+       }
+      }
+     }
+    }
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_multiple_update_types_error",
+   "action": "process_messages",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s1",
+      "catalogId": "test-catalog-v10"
+     },
+     "deleteSurface": {
+      "surfaceId": "s1"
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "Message contains multiple conflicting update actions"
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_batch_message_array_and_wrapper",
+   "action": "process_messages",
+   "messages": {
+    "messages": [
+     {
+      "version": "1.0",
+      "createSurface": {
+       "surfaceId": "s1",
+       "catalogId": "test-catalog-v10"
+      }
+     },
+     {
+      "version": "1.0",
+      "createSurface": {
+       "surfaceId": "s2",
+       "catalogId": "test-catalog-v10"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "surfaces": {
+     "s1": {
+      "exists": true
+     },
+     "s2": {
+      "exists": true
+     }
+    }
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_rejects_v08_begin_rendering_action",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "beginRendering": {
+      "surfaceId": "s_v10_invalid",
+      "catalogId": "test-catalog-v10"
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "action 'beginRendering' is not supported in protocol version 1.0"
+   }
+  },
+  {
+   "name": "test_v10_non_string_surface_id_error",
+   "action": "process_messages",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": 12345,
+      "catalogId": "test-catalog-v10"
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "surfaceId must be a string"
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_update_components_mismatched_catalog_protocol_version_error",
+   "action": "process_messages",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_mismatch",
+      "catalogId": "cat-v10"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_mismatch",
+      "components": [
+       {
+        "id": "c1",
+        "component": "Button",
+        "@catalogId": "cat-v09"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "surfaceId": "s_mismatch",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "CATALOG_NOT_FOUND",
+      "surfaceId": "s_mismatch",
+      "message": "cat-v09"
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "cat-v09",
+     "protocolVersion": "v0.9"
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)",
+   "catalogAliases": [
+    "cat-v10"
+   ]
+  },
+  {
+   "name": "test_unsupported_protocol_version_error",
+   "action": "process_messages",
+   "messages": [
+    {
+     "version": "v99.0",
+     "createSurface": {
+      "surfaceId": "s1"
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "Unsupported protocol version 'v99.0'"
+   }
+  },
+  {
+   "name": "test_missing_version_field_in_v10_process_messages_error",
+   "action": "process_messages",
+   "messages": [
+    {
+     "createSurface": {
+      "surfaceId": "s1",
+      "catalogId": "basic"
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "Missing required version field"
+   },
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_batch_multi_stage_lifecycle_pipeline",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_pipeline",
+      "catalogId": "test-catalog-v10"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_pipeline",
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": [
+         "text1"
+        ]
+       },
+       {
+        "id": "text1",
+        "component": "Text",
+        "text": "Initial"
+       }
+      ]
+     }
+    },
+    {
+     "version": "1.0",
+     "updateDataModel": {
+      "surfaceId": "s_pipeline",
+      "path": "/status",
+      "value": "ready"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_pipeline",
+      "components": [
+       {
+        "id": "text1",
+        "component": "Text",
+        "text": "Updated"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_pipeline": {
+      "exists": true,
+      "dataModel": {
+       "status": "ready"
+      },
+      "components": [
+       {
+        "id": "root",
+        "component": "Column"
+       },
+       {
+        "id": "text1",
+        "component": "Text"
+       }
+      ]
+     }
+    }
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_batch_duplicate_component_ids_in_same_message_error",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_dup",
+      "catalogId": "basic"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_dup",
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": [
+         "c1"
+        ]
+       },
+       {
+        "id": "c1",
+        "component": "Text",
+        "text": "First"
+       },
+       {
+        "id": "c1",
+        "component": "Text",
+        "text": "Duplicate"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "IntegrityError",
+    "surfaceId": "s_dup",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "INTEGRITY_ERROR",
+      "surfaceId": "s_dup",
+      "message": "c1"
+     }
+    }
+   },
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_batch_atomic_rollback_on_candidate_topology_cycle",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "steps": [
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "s_cycle",
+        "catalogId": "basic",
+        "components": [
+         {
+          "id": "root",
+          "component": "Column",
+          "children": [
+           "c1"
+          ]
+         },
+         {
+          "id": "c1",
+          "component": "Text",
+          "text": "Valid Text"
+         }
+        ]
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_cycle": {
+        "exists": true,
+        "components": [
+         {
+          "id": "root",
+          "component": "Column"
+         },
+         {
+          "id": "c1",
+          "component": "Text"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_cycle",
+        "components": [
+         {
+          "id": "c1",
+          "component": "Column",
+          "children": [
+           "c2"
+          ]
+         },
+         {
+          "id": "c2",
+          "component": "Column",
+          "children": [
+           "c1"
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "expectError": {
+      "category": "IntegrityError",
+      "surfaceId": "s_cycle",
+      "rendererError": {
+       "version": "1.0",
+       "error": {
+        "code": "RECURSION_LIMIT_EXCEEDED",
+        "surfaceId": "s_cycle",
+        "message": "Circular"
+       }
+      }
+     }
+    }
+   ],
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_update_components_on_deleted_surface_error",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "steps": [
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "s_del",
+        "catalogId": "basic"
+       }
+      },
+      {
+       "version": "1.0",
+       "deleteSurface": {
+        "surfaceId": "s_del"
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_del": {
+        "exists": false
+       }
+      }
+     }
+    },
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_del",
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": "Fail"
+         }
+        ]
+       }
+      }
+     ],
+     "expectError": {
+      "category": "IntegrityError"
+     }
+    }
+   ],
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_update_data_model_on_deleted_surface_error",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "steps": [
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "s_del_data",
+        "catalogId": "basic"
+       }
+      },
+      {
+       "version": "1.0",
+       "deleteSurface": {
+        "surfaceId": "s_del_data"
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_del_data": {
+        "exists": false
+       }
+      }
+     }
+    },
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "updateDataModel": {
+        "surfaceId": "s_del_data",
+        "path": "/key",
+        "value": "value"
+       }
+      }
+     ],
+     "expectError": {
+      "category": "IntegrityError"
+     }
+    }
+   ],
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_delete_non_existent_surface_is_safe_noop",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "deleteSurface": {
+      "surfaceId": "non_existent_surface_id"
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "non_existent_surface_id": {
+      "exists": false
+     }
+    }
+   }
+  },
+  {
+   "name": "test_permissive_mode_allows_orphan_components",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": false,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_permissive_orphan",
+      "catalogId": "test-catalog-v10",
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": []
+       },
+       {
+        "id": "orphan_comp",
+        "component": "Text",
+        "text": "Unreachable Text"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_permissive_orphan": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Column"
+       },
+       {
+        "id": "orphan_comp",
+        "component": "Text"
+       }
+      ]
+     }
+    }
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_permissive_mode_allows_dangling_references",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": false,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_permissive_dangling",
+      "catalogId": "test-catalog-v10",
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": [
+         "uncreated_child_node"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_permissive_dangling": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Column"
+       }
+      ]
+     }
+    }
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_composition_constraints_preserved_on_partial_parent_update",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_partial_parent",
+      "catalogId": "test-catalog-v10",
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": [
+         "text_child"
+        ]
+       },
+       {
+        "id": "text_child",
+        "component": "Text",
+        "text": "Child Text"
+       }
+      ]
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_partial_parent",
+      "components": [
+       {
+        "id": "text_child",
+        "component": "Text",
+        "text": "Updated Child Text"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_partial_parent": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Column"
+       },
+       {
+        "id": "text_child",
+        "component": "Text"
+       }
+      ]
+     }
+    }
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_global_recursion_depth_limit_exceeded_error",
+   "action": "validate",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "steps": [
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "s_rec",
+        "catalogId": "basic"
+       }
+      },
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_rec",
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": "Deep",
+          "meta": {
+           "l1": {
+            "l2": {
+             "l3": {
+              "l4": {
+               "l5": {
+                "l6": {
+                 "l7": {
+                  "l8": {
+                   "l9": {
+                    "l10": {
+                     "l11": {
+                      "l12": {
+                       "l13": {
+                        "l14": {
+                         "l15": {
+                          "l16": {
+                           "l17": {
+                            "l18": {
+                             "l19": {
+                              "l20": {
+                               "l21": {
+                                "l22": {
+                                 "l23": {
+                                  "l24": {
+                                   "l25": {
+                                    "l26": {
+                                     "l27": {
+                                      "l28": {
+                                       "l29": {
+                                        "l30": {
+                                         "l31": {
+                                          "l32": {
+                                           "l33": {
+                                            "l34": {
+                                             "l35": {
+                                              "l36": {
+                                               "l37": {
+                                                "l38": {
+                                                 "l39": {
+                                                  "l40": {
+                                                   "l41": {
+                                                    "l42": {
+                                                     "l43": {
+                                                      "l44": {
+                                                       "l45": {
+                                                        "l46": {
+                                                         "l47": {
+                                                          "l48": {
+                                                           "l49": {
+                                                            "l50": {
+                                                             "l51": {
+                                                              "l52": "too deep"
+                                                             }
+                                                            }
+                                                           }
+                                                          }
+                                                         }
+                                                        }
+                                                       }
+                                                      }
+                                                     }
+                                                    }
+                                                   }
+                                                  }
+                                                 }
+                                                }
+                                               }
+                                              }
+                                             }
+                                            }
+                                           }
+                                          }
+                                         }
+                                        }
+                                       }
+                                      }
+                                     }
+                                    }
+                                   }
+                                  }
+                                 }
+                                }
+                               }
+                              }
+                             }
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "expectError": {
+      "category": "RecursionError",
+      "message": "Global recursion limit exceeded"
+     }
+    }
+   ],
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_v10_component_without_catalog_id_on_surface_without_default_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "surfaceId": "s",
+    "message": "has no default catalogId",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "CATALOG_NOT_FOUND",
+      "surfaceId": "s",
+      "message": "has no default catalogId"
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_components_naming_catalogs_on_surface_without_default",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": [
+         "greeting",
+         "badge"
+        ],
+        "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       },
+       {
+        "id": "greeting",
+        "component": "Text",
+        "text": "Hello",
+        "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       },
+       {
+        "id": "badge",
+        "component": "Badge",
+        "label": "New",
+        "@catalogId": "custom-v10"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Column",
+        "children": [
+         "greeting",
+         "badge"
+        ]
+       },
+       {
+        "id": "greeting",
+        "component": "Text",
+        "text": "Hello"
+       },
+       {
+        "id": "badge",
+        "component": "Badge",
+        "label": "New"
+       }
+      ]
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_component_from_named_catalog_with_closed_schema_accepted",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Tag",
+        "label": "Hello",
+        "@catalogId": "closed-v10"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Tag",
+        "label": "Hello"
+       }
+      ]
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "closed-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Tag": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false
+      }
+     },
+     "functions": {}
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_function_call_naming_catalog_without_that_function_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "formatString",
+         "catalogId": "custom-v10",
+         "args": {
+          "value": "Hello"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "surfaceId": "s",
+    "message": "Unrecognized function 'formatString'",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "VALIDATION_FAILED",
+      "surfaceId": "s",
+      "path": "/components/0/text",
+      "message": "Unrecognized function 'formatString'"
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_function_call_naming_catalog_with_invalid_args_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "shout",
+         "catalogId": "custom-v10",
+         "args": {
+          "phrase": 3
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "surfaceId": "s",
+    "message": "phrase",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "VALIDATION_FAILED",
+      "surfaceId": "s",
+      "path": "/components/0/text/args/phrase",
+      "message": "phrase"
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "phrase": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "phrase"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_function_call_naming_unknown_catalog_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "shout",
+         "catalogId": "missing-catalog",
+         "args": {
+          "value": "Hello"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "message": "Catalog not found: missing-catalog"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_function_call_with_empty_catalog_id_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "formatString",
+         "catalogId": "",
+         "args": {
+          "value": "Hello"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "message": "Catalog not found"
+   }
+  },
+  {
+   "name": "test_v10_component_with_non_string_catalog_id_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@catalogId": 123
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "catalogId"
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_function_call_without_catalog_id_uses_surface_default",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Badge",
+        "label": {
+         "@call": "formatString",
+         "args": {
+          "value": "Hello"
+         }
+        },
+        "@catalogId": "custom-v10"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s": {
+      "exists": true
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_function_call_without_catalog_id_to_unknown_function_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "notAFunction",
+         "args": {}
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "Unrecognized function 'notAFunction'"
+   }
+  },
+  {
+   "name": "test_v10_function_call_without_catalog_id_on_surface_without_default_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Badge",
+        "label": {
+         "@call": "shout",
+         "args": {
+          "value": "Hello"
+         }
+        },
+        "@catalogId": "custom-v10"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "surfaceId": "s",
+    "message": "has no default catalogId",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "CATALOG_NOT_FOUND",
+      "surfaceId": "s",
+      "message": "has no default catalogId"
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_index_function_on_surface_without_default",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "List",
+        "children": {
+         "path": "/items",
+         "componentId": "row"
+        },
+        "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       },
+       {
+        "id": "row",
+        "component": "Text",
+        "text": {
+         "@call": "@index",
+         "args": {
+          "offset": 1
+         }
+        },
+        "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s": {
+      "exists": true
+     }
+    }
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_index_function_on_surface_with_default",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "List",
+        "children": {
+         "path": "/items",
+         "componentId": "row"
+        }
+       },
+       {
+        "id": "row",
+        "component": "Text",
+        "text": {
+         "@call": "@index",
+         "args": {
+          "offset": 1
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s": {
+      "exists": true
+     }
+    }
+   }
+  },
+  {
+   "name": "test_v10_component_update_without_catalog_id_on_surface_without_default_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       }
+      ]
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Goodbye"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "surfaceId": "s",
+    "message": "has no default catalogId",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "CATALOG_NOT_FOUND",
+      "surfaceId": "s",
+      "message": "has no default catalogId"
+     }
+    }
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_component_update_without_catalog_id_uses_surface_default",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "steps": [
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "s",
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       }
+      },
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s",
+        "components": [
+         {
+          "id": "root",
+          "component": "Badge",
+          "label": "First",
+          "@catalogId": "custom-v10"
+         }
+        ]
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s": {
+        "exists": true,
+        "components": [
+         {
+          "id": "root",
+          "component": "Badge"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s",
+        "components": [
+         {
+          "id": "root",
+          "component": "Badge",
+          "label": "Second"
+         }
+        ]
+       }
+      }
+     ],
+     "expectError": {
+      "category": "ValidationError",
+      "message": "'Badge'"
+     }
+    }
+   ],
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_nested_call_in_args_resolves_its_own_catalog",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "wrap",
+         "catalogId": "custom-v10",
+         "args": {
+          "value": {
+           "@call": "shout",
+           "args": {
+            "value": "hi"
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "Unrecognized function 'shout'"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_nested_call_in_args_on_surface_without_default_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Badge",
+        "label": {
+         "@call": "wrap",
+         "catalogId": "custom-v10",
+         "args": {
+          "value": {
+           "@call": "shout",
+           "args": {
+            "value": "hi"
+           }
+          }
+         }
+        },
+        "@catalogId": "custom-v10"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "surfaceId": "s",
+    "message": "has no default catalogId",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "CATALOG_NOT_FOUND",
+      "surfaceId": "s",
+      "message": "has no default catalogId"
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_call_in_index_args_is_checked",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "List",
+        "children": {
+         "path": "/items",
+         "componentId": "row"
+        }
+       },
+       {
+        "id": "row",
+        "component": "Text",
+        "text": {
+         "@call": "@index",
+         "args": {
+          "offset": {
+           "@call": "notAFunction",
+           "args": {}
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "Unrecognized function 'notAFunction'"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_call_in_index_args_on_surface_without_default_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "List",
+        "children": {
+         "path": "/items",
+         "componentId": "row"
+        },
+        "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       },
+       {
+        "id": "row",
+        "component": "Text",
+        "text": {
+         "@call": "@index",
+         "args": {
+          "offset": {
+           "@call": "formatNumber",
+           "args": {
+            "value": 1
+           }
+          }
+         }
+        },
+        "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "surfaceId": "s",
+    "message": "has no default catalogId",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "CATALOG_NOT_FOUND",
+      "surfaceId": "s",
+      "message": "has no default catalogId"
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_call_in_list_without_catalog_id_uses_surface_default",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Tags",
+        "items": [
+         {
+          "@call": "shout",
+          "catalogId": "custom-v10",
+          "args": {
+           "value": "a"
+          }
+         },
+         {
+          "nested": [
+           {
+            "@call": "shout",
+            "args": {
+             "value": "b"
+            }
+           }
+          ]
+         }
+        ],
+        "@catalogId": "custom-v10"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "Unrecognized function 'shout'"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_call_in_list_with_invalid_args_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Tags",
+        "items": [
+         {
+          "nested": [
+           {
+            "@call": "shout",
+            "catalogId": "custom-v10",
+            "args": {
+             "phrase": 2
+            }
+           }
+          ]
+         }
+        ],
+        "@catalogId": "custom-v10"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "phrase"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "phrase": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "phrase"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_undefined_system_function_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "@foo"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "@foo"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_function_call_with_empty_name_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": ""
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "valid UAX #31 identifier"
+   }
+  },
+  {
+   "name": "test_v10_call_without_catalog_id_on_surface_without_default_errors_without_strict_mode",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": false,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "formatString",
+         "args": {
+          "value": "hi"
+         }
+        },
+        "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "surfaceId": "s",
+    "message": "has no default catalogId",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "CATALOG_NOT_FOUND",
+      "surfaceId": "s",
+      "message": "has no default catalogId"
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_call_naming_unknown_catalog_errors_without_strict_mode",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": false,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "formatString",
+         "catalogId": "missing-catalog",
+         "args": {
+          "value": "hi"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "message": "Catalog not found: missing-catalog"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_call_naming_catalog_of_other_protocol_version_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "formatString",
+         "catalogId": "v09-catalog",
+         "args": {
+          "value": "hi"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "message": "v09-catalog"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    },
+    {
+     "catalogId": "v09-catalog",
+     "protocolVersion": "v0.9",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_call_with_non_string_catalog_id_errors",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": {
+         "@call": "formatString",
+         "catalogId": 3,
+         "args": {
+          "value": "hi"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_component_naming_catalog_is_checked_against_that_catalog",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@catalogId": "custom-v10"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError",
+    "message": "Text"
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10",
+     "protocolVersion": "1.0",
+     "components": {
+      "Badge": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Badge"
+        },
+        "label": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        }
+       },
+       "required": [
+        "component",
+        "label"
+       ]
+      },
+      "Tags": {
+       "type": "object",
+       "properties": {
+        "component": {
+         "const": "Tags"
+        },
+        "items": {
+         "type": "array"
+        }
+       },
+       "required": [
+        "component",
+        "items"
+       ]
+      }
+     },
+     "functions": {
+      "shout": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "shout"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      },
+      "wrap": {
+       "type": "object",
+       "returnType": "string",
+       "properties": {
+        "@call": {
+         "const": "wrap"
+        },
+        "args": {
+         "type": "object",
+         "properties": {
+          "value": {}
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "@call",
+        "args"
+       ]
+      }
+     }
+    }
+   ],
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)"
+  },
+  {
+   "name": "test_v10_component_without_catalog_id_errors_with_a_single_catalog",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello"
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "CatalogError",
+    "surfaceId": "s",
+    "message": "has no default catalogId",
+    "rendererError": {
+     "version": "1.0",
+     "error": {
+      "code": "CATALOG_NOT_FOUND",
+      "surfaceId": "s",
+      "message": "has no default catalogId"
+     }
+    }
+   }
+  },
+  {
+   "name": "test_v10_update_components_stores_component_metadata",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_comp_meta",
+      "catalogId": "test-catalog-v10",
+      "metadata": {
+       "extensions": {
+        "com_example_session": "abc"
+       }
+      }
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_comp_meta",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_comp_meta": {
+      "exists": true,
+      "metadata": {
+       "extensions": {
+        "com_example_session": "abc"
+       }
+      },
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)",
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_update_components_replaces_component_metadata",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_comp_meta_replace",
+      "catalogId": "test-catalog-v10"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_comp_meta_replace",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1",
+          "com_example_state": "draft"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_comp_meta_replace",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com_example_state": "final"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_comp_meta_replace": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com_example_state": "final"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)",
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_update_components_omitted_metadata_clears_component_metadata",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_comp_meta_clear",
+      "catalogId": "test-catalog-v10"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_comp_meta_clear",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_comp_meta_clear",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_comp_meta_clear": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": null
+       }
+      ]
+     }
+    }
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)",
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_update_components_metadata_extension_key_must_be_identifier",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_comp_meta_bad_key",
+      "catalogId": "test-catalog-v10"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_comp_meta_bad_key",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com.example.trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError"
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)",
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_update_components_metadata_extension_key_must_be_identifier_on_update",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_comp_meta_bad_key_update",
+      "catalogId": "test-catalog-v10"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_comp_meta_bad_key_update",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_comp_meta_bad_key_update",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@metadata": {
+         "extensions": {
+          "com-example-trace": "t2"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError"
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)",
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_permissive_incremental_streaming_out_of_order_before_root",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": false,
+   "steps": [
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "s_stream",
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       }
+      },
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_stream",
+        "components": [
+         {
+          "id": "leaf_text",
+          "component": "Text",
+          "text": "Streamed Leaf"
+         }
+        ]
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_stream": {
+        "exists": true,
+        "components": [
+         {
+          "id": "leaf_text",
+          "component": "Text",
+          "text": "Streamed Leaf"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_stream",
+        "components": [
+         {
+          "id": "mid_card",
+          "component": "Card",
+          "child": "leaf_text"
+         }
+        ]
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_stream": {
+        "exists": true,
+        "components": [
+         {
+          "id": "leaf_text",
+          "component": "Text",
+          "text": "Streamed Leaf"
+         },
+         {
+          "id": "mid_card",
+          "component": "Card",
+          "child": "leaf_text"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_stream",
+        "components": [
+         {
+          "id": "root",
+          "component": "Column",
+          "children": [
+           "mid_card"
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_stream": {
+        "exists": true,
+        "components": [
+         {
+          "id": "leaf_text",
+          "component": "Text",
+          "text": "Streamed Leaf"
+         },
+         {
+          "id": "mid_card",
+          "component": "Card",
+          "child": "leaf_text"
+         },
+         {
+          "id": "root",
+          "component": "Column",
+          "children": [
+           "mid_card"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "test_v10_create_surface_theme_rejected_strict",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s1",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+      "theme": {
+       "primaryColor": "#ff0000"
+      }
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError"
+   }
+  },
+  {
+   "name": "test_v10_update_components_stores_at_prefixed_component_metadata",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "steps": [
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "s_v10_at_meta",
+        "catalogId": "test-catalog-v10"
+       }
+      },
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_v10_at_meta",
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": "Hello @metadata",
+          "@metadata": {
+           "extensions": {
+            "com_example_trace": "t1"
+           }
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_v10_at_meta": {
+        "exists": true,
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": "Hello @metadata",
+          "@metadata": {
+           "extensions": {
+            "com_example_trace": "t1"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_v10_at_meta",
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": "Hello @metadata",
+          "@metadata": {
+           "extensions": {
+            "com_example_state": "updated"
+           }
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_v10_at_meta": {
+        "exists": true,
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": "Hello @metadata",
+          "@metadata": {
+           "extensions": {
+            "com_example_state": "updated"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "messages": [
+      {
+       "version": "1.0",
+       "updateComponents": {
+        "surfaceId": "s_v10_at_meta",
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": "Hello @metadata"
+         }
+        ]
+       }
+      }
+     ],
+     "expect": {
+      "surfaces": {
+       "s_v10_at_meta": {
+        "exists": true,
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": "Hello @metadata",
+          "@metadata": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_at_prefixed_envelope_coexists_with_custom_component_properties",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_coexist",
+      "catalogId": "custom-v10-table-cat"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_coexist",
+      "components": [
+       {
+        "id": "root",
+        "component": "CustomTable",
+        "metadata": {
+         "pageNumber": 0,
+         "pageSize": 20
+        },
+        "catalogId": "custom-prop-catalog",
+        "accessibility": "compact-mode",
+        "checks": [
+         "non_empty_rows"
+        ],
+        "@metadata": {
+         "extensions": {
+          "com_example_vendor": "acme"
+         }
+        },
+        "@accessibility": {
+         "label": "Quarterly revenue table"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_coexist": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "CustomTable",
+        "metadata": {
+         "pageNumber": 0,
+         "pageSize": 20
+        },
+        "catalogId": "custom-prop-catalog",
+        "accessibility": "compact-mode",
+        "checks": [
+         "non_empty_rows"
+        ],
+        "@metadata": {
+         "extensions": {
+          "com_example_vendor": "acme"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "custom-v10-table-cat",
+     "components": {
+      "CustomTable": {
+       "type": "object",
+       "properties": {
+        "metadata": {
+         "type": "object",
+         "properties": {
+          "pageNumber": {
+           "type": "number"
+          },
+          "pageSize": {
+           "type": "number"
+          }
+         },
+         "additionalProperties": false
+        },
+        "catalogId": {
+         "type": "string"
+        },
+        "accessibility": {
+         "type": "string"
+        },
+        "checks": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "component",
+        "metadata"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    }
+   ]
+  },
+  {
+   "name": "test_v10_legacy_catalog_id_routes_by_default_catalog_schema",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_legacy_route",
+      "catalogId": "legacy-route-main"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_legacy_route",
+      "components": [
+       {
+        "id": "root",
+        "component": "Label",
+        "text": "Hi",
+        "catalogId": "legacy-route-other"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_legacy_route": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Label",
+        "text": "Hi"
+       }
+      ]
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "legacy-route-main",
+     "components": {
+      "Label": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "component"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    },
+    {
+     "catalogId": "legacy-route-other",
+     "components": {
+      "Label": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "catalogId": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "component"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    }
+   ]
+  },
+  {
+   "name": "test_v10_legacy_catalog_id_routes_when_target_declares_non_string_catalog_id",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_legacy_route_int",
+      "catalogId": "legacy-route-int-main"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_legacy_route_int",
+      "components": [
+       {
+        "id": "root",
+        "component": "Label",
+        "text": "Hi",
+        "catalogId": "legacy-route-int-other"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_legacy_route_int": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Label",
+        "text": "Hi"
+       }
+      ]
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "legacy-route-int-main",
+     "components": {
+      "Label": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "component"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    },
+    {
+     "catalogId": "legacy-route-int-other",
+     "components": {
+      "Label": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "catalogId": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "component"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    }
+   ]
+  },
+  {
+   "name": "test_v10_at_catalog_id_routes_when_target_declares_optional_custom_catalog_id",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_at_route_int",
+      "catalogId": "at-route-int-main"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_at_route_int",
+      "components": [
+       {
+        "id": "root",
+        "component": "Label",
+        "text": "Hi",
+        "@catalogId": "at-route-int-other"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_at_route_int": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Label",
+        "text": "Hi"
+       }
+      ]
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "at-route-int-main",
+     "components": {
+      "Label": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "component"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    },
+    {
+     "catalogId": "at-route-int-other",
+     "components": {
+      "Label": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "catalogId": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "component"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    }
+   ]
+  },
+  {
+   "name": "test_v10_at_metadata_with_omitted_optional_custom_metadata_property",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_at_meta_omit",
+      "catalogId": "at-meta-omit-cat"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_at_meta_omit",
+      "components": [
+       {
+        "id": "root",
+        "component": "Note",
+        "text": "Hi",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_at_meta_omit": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Note",
+        "text": "Hi",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "at-meta-omit-cat",
+     "components": {
+      "Note": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "metadata": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "component"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    }
+   ]
+  },
+  {
+   "name": "test_v10_update_components_rejects_null_at_catalog_id",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_null_at_cat",
+      "catalogId": "test-catalog-v10"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_null_at_cat",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@catalogId": null
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError"
+   },
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_update_components_rejects_null_legacy_catalog_id",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_null_legacy_cat",
+      "catalogId": "test-catalog-v10"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_null_legacy_cat",
+      "components": [
+       {
+        "id": "root",
+        "component": "Text",
+        "text": "Hello",
+        "@catalogId": null
+       }
+      ]
+     }
+    }
+   ],
+   "expectError": {
+    "category": "ValidationError"
+   },
+   "readAs": "a bare component \"catalogId\" or \"metadata\" its schema does not declare is read as \"@catalogId\" or \"@metadata\" (pre-1.0 keys)",
+   "catalogAliases": [
+    "test-catalog-v10"
+   ]
+  },
+  {
+   "name": "test_v10_custom_envelope_properties_declared_in_combiner_branches",
+   "action": "process_messages",
+   "protocolVersion": "1.0",
+   "strictMode": true,
+   "messages": [
+    {
+     "version": "1.0",
+     "createSurface": {
+      "surfaceId": "s_v10_combiner_custom",
+      "catalogId": "combiner-custom-cat"
+     }
+    },
+    {
+     "version": "1.0",
+     "updateComponents": {
+      "surfaceId": "s_v10_combiner_custom",
+      "components": [
+       {
+        "id": "root",
+        "component": "Pager",
+        "text": "Hi",
+        "metadata": "page-2",
+        "catalogId": "page-catalog",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "s_v10_combiner_custom": {
+      "exists": true,
+      "components": [
+       {
+        "id": "root",
+        "component": "Pager",
+        "text": "Hi",
+        "metadata": "page-2",
+        "catalogId": "page-catalog",
+        "@metadata": {
+         "extensions": {
+          "com_example_trace": "t1"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "catalogs": [
+    {
+     "catalogId": "combiner-custom-cat",
+     "components": {
+      "Pager": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        }
+       },
+       "allOf": [
+        {
+         "oneOf": [
+          {
+           "properties": {
+            "metadata": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "metadata"
+           ]
+          },
+          {
+           "properties": {
+            "mode": {
+             "const": "none"
+            }
+           },
+           "required": [
+            "mode"
+           ]
+          }
+         ],
+         "anyOf": [
+          {
+           "properties": {
+            "catalogId": {
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       ],
+       "required": [
+        "component"
+       ]
+      }
+     },
+     "protocolVersion": "1.0"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,275 @@
+{
+ "suite": "bloom-board",
+ "source": "Bloom's board catalog (Catalogs/bloom-board-v1.catalog.json); written by hand, not generated",
+ "cases": [
+  {
+   "name": "aggregate_count_all_items",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "catalogId": "urn:bloom:board:catalog:v1",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "dataModel": {"tasks": [{"done": true}, {"done": false}, {"done": true}]},
+   "args": {"items": {"@path": "/tasks"}, "op": "count"},
+   "expect": 3
+  },
+  {
+   "name": "aggregate_count_with_field_counts_true_items",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "catalogId": "urn:bloom:board:catalog:v1",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "dataModel": {"tasks": [{"done": true}, {"done": false}, {"done": true}, {}]},
+   "args": {"items": {"@path": "/tasks"}, "op": "count", "field": "done"},
+   "expect": 2
+  },
+  {
+   "name": "aggregate_sum_of_a_field",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "catalogId": "urn:bloom:board:catalog:v1",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "dataModel": {"rows": [{"hours": 2}, {"hours": "3.5"}, {"hours": "x"}, {"hours": 4}]},
+   "args": {"items": {"@path": "/rows"}, "op": "sum", "field": "hours"},
+   "expect": 9.5
+  },
+  {
+   "name": "aggregate_sum_with_weight_field",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "catalogId": "urn:bloom:board:catalog:v1",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "dataModel": {"cart": [{"price": 3, "qty": 2}, {"price": 10, "qty": 1}, {"price": 4, "qty": 0}]},
+   "args": {"items": {"@path": "/cart"}, "op": "sum", "field": "price", "weightField": "qty"},
+   "expect": 16
+  },
+  {
+   "name": "aggregate_avg_of_booleans_and_weighted",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "catalogId": "urn:bloom:board:catalog:v1",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "dataModel": {"rows": [{"score": 80, "selected": true}, {"score": 20, "selected": false}, {"score": 60, "selected": true}]},
+   "args": {"items": {"@path": "/rows"}, "op": "avg", "field": "score", "weightField": "selected"},
+   "expect": 70
+  },
+  {
+   "name": "aggregate_min_max_of_a_literal_list",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "catalogId": "urn:bloom:board:catalog:v1",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "args": {"items": [4, {"@path": "/n"}, -2], "op": "max"},
+   "dataModel": {"n": 9},
+   "expect": 9
+  },
+  {
+   "name": "aggregate_avg_of_an_empty_list_is_null",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "catalogId": "urn:bloom:board:catalog:v1",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "args": {"items": [], "op": "avg"},
+   "expect": null
+  },
+  {
+   "name": "aggregate_unknown_op_is_refused",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "catalogId": "urn:bloom:board:catalog:v1",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "args": {"items": [1, 2], "op": "median"},
+   "expectError": {"category": "ExpressionError", "message": "op"}
+  },
+  {
+   "name": "aggregate_needs_the_board_catalog",
+   "action": "evaluate_function",
+   "function": "aggregate",
+   "surface": {"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"},
+   "args": {"items": [1, 2], "op": "sum"},
+   "expectError": {"message": "Unrecognized function 'aggregate'"}
+  },
+  {
+   "name": "set_value_writes_the_data_model",
+   "action": "dispatch_action",
+   "surfaceId": "card",
+   "sourceComponentId": "reset",
+   "dataModel": {"count": 4},
+   "actionPayload": {"functionCall": {"@call": "setValue", "catalogId": "urn:bloom:board:catalog:v1", "args": {"path": "/count", "value": 0}}},
+   "expectDispatched": null,
+   "expectDataModel": {"count": 0}
+  },
+  {
+   "name": "set_value_resolves_a_bound_value_and_a_relative_path",
+   "action": "dispatch_action",
+   "surfaceId": "card",
+   "sourceComponentId": "row_1",
+   "scope": "/tasks/1",
+   "dataModel": {"tasks": [{"title": "a"}, {"title": "b"}], "draft": "renamed"},
+   "actionPayload": {"functionCall": {"@call": "setValue", "catalogId": "urn:bloom:board:catalog:v1", "args": {"path": "title", "value": {"@path": "/draft"}}}},
+   "expectDataModel": {"tasks": [{"title": "a"}, {"title": "renamed"}], "draft": "renamed"}
+  },
+  {
+   "name": "toggle_value_flips_a_checklist_item",
+   "action": "dispatch_action",
+   "surfaceId": "card",
+   "sourceComponentId": "check_0",
+   "scope": "/tasks/0",
+   "dataModel": {"tasks": [{"done": false}, {"done": true}]},
+   "actionPayload": {"functionCall": {"@call": "toggleValue", "catalogId": "urn:bloom:board:catalog:v1", "args": {"path": "done"}}},
+   "expectDispatched": null,
+   "expectDataModel": {"tasks": [{"done": true}, {"done": true}]}
+  },
+  {
+   "name": "toggle_value_of_a_missing_value_sets_true",
+   "action": "dispatch_action",
+   "surfaceId": "card",
+   "sourceComponentId": "flag",
+   "dataModel": {},
+   "actionPayload": {"functionCall": {"@call": "toggleValue", "catalogId": "urn:bloom:board:catalog:v1", "args": {"path": "/open"}}},
+   "expectDataModel": {"open": true}
+  },
+  {
+   "name": "copy_text_copies_the_resolved_text",
+   "action": "dispatch_action",
+   "surfaceId": "card",
+   "sourceComponentId": "copy",
+   "dataModel": {"code": "X-42"},
+   "actionPayload": {"functionCall": {"@call": "copyText", "catalogId": "urn:bloom:board:catalog:v1", "args": {"text": {"@call": "formatString", "args": {"value": "code ${/code}"}}}}},
+   "expectDispatched": null,
+   "expectCopied": "code X-42"
+  },
+  {
+   "name": "local_functions_need_a_user_action",
+   "action": "dispatch_action",
+   "surfaceId": "card",
+   "sourceComponentId": "reset",
+   "userActivation": false,
+   "dataModel": {"count": 4},
+   "actionPayload": {"functionCall": {"@call": "setValue", "catalogId": "urn:bloom:board:catalog:v1", "args": {"path": "/count", "value": 0}}},
+   "expectError": {"code": "EXECUTION_ERROR", "surfaceId": "card"}
+  },
+  {
+   "name": "set_value_refuses_a_prototype_path",
+   "action": "dispatch_action",
+   "surfaceId": "card",
+   "sourceComponentId": "reset",
+   "dataModel": {},
+   "actionPayload": {"functionCall": {"@call": "setValue", "catalogId": "urn:bloom:board:catalog:v1", "args": {"path": "/__proto__/polluted", "value": true}}},
+   "expectError": {"code": "EXECUTION_ERROR", "surfaceId": "card"}
+  },
+  {
+   "name": "set_value_is_not_in_the_basic_catalog",
+   "action": "dispatch_action",
+   "surfaceId": "card",
+   "sourceComponentId": "reset",
+   "dataModel": {"count": 4},
+   "actionPayload": {"functionCall": {"@call": "setValue", "args": {"path": "/count", "value": 0}}},
+   "expectError": {"code": "EXECUTION_ERROR", "message": "Unrecognized function 'setValue'"}
+  },
+  {
+   "name": "progress_follows_a_checklist",
+   "action": "process_messages",
+   "strictMode": true,
+   "steps": [
+    {
+     "messages": [
+      {"version": "1.0", "createSurface": {"surfaceId": "plan", "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+       "dataModel": {"tasks": [{"title": "Draft", "done": true}, {"title": "Review", "done": false}, {"title": "Ship", "done": false}, {"title": "Tell", "done": false}]}}},
+      {"version": "1.0", "updateComponents": {"surfaceId": "plan", "components": [
+       {"id": "root", "component": "Column", "children": ["bar", "list"]},
+       {"id": "bar", "component": "Progress", "@catalogId": "urn:bloom:board:catalog:v1",
+        "value": {"@call": "aggregate", "catalogId": "urn:bloom:board:catalog:v1", "args": {"items": {"@path": "/tasks"}, "op": "count", "field": "done"}},
+        "max": {"@call": "aggregate", "catalogId": "urn:bloom:board:catalog:v1", "args": {"items": {"@path": "/tasks"}, "op": "count"}},
+        "label": {"@call": "formatString", "args": {"value": "${/tasks/0/title} first"}}},
+       {"id": "list", "component": "List", "children": {"path": "/tasks", "componentId": "item"}},
+       {"id": "item", "component": "CheckBox", "label": {"@path": "title"}, "value": {"@path": "done"}}
+      ]}}
+     ],
+     "expect": {"surfaces": {"plan": {"exists": true, "components": {"bar": {"id": "bar", "component": "Progress", "value": 25, "label": "Draft first"}, "item_1": {"label": "Review", "value": false}}}}}
+    },
+    {
+     "messages": [
+      {"version": "1.0", "updateDataModel": {"surfaceId": "plan", "path": "/tasks/1/done", "value": true}}
+     ],
+     "expect": {"surfaces": {"plan": {"exists": true, "components": {"bar": {"value": 50}, "item_1": {"value": true}}}}}
+    }
+   ]
+  },
+  {
+   "name": "progress_clamps_to_its_range",
+   "action": "process_messages",
+   "strictMode": true,
+   "messages": [
+    {"version": "1.0", "createSurface": {"surfaceId": "p", "catalogId": "urn:bloom:board:catalog:v1"}},
+    {"version": "1.0", "updateComponents": {"surfaceId": "p", "components": [
+     {"id": "root", "component": "Progress", "value": 140}
+    ]}}
+   ],
+   "expect": {"surfaces": {"p": {"exists": true, "components": [{"id": "root", "component": "Progress", "value": 100}]}}}
+  },
+  {
+   "name": "progress_needs_a_value",
+   "action": "process_messages",
+   "strictMode": true,
+   "messages": [
+    {"version": "1.0", "createSurface": {"surfaceId": "p", "catalogId": "urn:bloom:board:catalog:v1"}},
+    {"version": "1.0", "updateComponents": {"surfaceId": "p", "components": [
+     {"id": "root", "component": "Progress", "label": "Upload"}
+    ]}}
+   ],
+   "expectError": {"category": "ValidationError", "message": "value"}
+  },
+  {
+   "name": "color_swatch_normalizes_its_hex",
+   "action": "process_messages",
+   "strictMode": true,
+   "messages": [
+    {"version": "1.0", "createSurface": {"surfaceId": "c", "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json", "dataModel": {"brand": "3af"}}},
+    {"version": "1.0", "updateComponents": {"surfaceId": "c", "components": [
+     {"id": "root", "component": "Row", "children": ["a", "b"]},
+     {"id": "a", "component": "ColorSwatch", "@catalogId": "urn:bloom:board:catalog:v1", "hex": {"@path": "/brand"}, "name": "Brand"},
+     {"id": "b", "component": "ColorSwatch", "@catalogId": "urn:bloom:board:catalog:v1", "hex": " #12ab9f "}
+    ]}}
+   ],
+   "expect": {"surfaces": {"c": {"exists": true, "components": {"a": {"hex": "#33AAFF", "name": "Brand"}, "b": {"hex": "#12AB9F"}}}}}
+  },
+  {
+   "name": "color_swatch_refuses_a_value_that_is_not_a_hex_colour",
+   "action": "process_messages",
+   "strictMode": true,
+   "messages": [
+    {"version": "1.0", "createSurface": {"surfaceId": "c", "catalogId": "urn:bloom:board:catalog:v1"}},
+    {"version": "1.0", "updateComponents": {"surfaceId": "c", "components": [
+     {"id": "root", "component": "ColorSwatch", "hex": "rebeccapurple"}
+    ]}}
+   ],
+   "expectError": {"category": "ValidationError", "message": "hex"}
+  },
+  {
+   "name": "board_components_need_the_board_catalog",
+   "action": "process_messages",
+   "strictMode": true,
+   "messages": [
+    {"version": "1.0", "createSurface": {"surfaceId": "p", "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"}},
+    {"version": "1.0", "updateComponents": {"surfaceId": "p", "components": [
+     {"id": "root", "component": "Progress", "value": 10}
+    ]}}
+   ],
+   "expectError": {"category": "ValidationError", "message": "Unknown component 'Progress'"}
+  },
+  {
+   "name": "a_button_runs_set_value_from_the_tree",
+   "action": "process_messages",
+   "strictMode": true,
+   "messages": [
+    {"version": "1.0", "createSurface": {"surfaceId": "b", "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json", "dataModel": {"count": 3}}},
+    {"version": "1.0", "updateComponents": {"surfaceId": "b", "components": [
+     {"id": "root", "component": "Button", "child": "label",
+      "action": {"functionCall": {"@call": "setValue", "catalogId": "urn:bloom:board:catalog:v1", "args": {"path": "/count", "value": 0}}}},
+     {"id": "label", "component": "Text", "text": "Reset"}
+    ]}}
+   ],
+   "expect": {"surfaces": {"b": {"exists": true, "dataModel": {"count": 3}}}}
+  }
+ ]
+}

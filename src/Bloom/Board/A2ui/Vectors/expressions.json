@@ -1,0 +1,1316 @@
+{
+ "suite": "expressions",
+ "source": "conformance/core/expressions.yaml",
+ "commit": "bca22d08d6370835e4aab877d4ec5d7cd11b4511",
+ "cases": [
+  {
+   "name": "test_expr_plain_text_is_one_literal",
+   "action": "parse_expression_template",
+   "input": "hello world",
+   "expect": [
+    "hello world"
+   ]
+  },
+  {
+   "name": "test_expr_empty_template",
+   "action": "parse_expression_template",
+   "input": "",
+   "expect": []
+  },
+  {
+   "name": "test_expr_relative_path",
+   "action": "parse_expression_template",
+   "input": "${user}",
+   "expect": [
+    {
+     "path": "user"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_absolute_path",
+   "action": "parse_expression_template",
+   "input": "value is ${/user/name}",
+   "expect": [
+    "value is ",
+    {
+     "path": "/user/name"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_path_with_punctuation",
+   "action": "parse_expression_template",
+   "input": "${my-path.with_underscores}",
+   "expect": [
+    {
+     "path": "my-path.with_underscores"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_non_ascii_path",
+   "action": "parse_expression_template",
+   "input": "${/użytkownik/größe}",
+   "expect": [
+    {
+     "path": "/użytkownik/größe"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_error_non_identifier_character_in_path",
+   "action": "parse_expression_template",
+   "input": "${a½}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Unexpected characters"
+   }
+  },
+  {
+   "name": "test_expr_combining_marks_and_supplementary_plane_path",
+   "action": "parse_expression_template",
+   "input": "${/a/́b/grüße/𠮷.́c}",
+   "expect": [
+    {
+     "path": "/a/́b/grüße/𠮷.́c"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_error_supplementary_plane_non_identifier_in_path",
+   "action": "parse_expression_template",
+   "input": "${a🚀}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Unexpected characters"
+   }
+  },
+  {
+   "name": "test_expr_literal_between_bindings",
+   "action": "parse_expression_template",
+   "input": "a ${x} b ${y} c",
+   "expect": [
+    "a ",
+    {
+     "path": "x"
+    },
+    " b ",
+    {
+     "path": "y"
+    },
+    " c"
+   ]
+  },
+  {
+   "name": "test_expr_adjacent_bindings",
+   "action": "parse_expression_template",
+   "input": "${x}${y}",
+   "expect": [
+    {
+     "path": "x"
+    },
+    {
+     "path": "y"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_single_quoted_string",
+   "action": "parse_expression_template",
+   "input": "${'hello world'}",
+   "expect": [
+    "hello world"
+   ]
+  },
+  {
+   "name": "test_expr_double_quoted_string",
+   "action": "parse_expression_template",
+   "input": "${\"hello world\"}",
+   "expect": [
+    "hello world"
+   ]
+  },
+  {
+   "name": "test_expr_string_escapes",
+   "action": "parse_expression_template",
+   "input": "${'line\\nbreak'}",
+   "expect": [
+    "line\nbreak"
+   ]
+  },
+  {
+   "name": "test_expr_string_escaped_quote",
+   "action": "parse_expression_template",
+   "input": "${'it\\'s'}",
+   "expect": [
+    "it's"
+   ]
+  },
+  {
+   "name": "test_expr_integer_literal",
+   "action": "parse_expression_template",
+   "input": "${42}",
+   "expect": [
+    42
+   ]
+  },
+  {
+   "name": "test_expr_decimal_literal",
+   "action": "parse_expression_template",
+   "input": "${1.5}",
+   "expect": [
+    1.5
+   ]
+  },
+  {
+   "name": "test_expr_negative_integer_literal",
+   "action": "parse_expression_template",
+   "input": "${-42}",
+   "expect": [
+    -42
+   ]
+  },
+  {
+   "name": "test_expr_negative_decimal_literal",
+   "action": "parse_expression_template",
+   "input": "${-3.14}",
+   "expect": [
+    -3.14
+   ]
+  },
+  {
+   "name": "test_expr_exponential_notation_positive",
+   "action": "parse_expression_template",
+   "input": "${1e5}",
+   "expect": [
+    100000
+   ]
+  },
+  {
+   "name": "test_expr_exponential_notation_negative_exponent",
+   "action": "parse_expression_template",
+   "input": "${1.5e-3}",
+   "expect": [
+    0.0015
+   ]
+  },
+  {
+   "name": "test_expr_exponential_notation_capital_e",
+   "action": "parse_expression_template",
+   "input": "${2.5E+4}",
+   "expect": [
+    25000
+   ]
+  },
+  {
+   "name": "test_expr_leading_zeros",
+   "action": "parse_expression_template",
+   "input": "${007}",
+   "expect": [
+    7
+   ]
+  },
+  {
+   "name": "test_expr_boolean_literals",
+   "action": "parse_expression_template",
+   "input": "${true} ${false}",
+   "expect": [
+    true,
+    " ",
+    false
+   ]
+  },
+  {
+   "name": "test_expr_keyword_prefix_is_a_path",
+   "action": "parse_expression_template",
+   "input": "${trueish}",
+   "expect": [
+    {
+     "path": "trueish"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_keyword_followed_by_non_ascii_letter_is_a_path",
+   "action": "parse_expression_template",
+   "input": "${nullß}",
+   "expect": [
+    {
+     "path": "nullß"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_error_keyword_followed_by_non_identifier_character",
+   "action": "parse_expression_template",
+   "input": "${true½}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Unexpected characters"
+   }
+  },
+  {
+   "name": "test_expr_function_call_no_args",
+   "action": "parse_expression_template",
+   "input": "${now()}",
+   "expect": [
+    {
+     "call": "now",
+     "args": {},
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_function_call_named_args",
+   "action": "parse_expression_template",
+   "input": "sum is ${add(a: 10, b: 20)}",
+   "expect": [
+    "sum is ",
+    {
+     "call": "add",
+     "args": {
+      "a": 10,
+      "b": 20
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_non_ascii_function_and_argument_names",
+   "action": "parse_expression_template",
+   "input": "${größe(wartość: 1, 値: 2)}",
+   "expect": [
+    {
+     "call": "größe",
+     "args": {
+      "wartość": 1,
+      "値": 2
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_underscore_and_combining_function_and_arg_names",
+   "action": "parse_expression_template",
+   "input": "${_fn(_arg: 1, á: 2)}",
+   "expect": [
+    {
+     "call": "_fn",
+     "args": {
+      "_arg": 1,
+      "á": 2
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_decomposed_function_name",
+   "action": "parse_expression_template",
+   "input": "${á(b: 1)}",
+   "expect": [
+    {
+     "call": "á",
+     "args": {
+      "b": 1
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_supplementary_plane_function_and_arg_names",
+   "action": "parse_expression_template",
+   "input": "${𠮷(𠮷: 1)}",
+   "expect": [
+    {
+     "call": "𠮷",
+     "args": {
+      "𠮷": 1
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_error_non_identifier_character_in_argument_name",
+   "action": "parse_expression_template",
+   "input": "${add(½: 1)}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "after argument name"
+   }
+  },
+  {
+   "name": "test_expr_error_non_xid_start_function_name_arabic_digit",
+   "action": "parse_expression_template",
+   "input": "${٠foo()}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid function name"
+   }
+  },
+  {
+   "name": "test_expr_error_non_xid_start_function_name_middle_dot",
+   "action": "parse_expression_template",
+   "input": "${·foo()}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid function name"
+   }
+  },
+  {
+   "name": "test_expr_error_function_name_with_hyphen",
+   "action": "parse_expression_template",
+   "input": "${foo-bar()}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid function name"
+   }
+  },
+  {
+   "name": "test_expr_error_function_name_with_dot",
+   "action": "parse_expression_template",
+   "input": "${foo.bar()}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid function name"
+   }
+  },
+  {
+   "name": "test_expr_error_function_name_with_slash",
+   "action": "parse_expression_template",
+   "input": "${/foo()}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid function name"
+   }
+  },
+  {
+   "name": "test_expr_error_digit_leading_argument_name",
+   "action": "parse_expression_template",
+   "input": "${add(0a: 1)}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "after argument name"
+   }
+  },
+  {
+   "name": "test_expr_error_numeric_argument_name",
+   "action": "parse_expression_template",
+   "input": "${add(1: 2)}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "after argument name"
+   }
+  },
+  {
+   "name": "test_expr_error_non_xid_start_argument_name_arabic_digit",
+   "action": "parse_expression_template",
+   "input": "${add(٠a: 1)}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "after argument name"
+   }
+  },
+  {
+   "name": "test_expr_error_non_xid_start_argument_name_middle_dot",
+   "action": "parse_expression_template",
+   "input": "${add(·a: 1)}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "after argument name"
+   }
+  },
+  {
+   "name": "test_expr_error_empty_argument_name",
+   "action": "parse_expression_template",
+   "input": "${add(: 1)}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Expected argument name before ':'"
+   }
+  },
+  {
+   "name": "test_expr_function_call_negative_args",
+   "action": "parse_expression_template",
+   "input": "${add(a: -5, b: 10)}",
+   "expect": [
+    {
+     "call": "add",
+     "args": {
+      "a": -5,
+      "b": 10
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_function_call_mixed_arg_types",
+   "action": "parse_expression_template",
+   "input": "${format(value: /amount, suffix: ' USD', fallback: zero())}",
+   "expect": [
+    {
+     "call": "format",
+     "args": {
+      "value": {
+       "path": "/amount"
+      },
+      "suffix": " USD",
+      "fallback": {
+       "call": "zero",
+       "args": {},
+       "returnType": "any"
+      }
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_nested_function_calls",
+   "action": "parse_expression_template",
+   "input": "${outer(a: inner(b: 1))}",
+   "expect": [
+    {
+     "call": "outer",
+     "args": {
+      "a": {
+       "call": "inner",
+       "args": {
+        "b": 1
+       },
+       "returnType": "any"
+      }
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_nested_interpolation",
+   "action": "parse_expression_template",
+   "input": "${${'hello'}}",
+   "expect": [
+    "hello"
+   ]
+  },
+  {
+   "name": "test_expr_whitespace_around_expression",
+   "action": "parse_expression_template",
+   "input": "${   /user/name   }",
+   "expect": [
+    {
+     "path": "/user/name"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_escaped_marker_is_literal",
+   "action": "parse_expression_template",
+   "input": "\\${not_interpolated}",
+   "expect": [
+    "${not_interpolated}"
+   ]
+  },
+  {
+   "name": "test_expr_escaped_marker_between_text",
+   "action": "parse_expression_template",
+   "input": "before \\${x} after",
+   "expect": [
+    "before ${x} after"
+   ]
+  },
+  {
+   "name": "test_expr_escaped_and_real_marker",
+   "action": "parse_expression_template",
+   "input": "\\${literal} ${real}",
+   "expect": [
+    "${literal} ",
+    {
+     "path": "real"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_error_unclosed_interpolation",
+   "action": "parse_expression_template",
+   "input": "hello ${world",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Unclosed interpolation"
+   }
+  },
+  {
+   "name": "test_expr_error_missing_closing_paren",
+   "action": "parse_expression_template",
+   "input": "${add(a: 1, b: 2}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "after function arguments"
+   }
+  },
+  {
+   "name": "test_expr_error_missing_arg_colon",
+   "action": "parse_expression_template",
+   "input": "${add(a 1)}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "after argument name"
+   }
+  },
+  {
+   "name": "test_expr_error_trailing_characters",
+   "action": "parse_expression_template",
+   "input": "${true false}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Unexpected characters"
+   }
+  },
+  {
+   "name": "test_expr_number_with_trailing_point",
+   "action": "parse_expression_template",
+   "input": "${1.}",
+   "expect": [
+    1
+   ]
+  },
+  {
+   "name": "test_expr_error_invalid_number_two_points",
+   "action": "parse_expression_template",
+   "input": "${1.2.3}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid number literal"
+   }
+  },
+  {
+   "name": "test_expr_leading_dot_decimal_literal",
+   "action": "parse_expression_template",
+   "input": "${.5}",
+   "expect": [
+    0.5
+   ]
+  },
+  {
+   "name": "test_expr_negative_leading_dot_decimal_literal",
+   "action": "parse_expression_template",
+   "input": "${-.5}",
+   "expect": [
+    -0.5
+   ]
+  },
+  {
+   "name": "test_expr_positive_leading_dot_decimal_literal",
+   "action": "parse_expression_template",
+   "input": "${+.5}",
+   "expect": [
+    0.5
+   ]
+  },
+  {
+   "name": "test_expr_leading_dot_exponential_notation",
+   "action": "parse_expression_template",
+   "input": "${.5e2}",
+   "expect": [
+    50
+   ]
+  },
+  {
+   "name": "test_expr_function_call_leading_dot_args",
+   "action": "parse_expression_template",
+   "input": "${scale(by: -.5, offset: .25)}",
+   "expect": [
+    {
+     "call": "scale",
+     "args": {
+      "by": -0.5,
+      "offset": 0.25
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_leading_dot_path_is_not_a_number",
+   "action": "parse_expression_template",
+   "input": "${.foo} ${-.}",
+   "expect": [
+    {
+     "path": ".foo"
+    },
+    " ",
+    {
+     "path": "-."
+    }
+   ]
+  },
+  {
+   "name": "test_expr_error_leading_dot_number_two_points",
+   "action": "parse_expression_template",
+   "input": "${.5.5}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid number literal"
+   }
+  },
+  {
+   "name": "test_expr_error_leading_dot_number_empty_exponent",
+   "action": "parse_expression_template",
+   "input": "${-.5e}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid number literal"
+   }
+  },
+  {
+   "name": "test_expr_positive_integer_literal",
+   "action": "parse_expression_template",
+   "input": "${+1}",
+   "expect": [
+    1
+   ]
+  },
+  {
+   "name": "test_expr_hyphen_inside_path",
+   "action": "parse_expression_template",
+   "input": "${a-1}",
+   "expect": [
+    {
+     "path": "a-1"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_hyphen_before_non_digit_is_a_path",
+   "action": "parse_expression_template",
+   "input": "${-a}",
+   "expect": [
+    {
+     "path": "-a"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_error_exponent_without_digits",
+   "action": "parse_expression_template",
+   "input": "${1e}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid number literal"
+   }
+  },
+  {
+   "name": "test_expr_max_safe_integer_literals",
+   "action": "parse_expression_template",
+   "input": "${9007199254740991} ${-9007199254740991}",
+   "expect": [
+    9007199254740991,
+    " ",
+    -9007199254740991
+   ]
+  },
+  {
+   "name": "test_expr_largest_exponent_literal",
+   "action": "parse_expression_template",
+   "input": "${1e308}",
+   "expect": [
+    1e+308
+   ]
+  },
+  {
+   "name": "test_expr_exponent_underflow_is_zero",
+   "action": "parse_expression_template",
+   "input": "${1e-999}",
+   "expect": [
+    0
+   ]
+  },
+  {
+   "name": "test_expr_error_exponent_out_of_range",
+   "action": "parse_expression_template",
+   "input": "${1e999}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "out of range"
+   }
+  },
+  {
+   "name": "test_expr_error_negative_exponent_out_of_range",
+   "action": "parse_expression_template",
+   "input": "${-1e999}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "out of range"
+   }
+  },
+  {
+   "name": "test_expr_error_integer_out_of_range",
+   "action": "parse_expression_template",
+   "input": "${1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "out of range"
+   }
+  },
+  {
+   "name": "test_expression_parser_string_interpolation_multiple_bindings",
+   "action": "validate",
+   "steps": [
+    {
+     "payload": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "main",
+        "catalogId": "basic",
+        "dataModel": {
+         "user": {
+          "name": "Alice",
+          "unreadCount": 5
+         }
+        },
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": {
+           "@call": "formatString",
+           "args": {
+            "value": "Hello, ${/user/name}! You have ${/user/unreadCount} unread messages."
+           }
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "main": {
+      "components": {
+       "root": {
+        "component": "Text",
+        "text": "Hello, Alice! You have 5 unread messages."
+       }
+      }
+     }
+    }
+   },
+   "protocolVersion": "1.0",
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_expression_parser_escaped_interpolation_sequence",
+   "action": "validate",
+   "steps": [
+    {
+     "payload": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "main",
+        "catalogId": "basic",
+        "dataModel": {
+         "amount": 100
+        },
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": {
+           "@call": "formatString",
+           "args": {
+            "value": "Price is \\${/amount} USD"
+           }
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "main": {
+      "components": {
+       "root": {
+        "component": "Text",
+        "text": "Price is ${/amount} USD"
+       }
+      }
+     }
+    }
+   },
+   "protocolVersion": "1.0",
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_expression_parser_nested_function_call",
+   "action": "validate",
+   "steps": [
+    {
+     "payload": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "main",
+        "catalogId": "basic",
+        "dataModel": {
+         "price": 49.99
+        },
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": {
+           "@call": "formatString",
+           "args": {
+            "value": "Total: ${formatCurrency(value: /price, currency: 'USD')}"
+           }
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "main": {
+      "components": {
+       "root": {
+        "component": "Text",
+        "text": "Total: $49.99"
+       }
+      }
+     }
+    }
+   },
+   "protocolVersion": "1.0",
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_expression_parser_data_type_coercion_matrix",
+   "action": "validate",
+   "steps": [
+    {
+     "payload": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "main",
+        "catalogId": "basic",
+        "dataModel": {
+         "isActive": true,
+         "score": 98.5
+        },
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": {
+           "@call": "formatString",
+           "args": {
+            "value": "Active: ${/isActive}, Score: ${/score}, Missing: ${/nonexistent}"
+           }
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "surfaces": {
+     "main": {
+      "components": {
+       "root": {
+        "component": "Text",
+        "text": "Active: true, Score: 98.5, Missing: "
+       }
+      }
+     }
+    }
+   },
+   "protocolVersion": "1.0",
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_expression_parser_syntax_error_unclosed_brace",
+   "action": "validate",
+   "steps": [
+    {
+     "payload": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "main",
+        "catalogId": "basic",
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": {
+           "@call": "formatString",
+           "args": {
+            "value": "Hello ${/unclosed"
+           }
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "expectError": {
+      "category": "ValidationError",
+      "message": "Unclosed interpolation"
+     }
+    }
+   ],
+   "protocolVersion": "1.0",
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_expression_parser_max_depth_exceeded_error",
+   "action": "validate",
+   "steps": [
+    {
+     "payload": [
+      {
+       "version": "1.0",
+       "createSurface": {
+        "surfaceId": "main",
+        "catalogId": "basic",
+        "components": [
+         {
+          "id": "root",
+          "component": "Text",
+          "text": {
+           "@call": "formatString",
+           "args": {
+            "value": "${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+           }
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "expectError": {
+      "category": "ValidationError",
+      "message": "Max recursion depth"
+     }
+    }
+   ],
+   "protocolVersion": "1.0",
+   "catalogAliases": [
+    "basic"
+   ]
+  },
+  {
+   "name": "test_expr_error_max_depth_nested_interpolations",
+   "action": "parse_expression_template",
+   "input": "${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Max recursion depth"
+   }
+  },
+  {
+   "name": "test_expr_error_max_depth_function_arguments",
+   "action": "parse_expression_template",
+   "input": "${f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: f(a: 1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Max recursion depth"
+   }
+  },
+  {
+   "name": "test_expr_null_keyword_produces_no_part",
+   "action": "parse_expression_template",
+   "input": "a${null}b",
+   "expect": [
+    "ab"
+   ]
+  },
+  {
+   "name": "test_expr_null_keyword_argument_is_empty_string",
+   "action": "parse_expression_template",
+   "input": "${f(x: null)}",
+   "expect": [
+    {
+     "call": "f",
+     "args": {
+      "x": ""
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_nested_path_interpolation",
+   "action": "parse_expression_template",
+   "input": "${${nested}}",
+   "expect": [
+    {
+     "path": "nested"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_function_call_double_quoted_arg",
+   "action": "parse_expression_template",
+   "input": "${upper(text: \"hello\")}",
+   "expect": [
+    {
+     "call": "upper",
+     "args": {
+      "text": "hello"
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_string_escapes_tab_cr_backslash",
+   "action": "parse_expression_template",
+   "input": "${'a\\tb\\rc\\\\d'}",
+   "expect": [
+    "a\tb\rc\\d"
+   ]
+  },
+  {
+   "name": "test_expr_string_unknown_escape_keeps_character",
+   "action": "parse_expression_template",
+   "input": "${'a\\qb'}",
+   "expect": [
+    "aqb"
+   ]
+  },
+  {
+   "name": "test_expr_negative_number_with_trailing_point",
+   "action": "parse_expression_template",
+   "input": "${-42.}",
+   "expect": [
+    -42
+   ]
+  },
+  {
+   "name": "test_expr_positive_zero_with_trailing_point",
+   "action": "parse_expression_template",
+   "input": "${+0.}",
+   "expect": [
+    0
+   ]
+  },
+  {
+   "name": "test_expr_negative_zero_literal",
+   "action": "parse_expression_template",
+   "input": "${-0}",
+   "expect": [
+    0
+   ]
+  },
+  {
+   "name": "test_expr_negative_exponential_notation",
+   "action": "parse_expression_template",
+   "input": "${-2e3}",
+   "expect": [
+    -2000
+   ]
+  },
+  {
+   "name": "test_expr_negative_leading_dot_exponential_notation",
+   "action": "parse_expression_template",
+   "input": "${-.5E-1}",
+   "expect": [
+    -0.05
+   ]
+  },
+  {
+   "name": "test_expr_function_call_signed_and_exponential_args",
+   "action": "parse_expression_template",
+   "input": "${clamp(value: -1.5e2, max: +10)}",
+   "expect": [
+    {
+     "call": "clamp",
+     "args": {
+      "value": -150,
+      "max": 10
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_dot_slash_relative_path",
+   "action": "parse_expression_template",
+   "input": "${./x}",
+   "expect": [
+    {
+     "path": "./x"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_leading_dot_before_exponent_letter_is_a_path",
+   "action": "parse_expression_template",
+   "input": "${.e5}",
+   "expect": [
+    {
+     "path": ".e5"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_dot_digit_inside_path",
+   "action": "parse_expression_template",
+   "input": "${a.5}",
+   "expect": [
+    {
+     "path": "a.5"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_slash_dot_digit_inside_path",
+   "action": "parse_expression_template",
+   "input": "${/items/.5}",
+   "expect": [
+    {
+     "path": "/items/.5"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_slash_hyphen_digit_inside_path",
+   "action": "parse_expression_template",
+   "input": "${/items/-1}",
+   "expect": [
+    {
+     "path": "/items/-1"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_parent_directory_relative_path",
+   "action": "parse_expression_template",
+   "input": "${../x}",
+   "expect": [
+    {
+     "path": "../x"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_function_call_trailing_comma",
+   "action": "parse_expression_template",
+   "input": "${add(a: 1, b: 2,)}",
+   "expect": [
+    {
+     "call": "add",
+     "args": {
+      "a": 1,
+      "b": 2
+     },
+     "returnType": "any"
+    }
+   ]
+  },
+  {
+   "name": "test_expr_error_leading_dot_exponent_sign_without_digits",
+   "action": "parse_expression_template",
+   "input": "${.5e+}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid number literal"
+   }
+  },
+  {
+   "name": "test_expr_error_exponent_plus_without_digits",
+   "action": "parse_expression_template",
+   "input": "${1e+}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid number literal"
+   }
+  },
+  {
+   "name": "test_expr_error_exponent_minus_without_digits",
+   "action": "parse_expression_template",
+   "input": "${1E-}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Invalid number literal"
+   }
+  },
+  {
+   "name": "test_expr_error_trailing_characters_after_number",
+   "action": "parse_expression_template",
+   "input": "${-1x}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Unexpected characters"
+   }
+  },
+  {
+   "name": "test_expr_error_mantissa_overflow_out_of_range",
+   "action": "parse_expression_template",
+   "input": "${2e308}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "out of range"
+   }
+  },
+  {
+   "name": "test_expr_error_space_separated_identifiers",
+   "action": "parse_expression_template",
+   "input": "${a b}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "Unexpected characters"
+   }
+  },
+  {
+   "name": "test_expr_error_positional_function_arg",
+   "action": "parse_expression_template",
+   "input": "${f(1)}",
+   "expectError": {
+    "category": "ParseError",
+    "message": "after argument name"
+   }
+  },
+  {
+   "name": "test_expr_max_depth_nested_interpolations",
+   "action": "parse_expression_template",
+   "input": "${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${${x}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+   "expect": [
+    {
+     "path": "x"
+    }
+   ]
+  }
+ ]
+}

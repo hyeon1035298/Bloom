@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bloom:board:catalog:v1",
+  "protocolVersion": "1.0",
+  "title": "Bloom Board Catalog",
+  "description": "Components and functions a Bloom board adds to the A2UI basic catalog for live cards.",
+  "catalogId": "urn:bloom:board:catalog:v1",
+  "instructions": "Use these alongside the basic catalog (name this catalog with @catalogId on a component or catalogId on a function call). Progress shows how far something is from 0 to max (100 unless given); to follow a checklist, bind value to aggregate count with field and max to aggregate count. ColorSwatch shows a colour; pressing it copies the hex code. setValue, toggleValue and copyText run on the board when the user presses a Button, without a round trip to the agent.",
+  "components": {
+    "Progress": {
+      "type": "object",
+      "description": "A horizontal bar filled from 0 to 100 percent, with an optional label.",
+      "properties": {
+        "component": {
+          "const": "Progress"
+        },
+        "value": {
+          "$ref": "common_types.json#/$defs/DynamicNumber",
+          "description": "How full the bar is, from 0 to max. Values outside the range are clamped."
+        },
+        "max": {
+          "$ref": "common_types.json#/$defs/DynamicNumber",
+          "description": "The value that fills the bar; 100 when left out. A checklist binds value to aggregate count with field and max to aggregate count."
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Text shown with the bar."
+        },
+        "weight": {
+          "$ref": "#/$defs/Weight"
+        }
+      },
+      "required": [
+        "component",
+        "value"
+      ]
+    },
+    "ColorSwatch": {
+      "type": "object",
+      "description": "A colour chip with its hex code. Pressing it copies the hex code.",
+      "properties": {
+        "component": {
+          "const": "ColorSwatch"
+        },
+        "hex": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The colour as #RRGGBB or #RGB."
+        },
+        "name": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "A name shown under the hex code."
+        },
+        "weight": {
+          "$ref": "#/$defs/Weight"
+        }
+      },
+      "required": [
+        "component",
+        "hex"
+      ]
+    }
+  },
+  "functions": {
+    "aggregate": {
+      "type": "object",
+      "description": "Counts, sums, averages or finds the smallest or largest of a list. With field, reads that key of each item; true and false count as 1 and 0, and count with field counts items whose field is true. weightField multiplies each value by that key of the item; avg with it is the weighted average.",
+      "returnType": "number",
+      "properties": {
+        "@call": {
+          "const": "aggregate"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "common_types.json#/$defs/DataBinding"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "common_types.json#/$defs/DynamicValue"
+                  }
+                },
+                {
+                  "$ref": "common_types.json#/$defs/FunctionCall"
+                }
+              ],
+              "description": "The list to aggregate."
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "avg",
+                "min",
+                "max"
+              ]
+            },
+            "field": {
+              "type": "string",
+              "description": "The key to read from each item; the item itself when left out."
+            },
+            "weightField": {
+              "type": "string",
+              "description": "The key holding each item's weight (a number, or true and false for 1 and 0)."
+            }
+          },
+          "required": [
+            "items",
+            "op"
+          ],
+          "unevaluatedProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ]
+    },
+    "setValue": {
+      "type": "object",
+      "description": "Writes a value into the data model. Runs when the user presses a Button.",
+      "returnType": "void",
+      "allowedCallers": "rendererOnly",
+      "requiresUserActivation": true,
+      "properties": {
+        "@call": {
+          "const": "setValue"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The data path to write, absolute or relative to the list item."
+            },
+            "value": {
+              "$ref": "common_types.json#/$defs/DynamicValue"
+            }
+          },
+          "required": [
+            "path",
+            "value"
+          ],
+          "unevaluatedProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ]
+    },
+    "toggleValue": {
+      "type": "object",
+      "description": "Flips a true or false value in the data model. Runs when the user presses a Button.",
+      "returnType": "void",
+      "allowedCallers": "rendererOnly",
+      "requiresUserActivation": true,
+      "properties": {
+        "@call": {
+          "const": "toggleValue"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The data path to flip, absolute or relative to the list item."
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "unevaluatedProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ]
+    },
+    "copyText": {
+      "type": "object",
+      "description": "Copies text to the clipboard. Runs when the user presses a Button.",
+      "returnType": "void",
+      "allowedCallers": "rendererOnly",
+      "requiresUserActivation": true,
+      "properties": {
+        "@call": {
+          "const": "copyText"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "$ref": "common_types.json#/$defs/DynamicString"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "unevaluatedProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ]
+    }
+  },
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "#/components/Progress"
+        },
+        {
+          "$ref": "#/components/ColorSwatch"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "component"
+      }
+    },
+    "anyFunction": {
+      "oneOf": [
+        {
+          "$ref": "#/functions/aggregate"
+        },
+        {
+          "$ref": "#/functions/setValue"
+        },
+        {
+          "$ref": "#/functions/toggleValue"
+        },
+        {
+          "$ref": "#/functions/copyText"
+        }
+      ]
+    },
+    "Weight": {
+      "type": "number"
+    }
+  }
+}

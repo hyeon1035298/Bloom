@@ -59,6 +59,9 @@
     <EmbeddedResource Include="Assets\Lab\*.md" LogicalName="Bloom.Lab.Prompts.%(Filename).md" />
     <!-- the web review viewer a board share serves (Board\WebViewer\build_viewer.mjs makes it from src\; Board\WebViewer\BoardWebViewerAssets.cs) -->
     <EmbeddedResource Include="Board\WebViewer\viewer.html" LogicalName="Bloom.Board.WebViewer.viewer.html" Gzip="true" />
+    <!-- live cards' catalogs (A2UI basic v1 byte for byte, Apache-2.0, third_party\A2UI; Bloom's board catalog) and the
+         basic catalog's icon paths (Material Icons, Apache-2.0, third_party\MaterialIcons); Board\A2ui\A2uiResources.cs -->
+    <EmbeddedResource Include="Board\A2ui\Catalogs\*.json" LogicalName="Bloom.Board.A2ui.Catalogs.%(Filename).json" Gzip="true" />
     <!-- tests\Bloom.Tests checks the internal parsers and rankers directly -->
     <InternalsVisibleTo Include="Bloom.Tests" />
     <!-- what Bloom and its elevated Win-key helper (src\WinKeyHelper, issue #3) share: names, tag, task, the tap rule -->
