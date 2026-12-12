@@ -46,6 +46,10 @@ internal sealed class ClaudeBoardRunner : IBoardAiRunner
 {
     public const string DefaultModel = "sonnet";
 
+    /// Without it the API holds a tool's argument back until each value is whole: a card's program then comes in one
+    /// burst at its end, and its draft never shows while it is being written.
+    private const string FineGrainedToolStreaming = "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING";
+
     /// Bloom's job for the board AI's CLI processes (KILL_ON_JOB_CLOSE): whatever the CLI starts goes with Bloom.
     private static readonly Lazy<CommandJob?> Job = new(CommandJob.Create);
 
@@ -87,6 +91,7 @@ internal sealed class ClaudeBoardRunner : IBoardAiRunner
             var psi = Cli.RedirectedPsi(exe, cwd);
             foreach (string a in BuildArgs(launch, config, model, ClaudeLaunch.UserSettings(null))) psi.ArgumentList.Add(a);
             Cli.CleanEnvironment(psi);
+            psi.Environment[FineGrainedToolStreaming] = "1";
             var cli = ChildProcess.Spawn(psi) ?? throw new InvalidOperationException("claude did not start");
             process = cli;
             // joined at once (Process.Start can't create it suspended): its MCP relay and anything else it starts join too
