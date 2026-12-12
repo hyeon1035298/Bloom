@@ -18,6 +18,9 @@ internal sealed class BoardPlacement
     /// A card's title strip, above its body (BoardCardPainter draws it).
     public const double CardHeader = 26;
 
+    /// The most places FreeNear tries along each side of its area.
+    private const int FreeNearSteps = 60;
+
     private readonly double baseY;
     private readonly Dictionary<string, (double X, double Y, double RowH)> inFrames = new(StringComparer.Ordinal);
     private double cursorX;
@@ -26,10 +29,7 @@ internal sealed class BoardPlacement
     public BoardPlacement(BoardDoc doc)
     {
         ArgumentNullException.ThrowIfNull(doc);
-        var boxes = doc.Items.Where(i => i.DeletedAt is null).Select(i => (i.X, i.Y, i.W, i.H))
-            .Concat(doc.Frames.Select(f => (f.X, f.Y, f.W, f.H)))
-            .Concat(doc.Stamps.Select(s => (s.X, s.Y, s.W, s.H)))
-            .ToList();
+        var boxes = Taken(doc);
         if (boxes.Count > 0)
         {
             cursorX = boxes.Max(b => b.X + b.W) + Margin;
@@ -58,4 +58,41 @@ internal sealed class BoardPlacement
 
     /// Beside `item` (to its right), for a card that belongs with it (an AI task card next to what it reads).
     public static (double X, double Y) Beside(BoardItem item) => (item.X + item.W + Margin, item.Y);
+
+    /// The top-left corner of a w × h box inside `area` that overlaps nothing on the board (Gap clear of it) and lies
+    /// nearest the area's middle, tried every Gap out from the middle (coarser across a wide area: FreeNearSteps a side
+    /// at most); null when there is no such place in it.
+    public static (double X, double Y)? FreeNear(BoardDoc doc, (double X, double Y, double W, double H) area, double w, double h)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        var boxes = Taken(doc);
+        double step = Math.Max(Gap, Math.Max(area.W, area.H) / FreeNearSteps);
+        double centredX = area.X + ((area.W - w) / 2), centredY = area.Y + ((area.H - h) / 2);
+        int across = (int)(area.W / 2 / step) + 1, down = (int)(area.H / 2 / step) + 1;
+        (double X, double Y)? best = null;
+        double bestDistance = double.MaxValue;
+        for (int row = -down; row <= down; row++)
+        {
+            double y = centredY + (row * step);
+            if (y < area.Y || y + h > area.Y + area.H) continue;
+            for (int column = -across; column <= across; column++)
+            {
+                double x = centredX + (column * step);
+                if (x < area.X || x + w > area.X + area.W) continue;
+                double dx = x - centredX, dy = y - centredY, distance = (dx * dx) + (dy * dy);
+                if (distance >= bestDistance) continue;
+                if (boxes.Exists(b => b.X < x + w + Gap && x < b.X + b.W + Gap && b.Y < y + h + Gap && y < b.Y + b.H + Gap)) continue;
+                best = (Math.Round(x), Math.Round(y));
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    /// What takes room on the board: its live cards, its frames and its stamps.
+    private static List<(double X, double Y, double W, double H)> Taken(BoardDoc doc) =>
+        doc.Items.Where(i => i.DeletedAt is null).Select(i => (i.X, i.Y, i.W, i.H))
+            .Concat(doc.Frames.Select(f => (f.X, f.Y, f.W, f.H)))
+            .Concat(doc.Stamps.Select(s => (s.X, s.Y, s.W, s.H)))
+            .ToList();
 }

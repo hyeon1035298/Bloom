@@ -177,14 +177,16 @@ internal sealed class BoardUiCards : IDisposable
 
     private static string Raw(JsonElement value) => value.ValueKind == JsonValueKind.Undefined ? "" : value.GetRawText();
 
-    /// The picture the card stored for `url` (an asset of the board), or none: a URL the card has no asset for is never
-    /// fetched.
-    private ImageSource? PictureFor(string itemId, string url)
+    /// The picture a surface's table (original URL → asset file name) holds for `url`, decoded from the board's assets;
+    /// none for a URL it has no asset for (never fetched). The chat's live cards use it too.
+    internal static ImageSource? Picture(BoardLodCache? images, string boardDir, IReadOnlyDictionary<string, string>? table, string url)
     {
-        if (images is null || state.FindLiveItem(itemId)?.Ui?.Images is not { } table || !table.TryGetValue(url, out string? name)) return null;
+        if (images is null || table is null || !table.TryGetValue(url, out string? name)) return null;
         if (name is null || !BoardAssets.IsAssetName(name)) return null;
-        return images.GetImageNow(state.BoardDir, name[..64], Path.GetExtension(name).TrimStart('.'), PicturePixels);
+        return images.GetImageNow(boardDir, name[..64], Path.GetExtension(name).TrimStart('.'), PicturePixels);
     }
+
+    private ImageSource? PictureFor(string itemId, string url) => Picture(images, state.BoardDir, state.FindLiveItem(itemId)?.Ui?.Images, url);
 
     private void Send(string itemId, A2uiNodeAction action)
     {

@@ -32,6 +32,7 @@ internal sealed partial class WpfBoardSurface
 
     private static string DropOnCardHint => Bloom.Core.Lang.Tr("놓아서 카드에 핀 코멘트 부착", "Drop to attach pin comment to card");
     private static string DropOnBoardHint => Bloom.Core.Lang.Tr("놓아서 포스트잇/노트 생성", "Drop to create sticky or note");
+    private static string DropLiveCardHint => Bloom.Core.Lang.Tr("놓아서 보드로 보내기", "Drop to send to board");
     private static string DropFilesHint => Bloom.Core.Lang.Tr("놓아서 이미지와 파일 카드 추가", "Drop to add image and file cards");
     private static string NewNoteTitle => Bloom.Core.Lang.Tr("새 노트", "New note");
     private static string NewFrameTitle => Bloom.Core.Lang.Tr("새 프레임", "New frame");
@@ -1133,8 +1134,10 @@ internal sealed partial class WpfBoardSurface
         string? hint = null;
         if (e.Data.GetDataPresent(BoardChatDragPayload.DragFormat))
         {
-            target = HitItem(ScreenToWorld(screen))?.Id;
-            hint = target is null ? DropOnBoardHint : DropOnCardHint;
+            // a live card of the chat lands where it is let go, over a card too: no card is lit for it
+            bool live = e.Data.GetData(BoardChatDragPayload.DragFormat) is BoardChatDragPayload { SurfaceId: not null };
+            target = live ? null : HitItem(ScreenToWorld(screen))?.Id;
+            hint = live ? DropLiveCardHint : target is null ? DropOnBoardHint : DropOnCardHint;
             e.Effects = DragDropEffects.Copy;
         }
         else if (e.Data.GetDataPresent(DataFormats.FileDrop))
