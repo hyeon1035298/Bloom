@@ -209,11 +209,10 @@ internal sealed partial class BoardChatPanel
     }
 
     /// The live card an AI batch placed on the board (null when it placed none), for its undo notice's 카드로 가기.
-    /// BoardAiUndo does not name the placed card yet, so this gives none and the notice shows no link until it does.
     private static string? PlacedCardOf(BoardAiUndo e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        return null;
+        return e.ItemId;
     }
 
     /// QA: tells the panel that batch `batchId` placed card `itemId`, as the undo notice will.
