@@ -131,7 +131,7 @@ internal static partial class Captures
         state.ClearSelection();
         Click(AllIn<Border>(panel.SurfaceForQa(ChatSurfaceId).Slot!).First(b => AutomationProperties.GetName(b) == Tr("카드로 가기", "Go to card")));
         await Task.Delay(700);
-        log.AppendLine($"카드로 가기: selected {state.PrimarySelectedId == cardId}");
+        log.AppendLine($"카드로 가기 뒤 selected {state.PrimarySelectedId == cardId}");
 
         // an external agent's card: its agent button waits for the agent, with 응답 대기 and Bloom AI에게 맡기기
         state.SetChatOpen(false);

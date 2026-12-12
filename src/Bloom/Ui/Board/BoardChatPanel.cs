@@ -480,7 +480,7 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
         }
         else if (running || starting)
         {
-            text = lastTool is null ? Tr("AI 작업 중", "AI working") : Tr($"AI 작업 중 · {lastTool}", $"AI working · {lastTool}");
+            text = lastTool is null ? Tr("AI 작업 중", "AI working") : Tr($"AI 작업 중, {lastTool}", $"AI working · {lastTool}");
             dot = colors.Accent;
         }
         else if (aiTab)
