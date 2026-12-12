@@ -184,11 +184,11 @@ internal sealed partial class BoardChatPanel
         return bubble;
     }
 
-    /// 카드로 가기: the card selected and brought into sight, as a mention chip does.
+    /// 카드로 가기: the card selected and brought into sight, as a mention chip does. A button to UI Automation too.
     private Border GoToCard(string cardId)
     {
         string label = Tr("카드로 가기", "Go to card");
-        var link = new Border
+        var link = new InvokeBorder(() => state.RequestFocusItem(cardId))
         {
             Child = Theme.T(label, 12, Theme.P.AccentText, Theme.Medium, false),
             Background = Brushes.Transparent,

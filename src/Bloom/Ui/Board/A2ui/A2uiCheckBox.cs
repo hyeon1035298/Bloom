@@ -6,6 +6,7 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Bloom.Core;
 
 namespace Bloom.Ui.Board;
 
@@ -19,6 +20,7 @@ internal sealed class A2uiCheckBox : SmoothBorder
     private readonly SmoothBorder box;
     private readonly FrameworkElement tick;
     private readonly TextBlock label;
+    private string labelText = "";
     private bool on;
 
     /// `tickShape`: the tick in a 24 by 24 box (the icon table's "check").
@@ -69,10 +71,15 @@ internal sealed class A2uiCheckBox : SmoothBorder
 
     public bool IsOn => on;
 
+    /// The words as given; drawn with Korean words kept whole when the line wraps.
     public string Label
     {
-        get => label.Text;
-        set => label.Text = value;
+        get => labelText;
+        set
+        {
+            labelText = value;
+            label.Text = Hangul.KeepAll(value);
+        }
     }
 
     /// Shows `value` as the data model holds it; tells no one.

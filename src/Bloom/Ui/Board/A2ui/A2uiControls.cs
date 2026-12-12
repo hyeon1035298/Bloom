@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Bloom.Board.A2ui;
+using Bloom.Core;
 
 namespace Bloom.Ui.Board;
 
@@ -148,7 +149,7 @@ internal sealed partial class A2uiControls
     /// A field's or a group's label above it (none when the label is empty).
     private static TextBlock Caption(string? text)
     {
-        var caption = Theme.T(text ?? "", LabelSize, Theme.P.TextFaint, Theme.Regular, false);
+        var caption = Theme.T(Hangul.KeepAll(text ?? ""), LabelSize, Theme.P.TextFaint, Theme.Regular, false);
         caption.TextWrapping = TextWrapping.Wrap;
         caption.Margin = new Thickness(0, 0, 0, 5);
         caption.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
@@ -157,7 +158,7 @@ internal sealed partial class A2uiControls
 
     private static void SetCaption(TextBlock caption, string? text)
     {
-        caption.Text = text ?? "";
+        caption.Text = Hangul.KeepAll(text ?? "");
         caption.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -173,7 +174,7 @@ internal sealed partial class A2uiControls
 
     private static void SetProblem(TextBlock line, string? text)
     {
-        line.Text = text ?? "";
+        line.Text = Hangul.KeepAll(text ?? "");
         line.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -211,7 +212,7 @@ internal sealed partial class A2uiControls
             // an odd run sits between a pair of "**"; a last one without its closing pair stays as typed
             bool bold = i % 2 == 1 && i < runs.Length - 1;
             string run = i % 2 == 1 && !bold ? "**" + runs[i] : runs[i];
-            block.Inlines.Add(new Run(run) { FontWeight = bold ? Theme.Semi : block.FontWeight });
+            block.Inlines.Add(new Run(Hangul.KeepAll(run)) { FontWeight = bold ? Theme.Semi : block.FontWeight });
         }
     }
 

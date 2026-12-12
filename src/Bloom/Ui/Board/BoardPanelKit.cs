@@ -107,7 +107,8 @@ internal static class BoardPanelKit
         return b;
     }
 
-    /// A button with words (and an icon before them): plain, the accent, or the red of what cannot be undone.
+    /// A button with words (and an icon before them): plain, the accent, or the red of what cannot be undone. A button to
+    /// UI Automation too (InvokeBorder), so screen readers can find and press it.
     internal static SmoothBorder TextButton(string label, Action click, char glyph = '\0', ButtonTone tone = ButtonTone.Plain)
     {
         Brush ink = tone switch { ButtonTone.Accent => Theme.P.AccentInk, ButtonTone.Danger => Theme.P.DangerInk, _ => Theme.P.Text };
@@ -123,7 +124,7 @@ internal static class BoardPanelKit
             both.Children.Add(text);
             child = both;
         }
-        var b = new SmoothBorder
+        var b = new InvokeBorder(click)
         {
             Child = child,
             Height = 28,
