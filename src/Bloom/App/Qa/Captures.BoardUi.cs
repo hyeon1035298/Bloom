@@ -106,7 +106,7 @@ internal static partial class Captures
             // 모두 해제 (setValue on the card)
             Invoke(checklist, Tr("모두 해제", "Clear all"));
             await Task.Delay(300);
-            log.AppendLine("모두 해제: " + Reading(manager, boardId, checklistId, checklist));
+            log.AppendLine("모두 해제 뒤 " + Reading(manager, boardId, checklistId, checklist));
 
             // the agent button: what reached BoardUiEvents
             int told = 0;
