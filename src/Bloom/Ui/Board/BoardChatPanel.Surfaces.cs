@@ -28,6 +28,9 @@ internal sealed partial class BoardChatPanel
     private const double SurfaceSendRoom = 36;
     private const double MinSurfaceWidth = 240;
 
+    /// Around a live card's view in its bubble: the bubble gives the room, the title line sits right above.
+    private static readonly Thickness SurfaceViewPadding = new(0, 6, 0, 1);
+
     private readonly Dictionary<string, ChatSurface> surfaces = new(StringComparer.Ordinal);
 
     /// The live card each AI batch of this conversation placed on the board, by batch id.
@@ -97,10 +100,12 @@ internal sealed partial class BoardChatPanel
         entry.View.Show(BoardUiPrograms.Open(kept.Program ?? "", kept.State), redraw: redraw);
     }
 
+    /// A surface the turn just wrote takes the view its draft drew (BoardChatPanel.Streaming), so the bubble does not blink.
     private LiveCardView NewSurfaceView(string surfaceId)
     {
-        // the bubble gives the room around it; the title line sits right above
-        var view = new LiveCardView(SurfaceKit, url => SurfacePicture(surfaceId, url)) { Padding = new Thickness(0, 6, 0, 1) };
+        var view = TakeDraftView(surfaceId) ?? new LiveCardView(SurfaceKit);
+        view.UsePictures(url => SurfacePicture(surfaceId, url));
+        view.Padding = SurfaceViewPadding;
         view.StateWritten += written => WriteSurface(surfaceId, written);
         view.AgentAction += e => SendSurfaceAction(surfaceId, e);
         return view;
