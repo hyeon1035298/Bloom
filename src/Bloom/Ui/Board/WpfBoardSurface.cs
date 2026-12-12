@@ -14,7 +14,8 @@ namespace Bloom.Ui.Board;
 /// four board layers are drawn in board (world) coordinates, only what falls in the visible part plus a margin, and moved
 /// by one transform while panning; they are drawn again when the view leaves that part, the zoom drifts or the board
 /// changes. The overlay (selection chrome, ghosts while dragging, the stroke being drawn, peers' cursors, the laser, the
-/// drop hint) is drawn in screen coordinates on every change. Painters draw in board coordinates.
+/// drop hint) is drawn in screen coordinates on every change. Painters draw in board coordinates. Between the cards and
+/// the links sits the live card layer (BoardUiLayer, WpfBoardSurface.UiLayer.cs): real controls in hosted cards' bodies.
 internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface, IStyled, IDisposable
 {
     /// How much past the visible part the board layers are drawn (each side, as a share of the visible size).
@@ -74,7 +75,8 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         this.cardPainter = cardPainter;
         this.markupPainter = markupPainter;
         this.lodCache = lodCache;
-        visuals = new VisualCollection(this) { groundLayer, frameLayer, cardLayer, linkLayer, markupLayer, overlayLayer };
+        visuals = new VisualCollection(this) { groundLayer, frameLayer, cardLayer, uiLayer, linkLayer, markupLayer, overlayLayer };
+        InitUiLayer();
         colors = BoardCanvasColors.FromTheme();
         ink = new Ink(colors);
         redraw = Invalidate;
@@ -187,6 +189,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         StopFocusAnimation();
         DisposeInput();
         CloseContextMenu();
+        DisposeUiLayer();
         visuals.Clear();
         liveItems = [];
         liveById = new(StringComparer.Ordinal);
@@ -297,6 +300,8 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         renderQueued = false;
         if (disposed) return;
         SyncViewport();
+        SyncUiInput();
+        SyncUiLayer(sceneDirty);
         if (groundDirty) RenderGround();
         if (sceneDirty) RenderScene();
         if (overlayDirty) RenderOverlay();
@@ -314,6 +319,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         var world = WorldTransform();
         frameLayer.Transform = world;
         cardLayer.Transform = world;
+        uiLayer.RenderTransform = world;
         linkLayer.Transform = world;
         markupLayer.Transform = world;
         groundDirty = true;
@@ -502,6 +508,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         try
         {
             cardPainter.DrawCard(dc, item, doc, boardDir, images, zoom, selected, hovered, dropHighlighted, colors, redraw);
+            if (uiLayer.Count > 0) DrawUiPicture(dc, item, zoom * VisualTreeHelper.GetDpi(this).PixelsPerDip, 1 / zoom, always: false);
         }
         catch (Exception e)
         {

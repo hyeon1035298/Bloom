@@ -264,6 +264,12 @@ internal sealed partial class WpfBoardSurface
     {
         base.OnMouseWheel(e);
         if (disposed) return;
+        WheelBoard(e);
+    }
+
+    /// The wheel zooms about the pointer; with Shift it pans sideways, with Alt up and down.
+    private void WheelBoard(MouseWheelEventArgs e)
+    {
         StopFocusAnimation();
         if (Shift)
             Viewport.PanX += e.Delta * 0.6;
@@ -280,6 +286,11 @@ internal sealed partial class WpfBoardSurface
         base.OnKeyDown(e);
         if (disposed || e.Handled) return;
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (LeaveKeyToLiveCard(e, key))
+        {
+            e.Handled = key == Key.Escape;
+            return;
+        }
         e.Handled = HandleKey(key);
     }
 
@@ -393,6 +404,7 @@ internal sealed partial class WpfBoardSurface
         ResetCommentDrag();
         bool wasDragging = dragStarted;
         dragStarted = false;
+        SyncUiInput(); // the drag is over (Esc and a tool switch end it without a mouse up): live cards take input again
         if (wasDragging) DragChanged?.Invoke();
     }
 
@@ -1289,6 +1301,7 @@ internal sealed partial class WpfBoardSurface
         else if (state.Tool is BoardTool.Sticky or BoardTool.Stamp or BoardTool.PinComment or BoardTool.Markdown or BoardTool.Typo)
             cursor = Cursors.Pen;
         if (Cursor != cursor) Cursor = cursor;
+        SyncUiInput(); // the live layer's input follows the same tool, Space and drag state as the cursor
     }
 
     /// The single selected card when it can be resized (not pinned, not turned).

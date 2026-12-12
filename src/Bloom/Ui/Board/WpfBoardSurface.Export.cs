@@ -108,6 +108,7 @@ internal sealed partial class WpfBoardSurface
             try
             {
                 cardPainter.DrawCard(dc, item, doc, boardDir, images, scale, false, false, false, colors, static () => { });
+                DrawUiPicture(dc, item, scale, 1 / scale, always: true); // a live card exports as its picture
             }
             catch (Exception e)
             {

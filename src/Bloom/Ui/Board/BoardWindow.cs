@@ -643,8 +643,8 @@ internal sealed class BoardWindow : Window, IStyled
             }
         }
 
-        // Do not hijack typing shortcuts when focus is inside a text input
-        if (Keyboard.FocusedElement is TextBoxBase) return;
+        // Do not hijack typing shortcuts when focus is inside a text input or a live card's controls
+        if (Keyboard.FocusedElement is TextBoxBase || surface.IsFromLiveCard(e.OriginalSource)) return;
 
         ModifierKeys mods = Keyboard.Modifiers;
         if (mods == ModifierKeys.Control)
