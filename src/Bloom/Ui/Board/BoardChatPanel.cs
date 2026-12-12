@@ -893,7 +893,8 @@ internal sealed partial class BoardChatPanel : Border, IDisposable
 
         var links = LinksIn(message.Text);
         var payload = new BoardChatDragPayload(message.Id, "AI", message.Text, FromAi: true, SourceUrl: links.Count > 0 ? links[0].AbsoluteUri : null);
-        var bubble = Bubble(MessageText(message.Text), mine: false);
+        // the bubble draws no Markdown: its marks come off, while a drag or a copy takes the text as written
+        var bubble = Bubble(MessageText(MarkdownText.Plain(message.Text, keepLists: true)), mine: false);
         MakeDraggable(bubble, payload);
         panel.Children.Add(BubbleRow(bubble, payload, mine: false));
         if (links.Count > 0)

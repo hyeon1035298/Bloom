@@ -82,7 +82,8 @@ internal sealed partial class BoardAiCoordinator
         var status = end == BoardAiRunState.Done ? AiTaskStatus.Done : AiTaskStatus.Failed;
         string summary = end switch
         {
-            BoardAiRunState.Done => Clip(run.LastText ?? Tr("완료했습니다.", "Done."), MaxCardSummary),
+            // the card draws its summary as plain words (here and in a shared board's page)
+            BoardAiRunState.Done => Clip(run.LastText is { } last ? MarkdownText.Plain(last) : Tr("완료했습니다.", "Done."), MaxCardSummary),
             BoardAiRunState.Stopped => Tr("중지했습니다.", "Stopped."),
             _ => Clip(error ?? "", MaxCardSummary),
         };
@@ -207,7 +208,8 @@ internal sealed partial class BoardAiCoordinator
         text.Append("Read the board with board_read before changing it. When you place something found on the web, give its card a sourceUrl naming the page; ");
         text.Append("reference images go in as kind \"image\" with an https imageUrl (PNG, JPEG, GIF or WebP).\n");
         text.Append("Deleting 5 or more things, clearing the board or deleting it waits for the user's approval.\n");
-        text.Append("Answer briefly, in the language the user writes in.\n");
+        text.Append("Answer briefly, in the language the user writes in, in plain sentences: the chat shows no Markdown, so write no **, #, tables or lists. ");
+        text.Append("What needs a table or a list goes in a live card.\n");
         if (sources.Count == 0) return text.ToString();
         text.Append("The user selected these cards:\n");
         foreach (string id in sources.Take(MaxSourcesInPrompt))

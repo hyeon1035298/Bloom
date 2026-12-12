@@ -10,6 +10,7 @@ using System.Windows.Documents;
 using System.Windows.Shapes;
 using Bloom.Board.App;
 using Bloom.Board.Core;
+using Bloom.Core;
 
 namespace Bloom.Ui.Board;
 
@@ -167,7 +168,7 @@ internal sealed partial class BoardChatPanel
         }
         if (replyDraft.Length > 0)
         {
-            replyRun.Text = replyDraft;
+            replyRun.Text = MarkdownText.Plain(replyDraft, keepLists: true); // as the stored reply will show it
             if (rebuild || replyRow is null) replyRow = ReplyRow();
             wanted.Add(replyRow);
         }

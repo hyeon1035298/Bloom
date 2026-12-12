@@ -25,8 +25,9 @@ internal static class MarkdownText
 
     /// The text without its Markdown marks, for a one-line look (알림 센터, result cards): headings, quote marks, list
     /// markers and checklist boxes off each line, code fences dropped, **bold**, *italic*, ~~struck~~, `code` and links
-    /// as their plain words.
-    public static string Plain(string text)
+    /// as their plain words. `keepLists`: list items keep their markers (a bubble of several lines, where they still
+    /// show what belongs together).
+    public static string Plain(string text, bool keepLists = false)
     {
         var sb = new System.Text.StringBuilder(text.Length);
         foreach (string raw in text.Split('\n'))
@@ -35,7 +36,7 @@ internal static class MarkdownText
             if (Fence(line) is not null) continue;
             line = line[QuoteMarks.Match(line).Length..];
             line = Heading.Replace(line, "");
-            if (ListItem.Match(line) is { Success: true } item) line = TaskBox.Replace(item.Groups[3].Value, "");
+            if (!keepLists && ListItem.Match(line) is { Success: true } item) line = TaskBox.Replace(item.Groups[3].Value, "");
             line = Link.Replace(line, "$1");
             line = Strong.Replace(line, "$2");
             line = Emphasis.Replace(line, "$1");
