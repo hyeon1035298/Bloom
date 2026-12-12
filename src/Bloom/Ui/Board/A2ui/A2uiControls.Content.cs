@@ -227,7 +227,7 @@ internal sealed partial class A2uiControls
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
             HorizontalAlignment = HorizontalAlignment.Left,
-            ToolTip = Tr("HEX 복사", "Copy hex"),
+            ToolTip = Tr("HEX 복사", "Copy HEX"),
         }, () => view.Press(id));
         face.MouseEnter += (_, _) => face.Background = Theme.P.Hover;
         face.MouseLeave += (_, _) => face.Background = Brushes.Transparent;
@@ -238,7 +238,7 @@ internal sealed partial class A2uiControls
             name.Text = Str(n, "name") ?? "";
             name.Visibility = name.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             chip.Background = BoardPanelKit.Frozen(BoardPaintKit.Parse(code, Colors.Transparent));
-            AutomationProperties.SetName(face, Tr("HEX 복사", "Copy hex") + " " + code);
+            AutomationProperties.SetName(face, Tr("HEX 복사", "Copy HEX") + " " + code);
         }
         Show(node);
         OnUpdate(node, Show);

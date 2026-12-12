@@ -97,7 +97,7 @@ internal sealed class A2uiView : Border, IBoardUiPicture, IDisposable
         }
     }
 
-    /// Where the card's agent action stands: Waiting shows 응답 대기 with Bloom AI에게 맡기기, Running locks the agent buttons.
+    /// Where the card's agent action stands: Waiting shows 응답 대기 중 with Bloom AI에게 맡기기, Running locks the agent buttons.
     public BoardUiActionState AgentState => agent;
 
     internal A2uiKit Kit => kit;
@@ -304,7 +304,7 @@ internal sealed class A2uiView : Border, IBoardUiPicture, IDisposable
         if (value is null) return; // the problem is shown under the box; the text stays to be fixed
         entry.Dirty = false;
         if (!Write(entry.Path, JsonValue.Create(value)))
-            entry.ShowProblem?.Invoke(Tr("이 값은 저장하지 못했습니다.", "This value could not be saved."));
+            entry.ShowProblem?.Invoke(Tr("값을 저장하지 못했습니다.", "This value could not be saved."));
     }
 
     private void OnTypingPaused(object? sender, EventArgs e)
@@ -352,12 +352,12 @@ internal sealed class A2uiView : Border, IBoardUiPicture, IDisposable
     private static FrameworkElement? Failure(A2uiTree resolved)
     {
         if (resolved.Error is not { } error) return null; // an empty surface: nothing yet
-        var words = BoardPanelKit.Wrapped(Tr("이 라이브 카드를 표시할 수 없습니다.", "This live card cannot be shown."), A2uiControls.CaptionSize, Theme.P.TextFaint, keepWords: true);
+        var words = BoardPanelKit.Wrapped(Tr("라이브 카드를 표시할 수 없습니다.", "This live card cannot be shown."), A2uiControls.CaptionSize, Theme.P.TextFaint, keepWords: true);
         words.ToolTip = error.Message;
         return words;
     }
 
-    /// The line under the surface: 응답 대기 with Bloom AI에게 맡기기 while an external agent has not taken the action,
+    /// The line under the surface: 응답 대기 중 with Bloom AI에게 맡기기 while an external agent has not taken the action,
     /// else a note that an action went to the AI until the next input.
     private void SyncStatus()
     {
@@ -365,11 +365,11 @@ internal sealed class A2uiView : Border, IBoardUiPicture, IDisposable
         if (agent == BoardUiActionState.Waiting)
         {
             var dot = new Ellipse { Width = 7, Height = 7, Fill = Theme.P.Warn, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
-            var words = Theme.T(Tr("응답 대기", "Waiting for a reply"), 12, Theme.P.TextDim, Theme.Medium, false);
+            var words = Theme.T(Tr("응답 대기 중", "Waiting for a reply"), 12, Theme.P.TextDim, Theme.Medium, false);
             var waiting = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 6), VerticalAlignment = VerticalAlignment.Center };
             waiting.Children.Add(dot);
             waiting.Children.Add(words);
-            var hand = A2uiControls.KeepPress(BoardPanelKit.TextButton(Tr("Bloom AI에게 맡기기", "Hand to Bloom AI"), () => HandToBoardAi?.Invoke()));
+            var hand = A2uiControls.KeepPress(BoardPanelKit.TextButton(Tr("Bloom AI에게 맡기기", "Hand off to Bloom AI"), () => HandToBoardAi?.Invoke()));
             hand.Margin = new Thickness(0, 0, 0, 6);
             var row = new WrapPanel();
             row.Children.Add(waiting);
@@ -378,7 +378,7 @@ internal sealed class A2uiView : Border, IBoardUiPicture, IDisposable
         }
         else if (sent)
         {
-            status.Children.Add(BoardPanelKit.Wrapped(Tr("AI에게 보냈습니다. 답은 채팅에 옵니다.", "Sent to AI. The reply comes in the chat."), A2uiControls.CaptionSize, Theme.P.Ok, keepWords: true));
+            status.Children.Add(BoardPanelKit.Wrapped(Tr("AI에게 보냈습니다. 답은 채팅으로 옵니다.", "Sent to AI. The reply comes in the chat."), A2uiControls.CaptionSize, Theme.P.Ok, keepWords: true));
         }
         status.Visibility = status.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

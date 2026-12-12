@@ -3843,3 +3843,48 @@ Open experiment	実験を開く
 Stopping the experiment.	実験を停止しています。
 No results to place on the board.	ボードに置ける結果がありません。
 Drag to resize	ドラッグで幅を調整
+Spring campaign	春キャンペーン
+Check the logo size	ロゴのサイズ確認
+Copy draft\nThe first to wear spring\n- the first line becomes the title	コピー案\n春をいち早くまとう人たち\n- 1行目がタイトルになります
+A bit more space	余白をもう少し
+Monitoring screen prompt	モニタリング画面のプロンプト
+Launch checklist	リリースチェックリスト
+Feedback	フィードバック
+Check the banner copy	バナー文言の確認
+One more line	もう1行
+Ask AI what is left	残りをAIに聞く
+A studio with good morning light, bring a reflector	朝の光が入るスタジオで、レフ板を忘れずに
+Open site	サイトを開く
+Concept board settled	コンセプトボード確定
+Model booked	モデル手配
+Location booked	場所の予約
+Props list done	小道具リスト整理
+Shot order shared	撮影順の共有
+Shoot prep checklist	撮影準備チェックリスト
+Parts	パーツ集
+Shoot prep	撮影準備
+List what to get ready before the shoot	撮影前に準備することをまとめて
+Here are five things. Check them off as you go.	5つにまとめました。チェックしながら使ってください。
+Go to card	カードへ移動
+Ask to confirm the date	日程確定を依頼
+Hand off to Bloom AI	Bloom AIに任せる
+Pick a shoot date	撮影日を選ぶ
+AI placed {0} live cards	AIがライブカードを{0}枚置きました
+AI deleted {0} live cards	AIがライブカードを{0}枚削除しました
+AI changed {0} live cards	AIがライブカードを{0}枚変更しました
+Live	ライブ
+Live card	ライブカード
+Sent to board	ボードへ送信済み
+The card sent to the board was deleted.	ボードへ送ったカードは削除されました。
+External agent	外部エージェント
+Board AI	ボードAI
+Made by	作成元
+Audio	オーディオ
+Use the format {0}.	{0}の形式で入力してください。
+Enter {0} or later.	{0}以降の日付を入力してください。
+Enter {0} or earlier.	{0}以前の日付を入力してください。
+Not available while the AI answers on this board.	このボードでAIが応答中は押せません。
+This value could not be saved.	値を保存できませんでした。
+This live card cannot be shown.	このライブカードを表示できません。
+Waiting for a reply	応答待ち
+Sent to AI. The reply comes in the chat.	AIへ送りました。返信はチャットに届きます。

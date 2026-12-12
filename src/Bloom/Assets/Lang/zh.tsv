@@ -3843,3 +3843,48 @@ Open experiment	打开实验
 Stopping the experiment.	正在停止实验。
 No results to place on the board.	没有可放到画板的结果。
 Drag to resize	拖动调整宽度
+Spring campaign	春季企划
+Check the logo size	确认 Logo 大小
+Copy draft\nThe first to wear spring\n- the first line becomes the title	文案初稿\n先一步穿上春天的人\n- 第一行会作为标题
+A bit more space	留白再多一点
+Monitoring screen prompt	监控画面提示词
+Launch checklist	发布清单
+Feedback	反馈
+Check the banner copy	确认横幅文案
+One more line	再加一行
+Ask AI what is left	问 AI 还剩什么
+A studio with good morning light, bring a reflector	选上午采光好的影棚，记得带反光板
+Open site	打开网站
+Concept board settled	确定概念板
+Model booked	预约模特
+Location booked	预订场地
+Props list done	整理道具清单
+Shot order shared	共享拍摄顺序表
+Shoot prep checklist	拍摄准备清单
+Parts	部件合集
+Shoot prep	拍摄准备
+List what to get ready before the shoot	帮我整理一下拍摄前要准备的事
+Here are five things. Check them off as you go.	整理了五项，边做边勾选就行。
+Go to card	前往卡片
+Ask to confirm the date	请求确认日程
+Hand off to Bloom AI	交给 Bloom AI
+Pick a shoot date	选择拍摄日期
+AI placed {0} live cards	AI 放置了 {0} 张互动卡片
+AI deleted {0} live cards	AI 删除了 {0} 张互动卡片
+AI changed {0} live cards	AI 修改了 {0} 张互动卡片
+Live	互动
+Live card	互动卡片
+Sent to board	已发送到画板
+The card sent to the board was deleted.	发送到画板的卡片已删除。
+External agent	外部 Agent
+Board AI	画板 AI
+Made by	来源
+Audio	音频
+Use the format {0}.	请按 {0} 格式输入。
+Enter {0} or later.	日期不能早于 {0}。
+Enter {0} or earlier.	日期不能晚于 {0}。
+Not available while the AI answers on this board.	AI 正在此画板回复，暂时无法点击。
+This value could not be saved.	未能保存此项内容。
+This live card cannot be shown.	无法显示这张互动卡片。
+Waiting for a reply	等待回复
+Sent to AI. The reply comes in the chat.	已发送给 AI，回复会出现在对话中。

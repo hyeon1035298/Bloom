@@ -133,7 +133,7 @@ internal static partial class Captures
         await Task.Delay(700);
         log.AppendLine($"카드로 가기 뒤 selected {state.PrimarySelectedId == cardId}");
 
-        // an external agent's card: its agent button waits for the agent, with 응답 대기 and Bloom AI에게 맡기기
+        // an external agent's card: its agent button waits for the agent, with 응답 대기 중 and Bloom AI에게 맡기기
         state.SetChatOpen(false);
         state.ClearSelection();
         string externalId = PlaceLive(manager, boardId, PickDate(), -1000, -220, 300);
@@ -141,9 +141,9 @@ internal static partial class Captures
         await Task.Delay(600);
         var external = window.UiCardsForQa.ViewOf(externalId)!;
         var stateBefore = manager.UiEvents.StateOf(boardId, externalId);
-        Invoke(external, Tr("일정 확정 요청", "Ask to settle the date"));
+        Invoke(external, Tr("일정 확정 요청", "Ask to confirm the date"));
         await Task.Delay(400);
-        bool handOver = AllIn<TextBlock>(external).Any(t => t.Text == Tr("Bloom AI에게 맡기기", "Hand to Bloom AI"));
+        bool handOver = AllIn<TextBlock>(external).Any(t => t.Text == Tr("Bloom AI에게 맡기기", "Hand off to Bloom AI"));
         log.AppendLine($"external card: StateOf before {stateBefore}, after {manager.UiEvents.StateOf(boardId, externalId)}, view {external.AgentState}, Bloom AI에게 맡기기 shown {handOver}");
         var ext = state.FindLiveItem(externalId)!;
         await ViewAt(state, surface, new Point(ext.X + (ext.W / 2), ext.Y + (ext.H / 2) - 60), 1.0);
@@ -175,7 +175,7 @@ internal static partial class Captures
               {"id":"intro","component":"Text","text":{{Q(Tr("두 날짜 가운데 하나를 고르면 일정을 확정합니다.", "Pick one of the two dates and the schedule is settled."))}} },
               {"id":"pick","component":"ChoicePicker","label":{{Q(Tr("촬영일", "Shoot date"))}},"variant":"mutuallyExclusive","options":[{"label":{{Q(Tr("12월 20일", "December 20"))}},"value":"a"},{"label":{{Q(Tr("12월 27일", "December 27"))}},"value":"b"}],"value":{"@path":"/pick"} },
               {"id":"ask","component":"Button","variant":"primary","child":"askText","action":{"event":{"name":"settle_date","context":{"pick":{"@path":"/pick"} } } } },
-              {"id":"askText","component":"Text","text":{{Q(Tr("일정 확정 요청", "Ask to settle the date"))}} }
+              {"id":"askText","component":"Text","text":{{Q(Tr("일정 확정 요청", "Ask to confirm the date"))}} }
             ]
             """;
         return new BoardUi

@@ -246,7 +246,7 @@ internal sealed partial class A2uiControls
         button.Face.Opacity = on ? 1 : DisabledOpacity;
         button.Face.Cursor = on ? Cursors.Hand : Cursors.Arrow;
         ToolTipService.SetShowOnDisabled(button.Face, true);
-        button.Face.ToolTip = button.CallsAgent && agentLocked ? Tr("AI가 이 보드에서 답하는 동안은 누를 수 없습니다.", "Not available while the AI answers on this board.") : null;
+        button.Face.ToolTip = button.CallsAgent && agentLocked ? Tr("이 보드에서 AI가 답하는 중에는 누를 수 없습니다.", "Not available while the AI answers on this board.") : null;
     }
 
     /// A button and what decides whether it takes presses: its checks, and the agent lock when it calls an agent.
