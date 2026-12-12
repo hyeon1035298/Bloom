@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows;
+using Bloom.Ai;
 using Bloom.Board.A2ui;
 using Bloom.Board.App;
 using Bloom.Board.Mcp;
@@ -132,7 +133,7 @@ internal static partial class Captures
             };
             start.ArgumentList.Add(BoardAiCoordinator.BoardMcpFlag);
             start.ArgumentList.Add(manager.McpPipeName);
-            var proc = Process.Start(start) ?? throw new InvalidOperationException("The relay did not start.");
+            var proc = ChildProcess.Spawn(start) ?? throw new InvalidOperationException("The relay did not start.");
             relay = proc;
             proc.StandardInput.NewLine = "\n";
             var stderr = proc.StandardError.ReadToEndAsync();
