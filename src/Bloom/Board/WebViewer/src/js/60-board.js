@@ -554,7 +554,7 @@ function onPlateDown(e) {
   if (S.phase !== "live" || e.target.closest(".isle, .pop")) return;
   const t = e.target, card = t.closest(".card"), id = card ? card.dataset.id : null, act = t.closest("[data-act]");
   // a live card's control takes its own press: no select, no drag, and the focus stays where the control puts it
-  if (e.button === 0 && U.tool === "select" && !U.space && t.closest(".card [data-a2i]")) return;
+  if (e.button === 0 && U.tool === "select" && !U.space && t.closest(".card [data-oui]")) return;
   const p = toBoard(e.clientX, e.clientY);
   D.plate.focus({ preventScroll: true });
   if (e.button === 1 || (e.button === 0 && (U.space || U.tool === "hand"))) { e.preventDefault(); return startDrag(e, { type: "pan", px: U.pan.x, py: U.pan.y }); }
