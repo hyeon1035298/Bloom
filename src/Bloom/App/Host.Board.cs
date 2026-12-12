@@ -42,6 +42,7 @@ internal sealed partial class Host
         StartLab = StartBoardLab,
         OpenLab = OpenLabSession,
         StopLab = StopLabSession,
+        AiRunner = Opt.CaptureDir is null ? null : QaBoardAiRunner.Shared,
     });
 
     /// The board MCP listens while 보드 is on (설정 › 기능) and stops when it is switched off.
