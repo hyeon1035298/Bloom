@@ -59,10 +59,11 @@ internal sealed class ClaudeBoardRunner : IBoardAiRunner
     }
 
     /// The arguments; the prompt goes in on stdin. `userSettings`: the account's settings.json text (its sign-in keys only
-    /// are carried over, hooks are off: ClaudeLaunch.Settings).
+    /// are carried over, hooks are off: ClaudeLaunch.Settings). Partial messages are on so the reply and the tools'
+    /// arguments come piece by piece while they are written (ParseLine).
     public static List<string> BuildArgs(BoardAiLaunch launch, string mcpConfigPath, string model, string? userSettings = null) =>
     [
-        "-p", "--output-format", "stream-json", "--verbose",
+        "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         "--model", model, "--system-prompt", launch.SystemPrompt,
         "--tools", "WebSearch", "--allowedTools", string.Join(",", launch.AllowedTools),
         "--strict-mcp-config", "--mcp-config", mcpConfigPath,
@@ -95,8 +96,9 @@ internal sealed class ClaudeBoardRunner : IBoardAiRunner
             await cli.StandardInput.WriteAsync(launch.Prompt.AsMemory(), ct).ConfigureAwait(false);
             cli.StandardInput.Close();
             BoardAiRunResult? result = null;
+            var toolBlocks = new Dictionary<int, string>();
             while (await cli.StandardOutput.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
-                result = ParseLine(line, onEvent) ?? result;
+                result = ParseLine(line, onEvent, toolBlocks) ?? result;
             await cli.WaitForExitAsync(ct).ConfigureAwait(false);
             return result ?? new BoardAiRunResult(cli.ExitCode == 0, cli.ExitCode == 0 ? null : AiErrors.ClaudeNoAnswer);
         }
@@ -118,10 +120,18 @@ internal sealed class ClaudeBoardRunner : IBoardAiRunner
         }
     }
 
-    /// One stream-json line: assistant text and tool calls go to `onEvent`; the final "result" line is the outcome.
-    internal static BoardAiRunResult? ParseLine(string line, Action<BoardAiEvent> onEvent)
+    /// One stream-json line: assistant text and tool calls go to `onEvent`; the final "result" line is the outcome. A
+    /// partial-message line becomes BoardAiTextDelta, BoardAiToolStart, BoardAiToolInputDelta or BoardAiToolEnd as it
+    /// comes, ahead of the whole message; `toolBlocks` holds the turn's tool_use blocks still being written by their
+    /// index (a piece names its block by index only), and without it tool pieces are skipped.
+    internal static BoardAiRunResult? ParseLine(string line, Action<BoardAiEvent> onEvent, Dictionary<int, string>? toolBlocks = null)
     {
         if (string.IsNullOrWhiteSpace(line)) return null;
+        if (line.Contains(ClaudeStreamJson.Marker, StringComparison.Ordinal))
+        {
+            if (ClaudeStreamJson.Read(line) is { } piece) OnPiece(piece, onEvent, toolBlocks);
+            return null;
+        }
         try
         {
             using var doc = JsonDocument.Parse(line);
@@ -146,6 +156,26 @@ internal sealed class ClaudeBoardRunner : IBoardAiRunner
             // not a stream-json line (a warning the CLI printed)
         }
         return null;
+    }
+
+    private static void OnPiece(ClaudeStreamPiece piece, Action<BoardAiEvent> onEvent, Dictionary<int, string>? toolBlocks)
+    {
+        switch (piece.Kind)
+        {
+            case ClaudeStreamPieceKind.TextDelta when piece.Text is { Length: > 0 } text:
+                onEvent(new BoardAiTextDelta(text));
+                break;
+            case ClaudeStreamPieceKind.ToolStart when toolBlocks is not null && piece.Id is { } id && piece.Tool is { } tool:
+                toolBlocks[piece.Index] = id;
+                onEvent(new BoardAiToolStart(id, BoardAiCoordinator.ToolName(tool)));
+                break;
+            case ClaudeStreamPieceKind.ToolInputDelta when toolBlocks is not null && piece.Text is { Length: > 0 } json && toolBlocks.TryGetValue(piece.Index, out string? call):
+                onEvent(new BoardAiToolInputDelta(call, json));
+                break;
+            case ClaudeStreamPieceKind.BlockEnd when toolBlocks is not null && toolBlocks.Remove(piece.Index, out string? ended):
+                onEvent(new BoardAiToolEnd(ended));
+                break;
+        }
     }
 
     private static void Kill(Process process)
