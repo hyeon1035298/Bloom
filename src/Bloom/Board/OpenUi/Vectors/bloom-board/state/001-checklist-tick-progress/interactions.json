@@ -1,0 +1,103 @@
+{
+  "interactions": [
+    {
+      "type": [
+        "list",
+        { "concept": true, "model": true, "place": true, "props": true }
+      ]
+    },
+    {
+      "click": "ask"
+    }
+  ],
+  "expected": {
+    "events": [
+      {
+        "type": "continue_conversation",
+        "humanFriendlyMessage": "남은 일을 정리해 주세요",
+        "formName": null,
+        "formState": {
+          "$done": { "concept": true, "model": true, "place": true, "props": true },
+          "$memo": "오전 빛이 좋은 스튜디오로"
+        }
+      }
+    ],
+    "state": {
+      "$done": { "concept": true, "model": true, "place": true, "props": true },
+      "$memo": "오전 빛이 좋은 스튜디오로"
+    },
+    "root": {
+      "type": "Stack",
+      "props": {
+        "children": [
+          {
+            "type": "Progress",
+            "props": {
+              "value": 4,
+              "max": 5,
+              "label": "완료한 일"
+            }
+          },
+          {
+            "type": "CheckBoxGroup",
+            "props": {
+              "name": "done",
+              "items": [
+                { "type": "CheckBoxItem", "props": { "label": "콘셉트 보드 확정", "description": "", "name": "concept" } },
+                { "type": "CheckBoxItem", "props": { "label": "모델 섭외", "description": "", "name": "model" } },
+                { "type": "CheckBoxItem", "props": { "label": "장소 예약", "description": "", "name": "place" } },
+                { "type": "CheckBoxItem", "props": { "label": "소품 목록 정리", "description": "", "name": "props" } },
+                { "type": "CheckBoxItem", "props": { "label": "촬영 순서표 공유", "description": "", "name": "order" } }
+              ],
+              "value": { "$binding": "$done" }
+            }
+          },
+          {
+            "type": "FormControl",
+            "props": {
+              "label": "메모",
+              "input": {
+                "type": "Input",
+                "props": {
+                  "name": "memo",
+                  "value": { "$binding": "$memo" }
+                }
+              }
+            }
+          },
+          {
+            "type": "Buttons",
+            "props": {
+              "buttons": [
+                {
+                  "type": "Button",
+                  "props": {
+                    "label": "남은 일 AI에게 묻기",
+                    "action": {
+                      "actions": [
+                        { "action": "ToAssistant", "args": ["남은 일을 정리해 주세요"] }
+                      ]
+                    },
+                    "variant": "primary"
+                  }
+                },
+                {
+                  "type": "Button",
+                  "props": {
+                    "label": "모두 해제",
+                    "action": {
+                      "actions": [
+                        { "action": "Set", "args": ["$done", {}] }
+                      ]
+                    },
+                    "variant": "tertiary"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+root = n0
+n0 = Stack([n1, n1])
+n1 = Stack([n2, n2])
+n2 = Stack([n3, n3])
+n3 = Stack([n4, n4])
+n4 = Stack([n5, n5])
+n5 = Stack([n6, n6])
+n6 = Stack([n7, n7])
+n7 = Stack([n8, n8])
+n8 = Stack([n9, n9])
+n9 = Stack([n10, n10])
+n10 = TextContent("leaf")

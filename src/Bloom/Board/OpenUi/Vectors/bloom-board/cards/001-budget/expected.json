@@ -1,0 +1,80 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "TextContent",
+          "props": {
+            "text": "봄 캠페인 촬영 예산",
+            "size": "large-heavy"
+          }
+        },
+        {
+          "type": "SingleStackedBarChart",
+          "props": {
+            "labels": ["스튜디오", "모델", "소품", "보정", "식비"],
+            "values": [120, 90, 45, 60, 25]
+          }
+        },
+        {
+          "type": "Table",
+          "props": {
+            "columns": [
+              {
+                "type": "Col",
+                "props": {
+                  "label": "항목",
+                  "data": ["스튜디오", "모델", "소품", "보정", "식비"]
+                }
+              },
+              {
+                "type": "Col",
+                "props": {
+                  "label": "금액(만 원)",
+                  "data": [120, 90, 45, 60, 25],
+                  "type": "number"
+                }
+              },
+              {
+                "type": "Col",
+                "props": {
+                  "label": "상태",
+                  "data": ["확정", "확정", "견적 중", "확정", "예상"]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "BarChart",
+          "props": {
+            "labels": ["1주", "2주", "3주", "4주"],
+            "series": [
+              {
+                "type": "Series",
+                "props": {
+                  "category": "계획",
+                  "values": [80, 90, 100, 70]
+                }
+              },
+              {
+                "type": "Series",
+                "props": {
+                  "category": "집행",
+                  "values": [75, 96, 60, null]
+                }
+              }
+            ],
+            "variant": "grouped",
+            "yLabel": "만 원"
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

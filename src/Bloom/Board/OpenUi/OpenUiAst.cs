@@ -40,6 +40,10 @@ internal sealed record OpenUiAst(OpenUiAstKind Kind)
     /// Call to a component: its statement's name, or `name.n` for the nth inline call inside it.
     public string? ComponentId { get; init; }
 
+    /// Call to a library function or action: the statement it is written in, which a runtime error from its
+    /// arguments names (a component written inline in another statement would name that one instead).
+    public string? WrittenIn { get; init; }
+
     /// RuntimeRef: true for a mutation, false for a query.
     public bool IsMutation { get; init; }
 

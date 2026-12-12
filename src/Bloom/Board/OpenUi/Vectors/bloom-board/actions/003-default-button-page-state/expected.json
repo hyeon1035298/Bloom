@@ -1,0 +1,29 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Input",
+          "props": {
+            "name": "note",
+            "placeholder": "Add a note"
+          }
+        },
+        {
+          "type": "Button",
+          "props": {
+            "label": "Ask Bloom"
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false,
+  "state": {
+    "$mode": "draft"
+  }
+}

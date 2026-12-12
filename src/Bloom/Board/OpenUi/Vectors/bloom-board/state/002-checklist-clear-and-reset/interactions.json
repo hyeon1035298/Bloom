@@ -1,0 +1,116 @@
+{
+  "interactions": [
+    {
+      "type": [
+        "list",
+        { "a": true, "b": true, "c": true }
+      ]
+    },
+    { "click": "report" },
+    { "click": "clear" },
+    { "click": "report" },
+    { "click": "reset" },
+    { "click": "report" }
+  ],
+  "expected": {
+    "events": [
+      {
+        "type": "continue_conversation",
+        "humanFriendlyMessage": "done=3",
+        "params": { "context": 3 },
+        "formName": null,
+        "formState": {
+          "$done": { "a": true, "b": true, "c": true }
+        }
+      },
+      {
+        "type": "continue_conversation",
+        "humanFriendlyMessage": "done=0",
+        "params": { "context": 0 },
+        "formName": null,
+        "formState": {
+          "$done": {}
+        }
+      },
+      {
+        "type": "continue_conversation",
+        "humanFriendlyMessage": "done=2",
+        "params": { "context": 2 },
+        "formName": null,
+        "formState": {
+          "$done": { "a": true, "b": false, "c": true }
+        }
+      }
+    ],
+    "state": {
+      "$done": { "a": true, "b": false, "c": true }
+    },
+    "root": {
+      "type": "Stack",
+      "props": {
+        "children": [
+          {
+            "type": "Progress",
+            "props": {
+              "value": 2,
+              "max": 3,
+              "label": "Tasks"
+            }
+          },
+          {
+            "type": "CheckBoxGroup",
+            "props": {
+              "name": "done",
+              "items": [
+                { "type": "CheckBoxItem", "props": { "label": "Alpha", "description": "", "name": "a" } },
+                { "type": "CheckBoxItem", "props": { "label": "Beta", "description": "", "name": "b" } },
+                { "type": "CheckBoxItem", "props": { "label": "Gamma", "description": "", "name": "c" } }
+              ],
+              "value": { "$binding": "$done" }
+            }
+          },
+          {
+            "type": "Buttons",
+            "props": {
+              "buttons": [
+                {
+                  "type": "Button",
+                  "props": {
+                    "label": "Report",
+                    "action": {
+                      "actions": [
+                        { "action": "ToAssistant", "args": ["done=2", 2] }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "Button",
+                  "props": {
+                    "label": "Clear",
+                    "action": {
+                      "actions": [
+                        { "action": "Set", "args": ["$done", {}] }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "Button",
+                  "props": {
+                    "label": "Reset",
+                    "action": {
+                      "actions": [
+                        { "action": "Reset", "args": ["$done"] }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

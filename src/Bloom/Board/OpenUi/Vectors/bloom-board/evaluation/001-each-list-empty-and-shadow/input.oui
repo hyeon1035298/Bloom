@@ -1,0 +1,10 @@
+root = Stack([populated, empty, nonArr, shadowed, nested, actionBtns])
+item = "outer"
+rows = [{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]
+populated = Stack(@Each(rows, "item", TextContent(item.title)))
+empty = Stack(@Each([], "item", TextContent(item.title)))
+nonArr = Stack(@Each(42, "item", TextContent(item)))
+shadowed = TextContent(item)
+nested = Table([Col("pairs", @Each([[1, 2], [3]], "x", @Each(x, "x", x * 10)))])
+$picked = ""
+actionBtns = Buttons(@Each(rows, "r", Button(r.title, @Set($picked, r.id))))

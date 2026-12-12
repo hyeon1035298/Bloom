@@ -1,0 +1,9 @@
+{
+  "root": null,
+  "errors": [
+    { "code": "size-limit" }
+  ],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

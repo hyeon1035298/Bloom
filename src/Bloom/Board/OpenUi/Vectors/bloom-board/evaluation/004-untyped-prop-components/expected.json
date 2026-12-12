@@ -1,0 +1,85 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Table",
+          "props": {
+            "columns": [
+              {
+                "type": "Col",
+                "props": {
+                  "label": "Name",
+                  "data": ["Rose", "Mint"]
+                }
+              },
+              {
+                "type": "Col",
+                "props": {
+                  "label": "Color",
+                  "data": [
+                    { "type": "ColorSwatch", "props": { "hex": "#E11D48", "name": "Rose" } },
+                    { "type": "ColorSwatch", "props": { "hex": "#10B981", "name": "Mint" } }
+                  ]
+                }
+              },
+              {
+                "type": "Col",
+                "props": {
+                  "label": "Action",
+                  "data": [
+                    {
+                      "type": "Button",
+                      "props": {
+                        "label": "Copy Rose",
+                        "action": { "actions": [{ "action": "CopyToClipboard", "args": ["#E11D48"] }] }
+                      }
+                    },
+                    {
+                      "type": "Button",
+                      "props": {
+                        "label": "Copy Mint",
+                        "action": { "actions": [{ "action": "CopyToClipboard", "args": ["#10B981"] }] }
+                      }
+                    }
+                  ],
+                  "type": "action"
+                }
+              },
+              {
+                "type": "Col",
+                "props": {
+                  "label": "Auto",
+                  "data": [
+                    {
+                      "type": "Button",
+                      "props": {
+                        "label": "Hex",
+                        "action": { "actions": [{ "action": "CopyToClipboard", "args": ["#E11D48"] }] },
+                        "variant": "secondary"
+                      }
+                    },
+                    {
+                      "type": "Button",
+                      "props": {
+                        "label": "Hex",
+                        "action": { "actions": [{ "action": "CopyToClipboard", "args": ["#10B981"] }] },
+                        "variant": "secondary"
+                      }
+                    }
+                  ],
+                  "type": "action"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

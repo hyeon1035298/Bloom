@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { MockHost, puppeteer, findBrowser, seal, tryOpen, aad, sha256, makePng, makeBmp, readPng, hlcNow, token, b64url, CSP, stampNonce, loadA2ui, runA2uiVectors } from "./verify_lib.mjs";
-import { loadOpenUi, runFixtures as runOpenUiFixtures } from "./verify_openui.mjs";
+import { loadBloomOpenUi, loadOpenUi, runBloomVectors, runFixtures as runOpenUiFixtures } from "./verify_openui.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argShots = process.argv.indexOf("--shots");
@@ -509,6 +509,9 @@ console.log("screenshots: " + SHOTS);
   const r = runOpenUiFixtures(loadOpenUi(html));
   ok(`OpenUI fixtures in Node: level 1 ${r.level1Passed}/${r.level1Total}, level 2 ${r.level2Passed}/${r.level2Total}, ${r.skipped.length} skipped (skips.json)`,
     r.failures.length === 0 && r.level1Total > 0 && r.level2Total > 0, r.failures.slice(0, 6).join("\n"));
+  const v = runBloomVectors(loadBloomOpenUi(html));
+  ok(`Bloom's OpenUI vectors in Node: level 1 ${v.level1Passed}/${v.level1Total}, level 2 ${v.level2Passed}/${v.level2Total}`,
+    v.failures.length === 0 && v.level1Total > 0 && v.level2Total > 0, v.failures.slice(0, 6).join("\n"));
 }
 
 const browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ["--font-render-hinting=none", "--force-color-profile=srgb", "--hide-scrollbars", "--no-first-run"] });

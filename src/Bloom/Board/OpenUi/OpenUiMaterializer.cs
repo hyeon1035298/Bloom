@@ -184,7 +184,7 @@ internal sealed class OpenUiMaterializer
                 foreach (var (key, entry) in node.Entries)
                 {
                     if (Literal(entry) is not { } v) return null;
-                    fields[key] = v;
+                    if (!OpenUiValue.IsForbiddenKey(key)) fields[key] = v;
                 }
                 return OpenUiValue.Object(fields);
             default:
@@ -200,7 +200,7 @@ internal sealed class OpenUiMaterializer
         var def = _library.Call(node.Name);
         if (def is null || def.Lazy) return node with { Items = args };
         var named = def.Builtin ? NameArgs(args, def.Params) : MapCallArgs(node.Name, args, def);
-        if (named is not null) return node with { Items = args, Named = named };
+        if (named is not null) return node with { Items = args, Named = named, WrittenIn = _issues.StatementId };
         return def.Kind == OpenUiCallKind.Action
             ? OpenUiAst.Call(OpenUiBuiltins.ActionCall, [new OpenUiAst(OpenUiAstKind.Array)])
             : OpenUiAst.NullLiteral;
@@ -330,7 +330,11 @@ internal sealed class OpenUiMaterializer
                 return OpenUiValue.Array(items);
             case OpenUiAstKind.Object:
                 var fields = new OrderedDictionary<string, OpenUiValue>(StringComparer.Ordinal);
-                foreach (var (key, entry) in node.Entries) fields[key] = Value(entry);
+                foreach (var (key, entry) in node.Entries)
+                {
+                    var field = Value(entry);
+                    if (!OpenUiValue.IsForbiddenKey(key)) fields[key] = field;
+                }
                 return OpenUiValue.Object(fields);
             case OpenUiAstKind.Call:
                 return CallValue(node);

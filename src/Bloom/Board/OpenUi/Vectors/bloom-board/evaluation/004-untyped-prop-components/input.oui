@@ -1,0 +1,4 @@
+root = Stack([tbl])
+tbl = Table([Col("Name", ["Rose", "Mint"]), Col("Color", [ColorSwatch("#E11D48", "Rose"), ColorSwatch("#10B981", "Mint")]), Col("Action", [copyRose, copyMint], "action"), Col("Auto", @Each(["#E11D48", "#10B981"], "hex", Button("Hex", @CopyToClipboard(hex), "secondary")), "action")])
+copyRose = Button("Copy Rose", @CopyToClipboard("#E11D48"))
+copyMint = Button("Copy Mint", @CopyToClipboard("#10B981"))

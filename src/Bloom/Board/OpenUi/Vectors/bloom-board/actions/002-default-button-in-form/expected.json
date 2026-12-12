@@ -1,0 +1,60 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Form",
+          "props": {
+            "name": "signup",
+            "buttons": {
+              "type": "Buttons",
+              "props": {
+                "buttons": [
+                  {
+                    "type": "Button",
+                    "props": {
+                      "label": "Submit application"
+                    }
+                  }
+                ]
+              }
+            },
+            "fields": [
+              {
+                "type": "FormControl",
+                "props": {
+                  "label": "Email",
+                  "input": {
+                    "type": "Input",
+                    "props": {
+                      "name": "email",
+                      "placeholder": "you@example.com"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "FormControl",
+                "props": {
+                  "label": "Full name",
+                  "input": {
+                    "type": "Input",
+                    "props": {
+                      "name": "fullName",
+                      "placeholder": "Your name"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

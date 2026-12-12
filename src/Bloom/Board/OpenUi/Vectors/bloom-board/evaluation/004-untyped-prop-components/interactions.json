@@ -1,0 +1,14 @@
+{
+  "interactions": [
+    { "click": "copyRose" }
+  ],
+  "expected": {
+    "events": [
+      {
+        "type": "CopyToClipboard",
+        "humanFriendlyMessage": "",
+        "params": { "text": "#E11D48" }
+      }
+    ]
+  }
+}

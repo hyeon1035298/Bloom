@@ -24,7 +24,10 @@ internal static class OpenUiJson
                 return OpenUiValue.Array(items);
             case JsonObject obj:
                 var fields = new OrderedDictionary<string, OpenUiValue>(StringComparer.Ordinal);
-                foreach (var (key, value) in obj) fields[key] = FromJson(value);
+                foreach (var (key, value) in obj)
+                {
+                    if (!OpenUiValue.IsForbiddenKey(key)) fields[key] = FromJson(value);
+                }
                 return OpenUiValue.Object(fields);
         }
         return node.GetValueKind() switch

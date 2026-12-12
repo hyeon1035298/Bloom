@@ -1,0 +1,7 @@
+root = Stack([head, split, tbl, week])
+head = TextContent("봄 캠페인 촬영 예산", "large-heavy")
+items = ["스튜디오", "모델", "소품", "보정", "식비"]
+costs = [120, 90, 45, 60, 25]
+split = SingleStackedBarChart(items, costs)
+tbl = Table([Col("항목", items), Col("금액(만 원)", costs, "number"), Col("상태", ["확정", "확정", "견적 중", "확정", "예상"])])
+week = BarChart(["1주", "2주", "3주", "4주"], [Series("계획", [80, 90, 100, 70]), Series("집행", [75, 96, 60, null])], "grouped", null, "만 원")

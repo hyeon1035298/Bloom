@@ -1,0 +1,45 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Table",
+          "props": {
+            "columns": [
+              {
+                "type": "Col",
+                "props": {
+                  "label": "vals",
+                  "data": ["p1", "c1", "pr1", null, null, null, true, true]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "Button",
+          "props": {
+            "label": "Update",
+            "action": {
+              "actions": [
+                { "action": "Set", "args": ["$__proto__", "p2"] },
+                { "action": "Set", "args": ["$constructor", "c2"] },
+                { "action": "Set", "args": ["$prototype", "pr2"] }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": ["toString", "constructor"],
+  "orphans": [],
+  "incomplete": false,
+  "state": {
+    "$__proto__": "p1",
+    "$constructor": "c1",
+    "$prototype": "pr1"
+  }
+}

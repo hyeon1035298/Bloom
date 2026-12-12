@@ -1,0 +1,7 @@
+root = Stack([head, visits, compare, goals, posts])
+head = TextContent("봄 캠페인 반응", "large-heavy")
+weeks = ["1주", "2주", "3주", "4주", "5주", "6주"]
+visits = AreaChart(weeks, [Series("인스타그램", [120, 180, 240, 310, 420, 390]), Series("뉴스레터", [80, 90, 140, 120, 160, 150])], "linear", null, "방문 수")
+compare = RadarChart(["가독성", "색감", "여백", "일관성", "개성"], [Series("시안 A", [8, 6, 7, 9, 5]), Series("시안 B", [6, 9, 5, 6, 8])])
+goals = RadialChart(["인스타그램", "유튜브", "뉴스레터", "블로그"], [92, 71, 54, 38])
+posts = ScatterChart([ScatterSeries("릴스", [Point(12, 140), Point(18, 260), Point(24, 310), Point(31, 280), Point(45, 190)]), ScatterSeries("쇼츠", [Point(15, 90), Point(22, 150), Point(38, 170), Point(52, 120)])], "길이(초)", "저장 수")

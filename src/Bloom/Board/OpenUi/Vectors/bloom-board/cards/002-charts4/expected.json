@@ -1,0 +1,107 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "TextContent",
+          "props": {
+            "text": "봄 캠페인 반응",
+            "size": "large-heavy"
+          }
+        },
+        {
+          "type": "AreaChart",
+          "props": {
+            "labels": ["1주", "2주", "3주", "4주", "5주", "6주"],
+            "series": [
+              {
+                "type": "Series",
+                "props": {
+                  "category": "인스타그램",
+                  "values": [120, 180, 240, 310, 420, 390]
+                }
+              },
+              {
+                "type": "Series",
+                "props": {
+                  "category": "뉴스레터",
+                  "values": [80, 90, 140, 120, 160, 150]
+                }
+              }
+            ],
+            "variant": "linear",
+            "yLabel": "방문 수"
+          }
+        },
+        {
+          "type": "RadarChart",
+          "props": {
+            "labels": ["가독성", "색감", "여백", "일관성", "개성"],
+            "series": [
+              {
+                "type": "Series",
+                "props": {
+                  "category": "시안 A",
+                  "values": [8, 6, 7, 9, 5]
+                }
+              },
+              {
+                "type": "Series",
+                "props": {
+                  "category": "시안 B",
+                  "values": [6, 9, 5, 6, 8]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "RadialChart",
+          "props": {
+            "labels": ["인스타그램", "유튜브", "뉴스레터", "블로그"],
+            "values": [92, 71, 54, 38]
+          }
+        },
+        {
+          "type": "ScatterChart",
+          "props": {
+            "datasets": [
+              {
+                "type": "ScatterSeries",
+                "props": {
+                  "name": "릴스",
+                  "points": [
+                    { "type": "Point", "props": { "x": 12, "y": 140 } },
+                    { "type": "Point", "props": { "x": 18, "y": 260 } },
+                    { "type": "Point", "props": { "x": 24, "y": 310 } },
+                    { "type": "Point", "props": { "x": 31, "y": 280 } },
+                    { "type": "Point", "props": { "x": 45, "y": 190 } }
+                  ]
+                }
+              },
+              {
+                "type": "ScatterSeries",
+                "props": {
+                  "name": "쇼츠",
+                  "points": [
+                    { "type": "Point", "props": { "x": 15, "y": 90 } },
+                    { "type": "Point", "props": { "x": 22, "y": 150 } },
+                    { "type": "Point", "props": { "x": 38, "y": 170 } },
+                    { "type": "Point", "props": { "x": 52, "y": 120 } }
+                  ]
+                }
+              }
+            ],
+            "xLabel": "길이(초)",
+            "yLabel": "저장 수"
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

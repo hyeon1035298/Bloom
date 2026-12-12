@@ -1513,7 +1513,8 @@ const OpenUi = (() => {
     const def = ctx.lib.callDefs.get(node.name);
     if (!def || def.lazy) return ast("Comp", { ...node, args }, node.h);
     const mappedProps = def.builtin ? nameArgs(args, def.params) : mapCallArgs(node.name, args, def, ctx, depth);
-    if (mappedProps) return ast("Comp", { ...node, args, mappedProps }, node.h);
+    // writtenIn: the statement the call is written in, which a runtime error from its arguments names.
+    if (mappedProps) return ast("Comp", { ...node, args, mappedProps, writtenIn: ctx.currentStatementId }, node.h);
     return def.kind === "action" ? ast("Comp", { name: "Action", args: [ast("Arr", { els: [] })] }) : ast("Null", null);
   }
 
@@ -2090,10 +2091,10 @@ const OpenUi = (() => {
     }
   }
 
-  function evaluateRuntimeSchemaCheck(value, schema, fnName, path, evalCtx, strict = false) {
+  function evaluateRuntimeSchemaCheck(value, schema, fnName, path, evalCtx, strict, writtenIn) {
     const tmp = { lib: evalCtx.lib, errors: [], partial: false, currentStatementId: evalCtx.statementId };
     const checked = validateSchemaValue(value, schema, fnName, path, tmp, 0);
-    for (const e of tmp.errors) evalCtx.reportError?.(`@${fnName}: ${e.message}`);
+    for (const e of tmp.errors) evalCtx.reportError?.(`@${fnName}: ${e.message}`, writtenIn);
     return strict && tmp.errors.length > 0 ? INVALID : checked;
   }
 
@@ -2260,15 +2261,15 @@ const OpenUi = (() => {
         if (fnSpec) {
           const rawArgs = evaluateLibraryCallArgs(node, fnSpec.params, fnSpec.paramsSchema, evalCtx, depth);
           if (missesRequiredArg(rawArgs, fnSpec.paramsSchema)) return null;
-          const checkedArgs = evaluateRuntimeSchemaCheck(rawArgs, fnSpec.paramsSchema, node.name, "", evalCtx, false);
+          const checkedArgs = evaluateRuntimeSchemaCheck(rawArgs, fnSpec.paramsSchema, node.name, "", evalCtx, false, node.writtenIn);
           if (checkedArgs === INVALID) return null;
           const impl = evalCtx.lib.implementations.get(node.name);
-          if (!impl) { evalCtx.reportError?.(`@${node.name}: no implementation registered`); return null; }
+          if (!impl) { evalCtx.reportError?.(`@${node.name}: no implementation registered`, node.writtenIn); return null; }
           let result;
-          try { result = impl(toPlainData(checkedArgs)); } catch (e) { evalCtx.reportError?.(`@${node.name} threw: ${e instanceof Error ? e.message : String(e)}`); return null; }
+          try { result = impl(toPlainData(checkedArgs)); } catch (e) { evalCtx.reportError?.(`@${node.name} threw: ${e instanceof Error ? e.message : String(e)}`, node.writtenIn); return null; }
           checkStringsInValue(result, source, evalCtx.statementId, node.name);
           if (!fnSpec.returnsSchema) return result ?? null;
-          const checkedRet = evaluateRuntimeSchemaCheck(result, fnSpec.returnsSchema, node.name, "/returns", evalCtx, false);
+          const checkedRet = evaluateRuntimeSchemaCheck(result, fnSpec.returnsSchema, node.name, "/returns", evalCtx, false, node.writtenIn);
           return checkedRet === INVALID ? null : (checkedRet ?? null);
         }
 
@@ -2276,7 +2277,7 @@ const OpenUi = (() => {
         if (actSpec) {
           const rawArgs = evaluateLibraryCallArgs(node, actSpec.params, actSpec.paramsSchema, evalCtx, depth);
           if (missesRequiredArg(rawArgs, actSpec.paramsSchema)) return makeActionPlan([]);
-          const checkedParams = evaluateRuntimeSchemaCheck(rawArgs, actSpec.paramsSchema, node.name, "", evalCtx, true);
+          const checkedParams = evaluateRuntimeSchemaCheck(rawArgs, actSpec.paramsSchema, node.name, "", evalCtx, true, node.writtenIn);
           return checkedParams === INVALID ? makeActionPlan([]) : makeActionPlan([{ type: "custom_action", name: node.name, params: checkedParams }]);
         }
 
@@ -2354,9 +2355,9 @@ const OpenUi = (() => {
       const formNameProp = hasOwn(lib.traits.forms, el.type) ? lib.traits.forms[el.type] : null;
       const evaluated = dict();
       let currentKey = "";
-      const report = (msg) => {
+      const report = (msg, writtenIn) => {
         runtimeErrors.push(makeError("runtime", "runtime-error", `Evaluating prop "${currentKey}" on ${el.type} failed: ${msg}`, {
-          statementId: el.statementId, component: el.type, hint: `Check the expression used for prop "${currentKey}"`,
+          statementId: writtenIn ?? el.statementId, component: el.type, hint: `Check the expression used for prop "${currentKey}"`,
         }));
       };
       const nodeCtx = { ...baseEvalCtx, statementId: el.statementId, component: el.type, reportError: report };

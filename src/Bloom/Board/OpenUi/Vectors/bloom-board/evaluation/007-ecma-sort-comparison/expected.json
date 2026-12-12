@@ -1,0 +1,48 @@
+{
+  "root": {
+    "type": "Stack",
+    "props": {
+      "children": [
+        {
+          "type": "Table",
+          "props": {
+            "columns": [
+              {
+                "type": "Col",
+                "props": {
+                  "label": "sort",
+                  "data": [
+                    ["a", "B", "c", "D"],
+                    ["-10", "-2", "0", "2", "10"],
+                    [1, "2", 10, "20"],
+                    [
+                      { "n": 1, "tag": "mid" },
+                      { "n": 2, "tag": "first" },
+                      { "n": 2, "tag": "second" }
+                    ],
+                    ["c", "B", "a"],
+                    ["a", "B", "c"],
+                    [
+                      { "meta": { "rank": 1 }, "id": "a" },
+                      { "meta": { "rank": 2 }, "id": "b" },
+                      { "meta": { "rank": 3 }, "id": "c" }
+                    ],
+                    [
+                      { "k": null, "id": 2 },
+                      { "k": "", "id": 3 },
+                      { "k": "a", "id": 1 }
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "unresolved": [],
+  "orphans": [],
+  "incomplete": false
+}

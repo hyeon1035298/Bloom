@@ -1,0 +1,6 @@
+root = Stack([Table([Col("vals", [$__proto__, $constructor, $prototype, plain.constructor, plain.toString, plain.__proto__, toString == null, constructor == null])]), btn])
+$__proto__ = "p1"
+$constructor = "c1"
+$prototype = "pr1"
+plain = { a: 1 }
+btn = Button("Update", Action([@Set($__proto__, "p2"), @Set($constructor, "c2"), @Set($prototype, "pr2")]))

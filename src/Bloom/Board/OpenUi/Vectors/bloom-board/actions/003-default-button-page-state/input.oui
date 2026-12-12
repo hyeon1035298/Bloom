@@ -1,0 +1,4 @@
+root = Stack([note, ask])
+$mode = "draft"
+note = Input("note", "Add a note")
+ask = Button("Ask Bloom")

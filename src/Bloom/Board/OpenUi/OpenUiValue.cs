@@ -64,6 +64,11 @@ internal sealed class OpenUiValue
     /// An object over the given fields; the dictionary is taken over and must not change afterwards.
     public static OpenUiValue Object(OrderedDictionary<string, OpenUiValue> fields) => new(OpenUiValueKind.Object) { _fields = fields };
 
+    /// A key an object never keeps, in either core: the names JavaScript reads through an object's prototype chain.
+    /// Bloom drops them from object literals and state objects (a deliberate difference from the language's
+    /// section 1.5), so reading one gives null.
+    public static bool IsForbiddenKey(string key) => key is "__proto__" or "constructor" or "prototype";
+
     public static OpenUiValue OfNode(OpenUiNode node) => new(OpenUiValueKind.Node) { Node = node };
 
     public static OpenUiValue Action(IReadOnlyList<OpenUiActionStep> steps) => steps.Count == 0 ? EmptyAction : new(OpenUiValueKind.Action) { Steps = steps };

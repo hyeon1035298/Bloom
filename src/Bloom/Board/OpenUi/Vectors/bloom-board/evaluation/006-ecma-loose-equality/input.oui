@@ -1,0 +1,1 @@
+root = Stack([Table([Col("eq", [0 == "", 0 == "   ", 0 == "0", 0 == "-0", 255 == "0xff", 10 == " 10 ", 100 == "1e2", "1" == true, "0" == false, "" == false, "abc" == 0, "abc" == false, "2" == true, null == 0, null == "", null == false, -0 == 0, "abc" != 0, "0" != 0])])])

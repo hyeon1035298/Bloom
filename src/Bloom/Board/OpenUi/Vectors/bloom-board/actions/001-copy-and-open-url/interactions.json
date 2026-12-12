@@ -1,0 +1,45 @@
+{
+  "interactions": [
+    { "click": "copyLit" },
+    { "click": "copyState" },
+    { "click": "visit" }
+  ],
+  "expected": {
+    "events": [
+      {
+        "type": "CopyToClipboard",
+        "humanFriendlyMessage": "",
+        "params": { "text": "hello" },
+        "formName": null,
+        "formState": {
+          "$code": "BLOOM-2026",
+          "$copied": false
+        }
+      },
+      {
+        "type": "CopyToClipboard",
+        "humanFriendlyMessage": "",
+        "params": { "text": "BLOOM-2026" },
+        "formName": null,
+        "formState": {
+          "$code": "BLOOM-2026",
+          "$copied": true
+        }
+      },
+      {
+        "type": "open_url",
+        "humanFriendlyMessage": "",
+        "params": { "url": "https://example.com/docs" },
+        "formName": null,
+        "formState": {
+          "$code": "BLOOM-2026",
+          "$copied": true
+        }
+      }
+    ],
+    "state": {
+      "$code": "BLOOM-2026",
+      "$copied": true
+    }
+  }
+}
