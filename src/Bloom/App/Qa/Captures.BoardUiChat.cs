@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +16,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Bloom.Board.App;
 using Bloom.Board.Core;
+using Bloom.Board.Mcp;
 using Bloom.Core;
 using Bloom.Ui;
 using Bloom.Ui.Board;
@@ -36,6 +39,10 @@ internal static partial class Captures
 
     /// The batch whose undo notice says it placed the external agent's card.
     private const string PlacedBatchForQa = "qa-placed";
+
+    /// How long a streaming scene lets the chat draw before its picture, and waits at most for the turn's next moment.
+    private const int StreamSettleMs = 400;
+    private static readonly TimeSpan StreamWait = TimeSpan.FromSeconds(20);
 
     private static async Task BoardUiChatScreens(Host host, string dir, StringBuilder log)
     {
@@ -182,6 +189,228 @@ internal static partial class Captures
             log.AppendLine($"카드로 가기 뒤 selected {state.PrimarySelectedId == externalId}, in sight {seen.IntersectsWith(new Rect(ext.X, ext.Y, ext.W, ext.H))}");
         }
         window.Close();
+
+        await BoardUiStreamScreens(host, dir, log);
+    }
+
+    /// The AI tab while a scripted turn writes (QaBoardAiRunner, no CLI): its reply growing in the bubble
+    /// (board-ui-stream-1-reply), a chat card half written as a draft, its table at two columns of three and its last
+    /// chart not come yet (board-ui-stream-2-card, and in light), and the card landed in the same bubble
+    /// (board-ui-stream-3-landed: the draft's view taken over, nothing left of the drafts). The turn's pieces, the
+    /// drafts' draws and its time go to the log.
+    private static async Task BoardUiStreamScreens(Host host, string dir, StringBuilder log)
+    {
+        var manager = host.Boards;
+        string boardId = manager.Create(Tr("봄 캠페인 촬영", "Spring campaign shoot")).Id;
+        if (host.OpenBoard(boardId) is not { } window)
+        {
+            log.AppendLine("stream board: not opened");
+            return;
+        }
+        for (int i = 0; i < 40 && !window.IsLoaded; i++) await Task.Delay(100);
+        var state = window.StateForQa;
+        var panel = window.ChatForQa.Panel;
+        panel.SurfaceKit.Shell = new QaShell();
+        Theme.Apply("dark");
+        state.SetChatOpen(true, BoardChatTab.Ai);
+        await Task.Delay(StreamSettleMs);
+
+        string reply = Tr("보드의 견적 메모를 읽고 다섯 항목으로 정리했습니다.", "I read the quote notes on the board and sorted them into five items.");
+        var turn = new StreamTurn(reply, Tr("촬영 예산", "Shoot budget"), StreamBudgetProgram());
+        QaBoardAiRunner.Shared.Script = turn.PlayAsync;
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            var run = await Task.Run(() => manager.Ai.Start(boardId, Tr("촬영 예산을 표와 차트로 정리해 줘", "Sum up the shoot budget in a table and charts")));
+
+            // 1: the reply growing in its bubble
+            await turn.Reached(StreamTurn.ReplyStop).WaitAsync(StreamWait);
+            await Task.Delay(StreamSettleMs);
+            var first = panel.DraftsForQa();
+            log.AppendLine($"stream 1, the reply growing: bubble \"{first.Reply}\" ({first.Reply.Length} of {reply.Length} characters), card drafts {first.Cards.Count}");
+            Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-stream-1-reply.png"));
+            turn.Resume(StreamTurn.ReplyStop);
+
+            // 2: the card half written, in dark and in light
+            await turn.Reached(StreamTurn.CardStop).WaitAsync(StreamWait);
+            await Task.Delay(StreamSettleMs);
+            var second = panel.DraftsForQa();
+            var draft = second.Cards.Count > 0 ? second.Cards[0] : null;
+            log.AppendLine($"stream 2, the card half written: card drafts {second.Cards.Count}, preview {draft?.IsPreview}, tables {(draft is null ? 0 : AllIn<LiveCardTable>(draft).Count())}, charts {(draft is null ? 0 : AllIn<LiveCardChart>(draft).Count())}, reply bubble \"{second.Reply}\" (stored as a line instead)");
+            Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-stream-2-card.png"));
+            Theme.Apply("light");
+            await Task.Delay(StreamSettleMs);
+            Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-stream-2-card-light.png"));
+            Theme.Apply("dark");
+            await Task.Delay(StreamSettleMs);
+
+            // on the team tab nothing is read while the card goes on; back on the AI tab it is drawn at once
+            state.SetChatOpen(true, BoardChatTab.Team);
+            int before = panel.DraftsForQa().Draws, pieces = turn.Pieces;
+            turn.Resume(StreamTurn.CardStop);
+            await Task.Delay(StreamSettleMs);
+            int hidden = panel.DraftsForQa().Draws - before, written = turn.Pieces - pieces;
+            state.SetChatOpen(true, BoardChatTab.Ai);
+            log.AppendLine($"stream, team tab: {written} pieces came, {hidden} draws; back on AI: {panel.DraftsForQa().Draws - before - hidden} draw at once");
+
+            // 3: the call answered, the turn over: the same bubble is the card
+            var done = await manager.Ai.WhenDone(run.RunId).WaitAsync(StreamWait);
+            clock.Stop();
+            await Task.Delay(StreamSettleMs);
+            var line = manager.Ai.ReadChat(boardId).LastOrDefault(m => m.AuthorId == BoardAiCoordinator.UiAuthorId);
+            string surfaceId = line?.Id[BoardAiCoordinator.UiMessagePrefix.Length..] ?? "";
+            var landed = panel.SurfaceViewForQa(surfaceId);
+            var end = panel.DraftsForQa();
+            log.AppendLine($"stream 3, landed: turn {done?.State}, answer {turn.Answer}");
+            log.AppendLine($"  surface {surfaceId}, line \"{panel.SurfaceForQa(surfaceId).Shape}\", the draft's view taken over {draft is not null && ReferenceEquals(landed, draft)}, preview {landed?.IsPreview}, tables {(landed is null ? 0 : AllIn<LiveCardTable>(landed).Count())}, charts {(landed is null ? 0 : AllIn<LiveCardChart>(landed).Count())}; drafts left {end.Cards.Count}, reply bubble \"{end.Reply}\"");
+            log.AppendLine($"  the script: {turn.Pieces} pieces, {end.Draws} draws of the drafts, {clock.ElapsedMilliseconds - turn.PausedMs} ms writing ({turn.PausedMs} ms held for the pictures)");
+            Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-stream-3-landed.png"));
+        }
+        catch (TimeoutException)
+        {
+            log.AppendLine($"stream: the scripted turn did not reach its next moment ({turn.Pieces} pieces played)");
+        }
+        finally
+        {
+            QaBoardAiRunner.Shared.Script = null;
+            turn.ResumeAll();
+            Theme.Apply(Settings.Current.Theme);
+            window.Close();
+        }
+    }
+
+    /// The chat card of the streaming scenes: a heading, a stacked bar, a three-column table and a grouped bar.
+    private static string StreamBudgetProgram()
+    {
+        string items = DataList(Tr("스튜디오", "Studio"), Tr("모델", "Model"), Tr("소품", "Props"), Tr("보정", "Retouch"), Tr("식비", "Meals"));
+        string states = DataList(Tr("확정", "Booked"), Tr("확정", "Booked"), Tr("견적 중", "Quoted"), Tr("확정", "Booked"), Tr("예상", "Estimated"));
+        string weeks = DataList(Tr("1주", "W1"), Tr("2주", "W2"), Tr("3주", "W3"), Tr("4주", "W4"));
+        return $"""
+            root = Stack([head, split, budget, spend])
+            head = TextContent({Q(Tr("봄 캠페인 촬영 예산", "Spring campaign shoot budget"))}, "large-heavy")
+            split = SingleStackedBarChart({items}, [120, 90, 45, 60, 25])
+            budget = Table([Col({Q(Tr("항목", "Item"))}, {items}), Col({Q(Tr("금액(만 원)", "Amount"))}, [120, 90, 45, 60, 25], "number"), Col({Q(Tr("상태", "State"))}, {states})])
+            spend = BarChart({weeks}, [Series({Q(Tr("계획", "Plan"))}, [80, 90, 100, 70]), Series({Q(Tr("집행", "Done"))}, [75, 98, 58, null])])
+            """;
+    }
+
+    /// One scripted board AI turn as a real runner reports it: the reply in pieces of a few characters and then whole,
+    /// then a board_ui call to the chat (its arguments in pieces, boardId, batchId, target and title before program),
+    /// made through the turn's own board MCP pipe as the CLI would. It holds at two moments until the scene took its
+    /// picture: the reply at three fifths, and the card's table at two of its three columns.
+    private sealed class StreamTurn(string reply, string title, string program)
+    {
+        public const int ReplyStop = 0, CardStop = 1;
+        private const int TextPiece = 3, JsonPiece = 6, PieceMs = 20, PipeConnectMs = 5000;
+        private const string CallId = "toolu_qa_stream";
+        private const string ThirdColumn = "Col(";
+
+        private readonly TaskCompletionSource[] reached = [new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously)];
+        private readonly TaskCompletionSource[] resume = [new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously)];
+        private readonly Stopwatch paused = new();
+
+        public int Pieces { get; private set; }
+
+        public long PausedMs => paused.ElapsedMilliseconds;
+
+        /// The pipe's answer to the call ("none" until it came).
+        public string Answer { get; private set; } = "none";
+
+        public Task Reached(int stop) => reached[stop].Task;
+
+        public void Resume(int stop) => resume[stop].TrySetResult();
+
+        public void ResumeAll()
+        {
+            foreach (var go in resume) go.TrySetResult();
+        }
+
+        public async Task<BoardAiRunResult> PlayAsync(BoardAiLaunch launch, Action<BoardAiEvent> emit, CancellationToken ct)
+        {
+            await Task.Yield();
+            int replyStop = reply.Length * 3 / 5;
+            for (int at = 0; at < reply.Length; at += TextPiece)
+            {
+                if (at >= replyStop) await Hold(ReplyStop, ct);
+                emit(new BoardAiTextDelta(reply.Substring(at, Math.Min(TextPiece, reply.Length - at))));
+                await Piece(ct);
+            }
+            emit(new BoardAiText(reply));
+
+            // the batch id the system prompt gives the agent: the launch's without the MCP's prefix
+            var args = new JsonObject
+            {
+                ["boardId"] = launch.BoardId,
+                ["batchId"] = launch.BatchId["mcp-".Length..],
+                ["target"] = BoardMcpUiCall.TargetChat,
+                ["title"] = title,
+                ["program"] = program,
+            };
+            string json = args.ToJsonString(QuoteOptions);
+            int cardStop = NthIndex(json, ThirdColumn, 3);
+            emit(new BoardAiToolStart(CallId, BoardMcpPolicy.UiTool));
+            for (int at = 0; at < json.Length; at += JsonPiece)
+            {
+                if (at >= cardStop) await Hold(CardStop, ct);
+                emit(new BoardAiToolInputDelta(CallId, json.Substring(at, Math.Min(JsonPiece, json.Length - at))));
+                await Piece(ct);
+            }
+            emit(new BoardAiToolCall(BoardMcpPolicy.UiTool));
+            emit(new BoardAiToolEnd(CallId));
+            Answer = await CallAsync(PipeOf(launch.McpConfigJson), BoardMcpPolicy.UiTool, args, ct);
+            return new BoardAiRunResult(true);
+        }
+
+        private async Task Piece(CancellationToken ct)
+        {
+            Pieces++;
+            await Task.Delay(PieceMs, ct);
+        }
+
+        /// Tells the scene the moment came and waits until it took its picture (once per moment).
+        private async Task Hold(int stop, CancellationToken ct)
+        {
+            if (reached[stop].Task.IsCompleted) return;
+            paused.Start();
+            reached[stop].TrySetResult();
+            await resume[stop].Task.WaitAsync(ct);
+            paused.Stop();
+        }
+
+        /// Where `part` occurs for the `n`th time (the text's end when it does not).
+        private static int NthIndex(string text, string part, int n)
+        {
+            int at = -1;
+            for (int i = 0; i < n; i++)
+            {
+                at = text.IndexOf(part, at + 1, StringComparison.Ordinal);
+                if (at < 0) return text.Length;
+            }
+            return at;
+        }
+
+        /// The pipe the turn's --mcp-config points its board relay at.
+        private static string PipeOf(string mcpConfig) =>
+            JsonNode.Parse(mcpConfig)?["mcpServers"]?[BoardAiCoordinator.ServerName]?["args"]?[1]?.GetValue<string>() ?? "";
+
+        /// One tools/call on the board MCP pipe, as the board relay sends it; the answer's line.
+        private static async Task<string> CallAsync(string pipeName, string tool, JsonObject arguments, CancellationToken ct)
+        {
+            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await pipe.ConnectAsync(PipeConnectMs, ct);
+            using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+            using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 4096, leaveOpen: true);
+            var request = new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 1,
+                ["method"] = "tools/call",
+                ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = arguments.DeepClone() },
+            };
+            await writer.WriteLineAsync(request.ToJsonString().AsMemory(), ct);
+            string answer = await reader.ReadLineAsync(ct) ?? "";
+            return answer.Contains("\"isError\":true", StringComparison.Ordinal) ? "refused: " + answer : "ok";
+        }
     }
 
     /// The bubble's Progress value as the session has it and the items' done flags as the chat surface's file keeps them.
