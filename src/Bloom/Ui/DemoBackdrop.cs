@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Bloom.Native;
+using Bloom.Ocr;
 
 namespace Bloom.Ui;
 
@@ -13,7 +14,6 @@ namespace Bloom.Ui;
 internal sealed class DemoBackdrop : Window
 {
     private readonly int? display;
-    private IntPtr mon;
 
     public DemoBackdrop(int? display)
     {
@@ -31,27 +31,18 @@ internal sealed class DemoBackdrop : Window
             IntPtr hwnd = new WindowInteropHelper(this).Handle;
             long ex = Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE).ToInt64();
             Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, new IntPtr(ex | Win32.WS_EX_NOACTIVATE | Win32.WS_EX_TOOLWINDOW)); // no focus, no Alt+Tab
-            Cover();
+            var info = new Win32.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Win32.MONITORINFO>() };
+            if (!Win32.GetMonitorInfo(Monitor(), ref info)) return;
+            var r = info.rcMonitor;
+            MonitorCover.Cover(this, new ScreenRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top), Win32.HWND_NOTOPMOST);
         };
-        DpiChanged += (_, _) => Cover(); // WPF resizes a window that lands on a monitor with another scale: put it back
     }
 
-    private void Cover()
+    /// The monitor to cover: `--display=N`'s, else the one under the mouse.
+    private IntPtr Monitor()
     {
-        IntPtr hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero) return;
-        if (mon == IntPtr.Zero) // picked once: a later DPI fix keeps the same monitor
-        {
-            if (display is { } d && Launcher.Monitors() is { Count: > 0 } mons) mon = d >= 1 && d <= mons.Count ? mons[d - 1] : mons.First();
-            else
-            {
-                Win32.GetCursorPos(out var p);
-                mon = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
-            }
-        }
-        var info = new Win32.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Win32.MONITORINFO>() };
-        if (!Win32.GetMonitorInfo(mon, ref info)) return;
-        var r = info.rcMonitor;
-        Win32.SetWindowPos(hwnd, Win32.HWND_NOTOPMOST, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, Win32.SWP_NOACTIVATE);
+        if (display is { } d && Launcher.Monitors() is { Count: > 0 } mons) return d >= 1 && d <= mons.Count ? mons[d - 1] : mons.First();
+        Win32.GetCursorPos(out var p);
+        return Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
     }
 }

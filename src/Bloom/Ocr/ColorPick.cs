@@ -220,12 +220,9 @@ internal static class ColorPick
         Show(); // the view and the keys as the last pick left them, before the window shows
         w.SourceInitialized += (_, _) =>
         {
-            IntPtr h = new WindowInteropHelper(w).Handle;
             Glass.ToolWindow(w);
-            Win32.SetWindowPos(h, Win32.HWND_TOPMOST, mon.X, mon.Y, mon.Width, mon.Height, Win32.SWP_NOACTIVATE);
+            MonitorCover.Cover(w, mon, Win32.HWND_TOPMOST); // held there on a monitor with another scale too
         };
-        // a monitor with another scale: WPF resizes the window by the scale ratio on the move, so cover the monitor again
-        w.DpiChanged += (_, _) => Win32.SetWindowPos(new WindowInteropHelper(w).Handle, Win32.HWND_TOPMOST, mon.X, mon.Y, mon.Width, mon.Height, Win32.SWP_NOACTIVATE);
         w.Loaded += (_, _) => Show();
         w.SizeChanged += (_, _) => Show(); // the window reached the monitor's size: place the magnifier again
         // closed some other way (Alt+F4): the pick ends too, or the picker would wait for it until Bloom quits
