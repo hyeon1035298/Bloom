@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.16.2
+
+- Bloom Lens: On monitors with different scaling, area selection, screen capture, and the color picker line up with the screen instead of appearing enlarged or shifted.
+
+### 한국어
+
+- Bloom Lens: 배율이 다른 모니터를 함께 써도 영역 선택, 화면 캡처, 컬러 피커가 커지거나 밀리지 않고 제자리에 나옵니다.
+
 ## 1.16.1
 
 [![On a shared Spring Campaign board, Mina's laser pointer circles a color token card while a join request from Joon appears at the top. Next, a message from Mina opens team chat and shows a notification card.](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.16.1/share-en.webp)](bloom://settings/shortcuts)
