@@ -2,6 +2,22 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.17.0
+
+[![Calculator appears in the launcher and gets pinned when dragged to the taskbar](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.17.0/pin-en.webp)](bloom://settings/launcher)
+
+- Search: Drag an app or exe file from search results to the taskbar to pin it. Drop it on the desktop to create a shortcut.
+- Bloom Lens: Turn on 'Save captures right away' in Settings to save captures straight to your chosen folder with one click of the Save button. Use 'Save As' when you want to pick a location.
+- Board: Bloom checks the signature of the Cloudflare connection file (cloudflared) every time you share a board and won't run it if the check fails. You can download the file again from the share window.
+
+### 한국어
+
+[![런처에서 계산기를 찾아 작업 표시줄로 끌어다 놓자 바로 고정되는 화면입니다](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.17.0/pin-ko.webp)](bloom://settings/launcher)
+
+- 검색: 검색 결과에서 앱이나 exe 파일을 작업 표시줄로 끌어다 놓으면 고정됩니다. 바탕 화면에 놓으면 바로 가기가 만들어집니다.
+- Bloom Lens: 설정에서 ‘캡처 바로 저장’을 켜면 저장 버튼 한 번으로 정한 폴더에 캡처를 바로 저장합니다. 위치를 직접 고르고 싶을 때는 ‘다른 이름으로 저장’을 누르면 됩니다.
+- 보드: 보드를 공유할 때마다 Cloudflare 연결 파일(cloudflared)의 서명을 확인하고, 올바르지 않으면 실행하지 않습니다. 공유 창에서 파일을 다시 받을 수 있습니다.
+
 ## 1.16.2
 
 - Bloom Lens: On monitors with different scaling, area selection, screen capture, and the color picker line up with the screen instead of appearing enlarged or shifted.

@@ -52,6 +52,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - 输入 `in 100 days` 或 `tokyo 3pm`，轻松推算日期和查看世界各地的时间。
 - 输入 `install vlc` 即可在 winget 和 Microsoft Store 中查找应用，经过确认后直接安装。
 - 通过 Ctrl+K › 设置快捷键，可以为常用的应用、文件夹、网站或窗口布局绑定专属的全局快捷键。
+- 将搜索结果中的应用或 `.exe` 文件拖到 Windows 任务栏，即可直接固定。
 
 ### AI 聊天
 
@@ -104,6 +105,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 <img src="docs/media/zh/lens.webp" alt="用 Bloom Lens 选中屏幕上的英文消息，并翻译成中文的卡片">
 
 - 按下 Bloom Lens（Ctrl+Alt+L）并用鼠标框选屏幕区域后，按数字键即可选择操作，`1` 提问、`2` 翻译、`3` 复制文字、`4` 实时翻译、`5` 固定在屏幕上、`6` 截图、`7` 调色板、`8` 屏幕录制、`9` Google 图片搜索。
+- 在设置 › 工具 › Bloom Lens 中开启“直接保存截图”并选好文件夹后，在截图界面点击保存按钮或按一下 Ctrl+S，就能直接存进该文件夹。
 - 最常用的翻译（Ctrl+Alt+T）和复制文字（Ctrl+Alt+O）还配有独立快捷键，按一下就能一步直达。
 - 用取色器点击屏幕上的任意颜色，即可查看 HEX、RGB、HSL 色值以及文字可读性（对比度）。
 - 调色板会从所选屏幕区域提取主要颜色，完全在这台电脑本地计算，不经过 AI。

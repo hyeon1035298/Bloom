@@ -52,6 +52,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - Calculate dates and check world times by typing phrases like `in 100 days` or `tokyo 3pm`.
 - Type `install vlc` to search winget and the Microsoft Store for an app and install it after confirming.
 - Use Ctrl+K › Set a shortcut to assign your own global keyboard shortcut to any frequently used app, folder, website, or window layout.
+- Drag an app or `.exe` file from search results to the Windows taskbar to pin it.
 
 ### AI chat
 
@@ -104,6 +105,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 <img src="docs/media/en/lens.webp" alt="A Japanese message on the screen picked with Bloom Lens and translated into English on a card">
 
 - Press Bloom Lens (Ctrl+Alt+L), drag to select a region of the screen, and press a number key to choose what to do, `1` ask, `2` translate, `3` copy text, `4` live translation, `5` pin on screen, `6` capture, `7` color palette, `8` screen recording, or `9` Google image search.
+- Turn on 'Save captures right away' and choose a folder in Settings › Tools › Bloom Lens so one click of the Save button or Ctrl+S saves a capture straight to that folder.
 - Frequently used actions—translate (Ctrl+Alt+T) and copy text (Ctrl+Alt+O)—also have their own direct shortcuts.
 - Use the color picker to sample any pixel on screen and see its HEX, RGB, and HSL values along with text contrast ratios.
 - The color palette extracts the dominant colors from the selected screen area, calculated locally on your PC without using AI.

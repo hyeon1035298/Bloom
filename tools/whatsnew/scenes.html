@@ -389,6 +389,24 @@ body { font-family: "Wanted Sans Variable", "Wanted Sans", "Pretendard", "Malgun
 .dw__plain { border-radius: calc(4 * var(--u)); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 calc(8 * var(--u)) calc(20 * var(--u)) rgba(0, 0, 0, 0.45); opacity: calc(1 - var(--dew, 0)); transform: translateY(calc(var(--dew, 0) * -4.26 * var(--u))); }
 .dw__dew { filter: drop-shadow(0 calc(6 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.5)); opacity: var(--dew, 0); transform: translateY(calc((1 - var(--dew, 0)) * 4.26 * var(--u))); }
 /* both move by the 9 px the default search line is taller (4.26 units here), so the rows stay on each other in the fade */
+/* ---------- pin: an app row dragged out of the launcher onto the Windows taskbar, where it stays ---------- */
+.pn__lch { left: calc(150 * var(--u)); top: calc(22 * var(--u)); width: calc(340 * var(--u)); gap: calc(8 * var(--u)); }
+.pn__lch .lch__search { font-size: calc(13 * var(--u)); color: #fafafa; }
+.pn__lch .lrow { height: calc(36 * var(--u)); font-size: calc(12.5 * var(--u)); }
+.pn__lch .lrow .end { color: #a1a1aa; font-size: calc(10.5 * var(--u)); }
+.pn__app { flex: none; display: grid; place-items: center; width: calc(24 * var(--u)); height: calc(24 * var(--u)); border-radius: calc(6 * var(--u)); background: linear-gradient(135deg, #f7f7f9, #babac0); color: #18181b; }
+.pn__app svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pn__ghost { position: absolute; z-index: 60; left: 0; top: 0; opacity: calc(0.9 * var(--on, 0)); filter: drop-shadow(0 calc(5 * var(--u)) calc(8 * var(--u)) rgba(0, 0, 0, 0.5)); transform: translate(calc(var(--gx, 0) * var(--u) - 50%), calc(var(--gy, 0) * var(--u) - 50%)) scale(calc(1 + 0.15 * var(--on, 0))); }
+.pn__bar { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; height: calc(42 * var(--u)); display: flex; align-items: center; justify-content: center; background: rgba(32, 32, 36, 0.96); border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.pn__bar .tile { width: calc(28 * var(--u)); height: calc(28 * var(--u)); margin: 0 calc(5 * var(--u)); }
+.pn__bar .tile img { width: calc(31 * var(--u)); height: calc(31 * var(--u)); }
+.pn__bar .tile.is-run::after { bottom: calc(-5 * var(--u)); }
+.pn__win { color: #e4e4e7; }
+.pn__win svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); fill: currentColor; stroke: none; }
+/* the place the new icon takes: the row of icons opens for it, then it lands */
+.pn__slot { flex: none; display: grid; place-items: center; overflow: visible; width: calc(38 * var(--room, 0) * var(--u)); height: calc(38 * var(--u)); }
+.pn__slot .pn__app { width: calc(25 * var(--u)); height: calc(25 * var(--u)); opacity: var(--in, 0); transform: translateY(calc((1 - var(--in, 0)) * -8 * var(--u))); }
+.pn__slot .pn__app svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
 </style>
 </head>
 <body>
@@ -1315,6 +1333,56 @@ scenes.dew = {
       const cx = [[0, home[0]], [0.4, home[0]], [1.3, P.cx + 4], [click + 0.35, P.cx + 4], [3.0, home[0]], [8.0, home[0]]];
       const cy = [[0, home[1]], [0.4, home[1]], [1.3, P.cy + 2], [click + 0.35, P.cy + 2], [3.0, home[1]], [8.0, home[1]]];
       point(cur, at(cx, t), at(cy, t), at([[0, 0], [click - 0.08, 0], [click, 1, 'none'], [click + 0.16, 0, 'out2']], t));
+    };
+  },
+};
+
+// The launcher has found an app; its row is dragged down onto the Windows taskbar. The icons make room, the app is
+// pinned there and the launcher closes. A fade, and the taskbar is as it was.
+const LPN = {
+  ko: { typed: '계산', app: '계산기', kind: '앱', head: '결과' },
+  en: { typed: 'calc', app: 'Calculator', kind: 'App', head: 'Results' },
+}[LANG];
+scenes.pin = {
+  dur: 7.0,
+  build(s) {
+    const calc = `<i class="pn__app"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M8.5 7h7v3h-7zM9 13h.01M12 13h.01M15 13h.01M9 16.5h.01M12 16.5h.01M15 16.5h.01"/></svg></i>`;
+    const tile = (name, run) => `<i class="tile${run ? ' is-run' : ''}"><img src="assets/${name}.svg" alt=""></i>`;
+    s.innerHTML = `<div class="desk"><div class="u win" ${box(34, 60, 190, 130)}></div><div class="u win" ${box(440, 40, 170, 150)}></div></div>
+      <div class="lch pn__lch glass">
+        <div class="lch__search">${ico('search')}<span>${LPN.typed}<i class="caret"></i></span></div>
+        <div class="lch__head">${LPN.head}</div>
+        <div class="lrow">${calc}<b>${LPN.app}</b><span class="end">${LPN.kind}</span></div>
+      </div>
+      <div class="pn__bar">
+        <i class="tile pn__win"><svg viewBox="0 0 24 24"><path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z"/></svg></i>
+        ${tile('document', true)}${tile('photo')}${tile('chat', true)}${tile('audio')}
+        <span class="pn__slot">${calc}</span>
+      </div>
+      <div class="pn__ghost">${calc}</div>${CURSOR}`;
+    const q = sel => s.querySelector(sel);
+    const cur = q('.cursor'), card = q('.lch'), line = q('.lrow'), slot = q('.pn__slot'), ghost = q('.pn__ghost'), caret = q('.caret');
+    const take = 1.3, over = 2.7, drop = 3.2;
+    let P;
+    const cardOn = [[0, 1], [drop, 1], [drop + 0.25, 0, 'in2'], [6.5, 0], [6.9, 1, 'out2'], [7.0, 1]];
+    const held = [[0, 0], [take + 0.1, 0], [take + 0.3, 1, 'out2'], [drop, 1], [drop + 0.15, 0, 'out2']];
+    const room = [[0, 0], [over - 0.3, 0], [over, 1, 'io2'], [6.0, 1], [6.4, 0, 'io2']];
+    const landed = [[0, 0], [drop, 0], [drop + 0.3, 1, 'out3'], [5.8, 1], [6.1, 0, 'in2']];
+    const press = [[0, 0], [take - 0.1, 0], [take, 1, 'none'], [drop, 1], [drop + 0.15, 0, 'out2']];
+    return t => {
+      if (!P) {
+        set(slot, { room: 1 }); // measured with its place open: where the icon lands
+        P = { icon: unitsOf(line.querySelector('.pn__app'), s), slot: unitsOf(slot, s) };
+      }
+      set(card, { card: at(cardOn, t) });
+      set(line, { sel: 1 });
+      set(caret, { blink: Math.floor(t / 0.5) % 2 === 0 ? 1 : 0 });
+      set(slot, { room: at(room, t), in: at(landed, t) });
+      const grab = P.icon.cx + 40;
+      const cx = at([[0, 420], [0.3, 420], [take - 0.2, grab], [take, grab], [over, P.slot.cx], [drop + 0.3, P.slot.cx], [4.4, 450], [6.2, 450], [7.0, 420]], t);
+      const cy = at([[0, 176], [0.3, 176], [take - 0.2, P.icon.cy], [take, P.icon.cy], [over, P.slot.cy], [drop + 0.3, P.slot.cy], [4.4, 170], [6.2, 170], [7.0, 176]], t);
+      set(ghost, { on: at(held, t), gx: cx, gy: cy });
+      point(cur, cx, cy, at(press, t));
     };
   },
 };

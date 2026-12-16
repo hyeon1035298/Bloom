@@ -114,5 +114,9 @@ case "$1" in
   for lang in ko en; do
     python "$here/slides.py" "$out/share-$lang.webp" "$BOARD_SHOTS/$lang/R-board-share.png" "$BOARD_SHOTS/$lang/R-board-chat.png" --size 1100x705
   done ;;
+1.17.0)
+  for lang in ko en; do
+    node "$here/capture.mjs" pin "$out/pin-$lang.webp" --lang $lang
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac
