@@ -395,9 +395,16 @@ internal sealed partial class Launcher
             RunAction(act);
         };
         if (item.MoveTo is not null) RowReorder.Attach(r, RefreshTo);
+        else if (item.DragPath is not null) RowDragOut.Attach(r, DraggedOut);
         rows.Add(r);
         QueueRenumber();
         return r;
+    }
+
+    /// A program's row was dropped elsewhere: done here, as after a run; a pinned launcher stays.
+    private void DraggedOut()
+    {
+        if (!Pinned) Dismiss();
     }
 
     private void Select(int index, bool bring = true)

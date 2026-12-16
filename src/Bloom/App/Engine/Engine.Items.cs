@@ -25,6 +25,7 @@ internal sealed partial class Engine
             Accessory = a.Source == "uwp" ? Tr("앱", "App") : a.Source == "url" ? Tr("바로 가기", "Shortcut") : Tr("앱", "App"),
             Icon = IconSpec.Shell(a.Path),
             Data = a,
+            DragPath = a.Source == "url" ? null : a.Path, // the taskbar holds programs, not web / Steam shortcuts
             AsFavorite = new Favorites.Entry { Id = a.Id, Kind = a.Source == "uwp" ? "uwp" : "app", Title = a.Name, Target = a.Path },
         };
         item.Run = () =>
@@ -176,6 +177,7 @@ internal sealed partial class Engine
             Accessory = info is null ? (folder ? Tr("폴더", "Folder") : Tr("파일", "File")) : Detail(info),
             Icon = IconSpec.Shell(folder ? path : path, iconKey),
             Data = path,
+            DragPath = ext == ".exe" ? path : null,
             AsFavorite = new Favorites.Entry { Id = id, Kind = folder ? "folder" : "file", Title = name, Subtitle = Short(dir), Target = path },
             ReadDetail = () => Search.Detail.ForPath(path, folder, size, modified),
         };

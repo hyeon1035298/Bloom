@@ -15,6 +15,16 @@ internal sealed partial class Launcher
     private void WireAttachments()
     {
         AllowDrop = true;
+        // a program dragged out of the list and let go over the launcher goes nowhere, the home's drop rows included
+        DragEventHandler own = (_, e) =>
+        {
+            if (!RowDragOut.Active) return;
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        };
+        PreviewDragEnter += own;
+        PreviewDragOver += own;
+        PreviewDrop += own;
         DragOver += (_, e) =>
         {
             e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;

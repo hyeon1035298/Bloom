@@ -16,9 +16,11 @@ namespace Bloom.Ui;
 /// pixels stays a click.
 internal static class RowReorder
 {
-    // how far a press moves before it is a drag (as the favorites strip); the band at the list's edges that scrolls it,
-    // and how far per tick
-    private const double Threshold = 6, EdgeBand = 28, ScrollStep = 14;
+    /// How far a press moves before it is a drag (as the favorites strip; RowDragOut too).
+    public const double Threshold = 6;
+
+    // the band at the list's edges that scrolls it, and how far per tick
+    private const double EdgeBand = 28, ScrollStep = 14;
 
     private static Drag? drag;
 
