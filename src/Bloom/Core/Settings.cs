@@ -118,6 +118,8 @@ internal sealed class Settings
     public string AskHotkey { get; set; } = "off"; // Bloom Lens straight to "AI에게 묻기"
     public string LiveHotkey { get; set; } = "off"; // Bloom Lens straight to live translation
     public string CaptureHotkey { get; set; } = "off"; // Bloom Lens straight to "캡처" (the picture to the clipboard)
+    public bool CaptureQuickSave { get; set; } // 캡처 바로 저장: 저장 writes into CaptureFolder at once, the file dialog moves to 다른 이름으로 저장
+    public string? CaptureFolder { get; set; } // … the folder; null = Windows' Screenshots (Core\CaptureFolder.cs)
     public string RecordHotkey { get; set; } = "off"; // 화면 녹화: pick an area to record; pressed again while recording, it stops
     // 화면 녹화 takes in what the PC plays (picked on its bar, kept); on at first. Stored under a new name: the old
     // "recordSystemAudio" was written as false into every settings file whether or not it was picked, so each one

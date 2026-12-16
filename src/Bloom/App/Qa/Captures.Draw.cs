@@ -19,7 +19,7 @@ internal static partial class Captures
         var shot = BitmapSource.Create(pw, ph, 96, 96, PixelFormats.Bgra32, null, px, pw * 4);
         string l = En ? "en" : "ko";
         Ocr.DrawLayer? last = null;
-        foreach (var (name, top) in new[] { ("d01-draw-bar", 90.0), ("d02-draw-bar-above", 330.0) })
+        foreach (var (name, top, quick) in new[] { ("d01-draw-bar", 90.0, false), ("d02-draw-bar-above", 330.0, false), ("d06-draw-bar-quicksave", 90.0, true) })
         {
             var canvas = new Canvas { Width = 900, Height = 480, Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x4A, 0x63)) };
             var sel = new Rect(120, top, pw, ph);
@@ -31,7 +31,7 @@ internal static partial class Captures
             Canvas.SetLeft(frame, sel.X);
             Canvas.SetTop(frame, sel.Y);
             canvas.Children.Add(frame);
-            var layer = new Ocr.DrawLayer(canvas, sel, new Size(900, 480), _ => { });
+            var layer = new Ocr.DrawLayer(canvas, sel, new Size(900, 480), _ => { }, Ocr.DrawPreferences.Capture() with { QuickSave = quick });
             layer.AddForQa("mark", 1, new Point(200, 38), new Point(330, 38));
             layer.AddForQa("pen", 0, new Point(16, 80), new Point(60, 66), new Point(200, 64), new Point(300, 76), new Point(230, 98), new Point(60, 96), new Point(20, 82));
             layer.AddShapeForQa("rect", 2, new Point(12, 12), new Point(160, 56));
@@ -55,10 +55,37 @@ internal static partial class Captures
         sw.Filter(Tr("캡처 저장본", "saved captures"));
         await Task.Delay(350);
         await sw.Dispatcher.InvokeAsync(() => sw.Capture(Path.Combine(dir, $"{l}-d04-settings-saved.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        await QuickSaveCheck(host, sw, dir, l, new LensShot(new Ocr.ScreenRect(0, 0, pw, ph), merged, host.LastLens!.Png, System.DateTime.Now));
         sw.Close();
         // 모두 삭제 empties the folder of this QA data dir (never the user's)
         int gone = host.ClearLensFiles();
         await File.WriteAllTextAsync(Path.Combine(dir, $"{l}-d05-cleared.txt"), $"deleted {gone}, left {Host.LensFiles().count}");
+    }
+
+    /// 캡처 바로 저장: its two settings rows (d07), then 저장 into a folder under `dir`: the Lens copy twice (the second gets
+    /// its own name), the pixels when that copy is gone, and a folder that can't be made. The files and the cards: d08.
+    private static async Task QuickSaveCheck(Host host, SettingsWindow sw, string dir, string l, LensShot shot)
+    {
+        var s = Core.Settings.Current;
+        string folder = Path.Combine(dir, l + "-saved");
+        (s.CaptureQuickSave, s.CaptureFolder) = (true, folder);
+        sw.Filter(Tr("캡처 바로 저장", "Save captures right away"));
+        await Task.Delay(350);
+        sw.Page("tools");
+        await Task.Delay(350);
+        await sw.Dispatcher.InvokeAsync(() => sw.Capture(Path.Combine(dir, $"{l}-d07-settings-quicksave.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var picture = BitmapSource.Create(shot.Rect.Width, shot.Rect.Height, 96, 96, PixelFormats.Bgra32, null, shot.Bgra, shot.Rect.Width * 4);
+        Notices.QaResults = new();
+        await host.SaveCapture(shot, picture, null);
+        await host.SaveCapture(shot, picture, null);
+        await host.SaveCapture(shot with { Png = Path.Combine(dir, "gone.png") }, picture, null);
+        s.CaptureFolder = Path.Combine(shot.Png, "not-a-folder");
+        await host.SaveCapture(shot, picture, null);
+        var lines = new System.Collections.Generic.List<string>(Notices.QaResults);
+        Notices.QaResults = null;
+        foreach (var f in new DirectoryInfo(folder).GetFiles()) lines.Add($"{f.Name} {f.Length}");
+        await File.WriteAllLinesAsync(Path.Combine(dir, $"{l}-d08-quicksave.txt"), lines);
+        (s.CaptureQuickSave, s.CaptureFolder) = (false, null);
     }
 
     private static void Png(BitmapSource picture, string file)

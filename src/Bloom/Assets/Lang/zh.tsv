@@ -3991,3 +3991,15 @@ Try saving to another location.	请换个位置重新保存。
 Board card	画板卡片
 Could not verify the Cloudflare signature on cloudflared, so it was not run. Download it again to share.	无法验证 cloudflared 文件的 Cloudflare 签名，因此未运行。重新下载后即可共享。
 Download again and share	重新下载并共享
+Save captures right away	直接保存截图
+The Save button or Ctrl+S saves straight to your chosen folder without asking. Press Ctrl+Shift+S to pick a location.	点击保存按钮或按 Ctrl+S 时不再询问，直接存到选定的文件夹。需要选择位置请按 Ctrl+Shift+S。
+Capture folder	截图保存文件夹
+Change folder	更改文件夹
+Choose a capture folder	选择截图保存文件夹
+Save Now	直接保存
+Save As…	另存为…
+Capture Saved	截图已保存
+Could not save the capture	无法保存截图
+Check the capture folder in Settings	请在设置中检查截图保存文件夹
+Open Settings	打开设置
+{0} × {1} · Press Ctrl+V to paste · Saved to {2}	{0} × {1} · 按 Ctrl+V 粘贴 · 已保存到 {2} 文件夹

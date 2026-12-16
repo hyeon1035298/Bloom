@@ -3991,3 +3991,15 @@ Try saving to another location.	別の場所に保存し直してください。
 Board card	ボードカード
 Could not verify the Cloudflare signature on cloudflared, so it was not run. Download it again to share.	cloudflared ファイルの Cloudflare 署名を確認できなかったため、実行しませんでした。共有するには再ダウンロードしてください。
 Download again and share	再ダウンロードして共有
+Save captures right away	キャプチャをすぐ保存
+The Save button or Ctrl+S saves straight to your chosen folder without asking. Press Ctrl+Shift+S to pick a location.	保存ボタンや Ctrl+S を押すと、確認なしで選んだフォルダーへすぐ保存します。保存先を選ぶときは Ctrl+Shift+S を押してください。
+Capture folder	キャプチャ保存フォルダー
+Change folder	フォルダーを変更
+Choose a capture folder	キャプチャを保存するフォルダー
+Save Now	すぐ保存
+Save As…	名前を付けて保存…
+Capture Saved	キャプチャを保存しました
+Could not save the capture	キャプチャを保存できませんでした
+Check the capture folder in Settings	設定でキャプチャ保存フォルダーを確認してください
+Open Settings	設定を開く
+{0} × {1} · Press Ctrl+V to paste · Saved to {2}	{0} × {1} · Ctrl+V で貼り付け · {2} フォルダーに保存済み

@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Bloom.App;
+using Bloom.Core;
 using Bloom.Native;
 using Bloom.Search;
 using Bloom.Ui;
@@ -113,7 +114,9 @@ internal sealed class PinWindow : Window
                     Copy();
                     break;
                 case Key.S when ctrl:
-                    Save();
+                    if (e.IsRepeat) break; // held down, a save without a dialog would write file after file
+                    if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) SaveAs();
+                    else Save();
                     break;
                 default:
                     return;
@@ -122,15 +125,21 @@ internal sealed class PinWindow : Window
         };
     }
 
-    private List<ActionItem> Actions() => new()
+    private List<ActionItem> Actions()
     {
-        new() { Title = Tr("그림 복사", "Copy Image"), Keys = "Ctrl+C", Glyph = G.Copy, Run = Copy },
-        new() { Title = Tr("그림 저장…", "Save Image…"), Keys = "Ctrl+S", Glyph = G.Document, Run = Save },
-        new() { Title = Tr("글자 읽어 복사", "Recognize & Copy Text"), Glyph = G.Page, Run = ReadText },
-        new() { Title = Tr("원래 크기로", "Restore Size"), Keys = "0", Glyph = G.Refresh, Run = () => { Resize(1); Opacity = 1; } },
-        new() { Title = "" },
-        new() { Title = Tr("닫기", "Close"), Keys = "Esc", Glyph = G.Close, Run = Close },
-    };
+        var items = new List<ActionItem> { new() { Title = Tr("그림 복사", "Copy Image"), Keys = "Ctrl+C", Glyph = G.Copy, Run = Copy } };
+        if (Settings.Current.CaptureQuickSave)
+        {
+            items.Add(new() { Title = Tr("바로 저장", "Save Now"), Keys = "Ctrl+S", Glyph = G.Save, Run = Save });
+            items.Add(new() { Title = Tr("다른 이름으로 저장…", "Save As…"), Keys = "Ctrl+Shift+S", Glyph = G.SaveAs, Run = SaveAs });
+        }
+        else items.Add(new() { Title = Tr("그림 저장…", "Save Image…"), Keys = "Ctrl+S", Glyph = G.Document, Run = Save });
+        items.Add(new() { Title = Tr("글자 읽어 복사", "Recognize & Copy Text"), Glyph = G.Page, Run = ReadText });
+        items.Add(new() { Title = Tr("원래 크기로", "Restore Size"), Keys = "0", Glyph = G.Refresh, Run = () => { Resize(1); Opacity = 1; } });
+        items.Add(new() { Title = "" });
+        items.Add(new() { Title = Tr("닫기", "Close"), Keys = "Esc", Glyph = G.Close, Run = Close });
+        return items;
+    }
 
     /// The size at `s` × the picked area (physical pixels), the top-left corner staying put.
     private void Resize(double s)
@@ -147,7 +156,9 @@ internal sealed class PinWindow : Window
 
     private void Copy() => Launch.CopyImage(picture, shot.Png);
 
-    private void Save() => Host.SavePicture(shot, picture, this);
+    private void Save() => _ = host.SaveCapture(shot, picture, this);
+
+    private void SaveAs() => Host.SavePicture(shot, picture, this);
 
     private async void ReadText()
     {

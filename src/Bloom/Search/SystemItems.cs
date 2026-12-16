@@ -171,6 +171,7 @@ internal static class G
     public const char Bell = '', Speed = '', Warning = '', Done = '', Code = '', Volume = '',
         Sync = '', Sliders = '', Gears = '', Clock = '', Screen = '', Bolt = '';
     public const char Stopwatch = '', Eyedrop = '', Pin = '', Camera = '', Attach = '';
+    public const char SaveAs = ''; // 화면 캡처's drawing bar: 다른 이름으로 저장, beside Save
     public const char Video = ''; // 화면 녹화
     public const char Download = '';
     public const char Move = '\uE7C2'; // 설정 > 알림: 직접 옮기기

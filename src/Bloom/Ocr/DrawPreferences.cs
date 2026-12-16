@@ -6,13 +6,14 @@ using Bloom.Ui;
 
 namespace Bloom.Ocr;
 
-/// Values copied on the caller thread; the drawing dispatcher never accesses mutable application settings.
-internal sealed record DrawPreferences(string Tool, int PenColor, int MarkColor, int PenSize, int MarkSize)
+/// Values copied on the caller thread; the drawing dispatcher never accesses mutable application settings. QuickSave
+/// (캡처 바로 저장) is only read here: the settings page changes it, so Save leaves it.
+internal sealed record DrawPreferences(string Tool, int PenColor, int MarkColor, int PenSize, int MarkSize, bool QuickSave = false)
 {
     public static DrawPreferences Capture()
     {
         var s = Settings.Current;
-        return new(s.DrawTool, s.DrawPenColor, s.DrawMarkColor, s.DrawPenSize, s.DrawMarkSize);
+        return new(s.DrawTool, s.DrawPenColor, s.DrawMarkColor, s.DrawPenSize, s.DrawMarkSize, s.CaptureQuickSave);
     }
 
     public void Save()

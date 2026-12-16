@@ -76,7 +76,7 @@ internal sealed partial class Host
         }
     }
 
-    /// One of the nine things to do with the last area (and 저장, from the capture's drawing bar).
+    /// One of the nine things to do with the last area (and 저장 and 다른 이름으로 저장, from the capture's drawing bar).
     public async Task LensDo(string kind)
     {
         if (LastLens is not { } l) return;
@@ -98,13 +98,17 @@ internal sealed partial class Host
                     return;
                 case "capture":
                     Window.Dismiss(); // back to the app it is pasted into
-                    Capture(l);
+                    await Capture(l);
                     return;
                 case "record":
                     Window.Dismiss();
                     Record(l.Rect);
                     return;
                 case "save":
+                    Window.Dismiss();
+                    await SaveCapture(l, Picture(l), null);
+                    return;
+                case "saveas":
                     Window.Dismiss();
                     SavePicture(l, Picture(l), null);
                     return;
@@ -190,15 +194,23 @@ internal sealed partial class Host
         return px;
     }
 
-    /// 캡처: the area as a picture on the clipboard (the bitmap + its PNG) and in the Screenshots folder, like Windows'
-    /// Snipping Tool, told by a corner card.
-    private static void Capture(LensShot l)
+    /// 캡처: the area as a picture on the clipboard (the bitmap + its PNG) and in the captures' folder (Screenshots, like
+    /// Windows' Snipping Tool, unless 캡처 바로 저장 has another), told by a corner card.
+    private static async Task Capture(LensShot l)
     {
-        bool ok = Launch.CopyImage(Picture(l), l.Png);
-        bool saved = SaveScreenshot(l);
-        Notices.Result(ok, "Bloom Lens", ok ? Tr("캡처 복사 완료", "Capture Copied") : Tr("클립보드에 복사하지 못했습니다. 다시 시도하세요.", "Could not copy to clipboard. Please try again."),
-            ok ? (saved ? Tr($"{l.Rect.Width} × {l.Rect.Height} · Ctrl+V로 붙여넣으세요 · 스크린샷 폴더에 저장됨", $"{l.Rect.Width} × {l.Rect.Height} · Press Ctrl+V to paste · Saved to Screenshots folder") : Tr($"{l.Rect.Width} × {l.Rect.Height} · Ctrl+V로 붙여넣으세요", $"{l.Rect.Width} × {l.Rect.Height} · Press Ctrl+V to paste")) : Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again"));
+        var picture = Picture(l);
+        bool ok = Launch.CopyImage(picture, l.Png);
+        string? saved = await SaveToFolder(l, picture);
+        var (w, h) = (l.Rect.Width, l.Rect.Height);
+        string detail = !ok ? Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again")
+            : saved is null ? Tr($"{w} × {h} · Ctrl+V로 붙여넣으세요", $"{w} × {h} · Press Ctrl+V to paste")
+            : Path.GetDirectoryName(saved) is { } dir && dir != Paths.Screenshots ? Tr($"{w} × {h} · Ctrl+V로 붙여넣으세요 · {FolderName(dir)} 폴더에 저장됨", $"{w} × {h} · Press Ctrl+V to paste · Saved to {FolderName(dir)}")
+            : Tr($"{w} × {h} · Ctrl+V로 붙여넣으세요 · 스크린샷 폴더에 저장됨", $"{w} × {h} · Press Ctrl+V to paste · Saved to Screenshots folder");
+        Notices.Result(ok, "Bloom Lens", ok ? Tr("캡처 복사 완료", "Capture Copied") : Tr("클립보드에 복사하지 못했습니다. 다시 시도하세요.", "Could not copy to clipboard. Please try again."), detail);
     }
+
+    /// A folder's own name; a drive's root has none and shows as it is ("D:\").
+    private static string FolderName(string dir) => Path.GetFileName(dir.TrimEnd('\\')) is { Length: > 0 } name ? name : dir;
 
     /// 구글 이미지 검색: Google Lens' results for the area, in the browser links open in, which sends the picture itself
     /// (the page ImageSearch writes; it goes after ImageSearch.PageKept). When the page can't be written or no browser
@@ -223,25 +235,60 @@ internal sealed partial class Host
             copied ? Tr("열린 Google 렌즈 페이지에 Ctrl+V로 붙여넣으세요", "Press Ctrl+V on the Google Lens page that opened") : Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again"));
     }
 
-    /// The capture's PNG copied into the user's Screenshots folder as "Bloom <date> <time>.png" (" (2)" … when that name
-    /// is taken). Never pruned: the folder is the user's.
-    private static bool SaveScreenshot(LensShot l)
+    /// The capture written into the captures' folder (CaptureFolder): its file, or null when it can't be written there.
+    /// Never pruned: the folder is the user's. Off this thread: a picked folder can be on a drive that wakes up first.
+    private static async Task<string?> SaveToFolder(LensShot l, BitmapSource picture)
     {
-        try
+        string dir = CaptureFolder.Current;
+        byte[]? png = File.Exists(l.Png) ? null : Encode(picture); // the Lens copy is a PNG already: no second encode
+        return await Task.Run(() =>
         {
-            string dir = Paths.Screenshots;
-            Directory.CreateDirectory(dir);
-            string name = "Bloom " + l.At.ToString("yyyy-MM-dd HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-            string file = Path.Combine(dir, name + ".png");
-            for (int i = 2; File.Exists(file); i++) file = Path.Combine(dir, $"{name} ({i}).png");
-            File.Copy(l.Png, file);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string file = CaptureFolder.FreeFile(dir, l.At);
+                if (png is null) File.Copy(l.Png, file);
+                else File.WriteAllBytes(file, png);
+                return file;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                Log.Error("screenshot save", e);
+                return null;
+            }
+        });
+    }
+
+    private static byte[] Encode(BitmapSource picture)
+    {
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(picture));
+        using var bytes = new MemoryStream();
+        enc.Save(bytes);
+        return bytes.ToArray();
+    }
+
+    /// 저장 (the capture's drawing bar, a pinned picture): into the captures' folder at once while 캡처 바로 저장 is on, with a
+    /// card that says where; else the file dialog.
+    public async Task SaveCapture(LensShot l, BitmapSource picture, System.Windows.Window? owner)
+    {
+        if (!Settings.Current.CaptureQuickSave)
         {
-            Log.Error("screenshot save", e);
-            return false;
+            SavePicture(l, picture, owner);
+            return;
         }
+        if (await SaveToFolder(l, picture) is not { } file)
+        {
+            Notices.Result(false, "Bloom Lens", Tr("캡처를 저장하지 못했습니다", "Could not save the capture"), Tr("설정에서 캡처 저장 폴더를 확인하세요", "Check the capture folder in Settings"),
+                Tr("설정 열기", "Open Settings"), () => OpenSettings("tools", Tr("캡처 저장 폴더", "Capture folder")));
+            return;
+        }
+        Notices.Done("Bloom Lens", Tr("캡처 저장 완료", "Capture Saved"), $"{l.Rect.Width} × {l.Rect.Height} · {FolderName(Path.GetDirectoryName(file)!)}",
+            new (string, Action)[]
+            {
+                (Tr("열기", "Open"), () => Launch.Open(file)),
+                (Tr("폴더에서 보기", "Show in folder"), () => Launch.Reveal(file)),
+            });
     }
 
     private static BitmapSource Picture(LensShot l)
@@ -257,22 +304,15 @@ internal sealed partial class Host
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            FileName = "Bloom " + l.At.ToString("yyyy-MM-dd HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".png",
+            FileName = CaptureFolder.FileName(l.At),
             Filter = "PNG|*.png",
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
         };
         if ((owner is null ? dlg.ShowDialog() : dlg.ShowDialog(owner)) != true) return;
         try
         {
-            if (File.Exists(l.Png))
-            {
-                File.Copy(l.Png, dlg.FileName, true); // already a PNG: no second encode
-                return;
-            }
-            var enc = new PngBitmapEncoder();
-            enc.Frames.Add(BitmapFrame.Create(picture));
-            using var fs = File.Create(dlg.FileName);
-            enc.Save(fs);
+            if (File.Exists(l.Png)) File.Copy(l.Png, dlg.FileName, true); // already a PNG: no second encode
+            else File.WriteAllBytes(dlg.FileName, Encode(picture));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

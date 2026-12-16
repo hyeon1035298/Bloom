@@ -43,7 +43,7 @@ internal sealed class DrawLayer
 
     /// Ink over `sel` (DIPs on `canvas`), the bar below it (above, or inside, when the screen ends), off the boxes in
     /// `keepOff` (the hint, the island) where one of those places is clear of them. `done` gets what to do with the
-    /// picture: capture (copy) · pin · ask · palette · save.
+    /// picture: capture (copy) · pin · ask · palette · save · saveas.
     public DrawLayer(Canvas canvas, Rect sel, Size room, Action<string> done,
         DrawPreferences? preferences = null, DrawTheme? theme = null, Action<DrawPreferences>? persist = null,
         IReadOnlyList<Rect>? keepOff = null)
@@ -114,7 +114,7 @@ internal sealed class DrawLayer
                 done("capture");
                 return true;
             case Key.S when ctrl:
-                done("save");
+                done((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? "saveas" : "save");
                 return true;
             case Key.Z when ctrl:
                 Step(undo, redo, true);
@@ -374,7 +374,12 @@ internal sealed class DrawLayer
         Button(row, G.Pin, null, Tr("화면에 고정", "Pin to Screen"), () => done("pin"));
         Hit(row, Theme.Sparkle(15, Dim), null, Tr("AI에게 묻기", "Ask AI"), () => done("ask")); // Bloom Lens' own words
         Button(row, G.Palette, null, Tr("컬러 팔레트 만들기 · 그린 내용 포함", "Create Color Palette · Including drawings"), () => done("palette"));
-        Button(row, G.Save, null, Tr("그림 저장…", "Save Image…") + " (Ctrl+S)", () => done("save"));
+        if (preferences.QuickSave)
+        {
+            Button(row, G.Save, null, Tr("바로 저장", "Save Now") + " (Ctrl+S)", () => done("save"));
+            Button(row, G.SaveAs, null, Tr("다른 이름으로 저장…", "Save As…") + " (Ctrl+Shift+S)", () => done("saveas"));
+        }
+        else Button(row, G.Save, null, Tr("그림 저장…", "Save Image…") + " (Ctrl+S)", () => done("save"));
         Button(row, G.Video, null, Tr("화면 녹화 · 이 영역을 영상으로 녹화합니다", "Record Screen · Record this area as a video"), () => done("record"));
         var copy = new SmoothBorder
         {

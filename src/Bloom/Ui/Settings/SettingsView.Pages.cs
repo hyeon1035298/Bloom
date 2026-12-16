@@ -310,6 +310,16 @@ internal sealed partial class SettingsView
         Build(lastFilter);
     }
 
+    /// 캡처 저장 폴더 (설정 › 도구 › Bloom Lens): the Windows folder picker, opened where captures go now.
+    private void PickCaptureFolder()
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Tr("캡처를 저장할 폴더", "Choose a capture folder"), InitialDirectory = CaptureFolder.Current };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        Settings.Current.CaptureFolder = dlg.FolderName;
+        Settings.Save();
+        Build(lastFilter);
+    }
+
     /// The saved captures' folder (설정 > 데이터).
     private static void OpenLensFolder()
     {
@@ -701,6 +711,12 @@ internal sealed partial class SettingsView
         Header("Bloom Lens", null, (Tr("단축키", "Shortcuts"), () => Go("shortcuts")));
         FeatureGate(filter, "lens");
         SwitchRow(Tr("읽은 글자 바로 복사", "Copy recognized text immediately"), Tr("끄면 런처에서 고른 뒤에 복사합니다", "When off, select in the launcher before copying"), s.OcrCopy, v => s.OcrCopy = v, filter);
+        SwitchRow(Tr("캡처 바로 저장", "Save captures right away"), Tr("저장 버튼이나 Ctrl+S를 누르면 묻지 않고 정한 폴더에 바로 저장합니다. 위치를 고르려면 Ctrl+Shift+S를 누르세요.", "The Save button or Ctrl+S saves straight to your chosen folder without asking. Press Ctrl+Shift+S to pick a location."), s.CaptureQuickSave, v =>
+        {
+            s.CaptureQuickSave = v;
+            RebuildSoon(); // the folder line shows only with it on
+        }, filter);
+        if (s.CaptureQuickSave) Add(Tr("캡처 저장 폴더", "Capture folder"), CaptureFolder.Current, RowButton(Tr("폴더 바꾸기", "Change folder"), PickCaptureFolder), PickCaptureFolder, null, filter);
         // Windows' recognizers matter only with its engine: the hint to install one, and what its language list says
         bool windowsOcr = s.OcrEngine == Ocr.Ocr.WindowsEngine;
         var langs = windowsOcr && collected is null ? Ocr.WinOcr.Languages() : [];
