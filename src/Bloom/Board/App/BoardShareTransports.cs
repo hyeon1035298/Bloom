@@ -11,7 +11,7 @@ internal enum BoardShareTransport
     /// Only this PC (http://127.0.0.1): a test, or a guest on the same machine.
     LocalOnly,
 
-    /// A Cloudflare quick tunnel (cloudflared, fetched and hash-checked on first use).
+    /// A Cloudflare quick tunnel (cloudflared, fetched on first use, its signature checked before every start).
     CloudflareTunnel,
 
     /// Tailscale Serve on the user's own tailnet (port 8443, the user's own :443 rules left alone).

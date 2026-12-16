@@ -75,9 +75,10 @@ internal static unsafe class EverythingSetup
         }
     }
 
-    /// The signer's simple name when WinVerifyTrust finds the file's Authenticode signature valid (no revocation look-up
-    /// over the network); null when it is unsigned, tampered with or can't be read.
-    public static string? SignedBy(string file)
+    /// The signer's simple name when WinVerifyTrust finds the file's Authenticode signature valid (no revocation look-up);
+    /// null when it is unsigned, tampered with or can't be read. Off the network unless `fetch`, which lets Windows get a
+    /// certificate of the chain this PC does not have yet.
+    public static string? SignedBy(string file, bool fetch = false)
     {
         var action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
         fixed (char* path = file)
@@ -91,7 +92,7 @@ internal static unsafe class EverythingSetup
                 UnionChoice = 1, // WTD_CHOICE_FILE
                 File = &info,
                 StateAction = 1, // WTD_STATEACTION_VERIFY
-                ProvFlags = 0x10 | 0x1000, // WTD_REVOCATION_CHECK_NONE | WTD_CACHE_ONLY_URL_RETRIEVAL
+                ProvFlags = 0x10u | (fetch ? 0u : 0x1000u), // WTD_REVOCATION_CHECK_NONE | WTD_CACHE_ONLY_URL_RETRIEVAL
             };
             try
             {

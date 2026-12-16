@@ -50,6 +50,9 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
     private TextBlock? copiedLabel;
     private string? copiedDefaultText;
     private string? lastError;
+    // the last start was refused because cloudflared.exe is not Cloudflare's: lastError comes with a button to get it again
+    private bool refetchOffered;
+    private SmoothBorder? refetchButton;
     // a share being started (공유 중지 cancels it) and one being stopped
     private CancellationTokenSource? startCts;
     private bool starting;
@@ -106,7 +109,9 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
             if (!string.IsNullOrEmpty(lastError))
             {
                 lastError = null;
+                refetchOffered = false;
                 errorText.Visibility = Visibility.Collapsed;
+                if (refetchButton is not null) refetchButton.Visibility = Visibility.Collapsed;
             }
         };
 
@@ -311,6 +316,14 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
             errorText.Margin = new Thickness(0, 0, 0, 10);
             errorText.Visibility = Visibility.Visible;
             body.Children.Add(errorText);
+            if (refetchOffered)
+            {
+                refetchButton = ActionButton.Make(Tr("다시 받고 공유 시작", "Download again and share"), ButtonTone.Plain, RefetchAndShare);
+                refetchButton.Margin = new Thickness(0, 0, 0, 10);
+                refetchButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+                if (refetchButton.Child is FrameworkElement refetchChild) refetchChild.HorizontalAlignment = HorizontalAlignment.Center;
+                body.Children.Add(refetchButton);
+            }
         }
 
         bool busy = starting || stopping;
@@ -596,6 +609,22 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
 
     private static SmoothBorder MakeRule() => new() { Height = 1, Background = Theme.P.Rule, Margin = new Thickness(0, 2, 0, 2) };
 
+    /// Cloudflare's own cloudflared in place of the refused one, then the share.
+    private void RefetchAndShare()
+    {
+        if (starting || stopping || disposed) return;
+        try
+        {
+            new TunnelRunner().Discard();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // still there: the start refuses it again and says so
+            Log.Write("[board] cloudflared not removed: " + e.GetType().Name);
+        }
+        StartShare();
+    }
+
     private async void StartShare()
     {
         if (starting || stopping || disposed) return;
@@ -628,6 +657,7 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         };
 
         lastError = null;
+        refetchOffered = false;
         startCancelled = false;
         starting = true;
         var cts = new CancellationTokenSource();
@@ -645,7 +675,12 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
             // Never log share links or secrets; log exception type only
             Log.Write("[board] share start failed: " + e.GetType().Name);
             if (!token.IsCancellationRequested)
-                lastError = Tr("보드 공유를 시작하지 못했습니다. 연결 방식 확인이 필요합니다.", "Could not start sharing. Check your connection option.");
+            {
+                refetchOffered = e is CloudflaredSignatureException;
+                lastError = refetchOffered
+                    ? Tr("cloudflared 파일의 Cloudflare 서명이 확인되지 않아 실행하지 않았습니다. 다시 받아야 공유할 수 있습니다.", "Could not verify the Cloudflare signature on cloudflared, so it was not run. Download it again to share.")
+                    : Tr("보드 공유를 시작하지 못했습니다. 연결 방식 확인이 필요합니다.", "Could not start sharing. Check your connection option.");
+            }
         }
         finally
         {

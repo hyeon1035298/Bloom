@@ -11,19 +11,24 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Ai;
 using Bloom.Core;
+using Bloom.WinKey;
 
 namespace Bloom.Board.Host;
 
 /// The share's way out: cloudflared's Quick Tunnel (no account, a random https://*.trycloudflare.com address). The
 /// cloudflared exe is fetched once from Cloudflare's official GitHub release, only when missing, and kept only when its
-/// SHA-256 matches the one the release publishes. The tunnel process runs in a kill-on-close job, so it ends with this
-/// object, with Stop, or with the host process however that ends.
+/// SHA-256 matches the one the release publishes. Every start checks Cloudflare's signature on the file first: it stays
+/// in the user's own folder, where any of their programs could have changed it since. The tunnel process runs in a
+/// kill-on-close job, so it ends with this object, with Stop, or with the host process however that ends.
 internal sealed class TunnelRunner : IAsyncDisposable
 {
     public const string AssetName = "cloudflared-windows-amd64.exe";
     public const string ReleaseApi = "https://api.github.com/repos/cloudflare/cloudflared/releases/latest";
     public const string DownloadPrefix = "https://github.com/cloudflare/cloudflared/releases/download/";
     public const long MaxDownloadBytes = 200L * 1024 * 1024;
+
+    /// The Authenticode signer (the certificate's simple name) of cloudflared's Windows releases.
+    public const string Signer = "Cloudflare, Inc.";
 
     private static readonly TimeSpan DefaultStartTimeout = TimeSpan.FromSeconds(45);
 
@@ -57,7 +62,8 @@ internal sealed class TunnelRunner : IAsyncDisposable
         }
     }
 
-    /// cloudflared.exe, downloaded and checked first when it is not there yet.
+    /// cloudflared.exe, downloaded and checked against its release first when it is not there yet. One that is there is
+    /// returned as it is: StartQuickTunnelAsync checks it right before running it.
     public async Task<string> EnsureCloudflaredAsync(IProgress<long>? progress, CancellationToken ct)
     {
         string path = CloudflaredPath;
@@ -116,6 +122,13 @@ internal sealed class TunnelRunner : IAsyncDisposable
         }
     }
 
+    /// Removes the kept cloudflared.exe, so the next EnsureCloudflaredAsync downloads it again.
+    public void Discard() => File.Delete(CloudflaredPath);
+
+    /// `file` carries Cloudflare's valid signature. Needs no network once Windows has the chain's certificates.
+    internal static bool IsCloudflares(string file) =>
+        (EverythingSetup.SignedBy(file) ?? EverythingSetup.SignedBy(file, fetch: true)) == Signer;
+
     /// The release's download address of AssetName and its SHA-256 (lowercase hex).
     private static async Task<(string Url, string Sha256)> ReleaseAssetAsync(HttpClient http, CancellationToken ct)
     {
@@ -173,6 +186,7 @@ internal sealed class TunnelRunner : IAsyncDisposable
     }
 
     /// Starts `cloudflared tunnel --url http://127.0.0.1:<port>` and gives its public https address once it prints it.
+    /// Throws CloudflaredSignatureException, with nothing run, when the file is not Cloudflare's.
     public async Task<Uri> StartQuickTunnelAsync(int localPort, TimeSpan? timeout, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(localPort, 1);
@@ -213,7 +227,14 @@ internal sealed class TunnelRunner : IAsyncDisposable
         p.Exited += (_, _) => found.TrySetException(new IOException("cloudflared ended before the tunnel was up."));
         try
         {
-            if (!ChildProcess.Launching(p.Start)) throw new IOException("cloudflared did not start.");
+            await Task.Run(() =>
+            {
+                // held so that nothing can write to, replace or remove the file between its check and its start
+                using var held = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (!IsCloudflares(exe)) throw new CloudflaredSignatureException(exe);
+                ct.ThrowIfCancellationRequested();
+                if (!ChildProcess.Launching(p.Start)) throw new IOException("cloudflared did not start.");
+            }, ct).ConfigureAwait(false);
         }
         catch
         {
