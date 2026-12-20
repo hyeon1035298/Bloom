@@ -90,13 +90,16 @@ internal sealed partial class ChatWindow : Window, IChatHost
         threadBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         threadBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         threadBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var names = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        // Measure the destination first so even a long title leaves the project selector reachable.
+        var names = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
         title.VerticalAlignment = where.VerticalAlignment = VerticalAlignment.Center;
         where.Margin = new Thickness(10, 1, 0, 0);
         titleBadge.Margin = new Thickness(8, 0, 0, 0);
-        names.Children.Add(title);
-        names.Children.Add(where);
+        DockPanel.SetDock(titleBadge, Dock.Right);
+        DockPanel.SetDock(where, Dock.Right);
         names.Children.Add(titleBadge);
+        names.Children.Add(where);
+        names.Children.Add(title);
         threadBar.Children.Add(names);
         Grid.SetColumn(tools, 1);
         threadBar.Children.Add(tools);
@@ -173,6 +176,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         host.Chats.GroupsChanged += OnSessions;
         host.Chats.UsageChanged += OnUsage;
         host.Chats.T3.ListChanged += OnT3List;
+        host.Chats.T3.ConnectionChanged += OnT3Connection;
         host.Chats.T3.Noted += OnT3Note;
         Notices.TurnsChanged += OnTurns;
         AiUsage.Updated += OnAccounts;
@@ -194,6 +198,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         UiStyle.Changed += OnStyle;
         LabStore.Changed += OnLabChanged;
         Core.Settings.Saved += OnSettingsSaved;
+        Core.Settings.Saved += OnT3Settings;
         StateChanged += (_, _) => KeepState();
         Closing += (_, e) =>
         {
@@ -202,9 +207,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
         };
         Closed += (_, _) =>
         {
+            t3Menu?.Cancel();
             CloseLab();
             LabStore.Changed -= OnLabChanged;
             Core.Settings.Saved -= OnSettingsSaved;
+            Core.Settings.Saved -= OnT3Settings;
             UiStyle.Changed -= OnStyle;
             host.Chats.CancelPreStart(thread);
             flush.Stop();
@@ -213,6 +220,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             host.Chats.GroupsChanged -= OnSessions;
             host.Chats.UsageChanged -= OnUsage;
             host.Chats.T3.ListChanged -= OnT3List;
+            host.Chats.T3.ConnectionChanged -= OnT3Connection;
             host.Chats.T3.Noted -= OnT3Note;
             host.Chats.T3.Watch(null, false, false);
             Notices.TurnsChanged -= OnTurns;
@@ -239,17 +247,20 @@ internal sealed partial class ChatWindow : Window, IChatHost
     }
 
     /// The conversation in the chat side's place, whichever side shows.
-    private void ShowThread(ChatThread t)
+    private void ShowThread(ChatThread t, bool removed = false)
     {
-        if (!ReferenceEquals(thread, t)) host.Chats.CancelPreStart(thread);
-        thread = t;
+        t3Menu?.Cancel();
+        if (!ReferenceEquals(thread, t))
+        {
+            var previous = thread;
+            host.Chats.CancelPreStart(previous);
+            thread = t;
+            SwitchInput(previous, removed);
+        }
         host.Chats.PreStart(t); // likely to send: its process starts now, unsent
         host.Chats.RefreshUsage(t); // a chat whose omp is running shows its numbers now, not after its next answer
-        if (files.Count > 0)
-        {
-            if (t.T3 is { ViewOnly: true }) files.Clear(); // an Antigravity thread takes nothing
-            ShowFiles(); // a T3 thread's limits on the chips
-        }
+        if (t.T3 is { ViewOnly: true }) files.Clear(); // an Antigravity thread takes nothing
+        ShowFiles(); // also remove the previous thread's chips
         WatchT3();
         chat.Show(t);
         Header();
@@ -264,7 +275,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
     {
         if (text is { Length: > 0 })
         {
-            // the composer is shared by every conversation: what was already typed there stays, the draft goes under it
+            // The quick chat's draft follows what was already typed in this conversation.
             input.Text = input.Text.Length > 0 ? input.Text + Environment.NewLine + text : text;
             input.CaretIndex = input.Text.Length;
         }
@@ -274,8 +285,12 @@ internal sealed partial class ChatWindow : Window, IChatHost
     /// Conversations were deleted (here or in the launcher): off the list, and if the open one went, the last one opens.
     public void Removed(IReadOnlyList<ChatThread> gone)
     {
-        foreach (var t in gone) marks.Remove(t);
-        if (gone.Contains(thread)) ShowThread(host.Chats.Latest ?? host.Chats.New());
+        foreach (var t in gone)
+        {
+            marks.Remove(t);
+            drafts.Remove(t);
+        }
+        if (gone.Contains(thread)) ShowThread(host.Chats.Latest ?? host.Chats.New(), removed: true);
         else BuildList();
     }
 
@@ -307,6 +322,28 @@ internal sealed partial class ChatWindow : Window, IChatHost
         string text = input.Text.Trim();
         if (text.Length == 0) text = ChatAttach.DefaultText(false, files.Count > 0);
         if (text.Length == 0) return;
+        if (IsT3Chat)
+        {
+            if (T3Chats.ReplyChanged(thread, ref typedFor))
+            {
+                ShowToast(T3Chats.QuestionChanged);
+                return;
+            }
+            if (files.Count > 0 && T3Chats.QuestionId(thread) is not null)
+            {
+                ShowToast(T3Chats.AnswerFirst);
+                return;
+            }
+            if (checkingSend) return;
+            if (T3Online == false) Header();
+            else _ = ConfirmT3Send(thread, text);
+            return;
+        }
+        SubmitChat(text);
+    }
+
+    private void SubmitChat(string text)
+    {
         var sending = files.ToList();
         files.Clear();
         ShowFiles();
@@ -316,7 +353,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
             _ = SendT3Files(thread, text, sending);
             return;
         }
-        host.Chats.Send(thread, text, files: sending);
+        var owner = thread;
+        host.Chats.Send(owner, text, files: sending, note: message =>
+        {
+            if (IsVisible && !labSide && ReferenceEquals(thread, owner)) ShowToast(message);
+        });
         chat.Show(thread);
         Header();
         BuildList();
@@ -334,16 +375,20 @@ internal sealed partial class ChatWindow : Window, IChatHost
     }
 
     /// Ctrl+Shift+M: the account and provider list at the foot of the list.
-    public void SwitchProvider() => OpenAccounts();
+    public void SwitchProvider()
+    {
+        if (IsT3Chat) PickModel();
+        else OpenAccounts();
+    }
 
     /// Ctrl+E: the model's levels in turn.
     public void CycleEffort()
     {
-        if (thread.T3 is not null) return;
+        if (IsT3Chat) { PickModel(); return; }
         string model = AiModels.Normalize(thread.Model);
         if (!AiModels.HasEffort(model)) return;
         Chats.SetEffort(thread, AiModels.Next(AiModels.Efforts(model), Chats.EffortOf(thread)));
-        ShowToast(Tr($"생각 수준: {AiModels.EffortName(Chats.EffortOf(thread))}", $"Thinking effort: {AiModels.EffortName(Chats.EffortOf(thread))}"));
+        ShowToast(Tr($"생각 수준: {T3ModelMenu.LevelName(Chats.EffortOf(thread))}", $"Thinking effort: {T3ModelMenu.LevelName(Chats.EffortOf(thread))}"));
         host.Chats.PreStart(thread);
         Header();
     }
@@ -371,8 +416,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
     // ── the conversation's bar: its name, its group, T3에서 이어 하기, 세션 종료, ⋯ ─────────────────
     private void Header()
     {
+        PaintChatFrame();
+        PaintT3Notice();
         PaintComposer();
         PaintAccount();
+        where.Visibility = IsT3Chat ? Visibility.Collapsed : Visibility.Visible;
         if (labSide)
         {
             LabHeader();
@@ -384,12 +432,14 @@ internal sealed partial class ChatWindow : Window, IChatHost
             return;
         }
         string group = host.Chats.GroupOf(thread)?.Name ?? "";
-        shownTitle = group + "\n" + NameOf(thread);
+        shownTitle = BloomTitleKey(thread);
         title.Text = NameOf(thread);
         where.Text = group;
-        titleBadge.Content = null;
+        titleBadge.Content = IsT3Chat ? T3Badge(thread) : null;
         tools.Children.Clear();
-        if (thread.Messages.Count > 0 && T3.Present)
+        if (IsT3Chat && thread is { SessionProvider: "t3", SessionId: { } id })
+            tools.Children.Add(OpenT3Button(id));
+        else if (!IsT3Chat && thread.Messages.Count > 0 && T3.Present)
         {
             var hand = GhostButton(G.NewWindow, Tr("T3에서 이어 하기", "Continue in T3"), () => StartHandoff());
             hand.ToolTip = Tr("이 대화를 담아 새 T3 스레드를 만듭니다", "Starts a new T3 thread with this chat");
@@ -422,6 +472,11 @@ internal sealed partial class ChatWindow : Window, IChatHost
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0, shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         // an open menu or list takes the keys
+        if (t3Menu is { IsOpen: true })
+        {
+            e.Handled = t3Menu.HandleKey(key, Keyboard.Modifiers);
+            return;
+        }
         if (menu.HandleKey(key) || picker.HandleKey(key) || accounts.HandleKey(key))
         {
             e.Handled = true;
@@ -473,6 +528,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             return;
         }
         int skipped = ChatAttach.Add(files, paths);
+        if (files.Count > 0) T3.HoldProject(thread);
         if (skipped > 0) ShowToast(ChatAttach.Skipped(skipped));
         ShowFiles();
         input.Focus();
@@ -502,15 +558,19 @@ internal sealed partial class ChatWindow : Window, IChatHost
     {
         chat.Show(t);
         var got = await T3.SendFiles(t, text, sending);
+        if (!ReferenceEquals(t, thread))
+        {
+            KeepRejected(t, got.Sent.How == "no-files" ? text : "", got.Rejected);
+            return;
+        }
         foreach (var (path, _) in got.Rejected)
             if (!files.Contains(path)) files.Add(path);
         if (got.Sent.How == "no-files")
         {
-            if (ReferenceEquals(t, thread) && input.Text.Length == 0) input.Text = text;
+            if (input.Text.Length == 0) input.Text = text;
             if (got.Rejected.Count > 0) ShowToast(T3Chats.RejectNote(got.Rejected[0].Why));
         }
         else if (got.Rejected.Count > 0) ShowToast(Tr($"파일 {got.Rejected.Count}개는 보내지 못했습니다", $"{got.Rejected.Count} files were not sent"));
-        if (!ReferenceEquals(t, thread)) return;
         ShowFiles();
         chat.Show(t);
         Header();
@@ -531,7 +591,8 @@ internal sealed partial class ChatWindow : Window, IChatHost
 
     /// What the gauge, the composer's chips, the list and the bar show of a conversation, as far as an update can change
     /// it. A streamed piece changes none of it, only the text drawn in the conversation.
-    private readonly record struct ThreadMark(int Messages, bool Busy, string Title, string? Group, string Model, string? Effort, bool Tidying);
+    private readonly record struct ThreadMark(int Messages, bool Busy, string Title, string? Group, string Model, string? Effort,
+        bool Tidying, string? Project, string? Session);
 
     private void OnUpdated(ChatThread t)
     {
@@ -563,7 +624,8 @@ internal sealed partial class ChatWindow : Window, IChatHost
             return;
         }
         if (open) chat.Update(t);
-        var mark = new ThreadMark(t.Messages.Count, t.Busy, t.Title, t.Group, t.Model, t.Effort, host.Chats.IsCompacting(t));
+        var mark = new ThreadMark(t.Messages.Count, t.Busy, t.Title, t.Group, t.Model, t.Effort, host.Chats.IsCompacting(t),
+            t.T3ProjectKey, t.SessionId);
         if (marks.TryGetValue(t, out var was) && was == mark) return;
         marks[t] = mark;
         if (open)
@@ -572,7 +634,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
             PaintComposer();
         }
         if (ListChanged()) BuildList();
-        if (open && shownTitle != (host.Chats.GroupOf(t)?.Name ?? "") + "\n" + NameOf(t)) Header();
+        if (open && shownTitle != BloomTitleKey(t)) Header();
     }
 
     private void OnSessions()
@@ -594,6 +656,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
         {
             if (!IsVisible) return;
             picker.Close();
+            t3Menu?.RefreshLocal();
             Header();
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
@@ -637,7 +700,7 @@ internal sealed partial class ChatWindow : Window, IChatHost
     }
 
     /// A button with no fill until hovered (T3에서 이어 하기, 세션 종료, 모두 종료): a glyph and its words, faint.
-    private static SmoothBorder GhostButton(char? glyph, string label, Action click)
+    private static SmoothBorder GhostButton(char? glyph, string label, Action click, double maxText = double.PositiveInfinity)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         if (glyph is { } c)
@@ -647,7 +710,9 @@ internal sealed partial class ChatWindow : Window, IChatHost
             g.Margin = new Thickness(0, 1, 7, 0);
             sp.Children.Add(g);
         }
-        sp.Children.Add(Theme.T(label, 12, Theme.P.TextDim, Theme.Regular, false));
+        var words = Theme.T(label, 12, Theme.P.TextDim, Theme.Regular, double.IsFinite(maxText));
+        words.MaxWidth = maxText;
+        sp.Children.Add(words);
         var b = new SmoothBorder
         {
             Height = 28,

@@ -25,6 +25,7 @@ internal static class AiUsage
     private static List<T3UsageInstance> linked = new(); // other PCs' instances as of the last pass (T3OtherPc)
     private static DispatcherTimer? timer;
     private static int busy;
+    private static int sourceRevision; // an old request stays old even after switching off and back on
     private static bool tried, again, againAll;
     private static bool? available;
 
@@ -131,6 +132,13 @@ internal static class AiUsage
         }
     }
 
+    /// A change to T3's connection also changes the source of limits. Don't start a poll for a disabled feature.
+    public static void SourceChanged()
+    {
+        Interlocked.Increment(ref sourceRevision);
+        if (timer is not null && (Wanted || Busy)) _ = Refresh();
+    }
+
     /// The interval picked in the settings, counted from now.
     public static void Schedule()
     {
@@ -194,7 +202,10 @@ internal static class AiUsage
         Restart();
         // the CLI lookups and T3's cache are disk work (a PATH entry on a lost network share can take seconds): on a pool
         // thread, their results used back here on the UI thread
+        int revision = Volatile.Read(ref sourceRevision);
+        bool viaT3 = T3Usage.On;
         var ((claudeCli, codexCli, agyCli), instances) = await Task.Run(() => (Find(), T3Usage.Read()));
+        if (revision != sourceRevision || viaT3 != T3Usage.On) return; // a new pass is queued; don't put the old source back on the cards
         available = claudeCli is not null || codexCli is not null || agyCli is not null; // installed or removed since the last look
         var now = DateTime.Now;
         var shown = AiAccounts.All.Where(a => !a.Hidden).ToList();
@@ -209,13 +220,14 @@ internal static class AiUsage
         foreach (var a in due) asked[a.Id] = now;
         Func<AiAccount, Task<UsageAccount?>>? claude = claudeCli is null ? null : a => ClaudeUsage.Ask(claudeCli, a);
         bool light = Settings.Current.ChatGptUsage == "light";
-        Func<AiAccount, Task<UsageAccount?>>? chatgpt = !light && codexCli is null ? null : a => AskChatGpt(a, codexCli, light);
+        Func<AiAccount, Task<UsageAccount?>>? chatgpt = !light && codexCli is null ? null : a => AskChatGpt(a, codexCli, light, revision);
         Func<AiAccount, Task<UsageAccount?>>? gemini = agyCli is null ? null : a => AntigravityUsage.Ask(agyCli, a);
-        var c = Task.Run(() => Each(due.Where(a => a.Kind == "claude").ToList(), claude));
-        var g = Task.Run(() => Each(due.Where(a => a.Kind == "chatgpt").ToList(), chatgpt));
-        var m = Task.Run(() => Each(due.Where(a => a.Kind == "gemini").ToList(), gemini));
+        var c = Task.Run(() => Each(due.Where(a => a.Kind == "claude").ToList(), claude, revision));
+        var g = Task.Run(() => Each(due.Where(a => a.Kind == "chatgpt").ToList(), chatgpt, revision));
+        var m = Task.Run(() => Each(due.Where(a => a.Kind == "gemini").ToList(), gemini, revision));
         var b = Task.Run(() => Balances()); // the API keys' balances beside them: one HTTPS request each, no CLI
-        if (await c | await g | await m | await b | fromT3.Count > 0 | linked.Count > 0) Fetched = DateTime.Now;
+        bool any = await c | await g | await m | await b;
+        if (revision == sourceRevision && (any || fromT3.Count > 0 || linked.Count > 0)) Fetched = DateTime.Now;
     }
 
     /// The accounts a pass asks: none T3 reports (`fromT3`); the default ones every pass, the added ones when `all` or
@@ -248,15 +260,15 @@ internal static class AiUsage
     /// If picked, the light way first; when it gives nothing (a token Bloom may not refresh ran out, the endpoint changed) Codex's
     /// own app-server, which refreshes its sign-in itself — not while tokens the light way refreshed still wait to be
     /// saved (CodexAuth.Unsaved), since Codex would send the spent refresh token.
-    private static async Task<UsageAccount?> AskChatGpt(AiAccount a, string? codexCli, bool light)
+    private static async Task<UsageAccount?> AskChatGpt(AiAccount a, string? codexCli, bool light, int revision)
     {
         if (light && await ChatGptLight.Ask(a) is { } answer) return answer;
-        return codexCli is null || CodexAuth.Unsaved(a.Home) ? null : await CodexUsage.Ask(codexCli, a);
+        return revision != Volatile.Read(ref sourceRevision) || codexCli is null || CodexAuth.Unsaved(a.Home) ? null : await CodexUsage.Ask(codexCli, a);
     }
 
     /// One account after another (a second CLI never runs beside the first); true when any answered. No CLI for the
     /// kind (`ask` null): nothing is asked and no account is called signed out.
-    private static async Task<bool> Each(List<AiAccount> accounts, Func<AiAccount, Task<UsageAccount?>>? ask)
+    private static async Task<bool> Each(List<AiAccount> accounts, Func<AiAccount, Task<UsageAccount?>>? ask, int revision)
     {
         if (ask is null) return false;
         bool any = false;
@@ -264,6 +276,7 @@ internal static class AiUsage
         {
             // a sign-in still waiting for its file runs in the folder: no CLI starts there on the old sign-in, and the
             // account is not called signed out (AiUsage.SignedIn asks it once the file is written, its terminal open or not)
+            if (revision != Volatile.Read(ref sourceRevision)) return false;
             if (UsageLogin.SigningIn(a)) continue;
             UsageAccount? r = null;
             if (AiAccounts.SignedIn(a))
@@ -278,7 +291,10 @@ internal static class AiUsage
                 }
             }
             // queued, not waited for, so the pool thread goes on; it still runs before the pass's end (queued after it)
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Done(a, r));
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (revision == sourceRevision) Done(a, r);
+            });
             any |= r is not null;
         }
         return any;

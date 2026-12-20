@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -79,8 +78,11 @@ internal sealed partial class ChatWindow
         var box = new Grid();
         box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        box.Children.Add(t3Notice);
+        Grid.SetRow(field, 1);
         box.Children.Add(field);
-        Grid.SetRow(toolsRow, 1);
+        Grid.SetRow(toolsRow, 2);
         box.Children.Add(toolsRow);
         var card = new SmoothBorder
         {
@@ -97,6 +99,12 @@ internal sealed partial class ChatWindow
 
         input.TextChanged += (_, _) =>
         {
+            if (input.Text.Length == 0) typedFor = null;
+            else if (typedFor is null)
+            {
+                typedFor = T3Chats.QuestionId(thread) ?? "";
+                T3.HoldProject(thread);
+            }
             inputHint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (input.Text.Length > 0) host.Chats.PreStart(thread); // typing: the process starts before Enter
             if (thread.T3 is not null) PaintComposer(); // ■ while empty, the send key once something is typed
@@ -131,54 +139,43 @@ internal sealed partial class ChatWindow
     private void PaintChips()
     {
         chips.Children.Clear();
-        if (thread.T3 is not null)
+        if (IsT3Chat)
         {
             T3Chips();
             return;
         }
         string model = AiModels.Normalize(thread.Model);
-        chips.Children.Add(Chip(AiModels.Name(model), ProviderLogo(model), "model", OpenModels, Tr("모델 (Ctrl+M)", "Model (Ctrl+M)")));
+        chips.Children.Add(Chip(AiModels.Name(model) + T3ModelMenu.SpeedLabel(thread), ProviderLogo(model), "model", OpenModels, Tr("모델 (Ctrl+M)", "Model (Ctrl+M)")));
         if (AiModels.HasEffort(model))
         {
             chips.Children.Add(ChipRule());
-            chips.Children.Add(Chip(AiModels.EffortName(Chats.EffortOf(thread)), null, "effort", OpenEfforts, Tr("생각 수준 (Ctrl+E)", "Thinking effort (Ctrl+E)")));
+            chips.Children.Add(Chip(T3ModelMenu.LevelName(Chats.EffortOf(thread)), null, "effort", OpenModels, Tr("생각 수준 (Ctrl+E)", "Thinking effort (Ctrl+E)")));
         }
     }
 
     private void OpenModels(FrameworkElement chip)
     {
-        if (thread.T3 is not null)
+        if (IsT3Chat)
         {
             OpenT3Models(chip);
             return;
         }
-        if (AiModels.IsT3(thread.Model))
+        if (t3Menu is { IsOpen: true }) { t3Menu.Cancel(); return; }
+        if (t3Menu?.Applying == true) return;
+        picker.Close();
+        var t = thread;
+        string side = ChatSides.KeyOf(t);
+        t3Menu = new T3ModelMenu(T3, t, quick: false,
+            () => IsVisible && ReferenceEquals(thread, t) && !IsT3Chat && side == ChatSides.KeyOf(t), ShowToast, Header, FocusComposer)
         {
-            OpenBloomT3Models(chip);
-            return;
-        }
-        string model = AiModels.Normalize(thread.Model);
-        var ids = ChatSides.Models(ChatSides.KeyOf(thread));
-        if (!ids.Contains(model)) ids.Insert(0, model);
-        var items = ids.Select(m => new PickerItem(AiModels.Name(m), Checked: m == model, Run: () =>
-        {
-            Chats.SetModel(thread, m);
-            host.Chats.PreStart(thread);
-            Header();
-        })).ToList();
-        picker.Open(items, chip, above: true);
-    }
-
-    private void OpenEfforts(FrameworkElement chip)
-    {
-        string model = AiModels.Normalize(thread.Model), now = Chats.EffortOf(thread);
-        var items = AiModels.Efforts(model).Select(e => new PickerItem(AiModels.EffortName(e), Checked: e == now, Run: () =>
-        {
-            Chats.SetEffort(thread, e);
-            host.Chats.PreStart(thread);
-            Header();
-        })).ToList();
-        picker.Open(items, chip, above: true);
+            ApplyLocal = (model, level, speed) =>
+            {
+                Chats.ChooseLocal(t, model, level, speed);
+                host.Chats.PreStart(t);
+            },
+        };
+        t3Menu.Ended += menu => { if (ReferenceEquals(t3Menu, menu)) t3Menu = null; };
+        _ = t3Menu.Open(chips);
     }
 
     /// A model's company logo in front of its name (Claude, ChatGPT); none for omp and API models.
@@ -204,6 +201,11 @@ internal sealed partial class ChatWindow
             sp.Children.Add(mark);
         }
         var t = Theme.T(label, 12, Theme.P.Text, Theme.Regular, false);
+        if (IsT3Chat)
+        {
+            t.MaxWidth = tag == "model" ? 150 : 86;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
         t.VerticalAlignment = VerticalAlignment.Center;
         sp.Children.Add(t);
         if (open is not null)
@@ -255,6 +257,7 @@ internal sealed partial class ChatWindow
             return;
         }
         bool t3 = thread.T3 is not null, stop = T3Stops;
+        PaintT3SendKey();
         sendIcon.Text = (stop ? G.Stop : SendArrow).ToString();
         sendIcon.FontSize = stop ? 11 : 13;
         sendKey.ToolTip = stop ? Tr("정지 (Esc)", "Stop (Esc)") : Tr("보내기 (Enter)", "Send (Enter)");

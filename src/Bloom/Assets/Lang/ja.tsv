@@ -59,6 +59,7 @@ Extra High	さらに高
 Max	最大
 Ultra	ウルトラ
 Fast	高速
+Fast mode is unavailable. Replying at standard speed.	Fast mode が使えないため、標準速度で回答します。
 API key	APIキー
 Default account	デフォルトアカウント
 Today	今日
@@ -2494,6 +2495,44 @@ Could not connect to T3. Make sure T3 Code is running.	T3 に接続できませ�
 Could not load threads from T3.	T3 のスレッドを読み込めませんでした。
 No threads in T3. Use + to start one.	T3にスレッドがありません。+ で新しく作成できます。
 T3 Projects	T3 プロジェクト
+Answer the question before sending files	質問に答えてからファイルを送信してください
+The question changed. Check your reply and send it again	質問が変わりました。回答を確認してからもう一度送信してください
+Turn on Task Notifications to see active tasks	「タスク通知」をオンにすると進行中のタスクが表示されます
+No active tasks	進行中のタスクはありません
+{0} waiting	待機中 {0} 件
+Could not find the window for this task	このタスクのウィンドウが見つかりません
+Check the project list again	プロジェクト一覧をもう一度確認してください
+Shows tasks awaiting approval or a reply first. Requires Task Notifications	承認や回答を待っているタスクを先に表示します。「タスク通知」をオンにしてください
+Select a project for a new chat. Press Ctrl+Enter to continue its recent chat	プロジェクトを選ぶと新しいチャットが開きます。Ctrl+Enter で最近のチャットを再開します
+Continue recent chat	最近のチャットを再開
+Continue	再開
+Open recent chat in T3	最近のチャットを T3 で開く
+Accounts connected to T3 Code show usage from T3	T3 Code に接続したアカウントでは、T3 から取得した使用量を表示します
+Bloom is in use while the connection is off. The choices below take effect when you reconnect	連携がオフの間は Bloom を使います。再び連携すると下の設定が反映されます
+New chats and Quick AI go to T3 Code. If disconnected, nothing is sent to another AI	新しいチャットとクイック AI は T3 Code を使います。接続が切れても他の AI には送信しません
+New chats and Quick AI use Bloom	新しいチャットとクイック AI は Bloom を使います
+Bloom skips duplicate notices for Claude Code tasks shown on a work card. If the card does not show the task, Bloom notifies you	作業カードに表示された Claude Code のタスクは重複して通知しません。表示されないときは Bloom が通知します
+Work cards can still appear when Bloom notifications are off	Bloom の通知がオフでも作業カードは表示されます
+To receive Claude Code approvals, turn on both Task Notifications and Approve from notification card	Claude Code の承認リクエストを受け取るには、「タスク通知」と「通知カードから承認」を両方オンにしてください
+If a work card cannot show an approval request, you can respond in a Bloom notification	作業カードに承認リクエストが表示されないときは、Bloom の通知から応答できます
+Claude Code approval requests appear in Bloom notifications	Claude Code の承認リクエストは Bloom の通知に表示されます
+Taskbar AI panel settings	タスクバー AI パネルの設定
+Select a session to see recent messages and the input box. Turn on T3 Code Connection to send to T3 chats	セッションを選ぶと最近の会話と入力欄が開きます。T3 のチャットに送信するには「T3 Code 連携」をオンにしてください
+Default for Bloom chats · Ctrl+M during chat	Bloom のチャットの既定値 · チャット中は Ctrl+M
+AI Usage is off on the taskbar, so the card opens the app	タスクバーの「AI 使用量」がオフのため、カードからアプリが開きます
+Turn on AI Usage in Taskbar Tray first	先に「タスクバートレイ」で「AI 使用量」をオンにしてください
+The chat panel cannot open while the session list is off	セッション一覧がオフの間はチャットパネルを開けません
+AI for Bloom	Bloom で使う AI
+Used for chats outside T3. Choose the T3 model in the chat window	T3 を使わないチャットに適用されます。T3 のモデルはチャット画面で選んでください
+Usage file export is off, so the card opens the app	使用量ファイルの出力がオフのため、カードからアプリが開きます
+Connected to T3	T3 に接続済み
+Checking the T3 connection	T3 への接続を確認中
+Disconnected from T3	T3 との接続が切断されました
+Cannot connect to T3.	T3 に接続できません。
+Reconnect	再接続
+Choose a T3 project	T3 プロジェクトを選択
+T3 Code connection is off.	T3 Code 連携がオフです。
+“Use T3 Code for AI chat” is off.	「AI チャットに T3 Code を使用」がオフです。
 New T3 thread (Ctrl+Shift+N)	新しい T3 スレッド (Ctrl+Shift+N)
 New thread in this project	このプロジェクトで新規スレッド
 Needs reply	返信待ち
@@ -3498,7 +3537,7 @@ Windows notifications	Windows 通知
 Show other apps' Windows notification banners as this card · Click to open Notification Center · Requires taskbar add-on PillTaskbar to be enabled	他のアプリの Windows 通知バナーの代わりにこのカードで表示 · クリックで Windows 通知センターを開く · タスクバーアドオン PillTaskbar がオンである必要があります
 Clicking a Claude Code or Codex card switches to its session window	Claude Code と Codex のカードをクリックすると、そのセッションウィンドウへ移動します
 Requires taskbar add-on PillTaskbar to be installed and enabled. Until then, clicking opens the app	タスクバーアドオン PillTaskbar をインストールしてオンにする必要があります。それまではアプリへ移動します
-Enable session list and AI chat for the usage bar in taskbar add-on settings. Until then, clicking opens the app	タスクバーアドオンの設定で使用量バーのセッション一覧と AI チャットをオンにする必要があります。それまではアプリへ移動します
+Turn on the session list and chat panel in Taskbar AI panel. Until then, clicking opens the app	「タスクバー AI パネル」でセッション一覧とチャットパネルをオンにしてください。それまではクリックするとアプリが開きます
 Opens that session's chat in the taskbar usage popup	そのセッションのチャットをタスクバーの使用量ポップアップで開きます
 Version, updates, and help	バージョン、アップデート、ヘルプ
 Version	バージョン

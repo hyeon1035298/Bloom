@@ -37,6 +37,8 @@ internal sealed partial class SettingsView
         if (addon.Schema is not { } schema || addon.Values is not { } v) return;
         string id = addon.Id;
         easyAddon = id;
+        if (id == App.RunCardProtocol.PipeKind && schema["card.approvals"] is not null && collected is null)
+            ApprovalRoute(v.Bool("card.approvals"), filter);
         var order = schema.Order.ToList();
         var groups = schema.Groups.Select((g, i) => (g, at: order.IndexOf(g.Id) is var o and >= 0 ? o : order.Count + i)).OrderBy(x => x.at).Select(x => x.g);
         foreach (var group in groups)

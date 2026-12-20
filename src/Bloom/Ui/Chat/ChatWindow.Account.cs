@@ -47,10 +47,11 @@ internal sealed partial class ChatWindow
         string name, sub;
         FrameworkElement mark;
         (double Left, DateTime? Resets, string? Plan)? usage = null;
-        if (thread.T3 is not null)
+        if (IsT3Chat)
         {
-            name = "T3 · " + AiModels.Name(thread.Model);
-            sub = AiModels.T3Parts(thread.Model) is { } t3p && T3.Catalog?.Instance(t3p.Instance)?.Name is { Length: > 0 } t3name ? "T3 · " + t3name : Tr("T3가 정한 계정", "Account chosen in T3");
+            name = AiModels.T3Parts(thread.Model) is { } t3p ? "T3   " + (T3.Catalog?.Instance(t3p.Instance)?.Name ?? t3p.Instance) : "T3";
+            sub = Tr("T3가 정한 계정", "Account chosen in T3");
+            chip.ToolTip = name + "\n" + T3.ModelLabel(thread.Model) + "\n" + sub;
             mark = PickerMenu.Mark(AiModels.T3Parts(thread.Model) is { } p ? T3Logo(p.Model) : null, "T3");
         }
         else
@@ -65,7 +66,7 @@ internal sealed partial class ChatWindow
         top.Children.Add(mark);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 8, 0) };
         words.Children.Add(Theme.T(name, 13, thread.T3 is null ? Theme.P.Text : Theme.P.TextDim, Theme.Regular));
-        words.Children.Add(Theme.T(sub, 11, Theme.P.TextFaint));
+        if (!IsT3Chat) words.Children.Add(Theme.T(sub, 11, Theme.P.TextFaint));
         Grid.SetColumn(words, 1);
         top.Children.Add(words);
         int live = host.Chats.Threads.Count(host.Chats.IsLive);
@@ -99,7 +100,7 @@ internal sealed partial class ChatWindow
             col.Children.Add(legend);
         }
         chip.Child = col;
-        chip.ToolTip = Tr("계정 바꾸기 (Ctrl+Shift+M)", "Switch account (Ctrl+Shift+M)");
+        chip.ToolTip ??= Tr("계정 바꾸기 (Ctrl+Shift+M)", "Switch account (Ctrl+Shift+M)");
         chip.MouseEnter += (_, _) => chip.Background = Theme.P.Hover;
         chip.MouseLeave += (_, _) =>
         {
@@ -114,19 +115,20 @@ internal sealed partial class ChatWindow
         accountHost.Content = chip;
     }
 
-    /// The account list over the chip (Ctrl+Shift+M); with T3 there, T3's accounts last (read from T3 the first time).
+    /// The account list over the chip (Ctrl+Shift+M); currently available T3 accounts come last.
     private async void OpenAccounts()
     {
         if (accountChip is null) return;
         picker.Close();
         menu.Close();
-        if (T3.Present && T3.Catalog is null)
+        bool includeT3 = T3.Present;
+        if (includeT3)
         {
             var before = thread;
-            await T3.Capabilities();
+            includeT3 = await T3.Capabilities(fresh: true) is not null;
             if (!ReferenceEquals(before, thread) || accounts.IsOpen) return;
         }
-        string now = thread.T3 is null ? ChatSides.KeyOf(thread) : "";
+        string now = IsT3Chat ? "" : ChatSides.KeyOf(thread);
         var items = new List<PickerItem>();
         string? section = null;
         foreach (var side in ChatSides.All())
@@ -142,7 +144,7 @@ internal sealed partial class ChatWindow
                 Checked: s.Key == now, Dim: !s.Usable,
                 Run: () => PickSide(s)));
         }
-        if (T3.Present) AddT3Sides(items);
+        if (includeT3) AddT3Sides(items);
         accountChip.Background = Theme.P.Hover;
         accounts.Open(items, accountChip, above: true, SessionsLine());
     }
@@ -167,38 +169,21 @@ internal sealed partial class ChatWindow
         ShowToast(Tr($"{side.Title} 사용 중", $"Using {side.Title}"));
     }
 
-    /// T3's accounts (its provider instances that are on, never Antigravity's), each with the model a new thread on it
-    /// starts with: the first T3Chats.Models names for it (the project's, the one last picked, a recent thread's), else
-    /// the first T3 lists for it. Without T3's catalog, the instances those models name.
-    private List<(string Instance, string Name, string Model)> T3Sides()
-    {
-        var models = T3.Models();
-        string? InstanceOf(string m) => AiModels.T3Parts(m) is { } p ? p.Instance : null;
-        var instances = T3.Catalog is { } c ? c.Providers.Where(p => p.Enabled).Select(p => p.Instance) : models.Select(InstanceOf).OfType<string>().Distinct();
-        var list = new List<(string, string, string)>();
-        foreach (string i in instances)
-        {
-            if (T3Threads.AntigravityInstance(i)) continue;
-            string? model = models.Find(m => InstanceOf(m) == i) ?? (T3.Catalog?.Instance(i)?.Models.FirstOrDefault() is { } first ? AiModels.T3(i, first.Id) : null);
-            if (model is null) continue;
-            list.Add((i, T3.Catalog?.Instance(i)?.Name is { Length: > 0 } name ? name : i, model));
-        }
-        return list;
-    }
-
+    /// Each account starts with a model in its own advertised list. Never infer accounts from chat history.
     private void AddT3Sides(List<PickerItem> items)
     {
-        var sides = T3Sides();
-        if (sides.Count == 0) return;
+        var sides = T3.Catalog?.Providers.Where(p => p.Selectable && p.Models.Count > 0).ToList();
+        if (sides is null || sides.Count == 0) return;
         items.Add(PickerItem.Section("T3"));
-        string? now = thread.T3 is not null && AiModels.T3Parts(thread.Model) is { } p ? p.Instance : null;
-        foreach (var (instance, name, model) in sides)
+        string? now = IsT3Chat && AiModels.T3Parts(thread.Model) is { } p ? p.Instance : null;
+        foreach (var side in sides)
         {
-            string logo = AiModels.T3Parts(model)?.Model ?? "";
-            items.Add(new PickerItem(name, AiModels.Name(model),
-                Lead: () => PickerMenu.Mark(T3Logo(logo), name),
-                Checked: instance == now,
-                Run: () => PickT3Side(name, model)));
+            var first = side.Models[0];
+            string model = AiModels.T3(side.Instance, first.Id);
+            items.Add(new PickerItem(side.Name, first.Name,
+                Lead: () => PickerMenu.Mark(T3Logo(first.Id), side.Name),
+                Checked: side.Instance == now,
+                Run: () => PickT3Side(side.Name, model)));
         }
     }
 

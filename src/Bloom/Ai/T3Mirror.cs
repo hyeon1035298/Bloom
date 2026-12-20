@@ -18,11 +18,32 @@ internal sealed class T3Mirror
     internal const int MaxToolLines = 8;
 
     public int Count => items.Count;
+    public string? ReplyCursor(bool includePrompt) => items.Values.Where(i => i.Status == "completed" &&
+        (i.Type == "assistant_message" || includePrompt && i.Type == "user_message")).MaxBy(i => i.Position)?.Id;
 
     public void Take(IEnumerable<T3Item> page)
     {
         // a tool call or a note is kept as what its line reads (Named), not its whole text: the chat shows no more of it
         foreach (var i in page) items[i.Id] = Kind(i.Type) is Part.Tool or Part.Other ? i with { Text = "", Title = Named(i) } : i;
+    }
+
+    /// A stream may overlap a newer MCP read. Accept only identical overlap, with no gaps. A whole batch either
+    /// extends one open answer or is left for the next read. The position and completion state belong to MCP.
+    public bool TryAppend(IReadOnlyList<T3Update> batch)
+    {
+        if (batch.Count == 0 || !items.TryGetValue(batch[0].ItemId, out var item) ||
+            item.Type != "assistant_message" || item.Done || item.Truncated) return false;
+        string text = item.Text;
+        foreach (var change in batch)
+        {
+            if (change.ItemId != item.Id || change.Offset < 0 || change.Offset > text.Length ||
+                change.Chunk.Length > T3Chats.MaxChars - change.Offset) return false;
+            int overlap = Math.Min(text.Length - change.Offset, change.Chunk.Length);
+            if (!text.AsSpan(change.Offset, overlap).SequenceEqual(change.Chunk.AsSpan(0, overlap))) return false;
+            if (overlap < change.Chunk.Length) text = string.Concat(text, change.Chunk.AsSpan(overlap));
+        }
+        items[item.Id] = item with { Text = text };
+        return true;
     }
 
     /// The last position read; null before anything is.
@@ -58,7 +79,7 @@ internal sealed class T3Mirror
                     break;
                 case Part.Words:
                     answer ??= Add(list);
-                    string words = Whole(item);
+                    string words = running && !item.Done ? item.Text : Whole(item);
                     if (words.Length == 0) break;
                     answer.Text = answer.Text.Length == 0 ? words : answer.Text.TrimEnd() + "\n\n" + words;
                     thinking = false;

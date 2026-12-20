@@ -59,6 +59,7 @@ Extra High	更高
 Max	最高
 Ultra	极高
 Fast	快速
+Fast mode is unavailable. Replying at standard speed.	Fast mode 不可用，将以标准速度回复。
 API key	API 密钥
 Default account	默认账户
 Today	今天
@@ -2494,6 +2495,44 @@ Could not connect to T3. Make sure T3 Code is running.	无法连接到 T3。请�
 Could not load threads from T3.	无法读取 T3 线程。
 No threads in T3. Use + to start one.	T3 中还没有线程。点击 + 新建一个。
 T3 Projects	T3 项目
+Answer the question before sending files	请先回答问题，再发送文件
+The question changed. Check your reply and send it again	问题已更改。请核对回答后重新发送
+Turn on Task Notifications to see active tasks	开启“任务通知”即可查看进行中的任务
+No active tasks	暂无进行中的任务
+{0} waiting	{0} 项待处理
+Could not find the window for this task	找不到此任务的窗口
+Check the project list again	请重新查看项目列表
+Shows tasks awaiting approval or a reply first. Requires Task Notifications	优先显示等待批准或回答的任务。需开启“任务通知”
+Select a project for a new chat. Press Ctrl+Enter to continue its recent chat	选择项目可新建对话。按 Ctrl+Enter 继续最近的对话
+Continue recent chat	继续最近的对话
+Continue	继续
+Open recent chat in T3	在 T3 中打开最近的对话
+Accounts connected to T3 Code show usage from T3	已连接到 T3 Code 的账号会显示 T3 提供的用量
+Bloom is in use while the connection is off. The choices below take effect when you reconnect	连接关闭时使用 Bloom。重新连接后，下方的设置将生效
+New chats and Quick AI go to T3 Code. If disconnected, nothing is sent to another AI	新对话和快速 AI 使用 T3 Code。断开连接后不会转发给其他 AI
+New chats and Quick AI use Bloom	新对话和快速 AI 使用 Bloom
+Bloom skips duplicate notices for Claude Code tasks shown on a work card. If the card does not show the task, Bloom notifies you	工作卡片上已显示的 Claude Code 任务不会重复通知。卡片未显示时由 Bloom 通知
+Work cards can still appear when Bloom notifications are off	即使关闭 Bloom 通知，工作卡片仍可显示
+To receive Claude Code approvals, turn on both Task Notifications and Approve from notification card	要接收 Claude Code 的批准请求，请同时开启“任务通知”和“在通知卡片中批准”
+If a work card cannot show an approval request, you can respond in a Bloom notification	工作卡片无法显示批准请求时，可在 Bloom 通知中回复
+Claude Code approval requests appear in Bloom notifications	Claude Code 的批准请求将显示在 Bloom 通知中
+Taskbar AI panel settings	任务栏 AI 面板设置
+Select a session to see recent messages and the input box. Turn on T3 Code Connection to send to T3 chats	选择会话即可查看最近的消息和输入框。要向 T3 对话发送消息，请开启“连接 T3 Code”
+Default for Bloom chats · Ctrl+M during chat	Bloom 对话的默认值 · 对话中按 Ctrl+M
+AI Usage is off on the taskbar, so the card opens the app	任务栏的“AI 用量”已关闭，点击卡片将打开应用
+Turn on AI Usage in Taskbar Tray first	请先在“任务栏托盘”中开启“AI 用量”
+The chat panel cannot open while the session list is off	关闭会话列表后无法打开聊天面板
+AI for Bloom	Bloom 使用的 AI
+Used for chats outside T3. Choose the T3 model in the chat window	适用于不使用 T3 的对话。请在聊天窗口中选择 T3 模型
+Usage file export is off, so the card opens the app	已关闭用量文件导出，点击卡片将打开应用
+Connected to T3	已连接到 T3
+Checking the T3 connection	正在检查 T3 连接
+Disconnected from T3	与 T3 的连接已断开
+Cannot connect to T3.	无法连接到 T3。
+Reconnect	重新连接
+Choose a T3 project	选择 T3 项目
+T3 Code connection is off.	“连接 T3 Code”已关闭。
+“Use T3 Code for AI chat” is off.	“AI 聊天使用 T3 Code”已关闭。
 New T3 thread (Ctrl+Shift+N)	新建 T3 线程 (Ctrl+Shift+N)
 New thread in this project	在此项目中新建线程
 Needs reply	等待回复
@@ -3498,7 +3537,7 @@ Windows notifications	Windows 通知
 Show other apps' Windows notification banners as this card · Click to open Notification Center · Requires taskbar add-on PillTaskbar to be enabled	用此卡片替代其他应用的 Windows 通知横幅 · 点击打开 Windows 通知中心 · 需开启任务栏扩展 PillTaskbar
 Clicking a Claude Code or Codex card switches to its session window	点击 Claude Code 和 Codex 卡片将跳转到对应的会话窗口
 Requires taskbar add-on PillTaskbar to be installed and enabled. Until then, clicking opens the app	需安装并开启任务栏扩展 PillTaskbar 才能使用。在此之前点击将跳转到应用
-Enable session list and AI chat for the usage bar in taskbar add-on settings. Until then, clicking opens the app	需在任务栏扩展设置中开启用量条的会话列表和 AI 聊天。在此之前点击将跳转到应用
+Turn on the session list and chat panel in Taskbar AI panel. Until then, clicking opens the app	请在“任务栏 AI 面板”中同时开启会话列表和聊天面板。在此之前，点击将打开应用
 Opens that session's chat in the taskbar usage popup	在任务栏用量弹窗中打开该会话的聊天
 Version, updates, and help	版本、更新与帮助
 Version	版本

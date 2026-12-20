@@ -408,7 +408,7 @@ internal static class Program
             // on 설정 or quit (the launcher not made yet: show and 설정 do nothing, quit just ends)
             Listen(id + ".Show", () =>
             {
-                if (host.Window is { IsVisible: true, IsActive: true } && opened is { ElapsedMilliseconds: < OwnOpeningGraceMs }) return;
+                if (host.Window is { IsShowing: true, IsActive: true } && opened is { ElapsedMilliseconds: < OwnOpeningGraceMs }) return;
                 host.Summon();
             });
             Listen(id + ".Settings", host.OpenSettings);
@@ -421,7 +421,7 @@ internal static class Program
             {
                 host.Start();
                 // the start opens the launcher at once (StartQueue); a key's or another start's opening waits for this to end
-                if (host.Window is { IsVisible: true }) opened = System.Diagnostics.Stopwatch.StartNew();
+                if (host.Window is { IsShowing: true }) opened = System.Diagnostics.Stopwatch.StartNew();
             }
             catch (Exception e)
             {

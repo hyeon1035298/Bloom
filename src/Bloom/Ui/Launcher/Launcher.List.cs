@@ -22,7 +22,7 @@ internal sealed partial class Launcher
         if (Dispatcher.HasShutdownStarted) return;
         Dispatcher.BeginInvoke(() =>
         {
-            if (IsVisible && Mode == Mode.Root && PathInput.Expand(box.Text) == full) Refresh(true);
+            if (IsShowing && Mode == Mode.Root && PathInput.Expand(box.Text) == full) Refresh(true);
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
@@ -32,6 +32,8 @@ internal sealed partial class Launcher
         if (suppressText) return;
         if (Mode is Mode.Chat)
         {
+            if (box.Text.Length == 0) quickTypedFor = null;
+            else if (thread is not null) quickTypedFor ??= Ai.T3Chats.QuestionId(thread) ?? "";
             if (thread is not null && box.Text.Length > 0) host.Chats.PreStart(thread); // typing: the process starts before Enter
             UpdateChrome();
             return;

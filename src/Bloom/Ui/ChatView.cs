@@ -312,6 +312,8 @@ internal sealed class ChatView : Grid, IComposerHost
         built.Clear();
         builtText.Clear();
         stack.Children.Clear();
+        bool centered = owner is ChatWindow && T3Chats.IsDraft(t);
+        stack.VerticalAlignment = centered ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         if (t.Messages.Count == 0)
         {
             builtCount = 0;
@@ -554,6 +556,7 @@ internal sealed class ChatView : Grid, IComposerHost
 
     private FrameworkElement Build(ChatMessage m, ChatThread t)
     {
+        bool linked = owner is ChatWindow && (t.T3 is not null || AiModels.IsT3(t.Model));
         if (m.Role == "user")
         {
             var col = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(80, 4, 0, 14) };
@@ -603,7 +606,7 @@ internal sealed class ChatView : Grid, IComposerHost
             col.Children.Add(new SmoothBorder
             {
                 Background = NeutralBubbles ? Theme.P.Key : Theme.P.UserBubble,
-                CornerRadius = new CornerRadius(14, 14, 4, 14),
+                CornerRadius = linked ? new CornerRadius(14) : new CornerRadius(14, 14, 4, 14),
                 Padding = new Thickness(14, 12, 14, 7), // the font's line box sits low: this centres the ink (a Hangul line measured 23 px over, 35 under at 2×)
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Child = tb,
@@ -612,7 +615,7 @@ internal sealed class ChatView : Grid, IComposerHost
         }
         var answer = new StackPanel { Margin = new Thickness(0, 2, 40, 18) };
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-        head.Children.Add(Theme.Sparkle(12, Theme.P.Accent));
+        head.Children.Add(linked && UsageLogo.Of(ChatWindow.ProviderLogo(t.Model), 14) is { } logo ? logo : Theme.Sparkle(12, Theme.P.Accent));
         var who = Theme.T(AiModels.Who(t.Model), 11.5, Theme.P.TextFaint, Theme.Medium, false);
         who.Margin = new Thickness(7, 0, 0, 0);
         head.Children.Add(who);
@@ -705,7 +708,7 @@ internal sealed class ChatView : Grid, IComposerHost
     {
         var col = new StackPanel();
         col.Children.Add(WaitHead('\uE897', Tr("질문 · 답을 기다리는 중", "Question · Waiting for answer")));
-        col.Children.Add(NoticeQuestionsView.Build(new CardQuestions(question.Items, given => host.Chats.Answer(t, given)),
+        col.Children.Add(NoticeQuestionsView.Build(new CardQuestions(question.Items, given => host.Chats.Answer(t, question, given)),
             [(Tr("T3에서 열기", "Open in T3"), () => T3Chats.OpenInT3(t))]));
         return WaitBox(col);
     }
@@ -864,7 +867,7 @@ internal sealed class ChatView : Grid, IComposerHost
             new() { Title = Tr("새 대화", "New chat"), Keys = "Ctrl+N", Glyph = G.Add, StayOpen = true, Run = () => owner.ShowChat(host.Chats.New()) },
             new() { Title = Tr("대화 목록", "Chat history"), Keys = "Ctrl+L", Glyph = G.History, StayOpen = true, Run = owner.ShowThreads },
             new() { Title = Tr("모델과 생각 수준 선택", "Select model and thinking effort"), Keys = "Ctrl+M", Glyph = G.Model, StayOpen = true, Run = owner.PickModel },
-            new() { Title = Tr($"{AiModels.NextSideName(t?.Model ?? AiModels.DefaultModel())}로 바꾸기", $"Switch to {AiModels.NextSideName(t?.Model ?? AiModels.DefaultModel())}"), Keys = "Ctrl+Shift+M", Glyph = G.Chat, StayOpen = true, Run = owner.SwitchProvider },
+            new() { Title = t is not null && AiModels.IsT3(t.Model) ? "T3 · " + Tr("AI 계정", "AI Accounts") : Tr($"{AiModels.NextSideName(t?.Model ?? AiModels.DefaultModel())}로 바꾸기", $"Switch to {AiModels.NextSideName(t?.Model ?? AiModels.DefaultModel())}"), Keys = "Ctrl+Shift+M", Glyph = G.Chat, StayOpen = true, Run = owner.SwitchProvider },
             new() { Title = Tr("생각 수준 바꾸기", "Cycle thinking effort"), Keys = "Ctrl+E", Glyph = G.Bulb, StayOpen = true, Run = owner.CycleEffort },
         };
         if (t?.Messages.LastOrDefault(x => x.Role == "assistant" && x.Text.Length > 0) is { } last)

@@ -11,9 +11,9 @@ namespace Bloom.App;
 /// TokenStats, for the span the block keeps (HomeWidget.Period).
 internal sealed partial class Engine
 {
-    private Section TokenBlock(HomeWidget w)
+    private Section TokenBlock(HomeWidget w, bool preparing)
     {
-        if (!w.Collapsed) TokenStats.Look();
+        if (!preparing && !w.Collapsed) TokenStats.Look();
         var view = TokenStats.Query(PeriodOf(w.Period));
         string? note = TokenStats.Indexing is { } done ? Tr($"세는 중 {Percent(done)}%", $"Counting {Percent(done)}%")
             : TokenStats.Counted is { } counted ? Ago(counted) : null;

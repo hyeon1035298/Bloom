@@ -7,8 +7,9 @@ namespace Bloom.Ai;
 /// One model a Claude account offers, as its Claude Code lists it (ClaudeModelQuery). `Value` is what --model takes
 /// ("default" is the account's recommended model and follows its newest one), `Resolved` the model it runs
 /// ("claude-opus-5-5"), `DisplayName` and `Description` the CLI's own words ("Opus", "Opus 5.5 · Best for …"), `Levels`
-/// its --effort levels (none: it takes no level) and `ThinkingOff` whether thinking can be turned off (Bloom's "fast").
-internal sealed partial record ClaudeModel(string Value, string Resolved, string DisplayName, string Description, string[] Levels, bool ThinkingOff)
+/// its --effort levels (none: it takes no level) and `ThinkingOff` whether thinking can be turned off (the legacy "fast" effort).
+/// SupportsFast is a separate capability. A saved list predating it must not opt in.
+internal sealed partial record ClaudeModel(string Value, string Resolved, string DisplayName, string Description, string[] Levels, bool ThinkingOff, bool SupportsFast = false)
 {
     /// The value of the account's recommended model.
     public const string Default = "default";

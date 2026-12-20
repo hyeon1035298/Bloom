@@ -77,7 +77,8 @@ internal sealed partial class SettingsView
                 },
                 filter);
         ApiKeyRows(filter);
-        Header(Tr("사용량", "Usage"));
+        Header(Tr("사용량", "Usage"), T3Usage.On ? Tr("T3 Code에 연결한 계정은 T3의 사용량을 표시합니다", "Accounts connected to T3 Code show usage from T3") : null,
+            ("T3 Code", () => GoGroup("ai", "T3 Code")));
         Tip(Tr("받을 때만 창 없이: Claude 약 470 MB 4초 · Codex 약 110 MB 1초 · Antigravity 약 170 MB 3초", "Headless only while fetching: Claude ~470 MB for 4s · Codex ~110 MB for 1s · Antigravity ~170 MB for 3s"));
         Choice(Tr("새로 받는 간격", "Refresh Interval"), Tr($"추가한 계정은 {AiUsage.ExtraMinutes}분마다 · 홈의 ↻는 모든 계정", $"Added accounts every {AiUsage.ExtraMinutes} min · ↻ on Home refreshes all accounts"),
             new[] { ("5", Tr("5분", "5 min")), ("10", Tr("10분", "10 min")) }, s.UsageMinutes == 5 ? "5" : "10", v =>

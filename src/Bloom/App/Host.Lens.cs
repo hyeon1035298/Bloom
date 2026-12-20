@@ -85,7 +85,7 @@ internal sealed partial class Host
             switch (kind)
             {
                 case "ask":
-                    if (!Window.IsVisible) SummonInto(Mode.Chat);
+                    if (!Window.IsShowing) SummonInto(Mode.Chat);
                     Window.ShowChat(Chats.New(), null, null, l.Png);
                     return;
                 case "live":

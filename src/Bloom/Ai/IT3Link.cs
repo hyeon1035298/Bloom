@@ -10,10 +10,14 @@ namespace Bloom.Ai;
 internal interface IT3Link
 {
     bool Present { get; }
+    /// Optional, read-only changes. A link without streams keeps the normal thread reads.
+    T3Feed? Follow(string thread, bool settledOnly = false) => null;
+    /// Check an existing destination before even preparing uploads. The write still checks again.
+    string? AttachmentRefusal(string thread) => null;
     Task<T3Agent.Got> Look(string lane, string tool, JsonObject arguments, CancellationToken ct);
     Task<T3Agent.Got> Act(string tool, JsonObject arguments, CancellationToken ct);
-    Task<T3Agent.Sent> Say(string thread, string text, string clientRequestId, CancellationToken ct);
-    Task<T3Agent.Sent> Answer(string thread, IReadOnlyDictionary<string, string> given, CancellationToken ct);
+    Task<T3Agent.Sent> Say(string thread, string text, string clientRequestId, string? requestId, CancellationToken ct);
+    Task<T3Agent.Sent> Answer(string thread, IReadOnlyDictionary<string, string> given, string requestId, CancellationToken ct);
     Task<T3Agent.Sent> Stop(string thread, CancellationToken ct);
     Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> Pending(string thread, CancellationToken ct);
 

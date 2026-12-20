@@ -2,7 +2,6 @@ using System.Linq;
 using Bloom.Ai;
 using Bloom.App;
 using Bloom.Core;
-using Bloom.Search;
 
 namespace Bloom.Ui;
 
@@ -14,11 +13,13 @@ internal sealed partial class Launcher
         if (Dispatcher.HasShutdownStarted) return;
         Dispatcher.BeginInvoke(() =>
         {
-            if (!IsVisible) return;
+            if (!IsShowing) return;
             UpdateChrome();
-            if (actions.IsOpen && actions.Heading == Tr("모델 · 생각 수준", "Model · Thinking Level")) PickModel();
+            t3Menu?.RefreshLocal();
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
+
+    private string? quickTypedFor;
 
     public void SendChat()
     {
@@ -27,6 +28,16 @@ internal sealed partial class Launcher
         string? image = attachedImage;
         if (text.Length == 0) text = ChatAttach.DefaultText(image is not null, attachedFiles.Count > 0);
         if (text.Length == 0 || thread.Busy) return;
+        if (T3Chats.ReplyChanged(thread, ref quickTypedFor))
+        {
+            ShowToast(T3Chats.QuestionChanged);
+            return;
+        }
+        if ((image is not null || attachedFiles.Count > 0) && T3Chats.QuestionId(thread) is not null)
+        {
+            ShowToast(T3Chats.AnswerFirst);
+            return;
+        }
         var page = attachment;
         var files = attachedFiles.ToList();
         attachment = null;
@@ -35,8 +46,15 @@ internal sealed partial class Launcher
         chat.ShowPending(attachedFiles, Unattach);
         suppressText = true;
         box.Clear();
+        quickTypedFor = null;
         suppressText = false;
-        host.Chats.Send(thread, text, page?.text is { } t ? ClipText(t, 15000) : null, page?.title, image, files, quick: true);
+        var owner = thread;
+        host.Chats.Send(owner, text, page?.text is { } t ? ClipText(t, 15000) : null, page?.title, image, files, quick: true, note: message =>
+        {
+            if (!IsShowing || Mode != App.Mode.Chat || !ReferenceEquals(thread, owner)) return;
+            UpdateChrome();
+            ShowToast(message);
+        });
         chat.Show(thread);
         UpdateChrome();
     }
@@ -59,17 +77,17 @@ internal sealed partial class Launcher
     {
         if (t.Busy == quickBusy) return;
         quickBusy = t.Busy;
-        if (!quickBusy && (Mode != App.Mode.Chat || !IsVisible))
+        if (!quickBusy && (Mode != App.Mode.Chat || !IsShowing))
         {
             quickUnseen = true;
-            if (!IsVisible || !IsActive)
+            if (!IsShowing || !IsActive)
             {
                 bool ok = t.Messages.LastOrDefault()?.Error != true;
                 Notices.Result(ok, Tr("Bloom · 빠른 AI", "Bloom · Quick AI"), ok ? Tr("답변 완료", "Reply ready") : Tr("응답 없음 · 다시 보내세요", "No response. Send again."),
                     ClipText(t.Title, 40), Tr("AI 채팅 열기", "Open AI Chat"), () => host.OpenChat(t));
             }
         }
-        if (Mode != App.Mode.Chat && IsVisible) UpdateChrome(); // the home's chip
+        if (Mode != App.Mode.Chat && IsShowing) UpdateChrome(); // the home's chip
     }
 
     void IChatHost.ShowChat(ChatThread t) => ShowChat(t);
@@ -101,42 +119,64 @@ internal sealed partial class Launcher
     public void ShowThreads() => Go(App.Mode.Threads);
 
     private string CurrentModel => Ai.AiModels.Normalize(thread?.Model ?? Ai.AiModels.DefaultModel());
+    private T3ModelMenu? t3Menu;
 
-    /// Ctrl+M and the search line's model chip: every model (Claude, ChatGPT, omp, then each API provider's), then this model's
-    /// thinking levels, the current ones ticked, in one menu.
+    /// Both sources use the same popup; browsing Bloom's models never opens a T3 connection.
     public void PickModel()
     {
+        if (t3Menu is { IsOpen: true }) { t3Menu.Cancel(); return; }
+        if (t3Menu?.Applying == true) return;
         string cur = CurrentModel;
-        // a chat T3 runs (설정 > AI 'AI 채팅에 T3 사용') picks among T3's models
-        var ids = Ai.AiModels.IsT3(cur) ? host.Chats.T3.Models() : Ai.AiModels.All();
-        if (!ids.Contains(cur)) ids.Add(cur);
-        var list = ids.Select(m => new ActionItem { Title = Ai.AiModels.Who(m), Glyph = m == cur ? G.Check : G.Model, StayOpen = true, Run = () => SetModel(m) }).ToList();
-        if (Ai.AiModels.HasEffort(cur))
+        var owner = thread;
+        if (owner is null && AiModels.IsT3(cur)) return;
+        var t = owner ?? new ChatThread { Model = cur };
+        actions.Close();
+        bool Current() => IsShowing && Mode == App.Mode.Chat && ReferenceEquals(owner, thread);
+        if (AiModels.IsT3(cur))
         {
-            string now = thread is null ? Ai.AiModels.DefaultEffort(cur) : Chats.EffortOf(thread);
-            foreach (string level in Ai.AiModels.Efforts(cur))
-                list.Add(new ActionItem { Title = Tr($"생각 수준 · {Ai.AiModels.EffortName(level)}", $"Thinking Level · {Ai.AiModels.EffortName(level)}"), Glyph = level == now ? G.Check : G.Bulb, StayOpen = true, Run = () => SetEffort(level) });
+            t3Menu = new T3ModelMenu(host.Chats.T3, t, quick: true, () => Current() && T3Session.On,
+                ShowToast, UpdateChrome, FocusBox);
         }
-        actions.Open(Tr("모델 · 생각 수준", "Model · Thinking Level"), list, ids.IndexOf(cur));
+        else
+        {
+            t3Menu = new T3ModelMenu(host.Chats.T3, t, quick: true, () => Current() && CurrentModel == cur,
+                ShowToast, UpdateChrome, FocusBox)
+            {
+                ApplyLocal = (model, level, speed) =>
+                {
+                    Chats.ChooseLocal(owner, model, level, speed);
+                    if (owner is not null) host.Chats.PreStart(owner);
+                    string effort = Ai.AiModels.HasEffort(model) ? " · " + T3ModelMenu.LevelName(owner is null ? Ai.AiModels.DefaultEffort(model) : Chats.EffortOf(owner)) : "";
+                    ShowToast(Ai.AiModels.Who(model) + T3ModelMenu.SpeedLabel(owner) + effort);
+                },
+            };
+        }
+        t3Menu.Ended += menu => { if (ReferenceEquals(t3Menu, menu)) t3Menu = null; };
+        _ = t3Menu.Open(hint);
     }
 
     /// Ctrl+Shift+M: Claude → ChatGPT → omp (when it is on this PC), each side with the model last used there.
-    public void SwitchProvider() => SetModel(Ai.AiModels.NextSide(CurrentModel));
+    public void SwitchProvider()
+    {
+        if (Ai.AiModels.IsT3(CurrentModel)) PickModel();
+        else SetModel(Ai.AiModels.NextSide(CurrentModel));
+    }
 
     /// The conversation goes on with this model from the next message; it also becomes the default.
     public void SetModel(string model)
     {
         Chats.SetModel(thread, model);
         if (thread is not null && Mode == App.Mode.Chat) host.Chats.PreStart(thread);
-        string level = Ai.AiModels.HasEffort(model) ? " · " + Ai.AiModels.EffortName(thread is null ? Ai.AiModels.DefaultEffort(model) : Chats.EffortOf(thread)) : "";
-        ShowToast(Ai.AiModels.Who(model) + level);
+        string level = Ai.AiModels.HasEffort(model) ? " · " + T3ModelMenu.LevelName(thread is null ? Ai.AiModels.DefaultEffort(model) : Chats.EffortOf(thread)) : "";
+        ShowToast(Ai.AiModels.Who(model) + T3ModelMenu.SpeedLabel(thread) + level);
         UpdateChrome();
     }
 
-    /// Ctrl+E: the model's levels in turn (Claude 빠름 = thinking off … 최대; ChatGPT 낮음 … 울트라).
+    /// Ctrl+E: the model's levels in turn (Claude 끔 = thinking off … 최대; ChatGPT 낮음 … 울트라).
     public void CycleEffort()
     {
         string model = CurrentModel;
+        if (Ai.AiModels.IsT3(model)) { PickModel(); return; }
         if (!Ai.AiModels.HasEffort(model))
         {
             ShowToast(Tr("이 모델은 생각 수준을 지원하지 않습니다.", "This model does not support thinking levels."));
@@ -150,7 +190,7 @@ internal sealed partial class Launcher
     {
         Chats.SetEffort(thread, level);
         if (thread is not null && Mode == App.Mode.Chat) host.Chats.PreStart(thread);
-        ShowToast(Tr($"생각 수준: {Ai.AiModels.EffortName(level)}", $"Thinking effort: {Ai.AiModels.EffortName(level)}"));
+        ShowToast(Tr($"생각 수준: {T3ModelMenu.LevelName(level)}", $"Thinking effort: {T3ModelMenu.LevelName(level)}"));
         UpdateChrome();
     }
 }

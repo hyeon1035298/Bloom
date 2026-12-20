@@ -29,7 +29,7 @@ internal sealed class RunCardAsk
     /// fit the request, or the add-on went first), and Bloom's own card asks.
     public Task<string?> Answered => answered.Task;
 
-    /// A line about this request. An answer says the card showed it too. `none` may come after `shown` (the card was
+    /// A line about this request. Only the older protocol treats an answer as implicit display. `none` may come after `shown` (the card was
     /// closed), and the add-on drops its card after any answer, one that doesn't fit included: either way nothing more
     /// comes about it.
     public void Heard(RunCardMessage m)
@@ -44,6 +44,12 @@ internal sealed class RunCardAsk
                 answered.TrySetResult(null);
                 break;
             case RunCardProtocol.Answer:
+                if (Peer.Visibility && !shown.Task.IsCompleted)
+                {
+                    // A current card reports a successful paint first. Never infer permission from an unseen request.
+                    Dropped();
+                    break;
+                }
                 shown.TrySetResult(true);
                 answered.TrySetResult(RunCardProtocol.AnswerFor(m, questions));
                 break;

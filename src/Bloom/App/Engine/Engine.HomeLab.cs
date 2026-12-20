@@ -11,7 +11,7 @@ namespace Bloom.App;
 /// over that kind's latest experiments. The experiments' names stay English in every language (LabKindText.Name).
 internal sealed partial class Engine
 {
-    private Section LabBlock(HomeWidget w)
+    private Section LabBlock(HomeWidget w, bool preparing)
     {
         int count = Home.Count(w);
         if (LabHomeBlocks.KindOf(w.Key) is { } kind)
@@ -29,7 +29,9 @@ internal sealed partial class Engine
                 Data = new LabHomeBlocks.Drop(kind),
                 Run = () => host.SendToLab(kind),
             });
-            foreach (var s in LabHomeBlocks.Recent(kind, count)) one.Items.Add(FromExperiment(s));
+            // Reading sessions can also repair an interrupted run on disk. Only do that on an actual opening.
+            if (!preparing)
+                foreach (var s in LabHomeBlocks.Recent(kind, count)) one.Items.Add(FromExperiment(s));
             return one;
         }
         var lab = new Section(Tr("디자인 실험실", "Design Lab"));
@@ -49,7 +51,8 @@ internal sealed partial class Engine
                 Run = () => host.SendToLab(start),
             });
         }
-        foreach (var s in LabHomeBlocks.Recent(null, count)) lab.Items.Add(FromExperiment(s));
+        if (!preparing)
+            foreach (var s in LabHomeBlocks.Recent(null, count)) lab.Items.Add(FromExperiment(s));
         return lab;
     }
 

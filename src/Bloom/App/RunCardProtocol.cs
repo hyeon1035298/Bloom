@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Encodings.Web;
@@ -24,6 +25,9 @@ internal static class RunCardProtocol
     // the add-on's lines
     public const string Hello = "hello", Prefs = "prefs", Shown = "shown", None = "none", Answer = "answer", Open = "open", Stop = "stop";
 
+    /// An optional v1 exchange. Neither an acknowledgement of a permission request nor an answer to one.
+    public const string Visible = "visible";
+
     // the add-on's lines for 보내기 (a T3 session's card): whether a session takes words, the question it waits on
     // (asked back with its choices), and words for it (with the choices picked for that question)
     public const string Can = "can", Say = "say", Question = "question";
@@ -44,14 +48,34 @@ internal static class RunCardProtocol
 
     public static string CancelLine(string id) => new JsonObject { ["t"] = "cancel", ["id"] = id }.ToJsonString(Plain);
 
+    /// Only what identifies the turn and the event. The title, prompt, questions and answers stay in Bloom.
+    public static string VisibleLine(string id, string session, AgentTask turn, string phase, string? requestId)
+    {
+        var line = new JsonObject
+        {
+            ["t"] = Visible,
+            ["id"] = id,
+            ["session"] = session,
+            ["phase"] = phase,
+            ["pid"] = turn.Pid ?? 0,
+            ["since"] = new DateTimeOffset(turn.Since).ToUnixTimeMilliseconds(),
+        };
+        if (requestId is not null) line["requestId"] = requestId;
+        return line.ToJsonString(Plain);
+    }
+
     /// Whether `session`'s card shows 보내기 (`say`) and, while it works, 정지 (`stop`) through Bloom: T3 runs it
     /// (Ai.T3Agent.Can). A terminal session's 정지 is the card's own to know (its session file).
     public static string CanLine(string session, bool say, bool stop) =>
         new JsonObject { ["t"] = Can, ["session"] = session, ["say"] = say, ["stop"] = stop }.ToJsonString(Plain);
 
     /// What came of a `say` (Ai.T3Agent.Sent): `how` it went (answered | steered | started | queued), or `why` not.
-    public static string SaidLine(string session, bool ok, string word) =>
-        new JsonObject { ["t"] = "said", ["session"] = session, ["ok"] = ok, [ok ? "how" : "why"] = word }.ToJsonString(Plain);
+    public static string SaidLine(string session, bool ok, string word, string? id = null)
+    {
+        var line = new JsonObject { ["t"] = "said", ["session"] = session, ["ok"] = ok, [ok ? "how" : "why"] = word };
+        if (id is not null) line["id"] = id;
+        return line.ToJsonString(Plain);
+    }
 
     /// The answer to a `kin`: `session`'s parent (null: none) and its sub-sessions at work; none of either when
     /// `family` is null ('T3 Code 연결' is off).
@@ -92,8 +116,13 @@ internal static class RunCardProtocol
 
     /// The question a T3 session waits on, for its card to show with its choices (none: no question, or T3 not
     /// reached; the card keeps its row to type in).
-    public static string QuestionLine(string session, IReadOnlyList<CardQuestion>? questions) =>
-        new JsonObject { ["t"] = Question, ["session"] = session, ["questions"] = Questions(questions ?? []) }.ToJsonString(Plain);
+    public static string QuestionLine(string session, IReadOnlyList<CardQuestion>? questions, string? requestId = null, string? id = null)
+    {
+        var line = new JsonObject { ["t"] = Question, ["session"] = session, ["questions"] = Questions(questions ?? []) };
+        if (id is not null) line["id"] = id;
+        if (requestId is not null) line["requestId"] = requestId;
+        return line.ToJsonString(Plain);
+    }
 
     private static JsonArray Questions(IEnumerable<CardQuestion> questions) => new(questions.Select(q => (JsonNode)new JsonObject
     {
@@ -115,14 +144,18 @@ internal static class RunCardProtocol
             {
                 case Hello:
                     if (!o.TryGetProperty("v", out var v) || Int(v) != Version) return null;
-                    return new RunCardMessage(kind, Approvals: Bool(o, "approvals") ?? false);
+                    return new RunCardMessage(kind, Approvals: Bool(o, "approvals") ?? false, Visibility: Bool(o, "visibility") ?? false);
+                case Visible:
+                    return Str(o, "id") is { } check && Bool(o, "visible") is { } seen ? new RunCardMessage(kind, Id: check, Visible: seen) : null;
                 case Prefs:
                     return Bool(o, "approvals") is { } approvals ? new RunCardMessage(kind, Approvals: approvals) : null;
                 case Shown or None:
                     return Str(o, "id") is { } id ? new RunCardMessage(kind, Id: id) : null;
                 case Answer:
                     return Answered(o);
-                case Can or Question or Kin:
+                case Question:
+                    return Str(o, "session") is { } user && ReplyId(o, out var token) ? new RunCardMessage(kind, Id: token, Session: user) : null;
+                case Can or Kin:
                     return Str(o, "session") is { } asked ? new RunCardMessage(kind, Session: asked) : null;
                 case Say:
                     return Said(o);
@@ -141,11 +174,18 @@ internal static class RunCardProtocol
         }
     }
 
+    // Optional, echoed to this client only. It identifies one panel operation, not the T3 question.
+    private static bool ReplyId(JsonElement o, out string? id)
+    {
+        id = Str(o, "id");
+        return !o.TryGetProperty("id", out _) || id is { Length: <= 64 };
+    }
+
     /// `say`: the words as typed (only an overlong line is cut off: not taken), the choices picked for the question
     /// the session waits on, or both; not neither.
     private static RunCardMessage? Said(JsonElement o)
     {
-        if (Str(o, "session") is not { } to) return null;
+        if (Str(o, "session") is not { } to || !ReplyId(o, out var id)) return null;
         string text = "";
         if (o.TryGetProperty("text", out var t))
         {
@@ -155,7 +195,10 @@ internal static class RunCardProtocol
         IReadOnlyList<IReadOnlyList<int>>? picks = null;
         if (o.TryGetProperty("picks", out var p) && (picks = Picked(p)) is null) return null;
         bool picked = picks?.Any(q => q.Count > 0) == true;
-        return string.IsNullOrWhiteSpace(text) && !picked ? null : new RunCardMessage(Say, Session: to, Text: text, Picks: picked ? picks : null);
+        string? requestId = Str(o, "requestId");
+        if (o.TryGetProperty("requestId", out _) && requestId is not { Length: <= 512 }) return null;
+        return string.IsNullOrWhiteSpace(text) && !picked ? null
+            : new RunCardMessage(Say, Id: id, Session: to, Text: text, Picks: picked ? picks : null, RequestId: requestId);
     }
 
     /// `[[0],[1,2]]`: the choice indexes picked, per question in order; null for anything else.

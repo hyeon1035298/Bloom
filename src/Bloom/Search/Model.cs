@@ -73,6 +73,7 @@ internal sealed class ActionItem
 {
     public string Title = "";
     public string? Keys; // shortcut label, e.g. "Ctrl+Enter"
+    public string? SideLabel; // the short label on a selected result instead of its full action title
     public char Glyph;
     public bool Danger;
     public Action Run = () => { };

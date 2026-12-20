@@ -157,13 +157,15 @@ internal sealed class NoticeWindow : Window
         foreach (var c in cards) stack.Children.Add(c);
     }
 
-    /// The card that goes when there are too many: a made-up one first (a preview never pushes a real card out), else
-    /// the one farthest from the edge.
+    /// A preview never pushes a real card out; a completion or other passing card never displaces an
+    /// unanswered request. Within the same priority the oldest one leaves.
     private FrameworkElement Farthest()
     {
         var cards = stack.Children.OfType<FrameworkElement>().ToList();
         if (AtTop) cards.Reverse();
-        return cards.FirstOrDefault(c => c.Tag is Notice { Sample: true }) ?? cards[0];
+        return cards.FirstOrDefault(c => c.Tag is Notice { Sample: true })
+            ?? cards.FirstOrDefault(c => c.Tag is Notice { Key: null, Kind: not "waiting" })
+            ?? cards.FirstOrDefault(c => c.Tag is Notice { Gone: null, Questions: null }) ?? cards[0];
     }
 
     /// The made-up cards of 미리 보기 go; the real ones (an approval waiting among them) stay.

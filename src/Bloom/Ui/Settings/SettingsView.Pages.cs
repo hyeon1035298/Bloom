@@ -396,10 +396,14 @@ internal sealed partial class SettingsView
         string? cli = collected is null ? Found("claude|" + s.ClaudePath, () => ClaudeSession.FindCli(s.ClaudePath)) : null;
         string? codex = collected is null ? Found("codex|" + s.CodexPath, () => CodexSession.FindCli(s.CodexPath)) : null;
 
+        if (t3First) T3Group(s, filter);
         Header(Tr("기본", "Default"));
         FeatureGate(filter, "chat");
         // omp is named once where it is offered first: the label alone says nothing to one who hasn't met it
-        Choice(Tr("새 대화의 AI", "AI for New Chats"), sides.Exists(x => x.Item1 == "omp")
+        bool via = s.T3Link && s.AiViaT3;
+        Choice(via ? Tr("Bloom에서 쓸 AI", "AI for Bloom") : Tr("새 대화의 AI", "AI for New Chats"), via
+                ? Tr("T3를 사용하지 않는 대화에 적용합니다. T3 모델은 채팅창에서 고르세요", "Used for chats outside T3. Choose the T3 model in the chat window")
+                : sides.Exists(x => x.Item1 == "omp")
                 ? Tr("omp는 oh-my-pi CLI입니다. Ctrl+Shift+M으로 AI를, Ctrl+M으로 모델을 바꿉니다.", "omp is the oh-my-pi CLI. Ctrl+Shift+M switches the AI, and Ctrl+M switches the model.")
                 : Tr("Ctrl+Shift+M으로 AI 변경 · Ctrl+M으로 모델 선택", "Ctrl+Shift+M to switch AI · Ctrl+M to select model"),
             sides.ToArray(), side, v =>
@@ -422,19 +426,7 @@ internal sealed partial class SettingsView
             host.Chats.EndAll(); // Claude reads its instructions when the session starts
         }, filter);
         EndGate();
-        // the add-ons' 보내기 · 정지 for T3 Code's threads go through Bloom (Ai\T3Agent.cs): off, Bloom asks T3 nothing
-        SwitchRow(Tr("T3 Code 연결", "T3 Code Connection"), Tr("작업 카드와 작업표시줄 애드온에서 T3 Code 스레드에 보내고, 질문에 답하고, 정지합니다", "Send to T3 Code threads, answer questions, and stop runs from work cards and the taskbar add-on"), s.T3Link, v =>
-        {
-            s.T3Link = v;
-            App.T3Lines.Changed(); // the cards' 보내기 and 정지 come and go at once
-        }, filter);
-        // both need the connection above: with it off, Bloom asks T3 nothing and these wait
-        SwitchRow(Tr("AI 채팅에 T3 사용", "Use T3 Code for AI chat"), Tr("새 대화와 빠른 AI는 T3 Code 스레드로 실행됩니다. T3 Code에서처럼 묻지 않고 파일을 고치거나 명령을 실행할 수 있습니다", "New chats and Quick AI run as T3 Code threads. As in T3 Code, they can edit files and run commands without asking"), s.AiViaT3, v => s.AiViaT3 = v, filter);
-        SwitchRow(Tr("T3에서 사용량 받기", "Usage from T3 Code"), Tr("T3 Code에서 쓰는 계정은 T3가 알려 준 한도를 보여 주고, Bloom은 따로 확인하지 않습니다", "Shows the limits T3 Code reports for the accounts it uses, and Bloom does not check them itself"), s.UsageFromT3, v =>
-        {
-            s.UsageFromT3 = v;
-            _ = AiUsage.Refresh(); // T3's numbers on its accounts at once; off, Bloom asks those again now
-        }, filter);
+        if (!t3First) T3Group(s, filter);
 
         TranslationGroup(s, filter);
 
@@ -461,6 +453,9 @@ internal sealed partial class SettingsView
         var d = Defaults;
         var list = new List<(bool, Action)>();
         string level = Tr("생각 수준", "Thinking Level");
+        string modelHint = s.T3Link && s.AiViaT3
+            ? Tr("Bloom 대화의 기본값 · 대화 중에는 Ctrl+M", "Default for Bloom chats · Ctrl+M during chat")
+            : Tr("새 대화의 기본값 · 대화 중에는 Ctrl+M", "Default for new chats · Ctrl+M during chat");
         switch (side)
         {
             case "chatgpt":
@@ -495,7 +490,7 @@ internal sealed partial class SettingsView
                 {
                     string apiModel = AiModels.ApiDefault() is { } dm && apiIds.Contains(dm) ? dm : apiIds[0]; // the one new chats use
                     list.Add((s.ApiModel != d.ApiModel, () =>
-                        Menu(primary ? Tr("모델", "Model") : Tr("API 모델", "API Model"), Tr("새 대화의 기본값 · 대화 중에는 Ctrl+M", "Default for new chats · Ctrl+M during chat"),
+                        Menu(primary ? Tr("모델", "Model") : Tr("API 모델", "API Model"), modelHint,
                             apiIds.Select(id => (id, AiModels.Who(id), (string?)null)).ToArray(), apiModel, v =>
                             {
                                 s.ApiModel = v;
@@ -511,7 +506,7 @@ internal sealed partial class SettingsView
                 break;
             default:
                 list.Add((s.AiModel != d.AiModel, () =>
-                    Choice(primary ? Tr("모델", "Model") : Tr("Claude 모델", "Claude Model"), Tr("새 대화의 기본값 · 대화 중에는 Ctrl+M", "Default for new chats · Ctrl+M during chat"),
+                    Choice(primary ? Tr("모델", "Model") : Tr("Claude 모델", "Claude Model"), modelHint,
                         AiModels.Claude().Select(m => (m, AiModels.Name(m))).ToArray(), AiModels.ClaudeDefault(), v => { s.AiModel = v; RebuildSoon(); }, filter)));
                 string claudeId = AiModels.ClaudeDefault(); // the levels follow the model (RebuildSoon above)
                 list.Add((s.AiEffort != d.AiEffort, () =>
@@ -769,6 +764,7 @@ internal sealed partial class SettingsView
             WindowsToasts.Apply(Dispatcher);
             RebuildSoon(); // the groups below follow the switch
         }, filter);
+        CardRoute(s, filter);
         if (!s.Notices) return;
         // 미리 보기: a card of each kind switched on (picking a position or a size shows one)
         Header(Tr("표시", "Display"), null, (Tr("미리 보기", "Preview"), () => Notices.Preview()));
@@ -798,11 +794,13 @@ internal sealed partial class SettingsView
             s.NoticeSound = v;
             Chimes.Play("done");
         }, filter);
-        Choice(Tr("카드를 누르면", "When card is clicked"), NoticeClickNote(s.NoticeClick), new[] { ("app", Tr("앱으로 이동", "Go to app")), ("taskbar", Tr("작업표시줄 AI 패널", "Taskbar AI panel")) }, s.NoticeClick, v =>
+        var panel = s.NoticeClick == "taskbar" && collected is null ? TaskbarChat.Missing() : TaskbarChat.Need.None;
+        Choice(Tr("카드를 누르면", "When card is clicked"), NoticeClickNote(s.NoticeClick, panel), new[] { ("app", Tr("앱으로 이동", "Go to app")), ("taskbar", Tr("작업표시줄 AI 패널", "Taskbar AI panel")) }, s.NoticeClick, v =>
         {
             s.NoticeClick = v;
             RebuildSoon(); // the line under it says what the add-on still needs
         }, filter);
+        if (s.NoticeClick == "taskbar" && collected is null) PanelRoute(panel, filter);
         Header(Tr("알릴 일", "Events to Notify"));
         SwitchRow(Tr("진행 중", "In progress"), Tr("작업이 시작되면 무엇을 하는지 (4초 넘게 걸릴 때)", "What the task is doing when started (if taking over 4s)"), s.NoticeStart, v => s.NoticeStart = v, filter);
         SwitchRow(Tr("작업 완료", "Completed"), Tr("끝나면 걸린 시간과 함께 (10초 넘게 걸린 작업)", "Shows elapsed time when finished (for tasks over 10s)"), s.NoticeDone, v => s.NoticeDone = v, filter);
@@ -829,12 +827,14 @@ internal sealed partial class SettingsView
     }
 
     /// The line under 카드를 누르면: where a Claude Code or Codex card goes, and what the taskbar add-on still needs for its panel.
-    private static string NoticeClickNote(string value) => value != "taskbar"
+    private static string NoticeClickNote(string value, TaskbarChat.Need panel) => value != "taskbar"
         ? Tr("Claude Code와 Codex 카드를 누르면 그 세션 창으로 갑니다", "Clicking a Claude Code or Codex card switches to its session window")
-        : TaskbarChat.Missing() switch
+        : panel switch
         {
+            TaskbarChat.Need.Meter => Tr("작업표시줄에 AI 사용량이 꺼져 있어 앱으로 갑니다", "AI Usage is off on the taskbar, so the card opens the app"),
+            TaskbarChat.Need.Export => Tr("사용량 파일 내보내기가 꺼져 있어 앱으로 갑니다", "Usage file export is off, so the card opens the app"),
             TaskbarChat.Need.Addon => Tr("작업표시줄 애드온 PillTaskbar를 설치하고 켜야 쓸 수 있어요. 그 전에는 앱으로 갑니다", "Requires taskbar add-on PillTaskbar to be installed and enabled. Until then, clicking opens the app"),
-            TaskbarChat.Need.Chat => Tr("작업표시줄 애드온 설정에서 사용량 막대의 세션 목록과 AI 채팅을 켜야 해요. 그 전에는 앱으로 갑니다", "Enable session list and AI chat for the usage bar in taskbar add-on settings. Until then, clicking opens the app"),
+            TaskbarChat.Need.Chat => Tr("작업표시줄 AI 패널에서 세션 보기와 채팅 패널을 모두 켜세요. 지금은 앱으로 이동합니다", "Turn on the session list and chat panel in Taskbar AI panel. Until then, clicking opens the app"),
             _ => Tr("그 세션의 채팅을 작업표시줄 사용량 창에서 엽니다", "Opens that session's chat in the taskbar usage popup"),
         };
 

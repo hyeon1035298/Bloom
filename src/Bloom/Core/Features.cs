@@ -48,7 +48,7 @@ internal static class Features
     /// The feature a command, a favorite or a home block belongs to (null: always there).
     public static string? Of(string id) => id switch
     {
-        "cmd:ai" or "cmd:threads" or "threads" or "cmd:lab" => "chat",
+        "cmd:ai" or "cmd:threads" or "threads" or "t3projects" or "cmd:lab" => "chat",
         _ when Ui.LabHomeBlocks.Is(id) => "chat", // 디자인 실험실's home blocks, as its command
         "cmd:lens" or "cmd:pin" or "cmd:capture" or "cmd:record" => "lens",
         "cmd:quick" => "quick",

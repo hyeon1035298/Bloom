@@ -100,7 +100,7 @@ internal sealed partial class Chats
     /// The conversation already has a process for its model and level: a pre-started one is kept alive, a running one is enough.
     private bool Covered(ChatThread t)
     {
-        if (!sessions.TryGetValue(t.Id, out var s) || s.Model != t.Model || s.Effort != EffortOf(t)) return false;
+        if (!sessions.TryGetValue(t.Id, out var s) || s.Model != t.Model || s.Effort != EffortOf(t) || s.FastMode != (LocalFastMode.Current(t) is not null)) return false;
         if (!warm.TryGetValue(t.Id, out var w) || !ReferenceEquals(w.Session, s)) return s.Alive;
         if (!Usable(w) || w.Print != PrintOf(t)) return false; // dead, or the settings moved on since: it starts again
         w.Used = DateTime.UtcNow;
@@ -154,7 +154,7 @@ internal sealed partial class Chats
             warmDeferred = true;
             return;
         }
-        SessionFor(t, out string? resume, out _, out _, warming: true);
+        SessionFor(t, out string? resume, out _, out _, speed: t.FastMode, warming: true);
         var w = warm[t.Id];
         w.Start = StartWarm(t, w, resume);
         warmTimer ??= NewTimer(TimeSpan.FromSeconds(15), ReapWarm);

@@ -20,18 +20,23 @@ internal sealed class RunCardPeer : IDisposable
     private static readonly UTF8Encoding Utf8 = new(false);
     private readonly Channel<string> outbox = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
     private readonly HashSet<string> asked = new(StringComparer.Ordinal); // (itself)
-    private volatile bool hello, approvals;
+    private volatile bool hello, approvals, visibility;
 
     public RunCardPeer(NamedPipeServerStream pipe)
     {
         Pipe = pipe;
+        Display = new RunCardDisplay(Send);
         _ = Task.Run(Write);
     }
 
     public NamedPipeServerStream Pipe { get; }
 
-    /// Its hello came: it shows the Claude Code sessions' turns itself.
+    /// Its hello came. Only peers advertising visibility can confirm an individual card.
     public bool Hello { get => hello; set => hello = value; }
+
+    public bool Visibility { get => visibility; set => visibility = value; }
+
+    public RunCardDisplay Display { get; }
 
     /// 카드에서 승인·질문 is on in the add-on.
     public bool Approvals { get => approvals; set => approvals = value; }
@@ -74,6 +79,7 @@ internal sealed class RunCardPeer : IDisposable
     public void Dispose()
     {
         outbox.Writer.TryComplete();
+        Display.Close();
         Pipe.Dispose();
     }
 }

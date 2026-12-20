@@ -220,7 +220,7 @@ internal sealed partial class SettingsView
     private FrameworkElement Jumps(string name)
     {
         var wrap = new WrapPanel { Margin = new Thickness(32, 14, 32, -6) };
-        foreach (var (title, head) in heads)
+        foreach (var (title, _) in heads)
         {
             string label = title.StartsWith(name + " ", StringComparison.Ordinal) && title.Length > name.Length + 1 ? title[(name.Length + 1)..] : title;
             label = char.ToUpper(label[0], System.Globalization.CultureInfo.CurrentCulture) + label[1..];
@@ -249,7 +249,7 @@ internal sealed partial class SettingsView
             };
             key.MouseLeftButtonUp += (_, e) =>
             {
-                ScrollToVerticalOffset(Math.Max(0, head.TransformToAncestor(stack).Transform(new Point()).Y - 12));
+                ScrollGroup(title);
                 e.Handled = true;
             };
             wrap.Children.Add(key);

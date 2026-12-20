@@ -44,7 +44,7 @@ internal static class HomePlayer
     public static void Sync()
     {
         if (window is null) return; // QA, or before Start: Prewarm's moment off-screen
-        bool want = window.IsVisible && ShouldWatch(true, Home.Of("player"), Features.Shows("player"), demo);
+        bool want = window.IsShowing && ShouldWatch(true, Home.Of("player"), Features.Shows("player"), demo);
         if (want == watching) return;
         watching = want;
         if (want) watchedAt = WatchStart(MusicPlayer.Watched, DateTime.UtcNow);

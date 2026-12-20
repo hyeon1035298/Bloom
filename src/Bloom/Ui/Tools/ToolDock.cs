@@ -85,13 +85,13 @@ internal sealed class ToolDock
             if (note is not null && open.Tool is NotesTool notes) notes.Show(note);
             // an attached tool comes with the launcher: alone it stood where the launcher last was, kept on top, or
             // off-screen and holding the keyboard when the launcher hadn't shown since the start (Explorer's 연결 프로그램)
-            if (open.Edge is not null && !L.IsVisible) host.Summon();
+            if (open.Edge is not null && !L.IsShowing) host.Summon();
             Front(open);
             return;
         }
         var w = new ToolWindow(this, Make(key, note), null, false);
         windows.Add(w);
-        if (L.IsVisible) AttachNew(w);
+        if (L.IsShowing) AttachNew(w);
         else Float(w, null);
         Front(w);
         Save();
@@ -105,12 +105,12 @@ internal sealed class ToolDock
         if (Find(key) is { } open)
         {
             if (note is not null && open.Tool is NotesTool notes) notes.Show(note);
-            if (!open.IsVisible && (open.Edge is null || L.IsVisible)) open.Show();
+            if (!open.IsVisible && (open.Edge is null || L.IsShowing)) open.Show();
             return;
         }
         var w = new ToolWindow(this, Make(key, note), null, false);
         windows.Add(w);
-        if (L.IsVisible) AttachNew(w);
+        if (L.IsShowing) AttachNew(w);
         else if (chat != IntPtr.Zero && Win32.GetWindowRect(chat, out var cr))
         {
             new WindowInteropHelper(w).EnsureHandle();
@@ -138,7 +138,7 @@ internal sealed class ToolDock
         w.Close();
         Layout();
         Save();
-        if (L.IsVisible) Unattended.Activate(L);
+        if (L.IsShowing) Unattended.Activate(L);
     }
 
     /// A tool window that closed without the dock closing it (Alt+F4, Windows ending the session): off the list, so
@@ -158,7 +158,7 @@ internal sealed class ToolDock
         }
         else
         {
-            if (!L.IsVisible) host.Summon(); // the launcher comes, then the tool joins it
+            if (!L.IsShowing) host.Summon(); // the launcher comes, then the tool joins it
             AttachNew(w);
         }
         Save();
@@ -229,7 +229,7 @@ internal sealed class ToolDock
     /// nothing else moves while one is put somewhere.
     public void Freeze()
     {
-        if (!L.IsVisible) return;
+        if (!L.IsShowing) return;
         foreach (var w in windows.Where(w => w.Edge is "right" or "left" or "bottom" && w.IsVisible).ToList()) Pin(w, w.Rect);
     }
 
@@ -262,7 +262,7 @@ internal sealed class ToolDock
     /// with no room on the screen going to the other one.
     public void Layout()
     {
-        if (!L.IsVisible || L.Handle == IntPtr.Zero)
+        if (!L.IsShowing || L.Handle == IntPtr.Zero)
         {
             foreach (var w in windows.Where(w => w.Edge is not null && w.IsVisible)) w.Hide();
             return;
@@ -324,7 +324,7 @@ internal sealed class ToolDock
     public void Moved(ToolWindow w)
     {
         bool attach = false;
-        if (L.IsVisible)
+        if (L.IsShowing)
         {
             var t = w.Rect;
             Win32.GetWindowRect(L.Handle, out var lr);
@@ -350,7 +350,7 @@ internal sealed class ToolDock
     private List<Win32.RECT> Others(ToolWindow w)
     {
         var others = windows.Where(o => o != w && o.IsVisible).Select(o => o.Rect).ToList();
-        if (L.IsVisible)
+        if (L.IsShowing)
         {
             Win32.GetWindowRect(L.Handle, out var lr);
             others.Add(lr);
@@ -535,7 +535,7 @@ internal sealed class ToolDock
     public void FocusMoved() => L.Dispatcher.BeginInvoke(() =>
     {
         IntPtr fg = Win32.GetForegroundWindow();
-        bool active = L.IsVisible && (fg == L.Handle || Owns(fg));
+        bool active = L.IsShowing && (fg == L.Handle || Owns(fg));
         var others = windows.Where(w => w.Edge is not null).Select(w => w.Handle).Append(L.Handle).Where(h => h != IntPtr.Zero && h != fg).ToList();
         lettingGo = !active;
         try

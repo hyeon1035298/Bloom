@@ -27,7 +27,7 @@ internal sealed record Notice(string Kind, string Head, string Title, string? De
 /// (AiUsage — 한도 임박 · 소진, 한도 복구) as cards (NoticeWindow) with a sound each (Chimes). Every kind has its switch
 /// in 설정 > 알림, and all of it stops with the main one. What is already true when watching starts (a turn already
 /// running, a limit already low) is taken in silently, so a restart never repeats old news.
-internal static class Notices
+internal static partial class Notices
 {
     public static Action? OpenUpdates { get; set; }
     public static Action? UpdateNow { get; set; } // Host.UpdateNow: saved, then the downloaded update goes in
@@ -41,6 +41,8 @@ internal static class Notices
 
     private static readonly ClaudeWatch claude = new();
     private static readonly CodexWatch codex = new();
+    private static readonly List<(AgentTask Turn, TimeSpan Took)> finished = new(); // collected during one Poll, consumed on the UI thread
+    private static int watchVersion;
     private static readonly Dictionary<string, DispatcherTimer> starting = new(); // 진행 중 waits a moment: quick turns stay quiet
     private static readonly Dictionary<string, (int level, DateTime? resets)> levels = new(); // account|limit → 0 fine, 1 low, 2 used up
     private static readonly Dictionary<string, int> approving = new(); // a session's key → its approval cards open now (ClaudeApprovals)
@@ -58,8 +60,8 @@ internal static class Notices
     /// Host, once (not in QA runs): a look every 2 seconds while 알림 is on.
     public static void Start(Dispatcher ui)
     {
-        claude.Finished += (t, took) => ui.BeginInvoke(() => Done(t, took));
-        codex.Finished += (t, took) => ui.BeginInvoke(() => Done(t, took));
+        claude.Finished += (t, took) => finished.Add((t, took));
+        codex.Finished += (t, took) => finished.Add((t, took));
         AiUsage.Updated += () => limitsDirty = true;
         tick = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = Brisk };
         tick.Tick += async (_, _) => await Look();
@@ -72,6 +74,9 @@ internal static class Notices
         if (tick is null) return;
         tick.IsEnabled = Settings.Current.Notices;
         if (Settings.Current.Notices) return;
+        watchVersion++;
+        ClaudeApprovals.CancelOpen();
+        waits.Clear();
         foreach (var t in starting.Values) t.Stop();
         starting.Clear();
         levels.Clear();
@@ -80,6 +85,7 @@ internal static class Notices
         first = true;
         window?.Clear();
         NoticeLog.SettleAll();
+        ActiveChanged?.Invoke();
     }
 
     /// 미리 보기 (설정 > 알림, and after a position or size change): a made-up card of each kind switched on, in place of
@@ -124,9 +130,8 @@ internal static class Notices
     /// where Windows' answer covers every monitor (a video full screen on another one says busy too).
     public static bool CardsAllowed => Settings.Current.Notices && (Quiet || !UserBusy());
 
-    /// A Claude Code turn while the Run Card add-on shows the turns itself (RunCardLink): its 진행 중 · 작업 완료 · 승인
-    /// 대기 cards stay away (알림 센터 still keeps them). Codex's are not the add-on's.
-    private static bool OnRunCard(string key) => RunCardLink.ShowsTurns && key.StartsWith("claude:", StringComparison.Ordinal);
+    private static bool SameTurn(AgentTask a, AgentTask b) =>
+        a.Since == b.Since && (a.Pid is null || b.Pid is null || a.Pid == b.Pid);
 
     /// Windows says now is not the time: the PC is locked, or a full-screen app, game or presentation is in front.
     private static bool UserBusy() => Native.Win32.SHQueryUserNotificationState(out int state) == 0 && state is >= 1 and <= 4;
@@ -135,6 +140,7 @@ internal static class Notices
     {
         if (polling) return;
         polling = true;
+        int version = watchVersion;
         try
         {
             var now = await Task.Run(() =>
@@ -143,6 +149,9 @@ internal static class Notices
                 list.AddRange(codex.Poll());
                 return list;
             });
+            if (version != watchVersion || !Settings.Current.Notices) return;
+            if (!first)
+                foreach (var (turn, took) in finished) _ = Done(turn, took, version);
             Compare(now);
             // the numbers change only with a look at the usage or when a reset time passes
             if (limitsDirty || DateTime.Now >= nextReset.AddMinutes(-1)) Limits();
@@ -154,6 +163,7 @@ internal static class Notices
         }
         finally
         {
+            finished.Clear();
             polling = false;
         }
     }
@@ -162,32 +172,51 @@ internal static class Notices
     /// T3Chats.Wake). Raised where Notices polls (the UI thread).
     public static event Action? TurnsChanged;
 
+    /// The optional AI tasks block reuses this watcher. A hook already has its own row in NoticeLog.Waiting.
+    public static event Action? ActiveChanged;
+    internal static IEnumerable<AgentTask> HomeTurns => last.Values.Where(t => !approving.ContainsKey(t.Key));
+
+    internal static Action? CurrentWindow(AgentTask task) =>
+        Settings.Current.Notices && last.TryGetValue(task.Key, out var now) && SameTurn(task, now) ? Jump(now) : null;
+
     /// 진행 중 for a turn that is new (after a moment), 승인 대기 for one that started waiting; a wait card goes when it ends.
     private static void Compare(List<AgentTask> tasks)
     {
         if (!first && tasks.Count == 0 && last.Count == 0) return; // nothing ran and nothing runs: nothing to compare
-        var now = tasks.ToDictionary(t => t.Key);
-        bool changed = !first && (now.Count != last.Count || tasks.Any(t => !last.TryGetValue(t.Key, out var was) || was.Waiting != t.Waiting));
-        if (changed) lastChange = DateTime.UtcNow;
+        // A T3-off lookup may complete inline. Publish this poll before starting any asynchronous work.
+        var previous = last;
+        last = tasks.ToDictionary(t => t.Key);
+        bool changed = !first && previous.Count != last.Count;
+        bool updated = first && last.Count > 0;
         foreach (var t in tasks)
         {
-            last.TryGetValue(t.Key, out var before);
+            previous.TryGetValue(t.Key, out var before);
+            if (before is null || before.Title != t.Title || before.Pid != t.Pid || before.Since != t.Since) updated = true;
+            if (before is not null && !SameTurn(before, t))
+            {
+                Cancel(t.Key);
+                Settled(t.Key);
+                before = null;
+            }
+            if (!first && before?.Waiting != t.Waiting) changed = true;
             if (!first && before is null && !t.Waiting) Starting(t);
             if (t.Waiting && before?.Waiting != true)
             {
                 Cancel(t.Key);
-                if (!first && !approving.ContainsKey(t.Key)) _ = Waiting(t);
+                if (!first && !approving.ContainsKey(t.Key)) BeginWait(t);
             }
             else if (!t.Waiting && before?.Waiting == true) Settled(t.Key);
+            else if (t.Waiting && waits.TryGetValue(t.Key, out var pending)) _ = RouteWait(pending);
         }
-        foreach (var key in last.Keys.Where(k => !now.ContainsKey(k)))
+        foreach (var key in previous.Keys.Where(k => !last.ContainsKey(k)))
         {
             Cancel(key);
             Settled(key);
         }
-        last = now;
+        if (changed) lastChange = DateTime.UtcNow;
         first = false;
         if (changed) TurnsChanged?.Invoke();
+        if (changed || updated) ActiveChanged?.Invoke();
     }
 
     /// The next look's distance: Brisk while a turn runs or settles, Calm otherwise.
@@ -201,6 +230,7 @@ internal static class Notices
     /// A wait (or the turn) ended: its card goes, and 알림 센터's waiting line with it.
     private static void Settled(string key)
     {
+        waits.Remove(key);
         window?.Remove(key);
         NoticeLog.Settle(key);
     }
@@ -208,15 +238,16 @@ internal static class Notices
     private static void Starting(AgentTask t)
     {
         if (!Settings.Current.NoticeStart || tick is null) return;
+        int version = watchVersion;
         var wait = new DispatcherTimer(DispatcherPriority.Background, tick.Dispatcher) { Interval = t.Headless ? HeadlessStartDelay : StartDelay };
         wait.Tick += async (_, _) =>
         {
+            if (starting.GetValueOrDefault(t.Key) != wait) return;
             Cancel(t.Key);
-            // done already, or asking; or the add-on took the turns meanwhile (one that started while it showed them gets
-            // no late card when it goes)
-            if (!Still(t.Key, out _)) return;
+            if (!Still(t, version, out _) || await RunCardLink.Shows(t, "start")) return;
+            if (!Still(t, version, out _)) return;
             string? t3 = await T3Session(t.Key);
-            if (!Still(t.Key, out var now)) return; // it ended while T3 was looked up
+            if (!Still(t, version, out var now)) return;
             var n = new Notice("start", Head(now.Tool, Tr("진행 중", "In progress")), now.Title, now.Prompt is { } p ? $"“{p}”" : null, Click: Jump(now));
             Show(t3 is null ? n : n with { Badge = "T3", Reply = words => Said(t3, words), Buttons = T3Buttons(now, t3) });
         };
@@ -224,8 +255,9 @@ internal static class Notices
         wait.Start();
     }
 
-    /// The turn `key` still runs and asks nothing, and no add-on shows it.
-    private static bool Still(string key, out AgentTask now) => last.TryGetValue(key, out now!) && !now.Waiting && !OnRunCard(key);
+    private static bool Still(AgentTask t, int version, out AgentTask now) =>
+        last.TryGetValue(t.Key, out now!) && version == watchVersion && Settings.Current.Notices && Settings.Current.NoticeStart
+        && SameTurn(t, now) && !now.Waiting && !approving.ContainsKey(t.Key);
 
     // ---- a session T3 Code runs: words, answers and 정지 on its cards (T3Agent; 설정 > AI 'T3 Code 연결') ----
 
@@ -288,70 +320,26 @@ internal static class Notices
             "t3-off" => Tr("T3가 꺼져 있어 보내지 못했습니다", "Could not send because T3 is not running"),
             "no-thread" => Tr("T3에서 이 세션을 찾을 수 없습니다", "Could not find this session in T3"),
             "no-question" => Tr("이미 종료된 질문입니다", "This question has already ended"),
+            T3Agent.NewQuestion => T3Chats.QuestionChanged,
             T3Agent.ViewOnly => T3Threads.ViewOnlyNote,
             T3Agent.Unchecked => T3Threads.UncheckedNote,
             _ => Tr("보내지 못했어요", "Failed to send"),
         };
-
-    /// A session started waiting: a T3 session's question asked on its card (답하기 sends the answers to T3), else
-    /// today's 승인 대기 card.
-    private static async Task Waiting(AgentTask t)
-    {
-        try
-        {
-            await Ask(t);
-        }
-        catch (Exception e)
-        {
-            Log.Error("notice waiting", e);
-        }
-    }
-
-    private static async Task Ask(AgentTask t)
-    {
-        var n = new Notice("waiting", Head(t.Tool, Tr("승인 대기", "Awaiting approval")), t.Title, Tr("승인 대기", "Awaiting approval"), t.Key, Click: Jump(t));
-        if (await T3Session(t.Key) is { } session
-            && await Task.Run(() => T3Agent.Question(session, CancellationToken.None)) is { Count: > 0 } asked)
-            n = n with
-            {
-                Head = Head(t.Tool, Tr("질문", "Question")),
-                Detail = null,
-                Badge = "T3",
-                Questions = new CardQuestions(asked, given => _ = AnswerT3(t, session, given)),
-                Buttons = [(Tr("T3에서 열기", "Open in T3"), () => ToSession(session, null))],
-            };
-        // the wait ended, or an approval card took its place, while T3 was asked
-        if (!last.TryGetValue(t.Key, out var now) || !now.Waiting || approving.ContainsKey(t.Key)) return;
-        NoticeLog.Wait(t.Key, n.Head, n.Title, n.Detail, n.Click);
-        if (Settings.Current.NoticeWaiting && !OnRunCard(t.Key)) Show(n);
-    }
-
-    /// The answers of a T3 question card to its thread: the card goes when they went; else a card says why, and the
-    /// question shows again while it is still asked.
-    private static async Task AnswerT3(AgentTask t, string session, IReadOnlyDictionary<string, string> given)
-    {
-        var sent = await Task.Run(() => T3Agent.Answer(session, given, CancellationToken.None));
-        if (sent.Ok)
-        {
-            Settled(t.Key);
-            return;
-        }
-        window?.Remove(t.Key);
-        Result(false, Head(t.Tool, Tr("질문", "Question")), t.Title, SentNote(sent));
-        if (sent.How != "no-question" && last.TryGetValue(t.Key, out var now) && now.Waiting) _ = Waiting(now);
-    }
 
     private static void Cancel(string key)
     {
         if (starting.Remove(key, out var t)) t.Stop();
     }
 
-    private static void Done(AgentTask t, TimeSpan took)
+    private static async Task Done(AgentTask t, TimeSpan took, int version)
     {
         Cancel(t.Key);
-        window?.Remove(t.Key);
+        Settled(t.Key);
         if (!Settings.Current.Notices || took < ShortestDone) return;
-        Card(Settings.Current.NoticeDone && !OnRunCard(t.Key), new Notice("done", Head(t.Tool, Tr("작업 완료", "Completed")), t.Title, Tr($"소요 시간 {Span(took)}", $"Duration: {Span(took)}"), Click: Jump(t)), true);
+        var n = new Notice("done", Head(t.Tool, Tr("작업 완료", "Completed")), t.Title, Tr($"소요 시간 {Span(took)}", $"Duration: {Span(took)}"), Click: Jump(t));
+        NoticeLog.Add(true, n.Head, n.Title, n.Detail, null, open: n.Click);
+        if (!Settings.Current.NoticeDone || await RunCardLink.Shows(t, "done")) return;
+        if (version == watchVersion && Settings.Current.Notices && Settings.Current.NoticeDone) Show(n);
     }
 
     /// A 디자인 실험실 run that ended while the AI chat window wasn't in front (ChatWindow): 작업 완료 or 실패 (with the
@@ -491,17 +479,15 @@ internal static class Notices
 
     public static void Ask(string what, Action? action = null) => Show(new Notice("waiting", Tr("Bloom AI · 승인 대기", "Bloom AI · Waiting for Approval"), what, Tr("허용 또는 거절을 선택하세요", "Choose Allow or Deny"), ActionText: Tr("AI 채팅 열기", "Open AI Chat"), Action: action));
 
-    /// Claude Code asks through Bloom's hook (ClaudeApprovals): its card, in place of the session's 승인 대기 card. False
-    /// when no card can show now (알림 off, a full-screen app in front): the terminal asks.
-    public static bool Approval(string session, Notice n)
+    /// Own the wait through both the Run Card attempt and any fallback to Bloom. No second generic wait card.
+    public static void BeginApproval(string session, Notice n)
     {
-        if (!CardsAllowed) return false;
         approving[session] = approving.GetValueOrDefault(session) + 1;
-        Settled(session); // this card takes the session's 승인 대기 place
+        Settled(session);
         if (n.Key is { } key) NoticeLog.Wait(key, n.Head, n.Title, n.Detail ?? n.Body, n.Click);
-        Show(n, asked: true);
-        return true;
     }
+
+    public static bool Approval(Notice n) => CardsAllowed && Show(n, asked: true);
 
     /// The approval was answered or given up: its card goes.
     public static void Approved(string session, string key)

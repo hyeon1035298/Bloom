@@ -36,6 +36,7 @@ internal sealed partial class ChatWindow
 
     /// The list's bar: the window buttons (이슬), 찾기 and 새 대화.
     private readonly Grid sideHead = new() { Margin = new Thickness(16, 0, 8, 0) };
+    private readonly Grid sidePanel = new();
 
     /// 이슬: the window buttons' squares in from the window's edge (their circles 16 in, as in the settings window);
     /// how far they sit above the bar's middle, their circles 18 from the window's top as in the settings window.
@@ -43,7 +44,7 @@ internal sealed partial class ChatWindow
 
     private FrameworkElement BuildSide()
     {
-        var side = new Grid();
+        var side = sidePanel;
         side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // [대화 | 실험실]
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // + 새 실험
@@ -227,10 +228,21 @@ internal sealed partial class ChatWindow
         }
         var q = new Query(find.Text);
         bool filtering = !q.IsEmpty;
+        if (!filtering) DraftRows();
         bool Hit(ChatThread t) => !filtering || Matcher.Score(q, new MatchTarget(t.Title)) > 0;
         // the conversation being written that isn't saved yet shows where it will be
         var all = host.Chats.Threads.Contains(thread) || thread.T3 is not null ? host.Chats.Threads : host.Chats.Threads.Prepend(thread).ToList();
         int shown = 0;
+        bool t3First = IsT3Chat && T3.Present && !filtering;
+        if (t3First)
+        {
+            if (thread.T3 is null && T3Chats.IsDraft(thread))
+            {
+                list.Children.Add(Item(thread, null));
+                all = all.Where(t => !ReferenceEquals(t, thread)).ToList();
+            }
+            BuildT3List();
+        }
 
         // the groups first, in the order they were made; while filtering, those with a match (or a matching name)
         var groups = new List<UIElement>();
@@ -254,14 +266,14 @@ internal sealed partial class ChatWindow
             list.Children.Add(Item(t, null));
             shown++;
         }
-        if (filtering ? shown == 0 : host.Chats.Threads.Count == 0)
+        if (filtering ? shown == 0 : host.Chats.Threads.Count == 0 && !t3First)
         {
             var none = Theme.T(Core.Hangul.KeepAll(filtering ? Tr("검색된 대화 없음", "No matching chats") : Tr("Tab으로 물어본 대화도 여기에 저장됩니다", "Chats started with Tab are also saved here")), 12, Theme.P.TextFaint, null, false);
             none.TextWrapping = TextWrapping.Wrap;
             none.Margin = new Thickness(18, 6, 18, 4);
             list.Children.Add(none);
         }
-        if (T3.Present) BuildT3List();
+        if (!t3First && T3.Present) BuildT3List();
         Running();
     }
 
@@ -295,11 +307,13 @@ internal sealed partial class ChatWindow
             g.Children.Add(dot);
         }
         var title = Theme.T(NameOf(t), 13, ink, on ? Theme.Semi : Theme.Regular);
+        if (IsT3Chat && t.Messages.Count == 0 && !t.Busy && !live) g.Children.Add(Theme.Glyph(NewGlyph, 11, faint));
         title.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(title, 1);
         g.Children.Add(title);
         string sub = t.Busy ? Tr("답하는 중", "Replying") : ShortWho(t.Model) + " · " + Engine.Ago(DateTimeOffset.FromUnixTimeMilliseconds(t.Updated).LocalDateTime);
         var meta = Theme.T(sub, 11, faint, Theme.Regular, false);
+        if (IsT3Chat) meta.Visibility = Visibility.Collapsed;
         meta.VerticalAlignment = VerticalAlignment.Center;
         meta.Margin = new Thickness(8, 1, 0, 0);
         Grid.SetColumn(meta, 2);
@@ -351,7 +365,7 @@ internal sealed partial class ChatWindow
             Cursor = Cursors.Hand,
             Child = content,
             Tag = group,
-            ToolTip = NameOf(t),
+            ToolTip = IsT3Chat && t.Messages.Count > 0 ? NameOf(t) + "\n" + sub : NameOf(t),
         };
         if (filled) DewTones.Select(item, true);
         item.MouseEnter += (_, _) =>
@@ -365,7 +379,7 @@ internal sealed partial class ChatWindow
         {
             if (!on) item.Background = Brushes.Transparent;
             buttons.Visibility = Visibility.Collapsed;
-            meta.Visibility = Visibility.Visible;
+            meta.Visibility = IsT3Chat ? Visibility.Collapsed : Visibility.Visible;
         };
         // a click opens it; pressed and moved, it is dragged (onto a group, or out of one)
         Point? press = null;

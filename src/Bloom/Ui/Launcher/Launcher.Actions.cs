@@ -25,7 +25,7 @@ internal sealed partial class Launcher
         {
             Log.Error("action " + a.Title, e);
         }
-        if (a.StayOpen && IsVisible && !actions.IsOpen) FocusBox();
+        if (a.StayOpen && IsShowing && !actions.IsOpen) FocusBox();
     }
 
     /// A yes/no question in the action panel: Enter = the action, Esc = cancel.
@@ -137,7 +137,7 @@ internal sealed partial class Launcher
             return;
         }
         Favorites.SetMono(id, icon);
-        if (IsVisible && Mode == Mode.Root) Refresh(true);
+        if (IsShowing && Mode == Mode.Root) Refresh(true);
         ShowToast(Tr($"‘{ClipText(name, 14)}’ 아이콘 변경 완료 · Ctrl+K로 다시 그리기", $"‘{ClipText(name, 14)}’ icon updated · Ctrl+K to redraw"));
     }
 

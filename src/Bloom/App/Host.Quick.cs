@@ -55,7 +55,7 @@ internal sealed partial class Host
     public async void StartAiCommand(Bloom.Search.UserCommand c)
     {
         Quick.Cts?.Cancel();
-        if (c.Input == Bloom.Search.AiInput.Selection && Window.IsVisible)
+        if (c.Input == Bloom.Search.AiInput.Selection && Window.IsShowing)
         {
             Window.Dismiss();
             await Task.Delay(80); // the window before it is in front again
@@ -137,7 +137,7 @@ internal sealed partial class Host
         string? text, error;
         if (action == "mine" && Quick.Mine is { } mine)
         {
-            if (!Window.IsVisible || Window.Mode != Mode.Quick) OpenView(Mode.Quick); // from a shortcut: the run shows at once
+            if (!Window.IsShowing || Window.Mode != Mode.Quick) OpenView(Mode.Quick); // from a shortcut: the run shows at once
             else Later();
             (text, error, _) = await AiCommandRun.RunAsync(mine, Quick.Source, Bloom.Search.UserCommands.Current.Items, (i, n) =>
             {
@@ -159,7 +159,7 @@ internal sealed partial class Host
         Quick.Error = text is null ? error ?? Tr("응답 없음 · 다시 시도하세요", "No response · Please try again") : null;
         Log.Write($"quick: {action} → {(text is null ? "error" : text.Length + " chars")}");
         // the answer comes back in front even if the launcher was closed while it worked
-        if (!Window.IsVisible || Window.Mode != Mode.Quick) OpenView(Mode.Quick);
+        if (!Window.IsShowing || Window.Mode != Mode.Quick) OpenView(Mode.Quick);
         else Later();
     }
 

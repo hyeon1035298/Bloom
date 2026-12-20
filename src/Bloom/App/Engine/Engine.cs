@@ -120,7 +120,8 @@ internal sealed partial class Engine
             Id = "thread:new",
             Kind = ItemKind.Ai,
             Title = q.IsEmpty ? Tr("새 대화", "New chat") : Tr($"“{text.Trim()}” 새 대화로 묻기", $"Ask “{text.Trim()}” in new chat"),
-            Subtitle = AiModels.Who(AiModels.DefaultModel()),
+            Subtitle = T3Session.On ? host.Chats.T3.BloomChatModel() is { } model
+                ? "T3 Code · " + host.Chats.T3.ModelLabel(model) : "T3 Code" : AiModels.Who(AiModels.DefaultModel()),
             Icon = IconSpec.Of(G.Sparkle, true),
             PrimaryLabel = Tr("시작", "Start"),
             StayOpen = true,
@@ -144,7 +145,7 @@ internal sealed partial class Engine
                 Kind = ItemKind.Thread,
                 Title = t.Title,
                 Subtitle = preview,
-                Accessory = (host.Chats.GroupOf(t) is { } g ? g.Name + " · " : "") + Ago(DateTimeOffset.FromUnixTimeMilliseconds(t.Updated).LocalDateTime),
+                Accessory = (AiModels.IsT3(t.Model) ? "T3 · " : "") + (host.Chats.GroupOf(t) is { } g ? g.Name + " · " : "") + Ago(DateTimeOffset.FromUnixTimeMilliseconds(t.Updated).LocalDateTime),
                 Icon = IconSpec.Of(G.Chat),
                 PrimaryLabel = Tr("열기", "Open"),
                 StayOpen = true,

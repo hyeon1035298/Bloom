@@ -64,7 +64,7 @@ internal sealed partial class Launcher
         var was = (Settings.Current.Width, Settings.Current.Height);
         (Settings.Current.Width, Settings.Current.Height) = (Settings.DefaultWidth, Settings.DefaultHeight);
         Settings.Save();
-        if (IsVisible) Place();
+        if (IsShowing) Place();
         host.Tools.LauncherSized(was, (Settings.DefaultWidth, Settings.DefaultHeight));
         host.Tools.Save();
     }

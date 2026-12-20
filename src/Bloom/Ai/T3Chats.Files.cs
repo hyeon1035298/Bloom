@@ -27,6 +27,22 @@ internal sealed partial class T3Chats
     /// why (RejectNote words it): too-many, too-big, empty, unreadable, t3-off, failed.
     public sealed record FilesSent(T3Agent.Sent Sent, List<(string Path, string Why)> Rejected);
 
+    // t3_pending_request only takes answers. A file would go to t3_thread_send_attachments as a separate turn.
+    internal static string AnswerFirst => Tr("질문에 먼저 답한 뒤 파일을 보내세요", "Answer the question before sending files");
+    internal static string QuestionChanged => Tr("질문이 바뀌었습니다. 내용을 확인한 뒤 다시 보내세요", "The question changed. Check your reply and send it again");
+
+    internal static string? QuestionId(ChatThread t) => t.T3 is not null ? t.Messages.LastOrDefault()?.Question?.RequestId
+        : AiModels.IsT3(t.Model) ? t.T3WaitingFor : null;
+
+    // Stop once for review if a different question arrived, or the user answered elsewhere while typing.
+    internal static bool ReplyChanged(ChatThread t, ref string? typedFor)
+    {
+        var now = QuestionId(t) ?? "";
+        if (typedFor is null || typedFor == now) return false;
+        typedFor = now;
+        return true;
+    }
+
     /// `text` with the files at `paths` into the chat: an open thread takes them as one message (into its running turn
     /// or the next, as Send), a new chat is made in T3 with them. The words and the files show at once and the answer is
     /// followed, as Send's. Nothing goes when no file is left to send (no-files), nor to an Antigravity thread.
@@ -34,16 +50,19 @@ internal sealed partial class T3Chats
     {
         if (shutdown || t.T3 is not { } r) return new(new(false, "failed"), new());
         if (Barred(t)) return new(new(false, T3Agent.ViewOnly), new());
+        FilesSent Waiting() => new(new(false, "no-files"), paths.Select(path => (path, "question")).ToList());
+        if (QuestionId(t) is not null) return Waiting();
         var (taken, rejected) = Sort(paths.Select(p => (p, SizeOf(p))).ToList());
         if (taken.Count == 0) return new(new(false, "no-files"), rejected);
         var files = taken.Select(a => a.Path).ToList(); // shown on the message; a file that doesn't go up leaves it
         string? id = r.ThreadId;
         bool wasActive = r.Active;
+        Echo? echo = null;
         if (id is not null)
         {
             failed.Remove(id);
-            Add(id, text, files);
-            Render(t, t.Messages.LastOrDefault()?.Question, false);
+            echo = Add(id, text, files);
+            Render(t, null, t.Messages.LastOrDefault()?.ApprovalWait == true);
         }
         else
         {
@@ -84,17 +103,34 @@ internal sealed partial class T3Chats
             return new(made is not null ? new(true, "started") : new(false, launchWhy), rejected);
         }
 
+        // An upload can outlast a follow poll. A file must not start a separate turn past a new question.
+        var pending = t.Messages.LastOrDefault()?.Question;
+        if (pending is null && attachments.Count > 0) pending = await ReadQuestion(Link, id, life.Token);
+        if (shutdown)
+        {
+            Discard(attachments);
+            return new(new(false, "failed"), rejected);
+        }
+        if ((t.Messages.LastOrDefault()?.Question ?? pending) is { } question)
+        {
+            Discard(attachments);
+            Withdraw(id, echo);
+            Render(t, question, false);
+            return Waiting();
+        }
         var sent = attachments.Count == 0 ? new T3Agent.Sent(false, lastWhy) : await SendUploads(id, text, attachments, wasActive);
         if (shutdown) return new(sent, rejected);
+        var current = t.Messages.LastOrDefault();
         if (!sent.Ok)
         {
             Discard(attachments);
-            echoes.Remove(id);
+            Withdraw(id, echo);
             failed[id] = (text, files, Notices.SentNote(sent));
-            Render(t, null, false);
+            Render(t, current?.Question, current?.ApprovalWait == true);
             return new(sent, rejected);
         }
         if (sent.How is "steered" or "queued") Noted?.Invoke(t, Notices.SentNote(sent));
+        if (current?.Question is not null || current?.ApprovalWait == true) return new(sent, rejected);
         t.T3!.Status = "running"; // until the next read says otherwise
         t.T3.Pending = 0;
         Render(t, null, false);
@@ -118,12 +154,12 @@ internal sealed partial class T3Chats
     private void Discard(JsonArray attachments) => DiscardVia(Link, attachments);
 
     /// One file up to T3 through `link`: its upload's id, or why not (Upload's, or T3's answer's). Also T3Session's.
-    internal static async Task<(string? Id, string Why)> UploadVia(IT3Link link, Attachment a, CancellationToken ct)
+    internal static async Task<(string? Id, string Why)> UploadVia(IT3Link link, Attachment a, CancellationToken ct, bool requireChat = false)
     {
         var got = await link.Act("t3_attachment_prepare_upload", PrepareArgs(a), ct);
         if (got.Node is not { } node) return (null, got.Why);
         if (T3Wire.Ticket(node) is not { } ticket) return (null, "failed");
-        string why = await link.Upload(ticket.Path, a.Path, a.Size, ct);
+        string why = requireChat && !T3Session.On ? "t3-off" : await link.Upload(ticket.Path, a.Path, a.Size, ct);
         if (why.Length == 0) return (ticket.Id, "");
         DiscardVia(link, new JsonArray(new JsonObject { ["id"] = ticket.Id }));
         return (null, why);
@@ -207,6 +243,7 @@ internal sealed partial class T3Chats
     /// Why a file wasn't sent (SendFiles' Rejected), as its chip says it.
     public static string RejectNote(string why) => why switch
     {
+        "question" => AnswerFirst,
         "too-many" => Tr($"한 번에 {MaxAttachments}개까지 보낼 수 있습니다", $"Up to {MaxAttachments} files at once"),
         "too-big" => Tr("50MB가 넘는 파일은 보낼 수 없습니다", "Files over 50 MB can't be sent"),
         "empty" => Tr("빈 파일은 보낼 수 없습니다", "Empty files can't be sent"),

@@ -51,12 +51,18 @@ internal static class ClaudeApprovals
     {
         if (!Settings.Current.NoticeApprove)
         {
-            foreach (var waiting in open.ToList()) waiting.TrySetResult("");
+            CancelOpen();
             return;
         }
         if (ui is null || listening) return;
         listening = true;
         _ = Task.Run(() => PipeHost.Accept(ClaudeApprovalHook.Pipe, "approval pipe", pipe => _ = Task.Run(() => Serve(pipe)), CancellationToken.None));
+    }
+
+    /// Both the master switch and the approval switch return all outstanding requests to the terminal.
+    internal static void CancelOpen()
+    {
+        foreach (var waiting in open.ToList()) waiting.TrySetResult("");
     }
 
     /// One hook run: its request in, the answer out ("allow", "deny", "answers:{…}" for AskUserQuestion, or an empty
@@ -95,10 +101,11 @@ internal static class ClaudeApprovals
     /// terminal: nothing the user allows stays out of sight.
     private static async Task<string> Ask(Request r, string? about, Task<string?> ended)
     {
-        if (!Settings.Current.NoticeApprove || !r.Fits) return "";
+        if (!Enabled() || !r.Fits) return "";
         IntPtr window = await SessionWindow.Locate(r.Pid);
-        if (!Settings.Current.NoticeApprove || (window != IntPtr.Zero && Win32.GetForegroundWindow() == window)) return ""; // switched off meanwhile, or the session is in front: its own question
-        if (RunCardLink.Approvals && Settings.Current.Notices && await OnRunCard(r, window, ended) is { } given) return given;
+        if (!Enabled() || (window != IntPtr.Zero && Win32.GetForegroundWindow() == window)) return "";
+        bool Enabled() => Settings.Current.Notices && Settings.Current.NoticeApprove && !ended.IsCompleted;
+        if (!RunCardLink.Approvals && !Notices.CardsAllowed) return "";
         var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Terminal()
         {
@@ -114,42 +121,43 @@ internal static class ClaudeApprovals
                 Questions: new CardQuestions(questions, given => answer.TrySetResult(ClaudeApprovalHook.Answers + JsonSerializer.Serialize(given))))
             : new Notice("waiting", Tr("Claude Code · 승인 요청", "Claude Code · Approval Request"), r.Tool, about, key, Click: Terminal, Gone: () => answer.TrySetResult(""),
                 Buttons: new[] { (Tr("허용", "Allow"), (Action)(() => answer.TrySetResult("allow"))), decline, terminal }, Body: r.Body);
-        if (!Notices.Approval(session, card)) return "";
         open.Add(answer);
         var front = Front(window, answer);
-        await Task.WhenAny((Task)answer.Task, ended);
-        front.Stop();
-        open.Remove(answer);
-        Notices.Approved(session, key);
-        return answer.Task.IsCompletedSuccessfully ? answer.Task.Result : "";
-    }
-
-    /// The request on the Run Card add-on's card: its answer; "" when Bloom stops waiting first (the hook ended, the
-    /// session's window came to the front, the switch went off — the add-on's card is cancelled); null when the add-on
-    /// can't take it (`none`, no word in time, the connection dropped before an answer) and Bloom's own card asks.
-    private static async Task<string?> OnRunCard(Request r, IntPtr window, Task<string?> ended)
-    {
-        if (RunCardLink.Ask(r) is not { } ask) return null;
-        var stopped = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously); // Bloom's side gave up
-        open.Add(stopped);
-        var front = Front(window, stopped);
         try
         {
-            var first = await Task.WhenAny(ask.Shown, Task.Delay(RunCardShownWait), ended, stopped.Task);
-            if (first == ask.Shown && ask.Shown.Result) await Task.WhenAny((Task)ask.Answered, ended, stopped.Task);
-            if (ask.Answered.IsCompleted && ask.Answered.Result is { } answer)
-            {
-                if (answer != RunCardProtocol.Terminal) return answer;
-                if (window != IntPtr.Zero) OpenWindows.Switch(window); // 터미널에서 답하기, as on Bloom's card
-                return "";
-            }
-            ask.Cancel();
-            return stopped.Task.IsCompleted || ended.IsCompleted ? "" : null;
+            Notices.BeginApproval(session, card);
+            if (RunCardLink.Approvals && await OnRunCard(r, window, ended, answer.Task) is { } given) return given;
+            if (!Enabled() || answer.Task.IsCompleted || !Notices.Approval(card)) return "";
+            await Task.WhenAny((Task)answer.Task, ended);
+            return Enabled() && answer.Task.IsCompletedSuccessfully ? answer.Task.Result : "";
         }
         finally
         {
             front.Stop();
-            open.Remove(stopped);
+            open.Remove(answer);
+            Notices.Approved(session, key);
+        }
+    }
+
+    /// Null hands the request to Bloom; an empty answer leaves it in the terminal. A switch, focus change or
+    /// closed hook wins over a late reply. A request cannot have two active cards.
+    private static async Task<string?> OnRunCard(Request r, IntPtr window, Task<string?> ended, Task<string> stopped)
+    {
+        if (RunCardLink.Ask(r) is not { } ask) return null;
+        try
+        {
+            var first = await Task.WhenAny(ask.Shown, Task.Delay(RunCardShownWait), ended, stopped);
+            if (first == ask.Shown && ask.Shown.Result) await Task.WhenAny((Task)ask.Answered, ended, stopped);
+            if (stopped.IsCompleted || ended.IsCompleted || !Settings.Current.Notices || !Settings.Current.NoticeApprove) return "";
+            if (first != ask.Shown || !ask.Shown.Result || !RunCardLink.Owns(ask) ||
+                !ask.Answered.IsCompleted || ask.Answered.Result is not { } answer) return null;
+            if (answer != RunCardProtocol.Terminal) return answer;
+            if (window != IntPtr.Zero) OpenWindows.Switch(window);
+            return "";
+        }
+        finally
+        {
+            ask.Cancel();
         }
     }
 

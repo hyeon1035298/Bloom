@@ -13,9 +13,9 @@ namespace Bloom.Ai;
 /// 설정 > AI 'AI 채팅에 T3 사용': a Bloom chat (the chat window's, or 빠른 AI's) whose turns T3 Code runs as one of its
 /// threads, through T3's own agent tools (IT3Link, T3Agent's sign-in). The first send makes the thread
 /// (t3_thread_launch, as the window's T3 side makes one: in the project last used, at full access, the user's decision),
-/// later ones go into it (t3_thread_send through T3Agent, which answers a question the thread waits on with them). MCP
-/// gives no stream of words, so the thread is read (t3_thread_read) every Poll while the turn runs and what T3 has written
-/// since is given as TextDelta (the tool in use as Status) until its turn ends. A question T3 asks (user_input) ends the
+/// later ones go into it (t3_thread_send through T3Agent, which answers a question the thread waits on with them).
+/// Stock T3's stream follows the reply. MCP reads confirm its state, and take over when there is no stream.
+/// A question T3 asks (user_input) ends the
 /// turn with the question written out; the next message goes back as its answer. Pictures go up through T3's upload path
 /// (T3Chats.Files). 정지 interrupts the thread's turn. 빠른 AI's thread is archived in T3 when its turn ends
 /// (ArchiveWhenDone); the window's stays in T3's list, to go on with there. The session id is T3's thread id, so a later
@@ -34,13 +34,12 @@ internal sealed class T3Session : IChatSession
 
     /// T3 thread statuses a turn ends in that are no answer.
     private static readonly string[] FailedStatuses = { "failed", "error" };
-    private static readonly string[] StoppedStatuses = { "interrupted", "cancelled", "canceled", "stopped" };
 
-    /// The switch: new chats and 빠른 AI go to T3 (when T3Agent.Present too).
+    /// The chat switch is distinct from the connection shared with the add-ons.
     public static bool Wanted => Settings.Current.AiViaT3;
 
-    /// The switch on and T3 there to ask (its connection on, its command on this PC; it may not be running).
-    public static bool On => Wanted && T3Agent.Present;
+    /// The selected route must not depend on whether the CLI happens to be available when a chat opens.
+    public static bool On => Wanted && Settings.Current.T3Link;
 
     /// Why nothing was sent: the switch is off (a chat T3 ran before), or T3 isn't reached.
     internal static string OffNote => Tr("'AI 채팅에 T3 사용'이 꺼져 있어 보내지 않았습니다. 설정 > AI에서 켜거나 다른 모델을 고르세요.", "'Use T3 Code for AI chat' is off, so nothing was sent. Turn it on in Settings > AI or pick another model.");
@@ -58,8 +57,10 @@ internal sealed class T3Session : IChatSession
     private int after = -1; // where the thread is read on from (t3_thread_read's afterPosition)
     private T3Mirror mirror = new();
     private string shown = ""; // T3's words of the answer given so far (TextDelta)
+    private string previous = ""; // a question's prior text belongs to a different local answer
     private string? status;
-    private volatile bool busy, stopping, disposed;
+    private volatile bool busy, stopping, submitted, disposed;
+    private int stopSent;
 
     /// Tests: a shorter wait between reads, and before a turn T3 never starts counts as not started.
     internal TimeSpan Poll { get; init; } = PollEvery;
@@ -67,6 +68,7 @@ internal sealed class T3Session : IChatSession
 
     /// 빠른 AI: the thread is archived in T3 once the turn ends (set before each send).
     public bool ArchiveWhenDone { get; set; }
+    public bool QuickQuestion => ArchiveWhenDone && answering;
 
     public T3Session(string model, string effort, IT3Link link, Func<string> titleOf, Func<(string? ProjectId, T3Project? Project)> projectOf)
     {
@@ -77,7 +79,15 @@ internal sealed class T3Session : IChatSession
         this.projectOf = projectOf;
     }
 
-    public string Model { get; }
+    public string Model { get; private set; }
+    public bool ModelPicked { get; set; }
+    public JsonArray? Choices { get; init; }
+    public JsonArray? Applied { get; private set; }
+    public event Action<string>? ModelConfirmed;
+    public event Action<T3Page>? BeforeSend;
+    public string? PreviousReply { get; set; }
+    public string? WaitingFor { get; set; } // a typed reply belongs to this question, never the one that replaces it
+    public string? LastReply { get; private set; }
     public string Effort { get; }
     public string? SessionId => thread;
     public bool Busy => busy;
@@ -86,6 +96,7 @@ internal sealed class T3Session : IChatSession
 
     public event Action<string>? SessionStarted;
     public event Action<string>? TextDelta;
+    public event Action<string>? TextReplaced;
     public event Action<string?>? Status;
     public event Action<bool, string?>? TurnEnded;
 
@@ -99,7 +110,7 @@ internal sealed class T3Session : IChatSession
     /// The thread T3 keeps for the chat (`resume`), or none until the first send makes it. Nothing is asked of T3 here.
     public bool Start(string? resume, out string? error)
     {
-        error = !Wanted ? OffNote : !link.Present ? UnreachedNote : null;
+        error = !Wanted ? OffNote : !On || !link.Present ? UnreachedNote : null;
         if (error is not null) return false;
         thread = resume;
         resumed = resume is not null;
@@ -112,11 +123,14 @@ internal sealed class T3Session : IChatSession
     public bool Send(string text, IReadOnlyList<string> images)
     {
         if (disposed || busy) return false;
+        stopping = submitted = false;
+        LastReply = null;
+        stopSent = 0;
         busy = true;
-        stopping = false;
         LastUsed = DateTime.UtcNow;
         var pictures = images.ToList();
-        _ = Task.Run(() => Turn(text, pictures, life.Token));
+        var ct = life.Token;
+        _ = Task.Run(() => Turn(text, pictures, ct));
         return true;
     }
 
@@ -125,7 +139,14 @@ internal sealed class T3Session : IChatSession
     {
         if (!busy) return;
         stopping = true;
-        if (thread is { } id) _ = link.Stop(id, CancellationToken.None);
+        StopSubmittedTurn();
+    }
+
+    /// While a file is being copied or the previous page read, T3 may be running somebody else's turn.
+    private void StopSubmittedTurn()
+    {
+        if (stopping && submitted && thread is { } id && Interlocked.Exchange(ref stopSent, 1) == 0)
+            _ = link.Stop(id, CancellationToken.None);
     }
 
     public void Dispose()
@@ -142,16 +163,16 @@ internal sealed class T3Session : IChatSession
     {
         try
         {
-            if (!Wanted || !link.Present)
+            if (!On || !link.Present)
             {
                 End(false, Wanted ? UnreachedNote : OffNote);
                 return;
             }
             if (await Uploads(images, ct) is not { } attachments) return;
-            if (stopping)
+            if (stopping || !On)
             {
                 T3Chats.DiscardVia(link, attachments);
-                End(false, AiErrors.Stopped);
+                End(false, stopping ? AiErrors.Stopped : OffNote);
                 return;
             }
             if (thread is null)
@@ -159,6 +180,8 @@ internal sealed class T3Session : IChatSession
                 if (!await Launch(text, attachments, ct)) return;
             }
             else if (!await SendTo(thread, text, attachments, ct)) return;
+            submitted = true;
+            StopSubmittedTurn(); // a stop may have arrived while T3 was accepting the request
             await Follow(ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -172,16 +195,34 @@ internal sealed class T3Session : IChatSession
         }
     }
 
-    /// The pictures up to T3; null (the turn ended with why) when one doesn't go.
+    /// Keep attachments out of T3 until a destination is known and writable.
     private async Task<JsonArray?> Uploads(List<string> images, CancellationToken ct)
     {
         var attachments = new JsonArray();
         if (images.Count == 0) return attachments;
+        if (WaitingFor is not null)
+        {
+            End(false, T3Chats.AnswerFirst);
+            return null;
+        }
+        string? refusal = T3Threads.AntigravityModel(Model) ? T3Agent.ViewOnly :
+            thread is { } existing ? link.AttachmentRefusal(existing) : AiModels.T3Parts(Model) is null ? T3Agent.Unchecked : null;
+        if (refusal is not null)
+        {
+            End(false, Notices.SentNote(new T3Agent.Sent(false, refusal)));
+            return null;
+        }
         var (taken, rejected) = T3Chats.Sort(images.Select(p => (p, T3Chats.SizeOf(p))).ToList());
         string? why = rejected.Count > 0 ? rejected[0].Why : null;
         foreach (var a in why is null ? taken : [])
         {
-            var (id, failed) = await T3Chats.UploadVia(link, a, ct);
+            if (stopping || !On)
+            {
+                T3Chats.DiscardVia(link, attachments);
+                End(false, stopping ? AiErrors.Stopped : OffNote);
+                return null;
+            }
+            var (id, failed) = await T3Chats.UploadVia(link, a, ct, requireChat: true);
             if (id is null)
             {
                 why = failed;
@@ -200,11 +241,14 @@ internal sealed class T3Session : IChatSession
     {
         if (AiModels.T3Parts(Model) is not { } model)
         {
+            T3Chats.DiscardVia(link, attachments);
             End(false, Tr("먼저 모델을 선택하세요", "Select a model first"));
             return false;
         }
         var (projectId, project) = projectOf();
-        var args = T3Chats.LaunchArgs(titleOf(), text, projectId, model.Instance, model.Model, project, Guid.NewGuid().ToString(), attachments.Count > 0 ? attachments : null);
+        var args = T3Chats.LaunchArgs(titleOf(), text, projectId, model.Instance, model.Model, project, Guid.NewGuid().ToString(),
+            attachments.Count > 0 ? attachments : null, changes: Choices);
+        Applied = T3Wire.Options(args["modelSelection"]?["options"]);
         var got = await link.Act("t3_thread_launch", args, ct);
         if (got.Node is not { } node || T3Wire.Launched(node) is not { } id)
         {
@@ -218,7 +262,6 @@ internal sealed class T3Session : IChatSession
         shown = "";
         answering = false;
         SessionStarted?.Invoke(id);
-        if (stopping) await link.Stop(id, CancellationToken.None); // ■ came while T3 made it
         return true;
     }
 
@@ -226,66 +269,126 @@ internal sealed class T3Session : IChatSession
     /// archive when 빠른 AI put it there, then the words (an answer, when T3 asked) or the pictures with them.
     private async Task<bool> SendTo(string id, string text, JsonArray attachments, CancellationToken ct)
     {
-        if (resumed)
+        if (resumed || BeforeSend is not null)
         {
-            if (!await Prepare(id, ct)) return false;
+            if (!await Prepare(id, ct))
+            {
+                T3Chats.DiscardVia(link, attachments);
+                return false;
+            }
             resumed = false;
         }
-        if (archived)
+        if (archived && On && !stopping)
         {
             var back = await link.Act("t3_thread_organize", T3Chats.OrganizeArgs(id, "unarchive"), ct);
             if (back.Node is null) Log.Write("t3 session: unarchive " + back.Why); // the send says whether T3 still takes it
             archived = back.Node is null;
         }
+        if (stopping || !On)
+        {
+            T3Chats.DiscardVia(link, attachments);
+            End(false, stopping ? AiErrors.Stopped : OffNote);
+            return false;
+        }
         if (!answering)
         {
             // a new answer: read on from where the last one ended, its words given from the start
-            if (mirror.Count > 0) after = mirror.Last ?? after;
+            if (mirror.Count > 0) after = Math.Max(after, mirror.Last ?? after);
             mirror = new T3Mirror();
             shown = "";
         }
         T3Agent.Sent sent;
         if (attachments.Count > 0)
         {
+            if (await T3Chats.ReadQuestion(link, id, ct) is { } waiting)
+            {
+                T3Chats.DiscardVia(link, attachments);
+                Ask(waiting);
+                await EndTurn(false, T3Chats.AnswerFirst);
+                return false;
+            }
+            if (stopping || !On)
+            {
+                T3Chats.DiscardVia(link, attachments);
+                End(false, stopping ? AiErrors.Stopped : OffNote);
+                return false;
+            }
             var got = await link.Act("t3_thread_send_attachments", T3Chats.SendAttachmentsArgs(id, attachments, text), ct);
             sent = got.Node is null ? new(false, got.Why) : new(true, "started");
         }
-        else sent = await link.Say(id, text, Guid.NewGuid().ToString(), ct);
+        else sent = await link.Say(id, text, Guid.NewGuid().ToString(), WaitingFor, ct);
+        if (sent.Ok || sent.How == "no-question") WaitingFor = null;
         if (!sent.Ok)
         {
+            if (sent.How == "no-question") answering = false;
             T3Chats.DiscardVia(link, attachments);
+            if (sent.How is T3Agent.NewQuestion or "no-question" && On && !stopping &&
+                await T3Chats.ReadQuestion(link, id, ct) is { } replacement) Ask(replacement);
             await EndTurn(false, Notices.SentNote(sent));
             return false;
         }
-        // the words answered a question T3 waited on (asked in a session before this one too): no message of the user's
-        // starts the answer, it goes on from where the thread is
-        if (sent.How == "answered") answering = true;
+        answering = sent.How == "answered";
         return true;
     }
 
-    /// A thread from before: where its items end (the next answer is read from there), whether it is archived, and the
-    /// model it runs on set to the session's when the chat picked another since.
+    /// The newest page is also the boundary for the next reply. The server's model wins unless the user picked one.
     private async Task<bool> Prepare(string id, CancellationToken ct)
     {
-        var got = await link.Look(Lane(id), "t3_thread_read", new JsonObject { ["threadId"] = id, ["view"] = "messages", ["limit"] = 1, ["maxCharsPerItem"] = 1, ["runLimit"] = 1 }, ct);
-        if (got.Node is not { } node)
+        var got = await T3Read.Page(link, Lane(id), T3History.ReadArgs(id), ct, PreviousReply);
+        if (got.Page is not { } page)
         {
             End(false, got.Why == "t3-off" ? UnreachedNote : ReadFailedNote);
             return false;
         }
-        var page = T3Wire.Read(node);
         after = page.Items.Count > 0 ? page.Items.Max(i => i.Position) : -1;
+        // An add-on may already have answered the question while this chat was waiting.
+        if (page.Thread is { Pending: 0 }) answering = false;
         archived = page.Thread?.Archived == true;
-        if (page.Thread is { } row && AiModels.T3Parts(Model) is { } model && (row.Instance != model.Instance || row.Model != model.Model))
+        if (!On || stopping)
         {
-            var set = await link.Act("t3_thread_configure", T3Chats.ConfigureArgs(id, model.Instance, model.Model, null), ct);
+            End(false, stopping ? AiErrors.Stopped : !On ? OffNote : ReadFailedNote);
+            return false;
+        }
+        if (ModelPicked && AiModels.T3Parts(Model) is { } model &&
+            (Choices is { Count: > 0 } || page.Thread is not { } row || row.Instance != model.Instance || row.Model != model.Model))
+        {
+            JsonArray? held = null;
+            if (Choices is { Count: > 0 })
+            {
+                // Re-read at send time; an option changed in T3 since the menu opened must survive.
+                var read = await link.Act("t3_thread_configure", new JsonObject { ["threadId"] = id }, ct);
+                if (read.Node is not { } node || T3Wire.Setup(node) is not { } setup || stopping || !On)
+                {
+                    End(false, stopping ? AiErrors.Stopped : !On ? OffNote : ReadFailedNote);
+                    return false;
+                }
+                if (setup.Instance == model.Instance && setup.Model == model.Model) held = setup.Options;
+            }
+            Applied = T3Wire.Overlay(held, Choices);
+            var set = await link.Act("t3_thread_configure", T3Chats.ConfigureArgs(id, model.Instance, model.Model, Applied), ct);
             if (set.Node is null)
             {
                 End(false, T3Chats.ManageNote(new T3Agent.Sent(false, set.Why)));
                 return false;
             }
         }
+        BeforeSend?.Invoke(page);
+        if (ModelPicked)
+        {
+            ModelPicked = false;
+            ModelConfirmed?.Invoke(Model);
+        }
+        else AcceptModel(page.Thread);
         return true;
+    }
+
+    private void AcceptModel(T3Row? row)
+    {
+        if (row is not { Instance.Length: > 0, Model.Length: > 0 } || row.Id != thread) return;
+        string model = AiModels.T3(row.Instance, row.Model);
+        if (Model == model) return;
+        Model = model;
+        ModelConfirmed?.Invoke(model);
     }
 
     private static string ReadFailedNote => Tr("스레드를 읽지 못했습니다. 잠시 후 다시 시도하세요.", "Could not load the thread. Please try again shortly.");
@@ -293,55 +396,86 @@ internal sealed class T3Session : IChatSession
     /// The read lane of this chat's thread: apart from the window's (a send never waits behind its reads).
     private static string Lane(string id) => "t3session:" + id;
 
-    /// The turn read every Poll until T3 ends it: its words as they come, the tool in use as the status, a question as
-    /// the turn's last words.
+    /// Only the read loop can fall back. It must never call Launch or SendTo, even if the stream drops mid-reply.
     private async Task Follow(CancellationToken ct)
     {
         string id = thread!;
         bool answer = answering, sawActive = false;
+        int beforeAnswer = mirror.Last ?? -1;
+        previous = answer ? shown : "";
         answering = false;
         status = null;
         int failures = 0;
         var began = DateTime.UtcNow;
+        using var feed = link.Follow(id);
+        bool streaming = feed is not null;
+        bool more = false;
+        var checkedAt = began;
         while (true)
         {
-            await Task.Delay(Poll, ct);
-            var got = await link.Look(Lane(id), "t3_thread_read", new JsonObject { ["threadId"] = id, ["view"] = "activity", ["afterPosition"] = after, ["limit"] = T3Chats.FollowItems, ["maxCharsPerItem"] = T3Chats.MaxChars, ["runLimit"] = 1 }, ct);
+            if (streaming && !more && !stopping)
+            {
+                var wait = feed!.Connected && failures == 0 ? T3Feed.SafetyRead - (DateTime.UtcNow - checkedAt) : Poll;
+                if (wait > TimeSpan.Zero)
+                {
+                    var batch = await feed.Next(wait, ct);
+                    if (batch is null) streaming = false;
+                    else if (batch.Length > 0 && mirror.TryAppend(batch))
+                    {
+                        ShowReply(true, answer);
+                        continue;
+                    }
+                }
+            }
+            else if (!more) await Task.Delay(Poll, ct);
+            checkedAt = DateTime.UtcNow;
+            more = false;
+            var got = await T3Read.Page(link, Lane(id), new JsonObject { ["threadId"] = id, ["view"] = "activity", ["afterPosition"] = after, ["limit"] = T3Chats.FollowItems, ["maxCharsPerItem"] = T3Chats.MaxChars, ["runLimit"] = 1 }, ct);
             if (got.Why == "busy") continue;
-            if (got.Node is not { } node)
+            if (got.Page is not { RunMismatch: false } page)
             {
                 if (++failures < MaxFailures) continue;
                 await EndTurn(false, got.Why == "t3-off" ? UnreachedNote : ReadFailedNote);
                 return;
             }
             failures = 0;
-            var page = T3Wire.Read(node);
+            AcceptModel(page.Thread);
+            if (answer && page.Items.Any(i => i.Type == "user_message" && i.Position > beforeAnswer))
+            {
+                // Stock T3 wrote the selection as its own message. The reply no longer includes the earlier preface.
+                answer = false;
+                previous = shown = "";
+            }
             mirror.Take(page.Items);
             after = page.More && page.Next is { } next ? next : mirror.Count > 0 ? mirror.After() : after;
             bool active = page.Thread?.Active ?? true;
             sawActive |= active;
-            var messages = mirror.Messages(active);
-            int user = messages.FindLastIndex(m => m.Role == "user");
-            // a new answer is the one after the message sent; T3's answer to its own question goes on in the answer it asked in
-            var reply = user >= 0 || answer ? messages.Skip(user + 1).LastOrDefault(m => m.Role == "assistant") : null;
-            if (reply is not null) Give(reply.Text, active ? reply.Status : null);
-            if (page.More) continue;
-            if (page.Thread is { Pending: > 0, Status: "waiting" })
+            bool replied = ShowReply(active, answer);
+            more = page.More && page.Next is not null;
+            if (more) continue;
+            if (page.Thread is { Pending: > 0, Status: "waiting" or "running" })
             {
-                if (await link.Pending(id, ct) is { Questions.Count: > 0 } asked)
+                if (await T3Chats.ReadQuestion(link, id, ct) is { } asked)
                 {
-                    Ask(asked.Questions.Select(q => q.Question).ToList());
-                    answering = true;
+                    Ask(asked);
                     await EndTurn(true, null);
                     return;
                 }
                 SetStatus(Tr("승인을 기다리는 중", "Waiting for approval")); // what T3 lists none of: an approval, given in T3
                 continue;
             }
-            if (!active && (sawActive || (!answer && user >= 0 && reply is not null)))
+            string state = page.Thread?.Status ?? "";
+            // Another client may have stopped this turn before our first read. A stale status alone isn't enough.
+            bool stopped = T3Wire.StoppedStatus(state);
+            bool stoppedEarly = stopped && page.Items.Any(i => i.Type == "user_message" && i.Position > beforeAnswer);
+            if (!active && (stopping || sawActive || stoppedEarly || replied && (!answer || shown != previous)))
             {
-                string state = page.Thread?.Status ?? "";
-                if (Array.IndexOf(StoppedStatuses, state) >= 0 || stopping) await EndTurn(false, AiErrors.Stopped);
+                if (stopped || stopping)
+                {
+                    // A stopped prompt is already in Bloom. Do not import it again as an external turn.
+                    LastReply = mirror.ReplyCursor(includePrompt: true);
+                    await EndTurn(false, AiErrors.Stopped);
+                }
                 else if (Array.IndexOf(FailedStatuses, state) >= 0) await EndTurn(false, Tr("T3가 답을 끝내지 못했습니다", "T3 could not finish the reply"));
                 else await EndTurn(true, null);
                 return;
@@ -354,14 +488,30 @@ internal sealed class T3Session : IChatSession
         }
     }
 
-    /// T3's words of the answer now: what is new since the last read given on (the chat only adds to an answer, so a
-    /// rewritten start waits until it reads on again), and the status when it changed.
-    private void Give(string text, string? now)
+    private bool ShowReply(bool active, bool answer)
+    {
+        var messages = mirror.Messages(active);
+        int user = messages.FindLastIndex(m => m.Role == "user");
+        // A question continues the previous answer; a new message must have reached T3 before its reply is shown.
+        if (user < 0 && !answer) return false;
+        var reply = messages.Skip(user + 1).LastOrDefault(m => m.Role == "assistant");
+        if (reply is null) return false;
+        Give(reply.Text, active ? reply.Status : null, !active);
+        return true;
+    }
+
+    /// Live changes can overlap a read. Only a final authoritative read may replace an already displayed prefix.
+    private void Give(string text, string? now, bool final)
     {
         if (text.StartsWith(shown, StringComparison.Ordinal))
         {
             if (text.Length > shown.Length) TextDelta?.Invoke(text[shown.Length..]);
             shown = text;
+        }
+        else if (final && text.StartsWith(previous, StringComparison.Ordinal))
+        {
+            shown = text;
+            TextReplaced?.Invoke(text[previous.Length..]);
         }
         SetStatus(now);
     }
@@ -374,10 +524,12 @@ internal sealed class T3Session : IChatSession
     }
 
     /// T3's question written out in the answer (the chat has no box for a T3 question of its own), with what to do.
-    private void Ask(List<CardQuestion> questions)
+    private void Ask(T3Question request)
     {
+        WaitingFor = request.RequestId;
+        answering = true;
         var sb = new StringBuilder(shown.Length > 0 ? "\n\n" : "");
-        foreach (var q in questions)
+        foreach (var q in request.Items)
         {
             sb.Append("**").Append(q.Text).Append("**\n");
             foreach (var c in q.Choices) sb.Append("- ").Append(c.Label).Append(c.Description.Length > 0 ? " (" + c.Description + ")" : "").Append('\n');
@@ -388,10 +540,11 @@ internal sealed class T3Session : IChatSession
         TextDelta?.Invoke(sb.ToString());
     }
 
-    /// The turn over: 빠른 AI's thread archived in T3 first, then the chat told.
+    /// Only archive a finished quick answer. A pending question or a failed read still needs its thread.
     private async Task EndTurn(bool ok, string? error)
     {
-        if (ArchiveWhenDone && thread is { } id && !disposed)
+        if (ok) LastReply = mirror.ReplyCursor(answering);
+        if (ok && !answering && ArchiveWhenDone && thread is { } id && !disposed && On)
         {
             var got = await link.Act("t3_thread_organize", T3Chats.OrganizeArgs(id, "archive"), CancellationToken.None);
             if (got.Node is not null) archived = true;

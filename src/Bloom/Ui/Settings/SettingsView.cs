@@ -19,7 +19,7 @@ internal sealed partial class SettingsView : ScrollViewer
     private readonly Host host;
     private readonly StackPanel stack = new() { Margin = new Thickness(0, 0, 0, 24) };
     public readonly StackPanel Nav = new() { Margin = new Thickness(0, 2, 0, 12) };
-    private readonly List<(Row row, Action? toggle, Func<int, bool>? step)> rows = new();
+    private readonly List<(Row row, Action? toggle, Func<int, bool>? step, string group, string title)> rows = new();
     private readonly List<Dropdown> dropdowns = new();
     /// The categories; `parent` names the one a sub-page sits under (an add-on's under 애드온), `mark` its dot in the list.
     private readonly List<(string key, string title, char glyph, string section, string? parent, System.Windows.Media.Brush? mark)> pages = new();
@@ -105,7 +105,7 @@ internal sealed partial class SettingsView : ScrollViewer
 
     /// An add-on's status moved (the host started, the symbol files came in, the taskbar's folders changed): its page
     /// follows where it is scrolled to.
-    private void OnAddons() => Follow(() => current == "addons" || current.StartsWith("addon:", StringComparison.Ordinal) || lastFilter.Length > 0, true);
+    private void OnAddons() => Follow(() => current is "addons" or "notices" || current.StartsWith("addon:", StringComparison.Ordinal) || lastFilter.Length > 0, true);
 
     /// The window came back to the front: whatever moved meanwhile, where the page is scrolled to, held back like the
     /// rest under a field being typed in; the programs found are looked for again.
@@ -581,7 +581,7 @@ internal sealed partial class SettingsView : ScrollViewer
         };
         // the keyboard moving into the line (a Tab stop inside it) selects it, so Enter and the arrows act on the line the keyboard is in
         r.GotKeyboardFocus += (_, _) => Select(index, false);
-        rows.Add((r, toggle, step));
+        rows.Add((r, toggle, step, groupTitle, title));
         var into = Card(filter);
         if (into.Children.Count > 0) into.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Rule });
         into.Children.Add(r);
@@ -1202,11 +1202,24 @@ internal sealed partial class SettingsView : ScrollViewer
     }
 
     /// QA: the page scrolled so a group's title is near the top, the end of the group above it showing.
-    public void GroupForQa(string title)
+    public void GroupForQa(string title) => ScrollGroup(title);
+
+    private void ScrollGroup(string title, string? setting = null)
     {
         if (heads.Find(h => h.title == title).head is not { } head) return;
+        // A settings shortcut must move Enter and the arrow keys too, not leave them on a switch off-screen.
+        int index = rows.FindIndex(r => r.group == title && (setting is null || r.title == setting));
+        if (index < 0) index = rows.FindIndex(r => r.group == title);
+        if (index >= 0) Select(index, scroll: false);
         UpdateLayout();
-        ScrollToVerticalOffset(VerticalOffset + head.TranslatePoint(new Point(0, 0), this).Y - 96);
+        double top = head.TranslatePoint(new Point(0, 0), this).Y - 96;
+        if (index >= 0)
+        {
+            var row = rows[index].row;
+            double bottom = row.TranslatePoint(new Point(0, row.ActualHeight), this).Y;
+            top = Math.Max(top, bottom + 24 - ViewportHeight);
+        }
+        ScrollToVerticalOffset(VerticalOffset + top);
     }
 
     private void MoveOrdered(OrderedRows list, string key, int d)

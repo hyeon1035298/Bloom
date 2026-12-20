@@ -239,7 +239,7 @@ internal sealed class Row : SmoothBorder
         g.VerticalAlignment = VerticalAlignment.Center;
         g.Margin = new Thickness(0, 1, 5, 0);
         sp.Children.Add(g);
-        sp.Children.Add(Theme.T(Tr("관리자로 실행", "Run as administrator"), 12, Theme.P.TextDim, Theme.Medium, false));
+        sp.Children.Add(Theme.T(act.SideLabel ?? Tr("관리자로 실행", "Run as administrator"), 12, Theme.P.TextDim, Theme.Medium, false));
         var b = new SmoothBorder
         {
             Child = sp,
@@ -249,7 +249,7 @@ internal sealed class Row : SmoothBorder
             Margin = new Thickness(10, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
-            ToolTip = act.Keys,
+            ToolTip = act.SideLabel is null ? act.Keys : act.Title + " · " + act.Keys,
             Visibility = Visibility.Collapsed,
         };
         b.MouseLeftButtonUp += (_, e) =>

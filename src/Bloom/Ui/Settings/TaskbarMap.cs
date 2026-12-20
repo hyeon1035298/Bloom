@@ -46,6 +46,7 @@ internal static class TaskbarMap
         new("pill.blur", Section.LookMore, Control.Number),
         new("pill.tintOpacity", Section.LookMore, Control.Number),
         new("pill.enabled", Section.LookMore, Control.Switch),
+        new("search.hidden", Section.LookMore, Control.Switch),
         // 트레이
         new("tray.hideVolume", Section.Tray, Control.Shown),
         new("tray.hideNetwork", Section.Tray, Control.Shown),
@@ -66,7 +67,8 @@ internal static class TaskbarMap
         new("usage.logoColor", Section.Tray, Control.Curated), // 아이콘 색, one setting with the home cards' (Settings.UsageLogo)
         new("usage.gapBefore", Section.TrayMore, Control.Number),
         new("usage.gapAfter", Section.TrayMore, Control.Number),
-        new("usage.sessions", Section.TrayMore, Control.Switch),
+        new("usage.sessions", Section.Tray, Control.Curated),
+        new("usage.chat", Section.Tray, Control.Curated),
         new("tray.panelsNearTray", Section.TrayMore, Control.Switch),
         new("tray.centerStill", Section.TrayMore, Control.Switch),
         // 숨김 아일랜드

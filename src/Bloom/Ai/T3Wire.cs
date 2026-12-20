@@ -11,7 +11,7 @@ namespace Bloom.Ai;
 /// provider instance and model it runs on, when it last changed, whether it is settled (marked done in T3), how many
 /// requests wait on the user (0 when the list doesn't say), and whether T3 pins it (first in its project) or keeps it
 /// archived (not listed).
-internal sealed record T3Row(string Id, string? ProjectId, string Title, string Status, string Instance, string Model, DateTime Updated, bool Settled, int Pending, bool Pinned = false, bool Archived = false)
+internal sealed record T3Row(string Id, string? ProjectId, string Title, string Status, string Instance, string Model, DateTime Updated, bool Settled, int Pending, bool Pinned = false, bool Archived = false, string? LatestRunId = null)
 {
     /// T3 has a turn of it going or about to (it reads on, and a send steers it).
     public bool Active => T3Wire.ActiveStatus(Status);
@@ -21,14 +21,22 @@ internal sealed record T3Row(string Id, string? ProjectId, string Title, string 
 internal sealed record T3Project(string Id, string Title, string? Root, string? Instance, string? Model, JsonNode? Options);
 
 /// One item of a thread (a message, a tool call, a note), at its position; `Done` once T3 has finished writing it.
-internal sealed record T3Item(int Position, string Id, string Type, string Status, string Text, string? Title, bool Truncated)
+internal sealed record T3Item(int Position, string Id, string Type, string Status, string Text, string? Title, bool Truncated, int? NextTextOffset = null, string? RunId = null)
 {
     public bool Done => T3Wire.DoneStatus(Status);
 }
 
 /// A page of t3_thread_read: the thread as it is now, the items (in position order), the position to read on from,
 /// whether there is more after it, and the position before the page (for older ones).
-internal sealed record T3Page(T3Row? Thread, List<T3Item> Items, int? Next, bool More, int? Earlier);
+internal sealed record T3Page(T3Row? Thread, List<T3Item> Items, int? Next, bool More, int? Earlier)
+{
+    public IReadOnlySet<string>? StoppedRuns { get; init; }
+
+    // A new prompt can be visible while the thread still reports the previous run's stop. For a tail read
+    // with both ids, only trust a final status once the thread and the newest item refer to the same run.
+    public bool RunMismatch => !More && Thread is { Active: false, LatestRunId: { Length: > 0 } latest } &&
+        Items.Count > 0 && Items[^1].RunId is { Length: > 0 } last && latest != last;
+}
 
 /// T3's answers to its agent tools, read as Bloom uses them. Nothing here talks to T3 (T3Agent does).
 internal static class T3Wire
@@ -36,8 +44,10 @@ internal static class T3Wire
     /// A thread status of T3's while a turn of it runs, waits on the user, or is about to start.
     public static bool ActiveStatus(string status) => status is "preparing" or "queued" or "starting" or "running" or "waiting";
 
+    public static bool StoppedStatus(string status) => status is "interrupted" or "cancelled" or "canceled" or "stopped";
+
     /// An item status that means T3 has finished writing it (anything else is still being written).
-    public static bool DoneStatus(string status) => status is "completed" or "failed" or "cancelled" or "canceled" or "interrupted" or "declined" or "error" or "stopped" or "rolled_back";
+    public static bool DoneStatus(string status) => StoppedStatus(status) || status is "completed" or "failed" or "declined" or "error" or "rolled_back";
 
     /// t3_thread_list: the threads Bloom lists (not a subagent's, not archived, not snoozed) and the cursor of the page after.
     public static (List<T3Row> Rows, int? Next) List(JsonNode answer)
@@ -61,7 +71,7 @@ internal static class T3Wire
     {
         if (thread is not JsonObject o || Str(o["threadId"]) is not { Length: > 0 } id) return null;
         return new T3Row(id, Str(o["projectId"]), Str(o["title"]) ?? "", Str(o["status"]) ?? "idle", Str(o["providerInstanceId"]) ?? "", Str(o["model"]) ?? "",
-            Time(o["updatedAt"]) ?? Time(o["createdAt"]) ?? DateTime.MinValue, True(o["settled"]), Int(o["pendingRequestCount"]) ?? 0, True(o["pinned"]), Archived(o));
+            Time(o["updatedAt"]) ?? Time(o["createdAt"]) ?? DateTime.MinValue, True(o["settled"]), Int(o["pendingRequestCount"]) ?? 0, True(o["pinned"]), Archived(o), Str(o["latestRunId"]));
     }
 
     /// t3_thread_read: the thread and a page of its items, in position order.
@@ -72,10 +82,15 @@ internal static class T3Wire
             foreach (var i in list)
             {
                 if (i is not JsonObject o || Int(o["position"]) is not { } position || Str(o["itemId"]) is not { Length: > 0 } id) continue;
-                items.Add(new T3Item(position, id, Str(o["type"]) ?? "", Str(o["status"]) ?? "", Str(o["text"]) ?? "", Str(o["title"]), True(o["textTruncated"])));
+                items.Add(new T3Item(position, id, Str(o["type"]) ?? "", Str(o["status"]) ?? "", Str(o["text"]) ?? "", Str(o["title"]), True(o["textTruncated"]), Int(o["nextTextOffset"]), Str(o["runId"])));
             }
         items.Sort((a, b) => a.Position.CompareTo(b.Position));
-        return new T3Page(Row(answer["thread"]), items, Int(answer["nextPosition"]), True(answer["hasMore"]), Int(answer["earlierPosition"]));
+        HashSet<string>? stopped = null;
+        if (answer["recentRuns"] is JsonArray { Count: > 1 } runs)
+            foreach (var run in runs)
+                if (run is JsonObject r && StoppedStatus(Str(r["status"]) ?? "") && Str(r["runId"]) is { Length: > 0 } id)
+                    (stopped ??= new(StringComparer.Ordinal)).Add(id);
+        return new T3Page(Row(answer["thread"]), items, Int(answer["nextPosition"]), True(answer["hasMore"]), Int(answer["earlierPosition"])) { StoppedRuns = stopped };
     }
 
     /// t3_project_list: the projects (not archived nor deleted) and the cursor of the page after.
@@ -121,7 +136,7 @@ internal static class T3Wire
         options?.OfType<JsonObject>().FirstOrDefault(o => Str(o["id"]) == id)?["value"] is JsonValue v ? Text(v) : null;
 
     /// `options` with option `id` set to `value` (added at the end when it isn't there), the rest as they were.
-    public static JsonArray WithOption(JsonArray? options, string id, string value)
+    public static JsonArray WithOption(JsonArray? options, string id, JsonNode value)
     {
         var list = new JsonArray();
         bool set = false;
@@ -130,12 +145,22 @@ internal static class T3Wire
             if (Str(o["id"]) != id) list.Add(o.DeepClone());
             else if (!set)
             {
-                list.Add(new JsonObject { ["id"] = id, ["value"] = value });
+                list.Add(new JsonObject { ["id"] = id, ["value"] = value.DeepClone() });
                 set = true;
             }
         }
-        if (!set) list.Add(new JsonObject { ["id"] = id, ["value"] = value });
+        if (!set) list.Add(new JsonObject { ["id"] = id, ["value"] = value.DeepClone() });
         return list;
+    }
+
+    /// Only choices made in the picker override the current project's or thread's options.
+    public static JsonArray Overlay(JsonArray? options, JsonArray? changes)
+    {
+        var result = Options(options);
+        foreach (var entry in changes?.OfType<JsonObject>() ?? [])
+            if (Str(entry["id"]) is { } id && entry["value"] is JsonValue value)
+                result = WithOption(result, id, value);
+        return result;
     }
 
     /// orchestrator_capabilities: T3's provider instances, each with its models and their options.
@@ -149,15 +174,16 @@ internal static class T3Wire
                 var models = new List<T3CatalogModel>();
                 if (o["models"] is JsonArray ms)
                     foreach (var m in ms)
-                        if (m is JsonObject mo && Str(mo["id"]) is { } id) models.Add(new T3CatalogModel(id, Str(mo["label"]), CatalogOptions(mo["options"])));
+                        if (m is JsonObject mo && Str(mo["id"]) is { } id)
+                            models.Add(new T3CatalogModel(id, Str(mo["label"]), CatalogOptions(mo["options"], Str(o["driverKind"])), True(mo["favorite"])));
                 // T3 names a provider instance turned off in its settings by a constraint, not by a field of its own
                 bool off = o["constraints"] is JsonArray c && c.Any(x => Str(x)?.Contains("disabled", StringComparison.OrdinalIgnoreCase) == true);
-                providers.Add(new T3Provider(instance, Str(o["driverKind"]) ?? "", Str(o["displayName"]) ?? instance, !off, models));
+                providers.Add(new T3Provider(instance, Str(o["driverKind"]) ?? "", Str(o["displayName"]) ?? instance, !off, models, Int(o["omittedModels"]) ?? 0));
             }
         return new T3Catalog(providers);
     }
 
-    private static List<T3Option> CatalogOptions(JsonNode? options)
+    private static List<T3Option> CatalogOptions(JsonNode? options, string? driver)
     {
         var list = new List<T3Option>();
         if (options is not JsonArray array) return list;
@@ -165,7 +191,12 @@ internal static class T3Wire
         {
             if (o is not JsonObject one || Str(one["id"]) is not { } id) continue;
             var values = one["values"] is JsonArray vs ? vs.OfType<JsonValue>().Select(Text).OfType<string>().ToList() : new List<string>();
-            list.Add(new T3Option(id, values, one["default"] is JsonValue d ? Text(d) : null));
+            // Claude's one-turn keyword isn't a persistent effort choice in Bloom.
+            if (driver == "claudeAgent" && id == "effort") values.Remove("ultrathink");
+            bool boolean = one["values"] is JsonArray { Count: > 0 } choices &&
+                choices.All(v => v?.GetValueKind() is JsonValueKind.True or JsonValueKind.False);
+            string? fallback = one["default"] is JsonValue d ? Text(d) : null;
+            list.Add(new T3Option(id, values, fallback == "ultrathink" && driver == "claudeAgent" ? null : fallback, boolean));
         }
         return list;
     }

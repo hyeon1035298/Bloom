@@ -18,21 +18,39 @@ internal sealed partial class T3Chats
 
     /// What T3 can run, as last read (Capabilities); null until then, or when T3 doesn't let Bloom read it.
     public T3Catalog? Catalog { get; private set; }
+    private Task<T3Catalog?>? readingCatalog;
 
-    /// What T3 can run: read once and kept (`fresh`: read again). T3 lists a short list per instance; `search` (a model
-    /// id or words) asks for more and adds what it finds. The catalog as it is after (null: never read).
+    /// Share a pending default read. A search result belongs to its caller, not to the next menu or conversation.
     public async Task<T3Catalog?> Capabilities(bool fresh = false, string? search = null)
     {
-        if (shutdown) return Catalog;
-        if (search is not null && Catalog is null) await Capabilities();
-        else if (search is null && Catalog is not null && !fresh) return Catalog;
+        if (shutdown) return null;
+        if (search is not null) return await ReadCatalog("model-search", search);
+        if (Catalog is not null && !fresh) return Catalog;
+        if (readingCatalog is not { IsCompleted: false }) readingCatalog = ReadCatalog("capabilities", null);
+        return await readingCatalog;
+    }
+
+    private async Task<T3Catalog?> ReadCatalog(string lane, string? search)
+    {
         var args = new JsonObject();
         if (search is not null) args["search"] = search;
-        var got = await Link.Look("capabilities", "orchestrator_capabilities", args, life.Token);
-        if (shutdown || got.Node is not { } node) return Catalog;
+        var got = await Link.Look(lane, "orchestrator_capabilities", args, life.Token);
+        if (shutdown || got.Node is not JsonObject node || node["providers"] is not JsonArray) return null;
         var read = T3Wire.Catalog(node);
-        Catalog = search is null || Catalog is null ? read : Catalog.With(read);
-        return Catalog;
+        if (search is null) Catalog = read;
+        return read;
+    }
+
+    /// A selected model may only appear in search. Recheck its exact id on the same account for its label
+    /// and options; a match must never be promoted to the default list, or inferred from a previous chat.
+    internal async Task ReadOmittedModel(string modelId)
+    {
+        if (shutdown || Catalog is not { } catalog || AiModels.T3Parts(modelId) is not { } p ||
+            catalog.Instance(p.Instance) is not { Selectable: true, Omitted: > 0 } provider ||
+            catalog.Find(p.Instance, p.Model) is not null) return;
+        var found = await ReadCatalog("model-detail", AiModels.T3DisplayId(p.Model));
+        if (ReferenceEquals(Catalog, catalog) && found?.Instance(p.Instance) is { Selectable: true } &&
+            found.Find(p.Instance, p.Model) is { } exact) catalog.Remember(new(provider, exact));
     }
 
     /// The reasoning level `modelId` (a T3 model id) takes: its option's id, its levels and the one `t` runs with (when
@@ -42,10 +60,11 @@ internal sealed partial class T3Chats
     {
         if (AiModels.T3Parts(modelId) is not { } p) return null;
         var r = t?.T3;
-        string? current = t is not null && t.Model == modelId ? r?.Effort : null;
+        var options = t is not null && t.Model == modelId ? OptionsFor(t, modelId) : null;
+        string? current = options is not null ? HeldEffort(options)?.Value ?? r?.Effort : null;
         if (Catalog?.Find(p.Instance, p.Model) is { } model && T3Catalog.EffortOf(model) is { } option)
-            return new T3Effort(option.Id, option.Values, current ?? option.Default);
-        if (current is not null && r?.Options is { } held && HeldEffort(held) is { } level) return new T3Effort(level.Id, new[] { level.Value }, level.Value);
+            return new T3Effort(option.Id, option.Values, current is not null && option.Values.Contains(current) ? current : option.Default);
+        if (current is not null and not "ultrathink" && options is not null && HeldEffort(options) is { } level) return new T3Effort(level.Id, new[] { level.Value }, level.Value);
         return null;
     }
 
@@ -82,11 +101,12 @@ internal sealed partial class T3Chats
     /// changes no permission mode through this (it keeps the thread's runtime and interaction modes). A thread that is
     /// working takes it from its next turn: NextTurn says so. Not on Antigravity (view-only), nor a level the model
     /// doesn't take (no-effort when it takes none known, bad-effort when not that one).
-    public async Task<(T3Agent.Sent Sent, bool NextTurn)> Configure(ChatThread t, string modelId, string? effort)
+    public async Task<(T3Agent.Sent Sent, bool NextTurn)> Configure(ChatThread t, string modelId, string? effort, JsonArray? changes = null)
     {
         if (shutdown || t.T3 is not { } r) return (new(false, "failed"), false);
         if (AiModels.T3Parts(modelId) is not { } p) return (new(false, "no-model"), false);
-        if (r.ViewOnly || T3Threads.AntigravityModel(modelId)) return (new(false, T3Agent.ViewOnly), false);
+        if (r.ViewOnly) return (new(false, T3Agent.ViewOnly), false);
+        if (PickRefusal(modelId) is { } refusal) return (new(false, refusal), false);
         if (r.ThreadId is not { } id)
         {
             if (effort is not null)
@@ -95,8 +115,12 @@ internal sealed partial class T3Chats
                 if (EffortsFor(modelId) is not { } offer) return (new(false, "no-effort"), false);
                 if (!offer.Values.Contains(effort)) return (new(false, "bad-effort"), false);
             }
+            var picks = T3Wire.Overlay(modelId == t.Model ? r.Options : null, changes);
+            if (effort is not null && EffortsFor(modelId) is { } offered) picks = T3Wire.WithOption(picks, offered.OptionId, effort);
+            r.Options = picks;
+            r.Effort = HeldEffort(picks)?.Value;
             t.Model = modelId;
-            r.Effort = effort;
+            t.T3ModelPicked = true;
             Settings.Current.T3Pick = modelId;
             Settings.Save();
             updated(t);
@@ -113,6 +137,7 @@ internal sealed partial class T3Chats
             heldModel = AiModels.T3(now.Instance, now.Model);
             held = now.Options;
         }
+        else if (changes is not null) return (new(false, "failed"), false);
         bool same = heldModel == modelId;
         string? effortId = null;
         if (effort is not null)
@@ -122,7 +147,7 @@ internal sealed partial class T3Chats
             if (effortId is null) return (new(false, "no-effort"), false);
             if (offer is { Values.Count: > 1 } && !offer.Values.Contains(effort)) return (new(false, "bad-effort"), false);
         }
-        var options = ConfigureOptions(same ? held : null, effortId, effort);
+        var options = ConfigureOptions(T3Wire.Overlay(same ? held : null, changes), effortId, effort);
         var got = await Link.Act("t3_thread_configure", ConfigureArgs(id, p.Instance, p.Model, options), life.Token);
         if (shutdown) return (new(false, "failed"), false);
         if (got.Node is null) return (new(false, got.Why), false);
@@ -201,6 +226,7 @@ internal sealed partial class T3Chats
         if (shutdown) return new(false, "failed");
         if (got.Node is not { } answer) return new(false, got.Why);
         string done = how(answer);
+        if (done != "settle-later") UpdateHomeRow(threadId, row);
         int at = Rows.FindIndex(x => x.Id == threadId);
         if (at >= 0 && done != "settle-later")
         {
@@ -221,6 +247,7 @@ internal sealed partial class T3Chats
     public static string ManageNote(T3Agent.Sent sent) => sent.Ok ? "" : sent.How switch
     {
         "t3-off" => Tr("T3가 꺼져 있어 바꾸지 못했습니다", "Could not change it because T3 is not running"),
+        "no-model" => Tr("먼저 모델을 선택하세요", "Select a model first"),
         T3Agent.ViewOnly => T3Threads.ViewOnlyNote,
         T3Agent.Unchecked => T3Threads.UncheckedNote,
         _ => Tr("T3에서 바꾸지 못했습니다", "T3 could not make the change"),

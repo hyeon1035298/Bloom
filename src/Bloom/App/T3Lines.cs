@@ -28,12 +28,18 @@ internal static class T3Lines
             case RunCardProtocol.Say:
                 _ = Task.Run(async () =>
                 {
-                    var sent = await T3Agent.Say(session, m.Text ?? "", m.Picks, ct);
-                    p.Send(RunCardProtocol.SaidLine(session, sent.Ok, sent.How));
+                    // Current Run Card advertises per-card visibility; current taskbar sends an operation id.
+                    var sent = await T3Agent.Say(session, m.Text ?? "", m.Picks, ct, m.RequestId,
+                        legacyReply: !p.Visibility && m.Id is null);
+                    p.Send(RunCardProtocol.SaidLine(session, sent.Ok, sent.How, m.Id));
                 }, ct);
                 return true;
             case RunCardProtocol.Question:
-                _ = Task.Run(async () => p.Send(RunCardProtocol.QuestionLine(session, await T3Agent.Question(session, ct))));
+                _ = Task.Run(async () =>
+                {
+                    var question = await T3Agent.Question(session, ct);
+                    p.Send(RunCardProtocol.QuestionLine(session, question?.Items, question?.RequestId, m.Id));
+                }, ct);
                 return true;
             case RunCardProtocol.Kin:
                 // asked every few seconds while a card shows: nothing of T3 is read while the link is off, and one read

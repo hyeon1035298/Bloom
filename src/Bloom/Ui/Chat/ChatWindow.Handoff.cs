@@ -24,13 +24,16 @@ internal sealed partial class ChatWindow
         var from = thread;
         picker.Close();
         menu.Close();
-        if (T3.Catalog is null) await T3.Capabilities();
+        t3Menu?.Cancel();
+        var catalog = await T3.Capabilities(fresh: true);
         if (!ReferenceEquals(from, thread) || handoff is not null) return;
+        if (catalog is null) { ShowToast(T3Session.UnreachedNote); return; }
 
         string? project = Settings.Current.T3Project is { } last && last != T3Chats.ScratchKey && T3.Projects.Any(p => p.Id == last) ? last : T3.Projects.FirstOrDefault()?.Id;
-        bool modelPicked = false;
-        string? model = null;
-        var models = T3.Models();
+        var destination = new T3Ref();
+        var choice = new ChatThread { T3 = destination };
+        bool going = false;
+        var sheet = new Grid();
         string? ProjectModel() => T3.Projects.FirstOrDefault(p => p.Id == project) is { Instance: { Length: > 0 } i, Model: { Length: > 0 } m } ? AiModels.T3(i, m) : null;
 
         var card = new StackPanel();
@@ -43,34 +46,6 @@ internal sealed partial class ChatWindow
 
         var projectHost = new ContentControl();
         var modelHost = new ContentControl();
-        void PaintModels()
-        {
-            if (!modelPicked) model = T3Chats.HandoffModel(from.Model, models, ProjectModel());
-            if (models.Count == 0 || model is null)
-            {
-                modelHost.Content = Theme.T(Tr("T3에 고를 수 있는 모델이 없습니다", "No models available in T3"), 12, Theme.P.Warn, Theme.Regular, false);
-                return;
-            }
-            var d = new Dropdown(models.Select(m => (m, AiModels.Name(m), T3Instance(m))).ToArray(), model);
-            d.Picked += m =>
-            {
-                model = m;
-                modelPicked = true;
-            };
-            modelHost.Content = d;
-        }
-        var places = T3.Projects.Select(p => (p.Id, p.Title, p.Root)).Append((T3Chats.ScratchKey, Tr("폴더 없이", "No folder"), (string?)Tr("빈 작업 공간(scratch)", "Empty scratch workspace"))).ToArray();
-        var where = new Dropdown(places, project ?? T3Chats.ScratchKey);
-        where.Picked += id =>
-        {
-            project = id == T3Chats.ScratchKey ? null : id;
-            PaintModels();
-        };
-        projectHost.Content = where;
-        PaintModels();
-        card.Children.Add(Field(Tr("프로젝트", "Project"), projectHost));
-        card.Children.Add(Field(Tr("모델", "Model"), modelHost));
-
         var extra = new TextBox
         {
             FontFamily = Theme.Sans,
@@ -89,6 +64,46 @@ internal sealed partial class ChatWindow
             Padding = new Thickness(0),
             Template = Launcher.BareTextBox(),
         };
+        void OpenModelPicker(Dropdown anchor)
+        {
+            if (going || t3Menu is { Applying: true } or { IsOpen: true }) return;
+            t3Menu = new T3ModelMenu(T3, choice, quick: false,
+                () => IsVisible && ReferenceEquals(handoff, sheet) && ReferenceEquals(thread, from) && !going,
+                ShowToast, PaintModels, () => extra.Focus(), handoff: true);
+            t3Menu.Ended += menu => { if (ReferenceEquals(t3Menu, menu)) t3Menu = null; };
+            _ = t3Menu.Open(anchor);
+        }
+        void PaintModels()
+        {
+            destination.ProjectId = project;
+            destination.Scratch = project is null;
+            choice.T3ProjectKey = project ?? T3Chats.ScratchKey;
+            if (!choice.T3ModelPicked) choice.Model = T3Chats.HandoffModel(from.Model, T3.Models(), ProjectModel()) ?? AiModels.T3Unset;
+            if (AiModels.T3Parts(choice.Model) is not { } p)
+            {
+                modelHost.Content = Theme.T(Tr("T3에 고를 수 있는 모델이 없습니다", "No models available in T3"), 12, Theme.P.Warn, Theme.Regular, false);
+                return;
+            }
+            string account = T3.Catalog?.Instance(p.Instance)?.Name ?? p.Instance;
+            string label = T3.ModelLabel(choice.Model);
+            modelHost.Content = new Dropdown(new[] { (choice.Model, label, (string?)account) }, choice.Model)
+            {
+                ToolTip = account + " · " + label,
+                OpenPicker = OpenModelPicker,
+            };
+        }
+        var places = T3.Projects.Select(p => (p.Id, p.Title, p.Root)).Append((T3Chats.ScratchKey, Tr("폴더 없이", "No folder"), (string?)Tr("빈 작업 공간(scratch)", "Empty scratch workspace"))).ToArray();
+        var where = new Dropdown(places, project ?? T3Chats.ScratchKey);
+        where.Picked += id =>
+        {
+            project = id == T3Chats.ScratchKey ? null : id;
+            PaintModels();
+        };
+        projectHost.Content = where;
+        PaintModels();
+        card.Children.Add(Field(Tr("프로젝트", "Project"), projectHost));
+        card.Children.Add(Field(Tr("모델", "Model"), modelHost));
+
         var extraHint = Theme.T(Tr("이어서 할 일 (적지 않아도 됩니다)", "What to do next (optional)"), 13, Theme.P.TextFaint, Theme.Regular, false);
         extraHint.IsHitTestVisible = false;
         extraHint.VerticalAlignment = VerticalAlignment.Top;
@@ -111,16 +126,14 @@ internal sealed partial class ChatWindow
         var goWords = Theme.T(Tr("새 스레드 만들기", "Start thread"), 12, Theme.P.Solid, Theme.Semi, false);
         goWords.VerticalAlignment = VerticalAlignment.Center;
         var go = new SmoothBorder { Height = 30, CornerRadius = Radii.Control(8, 30), Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), Background = Theme.P.Text, Child = goWords, Cursor = Cursors.Hand, ToolTip = "Ctrl+Enter" };
-        bool going = false;
-        var sheet = new Grid();
         async void Go()
         {
-            if (going || model is null) return;
+            if (going || t3Menu is { Applying: true } or { IsOpen: true } || AiModels.T3Parts(choice.Model) is null) return;
             going = true;
             goWords.Text = Tr("만드는 중…", "Starting…");
             go.Opacity = 0.6;
             error.Visibility = Visibility.Collapsed;
-            var (chat, id, why) = await T3.Handoff(from, project, model, extra.Text.Trim());
+            var (chat, id, why) = await T3.Handoff(from, project, choice.Model, extra.Text.Trim(), destination.Options);
             if (!ReferenceEquals(handoff, sheet)) return; // this card was closed meanwhile (취소, Esc): another card or none is open
             if (id is null)
             {
@@ -166,7 +179,12 @@ internal sealed partial class ChatWindow
         handoff.Children.Add(box);
         handoff.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && !where.IsOpen && modelHost.Content is not Dropdown { IsOpen: true })
+            if (t3Menu is { IsOpen: true })
+            {
+                e.Handled = t3Menu.HandleKey(e.Key, Keyboard.Modifiers);
+                return;
+            }
+            if (e.Key == Key.Escape && !where.IsOpen)
             {
                 CloseHandoff();
                 e.Handled = true;
@@ -197,6 +215,7 @@ internal sealed partial class ChatWindow
         if (handoff is null) return;
         root.Children.Remove(handoff);
         handoff = null;
+        t3Menu?.Cancel();
         input.Focus();
     }
 

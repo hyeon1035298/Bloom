@@ -53,6 +53,8 @@ internal static class Home
         ("recentfiles", Tr("최근 파일", "Recent Files"), Tr("Windows가 기억하는 최근에 연 파일", "Recently opened files from Windows history"), G.Document, false, 3, 1),
         ("clipboard", Tr("최근 복사", "Recently copied"), Tr("클립보드 기록의 최근 항목", "Recent items from clipboard history"), G.Paste, false, 3, 1),
         ("threads", Tr("최근 AI 채팅", "Recent AI chats"), Tr("이어 가기 좋은 대화", "Recent AI chats to continue"), G.Chat, false, 3, 1),
+        ("aiwork", Tr("AI 작업", "AI tasks"), Tr("승인과 답변이 필요한 작업부터 표시합니다. 작업 알림을 켜야 합니다", "Shows tasks awaiting approval or a reply first. Requires Task Notifications"), G.Bell, false, 3, 1),
+        ("t3projects", Tr("T3 프로젝트", "T3 Projects"), Tr("프로젝트를 누르면 새 대화를 엽니다. 최근 대화는 Ctrl+Enter로 이어갑니다", "Select a project for a new chat. Press Ctrl+Enter to continue its recent chat"), G.Folder, false, 3, 1),
         ("notes", Tr("메모", "Notes"), Tr("최근 메모 · 누르면 메모 창에서 열림 · 새 메모", "Recent notes · Click to open in Notes window · New note"), G.Document, false, 3, 1),
         ("player", Tr("플레이어", "Player"), Tr("지금 재생 중인 곡과 이전 · 재생 · 다음 · Bloom이 재생하지 않으면 다른 앱의 곡", "Now playing track and playback controls · Shows media from other apps when Bloom is idle"), Music.PlayerGlyph.Music, false, 0, 1),
         ("boards", Tr("보드", "Boards"), Tr("최근 보드 · 누르면 보드 창에서 열림 · 새 보드", "Recent boards · Click to open in a board window · New board"), G.Board, false, 3, 1),

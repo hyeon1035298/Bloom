@@ -33,9 +33,13 @@ internal sealed partial class Engine
         host.Window.StartForm(f);
     }
 
+    /// Only local rows and snapshots for the hidden first layout. An actual opening always builds Root again:
+    /// file history, T3 projects, player, etc. must not start work just because Bloom started.
+    internal List<Section> InitialHome() => RootEmpty([], preparing: true);
+
     /// The home: the blocks the user turned on, in their order (설정 > 홈 화면), column by column; a list block
     /// as many rows as set (Home.Count), a folded one its header only.
-    private List<Section> RootEmpty(List<Section> sections)
+    private List<Section> RootEmpty(List<Section> sections, bool preparing = false)
     {
         var shown = new HashSet<string>();
         foreach (var e in Favorites.All()) shown.Add(e.Id); // favorites (and what sits in folders) are not "recent"
@@ -43,18 +47,20 @@ internal sealed partial class Engine
         foreach (var w in Home.Order())
         {
             if (!w.On || !Features.Shows(w.Key)) continue; // a block of a feature switched off in 설정 > 기능
+            if (preparing && w.Key is not ("usage" or "tokens" or "tokenchart" or "tokenmodels" or "tokensessions"
+                or "timers" or "favorites" or "clipboard" or "notes") && !Ui.LabHomeBlocks.Is(w.Key)) continue;
             int before = sections.Count;
             switch (w.Key)
             {
-                case "usage" when AiUsage.Available:
-                    AiUsage.FirstLook();
+                case "usage" when preparing || AiUsage.Available:
+                    if (!preparing) AiUsage.FirstLook();
                     var accounts = AiUsage.Accounts;
                     string? asked = AiUsage.Busy ? Tr("불러오는 중…", "Loading…") : AiUsage.Fetched is { } fetched ? Ago(fetched) : null;
                     (Action Moved, Action<string> Rename)? edit = host.Window.HomeEditing ? (() => host.Window.Refresh(true), RenameAccount) : null;
                     sections.Add(new Section(Tr("AI 사용량", "AI Usage"), asked) { Widget = () => Ui.HomeViews.Usage(accounts, edit, () => host.OpenSettings("accounts")), Reload = () => _ = AiUsage.Refresh() });
                     break;
                 case "tokens" or "tokenchart" or "tokenmodels" or "tokensessions":
-                    sections.Add(TokenBlock(w));
+                    sections.Add(TokenBlock(w, preparing));
                     break;
                 case "timers":
                     var timers = new Section(Tr("타이머 · 알림", "Timers · Reminders"), Tr("Ctrl+K 5분 더 · 취소", "Ctrl+K +5 min · Cancel"));
@@ -100,6 +106,12 @@ internal sealed partial class Engine
                     foreach (var t in Threads("").SelectMany(x => x.Items).Where(i => i.Id != "thread:new").Take(Home.Count(w))) threads.Items.Add(t);
                     if (threads.Items.Count > 0) sections.Add(threads);
                     break;
+                case "aiwork":
+                    sections.Add(WorkBlock(Home.Count(w)));
+                    break;
+                case "t3projects":
+                    sections.Add(ProjectBlock(w));
+                    break;
                 case "notes":
                     sections.Add(NotesBlock(w));
                     break;
@@ -114,7 +126,7 @@ internal sealed partial class Engine
                     if (cmds.Items.Count > 0) sections.Add(cmds);
                     break;
                 case var lab when Ui.LabHomeBlocks.Is(lab):
-                    sections.Add(LabBlock(w));
+                    sections.Add(LabBlock(w, preparing));
                     break;
             }
             if (sections.Count == before) continue;

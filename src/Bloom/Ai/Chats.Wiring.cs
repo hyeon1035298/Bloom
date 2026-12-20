@@ -18,6 +18,31 @@ internal sealed partial class Chats
         string? resumed = provider == "claude" ? ResumeFor(t, provider, account.Id) : null;
         bool begun = false;
         var events = new ChatEventPump(ui);
+        if (s is T3Session t3)
+        {
+            string last = t.Model;
+            t3.BeforeSend += page => events.Post(() =>
+            {
+                if (Current() is not null && T3History.Append(t, page, t.Messages.Count - 2)) Updated?.Invoke(t);
+            });
+            t3.TextReplaced += text => events.Post(() =>
+            {
+                if (Current() is not { } m) return;
+                if (leads.ContainsKey(t.Id)) leads[t.Id] = new ChatTitles.Lead();
+                m.Text = Shown(t, text);
+                m.Status = null;
+                Updated?.Invoke(t);
+            });
+            t3.ModelConfirmed += model => events.Post(() =>
+            {
+                if (!IsCurrent() || t.Model != last || t.T3Options is not null && !ReferenceEquals(t.T3Options, t3.Choices)) return;
+                if (t.Model != model) t.T3Observed = null;
+                else if (t3.Applied is not null) t.T3Observed = t3.Applied;
+                t.T3Options = null;
+                t.T3ModelPicked = false;
+                t.Model = last = model;
+            });
+        }
         s.SessionStarted += id => events.Post(() =>
         {
             begun = true;
@@ -26,6 +51,13 @@ internal sealed partial class Chats
             {
                 waiting.InitId = id; // nothing has been sent: the conversation keeps its own id until a turn happens
                 return;
+            }
+            if (provider != "t3" || t.SessionId != id) t.T3LastReply = null;
+            if (provider != "t3") t.T3ProjectKey = null;
+            else if (s is T3Session launched && t.SessionId is null && ReferenceEquals(t.T3Options, launched.Choices))
+            {
+                t.T3Observed = launched.Applied;
+                t.T3Options = null;
             }
             t.SessionId = id;
             t.SessionProvider = provider;
@@ -57,13 +89,20 @@ internal sealed partial class Chats
         s.Status += st => events.Post(() =>
         {
             if (Current() is not { } m) return;
-            if (st is not null) needBreak = true;
+            if (st is not null && s is not T3Session) needBreak = true; // T3Mirror already separates text between tool calls
             m.Status = st;
             Updated?.Invoke(t);
         });
         s.TurnEnded += (ok, err) => events.Post(() =>
         {
-            if (Current() is { } m) Finish(t, m, ok, err);
+            if (Current() is not { } m) return;
+            if (s is T3Session remote)
+            {
+                if (remote.LastReply is { } item) t.T3LastReply = item;
+                t.T3WaitingFor = remote.WaitingFor;
+            }
+            if (ok && s is T3Session { QuickQuestion: true }) T3.WaitForQuickAnswer(t);
+            Finish(t, m, ok, err);
         });
         // omp's numbers (how full the model's memory is) and its tidying of it, as a line under the answer, kept with it
         if (s is IContextGauge gauge)

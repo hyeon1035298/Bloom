@@ -27,7 +27,7 @@ internal static class ClaudeLaunch
     /// the working folder ("." when the CLI runs in it); `userSettings`: the account's settings.json text, or null; `auto`:
     /// Claude Code's auto mode (a model it doesn't take it for starts in the default mode, which asks). `model` null names
     /// none: the account's own default (ClaudeCatalog.CliModel).
-    public static List<string> Args(string? model, string prompt, string files, string name, bool fast, string? userSettings, bool auto) =>
+    public static List<string> Args(string? model, string prompt, string files, string name, bool thinkingOff, string? userSettings, bool auto, bool fastMode = false) =>
     [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         .. model is null ? Array.Empty<string>() : new[] { "--model", model }, "--system-prompt", prompt,
@@ -36,15 +36,15 @@ internal static class ClaudeLaunch
         // "default" rather than its newer name "manual", which older CLIs refuse; no setting source: no rule of the user's
         // own allows anything here
         "--permission-mode", auto ? "auto" : "default", "--setting-sources", "", "--permission-prompt-tool", "stdio",
-        "--settings", Settings(fast, userSettings, auto),
+        "--settings", Settings(thinkingOff, userSettings, auto, fastMode),
     ];
 
     /// A path pattern under the chat's folder as the session sees it.
     public static string Under(string files, string sub) => files == "." ? "./" + sub : $"./{files}/{sub}";
 
-    /// The --settings JSON: hooks off (and thinking, `fast`), with the sign-in keys of the user's settings.json; under
+    /// The --settings JSON: hooks off (and thinking, `thinkingOff`), with the sign-in keys of the user's settings.json; under
     /// `auto`, an ask rule for Bloom's pc tool, which auto mode would otherwise judge itself.
-    public static string Settings(bool fast, string? userSettings, bool auto = false)
+    public static string Settings(bool thinkingOff, string? userSettings, bool auto = false, bool fastMode = false)
     {
         var o = new JsonObject();
         if (userSettings is not null)
@@ -61,7 +61,8 @@ internal static class ClaudeLaunch
             }
         }
         o["disableAllHooks"] = true;
-        if (fast) o["alwaysThinkingEnabled"] = false;
+        if (thinkingOff) o["alwaysThinkingEnabled"] = false;
+        if (fastMode) o["fastMode"] = true; // -p opt-in for just this session; never copy it from user settings
         if (auto) o["permissions"] = new JsonObject { ["ask"] = new JsonArray(App.Mcp.BloomTools.Prefix + App.Mcp.BloomTools.Name) };
         return o.ToJsonString();
     }

@@ -111,8 +111,8 @@ internal sealed partial class Launcher
                 if (!busy)
                 {
                     string curModel = CurrentModel;
-                    string level = Ai.AiModels.HasEffort(curModel) ? " · " + Ai.AiModels.EffortName(thread is null ? Ai.AiModels.DefaultEffort(curModel) : Chats.EffortOf(thread)) : "";
-                    model = Engine.ModelName(curModel) + level;
+                    string level = Ai.AiModels.HasEffort(curModel) ? " · " + T3ModelMenu.LevelName(thread is null ? Ai.AiModels.DefaultEffort(curModel) : Chats.EffortOf(thread)) : "";
+                    model = (Ai.AiModels.IsT3(curModel) ? host.Chats.T3.ModelLabel(curModel) : Engine.ModelName(curModel) + T3ModelMenu.SpeedLabel(thread)) + level;
                 }
                 return new(Mode.Chat, lang, busy, model, thread is not null && host.Chats.IsLive(thread) ? thread : null);
             case Mode.Files:

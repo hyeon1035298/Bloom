@@ -56,6 +56,11 @@ internal sealed partial class Launcher
         var mods = Keyboard.Modifiers;
         bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (t3Menu is { IsOpen: true })
+        {
+            e.Handled = t3Menu.HandleKey(key, mods);
+            return;
+        }
         if (actions.IsOpen)
         {
             if (ctrl && key == Key.J) OpenTools(); // the 도구 menu again: it closes

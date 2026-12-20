@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
@@ -29,6 +30,12 @@ internal sealed class ChatMessage
     [System.Text.Json.Serialization.JsonIgnore] public readonly List<ToolAsk> Asks = new(); // waiting for the user
     [System.Text.Json.Serialization.JsonIgnore] public T3Question? Question; // a T3 chat's: the question its thread waits on (the orange box)
     [System.Text.Json.Serialization.JsonIgnore] public bool ApprovalWait; // a T3 chat's: its thread waits on an approval, given in T3
+
+    public void Fail(string reason)
+    {
+        Error = true;
+        Text = Text.Length > 0 ? Text + "\n\n" + reason : reason;
+    }
 }
 
 internal sealed class ChatThread
@@ -37,9 +44,20 @@ internal sealed class ChatThread
     public string Title { get; set; } = Tr("새 대화", "New chat");
     public string Model { get; set; } = "sonnet"; // sonnet | opus | haiku | chatgpt:<Codex slug> | api:<provider>:<model> (AiModels)
     public string? Effort { get; set; } // a level of AiModels.Efforts(Model); null = the settings' level
+    [System.Text.Json.Serialization.JsonIgnore] public LocalFastMode? FastMode { get; set; } // never a saved chat or account default
     public string? SessionId { get; set; }
     public string? SessionProvider { get; set; } // whose session SessionId is (null: claude, older files)
     public string? SessionAccount { get; set; } // the AiAccount it lives in (null: the default one, older files)
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool T3ModelPicked { get; set; } // an explicit choice for an existing thread, not a cached model to send back on resume
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public JsonArray? T3Options { get; set; } // only explicit changes that have not reached T3 yet
+    [System.Text.Json.Serialization.JsonIgnore] public JsonArray? T3Observed; // never replay the server's display values
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? T3LastReply { get; set; } // last T3 message seen here: the reply, or the prompt if T3 asked before writing one
+    [System.Text.Json.Serialization.JsonIgnore] public string? T3WaitingFor; // question shown in this session, across a model change
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? T3ProjectKey { get; set; } // a T3 project id or ScratchKey, never the project path or name
     public bool SessionInFolder { get; set; } // a Claude session made in the chat's own folder (false: in ai\ itself, older files)
     public long Created { get; set; }
     public long Updated { get; set; }
@@ -100,9 +118,11 @@ internal sealed partial class Chats
     private readonly Func<ChatThread, string, IChatSession>? sessionFactory;
     private readonly string filesRoot;
     private readonly Func<string, IReadOnlyList<string>, Func<List<string>, string>, CancellationToken, Task<PreparedAttachments>> prepareAttachments;
-    private sealed class Preparing(ChatMessage answer)
+    private sealed class Preparing(ChatMessage answer, LocalFastMode? speed, Action<string>? note)
     {
         public readonly ChatMessage Answer = answer;
+        public readonly LocalFastMode? Speed = speed;
+        public readonly Action<string>? Note = note;
         public readonly CancellationTokenSource Cancellation = new();
         public readonly TaskCompletionSource Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Sending;
@@ -180,7 +200,7 @@ internal sealed partial class Chats
         Func<ChatOutputRequest, CancellationToken, Task<ChatOutputResult>>? collectOutput = null)
     {
         this.ui = ui;
-        T3 = new T3Chats(ui, t => Updated?.Invoke(t)) { Owned = Owns };
+        T3 = new T3Chats(ui, t => Updated?.Invoke(t)) { Owned = Owns, SaveOwned = Save };
         store = new ChatStore(ui);
         this.collectOutput = collectOutput ?? ((request, token) => Task.FromResult(ChatOutput.Process(request, token)));
         this.sessionFactory = sessionFactory;
@@ -201,7 +221,8 @@ internal sealed partial class Chats
 
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-    public ChatThread? Latest => Threads.Count > 0 ? Threads[0] : null;
+    // A change of chat backend starts a new conversation. Never continue the other backend's last chat implicitly.
+    public ChatThread? Latest => Threads.Count > 0 && AiModels.IsT3(Threads[0].Model) == T3Session.On ? Threads[0] : null;
 
     public ChatThread New()
     {
@@ -224,6 +245,9 @@ internal sealed partial class Chats
         {
             // a Bloom chat T3 runs (T3Session): T3's model from its next turn, and the next such chat's; the settings' side stays
             if (t is null || AiModels.T3Parts(model) is null || T3Threads.AntigravityModel(model)) return;
+            t.T3ModelPicked = t.SessionProvider == "t3" && t.SessionId is not null;
+            t.FastMode = null;
+            if (t.Model != model) t.T3Options = t.T3Observed = null;
             t.Model = model;
             t.Effort = null;
             Settings.Current.T3Pick = model;
@@ -239,12 +263,27 @@ internal sealed partial class Chats
         else if (!AiModels.IsChatGpt(model)) s.AiModel = model;
         if (t is not null)
         {
+            t.T3ModelPicked = false;
+            t.T3Options = t.T3Observed = null;
+            if (t.Model != model || t.FastMode is { } speed && speed != LocalFastMode.Available(model)) t.FastMode = null;
             // a model on the user's own omp list may carry the level a chat starts at with it
             bool ownLevel = t.Model != model && AiModels.OmpSlug(model) is { } own && OmpModelList.EffortOf(own) is not null;
             t.Model = model;
             t.Effort = sideChanged || t.Effort is null || ownLevel ? AiModels.DefaultEffort(model) : AiModels.Fit(model, t.Effort);
         }
         Settings.Save();
+    }
+
+    /// A local picker commits the three choices together before either window pre-starts the process.
+    public static void ChooseLocal(ChatThread? t, string model, string? effort, LocalFastMode? speed)
+    {
+        if (t?.T3 is not null || AiModels.IsT3(model) || t is not null && AiModels.IsT3(t.Model)) return;
+        if (model != AiModels.Normalize(t?.Model ?? AiModels.DefaultModel())) SetModel(t, model);
+        if (effort is not null) SetEffort(t, effort);
+        if (t is null) return;
+        t.FastMode = speed is not null && speed == LocalFastMode.Available(model) ? speed : null;
+        // A pre-catalog chat may still say only "chatgpt". Bind a paid choice to the selected slug.
+        if (t.FastMode is not null && t.Model == "chatgpt") t.Model = model;
     }
 
     /// A thinking level for the conversation, also the default on its side.
@@ -261,7 +300,7 @@ internal sealed partial class Chats
     }
 
     /// `quick`: sent from 빠른 AI (the launcher): a chat T3 runs has its thread archived in T3 once the answer is in.
-    public void Send(ChatThread t, string text, string? page = null, string? pageTitle = null, string? image = null, IReadOnlyList<string>? files = null, bool quick = false)
+    public void Send(ChatThread t, string text, string? page = null, string? pageTitle = null, string? image = null, IReadOnlyList<string>? files = null, bool quick = false, Action<string>? note = null)
     {
         // a T3 chat goes to its thread, running or not (words for a running turn steer it)
         if (t.T3 is not null)
@@ -283,6 +322,7 @@ internal sealed partial class Chats
         t.Messages.Add(user);
         var answer = new ChatMessage { Role = "assistant", At = Now, Streaming = true, Status = Tr("생각하는 중…", "Thinking…") };
         t.Messages.Add(answer);
+        T3.OwnerChanged(t);
         if (command is not null && OmpLocalAnswer(command) is { } said)
         {
             answer.Text = said;
@@ -291,7 +331,7 @@ internal sealed partial class Chats
             Finish(t, answer, true, null);
             return;
         }
-        var pending = new Preparing(answer);
+        var pending = new Preparing(answer, LocalFastMode.Current(t), note);
         preparing[t.Id] = pending;
         Touch(t);
         Updated?.Invoke(t);
@@ -332,6 +372,7 @@ internal sealed partial class Chats
     {
         PreparedAttachments? attached = null;
         IChatSession? session = null;
+        bool viaT3 = AiModels.IsT3(t.Model);
         bool Current() => preparing.TryGetValue(t.Id, out var current) && ReferenceEquals(current, pending);
         try
         {
@@ -340,25 +381,44 @@ internal sealed partial class Chats
             token.ThrowIfCancellationRequested();
             if (sources.Length > 0)
                 attached = await Task.Run(() => prepareAttachments(folder, sources, inline ? list => Inline(list, unavailable) : _ => "", token), token).ConfigureAwait(false);
+            // A failed local copy must not turn a T3 request with files into an unrelated text-only request.
+            string? rejected = viaT3 && sources.Length > 0 && attached?.Files.Count != sources.Length
+                ? T3Chats.Rejects(sources).FirstOrDefault().Why ?? "unreadable" : null;
             var images = new List<string>();
             if (image is not null) images.Add(image);
-            if (attached is not null) images.AddRange(attached.Files.Where(f => ImageType(f) is not null));
-            await OnUi(() => Current() && AiModels.IsChatGpt(t.Model) ? GptCatalog.RefreshAsync(token) : Task.FromResult(true)).ConfigureAwait(false);
-            await OnUi(() => Current() && AiModels.IsT3(t.Model) ? PrepareT3(t) : Task.FromResult(true)).ConfigureAwait(false);
+            await OnUi(() => Current() && !viaT3 && AiModels.IsChatGpt(t.Model) ? GptCatalog.RefreshAsync(token) : Task.FromResult(true)).ConfigureAwait(false);
+            bool ready = await OnUi(() => Current() && viaT3 && rejected is null && AiModels.IsT3(t.Model) ? PrepareT3(t) : Task.FromResult(true)).ConfigureAwait(false);
             var started = await OnUi(() =>
             {
                 if (!Current()) return Task.FromResult(new SessionStart(false));
+                // A provider change while copying files must not give this already submitted prompt to the other side.
+                if (viaT3 != AiModels.IsT3(t.Model)) return Task.FromResult(new SessionStart(false, AiErrors.Stopped));
+                // A failed lookup is not an empty T3 workspace. Never silently send the prompt to a scratch folder.
+                if (!ready) return Task.FromResult(new SessionStart(false, T3Session.Wanted ? T3Session.UnreachedNote : T3Session.OffNote));
+                if (rejected is not null) return Task.FromResult(new SessionStart(false, T3Chats.RejectNote(rejected)));
                 if (attached is { Files.Count: > 0 })
                 {
                     user.Files = attached.Files;
                     attached.Accept();
-                    prompt += inline ? attached.Inline : "\n\n<attachments>\n" + string.Join("\n", attached.Files.Select(f => "- " + FilesRel(t) + "/" + Path.GetRelativePath(folder, f).Replace('\\', '/'))) + "\n</attachments>";
+                    // T3 runs in its own project, not in Bloom's AI folder. Give it the files, not local relative paths.
+                    if (viaT3) images.AddRange(attached.Files);
+                    else
+                    {
+                        images.AddRange(attached.Files.Where(f => ImageType(f) is not null));
+                        prompt += inline ? attached.Inline : "\n\n<attachments>\n" + string.Join("\n", attached.Files.Select(f => "- " + FilesRel(t) + "/" + Path.GetRelativePath(folder, f).Replace('\\', '/'))) + "\n</attachments>";
+                    }
                     Save(t);
                     Updated?.Invoke(t);
                 }
                 if (!Current()) return Task.FromResult(new SessionStart(false));
-                session = SessionFor(t, out string? resume, out bool fresh, out bool start);
-                if (session is T3Session onT3) onT3.ArchiveWhenDone = quick;
+                // Turning Fast on while an attachment is being prepared applies only to the next message.
+                session = SessionFor(t, out string? resume, out bool fresh, out bool start, speed: pending.Speed);
+                if (session is T3Session onT3)
+                {
+                    onT3.ArchiveWhenDone = quick;
+                    onT3.PreviousReply = t.T3LastReply;
+                    onT3.WaitingFor = t.T3WaitingFor;
+                }
                 if (!Current()) return Task.FromResult(new SessionStart(false));
                 var preStarted = TakeWarm(t, session);
                 if (preStarted?.InitId is not null)
@@ -390,7 +450,18 @@ internal sealed partial class Chats
                     session.Dispose();
                 }
                 if (!sent) Finish(t, pending.Answer, false, started.Error ?? Tr("메시지를 보내지 못했습니다. 다시 보내세요.", "Failed to send message. Please send again."), pending.Sending);
-                else idle.Start();
+                else
+                {
+                    idle.Start();
+                    // exec cannot reliably change speed on resume. Only reset the submitted choice;
+                    // a different choice made while this message was being prepared belongs to the next one.
+                    if (pending.Speed is not null && ReferenceEquals(t.FastMode, pending.Speed)
+                        && session is CodexSession or CodexAppSession { OnFallback: true })
+                    {
+                        t.FastMode = null;
+                        pending.Note?.Invoke(Tr("Fast mode를 쓸 수 없어 일반 속도로 답합니다.", "Fast mode is unavailable. Replying at standard speed."));
+                    }
+                }
                 SessionsChanged?.Invoke();
                 return Task.FromResult(true);
             }).ConfigureAwait(false);
@@ -447,8 +518,14 @@ internal sealed partial class Chats
     /// yet (a new chat made before anything of T3's was read). With none found, the send says to pick one.
     private async Task<bool> PrepareT3(ChatThread t)
     {
-        await T3.EnsureProjects();
-        if (AiModels.T3Parts(t.Model) is null && await T3.BloomChatModelAsync() is { } model) t.Model = model;
+        if (!T3Session.On || !T3.Present) return false;
+        if (t.SessionProvider == "t3" && t.SessionId is not null && AiModels.T3Parts(t.Model) is not null) return true;
+        if (t.T3ProjectKey is null && !await T3.EnsureProjects()) return false;
+        if (!T3Session.On || !T3.Present || !AiModels.IsT3(t.Model)) return false;
+        if (t.SessionProvider != "t3" || t.SessionId is null)
+            t.T3ProjectKey ??= T3.BloomChatProject().ProjectId ?? T3Chats.ScratchKey;
+        if (t.Model == AiModels.T3Unset && await T3.BloomChatModelAsync() is { } model && t.Model == AiModels.T3Unset && T3Session.On)
+            t.Model = model; // don't overwrite a choice made while the catalog was loading
         return true;
     }
 
@@ -547,25 +624,29 @@ internal sealed partial class Chats
     internal bool CodexAppServer = true;
 
     /// A ChatGPT conversation's session: a long-lived `codex app-server`, on `codex exec` when that won't start.
-    private IChatSession ChatGptSession(ChatThread t, string effort, string? home)
+    private IChatSession ChatGptSession(ChatThread t, string effort, string? home, bool fastMode)
     {
-        CodexSession Exec() => new(t.Model, effort, FilesRel(t), t.Id) { AccountHome = home };
-        return CodexAppServer ? new CodexAppSession(t.Model, effort, t.Id, Exec) { AccountHome = home } : Exec();
+        // A delayed fallback must keep the submitted choice, not one picked for the next message.
+        string model = t.Model, files = FilesRel(t), id = t.Id;
+        CodexSession Exec() => new(model, effort, files, id) { AccountHome = home };
+        return CodexAppServer ? new CodexAppSession(model, effort, id, Exec) { AccountHome = home, FastMode = fastMode } : Exec();
     }
 
     /// `warming`: the pre-start (Chats.PreStart) makes the conversation's process ahead of its message; it is listed as
     /// warm and not as a live session until the message takes it over.
-    private IChatSession SessionFor(ChatThread t, out string? resume, out bool fresh, out bool start, bool warming = false)
+    private IChatSession SessionFor(ChatThread t, out string? resume, out bool fresh, out bool start, LocalFastMode? speed, bool warming = false)
     {
         resume = null;
         fresh = false;
         start = false;
         string effort = EffortOf(t), provider = AiModels.Provider(t.Model);
         var account = AiAccounts.Chat(provider);
+        bool fastMode = speed is not null && speed == LocalFastMode.Current(t);
         sessions.TryGetValue(t.Id, out var s);
+        bool matches = s is not null && s.Model == t.Model && s.Effort == effort && s.FastMode == fastMode;
         if (s is not null && warm.TryGetValue(t.Id, out var preStarted) && ReferenceEquals(preStarted.Session, s))
         {
-            if (s.Model == t.Model && s.Effort == effort && Usable(preStarted) && preStarted.Print == PrintOf(t))
+            if (matches && Usable(preStarted) && preStarted.Print == PrintOf(t))
             {
                 resume = preStarted.Resume; // started with it already; the earlier conversation is still owed when it had no session to resume
                 fresh = resume is null && t.Messages.Count > 2;
@@ -574,7 +655,7 @@ internal sealed partial class Chats
             DropWarm(t.Id); // it has died, or was launched for other inputs than this send's: a new one starts
             s = null;
         }
-        if (s is { Alive: true } && s.Model == t.Model && s.Effort == effort) return s; // 설정's account change ends them (EndAll)
+        if (matches && s is { Alive: true } && !t.T3ModelPicked) return s; // 설정's account change ends them (EndAll)
         if (s is not null)
         {
             if (!DropWarm(t.Id)) s.Dispose();
@@ -584,9 +665,9 @@ internal sealed partial class Chats
             : Demo.On ? new DemoSession(t.Model, effort)
             : provider == "api" ? new ApiSession(t.Model, effort, t.Id, ApiSession.Past(t.Messages), UnavailableNote(), ThreadFiles(t))
             : provider == "omp" ? new OmpSession(t.Model, effort, t.Id)
-            : provider == "t3" ? new T3Session(t.Model, effort, T3.Link, () => t.Title, T3.BloomChatProject)
-            : provider == "chatgpt" ? ChatGptSession(t, effort, account.Home)
-            : new ClaudeSession(t.Model, effort, FilesRel(t), "Bloom · " + (t.Messages.Count > 0 ? (t.Title.Length > 40 ? t.Title[..40] + "…" : t.Title) : Tr("새 대화", "New chat"))) { AccountHome = account.Home, Folder = ClaudeInFolder(t) ? ThreadFiles(t) : null };
+            : provider == "t3" ? new T3Session(t.Model, effort, T3.Link, () => t.Title, () => T3.BloomChatProject(t.T3ProjectKey)) { ModelPicked = t.T3ModelPicked, Choices = t.T3Options }
+            : provider == "chatgpt" ? ChatGptSession(t, effort, account.Home, fastMode)
+            : new ClaudeSession(t.Model, effort, FilesRel(t), "Bloom · " + (t.Messages.Count > 0 ? (t.Title.Length > 40 ? t.Title[..40] + "…" : t.Title) : Tr("새 대화", "New chat"))) { AccountHome = account.Home, FastMode = fastMode, Folder = ClaudeInFolder(t) ? ThreadFiles(t) : null };
         // a session lives in its account's folder: under another account it starts fresh, with the chat so far given to it;
         // an API session always starts from the saved chat itself (ApiSession.Past), so it is neither resumed nor told it
         bool api = provider == "api";
@@ -747,12 +828,12 @@ internal sealed partial class Chats
         m.Asks.Clear();
         if (!ok)
         {
-            m.Error = true;
             // an API session's errors are already worded (ApiClient) and name their provider
             string e = error is null ? AiErrors.Failed : AiModels.IsApi(t.Model) || AiModels.IsT3(t.Model) ? error : AiModels.IsOmp(t.Model) ? AiErrors.Omp(error, details: true) : AiErrors.Friendly(error, AiModels.IsChatGpt(t.Model), details: true);
-            m.Text = m.Text.Length > 0 ? m.Text + "\n\n" + e : e;
+            m.Fail(e);
         }
         Touch(t);
+        T3.OwnerChanged(t);
         Updated?.Invoke(t);
     }
 
@@ -768,9 +849,10 @@ internal sealed partial class Chats
 
     public bool IsCompacting(ChatThread t) => compacting.Contains(t.Id);
 
-    /// Asks a running omp session of this conversation for its numbers (opening a chat shows them at once); starts nothing.
+    /// Opening a conversation refreshes its provider state. Never start a model or send a prompt here.
     public void RefreshUsage(ChatThread t)
     {
+        T3.SelectOwner(t);
         if (sessions.TryGetValue(t.Id, out var s) && s.Alive && s is IContextGauge g) g.RefreshUsage();
     }
 
@@ -778,7 +860,7 @@ internal sealed partial class Chats
     public bool Compact(ChatThread t)
     {
         if (t.Busy || IsCompacting(t) || AiModels.Provider(t.Model) != "omp" || t.Messages.Count == 0) return false;
-        var s = SessionFor(t, out string? resume, out _, out bool start);
+        var s = SessionFor(t, out string? resume, out _, out bool start, speed: null);
         if (s is not IContextGauge gauge) return false;
         if (!start) return gauge.Compact("");
         // no omp process of this conversation is running (it was closed for being idle): start it on its saved session first
@@ -842,6 +924,9 @@ internal sealed partial class Chats
         }
         else if (sessions.ContainsKey(t.Id)) EndSession(t);
         t.SessionId = t.SessionProvider = t.SessionAccount = null;
+        t.T3LastReply = t.T3ProjectKey = null;
+        t.T3ModelPicked = false;
+        t.T3Options = t.T3Observed = null;
         long now = Now;
         t.Messages.Add(new ChatMessage { Role = "user", Text = asked, Sent = asked, At = now });
         t.Messages.Add(new ChatMessage { Role = "assistant", Text = answer, Error = error, At = now });
@@ -852,6 +937,7 @@ internal sealed partial class Chats
 
     public void Delete(ChatThread t)
     {
+        T3.ForgetOwner(t);
         Task previousDelete = WhenDeleted(t);
         CancelPreparation(t);
         CancelFinish(t);

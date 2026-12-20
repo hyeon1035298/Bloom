@@ -11,7 +11,7 @@ namespace Bloom.Ai;
 /// UI reads use the last snapshot for the selected account. Filesystem checks and parsing stay on a worker.
 internal static class GptCatalog
 {
-    public sealed record Model(string Slug, string Name, string[] Levels, string Description);
+    public sealed record Model(string Slug, string Name, string[] Levels, string Description, bool SupportsFast = false, string? DefaultLevel = null);
     internal static readonly string[] FallbackLevels = { "low", "medium", "high", "xhigh" };
     private readonly record struct Source(string? AccountHome, string DefaultHome);
     private static readonly object gate = new();

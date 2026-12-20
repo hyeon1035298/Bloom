@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 
 namespace Bloom.Ai;
@@ -18,14 +19,14 @@ internal sealed partial class T3Chats
     /// model id; HandoffModel picks one), with `extra` (the user's words) after it, titled as the conversation. The chat
     /// of the new thread (shown at once, followed from then on, as Draft's after its first send), and the thread's id,
     /// or why there is none (Launch's; view-only on an Antigravity model). Never on Bloom's own threads list.
-    public async Task<(ChatThread Chat, string? ThreadId, string Why)> Handoff(ChatThread bloomThread, string? projectId, string modelId, string extra)
+    public async Task<(ChatThread Chat, string? ThreadId, string Why)> Handoff(ChatThread bloomThread, string? projectId, string modelId, string extra, JsonArray? options = null)
     {
         var t = new ChatThread
         {
             Id = "t3:new:" + Guid.NewGuid().ToString("N")[..12],
             Title = HandoffTitle(bloomThread),
             Model = modelId,
-            T3 = new T3Ref { ProjectId = projectId, Scratch = projectId is null },
+            T3 = new T3Ref { ProjectId = projectId, Scratch = projectId is null, Options = options },
         };
         if (shutdown) return (t, null, "shutdown");
         if (Barred(t)) return (t, null, T3Agent.ViewOnly);
@@ -145,7 +146,7 @@ internal sealed partial class T3Chats
             var same = usable.Where(m => AiModels.T3Parts(m)!.Value.Model == slug).OrderByDescending(m => AiModels.T3Parts(m)!.Value.Instance == CodexInstance).FirstOrDefault();
             if (same is not null) return same;
         }
-        if (projectDefault is not null && AiModels.T3Parts(projectDefault) is not null && !T3Threads.AntigravityModel(projectDefault)) return projectDefault;
+        if (projectDefault is not null && usable.Contains(projectDefault)) return projectDefault;
         return usable.FirstOrDefault();
     }
 

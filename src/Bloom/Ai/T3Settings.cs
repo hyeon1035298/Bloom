@@ -13,7 +13,9 @@ namespace Bloom.Ai;
 internal static class T3Settings
 {
     /// T3's own data folder.
-    public static string UserData => Path.Combine(Paths.Home, ".t3", "userdata");
+    // The runtime, CLI and read-only thread checks must refer to the same T3 installation, including in isolated tests.
+    internal static Func<string> HomeOf = () => Path.Combine(Paths.Home, ".t3");
+    public static string UserData => Path.Combine(HomeOf(), "userdata");
 
     private static string SettingsFile => Path.Combine(UserData, "settings.json");
 

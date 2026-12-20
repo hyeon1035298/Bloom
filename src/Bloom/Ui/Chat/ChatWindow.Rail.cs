@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -54,14 +55,37 @@ internal sealed partial class ChatWindow
         if (now != layout)
         {
             layout = now;
-            sideColumn.Width = new GridLength(layout.Side);
             chat.ReadWidth = layout.Read;
             composerCard.MaxWidth = layout.Read;
             if (!labFootInChat) labFootCard.MaxWidth = labPending.MaxWidth = layout.Read;
             PaintAccount(); // its usage bar is drawn to the list's width
             if (labSide) LayoutLab(); // 새 실험's cards are drawn for the step
         }
+        SizeSide();
         PaintRail();
+    }
+
+    private void SizeSide()
+    {
+        sideColumn.Width = new GridLength(IsT3Chat ? Math.Clamp(Math.Round(root.ActualWidth * 0.272), 212, 280) : layout.Side);
+    }
+
+    /// Only the regular T3 chat uses the tighter list and composer. Restore the original values for Lab and local chats.
+    private void PaintChatFrame()
+    {
+        bool linked = IsT3Chat;
+        SizeSide();
+        sidePanel.Background = linked && !UiStyle.Dew && !Theme.P.Dark ? Theme.P.Card : null;
+        main.Background = linked && !UiStyle.Dew && Theme.P.Dark ? Theme.P.Card : null;
+        sidePanel.RowDefinitions[0].Height = new GridLength(linked && !UiStyle.Dew ? 44 : 52);
+        composerCard.Margin = linked ? new Thickness(16, 4, 16, 16) : new Thickness(24, 4, 24, 14);
+        if (composerCard is SmoothBorder card)
+        {
+            card.Background = linked && Theme.P.Dark ? Theme.P.Card : Theme.P.Popup;
+            card.BorderBrush = linked ? Theme.P.Edge : Theme.P.CardLine;
+        }
+        sendKey.CornerRadius = new CornerRadius(linked ? 9 : 16);
+        input.MinHeight = linked ? 42 : 40;
     }
 
     /// The rail as the conversation is: its entries when its questions changed (`again`: always), where it stands and

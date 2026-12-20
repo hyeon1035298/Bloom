@@ -59,7 +59,8 @@ internal static class ClaudeModelQuery
                 if (True(m, "supportsEffort") && m.TryGetProperty("supportedEffortLevels", out var supported) && supported.ValueKind == JsonValueKind.Array)
                     foreach (var level in supported.EnumerateArray())
                         if (level.ValueKind == JsonValueKind.String && level.GetString() is { Length: > 0 } l) levels.Add(l);
-                list.Add(new ClaudeModel(value, Str(m, "resolvedModel"), Str(m, "displayName"), Str(m, "description"), levels.ToArray(), True(m, "supportsThinkingOff")));
+                list.Add(new ClaudeModel(value, Str(m, "resolvedModel"), Str(m, "displayName"), Str(m, "description"),
+                    levels.ToArray(), True(m, "supportsThinkingOff"), True(m, "supportsFastMode")));
             }
             return list.ToArray();
         }

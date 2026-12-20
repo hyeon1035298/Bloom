@@ -70,6 +70,9 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
 
     public string Model { get; }
     public string Effort { get; }
+    public bool FastMode { get; init; }
+    // Omission can inherit a previous tier on resume or the model's own fast default.
+    private string ServiceTier => FastMode ? "priority" : "default";
     public string? AccountHome { get; init; } // the chat account's folder (CODEX_HOME); null = Codex's default
     public string? SessionId => fallback?.SessionId ?? sessionId;
     public bool Busy => fallback?.Busy ?? busy;
@@ -346,7 +349,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
 
     /// thread/start's (or, with `resume`, thread/resume's) parameters: CodexSession's chat. Nothing of the account's
     /// config.toml needs switching off here: it isn't read (CodexAppHome).
-    internal static JsonObject ThreadParams(string cwd, string? slug, string reasoning, string instructions, JsonObject servers, string? resume)
+    private static JsonObject ThreadParams(string cwd, string? slug, string reasoning, string instructions, JsonObject servers, string? resume)
     {
         var config = new JsonObject
         {
@@ -359,6 +362,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         var p = new JsonObject
         {
             ["cwd"] = cwd,
+            ["serviceTier"] = "default", // keep a resumed or externally reopened thread at standard speed
             ["sandbox"] = "read-only",
             ["approvalPolicy"] = "never",
             ["approvalsReviewer"] = "user",
@@ -695,7 +699,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
             lastUsed = DateTime.UtcNow;
             version = ++turn;
             asks = new PendingToolAsks(id => ToolAskWithdrawn?.Invoke(id));
-            call = Call("turn/start", new JsonObject { ["threadId"] = threadId, ["input"] = content }, CancellationToken.None);
+            call = Call("turn/start", new JsonObject { ["threadId"] = threadId, ["input"] = content, ["serviceTierForTurn"] = ServiceTier }, CancellationToken.None);
             if (call.IsFaulted)
             {
                 busy = false;

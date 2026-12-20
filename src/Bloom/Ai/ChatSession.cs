@@ -16,6 +16,7 @@ internal interface IChatSession : IDisposable
 {
     string Model { get; }
     string Effort { get; }
+    bool FastMode => false; // speed, independent of reasoning; only opt-in CLI sessions override this
     string? SessionId { get; }
     bool Busy { get; }
     bool Alive { get; }
@@ -93,7 +94,7 @@ internal static class AiModels
     private const string GptPrefix = "chatgpt:", ApiPrefix = "api:", OmpPrefix = "omp:", T3Prefix = "t3:";
 
     /// Every level name from lowest to highest, to find the nearest one a model takes.
-    private static readonly string[] Rank = { Auto, "fast", "none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra" };
+    private static readonly string[] Rank = { Auto, "fast", "none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent" };
 
     public static bool IsChatGpt(string model) => model == "chatgpt" || model.StartsWith(GptPrefix, StringComparison.Ordinal);
 
@@ -169,8 +170,13 @@ internal static class AiModels
 
     /// A Claude model its account lists with no levels has no effort setting (before the list is in: Haiku), nor an API
     /// or omp model that takes no reasoning level.
-    public static bool HasEffort(string model) => IsT3(model) ? false : IsApi(model) || IsOmp(model) ? Efforts(model).Length > 1
-        : ClaudeCatalog.Find(model) is { } c ? c.Levels.Length > 0 : model != "haiku";
+    public static bool HasEffort(string model) => Provider(model) switch
+    {
+        "t3" => false,
+        "chatgpt" => true, // Codex's own levels, never the recommended Claude model's
+        "api" or "omp" => Efforts(model).Length > 1,
+        _ => ClaudeCatalog.Find(model) is { } c ? c.Levels.Length > 0 : model != "haiku",
+    };
 
     /// The levels a model takes: the Claude model's own (ClaudeLevels), the ChatGPT model's own list from Codex, or the API
     /// model's (its provider's rule for it, Auto first; ApiClient sends only these).
@@ -190,7 +196,8 @@ internal static class AiModels
     public static string Fit(string model, string effort)
     {
         // A cold catalog cannot decide that a saved level is unsupported. Resolve again before sending.
-        if (IsChatGpt(model) && GptCatalog.Find(GptSlug(model) ?? GptCatalog.DefaultSlug()) is null && Array.IndexOf(Rank, effort) >= 0) return effort;
+        if (IsChatGpt(model) && effort != ClaudeFast && GptCatalog.Find(GptSlug(model) ?? GptCatalog.DefaultSlug()) is null &&
+            Array.IndexOf(Rank, effort) >= 0) return effort;
         var levels = Efforts(model);
         if (Array.IndexOf(levels, effort) >= 0) return effort;
         int want = Array.IndexOf(Rank, effort);
@@ -270,10 +277,21 @@ internal static class AiModels
         : model.StartsWith("gpt", StringComparison.OrdinalIgnoreCase) || model.StartsWith("o", StringComparison.OrdinalIgnoreCase) && model.Length > 1 && char.IsDigit(model[1]) ? "ChatGPT"
         : "T3";
 
+    /// A custom adapter may prefix its model with an account routing key. Strip only that shape for display;
+    /// the original id, including the prefix, is what selects the account on the wire.
+    internal static string T3DisplayId(string model)
+    {
+        const string prefix = "custom-";
+        int colon = model.IndexOf(':');
+        return model.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && colon > prefix.Length && colon < model.Length - 1
+            && Guid.TryParseExact(model.AsSpan(prefix.Length, colon - prefix.Length), "D", out _) ? model[(colon + 1)..] : model;
+    }
+
     /// A model id of T3's as people read it: "claude-opus-5-5" → "Opus 5.5", "gpt-6-astra" → "GPT-6 Astra"; one of
     /// another shape stays as it is.
     internal static string T3Name(string model)
     {
+        model = T3DisplayId(model);
         var parts = model.Split('-', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return model;
         if (parts[0].Equals("gpt", StringComparison.OrdinalIgnoreCase) && parts.Length > 1)
@@ -291,7 +309,7 @@ internal static class AiModels
     public static string EffortName(string e) => e switch
     {
         Auto => Tr("기본", "Default"),
-        "none" or "off" => Tr("끔", "Off"),
+        ClaudeFast or "none" or "off" => Tr("끔", "Off"),
         "minimal" => Tr("최소", "Minimal"),
         "low" => Tr("낮음", "Low"),
         "medium" => Tr("중간", "Medium"),
@@ -299,7 +317,7 @@ internal static class AiModels
         "xhigh" => Tr("더 높음", "Extra High"),
         "max" => Tr("최대", "Max"),
         "ultra" => Tr("울트라", "Ultra"),
-        _ => Tr("빠름", "Fast"),
+        _ => Cap(e),
     };
 
     public static string Next(string[] list, string cur) => list[(Array.IndexOf(list, cur) + 1) % list.Length];

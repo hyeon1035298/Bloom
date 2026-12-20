@@ -118,7 +118,11 @@ internal static class TutorialFinish
         // not when it was turned off in Settings, which leaves them for when it is back
         if (c.Windows != start.Windows || plan.TurnOff.Contains(AddonProtocol.Id)) s.NoticeWindows = plan.Windows;
         WindowsToasts.Apply(ui); // it only polls while both are on, so the add-on may come later
-        if (plan.T3Link != start.T3Link) s.T3Link = plan.T3Link;
+        if (plan.T3Link != start.T3Link && s.T3Link != plan.T3Link)
+        {
+            s.T3Link = plan.T3Link;
+            if (s.UsageFromT3) AiUsage.SourceChanged();
+        }
         T3Lines.Changed();
         if (WritesApprove(plan.Approve, start.Approve, s.NoticeApprove, env.Claude, s.Notices))
         {

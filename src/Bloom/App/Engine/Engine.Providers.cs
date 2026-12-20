@@ -154,7 +154,7 @@ internal sealed partial class Engine
                 {
                     if (provAsked != key || stop.IsCancellationRequested) return;
                     provReply = reply;
-                    if (host.Window.IsVisible && host.Window.Mode == Mode.Root) host.Window.Refresh(true);
+                    if (host.Window.IsShowing && host.Window.Mode == Mode.Root) host.Window.Refresh(true);
                 });
             }
             catch (OperationCanceledException)

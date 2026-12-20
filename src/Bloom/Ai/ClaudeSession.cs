@@ -31,6 +31,7 @@ internal sealed class ClaudeSession : IChatSession
 
     public string Model { get; }
     public string Effort { get; }
+    public bool FastMode { get; init; }
     public string? AccountHome { get; init; } // the chat account's folder (CLAUDE_CONFIG_DIR); null = Claude Code's default
     public string? SessionId { get; private set; }
     public bool Busy { get; private set; }
@@ -144,9 +145,9 @@ internal sealed class ClaudeSession : IChatSession
     /// How a line of type "user" starts on stream-json output (Claude Code writes the type first).
     private const string ToolResultLine = "{\"type\":\"user\",";
 
-    /// `ModelArg`: what --model gets (null: none, the account's default); `Fast`: thinking off, no --effort.
+    /// `ModelArg`: what --model gets (null: none, the account's default); `ThinkingOff`: thinking off, no --effort.
     private sealed record Startup(string? Cli, string Cwd, string Prompt, JsonElement? Server,
-        Func<List<McpServerDef>>? ReadMcp, string? Resume, bool Auto, string? ModelArg, bool Fast);
+        Func<List<McpServerDef>>? ReadMcp, string? Resume, bool Auto, string? ModelArg, bool ThinkingOff);
 
     public bool Start(string? resume, out string? error)
     {
@@ -194,10 +195,10 @@ internal sealed class ClaudeSession : IChatSession
         ClearOldMcpFiles(mcpDir, TimeSpan.FromDays(1));
         ClearOldMcpFiles(Path.Combine(Paths.Local, "ai"), TimeSpan.Zero); // where earlier versions wrote them, inside the CLIs' folder
         var psi = Cli.RedirectedPsi(exe, cwd);
-        bool fast = plan.Fast;
         // Read / Write reach this conversation's folder without asking; anything else is asked in the chat
         // (--permission-prompt-tool stdio), under 자동 what Claude Code's auto mode asks about
-        foreach (string a in ClaudeLaunch.Args(plan.ModelArg, plan.Prompt, files, name, fast, ClaudeLaunch.UserSettings(AccountHome), plan.Auto)) psi.ArgumentList.Add(a);
+        foreach (string a in ClaudeLaunch.Args(plan.ModelArg, plan.Prompt, files, name, plan.ThinkingOff, ClaudeLaunch.UserSettings(AccountHome), plan.Auto, FastMode))
+            psi.ArgumentList.Add(a);
         // Bloom's tool and the other servers switched on, in a file of this session's outside the CLI's folder; every
         // call asks in the chat
         var servers = new Dictionary<string, object>();
@@ -212,7 +213,7 @@ internal sealed class ClaudeSession : IChatSession
             psi.ArgumentList.Add("--mcp-config");
             psi.ArgumentList.Add(mcpFile);
         }
-        if (!fast)
+        if (!plan.ThinkingOff)
         {
             psi.ArgumentList.Add("--effort");
             psi.ArgumentList.Add(Effort);

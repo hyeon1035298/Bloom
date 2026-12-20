@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Bloom.Ai;
 using Bloom.Core;
 using Bloom.Native;
 
@@ -13,7 +14,9 @@ internal static class TaskbarChat
     {
         None,
         Addon, // not installed, off, or not running
-        Chat, // its usage meter, session list or chat panel is off
+        Meter, // the taskbar has no usage bar to open the panel from
+        Chat, // the session list or chat panel is off
+        Export, // without the exported account the add-on may accept a command but display no panel
     }
 
     /// What the add-on still needs before it can show a chat.
@@ -21,8 +24,12 @@ internal static class TaskbarChat
     {
         var a = AddonHub.Taskbar;
         if (!a.On || a.Status().State != AddonState.Running) return Need.Addon;
-        return a.Values is { } v && v.Bool("usage.enabled") && v.Bool("usage.sessions") && v.Bool("usage.chat") ? Need.None : Need.Chat;
+        if (!TaskbarChatSetup.Possible(a)) return Need.Addon;
+        return Missing(a.Values!.Bool("usage.enabled"), TaskbarChatSetup.PanelOn(a), UsageExport.On);
     }
+
+    internal static Need Missing(bool meter, bool panel, bool export) =>
+        !meter ? Need.Meter : !panel ? Need.Chat : !export ? Need.Export : Need.None;
 
     /// A turn's key ("claude:<id>", "codex:<id>", as ClaudeWatch and CodexWatch make them) as the command's source and
     /// session; null for any other.
@@ -36,7 +43,18 @@ internal static class TaskbarChat
 
     /// The click of a turn's card: its chat in the taskbar under that setting, else `app` (the session's window).
     public static Action? Click(string key, Action? app) =>
-        Settings.Current.NoticeClick == "taskbar" && Session(key) is { } s ? () => _ = Open(s.source, s.session, app) : app;
+        Session(key) is { } s ? OnClick(app, () => _ = Open(s.source, s.session, app)) : app;
+
+    // A waiting card or a history entry can outlive a change to the click destination.
+    internal static Action? OnClick(Action? app, Action panel)
+    {
+        if (app is null && Settings.Current.NoticeClick != "taskbar") return null;
+        return () =>
+        {
+            if (Settings.Current.NoticeClick == "taskbar") panel();
+            else app?.Invoke();
+        };
+    }
 
     private static async Task Open(string source, string session, Action? app)
     {

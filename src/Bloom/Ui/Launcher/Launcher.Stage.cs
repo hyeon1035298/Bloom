@@ -40,7 +40,7 @@ internal sealed partial class Launcher
         // a launcher made shorter or taller across the line: the stage and the cells drawn at the other size
         SizeChanged += (_, e) =>
         {
-            if (StageOn && IsVisible && e.PreviousSize.Height > 0 && e.PreviousSize.Height < SmallStageBelow != e.NewSize.Height < SmallStageBelow) Refresh(true);
+            if (StageOn && IsShowing && e.PreviousSize.Height > 0 && e.PreviousSize.Height < SmallStageBelow != e.NewSize.Height < SmallStageBelow) Refresh(true);
         };
         return listArea;
     }

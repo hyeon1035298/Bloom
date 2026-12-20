@@ -16,6 +16,7 @@ internal sealed partial class Launcher
     // ── views ───────────────────────────────────────────────────────────────────────────────────
     public void Go(Mode mode, string text = "")
     {
+        t3Menu?.Cancel();
         actions.Close();
         SetMode(mode);
         suppressText = true;
@@ -24,12 +25,12 @@ internal sealed partial class Launcher
         suppressText = false;
         if (mode != Mode.Chat) Refresh(false);
         UpdateChrome();
-        if (IsVisible) FocusBox();
+        if (IsShowing) FocusBox();
         KeysField();
     }
 
     /// While a shortcut field is open, Bloom lets go of its own shortcuts so they can be pressed in (Hotkeys.Pause).
-    private void KeysField() => host.Shortcuts?.Pause(IsVisible && Mode == Mode.Form && form?.Current.Keys == true);
+    private void KeysField() => host.Shortcuts?.Pause(IsShowing && Mode == Mode.Form && form?.Current.Keys == true);
 
     private void SetMode(Mode mode)
     {
@@ -78,8 +79,9 @@ internal sealed partial class Launcher
         attachment = page;
         attachedImage = image;
         Go(Mode.Chat, draft ?? "");
+        quickTypedFor = box.Text.Length > 0 ? Ai.T3Chats.QuestionId(t) ?? "" : null;
         chat.Show(t);
-        if (IsVisible) chatTick.Start(); // hidden, nothing is drawn: Summon starts it (ResumeChat)
+        if (IsShowing) chatTick.Start(); // hidden, nothing is drawn: Summon starts it (ResumeChat)
         UpdateChrome();
     }
 
@@ -111,7 +113,7 @@ internal sealed partial class Launcher
 
     public void DataChanged()
     {
-        if (!IsVisible) return;
+        if (!IsShowing) return;
         if (hold is not null) // a home block or card held: once it is let go (Launcher.HomeDrag.cs)
         {
             refreshAfterHold = true;
@@ -123,7 +125,7 @@ internal sealed partial class Launcher
     /// Once a second (Host): the live accessories (a timer's time left) on the rows shown.
     public void TickLive()
     {
-        if (!IsVisible) return;
+        if (!IsShowing) return;
         foreach (var r in rows) r.Tick?.Invoke();
     }
 
@@ -193,9 +195,9 @@ internal sealed partial class Launcher
         if (item?.ReadDetail is { } read)
         {
             preview.Show(null); // stop the previous video/decode while the selected file is read
-            if (IsVisible)
+            if (IsShowing)
             {
-                previewLoader ??= new PreviewLoader(Dispatcher, () => IsVisible, d => preview.Show(d));
+                previewLoader ??= new PreviewLoader(Dispatcher, () => IsShowing, d => preview.Show(d));
                 _ = previewLoader.Request(read);
             }
             else previewId = null; // reopening the same row must still start its preview
@@ -217,7 +219,7 @@ internal sealed partial class Launcher
     /// A favorites folder's apps, as a list to pick from.
     public void OpenGroup(string id)
     {
-        if (!IsVisible) host.Summon();
+        if (!IsShowing) host.Summon();
         groupId = id;
         Go(Mode.Group);
     }
@@ -263,7 +265,7 @@ internal sealed partial class Launcher
 
     public void StartForm(FormSpec f)
     {
-        if (!IsVisible) host.Summon();
+        if (!IsShowing) host.Summon();
         f.Step = 0;
         f.Error = null;
         f.Prepare?.Invoke(f, 0);

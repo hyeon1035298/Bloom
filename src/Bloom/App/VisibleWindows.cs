@@ -62,6 +62,7 @@ internal static class VisibleWindows
 
     private static void Set(Window w, bool visible)
     {
+        if (visible && w is Ui.Launcher { IsShowing: false }) return; // drawing off-screen, not an opening
         bool after;
         Dispatcher? main;
         lock (gate)

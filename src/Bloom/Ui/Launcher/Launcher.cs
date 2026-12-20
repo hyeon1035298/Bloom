@@ -110,7 +110,7 @@ internal sealed partial class Launcher : Window, IChatHost
         Theme.Scaled(this, frame);
         Theme.ScaleChanged += (_, s) =>
         {
-            if (!IsVisible) return;
+            if (!IsShowing) return;
             Place();
             host.Tools.Layout();
             ShowToast(Tr($"크기 {s * 100:0}%", $"Size {s * 100:0}%"));
@@ -254,7 +254,7 @@ internal sealed partial class Launcher : Window, IChatHost
         WireBoxDrag();
         LocationChanged += (_, _) =>
         {
-            if (IsVisible && !sizing) host.Tools.Layout(); // the attached tools follow while it is dragged (sized: SizeChanged)
+            if (IsShowing && !sizing) host.Tools.Layout(); // the attached tools follow while it is dragged (sized: SizeChanged)
         };
         WireSizing();
         WireHomeGrid();
@@ -284,6 +284,7 @@ internal sealed partial class Launcher : Window, IChatHost
         });
         IsVisibleChanged += (_, e) =>
         {
+            if (paintingHome) return;
             if (e.NewValue is false)
             {
                 Win32.AboveNormal(false); // Summon raised it for the time it shows
@@ -319,6 +320,7 @@ internal sealed partial class Launcher : Window, IChatHost
         Engine.PathReady += PathReady;
         Closed += (_, _) =>
         {
+            CancelHomeFrame();
             Engine.PathReady -= PathReady;
             GptCatalog.Updated -= CatalogUpdated;
             ClaudeCatalog.Updated -= CatalogUpdated;
@@ -430,12 +432,14 @@ internal sealed partial class Launcher : Window, IChatHost
     /// `into` = the view a view's own key opens (Host.SummonInto), Chat = the caller shows a conversation itself.
     public void Summon(int? display = null, Mode? into = null, string text = "")
     {
-        if (IsVisible && IsActive)
+        CancelHomeFrame();
+        if (openings == 0 && into is not null) Glass.ForgetFrame(Handle); // a direct shortcut didn't prepare this view
+        if (IsShowing && IsActive)
         {
             Dismiss();
             return;
         }
-        bool wasVisible = IsVisible;
+        bool wasVisible = IsShowing;
         // opening: the launcher and its attached tools draw under a DWM cloak and appear together once drawn
         List<IntPtr> revealed = [];
         if (!wasVisible)
@@ -509,7 +513,8 @@ internal sealed partial class Launcher : Window, IChatHost
 
     public void Dismiss()
     {
-        if (!IsVisible) return;
+        if (!IsShowing) return;
+        t3Menu?.Cancel();
         actions.Close();
         SetPinned(false);
         Hide();
@@ -531,11 +536,11 @@ internal sealed partial class Launcher : Window, IChatHost
     private void OnDeactivated()
     {
         host.Tools.FocusMoved();
-        if (Capturing || !IsVisible) return;
+        if (Capturing || !IsShowing) return;
         // after the focus has landed: in an attached tool the group stays, elsewhere it lets go
         Dispatcher.BeginInvoke(() =>
         {
-            if (!IsVisible || IsActive) return;
+            if (!IsShowing || IsActive) return;
             if (host.Tools.Owns(Win32.GetForegroundWindow())) return;
             GroupLeft();
         }, DispatcherPriority.Input);
@@ -703,7 +708,7 @@ internal sealed partial class Launcher : Window, IChatHost
         }).ToList();
     }
 
-    /// Builds the window once off-screen so the first Win key press shows it instantly.
+    /// Build the window off-screen now; its first home can follow when startup is idle.
     public void Prewarm()
     {
         Left = -32000;

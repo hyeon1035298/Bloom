@@ -63,9 +63,9 @@ internal static class T3Agent
 
     /// The read lanes out now (Look).
     private static readonly HashSet<string> lanes = new();
+    private static readonly HashSet<(string Thread, string Request)> responding = new();
 
-    private static string T3Home => Path.Combine(Paths.Home, ".t3");
-    private static string Cli => Path.Combine(T3Home, "bin", "t3.cmd");
+    private static string Cli => Path.Combine(T3Settings.HomeOf(), "bin", "t3.cmd");
 
     /// What a send or a stop came to: `How` is answered | steered | started | queued | stopped when `Ok`, else why it
     /// didn't go: t3-off (T3 isn't running, or 설정 > AI 'T3 Code 연결' is off), no-thread (T3 keeps no thread of the
@@ -106,7 +106,7 @@ internal static class T3Agent
     public static string? BarredSession(string session) => On && ThreadOf(session) is { } thread ? Barred(thread) : null;
 
     /// Why Bloom sends nothing to T3's thread `thread`; null when it may.
-    private static string? Barred(string thread) => Refusal("t3_thread_send", new JsonObject { ["threadId"] = thread });
+    internal static string? Barred(string thread) => Refusal("t3_thread_send", new JsonObject { ["threadId"] = thread });
 
     /// Why a call of T3's tool `tool` with `arguments` is not sent; null when it may go. Reads always may. A write goes
     /// to no Antigravity thread and onto no Antigravity model (T3Threads.Antigravity), nor where
@@ -174,21 +174,23 @@ internal static class T3Agent
         }
     }
 
+    internal const string NewQuestion = "question-changed";
+
     /// `text` (and `picks`, the choices picked for the question it waits on, per question) into the thread `session`
     /// runs in.
-    public static Task<Sent> Say(string session, string text, IReadOnlyList<IReadOnlyList<int>>? picks, CancellationToken ct) =>
+    public static Task<Sent> Say(string session, string text, IReadOnlyList<IReadOnlyList<int>>? picks, CancellationToken ct, string? requestId = null, bool legacyReply = false) =>
         !On ? Task.FromResult(new Sent(false, "t3-off"))
         : ThreadOf(session) is not { } thread ? Task.FromResult(new Sent(false, "no-thread"))
-        : SayTo(thread, text, picks, null, ct);
+        : SayTo(thread, text, picks, null, ct, requestId, legacyReply);
 
     /// `text` into T3's thread `thread`: the answer to a question it waits on (as each question's own words, or the
     /// choices `picks`), else a message (`clientRequestId`: T3 takes the same send once).
-    public static async Task<Sent> SayTo(string thread, string text, IReadOnlyList<IReadOnlyList<int>>? picks, string? clientRequestId, CancellationToken ct)
+    public static async Task<Sent> SayTo(string thread, string text, IReadOnlyList<IReadOnlyList<int>>? picks, string? clientRequestId, CancellationToken ct, string? requestId = null, bool legacyReply = false)
     {
         if (!On) return new(false, "t3-off");
         if (Barred(thread) is { } why) return new(false, why);
         if (OriginOf() is not { } origin) return new(false, "t3-off");
-        return await Sending("t3 agent", origin, s => Deliver(s, thread, text, picks, clientRequestId, ct), ct);
+        return await Sending("t3 agent", origin, s => Deliver(s, thread, text, picks, clientRequestId, requestId, legacyReply, ct), ct);
     }
 
     /// The running turn of the thread `session` runs in stopped (T3: interrupted); an idle thread is left as it is and
@@ -213,23 +215,22 @@ internal static class T3Agent
 
     /// The answers given on Bloom's own question card (NoticeQuestionsView: by each question's text) to the question the
     /// thread `session` runs in waits on. no-question when it waits on none, or on another than the card showed.
-    public static Task<Sent> Answer(string session, IReadOnlyDictionary<string, string> given, CancellationToken ct) =>
+    public static Task<Sent> Answer(string session, IReadOnlyDictionary<string, string> given, CancellationToken ct, string? requestId = null) =>
         !On ? Task.FromResult(new Sent(false, "t3-off"))
         : ThreadOf(session) is not { } thread ? Task.FromResult(new Sent(false, "no-thread"))
-        : AnswerTo(thread, given, ct);
+        : AnswerTo(thread, given, ct, requestId);
 
     /// The answers by each question's text to the question T3's thread `thread` waits on.
-    public static async Task<Sent> AnswerTo(string thread, IReadOnlyDictionary<string, string> given, CancellationToken ct)
+    public static async Task<Sent> AnswerTo(string thread, IReadOnlyDictionary<string, string> given, CancellationToken ct, string? requestId = null)
     {
         if (!On) return new(false, "t3-off");
         if (Barred(thread) is { } why) return new(false, why);
         if (OriginOf() is not { } origin) return new(false, "t3-off");
         return await Sending("t3 agent answer", origin, async s =>
         {
-            if (await Pending(s, thread, ct) is not { } read || ByText(read, given) is not { } answers) return new Sent(false, "no-question");
-            if (!On) throw new Off();
-            await Tool(s, "t3_pending_request", new JsonObject { ["action"] = "respond", ["threadId"] = thread, ["requestId"] = read["requestId"]?.GetValue<string>(), ["answers"] = answers }, ct);
-            return new Sent(true, "answered");
+            if (await Pending(s, thread, ct) is not { } read || CurrentQuestion(read, requestId) is not { } id
+                || ByText(read, given) is not { } answers) return new Sent(false, "no-question");
+            return await Respond(s, thread, id, answers, ct);
         }, ct);
     }
 
@@ -263,10 +264,11 @@ internal static class T3Agent
 
     /// The question the thread `session` runs in waits on, its choices with it; null when there is none, T3 isn't
     /// reached, or Bloom sends that thread nothing (its question is not Bloom's to answer).
-    public static async Task<IReadOnlyList<CardQuestion>?> Question(string session, CancellationToken ct)
+    public static async Task<T3Question?> Question(string session, CancellationToken ct)
     {
         if (!On || ThreadOf(session) is not { } thread || Barred(thread) is not null) return null;
-        return await QuestionOf(thread, ct) is { } asked ? asked.Select(q => q.Question).ToList() : null;
+        return await PendingOf(thread, ct) is { RequestId.Length: > 0, Questions.Count: > 0 } p
+            ? new T3Question(p.RequestId, p.Questions.Select(q => q.Question).ToList()) : null;
     }
 
     /// The question T3's thread `thread` waits on: its request id with T3's id and Bloom's card form of each question;
@@ -278,9 +280,6 @@ internal static class T3Agent
         return await Guard("t3 agent question", () => Signed<(string, List<(string, CardQuestion)>)?>(origin, async s =>
             await Pending(s, thread, ct) is { } read && read["requestId"]?.GetValue<string>() is { } id ? (id, Read(read)) : null, ct), _ => null);
     }
-
-    private static async Task<List<(string Id, CardQuestion Question)>?> QuestionOf(string thread, CancellationToken ct) =>
-        await PendingOf(thread, ct) is { } p && p.Questions.Count > 0 ? p.Questions : null;
 
     /// One of T3's tools to look with (t3_thread_list, t3_thread_read, t3_project_list, orchestrator_capabilities, a
     /// t3_thread_configure read), in `lane`: busy at once while that lane's last look is still out.
@@ -323,6 +322,7 @@ internal static class T3Agent
             // the switch turned off while this waited (or before a sign-in again): nothing more goes to T3
             if (!On) throw new Off();
             var s = await Session(origin, ct);
+            if (!On) throw new Off();
             try
             {
                 return await work(s);
@@ -363,7 +363,7 @@ internal static class T3Agent
     {
         try
         {
-            string file = Path.Combine(T3Home, "userdata", "server-runtime.json");
+            string file = Path.Combine(T3Settings.UserData, "server-runtime.json");
             if (!File.Exists(file)) return null;
             return LiveOrigin(File.ReadAllText(file));
         }
@@ -403,6 +403,13 @@ internal static class T3Agent
     }
 
     // ---- signing in ----
+
+    /// The socket is a client of the local environment, not an MCP agent. No operation or management grant.
+    internal static async Task<string> IssueReader(CancellationToken ct)
+    {
+        using var issued = JsonDocument.Parse(await Run(new[] { "auth", "session", "issue", "--ttl", "10m", "--label", "Bloom chat reader", "--scope", "orchestration:read", "--json" }, ct));
+        return Str(issued.RootElement, "token") ?? throw new InvalidOperationException("No T3 reader session");
+    }
 
     /// The agent token, and when to sign in again.
     private static async Task<(string Token, DateTime Until)> SignIn(string origin, CancellationToken ct)
@@ -565,16 +572,39 @@ internal static class T3Agent
         return id;
     }
 
-    private static async Task<Sent> Deliver(T3Session s, string thread, string text, IReadOnlyList<IReadOnlyList<int>>? picks, string? clientRequestId, CancellationToken ct)
+    /// A question can be replaced by another with the exact same words. Only match by T3's id. Older v1 clients
+    /// have no id; their existing behavior (answer the current question) remains available.
+    internal static string? CurrentQuestion(JsonNode read, string? expected) =>
+        read["requestId"]?.GetValue<string>() is { Length: > 0 } id && (expected is null || id == expected) ? id : null;
+
+    /// A card and a chat can both be open. At most one of their answers to a given request can be in flight.
+    private static async Task<Sent> Respond(T3Session s, string thread, string id, JsonObject answers, CancellationToken ct)
+    {
+        lock (responding)
+            if (!responding.Add((thread, id))) return new(false, "no-question");
+        try
+        {
+            if (!On) throw new Off();
+            await Tool(s, "t3_pending_request", new JsonObject { ["action"] = "respond", ["threadId"] = thread, ["requestId"] = id, ["answers"] = answers }, ct);
+            return new(true, "answered");
+        }
+        finally
+        {
+            lock (responding) responding.Remove((thread, id));
+        }
+    }
+
+    private static async Task<Sent> Deliver(T3Session s, string thread, string text, IReadOnlyList<IReadOnlyList<int>>? picks, string? clientRequestId, string? requestId, bool legacyReply, CancellationToken ct)
     {
         // a question the thread waits on takes the choices picked and the words typed as its answers (T3: "Other")
         if (await Pending(s, thread, ct) is { } read)
         {
-            if (!On) throw new Off();
-            await Tool(s, "t3_pending_request", new JsonObject { ["action"] = "respond", ["threadId"] = thread, ["requestId"] = read["requestId"]?.GetValue<string>(), ["answers"] = Answers(read, text, picks) }, ct);
-            return new(true, "answered");
+            // A new question may have arrived after the user pressed Send. Only older add-ons cannot echo its id.
+            if (requestId is null && !legacyReply) return new(false, NewQuestion);
+            if (CurrentQuestion(read, requestId) is not { } id) return new(false, "no-question");
+            return await Respond(s, thread, id, Answers(read, text, picks), ct);
         }
-        if (picks is not null) return new(false, "no-question"); // answered elsewhere meanwhile: the picks mean nothing now
+        if (picks is not null || requestId is not null) return new(false, "no-question"); // never turn a late reply into a new message
         if (!On) throw new Off();
         var send = new JsonObject { ["threadId"] = thread, ["message"] = text, ["mode"] = "auto" };
         if (clientRequestId is not null) send["clientRequestId"] = clientRequestId;
@@ -614,10 +644,13 @@ internal static class T3Agent
     {
         var answers = new JsonObject();
         var questions = Read(read);
+        if (picks is not null && picks.Count != questions.Count) throw new InvalidOperationException("question list changed");
         for (int i = 0; i < questions.Count; i++)
         {
             var (id, q) = questions[i];
             IReadOnlyList<int> picked = picks is not null && i < picks.Count ? picks[i] : [];
+            if (picked.Any(n => n < 0 || n >= q.Choices.Count) || (!q.Multi && picked.Count > 1) || picked.Distinct().Count() != picked.Count)
+                throw new InvalidOperationException("question choices changed");
             string answer = CardQuestions.Joined(q, picked, text);
             if (answer.Length == 0) throw new InvalidOperationException("a question left unanswered");
             answers[id] = answer;

@@ -83,7 +83,7 @@ internal sealed partial class Host
         // launcher builds anew when it opens)
         void TakeSiteIcons() => ui.BeginInvoke(() =>
         {
-            if (Window.IsVisible) Window.TakeSiteIcons();
+            if (Window.IsShowing) Window.TakeSiteIcons();
         });
         Browser.Favicons.Fetched += TakeSiteIcons;
         Browser.BookmarkIcons.Changed += TakeSiteIcons;
@@ -238,6 +238,14 @@ internal sealed partial class Host
         Quicklinks.Changed += () => Later();
         UserCommands.Changed += () => Later();
         NoticeLog.Changed += () => Later();
+        Notices.ActiveChanged += () =>
+        {
+            if (Window.IsShowing && Settings.Current.Home?.Exists(w => w is { Key: "aiwork", On: true }) == true) Later();
+        };
+        Chats.T3.HomeChanged += () =>
+        {
+            if (Window.IsShowing && Settings.Current.Home?.Exists(w => w is { Key: "t3projects", On: true, Collapsed: false }) == true) Later();
+        };
         Apps.Changed += () => ui.BeginInvoke(Later);
         Timers.Changed += Later;
         Timers.Changed += SyncAlarm;
@@ -319,6 +327,7 @@ internal sealed partial class Host
         bool updated = !Opt.Demo && Opt.MeasureSeconds is null && Opt.SummonRounds is null && ReleaseNotes.JustUpdated();
         startQueue = new(StartQueue.Plan(handed, startRun.Count > 0, updated, Opt.Settings, Opt.Show));
         Next();
+        if (!handed && startLast is null && !Opt.Demo) _ = Window.PrepareFirstHome();
     }
 
     /// What shows and what runs decide the stall watch and efficiency mode (EcoMode): checked again when the first
@@ -708,7 +717,7 @@ internal sealed partial class Host
 
     public void OpenView(Mode mode, string text = "")
     {
-        if (!Window.IsVisible) SummonInto(mode, text);
+        if (!Window.IsShowing) SummonInto(mode, text);
         else Window.Go(mode, text);
     }
 
@@ -741,7 +750,7 @@ internal sealed partial class Host
             procTick = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(1500) };
             procTick.Tick += (_, _) =>
             {
-                if (!Window.IsVisible || Window.Mode != Mode.Processes)
+                if (!Window.IsShowing || Window.Mode != Mode.Processes)
                 {
                     procTick.Stop();
                     return;
@@ -780,7 +789,7 @@ internal sealed partial class Host
     /// A view's own hotkey: opens it, or hides the launcher when that view is already in front.
     public void ToggleView(Mode mode)
     {
-        if (Window.IsVisible && Window.IsActive && Window.Mode == mode)
+        if (Window.IsShowing && Window.IsActive && Window.Mode == mode)
         {
             Window.Dismiss();
             return;
@@ -791,7 +800,7 @@ internal sealed partial class Host
     /// The clipboard hotkeys (기록 · 상용구): open the view on that tab, or hide the launcher when that tab is in front.
     public void ToggleClipTab(string tab)
     {
-        if (Window.IsVisible && Window.IsActive && Window.Mode == Mode.Clipboard && Window.ClipTab == tab)
+        if (Window.IsShowing && Window.IsActive && Window.Mode == Mode.Clipboard && Window.ClipTab == tab)
         {
             Window.Dismiss();
             return;
@@ -865,8 +874,9 @@ internal sealed partial class Host
 
     public void OpenChat(ChatThread? t)
     {
-        if (!Window.IsVisible) SummonInto(Mode.Chat);
-        Window.ShowChat(Recent(t) ?? Chats.New());
+        if (!Window.IsShowing) SummonInto(Mode.Chat);
+        // An explicit selection never expires. Only automatic resume (TabThread) has a 30-minute limit.
+        Window.ShowChat(t ?? Chats.New());
     }
 
     /// The conversation Tab picks up: the last one, while 이어가기 is on and it was used in the last 30 minutes.
@@ -877,7 +887,7 @@ internal sealed partial class Host
     {
         if (t is null && !fresh) t = TabThread;
         t ??= Chats.New();
-        if (!Window.IsVisible) SummonInto(Mode.Chat);
+        if (!Window.IsShowing) SummonInto(Mode.Chat);
         Window.ShowChat(t);
         Chats.Send(t, FoldedLines.Unfold(text), quick: true); // 빠른 AI; a pasted text's lines come back
     }

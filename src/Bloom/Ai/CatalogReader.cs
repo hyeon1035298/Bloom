@@ -22,15 +22,16 @@ internal sealed class CatalogReader(string? accountHome, string defaultHome, Fun
 
     public Snapshot Load()
     {
-        string file = accountHome is { } home && File.Exists(Path.Combine(home, "models_cache.json"))
-            ? Path.Combine(home, "models_cache.json") : Path.Combine(defaultHome, "models_cache.json");
+        string? ownFile = accountHome is null ? null : Path.Combine(accountHome, "models_cache.json");
+        bool fallback = ownFile is not null && !File.Exists(ownFile);
+        string file = !fallback && ownFile is not null ? ownFile : Path.Combine(defaultHome, "models_cache.json");
         string config = Path.Combine(defaultHome, "config.toml");
         DateTime modelsAt = File.GetLastWriteTimeUtc(file), configAt = File.GetLastWriteTimeUtc(config);
         if (snapshot.Loaded && file == loadedFile && modelStamp == modelsAt && configStamp == configAt) return snapshot;
 
         // Publish timestamps only after both reads succeed, so transient/corrupt writes retry.
         var models = file == loadedFile && modelStamp == modelsAt && snapshot.Loaded
-            ? snapshot.Models : File.Exists(file) ? ParseModels(read(file)) : Array.Empty<GptCatalog.Model>();
+            ? snapshot.Models : File.Exists(file) ? ParseModels(read(file), fallback) : Array.Empty<GptCatalog.Model>();
         string? selected = snapshot.Loaded && configStamp == configAt ? snapshot.ConfigModel
             : File.Exists(config) ? ParseConfig(Encoding.UTF8.GetString(read(config))) : null;
         loadedFile = file;
@@ -39,7 +40,7 @@ internal sealed class CatalogReader(string? accountHome, string defaultHome, Fun
         return snapshot = new Snapshot(models, selected, true);
     }
 
-    internal static IReadOnlyList<GptCatalog.Model> ParseModels(byte[] json)
+    internal static IReadOnlyList<GptCatalog.Model> ParseModels(byte[] json, bool fallback = false)
     {
         using var doc = JsonDocument.Parse(json);
         var rows = new List<(int Priority, GptCatalog.Model Model)>();
@@ -53,15 +54,23 @@ internal sealed class CatalogReader(string? accountHome, string defaultHome, Fun
                     foreach (var level in supported.EnumerateArray())
                     {
                         string effort = level.ValueKind == JsonValueKind.String ? level.GetString() ?? "" : Str(level, "effort");
-                        if (effort.Length > 0) levels.Add(effort);
+                        if (effort.Length > 0 && effort != "fast") levels.Add(effort);
                     }
                 int priority = model.TryGetProperty("priority", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out int value) ? value : 999;
                 string name = Str(model, "display_name") is { Length: > 0 } display ? display : slug;
                 rows.Add((priority, new(slug, name, levels.Count > 0 ? levels.ToArray() : GptCatalog.FallbackLevels,
-                    Str(model, "description"))));
+                    Str(model, "description"), !fallback && SupportsFast(model), Str(model, "default_reasoning_level"))));
             }
         return rows.OrderBy(row => row.Priority).Select(row => row.Model).ToArray();
     }
+
+    // Codex advertises speed separately from reasoning. Neither a default tier nor another account's
+    // fallback list is an invitation to run a paid option.
+    private static bool SupportsFast(JsonElement model) =>
+        model.TryGetProperty("service_tiers", out var tiers) && tiers.ValueKind == JsonValueKind.Array &&
+            tiers.EnumerateArray().Any(t => Str(t, "id") == "priority") ||
+        model.TryGetProperty("additional_speed_tiers", out var speeds) && speeds.ValueKind == JsonValueKind.Array &&
+            speeds.EnumerateArray().Any(v => v.ValueKind == JsonValueKind.String && v.GetString() == "fast");
 
     internal static string? ParseConfig(string text)
     {

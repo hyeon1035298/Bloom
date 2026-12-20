@@ -71,9 +71,9 @@ internal sealed partial class Chats
         sessions.TryGetValue(id, out var s) && s is IAsksInChat codex && s.Busy ? codex.Ask(tool, input) : Task.FromResult(false);
 
     /// A T3 chat's orange box answered (by each question's text): to the question its thread waits on.
-    public void Answer(ChatThread t, IReadOnlyDictionary<string, string> given)
+    public void Answer(ChatThread t, T3Question question, IReadOnlyDictionary<string, string> given)
     {
-        if (t.T3 is not null && !shutdown) _ = T3.Answer(t, given);
+        if (t.T3 is not null && !shutdown) _ = T3.Answer(t, question, given);
     }
 
     /// The user's yes or no to a tool call; `always`: this conversation doesn't ask about that action again.

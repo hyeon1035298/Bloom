@@ -14,8 +14,10 @@ internal static class TaskbarChatSetup
     /// The add-on is here with a schema that has the three keys.
     public static bool Possible(Addon taskbar) => taskbar.Values is not null && taskbar.Schema is { } s && Keys.All(k => s[k] is not null);
 
+    internal static bool PanelOn(Addon taskbar) => Possible(taskbar) && Keys.All(k => taskbar.Values!.Bool(k));
+
     /// The three values are on already and Bloom exports usage.
-    public static bool Ready(Addon taskbar) => Possible(taskbar) && Keys.All(k => taskbar.Values!.Bool(k)) && UsageExport.On;
+    public static bool Ready(Addon taskbar) => PanelOn(taskbar) && UsageExport.On;
 
     /// Turns the three values on, writes them, and turns Bloom's usage export on. False when not Possible.
     public static bool Enable(Addon taskbar)

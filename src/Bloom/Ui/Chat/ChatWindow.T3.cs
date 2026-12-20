@@ -144,8 +144,17 @@ internal sealed partial class ChatWindow
         var chevron = Theme.Glyph(open ? '' : '', 9, Theme.P.TextFaint);
         chevron.VerticalAlignment = VerticalAlignment.Center;
         g.Children.Add(chevron);
-        var n = Theme.T(name, 13, Theme.P.TextDim, Theme.Regular);
+        var n = Theme.T(name, 13, IsT3Chat ? Theme.P.Text : Theme.P.TextDim, IsT3Chat ? Theme.Medium : Theme.Regular);
         n.VerticalAlignment = VerticalAlignment.Center;
+        if (IsT3Chat)
+        {
+            var folder = Theme.Glyph(G.Folder, 12, Theme.P.TextDim);
+            folder.HorizontalAlignment = HorizontalAlignment.Left;
+            folder.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(folder, 1);
+            g.Children.Add(folder);
+            n.Margin = new Thickness(19, 0, 0, 0);
+        }
         Grid.SetColumn(n, 1);
         g.Children.Add(n);
         var c = Theme.T(count.ToString(), 11, Theme.P.TextFaint, Theme.Regular, false);
@@ -241,6 +250,7 @@ internal sealed partial class ChatWindow
         string model = row.Instance.Length > 0 && row.Model.Length > 0 ? ShortWho(AiModels.T3(row.Instance, row.Model)) : "T3";
         string sub = asking ? Tr("답변 대기", "Needs reply") : row.Active ? Tr("일하는 중", "Working") : model + " · " + Engine.Ago(row.Updated.ToLocalTime());
         var meta = Theme.T(sub, 11, asking ? Theme.P.Warn : Theme.P.TextFaint, Theme.Regular, false);
+        if (IsT3Chat) meta.Visibility = Visibility.Collapsed;
         meta.VerticalAlignment = VerticalAlignment.Center;
         meta.Margin = new Thickness(8, 1, 0, 0);
         Grid.SetColumn(meta, 2);
@@ -260,7 +270,7 @@ internal sealed partial class ChatWindow
             Cursor = Cursors.Hand,
             Child = g,
             Opacity = settled && !dew ? 0.55 : 1,
-            ToolTip = row.Settled ? name + "\n" + Tr("T3에서 끝난 스레드", "Settled thread in T3") : name,
+            ToolTip = name + (IsT3Chat ? "\n" + sub : "") + (row.Settled ? "\n" + Tr("T3에서 끝난 스레드", "Settled thread in T3") : ""),
         };
         item.MouseEnter += (_, _) =>
         {
@@ -273,7 +283,7 @@ internal sealed partial class ChatWindow
         {
             if (!on) item.Background = Brushes.Transparent;
             more.Visibility = Visibility.Collapsed;
-            meta.Visibility = Visibility.Visible;
+            meta.Visibility = IsT3Chat ? Visibility.Collapsed : Visibility.Visible;
         };
         item.MouseLeftButtonUp += (_, e) =>
         {
@@ -311,55 +321,37 @@ internal sealed partial class ChatWindow
 
     // ── a T3 chat's bar and chips ──────────────────────────────────────────────────────────────
 
-    /// The bar of a T3 chat: its name, its project faint after it, a T3 tag; T3에서 열기 once the thread is there.
+    /// The project and connection share one tag beside the title; once launched, the destination is fixed.
     private void T3Header()
     {
         var r = thread.T3!;
-        if (r.ThreadId is null && thread.Messages.Count == 0)
-        {
-            // a new chat shows a model it can start on; nothing is saved until one is picked
-            var ids = NewT3Models();
-            if (ids.Count > 0 && !ids.Contains(thread.Model)) thread.Model = ids[0];
-        }
-        var (project, name) = T3Title(thread);
+        if (T3Chats.IsDraft(thread) && thread.Model == AiModels.T3Unset && T3.Models().FirstOrDefault() is { } first)
+            thread.Model = first;
+        var (_, name) = T3Title(thread);
         shownTitle = T3TitleKey(thread);
         title.Text = name;
-        where.Text = project;
-        titleBadge.Content = Badge();
+        where.Text = "";
+        titleBadge.Content = T3Badge(thread);
         tools.Children.Clear();
         if (r.ThreadId is not null)
         {
-            tools.Children.Add(GhostButton(G.NewWindow, Tr("T3에서 열기", "Open in T3"), () =>
-            {
-                if (!T3Chats.OpenInT3(thread)) ShowToast(Tr("T3를 열지 못했어요", "Could not open T3"));
-            }));
+            tools.Children.Add(OpenT3Button(r.ThreadId));
             if (T3.Rows.Find(x => x.Id == r.ThreadId) is { } row)
                 tools.Children.Add(SmallButton(More, Tr("스레드 메뉴", "Thread menu"), b => menu.Open(T3Actions(row), b)));
         }
     }
 
-    /// The models a new T3 thread can start on (T3Chats.Models), with the chat's own first when T3 lists it nowhere.
-    private List<string> NewT3Models()
-    {
-        var ids = T3.Models();
-        if (AiModels.T3Parts(thread.Model) is not null && !ids.Contains(thread.Model) && !T3Threads.AntigravityModel(thread.Model)) ids.Insert(0, thread.Model);
-        return ids;
-    }
-
-    /// A T3 thread's chips: its model and its reasoning level (both lists: a new thread starts on them, an open one takes
-    /// them from its next turn, T3Chats.Configure), then its permission mode as T3 holds it (shown only).
+    /// A T3 thread's model, reasoning level and permission mode (shown only).
     private void T3Chips()
     {
-        var r = thread.T3!;
-        bool fresh = r.ThreadId is null && thread.Messages.Count == 0, can = !r.ViewOnly;
-        if (fresh && NewT3Models().Count == 0)
-            chips.Children.Add(Chip(Tr("모델 없음", "No model"), null, "model", null, null));
-        else
-            chips.Children.Add(Chip(AiModels.Name(thread.Model), ProviderLogo(thread.Model), "model", can ? OpenT3Models : null, can ? Tr("모델 (Ctrl+M)", "Model (Ctrl+M)") : T3Instance(thread.Model)));
+        bool can = thread.T3 is not { ViewOnly: true } && T3Allowed;
+        string label = T3.ModelLabel(thread.Model);
+        chips.Children.Add(Chip(label, ProviderLogo(thread.Model), "model", can ? OpenT3Models : null,
+            can ? Tr("모델 (Ctrl+M)", "Model (Ctrl+M)") + "\n" + label : T3Instance(thread.Model)));
         if (can && T3.EffortsFor(thread.Model, thread) is { Current: { } level })
         {
             chips.Children.Add(ChipRule());
-            chips.Children.Add(Chip(T3EffortName(level), null, "effort", OpenT3Efforts, Tr("생각 수준 (Ctrl+E)", "Thinking effort (Ctrl+E)")));
+            chips.Children.Add(Chip(T3ModelMenu.OptionName(level), null, "effort", OpenT3Models, Tr("생각 수준 (Ctrl+E)", "Thinking effort (Ctrl+E)")));
         }
         chips.Children.Add(ChipRule());
         var mode = Chip(Tr("전체 접근", "Full access"), null, "mode", null, Tr("T3 권한 모드 · T3에서 바꿉니다", "T3 permission mode · Change it in T3"));
@@ -374,57 +366,25 @@ internal sealed partial class ChatWindow
         chips.Children.Add(mode);
     }
 
-    /// A T3 level by Bloom's name for it where Bloom has one (낮음, 높음…), else T3's own word.
-    private static string T3EffortName(string level) => AiModels.ClaudeEfforts.Contains(level) ? AiModels.EffortName(level) : level;
+    private T3ModelMenu? t3Menu;
 
-    /// The model list of a T3 chat (Ctrl+M): what T3 can run (its catalog, read the first time), the chat's own first.
-    private async void OpenT3Models(FrameworkElement chip)
+    private void OpenT3Models(FrameworkElement chip)
     {
+        if (checkingSend || t3Menu?.Applying == true || thread.T3 is { ViewOnly: true }) return;
+        if (t3Menu is { IsOpen: true }) { t3Menu.Cancel(); return; }
+        t3Menu?.Cancel();
         var t = thread;
-        if (T3.Catalog is null) await T3.Capabilities();
-        if (!ReferenceEquals(t, thread) || !chip.IsLoaded) return;
-        var items = NewT3Models().Select(m => new PickerItem(AiModels.Name(m), T3Instance(m), Checked: m == t.Model, Run: () => _ = ConfigureT3(t, m, null))).ToList();
-        if (items.Count > 0) picker.Open(items, chip, above: true);
-    }
-
-    /// The model list of a Bloom chat T3 runs (설정 > AI 'AI 채팅에 T3 사용'): T3's models as a new T3 thread's, the chat's
-    /// own first; the pick goes with its next turn (T3Session sets the thread to it).
-    private async void OpenBloomT3Models(FrameworkElement chip)
-    {
-        var t = thread;
-        if (T3.Catalog is null) await T3.Capabilities();
-        if (!ReferenceEquals(t, thread) || !chip.IsLoaded) return;
-        var items = NewT3Models().Select(m => new PickerItem(AiModels.Name(m), T3Instance(m), Checked: m == t.Model, Run: () =>
-        {
-            Chats.SetModel(t, m);
-            Header();
-        })).ToList();
-        if (items.Count > 0) picker.Open(items, chip, above: true);
-    }
-
-    private void OpenT3Efforts(FrameworkElement chip)
-    {
-        var t = thread;
-        if (T3.EffortsFor(t.Model, t) is not { } effort) return;
-        var items = effort.Values.Select(v => new PickerItem(T3EffortName(v), Checked: v == effort.Current, Run: () => _ = ConfigureT3(t, t.Model, v))).ToList();
-        picker.Open(items, chip, above: true);
-    }
-
-    /// A model or level picked for a T3 chat: a new one starts on it; an open thread takes it (from its next turn when it
-    /// is working), or a note says why not.
-    private async System.Threading.Tasks.Task ConfigureT3(ChatThread t, string model, string? effort)
-    {
-        var (sent, nextTurn) = await T3.Configure(t, model, effort);
-        if (!sent.Ok) ShowToast(T3Chats.ManageNote(sent));
-        else if (t.T3?.ThreadId is not null) ShowToast(nextTurn ? Tr("다음 답변부터 적용됩니다", "Applies from the next turn") : Tr("바꿨습니다", "Changed"));
-        if (ReferenceEquals(t, thread)) Header();
+        t3Menu = new T3ModelMenu(T3, t, quick: false,
+            () => IsVisible && ReferenceEquals(thread, t) && IsT3Chat && T3Allowed, ShowToast, Header, FocusComposer);
+        t3Menu.Ended += menu => { if (ReferenceEquals(t3Menu, menu)) t3Menu = null; };
+        _ = t3Menu.Open(chips);
     }
 
     /// A T3 chat's bar: its project (폴더 없이 for a new scratch one) and its name.
     private (string Project, string Name) T3Title(ChatThread t)
     {
         var r = t.T3!;
-        string project = r.ThreadId is null && r.Scratch ? Tr("폴더 없이", "No folder") : T3.Projects.FirstOrDefault(p => p.Id == r.ProjectId)?.Title ?? "";
+        string project = T3ProjectName(t);
         return (project, r.ThreadId is null && t.Messages.Count == 0 ? Tr("새 T3 스레드", "New T3 Thread") : t.Title);
     }
 
@@ -438,50 +398,57 @@ internal sealed partial class ChatWindow
     /// The T3 provider instance a model runs on, for its tooltip ("claudeAgent", an account's name).
     private static string? T3Instance(string model) => AiModels.T3Parts(model) is { } p ? Tr($"T3 계정 · {p.Instance}", $"T3 account · {p.Instance}") : null;
 
-    /// The small T3 tag after the name.
-    private static SmoothBorder Badge() => new()
-    {
-        Background = Theme.P.Key,
-        CornerRadius = Radii.Control(5),
-        Padding = new Thickness(5, 1, 5, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = Theme.T("T3", 11, Theme.P.TextDim, Theme.Semi, false),
-    };
-
     // ── a new T3 chat: its folder cards ────────────────────────────────────────────────────────
 
-    /// A new T3 chat's empty page: 어느 폴더에서 일할까요? over a card per project T3 keeps and 폴더 없이; the picked one
-    /// marked. Null for any other chat.
+    /// Centered in the conversation area; the project list scrolls independently on a small window.
     private FrameworkElement? T3Empty(ChatThread t)
     {
-        if (t.T3 is not { ThreadId: null } r) return null;
-        var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 48, 0, 0), Width = 460 };
-        var big = Theme.T(Tr("어느 폴더에서 일할까요?", "Which folder would you like to work in?"), 15, Theme.P.Text, Theme.Semi, false);
+        if (!T3Chats.IsDraft(t)) return null;
+        string? key = T3.ProjectKey(t);
+        var sp = new StackPanel { MaxWidth = 398, Margin = new Thickness(8, 0, 8, 0) };
+        var big = Theme.T(Tr("어느 폴더에서 일할까요?", "Which folder would you like to work in?"), 16, Theme.P.Text, Theme.Semi, false);
         big.HorizontalAlignment = HorizontalAlignment.Center;
+        big.Margin = new Thickness(0, 0, 0, 16);
+        big.ToolTip = Tr("T3에 등록된 프로젝트입니다 · 보내면 T3에 새 스레드가 생깁니다", "Projects registered in T3 · Sending a message creates a new thread in T3");
         sp.Children.Add(big);
-        var sub = Theme.T(Tr("T3에 등록된 프로젝트입니다 · 보내면 T3에 새 스레드가 생깁니다", "Projects registered in T3 · Sending a message creates a new thread in T3"), 12, Theme.P.TextFaint, Theme.Regular, false);
-        sub.HorizontalAlignment = HorizontalAlignment.Center;
-        sub.Margin = new Thickness(0, 6, 0, 16);
-        sp.Children.Add(sub);
         if (T3.Projects.Count == 0 && T3.ListState is "loading" or "t3-off" or "failed")
         {
             sp.Children.Add(ToolUi.Empty(T3.ListState == "loading" ? Tr("T3의 폴더를 읽는 중…", "Loading folders from T3…") : Tr("T3에 닿지 못했어요. T3 Code가 켜져 있는지 보세요.", "Could not connect to T3. Make sure T3 Code is running.")));
             return sp;
         }
-        var cards = new UniformGrid { Columns = 2 };
-        foreach (var p in T3.Projects)
+        var rows = new StackPanel();
+        foreach (var p in T3.ProjectOrder())
         {
             int count = T3.Rows.Count(x => x.ProjectId == p.Id);
-            string about = (p.Root ?? "") + (count > 0 ? (count == 1 ? Tr(" · 스레드 1", " · 1 thread") : Tr($" · 스레드 {count}", $" · {count} threads")) : "");
-            cards.Children.Add(FolderCard(G.Folder, p.Title, about, !r.Scratch && r.ProjectId == p.Id, () => PickFolder(t, p.Id)));
+            string detail = count == 0 ? "" : count == 1 ? Tr(" · 스레드 1", " · 1 thread") : Tr($" · 스레드 {count}", $" · {count} threads");
+            var row = FolderCard(G.Folder, p.Title, p.Root ?? "", key == p.Id, () => PickFolder(t, p.Id));
+            row.ToolTip = p.Title + detail + "\n" + p.Root;
+            rows.Children.Add(row);
         }
-        cards.Children.Add(FolderCard(G.Add, Tr("폴더 없이", "No folder"), Tr("빈 작업 공간(scratch)", "Empty scratch workspace"), r.Scratch, () => PickFolder(t, null)));
-        sp.Children.Add(cards);
+        var projects = new ScrollViewer
+        {
+            Content = rows,
+            MaxHeight = 190,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Template = Launcher.ThinScroll(),
+            Focusable = false,
+        };
+        sp.Children.Add(projects);
+        sp.Children.Add(FolderCard(G.Add, Tr("폴더 없이", "No folder"), Tr("빈 작업 공간(scratch)", "Empty scratch workspace"),
+            key == T3Chats.ScratchKey, () => PickFolder(t, null)));
+        if (rows.Children.Count > 5 && key is not null)
+        {
+            int at = T3.ProjectOrder().ToList().FindIndex(p => p.Id == key);
+            if (at >= 5) projects.ScrollToVerticalOffset(38 * (at - 4));
+        }
         return sp;
     }
 
     private void PickFolder(ChatThread t, string? project)
     {
+        if (!ReferenceEquals(t, thread) || !T3Chats.IsDraft(t) || checkingSend ||
+            project is not null && T3.Projects.All(p => p.Id != project)) return;
         T3.Pick(t, project);
         chat.Show(t);
         Header();
@@ -490,39 +457,60 @@ internal sealed partial class ChatWindow
 
     private static SmoothBorder FolderCard(char glyph, string name, string about, bool on, Action click)
     {
-        var col = new StackPanel();
-        var head = new StackPanel { Orientation = Orientation.Horizontal };
-        var g = Theme.Glyph(glyph, 11, on ? Theme.P.Accent : Theme.P.TextDim);
-        g.VerticalAlignment = VerticalAlignment.Center;
-        g.Margin = new Thickness(0, 1, 7, 0);
-        head.Children.Add(g);
-        head.Children.Add(Theme.T(name, 13, Theme.P.Text, Theme.Semi));
-        col.Children.Add(head);
-        var b = Theme.T(about, 11, Theme.P.TextFaint, Theme.Regular);
-        b.Margin = new Thickness(0, 3, 0, 0);
-        col.Children.Add(b);
+        var line = new Grid();
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(25) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        var icon = Theme.Glyph(glyph, 13, Theme.P.TextDim);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
+        line.Children.Add(icon);
+        var title = Theme.T(name, 13, Theme.P.Text, Theme.Medium);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(title, 1);
+        line.Children.Add(title);
+        var path = Theme.T(about, 11.5, Theme.P.TextDim);
+        path.VerticalAlignment = VerticalAlignment.Center;
+        path.HorizontalAlignment = HorizontalAlignment.Right;
+        path.Margin = new Thickness(5, 0, 0, 0);
+        Grid.SetColumn(path, 2);
+        line.Children.Add(path);
+        if (on)
+        {
+            var tick = Theme.Glyph(G.Check, 11, Theme.P.Text);
+            tick.VerticalAlignment = VerticalAlignment.Center;
+            tick.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(tick, 3);
+            line.Children.Add(tick);
+        }
+        var fill = on ? Theme.P.Key : Brushes.Transparent;
         var card = new SmoothBorder
         {
-            Background = on ? Theme.P.Selected : Theme.P.Card,
-            BorderBrush = on ? Theme.P.Accent : Theme.P.CardLine,
+            Height = 36,
+            Background = fill,
+            BorderBrush = on ? Theme.P.EdgeStrong : Brushes.Transparent,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Card(12),
-            Padding = new Thickness(12, 9, 12, 10),
-            Margin = new Thickness(4),
+            CornerRadius = Radii.Row(8),
+            Padding = new Thickness(12, 0, 12, 0),
+            Margin = new Thickness(2, 1, 2, 1),
             Cursor = Cursors.Hand,
-            Child = col,
+            Child = line,
             ToolTip = about,
+            Focusable = true,
         };
-        if (!on)
+        System.Windows.Automation.AutomationProperties.SetName(card, name + " " + about);
+        card.MouseEnter += (_, _) => card.Background = Theme.P.Hover;
+        card.MouseLeave += (_, _) => card.Background = fill;
+        card.GotKeyboardFocus += (_, _) => card.BorderBrush = Theme.P.Accent;
+        card.LostKeyboardFocus += (_, _) => card.BorderBrush = on ? Theme.P.EdgeStrong : Brushes.Transparent;
+        card.KeyDown += (_, e) =>
         {
-            card.MouseEnter += (_, _) => card.Background = Theme.P.Hover;
-            card.MouseLeave += (_, _) => card.Background = Theme.P.Card;
-        }
-        card.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
+            if (e.Key is not (Key.Enter or Key.Space)) return;
             e.Handled = true;
+            click();
         };
+        card.MouseLeftButtonUp += (_, e) => { e.Handled = true; click(); };
         return card;
     }
 
@@ -543,11 +531,14 @@ internal sealed partial class ChatWindow
     {
         if (Dispatcher.HasShutdownStarted) return;
         BuildList();
-        if (thread.T3 is { ThreadId: null } && thread.Messages.Count == 0)
+        if (!IsT3Chat) return;
+        if (T3Chats.IsDraft(thread))
         {
-            chat.Show(thread); // its folder cards
-            Header();
+            T3.SyncDraft(thread);
+            if (input.Text.Length > 0 || files.Count > 0) T3.HoldProject(thread);
+            chat.Show(thread);
         }
+        if (T3Chats.IsDraft(thread) || shownTitle != (thread.T3 is null ? BloomTitleKey(thread) : T3TitleKey(thread))) Header();
     }
 
     private void OnT3Note(ChatThread t, string note)

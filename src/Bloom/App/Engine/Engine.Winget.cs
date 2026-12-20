@@ -78,7 +78,7 @@ internal sealed partial class Engine
                     if (wingetAsked != q) return;
                     wingetFound = found ?? new();
                     wingetFailed = found is null;
-                    if (host.Window.IsVisible && host.Window.Mode == Mode.Winget) host.Window.Refresh(true);
+                    if (host.Window.IsShowing && host.Window.Mode == Mode.Winget) host.Window.Refresh(true);
                 });
             }
             catch (OperationCanceledException)

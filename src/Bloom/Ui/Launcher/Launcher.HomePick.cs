@@ -49,7 +49,7 @@ internal sealed partial class Launcher
         Settings.Current.HomeColumnCount = count;
         Settings.Save();
         WidenFor(count);
-        if (IsVisible && Mode == Mode.Root && box.Text.Length == 0) Refresh(true);
+        if (IsShowing && Mode == Mode.Root && box.Text.Length == 0) Refresh(true);
     }
 
     /// The launcher as wide as `count` columns of ColumnMin need, if it is narrower, as far as its monitor's work area
@@ -68,7 +68,7 @@ internal sealed partial class Launcher
         if (width <= was.Width && width <= window) return;
         Settings.Current.Width = Math.Max(width, LauncherSize.MinWidth);
         Settings.Save();
-        if (IsVisible && Handle != IntPtr.Zero)
+        if (IsShowing && Handle != IntPtr.Zero)
         {
             // wider about its middle, kept inside the work area; one off every screen (QA's pictures) only grows where it is
             Win32.GetWindowRect(Handle, out var r);

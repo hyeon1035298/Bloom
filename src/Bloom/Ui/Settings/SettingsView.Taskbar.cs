@@ -47,6 +47,7 @@ internal sealed partial class SettingsView
         easyAddon = addon.Id;
         TaskbarLook(schema, values, filter);
         TaskbarTray(schema, values, filter);
+        TaskbarSessions(schema, values, filter);
         TaskbarIsland(schema, values, filter);
         TaskbarFolders(addon, schema, values, status, filter);
     }

@@ -72,7 +72,7 @@ internal sealed class ClaudeBoardRunner : IBoardAiRunner
         "--tools", "WebSearch", "--allowedTools", string.Join(",", launch.AllowedTools),
         "--strict-mcp-config", "--mcp-config", mcpConfigPath,
         "--disable-slash-commands", "--setting-sources", "", "--permission-mode", "default",
-        "--settings", ClaudeLaunch.Settings(fast: false, userSettings),
+        "--settings", ClaudeLaunch.Settings(thinkingOff: false, userSettings),
     ];
 
     public async Task<BoardAiRunResult> RunAsync(BoardAiLaunch launch, Action<BoardAiEvent> onEvent, CancellationToken ct)

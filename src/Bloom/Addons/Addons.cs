@@ -701,6 +701,7 @@ internal static class AddonHub
         var list = Settings.Current.AddonsOn;
         list.Remove(a.Id);
         if (on) list.Add(a.Id);
+        else if (a.Id == RunCardProtocol.PipeKind) RunCardLink.Disabled();
         Settings.Save();
         LogonTask.SyncLater();
         Notify();

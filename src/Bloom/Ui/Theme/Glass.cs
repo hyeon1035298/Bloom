@@ -65,10 +65,24 @@ internal static class Glass
     /// messages are posted, as drawing posts them, and late rows queued there ran first.
     private static readonly TimeSpan DrawnWait = TimeSpan.FromMilliseconds(10), FreshWait = TimeSpan.FromMilliseconds(50);
 
-    public static void RevealAfterFrame(IReadOnlyList<IntPtr> hwnds, Action<string>? step = null)
+    public static void RevealAfterFrame(IReadOnlyList<IntPtr> hwnds, Action<string>? step = null) =>
+        WaitForFrame(hwnds, step, null);
+
+    /// The launcher drawing off-screen: hide it before releasing the cloak. Only a completed frame at the same
+    /// physical size counts. An opening which takes over in the meantime must never be hidden by this callback.
+    public static void PaintHidden(IntPtr hwnd, Action hide) => WaitForFrame([hwnd], null, hide);
+
+    public static void ForgetFrame(IntPtr hwnd)
+    {
+        claims.Remove(hwnd);
+        drawnAt.Remove(hwnd);
+    }
+
+    private static void WaitForFrame(IReadOnlyList<IntPtr> hwnds, Action<string>? step, Action? hide)
     {
         var ui = Dispatcher.CurrentDispatcher;
-        bool fresh = Fresh(hwnds);
+        var initial = hide is null ? null : Size(hwnds[0]);
+        bool fresh = hide is not null || Fresh(hwnds);
         if (fresh) step?.Invoke("fresh");
         int opening = ++openings;
         foreach (var h in hwnds) claims[h] = opening;
@@ -86,8 +100,10 @@ internal static class Glass
             {
                 bool mine = claims.TryGetValue(h, out int c) && c == opening;
                 if (mine) claims.Remove(h);
+                if (framed && mine && Win32.IsWindowVisible(h) && Size(h) is { } size && (hide is null || initial == size))
+                    drawnAt[h] = size;
+                if (mine) hide?.Invoke();
                 if (mine || !Win32.IsWindowVisible(h)) Cloak(h, false);
-                if (framed && mine && Win32.IsWindowVisible(h) && Size(h) is { } size) drawnAt[h] = size;
             }
             step?.Invoke("revealed");
         }

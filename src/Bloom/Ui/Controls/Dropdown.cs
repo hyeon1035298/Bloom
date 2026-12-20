@@ -23,6 +23,7 @@ internal sealed class Dropdown : SmoothBorder
 
     public string Value { get; private set; }
     public event Action<string>? Picked;
+    public Action<Dropdown>? OpenPicker { get; init; }
     public bool IsOpen => popup.IsOpen;
 
     public Dropdown((string value, string label, string? sub)[] options, string value)
@@ -69,6 +70,7 @@ internal sealed class Dropdown : SmoothBorder
 
     public void Open()
     {
+        if (OpenPicker is { } pick) { pick(this); return; }
         list.Children.Clear();
         rows.Clear();
         foreach (var (v, label, sub) in options)
