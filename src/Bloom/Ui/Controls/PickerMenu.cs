@@ -33,8 +33,10 @@ internal sealed class PickerMenu
     private readonly List<(Row row, PickerItem item)> rows = new();
     private readonly PointerGate pointer = new();
     private int sel = -1;
+    private bool navigated;
 
     public bool IsOpen => popup.IsOpen;
+    internal bool CanRefresh => IsOpen && !navigated && !card.IsMouseOver;
 
     public event Action? Closed;
 
@@ -50,6 +52,7 @@ internal sealed class PickerMenu
     /// A null `anchor` opens it at the mouse (a right-click menu's next step), `above` unused.
     public void Open(IReadOnlyList<PickerItem> items, FrameworkElement? anchor, bool above, FrameworkElement? foot = null)
     {
+        navigated = false;
         list.Children.Clear();
         rows.Clear();
         foreach (var item in items)
@@ -108,7 +111,7 @@ internal sealed class PickerMenu
         }
         sel = rows.FindIndex(x => x.item.Checked);
         Paint();
-        MenuCard.Open(card);
+        if (!IsOpen) MenuCard.Open(card);
         pointer.Reset();
         popup.PlacementTarget = anchor;
         popup.HorizontalOffset = -MenuCard.Room.Left;
@@ -144,6 +147,7 @@ internal sealed class PickerMenu
     private void Point(int i)
     {
         if (!UiStyle.Dew || i == sel || !pointer.Moved) return;
+        navigated = true;
         sel = i;
         for (int k = 0; k < rows.Count; k++) rows[k].row.Selected = k == sel;
     }
@@ -156,6 +160,7 @@ internal sealed class PickerMenu
         {
             case Key.Down:
             case Key.Up:
+                navigated = true;
                 sel = MenuSelection.Step(sel, rows.Count, key == Key.Down);
                 Paint();
                 break;

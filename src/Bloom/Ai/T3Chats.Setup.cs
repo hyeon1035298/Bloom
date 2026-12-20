@@ -19,6 +19,12 @@ internal sealed partial class T3Chats
     /// What T3 can run, as last read (Capabilities); null until then, or when T3 doesn't let Bloom read it.
     public T3Catalog? Catalog { get; private set; }
     private Task<T3Catalog?>? readingCatalog;
+    private static readonly TimeSpan AccountCatalogAge = TimeSpan.FromSeconds(30);
+    private long accountRefreshAt;
+
+    /// The account chip only needs the providers. Reuse a recent full catalog, not a model search.
+    public Task<T3Catalog?> AccountCatalog() => Environment.TickCount64 < accountRefreshAt
+        ? Task.FromResult(Catalog) : Capabilities(fresh: true);
 
     /// Share a pending default read. A search result belongs to its caller, not to the next menu or conversation.
     public async Task<T3Catalog?> Capabilities(bool fresh = false, string? search = null)
@@ -35,6 +41,7 @@ internal sealed partial class T3Chats
         var args = new JsonObject();
         if (search is not null) args["search"] = search;
         var got = await Link.Look(lane, "orchestrator_capabilities", args, life.Token);
+        if (search is null && got.Why != "busy") accountRefreshAt = Environment.TickCount64 + (long)AccountCatalogAge.TotalMilliseconds;
         if (shutdown || got.Node is not JsonObject node || node["providers"] is not JsonArray) return null;
         var read = T3Wire.Catalog(node);
         if (search is null) Catalog = read;

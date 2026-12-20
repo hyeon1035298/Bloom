@@ -56,6 +56,7 @@ internal sealed class ChatThread
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? T3LastReply { get; set; } // last T3 message seen here: the reply, or the prompt if T3 asked before writing one
     [System.Text.Json.Serialization.JsonIgnore] public string? T3WaitingFor; // question shown in this session, across a model change
+    [System.Text.Json.Serialization.JsonIgnore] internal T3Launch? Launch; // the unconfirmed first send survives replacing a session
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? T3ProjectKey { get; set; } // a T3 project id or ScratchKey, never the project path or name
     public bool SessionInFolder { get; set; } // a Claude session made in the chat's own folder (false: in ai\ itself, older files)
@@ -418,6 +419,8 @@ internal sealed partial class Chats
                     onT3.ArchiveWhenDone = quick;
                     onT3.PreviousReply = t.T3LastReply;
                     onT3.WaitingFor = t.T3WaitingFor;
+                    // Only the clock line and provider history are generated. Page contents belong to the request.
+                    if (resume is null && onT3.SessionId is null) onT3.LaunchBody = prompt[(prompt.IndexOf('\n') + 1)..];
                 }
                 if (!Current()) return Task.FromResult(new SessionStart(false));
                 var preStarted = TakeWarm(t, session);
@@ -453,10 +456,10 @@ internal sealed partial class Chats
                 else
                 {
                     idle.Start();
-                    // exec cannot reliably change speed on resume. Only reset the submitted choice;
+                    // Neither exec nor an older app-server can change speed for just this turn. Only reset the submitted choice;
                     // a different choice made while this message was being prepared belongs to the next one.
                     if (pending.Speed is not null && ReferenceEquals(t.FastMode, pending.Speed)
-                        && session is CodexSession or CodexAppSession { OnFallback: true })
+                        && session is CodexSession or CodexAppSession { OnFallback: true } or CodexAppSession { PerTurnSpeed: false })
                     {
                         t.FastMode = null;
                         pending.Note?.Invoke(Tr("Fast mode를 쓸 수 없어 일반 속도로 답합니다.", "Fast mode is unavailable. Replying at standard speed."));
@@ -665,7 +668,12 @@ internal sealed partial class Chats
             : Demo.On ? new DemoSession(t.Model, effort)
             : provider == "api" ? new ApiSession(t.Model, effort, t.Id, ApiSession.Past(t.Messages), UnavailableNote(), ThreadFiles(t))
             : provider == "omp" ? new OmpSession(t.Model, effort, t.Id)
-            : provider == "t3" ? new T3Session(t.Model, effort, T3.Link, () => t.Title, () => T3.BloomChatProject(t.T3ProjectKey)) { ModelPicked = t.T3ModelPicked, Choices = t.T3Options }
+            : provider == "t3" ? new T3Session(t.Model, effort, T3.Link, () => t.Title, () => T3.BloomChatProject(t.T3ProjectKey))
+            {
+                ModelPicked = t.T3ModelPicked,
+                Choices = t.T3Options,
+                FirstSend = t.Launch ??= new T3Launch(),
+            }
             : provider == "chatgpt" ? ChatGptSession(t, effort, account.Home, fastMode)
             : new ClaudeSession(t.Model, effort, FilesRel(t), "Bloom · " + (t.Messages.Count > 0 ? (t.Title.Length > 40 ? t.Title[..40] + "…" : t.Title) : Tr("새 대화", "New chat"))) { AccountHome = account.Home, FastMode = fastMode, Folder = ClaudeInFolder(t) ? ThreadFiles(t) : null };
         // a session lives in its account's folder: under another account it starts fresh, with the chat so far given to it;

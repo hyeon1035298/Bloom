@@ -28,6 +28,7 @@ internal static unsafe class OwnGlass
         public IntPtr Brush; // ICompositionEffectBrush, or a solid colour's brush
         public (bool Dark, float Amount) PaintedFor = (false, -1);
         public bool On, Topmost;
+        public Thickness Insets; // physical pixels between the two windows, including the clipped shadow
         public uint Affinity; // the glass window's display affinity, as last given to the glass
         public HwndSourceHook? Hook;
         public Func<int, int, bool, DewShape>? Shape; // the pieces at the window's size (maximized: square, no shadow)
@@ -141,6 +142,9 @@ internal static unsafe class OwnGlass
         if (none != IntPtr.Zero) Win32.DeleteObject(none);
     }
 
+    public static Thickness? Insets(IntPtr hwnd) =>
+        layers.TryGetValue(hwnd, out var layer) && layer.On ? layer.Insets : null;
+
     /// The glass window cloaked or uncloaked (Glass.Cloak): the glass goes with it. Uncloaking, the glass is there
     /// before the window; cloaking, it goes after.
     public static void Cloak(IntPtr hwnd, bool on)
@@ -217,6 +221,7 @@ internal static unsafe class OwnGlass
             if (!zoomed && Win32.GetMonitorInfo(Win32.MonitorFromWindow(layer.Glass, 2 /* nearest */), ref info))
                 around = DewReach.Around(r, DewReach.Of(pieces.Scale), info.rcWork);
             layer.Chrome.Layout(pieces, new Vector2(r.Left - around.Left, r.Top - around.Top));
+            layer.Insets = new Thickness(r.Left - around.Left, r.Top - around.Top, around.Right - r.Right, around.Bottom - r.Bottom);
             r = around;
             return true;
         }

@@ -10,7 +10,7 @@ internal sealed record LocalFastMode(string Account, string Model, string Resolv
     {
         model = AiModels.Normalize(model);
         if (AiModels.GptSlug(model) is { } slug)
-            return GptCatalog.Find(slug) is { SupportsFast: true }
+            return GptCatalog.Find(slug) is { SupportsFast: true } && GptCatalog.CanSetTurnSpeed()
                 ? new(AiAccounts.Chat("chatgpt").Id, model, slug) : null;
 
         if (AiModels.Provider(model) != "claude") return null;

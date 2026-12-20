@@ -208,12 +208,12 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
             }
             args.Add("-c");
             args.Add($"model_reasoning_effort=\"{plan.Reasoning}\"");
+            if (CodexSpeed.DefaultConfig(plan.Exe)) args.AddRange(["-c", "service_tier=\"default\""]);
             foreach (string c in new[]
             {
                 // exec resume reuses the stored tier despite service_tier. Disable the feature in this
                 // process only, even if the previous turn ran in Fast mode through another client.
                 "features.fast_mode=false",
-                "service_tier=\"default\"",
                 $"model_instructions_file={Toml(instructionFile)}",
                 "web_search=\"live\"",
                 "include_environment_context=false",

@@ -46,7 +46,7 @@ internal static class Glass
     private static bool cloakLogged;
     private static int openings;
     private static readonly Dictionary<IntPtr, int> claims = []; // a cloaked window → the newest opening that reveals it
-    private static readonly Dictionary<IntPtr, (int, int)> drawnAt = []; // a window's size when it last came on screen
+    private static readonly Dictionary<IntPtr, (int, int, Thickness?)> drawnAt = []; // size and glass insets at the last frame
 
     /// The longest an opening window stays cloaked if no frame comes; the first frame came 6–85 ms after opening (measured).
     private static readonly TimeSpan RevealGuard = TimeSpan.FromMilliseconds(500);
@@ -69,7 +69,7 @@ internal static class Glass
         WaitForFrame(hwnds, step, null);
 
     /// The launcher drawing off-screen: hide it before releasing the cloak. Only a completed frame at the same
-    /// physical size counts. An opening which takes over in the meantime must never be hidden by this callback.
+    /// physical size and glass origin counts. An opening which takes over must never be hidden by this callback.
     public static void PaintHidden(IntPtr hwnd, Action hide) => WaitForFrame([hwnd], null, hide);
 
     public static void ForgetFrame(IntPtr hwnd)
@@ -147,7 +147,8 @@ internal static class Glass
         return hwnds.Any(h => Size(h) is { } size && (!drawnAt.TryGetValue(h, out var was) || was != size));
     }
 
-    private static (int, int)? Size(IntPtr h) => Win32.GetWindowRect(h, out var r) ? (r.Right - r.Left, r.Bottom - r.Top) : null;
+    private static (int, int, Thickness?)? Size(IntPtr h) =>
+        Win32.GetWindowRect(h, out var r) ? (r.Right - r.Left, r.Bottom - r.Top, OwnGlass.Insets(h)) : null;
 
     /// Keep the launcher out of Alt+Tab and the taskbar, and drop the system menu: with the frame
     /// extended over the whole window, DWM would otherwise paint its close button in the corner.

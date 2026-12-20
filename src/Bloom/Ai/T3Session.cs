@@ -61,6 +61,7 @@ internal sealed class T3Session : IChatSession
     private string? status;
     private volatile bool busy, stopping, submitted, disposed;
     private int stopSent;
+    private string? observedRun;
 
     /// Tests: a shorter wait between reads, and before a turn T3 never starts counts as not started.
     internal TimeSpan Poll { get; init; } = PollEvery;
@@ -86,6 +87,8 @@ internal sealed class T3Session : IChatSession
     public event Action<string>? ModelConfirmed;
     public event Action<T3Page>? BeforeSend;
     public string? PreviousReply { get; set; }
+    internal T3Launch FirstSend { get; init; } = new();
+    internal string? LaunchBody { get; set; }
     public string? WaitingFor { get; set; } // a typed reply belongs to this question, never the one that replaces it
     public string? LastReply { get; private set; }
     public string Effort { get; }
@@ -175,14 +178,15 @@ internal sealed class T3Session : IChatSession
                 End(false, stopping ? AiErrors.Stopped : OffNote);
                 return;
             }
+            bool first = thread is null;
             if (thread is null)
             {
-                if (!await Launch(text, attachments, ct)) return;
+                if (!await Launch(text, attachments, images, ct)) return;
             }
             else if (!await SendTo(thread, text, attachments, ct)) return;
             submitted = true;
             StopSubmittedTurn(); // a stop may have arrived while T3 was accepting the request
-            await Follow(ct);
+            await Follow(first, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -237,7 +241,7 @@ internal sealed class T3Session : IChatSession
     }
 
     /// The first send: T3 makes the thread with it, and the chat keeps the thread as its session.
-    private async Task<bool> Launch(string text, JsonArray attachments, CancellationToken ct)
+    private async Task<bool> Launch(string text, JsonArray attachments, List<string> images, CancellationToken ct)
     {
         if (AiModels.T3Parts(Model) is not { } model)
         {
@@ -246,14 +250,16 @@ internal sealed class T3Session : IChatSession
             return false;
         }
         var (projectId, project) = projectOf();
-        var args = T3Chats.LaunchArgs(titleOf(), text, projectId, model.Instance, model.Model, project, Guid.NewGuid().ToString(),
+        var args = T3Chats.LaunchArgs(titleOf(), text, projectId, model.Instance, model.Model, project, FirstSend.Id,
             attachments.Count > 0 ? attachments : null, changes: Choices);
         Applied = T3Wire.Options(args["modelSelection"]?["options"]);
-        var got = await link.Act("t3_thread_launch", args, ct);
+        var body = LaunchBody ?? text;
+        LaunchBody = null;
+        var got = await FirstSend.Send(link, args, body, images, () => !stopping && On, ct);
         if (got.Node is not { } node || T3Wire.Launched(node) is not { } id)
         {
-            T3Chats.DiscardVia(link, attachments);
-            End(false, T3Chats.LaunchNote(got.Node is null ? got.Why : "failed"));
+            End(false, got.Why == "cancelled" ? stopping ? AiErrors.Stopped : OffNote
+                : T3Chats.LaunchNote(got.Node is null ? got.Why : "failed"));
             return false;
         }
         thread = id;
@@ -341,6 +347,7 @@ internal sealed class T3Session : IChatSession
             return false;
         }
         after = page.Items.Count > 0 ? page.Items.Max(i => i.Position) : -1;
+        observedRun = page.Thread?.LatestRunId;
         // An add-on may already have answered the question while this chat was waiting.
         if (page.Thread is { Pending: 0 }) answering = false;
         archived = page.Thread?.Archived == true;
@@ -392,16 +399,18 @@ internal sealed class T3Session : IChatSession
     }
 
     private static string ReadFailedNote => Tr("스레드를 읽지 못했습니다. 잠시 후 다시 시도하세요.", "Could not load the thread. Please try again shortly.");
+    private static string TurnFailedNote => Tr("T3가 답을 끝내지 못했습니다", "T3 could not finish the reply");
 
     /// The read lane of this chat's thread: apart from the window's (a send never waits behind its reads).
     private static string Lane(string id) => "t3session:" + id;
 
     /// Only the read loop can fall back. It must never call Launch or SendTo, even if the stream drops mid-reply.
-    private async Task Follow(CancellationToken ct)
+    private async Task Follow(bool first, CancellationToken ct)
     {
         string id = thread!;
         bool answer = answering, sawActive = false;
-        int beforeAnswer = mirror.Last ?? -1;
+        int beforeAnswer = Math.Max(after, mirror.Last ?? -1);
+        string? beforeRun = observedRun;
         previous = answer ? shown : "";
         answering = false;
         status = null;
@@ -432,13 +441,19 @@ internal sealed class T3Session : IChatSession
             more = false;
             var got = await T3Read.Page(link, Lane(id), new JsonObject { ["threadId"] = id, ["view"] = "activity", ["afterPosition"] = after, ["limit"] = T3Chats.FollowItems, ["maxCharsPerItem"] = T3Chats.MaxChars, ["runLimit"] = 1 }, ct);
             if (got.Why == "busy") continue;
+            var row = got.Page?.Thread;
+            bool failed = row is not null && Array.IndexOf(FailedStatuses, row.Status) >= 0;
+            bool newRun = first || sawActive || beforeRun is not null && row?.LatestRunId is { Length: > 0 } latest && latest != beforeRun;
             if (got.Page is not { RunMismatch: false } page)
             {
                 if (++failures < MaxFailures) continue;
-                await EndTurn(false, got.Why == "t3-off" ? UnreachedNote : ReadFailedNote);
+                // A failed run can have no output of its own, leaving the previous run's item at the tail.
+                // Never import that stale item or assume the previous run's failure belongs to a new prompt.
+                await EndTurn(false, failed && newRun ? TurnFailedNote : got.Why == "t3-off" ? UnreachedNote : ReadFailedNote);
                 return;
             }
             failures = 0;
+            observedRun = row?.LatestRunId ?? observedRun;
             AcceptModel(page.Thread);
             if (answer && page.Items.Any(i => i.Type == "user_message" && i.Position > beforeAnswer))
             {
@@ -467,22 +482,23 @@ internal sealed class T3Session : IChatSession
             string state = page.Thread?.Status ?? "";
             // Another client may have stopped this turn before our first read. A stale status alone isn't enough.
             bool stopped = T3Wire.StoppedStatus(state);
-            bool stoppedEarly = stopped && page.Items.Any(i => i.Type == "user_message" && i.Position > beforeAnswer);
-            if (!active && (stopping || sawActive || stoppedEarly || replied && (!answer || shown != previous)))
+            bool terminal = (stopped || failed) && (newRun || page.Items.Any(i => i.Type == "user_message" && i.Position > beforeAnswer));
+            // An idle read (even after a successful interrupt RPC) can precede the submitted turn. Only
+            // the thread can confirm the stop. If completion won the race, keep the real answer.
+            if (!active && (terminal || sawActive && !stopping || replied && (!answer || shown != previous)))
             {
-                if (stopped || stopping)
+                if (stopped || failed)
                 {
-                    // A stopped prompt is already in Bloom. Do not import it again as an external turn.
                     LastReply = mirror.ReplyCursor(includePrompt: true);
-                    await EndTurn(false, AiErrors.Stopped);
+                    await EndTurn(false, stopped ? AiErrors.Stopped : TurnFailedNote);
                 }
-                else if (Array.IndexOf(FailedStatuses, state) >= 0) await EndTurn(false, Tr("T3가 답을 끝내지 못했습니다", "T3 could not finish the reply"));
                 else await EndTurn(true, null);
                 return;
             }
-            if (!sawActive && DateTime.UtcNow - began > Grace)
+            if ((!sawActive || stopping && !active) && DateTime.UtcNow - began > Grace)
             {
-                await EndTurn(false, stopping ? AiErrors.Stopped : Tr("T3가 답을 시작하지 않았습니다. T3 Code에서 스레드를 확인하세요.", "T3 did not start replying. Check the thread in T3 Code."));
+                LastReply = mirror.ReplyCursor(includePrompt: true);
+                await EndTurn(false, stopping ? ReadFailedNote : Tr("T3가 답을 시작하지 않았습니다. T3 Code에서 스레드를 확인하세요.", "T3 did not start replying. Check the thread in T3 Code."));
                 return;
             }
         }

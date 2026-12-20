@@ -457,6 +457,7 @@ internal sealed partial class Launcher : Window, IChatHost
             }
             else if (Mode is not Mode.Chat) Go(Mode.Root, "");
             else ResumeChat();
+            if (openings == 1) CheckFirstLayout();
             SummonTrace.Mark("go");
             Place(display);
             revealed.Add(new WindowInteropHelper(this).EnsureHandle());

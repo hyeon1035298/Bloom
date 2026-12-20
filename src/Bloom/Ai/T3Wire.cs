@@ -31,6 +31,7 @@ internal sealed record T3Item(int Position, string Id, string Type, string Statu
 internal sealed record T3Page(T3Row? Thread, List<T3Item> Items, int? Next, bool More, int? Earlier)
 {
     public IReadOnlySet<string>? StoppedRuns { get; init; }
+    public IReadOnlySet<string>? FailedRuns { get; init; }
 
     // A new prompt can be visible while the thread still reports the previous run's stop. For a tail read
     // with both ids, only trust a final status once the thread and the newest item refer to the same run.
@@ -85,12 +86,20 @@ internal static class T3Wire
                 items.Add(new T3Item(position, id, Str(o["type"]) ?? "", Str(o["status"]) ?? "", Str(o["text"]) ?? "", Str(o["title"]), True(o["textTruncated"]), Int(o["nextTextOffset"]), Str(o["runId"])));
             }
         items.Sort((a, b) => a.Position.CompareTo(b.Position));
-        HashSet<string>? stopped = null;
-        if (answer["recentRuns"] is JsonArray { Count: > 1 } runs)
+        HashSet<string>? stopped = null, failed = null;
+        if (answer["recentRuns"] is JsonArray runs)
             foreach (var run in runs)
-                if (run is JsonObject r && StoppedStatus(Str(r["status"]) ?? "") && Str(r["runId"]) is { Length: > 0 } id)
-                    (stopped ??= new(StringComparer.Ordinal)).Add(id);
-        return new T3Page(Row(answer["thread"]), items, Int(answer["nextPosition"]), True(answer["hasMore"]), Int(answer["earlierPosition"])) { StoppedRuns = stopped };
+                if (run is JsonObject r && Str(r["runId"]) is { Length: > 0 } id)
+                {
+                    string status = Str(r["status"]) ?? "";
+                    if (StoppedStatus(status)) (stopped ??= new(StringComparer.Ordinal)).Add(id);
+                    else if (status is "failed" or "error" or "declined" or "rolled_back") (failed ??= new(StringComparer.Ordinal)).Add(id);
+                }
+        return new T3Page(Row(answer["thread"]), items, Int(answer["nextPosition"]), True(answer["hasMore"]), Int(answer["earlierPosition"]))
+        {
+            StoppedRuns = stopped,
+            FailedRuns = failed,
+        };
     }
 
     /// t3_project_list: the projects (not archived nor deleted) and the cursor of the page after.

@@ -19,19 +19,35 @@ internal sealed class T3Stream
 
     private readonly SemaphoreSlim signing = new(1, 1);
     private Reader? reader;
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
+    private string? failedOrigin;
+    private long retryAt;
     private static readonly HttpMessageInvoker client = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false });
     private static readonly byte[] Ack = """{"_tag":"Ack","requestId":"1"}"""u8.ToArray();
     private static readonly byte[] Pong = """{"_tag":"Pong"}"""u8.ToArray();
 
-    private async Task<Reader?> SignIn(string origin, CancellationToken ct)
+    private async Task<Reader?> SignIn(string origin, CancellationToken ct, CancellationToken owner)
     {
         await signing.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (!T3Session.On || T3Agent.OriginOf() != origin) return null;
             if (reader is { } current && current.Origin == origin && current.Until > DateTime.UtcNow) return current;
-            string token = await T3Agent.IssueReader(ct).ConfigureAwait(false);
-            return reader = new Reader(origin, token, DateTime.UtcNow.AddMinutes(9));
+            if (failedOrigin == origin && Environment.TickCount64 < retryAt) return null;
+            try
+            {
+                string token = await T3Agent.IssueReader(ct).ConfigureAwait(false);
+                failedOrigin = null;
+                return reader = new Reader(origin, token, DateTime.UtcNow.AddMinutes(9));
+            }
+            catch when (!owner.IsCancellationRequested)
+            {
+                // A missing reader grant must not start another CLI for each listener in the queue.
+                // Closing a chat is not an authentication failure. MCP reads continue either way.
+                failedOrigin = origin;
+                retryAt = Environment.TickCount64 + (long)RetryDelay.TotalMilliseconds;
+                throw;
+            }
         }
         finally { signing.Release(); }
     }
@@ -52,7 +68,7 @@ internal sealed class T3Stream
         {
             using var start = CancellationTokenSource.CreateLinkedTokenSource(enabled.Token);
             start.CancelAfter(TimeSpan.FromSeconds(15));
-            session = await SignIn(origin, start.Token).ConfigureAwait(false);
+            session = await SignIn(origin, start.Token, enabled.Token).ConfigureAwait(false);
             if (session is null || !T3Session.On) return;
             await Subscribe(session.Origin, session.Token, thread, notify, enabled.Token).ConfigureAwait(false);
         }

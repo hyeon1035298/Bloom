@@ -31,7 +31,8 @@ internal static class T3History
         int anchor = -1;
         if (chat.T3LastReply is { } id)
             anchor = items.FindLastIndex(i => i.Id == id && i.Status == "completed");
-        else
+        bool recovered = RecoverReply(chat, before, page, items, ref anchor);
+        if (!recovered && chat.T3LastReply is null)
         {
             // Older chats saved no T3 item ids. An exact, unique question/answer pair is the only safe match.
             var user = chat.Messages[before - 2];
@@ -46,9 +47,12 @@ internal static class T3History
                 anchor = i;
             }
         }
-        if (anchor < 0 || anchor + 1 >= items.Count || items[anchor + 1].Type != "user_message") return false;
+        if (anchor < 0 || anchor + 1 >= items.Count || items[anchor + 1].Type != "user_message") return recovered;
+        // An unproven duplicate of the local failed turn is not an external message to append.
+        if (!recovered && chat.Messages[before - 1].Error && chat.Messages[before - 2].Sent is { Length: > 0 } sent &&
+            items[anchor + 1].Text == sent) return false;
         var next = items.Skip(anchor + 1).ToList();
-        if (next.Any(i => i.Status != "completed" || i.Truncated)) return false;
+        if (next.Any(i => i.Status != "completed" || i.Truncated)) return recovered;
         var turns = new List<ChatMessage>();
         int start = 0;
         for (int i = 0; i < next.Count; i++)
@@ -69,11 +73,50 @@ internal static class T3History
         }
         // A question answered in T3 or an add-on is another user item, sometimes immediately after the prompt.
         // Keep both in T3's order. Only import through a complete reply, never an outstanding question.
-        if (turns.Count < 2 || turns[0].Role != "user" || turns[^1].Role != "assistant") return false;
+        if (turns.Count < 2 || turns[0].Role != "user" || turns[^1].Role != "assistant") return recovered;
         foreach (var turn in turns)
             turn.At = row.Updated == DateTime.MinValue ? chat.Updated : new DateTimeOffset(row.Updated).ToUnixTimeMilliseconds();
         chat.Messages.InsertRange(before, turns);
         chat.T3LastReply = next[^1].Id;
+        return true;
+    }
+
+    // A stop or a lost read can leave just the prompt in the local cursor. Repair only a proven
+    // prompt/reply from one completed run, preserving local files, activity and the pending next turn.
+    private static bool RecoverReply(ChatThread chat, int before, T3Page page, List<T3Item> items, ref int anchor)
+    {
+        var user = chat.Messages[before - 2];
+        var answer = chat.Messages[before - 1];
+        if (answer is not { Role: "assistant", Error: true, Streaming: false } || user.Role != "user") return false;
+        int at = anchor;
+        if (chat.T3LastReply is null)
+        {
+            // No id before the first read: require the complete, unique wire prompt (including its time).
+            if (user.Sent is not { Length: > 0 } sent || page.Earlier is > 0) return false;
+            at = items.FindIndex(i => i.Type == "user_message" && i.Text == sent);
+            if (at < 0 || items.FindLastIndex(i => i.Type == "user_message" && i.Text == sent) != at) return false;
+        }
+        else if (at >= 0 && items[at].Type == "assistant_message" && user.Sent is { Length: > 0 })
+        {
+            // No item at all on the failed read: the saved cursor is still the previous answer.
+            at++;
+        }
+        if (at < 0 || at >= items.Count || items[at] is not { Type: "user_message", Status: "completed", Truncated: false, RunId: { Length: > 0 } run } prompt ||
+            prompt.Text != (user.Sent ?? user.Text) || page.StoppedRuns?.Contains(run) == true || page.FailedRuns?.Contains(run) == true) return false;
+        int end = at + 1;
+        while (end < items.Count && items[end].Type == "assistant_message" && items[end].RunId == run)
+        {
+            if (items[end].Status != "completed" || items[end].Truncated) return false;
+            end++;
+        }
+        if (end == at + 1 || end == items.Count && page.Thread?.Status is not ("completed" or "idle")) return false;
+        var mirror = new T3Mirror();
+        mirror.Take(items.GetRange(at, end - at));
+        if (mirror.Messages(false).LastOrDefault() is not { Role: "assistant", Text.Length: > 0 } reply) return false;
+        answer.Text = reply.Text;
+        answer.Error = false;
+        anchor = end - 1;
+        chat.T3LastReply = items[anchor].Id;
         return true;
     }
 }

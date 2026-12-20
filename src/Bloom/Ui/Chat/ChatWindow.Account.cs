@@ -22,6 +22,7 @@ internal sealed partial class ChatWindow
     private readonly ContentControl accountHost = new();
     private readonly PickerMenu accounts = new(312);
     private SmoothBorder? accountChip;
+    private int accountOpening;
 
     private FrameworkElement AccountArea()
     {
@@ -30,6 +31,7 @@ internal sealed partial class ChatWindow
         sp.Children.Add(accountHost);
         accounts.Closed += () =>
         {
+            accountOpening++;
             if (accountChip is not null) accountChip.Background = Brushes.Transparent;
         };
         return sp;
@@ -118,16 +120,28 @@ internal sealed partial class ChatWindow
     /// The account list over the chip (Ctrl+Shift+M); currently available T3 accounts come last.
     private async void OpenAccounts()
     {
-        if (accountChip is null) return;
+        if (accountChip is not { } chip) return;
         picker.Close();
         menu.Close();
-        bool includeT3 = T3.Present;
-        if (includeT3)
+        int opening = ++accountOpening;
+        var before = thread;
+        bool present = T3.Present;
+        var cached = present ? T3.Catalog : null;
+        ShowAccounts(chip, cached is not null);
+        if (!present) return;
+        try
         {
-            var before = thread;
-            includeT3 = await T3.Capabilities(fresh: true) is not null;
-            if (!ReferenceEquals(before, thread) || accounts.IsOpen) return;
+            var current = await T3.AccountCatalog();
+            // Never reopen a closed menu, or move a choice out from under a pointer or keyboard selection.
+            if (current is null || ReferenceEquals(current, cached) || accountOpening != opening || !accounts.CanRefresh ||
+                !ReferenceEquals(before, thread) || accountChip != chip || !chip.IsLoaded || !T3.Present) return;
+            ShowAccounts(chip, true);
         }
+        catch (OperationCanceledException) { } // closing the chat
+    }
+
+    private void ShowAccounts(SmoothBorder chip, bool includeT3)
+    {
         string now = IsT3Chat ? "" : ChatSides.KeyOf(thread);
         var items = new List<PickerItem>();
         string? section = null;
@@ -145,8 +159,8 @@ internal sealed partial class ChatWindow
                 Run: () => PickSide(s)));
         }
         if (includeT3) AddT3Sides(items);
-        accountChip.Background = Theme.P.Hover;
-        accounts.Open(items, accountChip, above: true, SessionsLine());
+        chip.Background = Theme.P.Hover;
+        accounts.Open(items, chip, above: true, SessionsLine());
     }
 
     /// A pick from the list: a signed-out account leads to where it signs in; any other becomes the side new chats use.

@@ -16,9 +16,27 @@ internal static class GptCatalog
     private readonly record struct Source(string? AccountHome, string DefaultHome);
     private static readonly object gate = new();
     private static readonly Dictionary<Source, BackgroundSnapshot<CatalogReader.Snapshot>> caches = new();
+    private static BackgroundSnapshot<Version?>? speed;
+    private static string? speedPath;
 
     public static string Home => CodexAuth.DefaultHome();
     public static event Action? Updated;
+
+    /// First requested for a model offering Fast, not at launcher startup or on every keypress.
+    public static bool CanSetTurnSpeed()
+    {
+        string? custom = Settings.Current.CodexPath;
+        lock (gate)
+        {
+            if (speed is null || speedPath != custom)
+            {
+                speedPath = custom;
+                speed = new(null, () => CodexSpeed.Installed(CodexSession.FindCli(custom)), 30000, "Codex speed");
+                speed.Updated += () => Updated?.Invoke();
+            }
+            return CodexSpeed.TurnTier(speed.Read());
+        }
+    }
 
     // Account/settings access belongs to the caller; worker closures contain paths only.
     private static BackgroundSnapshot<CatalogReader.Snapshot> Cache()

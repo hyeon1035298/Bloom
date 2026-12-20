@@ -31,12 +31,25 @@ internal static class DewReach
     }
 
     /// The glass's window round `window` (screen px): grown by `reach`, held inside `work` on each side the window does
-    /// not already cross.
-    public static Win32.RECT Around(Win32.RECT window, Thickness reach, Win32.RECT work) => new()
+    /// not already cross. A frame painted wholly off-screen (including its shadow) needs the same glass origin
+    /// as a free window. Moving the glass pieces on the first reveal can otherwise expose two unpainted edges.
+    public static Win32.RECT Around(Win32.RECT window, Thickness reach, Win32.RECT work)
     {
-        Left = Math.Max(window.Left - (int)reach.Left, Math.Min(work.Left, window.Left)),
-        Top = Math.Max(window.Top - (int)reach.Top, Math.Min(work.Top, window.Top)),
-        Right = Math.Min(window.Right + (int)reach.Right, Math.Max(work.Right, window.Right)),
-        Bottom = Math.Min(window.Bottom + (int)reach.Bottom, Math.Max(work.Bottom, window.Bottom)),
-    };
+        var full = new Win32.RECT
+        {
+            Left = window.Left - (int)reach.Left,
+            Top = window.Top - (int)reach.Top,
+            Right = window.Right + (int)reach.Right,
+            Bottom = window.Bottom + (int)reach.Bottom,
+        };
+        if (full.Right <= work.Left || full.Bottom <= work.Top || full.Left >= work.Right || full.Top >= work.Bottom)
+            return full;
+        return new Win32.RECT
+        {
+            Left = Math.Max(full.Left, Math.Min(work.Left, window.Left)),
+            Top = Math.Max(full.Top, Math.Min(work.Top, window.Top)),
+            Right = Math.Min(full.Right, Math.Max(work.Right, window.Right)),
+            Bottom = Math.Min(full.Bottom, Math.Max(work.Bottom, window.Bottom)),
+        };
+    }
 }

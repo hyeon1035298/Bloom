@@ -71,8 +71,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
     public string Model { get; }
     public string Effort { get; }
     public bool FastMode { get; init; }
-    // Omission can inherit a previous tier on resume or the model's own fast default.
-    private string ServiceTier => FastMode ? "priority" : "default";
+    internal bool PerTurnSpeed { get; private set; }
     public string? AccountHome { get; init; } // the chat account's folder (CODEX_HOME); null = Codex's default
     public string? SessionId => fallback?.SessionId ?? sessionId;
     public bool Busy => fallback?.Busy ?? busy;
@@ -227,7 +226,8 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
             {
                 if (disposed) throw new OperationCanceledException(cancellation);
             }
-            await Call("initialize", new JsonObject { ["clientInfo"] = new JsonObject { ["name"] = "bloom", ["title"] = "Bloom", ["version"] = Version } }, token).ConfigureAwait(false);
+            var hello = await Call("initialize", new JsonObject { ["clientInfo"] = new JsonObject { ["name"] = "bloom", ["title"] = "Bloom", ["version"] = Version } }, token).ConfigureAwait(false);
+            PerTurnSpeed = CodexSpeed.TurnTier(Str(hello, "userAgent"));
             Notify("initialized");
             var extra = plan.Relay is null ? null : plan.ReadMcp?.Invoke();
             var servers = Servers(plan.Tools, plan.Relay, extra, conversation);
@@ -349,7 +349,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
 
     /// thread/start's (or, with `resume`, thread/resume's) parameters: CodexSession's chat. Nothing of the account's
     /// config.toml needs switching off here: it isn't read (CodexAppHome).
-    private static JsonObject ThreadParams(string cwd, string? slug, string reasoning, string instructions, JsonObject servers, string? resume)
+    private JsonObject ThreadParams(string cwd, string? slug, string reasoning, string instructions, JsonObject servers, string? resume)
     {
         var config = new JsonObject
         {
@@ -362,7 +362,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         var p = new JsonObject
         {
             ["cwd"] = cwd,
-            ["serviceTier"] = "default", // keep a resumed or externally reopened thread at standard speed
+            ["serviceTier"] = PerTurnSpeed ? "default" : null, // older servers accept a reset but reject the literal "default"
             ["sandbox"] = "read-only",
             ["approvalPolicy"] = "never",
             ["approvalsReviewer"] = "user",
@@ -373,7 +373,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         if (resume is not null)
         {
             p["threadId"] = resume;
-            p["excludeTurns"] = true; // the chat has its own copy of the conversation
+            if (PerTurnSpeed) p["excludeTurns"] = true; // experimental on older servers; Bloom already has the history
         }
         return p;
     }
@@ -699,7 +699,11 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
             lastUsed = DateTime.UtcNow;
             version = ++turn;
             asks = new PendingToolAsks(id => ToolAskWithdrawn?.Invoke(id));
-            call = Call("turn/start", new JsonObject { ["threadId"] = threadId, ["input"] = content, ["serviceTierForTurn"] = ServiceTier }, CancellationToken.None);
+            var parameters = new JsonObject { ["threadId"] = threadId, ["input"] = content };
+            // Older resumes can restore a saved paid tier even after thread/resume's reset. Clear it on every turn.
+            if (PerTurnSpeed) parameters["serviceTierForTurn"] = FastMode ? "priority" : "default";
+            else parameters["serviceTier"] = null;
+            call = Call("turn/start", parameters, CancellationToken.None);
             if (call.IsFaulted)
             {
                 busy = false;

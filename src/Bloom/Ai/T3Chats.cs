@@ -667,13 +667,6 @@ internal sealed partial class T3Chats
             return (null, "no-model");
         }
         if (t.Messages.Any(m => m.Streaming)) return (null, "busy");
-        string uploads = string.Join(",", attachments?.Select(a => a?["id"]?.GetValue<string>()) ?? []);
-        string launch = string.Join("\n", text, r.ProjectId, r.Scratch, t.Model, r.Effort, r.Options?.ToJsonString(), uploads);
-        if (r.LaunchId is null || r.LaunchOf != launch)
-        {
-            r.LaunchId = Guid.NewGuid().ToString();
-            r.LaunchOf = launch;
-        }
         t.Title = title ?? TitleOf(text);
         t.Messages.Clear();
         t.Messages.Add(new ChatMessage { Role = "user", Text = text, Files = files });
@@ -681,8 +674,9 @@ internal sealed partial class T3Chats
         updated(t);
         var project = Projects.FirstOrDefault(p => p.Id == r.ProjectId);
         (string, string)? effort = r.Effort is { } level && EffortsFor(t.Model, t) is { } e ? (e.OptionId, level) : null;
-        var args = LaunchArgs(t.Title, text, r.Scratch ? null : r.ProjectId, model.Instance, model.Model, project, r.LaunchId, attachments, effort, r.Options);
-        var got = await Link.Act("t3_thread_launch", args, life.Token);
+        var launch = t.Launch ??= new T3Launch();
+        var args = LaunchArgs(t.Title, text, r.Scratch ? null : r.ProjectId, model.Instance, model.Model, project, launch.Id, attachments, effort, r.Options);
+        var got = await launch.Send(Link, args, text, files, () => !shutdown, life.Token);
         if (shutdown) return (null, "shutdown");
         if (got.Node is not { } node || T3Wire.Launched(node) is not { } id)
         {
@@ -720,8 +714,7 @@ internal sealed partial class T3Chats
 
     /// t3_thread_launch's arguments: a project's thread in that project's own checkout (`root`), a scratch one in a new
     /// folder; full access, the default interaction; the project's own options for its own model, with the level
-    /// `effort` (its option's id and value) over them; the uploads `attachments`; `launchId` so a send again after a
-    /// lost answer makes the same thread.
+    /// `effort` (its option's id and value) over them; the uploads `attachments`. T3Launch supplies the request id.
     internal static JsonObject LaunchArgs(string title, string text, string? projectId, string instance, string model, T3Project? project, string launchId, JsonArray? attachments = null, (string Id, string Value)? effort = null, JsonArray? changes = null)
     {
         var selection = new JsonObject { ["instanceId"] = instance, ["model"] = model };

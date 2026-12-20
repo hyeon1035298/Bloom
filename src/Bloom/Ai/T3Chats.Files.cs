@@ -99,7 +99,6 @@ internal sealed partial class T3Chats
                 return new(new(false, lastWhy), rejected);
             }
             var (made, launchWhy) = await Launch(t, text, null, attachments, files);
-            if (made is null) Discard(attachments);
             return new(made is not null ? new(true, "started") : new(false, launchWhy), rejected);
         }
 

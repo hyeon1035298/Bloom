@@ -22,10 +22,5 @@ internal sealed class T3Ref
     public JsonArray? Options { get; set; }
     public string? Effort { get; set; }
 
-    /// The launch's id, kept so sending the same again after a lost answer makes one thread, not two; and what it
-    /// launched (words, project, model): anything changed since gets a new id.
-    public string? LaunchId { get; set; }
-    public string? LaunchOf { get; set; }
-
     public bool Active => T3Wire.ActiveStatus(Status);
 }
