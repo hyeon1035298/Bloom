@@ -118,5 +118,13 @@ case "$1" in
   for lang in ko en; do
     node "$here/capture.mjs" pin "$out/pin-$lang.webp" --lang $lang
   done ;;
+1.18.0)
+  # a new T3 chat, then the same with its model menu open: the t3chat QA set first, one folder for both languages in
+  # $T3_SHOTS, each run with a new data folder whose settings.json is {"noticeSound":"off"},
+  #   Bloom.exe --data <that folder> --no-hook --no-tray --demo --lang <lang> --capture $T3_SHOTS --qa-set t3chat
+  for lang in ko en; do
+    python "$here/popup.py" "$T3_SHOTS/$lang-dark-t3-9-selected.png" "$T3_SHOTS/$lang-dark-t3-8-codex.png" "$T3_SHOTS/$lang-menu.png" 226 466
+    python "$here/slides.py" "$out/picker-$lang.webp" "$T3_SHOTS/$lang-dark-t3-9-selected.png" "$T3_SHOTS/$lang-menu.png"
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac
