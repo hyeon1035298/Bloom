@@ -457,7 +457,7 @@ internal sealed class T3Session : IChatSession
             AcceptModel(page.Thread);
             if (answer && page.Items.Any(i => i.Type == "user_message" && i.Position > beforeAnswer))
             {
-                // Stock T3 wrote the selection as its own message. The reply no longer includes the earlier preface.
+                // Stock T3 wrote the selection as its own message. The reply that follows starts without the earlier preface.
                 answer = false;
                 previous = shown = "";
             }

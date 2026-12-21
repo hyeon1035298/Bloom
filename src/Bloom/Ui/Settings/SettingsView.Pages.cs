@@ -9,6 +9,7 @@ using Bloom.Browser;
 using Bloom.Ai;
 using Bloom.App;
 using Bloom.Core;
+using Bloom.Native;
 using Bloom.Search;
 
 namespace Bloom.Ui;
@@ -110,11 +111,20 @@ internal sealed partial class SettingsView
         ));
         look.Add((false, () =>
         {
-            using var me = System.Diagnostics.Process.GetCurrentProcess();
-            Add(Tr("지금 Bloom이 쓰는 메모리", "Current Bloom Memory Usage"), Tr($"{me.PrivateMemorySize64 / 1048576.0:0} MB · 모두 끈 기준 약 80 MB, 켤 때 늘어나는 양은 각 설정에 적혀 있습니다", $"{me.PrivateMemorySize64 / 1048576.0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting"), null, () => Build(lastFilter), null, filter);
+            Add(Tr("지금 Bloom이 쓰는 메모리", "Current Bloom Memory Usage"), MemoryLine(Win32.MemoryUsage()), null, () => Build(lastFilter), null, filter);
         }
         ));
         More("look", filter, look);
+    }
+
+    internal static string MemoryLine((ulong? Resident, ulong? Committed) usage)
+    {
+        if (usage.Committed is not { } bytes) return Tr("메모리 사용량을 확인할 수 없습니다", "Memory usage unavailable");
+        double allocated = Math.Round(bytes / 1048576.0);
+        if (usage.Resident is not { } ram)
+            return Tr($"전용 메모리 {allocated} MB 할당됨 (전용 RAM 사용량 확인 불가)", $"{allocated} MB of private memory allocated (private RAM usage unavailable)");
+        double used = Math.Round(ram / 1048576.0);
+        return Tr($"전용 RAM {used} MB 사용 중, 전용 메모리 {allocated} MB 할당됨", $"{used} MB of private RAM in use, {allocated} MB of private memory allocated");
     }
 
     private void PageLauncher(Settings s, string filter)

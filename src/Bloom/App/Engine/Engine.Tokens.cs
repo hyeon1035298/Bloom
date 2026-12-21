@@ -11,13 +11,20 @@ namespace Bloom.App;
 /// TokenStats, for the span the block keeps (HomeWidget.Period).
 internal sealed partial class Engine
 {
-    private Section TokenBlock(HomeWidget w, bool preparing)
+    private Section TokenBlock(HomeWidget w, bool preparing, HomeWidget? sessions)
     {
         if (!preparing && !w.Collapsed) TokenStats.Look();
-        var view = TokenStats.Query(PeriodOf(w.Period));
         string? note = TokenStats.Indexing is { } done ? Tr($"세는 중 {Percent(done)}%", $"Counting {Percent(done)}%")
             : TokenStats.Counted is { } counted ? Ago(counted) : null;
         string key = w.Key;
+        var block = new Section(Home.Name(key), note) { Reload = TokenStats.Refresh };
+        if (w.Collapsed) return block;
+
+        // Whichever block comes first builds the period once, with details only if a session list shares it.
+        var period = PeriodOf(w.Period);
+        int limit = sessions is not null && PeriodOf(sessions.Period) == period ? Ui.TokenViews.SessionLimit(Home.Count(sessions)) : 0;
+        var view = TokenStats.Query(period, limit);
+        int rows = Home.Count(w);
         void Pick(TokenPeriod to)
         {
             Home.SetPeriod(key, to.ToString());
@@ -25,15 +32,18 @@ internal sealed partial class Engine
         }
         bool none = TokenStats.NoLogs;
         bool counting = TokenStats.Indexing is not null || TokenStats.Counted is null; // the first count is not done
-        int rows = Home.Count(w);
-        Func<System.Windows.FrameworkElement> widget = key switch
+        // Don't build the same chart just to compare it with the one on screen. Session names and
+        // links can change independently of the index, so keep checking the session list itself.
+        if (key != "tokensessions" && TokenStats.SnapshotKey(view) is { } snapshot)
+            block.WidgetKey = $"{snapshot}:{none}:{counting}";
+        block.Widget = key switch
         {
             "tokenchart" => () => Ui.TokenViews.Chart(view, none, counting, Pick),
             "tokenmodels" => () => Ui.TokenViews.Models(view, none, counting, rows, Pick),
             "tokensessions" => SessionsWidget(view, none, counting, rows, Pick),
             _ => () => Ui.TokenViews.Summary(view, none, counting, Pick),
         };
-        return new Section(Home.Name(key), note) { Widget = widget, Reload = TokenStats.Refresh };
+        return block;
     }
 
     /// 세션별 사용량: the sessions it can show (its rows and the rest's tooltip) named here, on the UI thread, from the
@@ -42,7 +52,7 @@ internal sealed partial class Engine
     /// (TokenDemo) by its made-up chat name.
     private Func<System.Windows.FrameworkElement> SessionsWidget(TokenView view, bool none, bool counting, int rows, Action<TokenPeriod> pick)
     {
-        int many = Math.Min(view.Sessions.Count, Math.Max(rows, 1) + Ui.TokenViews.RestTipMost);
+        int many = Math.Min(view.Sessions.Count, Ui.TokenViews.SessionLimit(rows));
         var named = new List<(string Name, Action? Open)>(many);
         for (int i = 0; i < many; i++)
         {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using Bloom.Native;
 
@@ -17,11 +18,10 @@ internal static class MemoryTrim
     /// How many trims have run (SummonTrace: an opening after one pages back what it touches).
     public static int Count => Volatile.Read(ref count);
 
-    /// A full collection, the finalizers, one more collection for what they let go, then the working set trimmed.
-    /// `aggressive` also hands emptied GC regions back (after something big, like Bloom Space Cleaner's map).
-    public static void Now(bool aggressive = false)
+    /// Explicit cold-memory diagnostics only. Trimming the working set pages out the prewarmed launcher too.
+    public static void Now()
     {
-        GC.Collect(2, aggressive ? GCCollectionMode.Aggressive : GCCollectionMode.Forced, true, true);
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
         GC.WaitForPendingFinalizers();
         GC.Collect(2, GCCollectionMode.Forced, true, true);
         using var me = Process.GetCurrentProcess();
@@ -29,94 +29,104 @@ internal static class MemoryTrim
         Interlocked.Increment(ref count);
     }
 
-    /// Only explicit aggressive cleanup opts into collection. Routine idle requests do no work:
-    /// a hidden launcher can coexist with an active chat, screenshot pen, or another Bloom window.
-    public static void Soon(bool aggressive = false)
-    {
-        if (!aggressive) return;
-        if (Interlocked.Exchange(ref running, 1) == 1) return;
-        new Thread(() =>
-        {
-            try
-            {
-                Now(aggressive);
-            }
-            catch (Exception e)
-            {
-                Log.Error("memory trim", e);
-            }
-            finally
-            {
-                Volatile.Write(ref running, 0);
-            }
-        })
-        { IsBackground = true, Name = "memory trim", Priority = ThreadPriority.Highest }.Start();
-    }
-
     // ── one collection after big work ───────────────────────────────────────────────────────────
-    // Lens and 화면 캡처 (the desktop and an overlay per monitor), the colour picker and a clipboard picture leave tens of
-    // MB of dead pictures that wait for a GC, Bloom Space Cleaner's closed window its scanned tree and map, and the GC's
-    // emptied room stays committed. Routine idle cleanup stays off
-    // (see Soon): a forced GC stops every thread, the Win key's hook too, and an open window's drawing. So the one
-    // collection a big job asks for waits until it can't be felt: every Bloom window hidden, no input anywhere for a
-    // minute, the CPU idle, and at most one an hour. A Bloom window kept on the screen (설정 left open, a pinned chat)
-    // holds it back for ten minutes at most: after that, a minute without input and an idle CPU are enough. It hands
-    // the emptied GC regions back and lets the finalizers free the pictures; the working set is never trimmed (the
-    // next opening would page it back in and flicker).
+    // A blocking GC pauses the Win key hook and drawing. Only consider one after a job, when enough
+    // unused space or growth is still visible. Let finalizers release pictures; never trim the working set.
 
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(1), QuietFor = TimeSpan.FromMinutes(1), AtMostEvery = TimeSpan.FromHours(1);
+    private static readonly TimeSpan UnderPressure = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan WindowHoldsAtMost = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan CpuSample = TimeSpan.FromMilliseconds(500);
     private const double BusyCpu = 0.25; // the share of all cores in use above which it waits
+    private const long MiB = 1024 * 1024, StartupHeap = 16 * MiB, WorthCollecting = 12 * MiB, LargeGrowth = 24 * MiB, HighCommit = 160 * MiB;
 
     private static readonly object gate = new();
     private static Timer? check; // runs only while a big job waits for its collection
     private static string? asked; // that job
-    private static int jobs; // counted, so a check that overlapped a newer job leaves it to its own check
+    private static int jobs;
+    private static long pictureBytes; // estimates of native pictures released since the last full collection
+    private static int generation;
+    private static DateTime due;
     private static readonly HashSet<string> told = new(); // what it waited for, logged once a job
     private static DateTime last = DateTime.MinValue;
     private static DateTime waiting; // when the job now waiting first asked
 
-    /// A big job is over: one collection later, when nothing would feel it.
-    public static void AfterBigWork(string what)
+    /// Coalesce a burst of jobs without postponing a pending check on every refresh.
+    public static void AfterBigWork(string what, long releasedPictures = 0)
     {
         lock (gate)
         {
-            if (asked is null) waiting = DateTime.UtcNow;
+            var now = DateTime.UtcNow;
+            if (asked is null) waiting = now;
+            if (asked is null || due > now + CheckEvery) Schedule(CheckEvery);
             asked = what;
             jobs++;
-            check ??= new Timer(_ => Check());
-            check.Change(CheckEvery, Timeout.InfiniteTimeSpan);
+            int full = GC.CollectionCount(2);
+            if (generation != full) pictureBytes = 0;
+            generation = full;
+            pictureBytes = Math.Min(LargeGrowth, pictureBytes + Math.Clamp(releasedPictures, 0, LargeGrowth));
         }
+    }
+
+    private static void Schedule(TimeSpan delay)
+    {
+        due = DateTime.UtcNow + delay;
+        check ??= new Timer(_ => Check());
+        check.Change(delay, Timeout.InfiniteTimeSpan);
+    }
+
+    /// A hint, not a live-object measurement. Don't add overlapping estimates, or mistake a large
+    /// but steady heap for garbage. Before the first full GC allow room for the launcher itself.
+    internal static TimeSpan? Interval(long committed, long managed, long? afterFull, long pictures, ulong privateBytes)
+    {
+        long unused = committed - managed;
+        long growth = managed - (afterFull ?? StartupHeap);
+        long potential = Math.Max(pictures, Math.Max(unused, growth));
+        if (potential < WorthCollecting) return null;
+        return potential >= LargeGrowth && privateBytes >= HighCommit ? UnderPressure : AtMostEvery;
     }
 
     private static void Check()
     {
         string? what;
         int job;
+        long pictures;
         DateTime lastRun, since;
-        lock (gate) (what, job, lastRun, since) = (asked, jobs, last, waiting);
-        if (what is null) return;
-        var (wait, again) = Waits(lastRun, DateTime.UtcNow - since);
         lock (gate)
         {
-            if (job != jobs) return; // a newer job set its own check meanwhile
+            (what, job, lastRun, since) = (asked, jobs, last, waiting);
+            pictures = generation == GC.CollectionCount(2) ? pictureBytes : 0;
+        }
+        if (what is null) return;
+        var full = GC.GetGCMemoryInfo(GCKind.FullBlocking);
+        var interval = Interval(GC.GetGCMemoryInfo().TotalCommittedBytes, GC.GetTotalMemory(false),
+            full.Index == 0 ? null : full.HeapSizeBytes - full.FragmentedBytes, pictures, Win32.PrivateBytes());
+        var (wait, again) = interval is { } delay ? Waits(lastRun, DateTime.UtcNow - since, delay) : (null, TimeSpan.Zero);
+        lock (gate)
+        {
+            if (job != jobs)
+            {
+                Schedule(CheckEvery); // a job finished while we sampled
+                return;
+            }
             if (wait is not null)
             {
                 if (told.Add(wait.StartsWith("CPU", StringComparison.Ordinal) ? "CPU" : wait)) Log.Write($"memory trim after {what} waits: {wait}");
-                check!.Change(Max(again, TimeSpan.FromSeconds(5)), Timeout.InfiniteTimeSpan);
+                Schedule(Max(again, TimeSpan.FromSeconds(5)));
                 return;
             }
-            if (Interlocked.Exchange(ref running, 1) == 1)
+            if (interval is not null && Interlocked.Exchange(ref running, 1) == 1)
             {
-                check!.Change(CheckEvery, Timeout.InfiniteTimeSpan);
+                Schedule(CheckEvery);
                 return;
             }
             asked = null;
+            pictureBytes = 0;
             told.Clear();
+            if (interval is null) return;
             last = DateTime.UtcNow;
         }
-        // its own thread at the highest priority, as Soon's: a blocking GC runs at the priority of the thread that starts it
+        // A blocking GC runs at the priority of the thread that starts it.
         new Thread(() =>
         {
             try
@@ -138,15 +148,20 @@ internal static class MemoryTrim
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
     /// What the collection still waits for and when to look again; null when nothing would feel it now.
-    private static (string? wait, TimeSpan again) Waits(DateTime lastRun, TimeSpan waited)
+    private static (string? wait, TimeSpan again) Waits(DateTime lastRun, TimeSpan waited, TimeSpan interval)
     {
         var since = DateTime.UtcNow - lastRun;
-        if (since < AtMostEvery) return ("the last one within the hour", AtMostEvery - since);
+        if (since < interval) return ("a recent collection", interval - since);
         var idle = InputIdle();
         if (idle < QuietFor) return ("input", QuietFor - idle);
-        if (waited < WindowHoldsAtMost && BloomWindowShown()) return ("a Bloom window on the screen", CheckEvery);
+        // A pinned window can stop holding the normal hourly collection, never an early one.
+        bool needHidden = waited < WindowHoldsAtMost || since < AtMostEvery;
+        if (needHidden && BloomWindowShown()) return ("a Bloom window on the screen", CheckEvery);
         double busy = CpuBusy();
         if (busy > BusyCpu) return ($"CPU {busy:P0}", CheckEvery);
+        // Input or a new window during the CPU sample takes priority over cleanup.
+        if (InputIdle() < QuietFor) return ("input", QuietFor);
+        if (needHidden && BloomWindowShown()) return ("a Bloom window on the screen", CheckEvery);
         return (null, TimeSpan.Zero);
     }
 
@@ -182,6 +197,13 @@ internal static class MemoryTrim
             if (!Win32.IsWindowVisible(h) || Win32.GetWindowThreadProcessId(h, out uint pid) == 0 || pid != me) return true;
             if (!Win32.GetWindowRect(h, out var r)) return true;
             if (r.Right - r.Left <= 1 || r.Bottom - r.Top <= 1 || r.Left <= -30000) return true;
+            // Windows can host its input indicator in this process even after the last window closes.
+            // Other non-activating windows (captures and notices included) must still hold off a GC.
+            if ((Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE).ToInt64() & Win32.WS_EX_NOACTIVATE) != 0)
+            {
+                var name = new StringBuilder(64);
+                if (Win32.GetClassName(h, name, name.Capacity) > 0 && name.ToString() is "UAC Input Indicator" or "UAC_InputIndicatorOverlayWnd") return true;
+            }
             shown = true;
             return false;
         }, IntPtr.Zero);

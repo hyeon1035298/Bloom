@@ -128,6 +128,7 @@ internal sealed class Section
     public bool Strip; // favorites: one row of icons under the search line
     public bool Cells; // its rows side by side in one row, at the top of a view with a stage (the colour view's values)
     public System.Func<System.Windows.FrameworkElement>? Widget; // a home block drawn as is (usage, week), no rows
+    public string? WidgetKey; // only for a widget whose inputs fully determine its content (Launcher.SectionKey)
     public string? HomeKey; // a home block: 홈 편집 shows its tools on it (Core\Home.cs)
     public int HomeColumn; // … its column on a home of more than one (Core\Home.cs: one past those laid out stands in the last)
     public bool Collapsed; // … folded: only its header shows (no rows, widget or strip)

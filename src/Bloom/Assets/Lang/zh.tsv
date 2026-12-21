@@ -3299,7 +3299,9 @@ Renders the UI using the GPU. On some PCs, the screen may stutter or freeze for 
 Takes effect after restart	重启后生效
 Bloom needs to restart to apply the GPU rendering setting.	需要重启 Bloom 以应用 GPU 渲染设置。
 Current Bloom Memory Usage	Bloom 当前内存占用
-{0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0:0} MB · 全部关闭时约 80 MB，开启各项功能所增加的占用已在对应设置中注明
+{0} MB of private RAM in use, {1} MB of private memory allocated	专用 RAM 占用 {0} MB，已分配专用内存 {1} MB
+{0} MB of private memory allocated (private RAM usage unavailable)	已分配专用内存 {0} MB（无法获取专用 RAM 占用量）
+Memory usage unavailable	无法获取内存使用量
 Launcher	启动器
 Home view when the search bar is empty, and search results	搜索栏为空时的主页与搜索结果
 Reorder by dragging, ▲▼, or Ctrl+↑↓	通过拖动、▲▼ 或 Ctrl+↑↓ 调整顺序

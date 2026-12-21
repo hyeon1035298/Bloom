@@ -133,12 +133,12 @@ internal static class TokenViews
     {
         var stack = Body();
         if (noLogs) return Empty(stack, NoLogsWords);
-        int n = v.Sessions.Count;
+        int n = v.SessionCount;
         string? caption = n == 0 ? null : n == 1 ? Tr("세션 1개", "1 session") : Tr($"세션 {n}개", $"{n} sessions");
         stack.Children.Add(Periods(v.Period, pick, caption));
         if (v.Sum.Calls == 0 || n == 0) return Empty(stack, Nothing(counting));
         (string Name, Action? Open) Named(int i) => i < named.Count ? named[i] : (SessionName(v.Sessions[i], null), null);
-        int shown = Math.Min(Math.Max(rows, 1), n);
+        int shown = Math.Min(Math.Max(rows, 1), v.Sessions.Count);
         Grid.SetIsSharedSizeScope(stack, true);
         for (int i = 0; i < shown; i++)
         {
@@ -147,15 +147,15 @@ internal static class TokenViews
         }
         if (shown < n)
         {
-            var rest = v.Sessions.Skip(shown).ToList();
+            var rest = v.RestAfter(shown);
             var tip = new List<string>();
-            for (int i = shown; i < Math.Min(n, shown + RestTipMost); i++)
+            for (int i = shown; i < Math.Min(v.Sessions.Count, shown + RestTipMost); i++)
             {
                 var s = v.Sessions[i];
                 tip.Add($"{Named(i).Name}  {Count(s.Counts.Total)}  {(s.Cost is { } c ? Money(c, true) : "—")}");
             }
             if (n - shown > RestTipMost) tip.Add(Tr($"… 외 {n - shown - RestTipMost}개", $"… and {n - shown - RestTipMost} more"));
-            stack.Children.Add(RestLine(RestWords(rest.Count, rest.Sum(s => s.Counts.Total), rest.Sum(s => s.Cost ?? 0), rest.Count(s => s.Cost is null)), string.Join("\n", tip)));
+            stack.Children.Add(RestLine(RestWords(rest.Count, rest.Tokens, rest.Cost, rest.Unpriced), string.Join("\n", tip)));
         }
         if (v.NoSession.Calls > 0)
         {
@@ -169,6 +169,8 @@ internal static class TokenViews
 
     /// How many of the sessions past the rows the rest's tooltip names (a month can hold more than a thousand).
     public const int RestTipMost = 10;
+
+    public static int SessionLimit(int rows) => Math.Max(rows, 1) + RestTipMost;
 
     /// A session's name as its row shows it: a Bloom chat's title (`chat`; none: no kept chat holds that session now,
     /// as one deleted or one that went on in another session), else the title its CLI gave it, else its folder, else

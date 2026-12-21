@@ -44,7 +44,9 @@ internal sealed partial class Engine
         var shown = new HashSet<string>();
         foreach (var e in Favorites.All()) shown.Add(e.Id); // favorites (and what sits in folders) are not "recent"
         foreach (var e in HiddenResults.Current.Items) shown.Add(e.Id); // hidden from the search: not suggested either
-        foreach (var w in Home.Order())
+        var home = Home.Order();
+        var sessions = home.Find(w => w.Key == "tokensessions" && w.On && !w.Collapsed && Features.Shows(w.Key));
+        foreach (var w in home)
         {
             if (!w.On || !Features.Shows(w.Key)) continue; // a block of a feature switched off in 설정 > 기능
             if (preparing && w.Key is not ("usage" or "tokens" or "tokenchart" or "tokenmodels" or "tokensessions"
@@ -60,7 +62,7 @@ internal sealed partial class Engine
                     sections.Add(new Section(Tr("AI 사용량", "AI Usage"), asked) { Widget = () => Ui.HomeViews.Usage(accounts, edit, () => host.OpenSettings("accounts")), Reload = () => _ = AiUsage.Refresh() });
                     break;
                 case "tokens" or "tokenchart" or "tokenmodels" or "tokensessions":
-                    sections.Add(TokenBlock(w, preparing));
+                    sections.Add(TokenBlock(w, preparing, sessions));
                     break;
                 case "timers":
                     var timers = new Section(Tr("타이머 · 알림", "Timers · Reminders"), Tr("Ctrl+K 5분 더 · 취소", "Ctrl+K +5 min · Cancel"));

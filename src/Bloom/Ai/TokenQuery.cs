@@ -15,8 +15,8 @@ internal static class TokenQuery
     public const int AllDays = 60;
 
     /// `buckets` summed for `period` as it stands at `now` (UTC) in `zone`; `price` gives a model's price (by its
-    /// provider and name) or null.
-    public static TokenView Make(IReadOnlyList<TokenBucket> buckets, Func<string, string, TokenPrice?> price, TokenPeriod period, DateTime now, TimeZoneInfo zone)
+    /// provider and name) or null. Zero session rows skips the ranking altogether (summary, chart and model blocks).
+    public static TokenView Make(IReadOnlyList<TokenBucket> buckets, Func<string, string, TokenPrice?> price, TokenPeriod period, DateTime now, TimeZoneInfo zone, int sessionLimit = int.MaxValue)
     {
         now = DateTime.SpecifyKind(now, DateTimeKind.Utc);
         var local = TimeZoneInfo.ConvertTimeFromUtc(now, zone);
@@ -68,7 +68,7 @@ internal static class TokenQuery
         var prices = new Dictionary<(string Provider, string Model), TokenPrice?>();
         var names = new Dictionary<string, string>(StringComparer.Ordinal); // a model's name without its date tail
         var models = new Dictionary<(string Provider, string Model), ModelSum>();
-        var sessions = new Dictionary<TokenSessionInfo, SessionSum>(ReferenceEqualityComparer.Instance);
+        var sessions = sessionLimit > 0 ? new Dictionary<TokenSessionInfo, SessionSum>(ReferenceEqualityComparer.Instance) : null;
         TokenCounts sum = default, none = default;
         double cost = 0;
         foreach (var b in buckets)
@@ -95,6 +95,7 @@ internal static class TokenQuery
                 none += b.Counts;
                 continue;
             }
+            if (sessions is null) continue;
             if (!sessions.TryGetValue(info, out var s)) sessions[info] = s = new SessionSum { First = b.Hour, Last = b.Hour };
             s.Counts += b.Counts;
             if (p is null) s.Unpriced += b.Counts.Total;
@@ -105,8 +106,6 @@ internal static class TokenQuery
             }
             if (b.Hour < s.First) s.First = b.Hour;
             if (b.Hour > s.Last) s.Last = b.Hour;
-            s.Models[name] = s.Models.GetValueOrDefault(name) + b.Counts.Total;
-            s.Efforts[effort] += b.Counts.Total;
         }
 
         int unpriced = 0;
@@ -122,22 +121,43 @@ internal static class TokenQuery
             lines.Add(new TokenModel(provider, model, m.Counts, m.Priced ? m.Cost : null, Share(m.Counts, sum)) { Efforts = Efforts(m.Efforts) });
         }
         lines.Sort((a, b) => b.Counts.Total != a.Counts.Total ? b.Counts.Total.CompareTo(a.Counts.Total) : string.CompareOrdinal(a.Model, b.Model));
-        var list = new List<TokenSession>(sessions.Count);
-        foreach (var (info, s) in sessions)
-        {
-            var used = s.Models.OrderByDescending(u => u.Value).ThenBy(u => u.Key, StringComparer.Ordinal).Select(u => (Model: u.Key, Tokens: u.Value)).ToArray();
-            list.Add(new TokenSession(info.Provider, info.Id, info.Bloom ? null : info.Title, info.Folder, info.Bloom, s.Counts, s.Priced ? s.Cost : null, s.Unpriced,
-                Share(s.Counts, sum), TimeZoneInfo.ConvertTimeFromUtc(s.First, zone), TimeZoneInfo.ConvertTimeFromUtc(s.Last, zone), used, Efforts(s.Efforts)));
-        }
-        list.Sort((a, b) => b.Counts.Total != a.Counts.Total ? b.Counts.Total.CompareTo(a.Counts.Total) : string.CompareOrdinal(a.Id, b.Id));
         var barList = new TokenBar[starts.Count];
         for (int i = 0; i < starts.Count; i++)
             barList[i] = new TokenBar(TimeZoneInfo.ConvertTimeFromUtc(starts[i], zone), bars[i], barCost[i]);
-        return new TokenView(period, TimeZoneInfo.ConvertTimeFromUtc(from, zone), local, sum, cost, unpriced, unpricedTokens, lines, unit, barList)
+        var view = new TokenView(period, TimeZoneInfo.ConvertTimeFromUtc(from, zone), local, sum, cost, unpriced, unpricedTokens, lines, unit, barList) { NoSession = none };
+        if (sessions is not { Count: > 0 }) return view;
+
+        // Rank the small sums first. Only rows that can be read need model names and effort arrays; the
+        // dictionaries and the index are not retained by the view.
+        var ranked = sessions.ToArray();
+        Array.Sort(ranked, static (a, b) => a.Value.Counts.Total != b.Value.Counts.Total
+            ? b.Value.Counts.Total.CompareTo(a.Value.Counts.Total) : string.CompareOrdinal(a.Key.Id, b.Key.Id));
+        int keep = Math.Min(sessionLimit, ranked.Length);
+        var rows = new TokenSession[keep];
+        for (int i = 0; i < keep; i++) ranked[i].Value.Detail = new SessionDetail();
+        foreach (var b in buckets)
         {
-            Sessions = list,
-            NoSession = none,
-        };
+            if (b.Hour < from || b.Hour >= end || b.Session is not { } info || sessions[info].Detail is not { } detail) continue;
+            string name = names[b.Model];
+            detail.Models[name] = detail.Models.GetValueOrDefault(name) + b.Counts.Total;
+            detail.Efforts[(int)b.Variant.Effort()] += b.Counts.Total;
+        }
+        var other = (Tokens: 0L, Unpriced: 0, Costs: new double[ranked.Length - keep]);
+        for (int i = 0; i < ranked.Length; i++)
+        {
+            var (info, s) = ranked[i];
+            if (s.Detail is not { } detail)
+            {
+                other.Tokens += s.Counts.Total;
+                other.Costs[i - keep] = s.Cost;
+                if (!s.Priced) other.Unpriced++;
+                continue;
+            }
+            var used = detail.Models.OrderByDescending(u => u.Value).ThenBy(u => u.Key, StringComparer.Ordinal).Select(u => (Model: u.Key, Tokens: u.Value)).ToArray();
+            rows[i] = new TokenSession(info.Provider, info.Id, info.Bloom ? null : info.Title, info.Folder, info.Bloom, s.Counts, s.Priced ? s.Cost : null, s.Unpriced,
+                Share(s.Counts, sum), TimeZoneInfo.ConvertTimeFromUtc(s.First, zone), TimeZoneInfo.ConvertTimeFromUtc(s.Last, zone), used, Efforts(detail.Efforts));
+        }
+        return view with { Sessions = rows, OtherSessions = other };
     }
 
     private static double Share(TokenCounts part, TokenCounts sum) => sum.Total == 0 ? 0 : (double)part.Total / sum.Total;
@@ -171,6 +191,11 @@ internal static class TokenQuery
         public bool Priced;
         public long Unpriced;
         public DateTime First, Last;
+        public SessionDetail? Detail;
+    }
+
+    private sealed class SessionDetail
+    {
         public readonly Dictionary<string, long> Models = new(StringComparer.Ordinal);
         public readonly long[] Efforts = new long[EffortSlots];
     }

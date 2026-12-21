@@ -114,7 +114,7 @@ internal static partial class Captures
             await Cap("dark-cw10-handoff");
             await cw.HandoffForQa(false);
             cw.CaptureT3MenuForQa(t3.Rows[2], Path.Combine(dir, $"{l}-dark-cw11-t3-menu.png"));
-            // A T3 draft no longer inherits the local chat's two files. Attach all nine here to exercise its limit.
+            // A T3 draft starts without the local chat's two files. Attach all nine here to exercise its limit.
             var notes = new List<string> { csv, png };
             for (int i = 1; i <= 7; i++)
             {

@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
 using Bloom.App;
+using Bloom.Core;
 using Bloom.Search;
 
 namespace Bloom.Ui;
@@ -209,14 +210,15 @@ internal sealed class SettingsWindow : Window
         {
             box.Focus();
             Keyboard.Focus(box);
-            InstalledFonts.Warm(); // the font choice's names, read before a page or a filter lists them
         };
         Theme.Changed += OnTheme;
         UiStyle.Changed += OnStyle;
         Closed += (_, _) =>
         {
+            filterQueued = false; // a pending filter must not rebuild a closed window
             Theme.Changed -= OnTheme;
             UiStyle.Changed -= OnStyle;
+            MemoryTrim.AfterBigWork("settings");
         };
         view.Build("");
     }

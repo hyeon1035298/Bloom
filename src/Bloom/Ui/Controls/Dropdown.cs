@@ -14,9 +14,8 @@ internal sealed class Dropdown : SmoothBorder
 {
     private readonly (string value, string label, string? sub)[] options;
     private readonly TextBlock text;
-    private readonly System.Windows.Controls.Primitives.Popup popup;
-    private readonly SmoothBorder card;
-    private readonly StackPanel list = new();
+    private System.Windows.Controls.Primitives.Popup? popup;
+    private long closedAt;
     private readonly List<Row> rows = new();
     private readonly PointerGate pointer = new();
     private int sel;
@@ -24,7 +23,7 @@ internal sealed class Dropdown : SmoothBorder
     public string Value { get; private set; }
     public event Action<string>? Picked;
     public Action<Dropdown>? OpenPicker { get; init; }
-    public bool IsOpen => popup.IsOpen;
+    public bool IsOpen => popup is { IsOpen: true };
 
     public Dropdown((string value, string label, string? sub)[] options, string value)
     {
@@ -44,20 +43,7 @@ internal sealed class Dropdown : SmoothBorder
         chevron.Margin = new Thickness(9, 1, 0, 0);
         sp.Children.Add(chevron);
         Child = sp;
-        var sv = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
-        card = MenuCard.Rows(sv, minWidth: 280);
-        popup = new System.Windows.Controls.Primitives.Popup
-        {
-            Child = card,
-            AllowsTransparency = true,
-            StaysOpen = false,
-            PlacementTarget = this,
-            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
-            PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.None,
-        };
         // a click on the control while the list is open closes the list on its way in; don't reopen it
-        long closedAt = 0;
-        popup.Closed += (_, _) => closedAt = Environment.TickCount64;
         MouseLeftButtonUp += (_, e) =>
         {
             if (IsOpen) Close();
@@ -71,7 +57,8 @@ internal sealed class Dropdown : SmoothBorder
     public void Open()
     {
         if (OpenPicker is { } pick) { pick(this); return; }
-        list.Children.Clear();
+        if (IsOpen) return;
+        var list = new StackPanel();
         rows.Clear();
         foreach (var (v, label, sub) in options)
         {
@@ -97,6 +84,25 @@ internal sealed class Dropdown : SmoothBorder
             list.Children.Add(r);
         }
         sel = Math.Max(0, Array.FindIndex(options, o => o.value == Value));
+        var sv = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
+        var card = MenuCard.Rows(sv, minWidth: 280);
+        popup = new System.Windows.Controls.Primitives.Popup
+        {
+            Child = card,
+            AllowsTransparency = true,
+            StaysOpen = false,
+            PlacementTarget = this,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.None,
+        };
+        popup.Closed += (sender, _) =>
+        {
+            if (sender != popup) return; // this list might already have been reopened
+            closedAt = Environment.TickCount64;
+            // A ScrollViewer's automation peer can keep even removed rows. Let the whole popup go.
+            popup = null;
+            rows.Clear();
+        };
         // the list's right edge under the control's right edge
         MenuCard.Open(card);
         card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -107,7 +113,10 @@ internal sealed class Dropdown : SmoothBorder
         Dispatcher.BeginInvoke(Paint, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
-    public void Close() => popup.IsOpen = false;
+    public void Close()
+    {
+        if (popup is { } shown) shown.IsOpen = false;
+    }
 
     private void Paint()
     {

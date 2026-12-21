@@ -44,6 +44,7 @@ internal sealed partial class SettingsView
     {
         // the add-on's own settings: only with the schema it ships (its names and ranges are not Bloom's to guess)
         if (addon.Schema is not { } schema || addon.Values is not { } values) return;
+        if (collected is null && filter.Length == 0 && schema["island.font"] is not null) InstalledFonts.Warm();
         easyAddon = addon.Id;
         TaskbarLook(schema, values, filter);
         TaskbarTray(schema, values, filter);
@@ -404,7 +405,7 @@ internal sealed partial class SettingsView
     {
         if (schema["island.font"] is null) return;
         string title = Tr("글꼴", "Font"), sub = Tr("아일랜드 시계와 글자에 씁니다.", "Used for the island's clock and text.");
-        if (Record(title, sub, filter)) return;
+        if (SkipControl(title, sub, filter)) return;
         string now = v.Text("island.font");
         var options = new List<(string value, string label, string? sub)> { ("", Tr("기본", "Default"), null) };
         options.AddRange(InstalledFonts.All.Select(f => (f.name, f.shown, (string?)null)));

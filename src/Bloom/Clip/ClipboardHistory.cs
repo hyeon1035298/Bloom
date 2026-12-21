@@ -360,7 +360,7 @@ internal sealed class ClipboardHistory : IDisposable
             enc.Frames.Add(BitmapFrame.Create(bgra));
             AtomicFile.Write(path, enc.Save);
         }
-        MemoryTrim.AfterBigWork("clipboard picture"); // its decoded copy waits for a GC now
+        MemoryTrim.AfterBigWork("clipboard picture", (long)bmp.PixelWidth * bmp.PixelHeight * 4);
         return new ClipEntry { Kind = "image", Image = file, Width = bmp.PixelWidth, Height = bmp.PixelHeight, Id = "clip:" + hash };
     }
 

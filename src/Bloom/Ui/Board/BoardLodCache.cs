@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -26,6 +27,7 @@ internal sealed class BoardLodCache : IBoardImageProvider, IDisposable
     private readonly object gate = new();
     private readonly long maxBytes;
     private readonly Dispatcher dispatcher;
+    private readonly CancellationTokenSource lifetime = new();
     private readonly Dictionary<string, LinkedListNode<Entry>> entries = new(StringComparer.Ordinal);
     private readonly LinkedList<Entry> recent = new();
     private readonly Dictionary<string, List<Action>> waiting = new(StringComparer.Ordinal);
@@ -83,7 +85,8 @@ internal sealed class BoardLodCache : IBoardImageProvider, IDisposable
             var list = new List<Action>();
             if (onDecoded is not null) list.Add(onDecoded);
             waiting[key] = list;
-            _ = Task.Run(() => DecodeInBackground(key, boardDir, assetHash, extension, bucket));
+            var token = lifetime.Token;
+            _ = Task.Run(() => DecodeInBackground(key, boardDir, assetHash, extension, bucket, token), token);
             return stand;
         }
     }
@@ -137,12 +140,16 @@ internal sealed class BoardLodCache : IBoardImageProvider, IDisposable
             failed.Clear();
             usedBytes = 0;
         }
+        // A closed board needs neither the queued decodes nor the pictures awaiting a UI callback.
+        lifetime.Cancel();
+        lifetime.Dispose();
     }
 
-    private void DecodeInBackground(string key, string boardDir, string assetHash, string extension, int bucket)
+    private void DecodeInBackground(string key, string boardDir, string assetHash, string extension, int bucket, CancellationToken token)
     {
         var (image, broken) = Decode(boardDir, assetHash, extension, bucket);
-        _ = dispatcher.InvokeAsync(() => Arrived(key, image, broken), DispatcherPriority.Background);
+        if (!token.IsCancellationRequested)
+            _ = dispatcher.InvokeAsync(() => Arrived(key, image, broken), DispatcherPriority.Background, token);
     }
 
     /// On the UI thread: the decode is kept and everyone who waited for it hears of it. Only a broken file is not tried

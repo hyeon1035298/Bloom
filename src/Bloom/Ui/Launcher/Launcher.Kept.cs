@@ -34,14 +34,15 @@ internal sealed partial class Launcher
         return $"{Lang.Code}|{Settings.Current.IconStyle}|{editing}|{Home.Arrangement()}|{(editing ? HomeLaidOut() : 0)}|{Split}|{VisualTreeHelper.GetDpi(this).PixelsPerDip}";
     }
 
-    /// A section's key. A widget is made here to be read (its words, colours and sizes): `widget` is that one, for the
-    /// section if it is drawn anew.
+    /// A widget without an input key is made here to read its words, colours and sizes. Keep it for
+    /// StartSection if it needs drawing. A keyed widget is made there only if the block changes.
     internal static string SectionKey(Section s, out FrameworkElement? widget)
     {
         var b = new StringBuilder().Append('\u001d').Append(s.Title).Append('\u001f').Append(s.Note).Append('\u001f').Append(s.HomeKey)
             .Append('\u001f').Append(s.Strip).Append(s.Fallback).Append(s.Reload is null ? "" : "↻").Append(s.HomeColumn).Append(s.Collapsed)
             .Append('\u001f').Append(s.HomeCount);
-        widget = s.Widget?.Invoke();
+        widget = s.WidgetKey is null ? s.Widget?.Invoke() : null;
+        if (s.WidgetKey is { } key) b.Append(" widget:").Append(key);
         if (widget is not null) Look(b, widget);
         foreach (var i in s.Items)
         {

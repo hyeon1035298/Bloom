@@ -3299,7 +3299,9 @@ Renders the UI using the GPU. On some PCs, the screen may stutter or freeze for 
 Takes effect after restart	再起動後に反映されます
 Bloom needs to restart to apply the GPU rendering setting.	GPU 描画の設定を適用するには Bloom を再起動する必要があります。
 Current Bloom Memory Usage	現在の Bloom のメモリ使用量
-{0:0} MB · ~80 MB with optional features off; additional usage is noted on each setting	{0:0} MB · すべてオフの状態で約 80 MB、オンにしたときの増加量は各設定に記載されています
+{0} MB of private RAM in use, {1} MB of private memory allocated	専用 RAM の使用量 {0} MB、専用メモリの割り当て量 {1} MB
+{0} MB of private memory allocated (private RAM usage unavailable)	専用メモリの割り当て量 {0} MB（専用 RAM の使用量は確認できません）
+Memory usage unavailable	メモリ使用量を確認できません
 Launcher	ランチャー
 Home view when the search bar is empty, and search results	検索バーが空のときのホーム画面と検索結果
 Reorder by dragging, ▲▼, or Ctrl+↑↓	ドラッグ、▲▼、Ctrl+↑↓ で並び替え

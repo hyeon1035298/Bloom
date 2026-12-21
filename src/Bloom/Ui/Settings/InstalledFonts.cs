@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -15,7 +16,7 @@ namespace Bloom.Ui;
 internal static class InstalledFonts
 {
     private static readonly object gate = new(); // Warm's thread and the page may ask at once
-    private static List<FontFamily>? families;
+    private static int started;
     private static (string lang, IReadOnlyList<(string name, string shown)> list)? named;
 
     /// The families, sorted by the name shown.
@@ -25,31 +26,37 @@ internal static class InstalledFonts
         {
             lock (gate)
             {
-                if (named is { } n && n.lang == Lang.Code) return n.list;
-                families ??= Fonts.SystemFontFamilies.Where(f => !f.Source.StartsWith('@')).ToList();
-                var tag = XmlLanguage.GetLanguage(Lang.Code switch { "ko" => "ko-KR", "ja" => "ja-JP", "zh" => "zh-CN", _ => "en-US" });
-                var list = families
+                string lang = Lang.Code;
+                if (named is { } n && n.lang == lang) return n.list;
+                var tag = XmlLanguage.GetLanguage(lang switch { "ko" => "ko-KR", "ja" => "ja-JP", "zh" => "zh-CN", _ => "en-US" });
+                // Keep the names for the menu, not a FontFamily for every installed font.
+                var list = Fonts.SystemFontFamilies
+                    .Where(f => !f.Source.StartsWith('@'))
                     .Select(f => (name: f.Source, shown: f.FamilyNames.TryGetValue(tag, out string? own) && own.Length > 0 ? own : f.Source))
                     .DistinctBy(f => f.name, StringComparer.OrdinalIgnoreCase)
                     .OrderBy(f => f.shown, StringComparer.Create(CultureInfo.CurrentCulture, true))
                     .ToList();
-                named = (Lang.Code, list);
+                named = (lang, list);
                 return list;
             }
         }
     }
 
-    /// Reads the names on a background thread (the settings window shown), so the first page that lists them does not
-    /// wait on every installed font; only names are read there (FontFamily belongs to no thread).
-    public static void Warm() => _ = Task.Run(() =>
+    /// Start once when the taskbar page opens, not on every status refresh while it is shown.
+    public static void Warm()
     {
-        try
+        if (Interlocked.Exchange(ref started, 1) != 0) return;
+        _ = Task.Run(() =>
         {
-            _ = All;
-        }
-        catch (Exception e)
-        {
-            Log.Error("installed fonts", e);
-        }
-    });
+            try
+            {
+                _ = All;
+            }
+            catch (Exception e)
+            {
+                Volatile.Write(ref started, 0);
+                Log.Error("installed fonts", e);
+            }
+        });
+    }
 }

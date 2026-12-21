@@ -34,7 +34,7 @@ internal static class TokenStats
     private static Action spawn = Spawn; // starts the counting thread
     private static IReadOnlyList<TokenBucket> buckets = [];
     private static int version; // the sums or the prices changed: the views made before are old
-    private static readonly Dictionary<TokenPeriod, (int Version, long Hour, long LocalHour, TokenView View)> views = new();
+    private static readonly Dictionary<TokenPeriod, (int Version, long Hour, long LocalHour, int SessionLimit, TokenView View)> views = new();
     private static bool running, again, forget, resume, shown; // resume: the last pass stopped as no block wanted it
     private static int generation; // Reset: whatever an older pass still does is dropped
     private static DateTime? ended; // UTC
@@ -80,18 +80,25 @@ internal static class TokenStats
     }
 
     /// The numbers for a period from what is in memory: no disk, no waiting. The same object until the numbers, the
-    /// UTC hour or the local hour change (a zone half an hour off UTC starts its days on the half hour).
-    public static TokenView Query(TokenPeriod period)
+    /// UTC hour or the local hour change, or a block needs more session rows than the view holds.
+    public static TokenView Query(TokenPeriod period, int sessionLimit = int.MaxValue)
     {
         if (madeUp is not null) return madeUp(period);
         var now = DateTime.UtcNow;
         var zone = TimeZoneInfo.Local;
         long hour = now.Ticks / TimeSpan.TicksPerHour, local = TimeZoneInfo.ConvertTimeFromUtc(now, zone).Ticks / TimeSpan.TicksPerHour;
-        if (views.TryGetValue(period, out var made) && made.Version == version && made.Hour == hour && made.LocalHour == local) return made.View;
-        var view = TokenQuery.Make(buckets, TokenPrices.Of, period, now, zone);
-        views[period] = (version, hour, local, view);
+        if (views.TryGetValue(period, out var made) && made.Version == version && made.Hour == hour && made.LocalHour == local
+            && made.SessionLimit >= sessionLimit) return made.View;
+        var view = TokenQuery.Make(buckets, TokenPrices.Of, period, now, zone, sessionLimit);
+        views[period] = (version, hour, local, sessionLimit, view);
         return view;
     }
+
+    /// A key for the same numbers as Query. Asking for more session details doesn't change the charts.
+    /// A made-up view or one no longer cached has no such guarantee.
+    internal static string? SnapshotKey(TokenView view) =>
+        madeUp is null && views.TryGetValue(view.Period, out var made) && ReferenceEquals(made.View, view)
+            ? $"{made.Version}:{view.Period}:{made.Hour}:{made.LocalHour}" : null;
 
     /// 설정's "토큰 집계 지우기": stops a pass, deletes the index, forgets the numbers, counts again from the logs left (if wanted).
     public static void Reset()
@@ -140,7 +147,7 @@ internal static class TokenStats
     private static bool Wanted => blocks();
 
     /// A token block is on and not folded.
-    private static bool BlocksWant() => Blocks.Any(k => Home.Of(k) is { On: true, Collapsed: false });
+    private static bool BlocksWant() => Home.Order().Exists(w => w.On && !w.Collapsed && Blocks.Contains(w.Key));
 
     /// What one pass is to do, fixed on the UI thread: the accounts' log homes, the generation it counts for, whether
     /// the index goes first (Reset), whether any block wants the numbers, whether 설정 > AI 'T3 Code 연결' is on (T3's
@@ -162,8 +169,7 @@ internal static class TokenStats
         TokenScan.Background(true);
         try
         {
-            while (OnUi(Next) is { } job)
-                if (Pass(job)) MemoryTrim.Soon(aggressive: true); // the first count is over: its buffers and the keys' tables, unreachable now, go back
+            while (OnUi(Next) is { } job) Pass(job);
         }
         finally
         {
@@ -193,15 +199,15 @@ internal static class TokenStats
             .Select(a => (a.Kind, a.Home ?? (a.Kind == "chatgpt" ? CodexAuth.DefaultHome() : ClaudeWatch.Home)))
             .ToList();
 
-    /// One pass → whether it ended the first count. Whatever breaks it off is logged and still sends the end notice (the
+    /// One pass. Whatever breaks it off is logged and still sends the end notice (the
     /// blocks no longer show a count going on); one asked for meanwhile still follows.
-    private static bool Pass(Job job)
+    private static void Pass(Job job)
     {
         try
         {
             string path = IndexPath;
             if (job.Forget) Delete(path);
-            if (!job.Wanted) return false;
+            if (!job.Wanted) return;
             bool prices = TokenPrices.Reload();
             // Bloom's accounts first, then the Claude Code and Codex homes T3 counts (the same folder counted once, by its
             // real path) and Antigravity's folders
@@ -211,7 +217,7 @@ internal static class TokenStats
             if (!job.Forget && !prices && lastPrint is { } last && TokenScan.Look(roots) == last)
             {
                 Publish(job, [], null, roots.Count == 0, changed: false, done: true);
-                return false;
+                return;
             }
             lastPrint = null;
             var index = job.Forget ? new TokenIndex() : TokenIndex.Load(path);
@@ -239,20 +245,19 @@ internal static class TokenStats
                 },
             };
             scan.Run();
-            if (!Current(job)) return false;
+            if (!Current(job)) return;
             if (scan.Dirty) Save(index, path);
             if (first) Log.Write($"token count: {scan.FilesRead} files, {scan.BytesRead >> 20} MB read, {(index.Complete ? "the first count is done" : "stopped (no block wants it)")}");
             bool changed = scan.Changed || prices || first;
             Publish(job, changed ? index.Snapshot() : [], index.Complete ? null : left, scan.NoLogs, changed, done: true, stopped: scan.Stopped);
             if (index.Complete && !scan.Stopped && !scan.Missed) lastPrint = scan.Print;
-            if (!first) MemoryTrim.AfterBigWork("token count"); // the index loaded for this pass waits for a GC (the first count trims itself, Passes)
-            return first && index.Complete;
+            // A first count can finish while the launcher is in use. Don't evict its prewarmed pages.
+            MemoryTrim.AfterBigWork("token count");
         }
         catch (Exception e)
         {
             Log.Error("token count", e);
             Publish(job, [], null, null, changed: false, done: true, failed: true);
-            return false;
         }
     }
 

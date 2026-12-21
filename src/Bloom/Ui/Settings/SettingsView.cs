@@ -95,6 +95,7 @@ internal sealed partial class SettingsView : ScrollViewer
             OmpCatalog.Updated -= OnCatalog;
             Addons.AddonHub.Changed -= OnAddons;
             EmbeddedEverything.Changed -= OnEverything;
+            foreach (var dd in dropdowns) dd.Close();
         };
     }
 
@@ -385,16 +386,18 @@ internal sealed partial class SettingsView : ScrollViewer
     /// cursor, as an add-on's line does, so it reads as something to press and not as a fact.
     private Row? Add(string title, string? sub, FrameworkElement? control, Action? toggle, Func<int, bool>? step, string filter)
     {
-        bool action = control is null && toggle is not null && collected is null;
-        if (action)
+        bool action = control is null && toggle is not null;
+        return Place(title, sub, () =>
         {
-            var chevron = Theme.Glyph(G.Right, 10, Theme.P.TextFaint);
-            chevron.VerticalAlignment = VerticalAlignment.Center;
-            control = chevron;
-        }
-        var row = Place(title, sub, () => Line(title, sub, control, folding && filter.Length > 0), toggle, step, filter);
-        if (action && row is not null) row.Cursor = Cursors.Hand;
-        return row;
+            if (action)
+            {
+                control = Theme.Glyph(G.Right, 10, Theme.P.TextFaint);
+                control.VerticalAlignment = VerticalAlignment.Center;
+            }
+            var row = Line(title, sub, control, folding && filter.Length > 0);
+            if (action) row.Cursor = Cursors.Hand;
+            return row;
+        }, toggle, step, filter);
     }
 
     // ── 자세히 · N개 ──
@@ -487,7 +490,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// own click, and a ›; the rest of the line and Enter open those lines (GoFeature), ←→ switch it.
     private void FeatureLine(string title, string about, string key, string filter)
     {
-        if (Record(title, about, filter)) return;
+        if (SkipControl(title, about, filter)) return;
         var sw = Toggle(Features.On(key), v => SetFeature(key, v), out var flip);
         sw.Cursor = Cursors.Hand;
         sw.MouseLeftButtonUp += (_, e) =>
@@ -557,8 +560,7 @@ internal sealed partial class SettingsView : ScrollViewer
         }
         if (filter.Length > 0)
         {
-            var q = new Query(filter);
-            if (Matcher.Score(q, new MatchTarget(title, new[] { sub ?? "", groupTitle, pageTitle })) <= 0) return null;
+            if (!Matches(title, sub, filter)) return null;
             hits[pageKey] = hits.GetValueOrDefault(pageKey) + 1;
         }
         else if (pageKey != current) return null;
@@ -588,6 +590,23 @@ internal sealed partial class SettingsView : ScrollViewer
         return r;
     }
 
+    private Query? filterQuery;
+
+    private bool Matches(string title, string? sub, string filter)
+    {
+        if (filterQuery?.Raw != filter) filterQuery = new Query(filter);
+        return Matcher.Score(filterQuery, new MatchTarget(title, new[] { sub ?? "", groupTitle, pageTitle })) > 0;
+    }
+
+    /// A filter visits every page. Skip building controls for lines Place would discard; consume their tips too.
+    private bool SkipControl(string title, string? sub, string filter)
+    {
+        if (Record(title, sub, filter)) return true;
+        if (filter.Length == 0 || Matches(title, sub, filter)) return false;
+        nextTip = null;
+        return true;
+    }
+
     /// Collect mode: records the line and tells the helper not to build its control (the helpers that end in Add).
     private bool Record(string title, string? sub, string filter)
     {
@@ -611,7 +630,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// A switch at the end of its line: click or Enter flips it, and the value is saved (Toggle).
     private Row? SwitchRow(string title, string? sub, bool value, Action<bool> set, string filter)
     {
-        if (Record(title, sub, filter)) return null;
+        if (SkipControl(title, sub, filter)) return null;
         var sw = Toggle(value, set, out var toggle);
         return Add(title, sub, sw, toggle, null, filter);
     }
@@ -625,7 +644,7 @@ internal sealed partial class SettingsView : ScrollViewer
             Menu(title, sub, options.Select(o => (o.value, o.label, (string?)null)).ToArray(), value, set, filter);
             return;
         }
-        if (Record(title, sub, filter)) return;
+        if (SkipControl(title, sub, filter)) return;
         var seg = new Segmented(options, value);
         void Pick(string v)
         {
@@ -645,7 +664,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// `above`: a line of its own between the title and the pictures (정리 세기's squares).
     private void Pictures(string title, string? sub, (string value, string label, Func<bool, FrameworkElement> picture)[] options, string value, Action<string> set, string filter, FrameworkElement? above = null)
     {
-        if (Record(title, sub, filter)) return;
+        if (SkipControl(title, sub, filter)) return;
         var pc = new PictureChoice(options, value);
         FrameworkElement below = pc;
         if (above is not null)
@@ -672,7 +691,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// without one (an add-on that ships none), a plain switch.
     private void PictureSwitch(string title, string? sub, Func<bool, FrameworkElement>? picture, bool value, Action<bool> set, string filter)
     {
-        if (Record(title, sub, filter)) return;
+        if (SkipControl(title, sub, filter)) return;
         var sw = Toggle(value, set, out var t);
         Place(title, sub, () => Line(title, sub, sw, folding && filter.Length > 0, null, picture is null ? null : AddonPictures.Tile(picture, value)), t, null, filter);
     }
@@ -682,7 +701,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// the track (LevelSlider.Mark), -1 for none.
     private void Level(string title, string? sub, int value, int min, int max, int step, Func<int, string> label, Action<int> set, string filter, Action? kept = null, int mark = -1)
     {
-        if (Record(title, sub, filter)) return;
+        if (SkipControl(title, sub, filter)) return;
         var slider = new LevelSlider(value, min, max, label);
         if (mark >= 0) slider.Mark(mark);
         slider.Moved += set;
@@ -710,7 +729,7 @@ internal sealed partial class SettingsView : ScrollViewer
             "taken" => Tr("다른 앱이 이미 쓰고 있습니다 — 다른 조합을 누르세요", "Already in use by another app — press a different combination"),
             _ => what, // "ok", none set, or set but not registered (its feature is off)
         };
-        if (Record(title, sub, filter)) return;
+        if (SkipControl(title, sub, filter)) return;
         var keys = new KeyRecorder(value)
         {
             Listening = on => host.Shortcuts?.Pause(on),
@@ -731,7 +750,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// in it; the line under it (`sub` of the value) follows a change.
     private void Duration(string title, Func<int, string?> sub, int value, int max, (string key, string label, int minutes)[] units, Action<int> set, string filter)
     {
-        if (Record(title, sub(value), filter)) return;
+        if (SkipControl(title, sub(value), filter)) return;
         var field = new DurationField(value, max, units) { Done = () => FocusFilter?.Invoke() };
         field.Changed += v =>
         {
@@ -745,7 +764,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// A line of text on its row (a model name, a program's path): TextField; empty = the default.
     private void Field(string title, string? sub, string? value, string hint, Action<string> set, string filter, Func<string, string?>? check = null)
     {
-        if (Record(title, sub, filter)) return;
+        if (SkipControl(title, sub, filter)) return;
         var field = new TextField(value, hint) { Done = () => FocusFilter?.Invoke(), Check = check };
         field.Applied += v =>
         {
@@ -759,7 +778,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// A choice from a list that opens under the value (many options): click or Enter opens it, ←→ step.
     private void Menu(string title, string? sub, (string value, string label, string? sub)[] options, string value, Action<string> set, string filter)
     {
-        if (Record(title, sub, filter)) return;
+        if (SkipControl(title, sub, filter)) return;
         var dd = new Dropdown(options, value);
         void Pick(string v)
         {

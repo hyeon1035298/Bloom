@@ -622,6 +622,38 @@ internal static class Win32
 
     [DllImport("kernel32.dll", EntryPoint = "K32GetProcessMemoryInfo")] private static extern bool GetProcessMemoryInfo(IntPtr process, ref PROCESS_MEMORY_COUNTERS counters, uint cb);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_MEMORY_COUNTERS_EX2
+    {
+        public PROCESS_MEMORY_COUNTERS Base;
+        public UIntPtr PrivateUsage, PrivateWorkingSetSize;
+        public ulong SharedCommitUsage;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "K32GetProcessMemoryInfo")] private static extern bool GetProcessMemoryInfo(IntPtr process, ref PROCESS_MEMORY_COUNTERS_EX2 counters, uint cb);
+
+    /// The same snapshot's private resident pages and private commit. Older Windows may only fill the
+    /// first part of the counters: never substitute the whole working set (it includes shared pages).
+    public static (ulong? Resident, ulong? Committed) MemoryUsage()
+    {
+        var counters = new PROCESS_MEMORY_COUNTERS_EX2();
+        counters.Base.cb = (uint)Marshal.SizeOf<PROCESS_MEMORY_COUNTERS_EX2>();
+        if (GetProcessMemoryInfo(GetCurrentProcess(), ref counters, counters.Base.cb))
+        {
+            ulong resident = counters.PrivateWorkingSetSize;
+            ulong committed = counters.PrivateUsage != 0 ? counters.PrivateUsage : counters.Base.PagefileUsage;
+            if (committed > 0) return (resident > 0 ? resident : null, committed);
+        }
+        ulong fallback = PrivateBytes();
+        return (null, fallback > 0 ? fallback : null);
+    }
+
+    public static ulong PrivateBytes()
+    {
+        var c = new PROCESS_MEMORY_COUNTERS { cb = (uint)Marshal.SizeOf<PROCESS_MEMORY_COUNTERS>() };
+        return GetProcessMemoryInfo(GetCurrentProcess(), ref c, c.cb) ? c.PagefileUsage : 0;
+    }
+
     /// Page faults since Bloom started, soft (a page back from the standby list) and hard (from disk) together.
     public static uint PageFaults()
     {
@@ -636,8 +668,7 @@ internal static class Win32
     public static (ulong Private, uint Handles, uint Gdi, uint User) Holdings()
     {
         IntPtr me = GetCurrentProcess();
-        var c = new PROCESS_MEMORY_COUNTERS { cb = (uint)Marshal.SizeOf<PROCESS_MEMORY_COUNTERS>() };
-        ulong committed = GetProcessMemoryInfo(me, ref c, c.cb) ? (ulong)c.PagefileUsage : 0;
+        ulong committed = PrivateBytes();
         if (!GetProcessHandleCount(me, out uint handles)) handles = 0;
         return (committed, handles, GetGuiResources(me, 0 /* GR_GDIOBJECTS */), GetGuiResources(me, 1 /* GR_USEROBJECTS */));
     }

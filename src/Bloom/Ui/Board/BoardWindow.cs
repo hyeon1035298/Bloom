@@ -919,8 +919,10 @@ internal sealed class BoardWindow : Window, IStyled
         chatBubble.Dispose();
         draftCards.Dispose(); // before the live cards, which may hold a draft's view
         uiCards.Dispose(); // before the surface, which clears the layer the views are in
+        long pictureBytes = lodCache.UsedBytes;
         surface.Dispose();
         lodCache.Dispose();
+        MemoryTrim.AfterBigWork("board", pictureBytes);
 
         try
         {
