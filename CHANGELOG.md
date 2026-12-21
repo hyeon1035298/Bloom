@@ -2,6 +2,18 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.18.1
+
+- Performance: Bloom uses less memory when opening and closing Settings, boards, or images, and when viewing AI usage stats.
+- Settings: 'Current Bloom Memory Usage' in Settings › General now shows private RAM in use and allocated private memory separately.
+- Taskbar add-on: Notification badges no longer stay on taskbar folders when an app closes, hides to the tray, or leaves the folder.
+
+### 한국어
+
+- 성능: 설정, 보드, 그림을 열고 닫거나 AI 사용량 통계를 볼 때 Bloom이 메모리를 덜 씁니다.
+- 설정: 설정 › 일반의 ‘지금 Bloom이 쓰는 메모리’에 실제로 쓰고 있는 전용 RAM과 할당된 전용 메모리가 따로 표시됩니다.
+- 작업표시줄 애드온: 닫히거나 트레이로 숨은 앱, 폴더에서 빠진 앱의 알림 배지가 작업표시줄 폴더에 남지 않습니다.
+
 ## 1.18.0
 
 [![A new T3 chat in the chat window, then the model picker open over it with models, thinking levels and the Fast mode switch](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/1.18.0/picker-en.webp)](bloom://settings/ai)
