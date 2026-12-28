@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using Bloom.Core;
+using Bloom.Native;
 
 namespace Bloom.Ui;
 
@@ -41,10 +42,18 @@ internal sealed partial class ChatWindow
 
     private static bool OnScreen(double[] b)
     {
-        double left = Math.Max(b[0], SystemParameters.VirtualScreenLeft), top = Math.Max(b[1], SystemParameters.VirtualScreenTop);
-        double right = Math.Min(b[0] + b[2], SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth);
-        double bottom = Math.Min(b[1] + b[3], SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight);
-        return b[2] > 0 && b[3] > 0 && right - left >= OnScreenLeast && bottom - top >= OnScreenLeast;
+        // The rectangle around all monitors includes holes. The title must be reachable on a real one.
+        foreach (var monitor in Launcher.Monitors())
+            if (OnMonitor.Area(monitor) is var (work, dpi) && Reachable(b, work, dpi)) return true;
+        return false;
+    }
+
+    internal static bool Reachable(double[] b, Win32.RECT work, double dpi)
+    {
+        if (!double.IsFinite(b[2]) || !double.IsFinite(b[3])) return false;
+        double left = Math.Max(b[0], work.Left / dpi), top = Math.Max(b[1], work.Top / dpi);
+        double right = Math.Min(b[0] + b[2], work.Right / dpi), bottom = Math.Min(b[1] + b[3], work.Bottom / dpi);
+        return top - b[1] < BarHeight / 2 && right - left >= OnScreenLeast && bottom - top >= OnScreenLeast;
     }
 
     /// Maximized or not, as it is now (minimized leaves it as it was).

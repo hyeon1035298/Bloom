@@ -15,6 +15,7 @@ namespace Bloom.App;
 internal sealed partial class Host
 {
     public readonly Options Opt;
+    internal readonly ForegroundWork Ahead = new(Win32.AboveNormal);
     public AppIndex Apps = null!;
     public EverythingClient Everything = null!;
     public Clip.ClipboardHistory Clipboard = null!;
@@ -45,24 +46,35 @@ internal sealed partial class Host
     private DispatcherTimer? ecoDelay;
     private long ecoEpoch;
     private bool colorBusy;
-    private bool dataDirty;
     private int dataQueued;
 
     public Host(Options opt) => Opt = opt;
 
-    public void Start()
+    // Listen first: even a damaged settings file read before WPF starts must get its notice.
+    internal Task<Settings> ReadSettings()
     {
-        ui = Application.Current.Dispatcher;
+        ui = Dispatcher.CurrentDispatcher;
+        if (!Opt.Demo && Opt.CaptureDir is null) StoreIssue.Found += ShowStoreIssue;
+        return Task.Run(Settings.Read);
+    }
+
+    public void Start(Settings firstSettings)
+    {
         Demo.On = Opt.Demo || Opt.ResponsiveRounds is not null; // before anything reads the PC
         if (Opt.Lang is { } lang) Lang.Init(lang); // before the settings, which would fix it otherwise
         if (Opt.NotesFrom is { } notes && Paths.IsDev) ReleaseNotes.Base = notes.EndsWith('/') ? notes : notes + "/";
-        Settings.Load();
+        Settings.Load(firstSettings);
         // started at sign-in: the taskbar add-on goes first, before the indexing, the home and the usage lookups, so the
         // stock taskbar shows as briefly as it can
         if (Opt.Autostart) Addons.AddonHub.Begin(autostart: true);
         foreach (var store in DataStores.AfterSettings) store.Load?.Invoke();
-        if (!Settings.Current.GpuDrawing) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly; // 설정 › 성능: about 30 MB less without the GPU driver
+        if (!Settings.Current.GpuDrawing) // 설정 › 성능
+        {
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+            Native.WpfGpu.LeaveOut();
+        }
         Theme.InitScale();
+        ScrollGlide.Listen();
         Theme.Apply(Settings.Current.Theme);
         Native.SystemEffects.Watch(Theme.SystemChanged); // 투명 효과, high contrast, a remote desktop, energy saver
         Theme.Changed += () => Addons.AddonHub.FollowTheme(Theme.P.Dark); // every add-on's light or dark
@@ -89,8 +101,9 @@ internal sealed partial class Host
         Browser.BookmarkIcons.Changed += TakeSiteIcons;
         // read once on a worker, so the first search has them; asked once the start has settled, not during it
         if (Features.On("bookmarks")) ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Browser.Bookmarks.All());
+        ui.BeginInvoke(DispatcherPriority.ApplicationIdle, WordInkHold.Start);
         if (StartBench()) return;
-        if (!Demo.On) _ = GptCatalog.RefreshAsync();
+        var initialCatalog = Demo.On ? null : GptCatalog.RefreshAsync();
         ClaudeCatalog.Start(); // the saved Claude model lists; an account is asked when its list is first wanted (none in demo mode)
         if (!Demo.On && OmpCli.FindCli() is not null && (Settings.Current.AiProvider == "omp" || Settings.Current.TranslateProvider == "omp" || Settings.Current.OmpModels.Count > 0)) OmpCatalog.Ensure(); // `omp models`, once in 3 days
         _ = CodexAppHome.Sweep(); // a sign-in link a crash left in Bloom's Codex folders
@@ -101,7 +114,11 @@ internal sealed partial class Host
         WireRefresh();
 
         Apps.Start();
-        if (Opt.CaptureDir is null) StartLive();
+        if (Opt.CaptureDir is null)
+        {
+            StartLive();
+            MemoryTrim.AfterStart(() => initialCatalog is { IsCompleted: false } || AiUsage.Busy);
+        }
         else _ = Captures.Run(this, Opt.CaptureDir);
         Log.Write($"started {(Paths.IsDev ? "dev " + Paths.Data : "")} pid {Environment.ProcessId}");
     }
@@ -235,32 +252,36 @@ internal sealed partial class Host
         RecentFiles.Updated += Later;
         OpenWindows.Updated += Later;
         Clipboard.Changed += () => Later();
+        CalcHistory.Changed += Later;
         Quicklinks.Changed += () => Later();
         UserCommands.Changed += () => Later();
         NoticeLog.Changed += () => Later();
         Notices.ActiveChanged += () =>
         {
-            if (Window.IsShowing && Settings.Current.Home?.Exists(w => w is { Key: "aiwork", On: true }) == true) Later();
+            if (Window.IsShowing && Home.HasOnPage("aiwork")) Later();
         };
         Chats.T3.HomeChanged += () =>
         {
-            if (Window.IsShowing && Settings.Current.Home?.Exists(w => w is { Key: "t3projects", On: true, Collapsed: false }) == true) Later();
+            if (Window.IsShowing && Home.HasOnPage("t3projects", expandedOnly: true)) Later();
         };
-        Apps.Changed += () => ui.BeginInvoke(Later);
-        Timers.Changed += Later;
+        Apps.Changed += () => ui.BeginInvoke(() =>
+        {
+            if (Quitting) return;
+            if (Apps.MoveKept()) ApplyHotkeys();
+            Later();
+        });
+        Timers.Changed += () => ui.BeginInvoke(Window.DataChanged); // seldom, and mostly a press on one that shows: drawn with it
         Timers.Changed += SyncAlarm;
         AiUsage.Updated += Later;
         AiUsage.Updated += UsageExport.Changed;
         TokenStats.Updated += Later;
-        Notes.Changed += _ => { if (Home.IsOn("notes")) Later(); }; // the 메모 block: a note written, pinned or gone
+        Notes.Changed += _ => { if (Home.HasOnPage("notes")) Later(); }; // a note written, pinned or gone
         // bursts of change events become one refresh, 300 ms after the first; the timer sleeps in between
         dataTick = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(300) };
         dataTick.Tick += (_, _) =>
         {
             dataTick.Stop();
             Interlocked.Exchange(ref dataQueued, 0);
-            if (!dataDirty) return;
-            dataDirty = false;
             Window.DataChanged();
         };
     }
@@ -270,12 +291,15 @@ internal sealed partial class Host
     private void StartLive()
     {
         // timers and reminders: due ones ring (also those that came due while Bloom was off), the countdowns tick
-        alarmTick = new DispatcherTimer(DispatcherPriority.Normal, ui) { Interval = TimeSpan.FromSeconds(1) };
+        alarmTick = new DispatcherTimer(DispatcherPriority.Normal, ui);
         alarmTick.Tick += (_, _) =>
         {
             foreach (var e in Timers.TakeDue()) Ring(e);
-            Window.TickLive();
+            if (Window.IsShowing) Window.TickLive();
+            else SyncAlarm(); // a long wait, or the timer fired a little early
         };
+        SystemEffects.ClockChanged += SyncAlarm;
+        SystemEffects.ClockChanged += AskShortcutsAgain;
         SyncAlarm();
         Optional("usage", () => AiUsage.Start(ui));
         if (!Opt.Demo) Optional("token stats", () => TokenStats.Start(ui)); // recording mode: made-up numbers (BeginDemo), no log read
@@ -287,7 +311,7 @@ internal sealed partial class Host
         if (!Opt.Demo) Optional("t3 link", T3Link.Start); // the other add-ons' 보내기 · 정지 for T3 Code's threads (PillTaskbar)
         if (!Opt.Demo) Optional("toasts", () => WindowsToasts.Apply(ui));
         if (Opt.MeasureSeconds is { } measure) MeasureLater(measure);
-        if (Opt.SummonRounds is { } rounds) _ = SummonBench.Run(this, ui, rounds);
+        if (Opt.SummonRounds is { } rounds) _ = SummonBench.Run(this, rounds);
         if (!Opt.Demo) Optional("clipboard", Clipboard.Start); // recording mode: the PC's clipboard stays out, the samples stay in
         Shortcuts = new Hotkeys();
         Optional("hotkeys", ApplyHotkeys); // a shortcut Windows can't take (a settings file edited by hand) leaves the rest running
@@ -303,12 +327,15 @@ internal sealed partial class Host
         bool settingsUnread = Json.IsBlocked(Paths.In("settings.json"));
         if (Settings.Current.Autostart && !Paths.IsDev && !settingsUnread) RepairAutostart();
         if (!Opt.Autostart) Optional("add-ons", () => Addons.AddonHub.Begin(autostart: false));
+        Optional("status cell", () => Addons.StatusCell.Start(PressStatusCell, () => Tools.Open("player"))); // the taskbar's network, sound and battery cell, and its song
         if (!settingsUnread) Optional("logon task", LogonTask.SyncLater);
         if (!settingsUnread) RepairFileAssoc(); // Explorer's 연결 프로그램 for .md: this exe (an install moved, settings brought in)
         if (!Opt.Demo) Optional("updates", () => Updates.Start(ui));
+        if (!Opt.Demo) Optional("backup", AutoBackup.Start);
         Optional("everything", StartEverything); // 내장 Everything, when the user's own isn't running
-        // UI-thread stalls go to the log; watched once start-up has settled, while a window shows
-        ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => stalls = new StallWatch(ui, Log.Write, VisibleWindows.Any));
+        if (!Opt.Demo) ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => WindowsSettings.Load(Later)); // Windows' own list of its settings, for the search
+        // UI-thread stalls go to the log with the windows that showed; watched once start-up has settled, while a window shows
+        ui.BeginInvoke(DispatcherPriority.ApplicationIdle, () => stalls = new StallWatch(ui, line => Log.Write($"{line} · {VisibleWindows.Names}"), VisibleWindows.Any));
         WireEco();
         _ = System.Threading.Tasks.Task.Run(() => StallWatch.RemoveOldDumps(System.IO.Path.Combine(Paths.Local, "stalls")));
         Optional("prewarm", Window.Prewarm);
@@ -495,7 +522,7 @@ internal sealed partial class Host
             WhatsNewDone();
             return;
         }
-        whatsNew = new WhatsNewWindow(v, versions, OpenSettings) { ShowActivated = focus };
+        whatsNew = new WhatsNewWindow(v, versions, page => OpenSettings(page)) { ShowActivated = focus };
         whatsNew.Closed += (_, _) =>
         {
             whatsNew = null;
@@ -533,17 +560,31 @@ internal sealed partial class Host
         wait.Start();
     }
 
-    /// Something the lists show changed (any thread): one refresh soon.
+    /// Something the lists show changed (any thread). Hidden lists are built anew on opening.
     private void Later()
     {
-        dataDirty = true;
-        if (Interlocked.Exchange(ref dataQueued, 1) == 0) ui.BeginInvoke(() => dataTick?.Start());
+        if (Interlocked.Exchange(ref dataQueued, 1) != 0) return;
+        ui.BeginInvoke(() =>
+        {
+            if (Window.IsShowing) dataTick?.Start();
+            else Interlocked.Exchange(ref dataQueued, 0);
+        });
     }
 
-    /// The once-a-second tick (due timers ring, countdowns move) runs only while a timer or reminder waits.
-    private void SyncAlarm()
+    /// While hidden, wait for the first deadline. Recalculate on a clock change or resume, too:
+    /// the dispatcher's relative wait need not include the time the PC spent asleep.
+    internal void SyncAlarm()
     {
-        if (alarmTick is not null) alarmTick.IsEnabled = Timers.Current.Items.Count > 0;
+        if (alarmTick is null) return;
+        var next = Timers.Current.NextTick(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Window.IsShowing, Window.Mode == Mode.Timers);
+        if (next is not { } wait)
+        {
+            alarmTick.Stop();
+            return;
+        }
+        if (Window.IsShowing && alarmTick.IsEnabled && alarmTick.Interval == wait) return;
+        alarmTick.Interval = wait;
+        alarmTick.Start();
     }
 
     /// A Bloom-only app name changed: names and order again, the list follows.
@@ -556,6 +597,7 @@ internal sealed partial class Host
         EcoMode.Off();
         Window.Summon(Opt.Display);
         ui.BeginInvoke(DispatcherPriority.Background, SyncEverything); // the user's Everything may have started or ended meanwhile
+        ui.BeginInvoke(DispatcherPriority.Background, AskShortcutsAgain);
     }
 
     /// Opens the hidden launcher straight into a view (no home built first); Chat = the caller shows the conversation.
@@ -567,14 +609,16 @@ internal sealed partial class Host
 
     private int summonQueued; // 1 while a key's Summon waits for the UI thread
 
-    /// A key's own Summon (hook thread or hotkey): the key is marked for SummonTrace, efficiency mode ends on this
-    /// thread already, the opening runs on the UI thread. A tap while one still waits for a busy UI thread is dropped:
-    /// queued too, the second would close the launcher the first had just opened.
-    private void SummonByKey()
+    /// A key's own Summon (hook thread or hotkey): the key is marked for SummonTrace, efficiency mode ends and Bloom goes
+    /// ahead of the PC's ordinary work on this thread already (a busy PC would hold up the UI thread before it got to
+    /// either), the opening runs on the UI thread. A tap while one still
+    /// waits for a busy UI thread is dropped: queued too, the second would close the launcher the first had just opened.
+    internal void SummonByKey()
     {
-        if (Interlocked.Exchange(ref summonQueued, 1) == 1) return;
+        if (Window is null || Interlocked.Exchange(ref summonQueued, 1) == 1) return;
         SummonTrace.Key();
         EcoMode.Off();
+        Ahead.Launcher(true);
         ui.BeginInvoke(() =>
         {
             Volatile.Write(ref summonQueued, 0);
@@ -583,7 +627,11 @@ internal sealed partial class Host
     }
 
     // ── hotkeys ─────────────────────────────────────────────────────────────────────────────────
+    internal bool WinKeyActive => winKey?.Active == true;
     public string AltSpaceStatus => Shortcuts?.Status("altspace") ?? "off";
+
+    /// When the launcher opens and when the PC wakes or is unlocked: the app that had one of them may have ended.
+    private void AskShortcutsAgain() => Shortcuts?.AskAgain();
 
     public void ApplyHotkeys()
     {
@@ -591,6 +639,7 @@ internal sealed partial class Host
         var s = Settings.Current;
         static string F(string feature, string keys) => Features.On(feature) ? keys : "off"; // 설정 > 기능 lets go of an off feature's keys
         Clipboard.Apply();
+        Shortcuts?.Clear();
         Shortcuts?.Set("altspace", s.AltSpace ? "alt+space" : "off", SummonByKey);
         Shortcuts?.Set("clipboard", s.ClipHistory ? s.ClipHotkey : "off", () => ToggleClipTab(Launcher.ClipHistoryTab));
         Shortcuts?.Set("snippets", s.SnippetHotkey, () => ToggleClipTab(Launcher.ClipSnippetsTab)); // snippets need no history
@@ -612,14 +661,11 @@ internal sealed partial class Host
         Shortcuts?.Set("chat", F("chat", s.ChatHotkey), () => ui.BeginInvoke(ToggleChatWindow));
         Shortcuts?.Set("board", F("board", s.BoardHotkey), () => ui.BeginInvoke(OpenRecentBoard));
         // shortcuts given to single items (Ctrl+K › 단축키 지정), after Bloom's own, which win a clash
-        var items = new HashSet<string>();
         foreach (var k in ItemKeys.All)
         {
             var entry = k.Item;
-            items.Add("item:" + entry.Id);
             Shortcuts?.Set("item:" + entry.Id, Features.Shows(entry.Id) ? k.Combo : "off", () => ui.BeginInvoke(() => RunItemKey(entry)));
         }
-        Shortcuts?.Drop("item:", items);
         bool wantHook = Settings.Current.WinKey && !Opt.NoHook;
         if (wantHook && winKey is null)
         {
@@ -764,8 +810,8 @@ internal sealed partial class Host
     public void EndProcess(ProcGroup g, bool force)
     {
         var (ended, refused) = Processes.End(g, force);
-        string msg = refused > 0 && ended == 0 ? Tr($"‘{g.Name}’ 종료 실패 · 관리자 권한으로 실행 중이면 작업 관리자에서 종료하세요", $"Failed to close ‘{g.Name}’ · If it is running as administrator, end it from Task Manager")
-            : refused > 0 ? Tr($"{ended}개 종료 · {refused}개 종료 실패", $"{ended} closed · {refused} failed to close")
+        string msg = refused > 0 && ended == 0 ? Tr($"‘{g.Name}’을(를) 끝내지 못했습니다. 관리자 권한으로 실행 중이면 작업 관리자에서 끝내세요", $"Could not close ‘{g.Name}’. If it runs as administrator, end it in Task Manager")
+            : refused > 0 ? Tr($"{ended}개 종료, {refused}개 종료 실패", $"{ended} closed, {refused} failed to close")
             : force ? Tr($"‘{g.Name}’ 강제 종료 완료", $"Force closed ‘{g.Name}’") : Tr($"‘{g.Name}’ 창 닫기 요청 완료", $"Requested to close ‘{g.Name}’");
         Window.ShowToast(msg);
         _ = Task.Delay(400).ContinueWith(_ =>
@@ -835,20 +881,16 @@ internal sealed partial class Host
 
     public void OpenSettings() => OpenSettings(null);
 
-    public void OpenSettings(string page, string filter)
-    {
-        OpenSettings(page);
-        settingsWindow?.Filter(filter);
-    }
-
-    public void OpenSettings(string? page)
+    /// 설정 on `page` (null: the one open last), with `filter` in its filter line. A window opened for it is given both as
+    /// it is made and builds that one page; one open already goes there.
+    public void OpenSettings(string? page, string? filter = null)
     {
         if (Window is null) return; // a start that failed before the launcher: 설정 needs it
         EcoMode.Off();
         Window.Dismiss();
         if (settingsWindow is null)
         {
-            settingsWindow = new SettingsWindow(this);
+            settingsWindow = new SettingsWindow(this, page, filter);
             settingsWindow.Closed += (_, _) =>
             {
                 settingsWindow = null;
@@ -856,19 +898,43 @@ internal sealed partial class Host
             settingsWindow.Activated += (_, _) => settingsWindow?.Reactivated();
             settingsWindow.Show();
         }
-        if (page is not null) settingsWindow.Page(page);
+        else
+        {
+            if (page is not null) settingsWindow.Page(page);
+            if (filter is not null) settingsWindow.Filter(filter);
+        }
         Front(settingsWindow);
+    }
+
+    /// 작업표시줄 꾸미기 on the taskbar of the pointer's monitor.
+    public void EditTaskbar()
+    {
+        if (Window is null) return;
+        Window.Dismiss();
+        TaskbarEdit.Open(this);
+    }
+
+    /// The taskbar page with that 자세히 open (TaskbarMap.FoldOf): 작업표시줄 꾸미기's 세부 설정.
+    public void OpenTaskbarSettings(string fold)
+    {
+        OpenSettings(null);
+        settingsWindow?.TaskbarFold(fold);
     }
 
     /// 설정 opened from outside (`--settings-page`, SettingsHandoff): on that page when this Bloom has it — one of its
     /// categories, or the page of an add-on it has — and as it was (the first screen, new) otherwise. Only the page
-    /// shown changes. True: the window is open.
+    /// shown changes. 작업표시줄 꾸미기 has a key of its own and opens in place of it. True: the window is open.
     public bool OpenSettingsAt(string? key)
     {
-        OpenSettings(null);
+        if (key == TaskbarEdit.PageKey)
+        {
+            EditTaskbar();
+            return true;
+        }
+        bool known = settingsWindow is not { } open || (key is not null && open.Has(key)); // a new window falls back by itself
+        OpenSettings(known ? key : null);
         if (settingsWindow is not { } w) return false;
-        if (key is not null && w.Has(key)) w.Page(key);
-        else if (key is not null) Log.Write("settings: no page " + key);
+        if (key is not null && !w.Has(key)) Log.Write("settings: no page " + key);
         return true;
     }
 
@@ -887,6 +953,7 @@ internal sealed partial class Host
     {
         if (t is null && !fresh) t = TabThread;
         t ??= Chats.New();
+        if (!t.TryLoad()) return;
         if (!Window.IsShowing) SummonInto(Mode.Chat);
         Window.ShowChat(t);
         Chats.Send(t, FoldedLines.Unfold(text), quick: true); // 빠른 AI; a pasted text's lines come back
@@ -910,6 +977,7 @@ internal sealed partial class Host
     /// while 이어가기 is on and it was used in the last 30 minutes, else a new one. An open window comes forward.
     public void OpenChatWindow(ChatThread? t = null, string? draft = null, IReadOnlyList<string>? files = null)
     {
+        if (t is not null && !t.TryLoad()) return;
         bool made = chatWindow is null;
         var w = ChatWindowShown(t);
         if (t is not null && !made) w.Open(t);
@@ -997,13 +1065,48 @@ internal sealed partial class Host
 
     // ── import ──────────────────────────────────────────────────────────────────────────────────
     /// Pending debounced writes go to disk now (quit, restart, Windows signing out).
-    public void SaveAll()
+    public void SaveAll() => SaveAll(ending: false);
+
+    /// An explicit restart can wait for a failed save to recover. Once the updater or successor is
+    /// started, quitting would abandon the pending snapshot and its retry along with this process.
+    internal bool SaveForRestart() => SaveForBackup() && Clipboard?.Pending != true;
+
+    // A safety copy must include pending writes to every store it covers. The clipboard stays on this PC.
+    private bool SaveForBackup()
     {
-        DocWindow.FlushAll(); // documents being written go to their files
-        Chats.Flush(); // explicit save/export boundary; normal chat updates queue immutable snapshots
-        foreach (var store in DataStores.All) store.Flush?.Invoke();
-        Clipboard?.Flush();
+        SaveAll();
+        if (Chats?.RetryWrites() == false) return false;
+        foreach (var store in DataStores.Travelling)
+            if (Json.Unwritten(Paths.In(store.File))) return false; // the failed write reports the file
+        return true;
     }
+
+    private void SaveAll(bool ending)
+    {
+        // At import/export an exception aborts the operation. At quit, still save each of the other stores.
+        void Run(string name, Action flush)
+        {
+            if (ending) Step(name, flush);
+            else flush();
+        }
+        Run("documents", DocWindow.FlushAll);
+        Run("chats", () => Chats?.Flush());
+        foreach (var store in DataStores.All)
+            if (store.Flush is { } flush) Run(store.File, flush);
+        Run("clipboard", () => Clipboard?.Flush());
+        Run("add-on values", Addons.AddonHub.FlushValues);
+    }
+
+    // Reads start before the language and notice window are ready. Writes can fail on a worker.
+    private void ShowStoreIssue(string file, bool writing, string? copy) => ui.BeginInvoke(DispatcherPriority.Background, () =>
+    {
+        if (Quitting) return;
+        string name = System.IO.Path.GetFileName(file);
+        string title = writing ? Tr("파일을 저장하지 못했습니다", "Could not save the file") : Tr("파일을 읽을 수 없습니다", "Could not read the file");
+        string detail = writing ? Tr("파일을 저장하지 못했습니다. 저장 위치와 권한을 확인하고 다시 시도하세요.", "Could not save the file. Check the destination and permissions, then try again.")
+            : System.IO.Path.GetFileName(copy) ?? Tr($"{name} 파일을 읽지 못했습니다. 파일과 권한을 확인하고 다시 시도하세요.", $"Could not read {name}. Check the file and its permissions, then try again.");
+        Notices.Result(false, name, title, detail, keep: true);
+    });
 
     /// `save: false` is the reset: nothing in memory goes back to the data that is about to be deleted.
     /// Quitting on purpose (the tray, 끝내기, --quit): a downloaded update goes in once Bloom has ended. `ask`: a document
@@ -1021,7 +1124,7 @@ internal sealed partial class Host
     /// by 취소). An updater that can't be started leaves Bloom running as it was, 설정 saying the update failed.
     public void UpdateNow()
     {
-        if (!DocWindow.SettleAll()) return;
+        if (!DocWindow.SettleAll() || !SaveForRestart()) return;
         if (!Updates.ApplyAndRestart()) return;
         // the add-on hosts run from their run copy under Paths.Local, not from the install folder Velopack swaps: they
         // are let go like at any quit, and the restarted Bloom takes them over
@@ -1037,11 +1140,12 @@ internal sealed partial class Host
     /// `save: false` is the reset: nothing goes back to the data, a document is still kept.
     private void WriteAndLetGo(bool save)
     {
+        Step("setup", StopSetup);
         if (save)
         {
             Step("tutorial", CloseTutorial);
             Step("tools", () => Tools?.Save());
-            Step("save", SaveAll);
+            SaveAll(ending: true);
             Step("usage", UsageExport.Closed);
         }
         Step("documents", DocWindow.RescueAll); // a document is the user's file, kept even by the reset: what can't be written goes to a copy
@@ -1067,18 +1171,26 @@ internal sealed partial class Host
     public void Quit(bool save = true)
     {
         Quitting = true;
+        Ahead.Stop();
+        SystemEffects.ClockChanged -= SyncAlarm;
+        SystemEffects.ClockChanged -= AskShortcutsAgain;
+        CalcHistory.Changed -= Later;
+        StoreIssue.Found -= ShowStoreIssue;
         Log.Write("quit");
         Step("signals", Program.StopListening); // another start now waits for this one to end instead of telling it (Program.Main)
         // the Win key goes back to Windows first: a tap while the saving below runs opens Start, not a launcher that is ending
         Step("win key", () => winKey?.Dispose());
         Step("win key helper", () => winKeyAdmin?.Dispose());
+        Step("taskbar edit", TaskbarEdit.Quit); // its last changes are saved with the rest below
         EcoMode.Off(); // the saving below runs at full speed
         Step("schedule", StopSchedule);
+        Step("quick", Quick.Cancel);
         stalls?.Dispose(); // the saving and shutting down below may hold the UI thread on purpose
         WriteAndLetGo(save);
         Step("toasts", WindowsToasts.Stop); // PillTaskbar shows Windows' banners again
         Step("run card", RunCardLink.Stop);
         Step("t3", T3Link.Stop);
+        Step("status cell", Addons.StatusCell.Stop); // its clicks go to Windows' own panel again
         Step("add-ons", Addons.AddonHub.Quit); // let go, not stopped: the host unloads by itself unless the next Bloom takes it over
         Step("clipboard", () => Clipboard?.Dispose());
         Step("hotkeys", () => Shortcuts?.Dispose());

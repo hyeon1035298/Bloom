@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Media;
+using Bloom.Core;
 
 namespace Bloom.Ui;
 
@@ -114,7 +115,7 @@ internal static class FolderIconSet
 
     private static Spec Load()
     {
-        using var stream = typeof(FolderIconSet).Assembly.GetManifestResourceStream("Bloom.Assets.folder-icons.json")!;
+        using var stream = EmbeddedFile.Open("Bloom.Assets.folder-icons.json")!;
         var root = JsonNode.Parse(stream)!.AsObject();
         Look LookOf(string key)
         {

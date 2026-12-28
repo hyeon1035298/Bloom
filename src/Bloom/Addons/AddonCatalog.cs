@@ -17,9 +17,11 @@ internal static class AddonCatalog
     /// as the latest can't take the add-on back below it). `Names`, `Abouts`: its name and a line about it by language,
     /// which the page shows before and after its addon.json is here (in Bloom's languages). `License`: its SPDX id;
     /// `Symbols`: it downloads symbol files from Microsoft the first time, about `SymbolsMb` MB (0: size not stated).
+    /// `Service`: its host injects nothing (addon.json host.kind "service"), known here before addon.json is downloaded so
+    /// the first question already says so.
     internal sealed record Entry(string Id, string Repo, string MinVersion,
         IReadOnlyDictionary<string, string>? Names = null, IReadOnlyDictionary<string, string>? Abouts = null,
-        string License = "", bool Symbols = false, int SymbolsMb = 0)
+        string License = "", bool Symbols = false, int SymbolsMb = 0, bool Service = false)
     {
         /// Its name in a language: that language's, else the English one; null when the catalog names it in neither.
         public string? Title(string lang) => AddonManifest.Pick(Names, lang);
@@ -94,7 +96,7 @@ internal static class AddonCatalog
                 continue;
             }
             entries.Add(new Entry(id, repo, min, AddonManifest.LangTexts(o["name"], AddonManifest.MaxName), AddonManifest.LangTexts(o["about"], MaxAbout),
-                Text(o, "license"), Flag(o, "symbols"), Count(o, "symbolsMb")));
+                Text(o, "license"), Flag(o, "symbols"), Count(o, "symbolsMb"), Text(o, "kind") == "service"));
         }
         return entries;
     }

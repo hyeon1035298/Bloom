@@ -23,9 +23,11 @@ internal sealed partial class ClaudeWatch
     private static readonly TimeSpan HomesEvery = TimeSpan.FromMinutes(2);
     private string[] homes = [];
     private DateTime homesAt;
+    public TimeSpan UntilHomes => HomesEvery - (DateTime.UtcNow - homesAt);
     private readonly Dictionary<string, (DateTime write, Info? info)> files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, (DateTime at, bool alive)> alive = new();
-    private readonly Dictionary<string, string?> prompts = new(); // session id + turn start → what was asked
+    private readonly Dictionary<string, (long? length, DateTime written, string? words)> prompts = new(); // session id + turn start → what was asked
+    private readonly Dictionary<string, (long read, string? words)> wants = new(); // session id → what it waits for, and how long its transcript was then
     private Dictionary<string, AgentTask> active = new();
 
     [GeneratedRegex(@"[^a-zA-Z0-9]")]
@@ -146,13 +148,13 @@ internal sealed partial class ClaudeWatch
     }
 
     /// The sessions working or waiting now (Bloom's own CLI runs left out).
-    public List<AgentTask> Poll()
+    public List<AgentTask> Poll(SessionChanges? changes = null)
     {
         var now = new Dictionary<string, AgentTask>();
         var infos = new Dictionary<string, Info>();
         // the folders looked for again every two minutes (a new account, T3 Code's first thread): each look lists the
         // user's folder
-        if (DateTime.UtcNow - homesAt > HomesEvery)
+        if (UntilHomes <= TimeSpan.Zero)
         {
             homes = Homes().ToArray();
             homesAt = DateTime.UtcNow;
@@ -161,6 +163,7 @@ internal sealed partial class ClaudeWatch
         var all = new List<(string file, DateTime write)>();
         foreach (string home in homes)
         {
+            changes?.Watch(home, codex: false);
             try
             {
                 var dir = new DirectoryInfo(Path.Combine(home, "sessions"));
@@ -187,7 +190,7 @@ internal sealed partial class ClaudeWatch
             if (active.TryGetValue(info.SessionId, out var before)) since = before.Since;
             string? prompt = Prompt(info, since);
             string title = AgentText.Title(info.Name) ?? prompt ?? "Claude Code";
-            now[info.SessionId] = new AgentTask("claude:" + info.SessionId, "Claude Code", title, prompt == title ? null : prompt, waiting, since, info.Headless, info.Pid);
+            now[info.SessionId] = new AgentTask("claude:" + info.SessionId, "Claude Code", title, prompt == title ? null : prompt, waiting, since, info.Headless, info.Pid, waiting ? Wants(info) : null);
         }
         foreach (var (id, task) in active)
             if (!now.ContainsKey(id) && infos.TryGetValue(id, out var info) && info.Status == "idle" && Alive(info.Pid, info.ProcStart))
@@ -199,6 +202,7 @@ internal sealed partial class ClaudeWatch
             foreach (string gone in files.Keys.Where(k => !listed.Contains(k)).ToList()) files.Remove(gone);
         }
         if (prompts.Count > 200) prompts.Clear();
+        if (wants.Count > 200) wants.Clear();
         if (alive.Count > 200) alive.Clear();
         return now.Values.ToList();
     }
@@ -253,20 +257,100 @@ internal sealed partial class ClaudeWatch
     private string? Prompt(Info info, DateTime since)
     {
         string key = info.SessionId + "|" + since.Ticks;
-        if (prompts.TryGetValue(key, out var known)) return known;
+        if (prompts.TryGetValue(key, out var known) && known.length is null) return known.words;
+        // The first prompt can land a little after the session turns busy. Retry for a while,
+        // but don't read the same quarter megabyte on every look while waiting for it.
+        var file = new FileInfo(Transcript(info));
+        long length = file.Exists ? file.Length : 0;
+        DateTime written = file.Exists ? file.LastWriteTimeUtc : default;
         string? found = null;
+        if (length > 0 && (known.length != length || known.written != written)
+            && !FromEnd(file, LastPrompt, out found)) return null;
+        bool done = found is not null || DateTime.Now - since > TimeSpan.FromSeconds(15);
+        prompts[key] = (done ? null : length, written, found);
+        return found;
+    }
+
+    /// What a waiting session asks for, read again only once its transcript has grown: the call can be written a moment
+    /// after the wait began, and one question can follow another within it.
+    private string? Wants(Info info)
+    {
+        var file = new FileInfo(Transcript(info));
+        long length = file.Exists ? file.Length : 0;
+        if (wants.TryGetValue(info.SessionId, out var known) && known.read == length) return known.words;
+        if (!FromEnd(file, WaitingCall, out var words)) return null;
+        wants[info.SessionId] = (length, words);
+        return words;
+    }
+
+    private static string Transcript(Info info) => Path.Combine(info.Home, "projects", NotSlug().Replace(info.Cwd ?? "", "-"), info.SessionId + ".jsonl");
+
+    /// What `find` makes of the end of the session's transcript; null when there is none to read.
+    private static bool FromEnd(FileInfo file, Func<string, string?> find, out string? words)
+    {
+        words = null;
         try
         {
-            string file = Path.Combine(info.Home, "projects", NotSlug().Replace(info.Cwd ?? "", "-"), info.SessionId + ".jsonl");
-            if (File.Exists(file)) found = LastPrompt(Tail(file, 256 * 1024));
+            if (file.Exists) words = find(Tail(file.FullName, 256 * 1024));
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            found = null;
+            return false;
         }
-        // not written yet at the very start of a turn: asked again on the next looks, for a little while
-        if (found is not null || DateTime.Now - since > TimeSpan.FromSeconds(15)) prompts[key] = found;
-        return found;
+    }
+
+    /// The newest answer's call that has no result yet, in WaitWords' words. Of several it is the first, as calls that need
+    /// a yes run one after another in the order they were made, and the others are counted: one that was allowed and still
+    /// runs has no result either.
+    internal static string? WaitingCall(string jsonl)
+    {
+        var answered = new HashSet<string>();
+        string? words = null, answer = null; // `answer`: the newest one's id
+        bool called = false; // a call of it was passed
+        int open = 0;
+        var lines = jsonl.Split('\n');
+        for (int i = lines.Length - 1; i >= 0; i--)
+        {
+            string line = lines[i];
+            bool user = line.Contains("\"type\":\"user\"", StringComparison.Ordinal);
+            if (!user && !line.Contains("\"tool_use\"", StringComparison.Ordinal)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var r = doc.RootElement;
+                if (Bool(r, "isSidechain") || !r.TryGetProperty("message", out var m) || m.ValueKind != JsonValueKind.Object || !m.TryGetProperty("content", out var c)) continue;
+                if (Str(r, "type") == "user")
+                {
+                    // the results of an answer's first calls can stand between its later ones
+                    bool result = false;
+                    if (c.ValueKind == JsonValueKind.Array)
+                        foreach (var b in c.EnumerateArray())
+                            if (Str(b, "tool_use_id") is { } done)
+                            {
+                                answered.Add(done);
+                                result = true;
+                            }
+                    if (!result && !Bool(r, "isMeta")) break; // typed words: the calls before them are over
+                    continue;
+                }
+                if (c.ValueKind != JsonValueKind.Array) continue;
+                if (called && Str(m, "id") != answer) break; // an answer before the newest
+                foreach (var b in c.EnumerateArray().Reverse())
+                {
+                    if (Str(b, "type") != "tool_use" || Str(b, "id") is not { } id || Str(b, "name") is not { } tool) continue;
+                    (called, answer) = (true, Str(m, "id"));
+                    if (answered.Contains(id)) continue;
+                    words = WaitWords.OfClaude(tool, b.TryGetProperty("input", out var input) ? input : default); // none for a call that doesn't tell
+                    open++;
+                }
+            }
+            catch (JsonException)
+            {
+                /* a line cut by the tail */
+            }
+        }
+        return words is not null && open > 1 ? Tr($"{words} 외 {open - 1}개", $"{words} and {open - 1} more") : words;
     }
 
     /// The newest prompt in transcript lines: Claude Code's own `last-prompt` note, or a typed user line (not a tool
@@ -307,9 +391,9 @@ internal sealed partial class ClaudeWatch
     private static string Tail(string file, int bytes)
     {
         using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        long start = Math.Max(0, fs.Length - bytes);
+        long length = fs.Length, start = Math.Max(0, length - bytes);
         fs.Seek(start, SeekOrigin.Begin);
-        return PooledBytes.Utf8(fs, (int)(fs.Length - start));
+        return PooledBytes.Utf8(fs, (int)(length - start));
     }
 
     private static string? Str(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

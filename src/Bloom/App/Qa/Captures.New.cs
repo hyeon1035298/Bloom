@@ -89,8 +89,6 @@ internal static partial class Captures
             Theme.Apply(theme);
             var ob = new OnboardingWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false };
             ob.Show();
-            ob.Go("browser");
-            await Cap(ob, theme + "-n1-browser");
             ob.Go("home");
             await Cap(ob, theme + "-n2-tools");
             if (theme == "dark")
@@ -201,10 +199,11 @@ internal static partial class Captures
     private static async Task V11Screens(Host host, Launcher w, string dir)
     {
         var log = new System.Text.StringBuilder();
-        foreach (string line in new[] { "10분 타이머", "타이머 1시간 30분", "timer 5m", "30분 뒤 빨래 확인", "15:30 회의 알림", "오후 3시 반에 전화 알려줘", "내일 9시 업로드 리마인더", "10분", "3시", "remind me in 20 min to stretch", "25분 집중 타이머", "블렌더 10분 튜토리얼" })
+        foreach (string line in new[] { "10분 타이머", "타이머 1시간 30분", "timer 5m", "30분 뒤 빨래 확인", "15:30 회의 알림", "오후 3시 반에 전화 알려줘", "내일 9시 업로드 리마인더", "10분", "3시", "remind me in 20 min to stretch", "25분 집중 타이머", "블렌더 10분 튜토리얼",
+            "금요일 오후 3시 회의 알림", "모레 9시 병원 알림", "12월 30일 3시 미팅 알림", "1월 5일 오전 10시 건강검진 알림", "3일 뒤 9시 치과 알림", "다음 주 화요일 저녁 7시 회식 알림", "next monday at 9am report", "금요일 회의 알림", "오늘 0시 알림", "금요일 3시 회의" })
         {
             var a = TimeParse.Read(line);
-            log.AppendLine(a is null ? $"{line} → (none)" : $"{line} → {a.Kind} · {a.Label} · {(a.Length is { } l ? Timers.DurationText(l) : "-")} · {Timers.WhenText(a.Due)}");
+            log.AppendLine(a is null ? $"{line} → (none)" : $"{line} → {a.Kind} · {a.Label} · {(a.Length is { } l ? Timers.DurationText(l) : "-")} · {Timers.WhenText(a.Due)}{(a.Passed ? " · passed" : "")}");
         }
         foreach (string c in new[] { "#ff5a8a", "ff5a8a", "#f5a", "rgb(47, 114, 214)", "hsl(342, 100%, 68%)", "123456", "#12345" })
             log.AppendLine($"{c} → {(ColorBook.Parse(c) is { } col ? ColorBook.Hex(col) + " " + ColorBook.Name(col) : "(none)")}");
@@ -375,7 +374,7 @@ internal static partial class Captures
         sw.Close();
     }
 
-    /// `--qa-set v8`: the footer's 홈 편집 button, edit mode (tools + "+ 블록 추가"), then back.
+    /// `--qa-set v8`: the footer's 홈 편집 button, edit mode (the tools and the drawer), then back.
     private static async Task V8Screens(Host host, Launcher w, string dir)
     {
         Settings.Current.Home = null;
@@ -397,10 +396,11 @@ internal static partial class Captures
         sw.Show();
         sw.Page("launcher");
         await Task.Delay(350);
-        await sw.Dispatcher.InvokeAsync(() => sw.Capture(Path.Combine(dir, "dark-e04-settings-home-grips.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-        sw.DragHomeForQa("week", 0); // "이번 주" dropped before the first block
+        await sw.Dispatcher.InvokeAsync(() => sw.Capture(Path.Combine(dir, "dark-e04-settings-home.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Home.Drop("week", null, Home.Order()[0].Key, 0, 1); // "이번 주" before the first block: the lists follow the home's order
+        sw.Refresh();
         await Task.Delay(350);
-        await sw.Dispatcher.InvokeAsync(() => sw.Capture(Path.Combine(dir, "dark-e05-settings-home-dropped.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        await sw.Dispatcher.InvokeAsync(() => sw.Capture(Path.Combine(dir, "dark-e05-settings-home-moved.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         sw.Close();
         File.WriteAllText(Path.Combine(dir, "order.txt"), string.Join(", ", Home.Order().Select(x => x.Key + (x.On ? "" : "(off)"))));
         Settings.Current.Home = null;
@@ -464,9 +464,9 @@ internal static partial class Captures
         Home.Set("clipboard", true);
         Home.Set("threads", true);
         Home.Set("commands", false);
-        Home.Move("week", -1);
-        Home.Move("week", -1); // week first
-        Home.Move("usage", 1); // usage under the favorites
+        Home.Step("week", -1, 1, null);
+        Home.Step("week", -1, 1, null); // week first
+        Home.Step("usage", 1, 1, null); // usage under the favorites
         sw.Page("launcher");
         await Task.Delay(350);
         await sw.Dispatcher.InvokeAsync(() => sw.Capture(Path.Combine(dir, "dark-x03-settings-home-changed.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
@@ -476,13 +476,13 @@ internal static partial class Captures
         await Snap(w, dir, "dark-x05-home-changed-scrolled");
         Settings.Current.Home = null;
         int n = host.Engine.MakePictureIcons();
-        Launcher.ShowHomeToolsForQa = true;
+        w.ToggleHomeEdit();
         foreach (string theme in new[] { "dark", "light" })
         {
             Theme.Apply(theme);
             await Shot(w, dir, $"{theme}-x06-home-pictures-{n}-tools", Mode.Root, "", 900);
         }
-        Launcher.ShowHomeToolsForQa = false;
+        w.ToggleHomeEdit();
         Favorites.ClearMono();
     }
 
@@ -705,18 +705,31 @@ internal static partial class Captures
         }
     }
 
+    /// Restoring a private copy as ordinary text would make it eligible for history and sync. Leave it in place.
+    internal static bool CanProbePaste(Clip.ClipboardHistory clipboard, out string? saved)
+    {
+        saved = null;
+        if (Demo.On) return false;
+        try
+        {
+            saved = clipboard.TextNow(out bool secret, allowPrivate: false);
+            return !secret;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+    }
+
     /// `--qa-paste <txt>`: a text box of our own on the given monitor, an entry pasted into it the way
     /// Enter does (clipboard + Ctrl+V), the box's text written out. The user's clipboard text comes back after.
     public static async Task Paste(Host host, string file, int display)
     {
-        string? saved = null;
-        try
+        if (!CanProbePaste(host.Clipboard, out string? saved))
         {
-            saved = Clipboard.ContainsText() ? Clipboard.GetText() : null;
-        }
-        catch
-        {
-            /* busy: nothing to give back */
+            File.WriteAllText(file, "paste skipped: clipboard private or unavailable");
+            host.Quit();
+            return;
         }
         var box = new System.Windows.Controls.TextBox { FontSize = 16, AcceptsReturn = true };
         var win = new Window { Title = "Bloom paste test", Width = 420, Height = 160, Content = box, WindowStartupLocation = WindowStartupLocation.Manual, Topmost = true, ShowActivated = false };

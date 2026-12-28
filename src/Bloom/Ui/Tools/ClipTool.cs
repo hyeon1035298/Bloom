@@ -16,10 +16,11 @@ namespace Bloom.Ui;
 internal sealed class ClipTool : ITool
 {
     private readonly Host host;
-    private readonly Grid view = new();
+    private readonly FrameworkElement view;
     private readonly StackPanel list = new() { Margin = new Thickness(8, 4, 8, 8) };
     private readonly TextBox search;
     private readonly TextBlock note;
+    private readonly SmoothBorder newSnippet;
     private DateTime filled; // when the list's times were written
 
     public string Key => "clipboard";
@@ -32,25 +33,47 @@ internal sealed class ClipTool : ITool
     public ClipTool(Host host)
     {
         this.host = host;
-        view.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        view.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        view.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var (field, box) = ToolUi.Field(Tr("클립보드 기록 찾기", "Search clipboard history"));
         search = box;
-        field.Margin = new Thickness(12, 10, 12, 2);
-        view.Children.Add(field);
-        note = Theme.T(Tr("누르면 다시 복사됩니다", "Click to copy again"), 11.5, Theme.P.TextFaint);
-        note.Margin = new Thickness(16, 4, 16, 2);
-        Grid.SetRow(note, 1);
-        view.Children.Add(note);
-        var scroll = ToolUi.Scroll(list);
-        Grid.SetRow(scroll, 2);
-        view.Children.Add(scroll);
+        var find = new DockPanel { Margin = new Thickness(12, 10, 12, 2) };
+        var all = ToolUi.TextButton(Tr("모두 보기", "Show all"), ShowAll, quiet: true);
+        all.Margin = new Thickness(ActionButton.Gap, 0, 0, 0);
+        DockPanel.SetDock(all, Dock.Right);
+        find.Children.Add(all);
+        find.Children.Add(field);
+        var tools = new DockPanel { Margin = new Thickness(16, 4, 12, 2) };
+        newSnippet = ToolUi.TextButton(Tr("새 상용구", "New snippet"), NewSnippet, quiet: true);
+        DockPanel.SetDock(newSnippet, Dock.Right);
+        tools.Children.Add(newSnippet);
+        note = Theme.T(Tr("누르면 다시 복사됩니다", "Click to copy again"), 12.5, Theme.P.TextFaint);
+        note.VerticalAlignment = VerticalAlignment.Center;
+        tools.Children.Add(note);
+        var controls = new StackPanel { Children = { find, tools } };
+        view = ToolUi.WithList(controls, ToolUi.Scroll(list));
         search.TextChanged += (_, _) => Fill();
         // shown again (a docked tool hides with the launcher): "5분 전" counted from now
         ToolUi.AgoWhenShown(view, () => filled, Fill);
         host.Clipboard.Changed += OnChanged;
+        UserCommands.Changed += ShowSnippetStep;
+        ShowSnippetStep();
         Fill();
+    }
+
+    private void ShowSnippetStep() => newSnippet.Visibility = Engine.SnippetCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void ShowAll() => Open(Launcher.ClipHistoryTab, search.Text);
+
+    private void NewSnippet()
+    {
+        Open(Launcher.ClipSnippetsTab, "");
+        host.Window.StartForm(host.Engine.CommandForm("snippet", null, null));
+    }
+
+    private void Open(string tab, string text)
+    {
+        host.Window.PickClipTab(tab, allKinds: true);
+        host.OpenView(Mode.Clipboard, text);
+        if (!host.Window.IsActive) Native.Unattended.Activate(host.Window);
     }
 
     private void OnChanged() => view.Dispatcher.BeginInvoke(Fill);
@@ -82,16 +105,17 @@ internal sealed class ClipTool : ITool
         foreach (var e in items)
         {
             var g = new StackPanel();
-            var main = Theme.T(Text(e), 13, Theme.P.Text, Theme.Medium);
+            var main = ToolWords.Name(Text(e));
             g.Children.Add(main);
-            var sub = Theme.T(ToolUi.Ago(e.CopiedAt) + (e.Source is { Length: > 0 } s ? " · " + s : ""), 11.5, Theme.P.TextFaint);
-            sub.Margin = new Thickness(0, 2, 0, 0);
-            g.Children.Add(sub);
+            g.Children.Add(ToolWords.Detail(ToolUi.Ago(e.CopiedAt) + (e.Source is { Length: > 0 } s ? ", " + s : "")));
             var entry = e;
-            list.Children.Add(ToolUi.Row(g, () =>
+            var row = ToolUi.Row(g, () =>
             {
-                note.Text = host.Clipboard.Put(entry) ? Tr("복사 완료 · 붙여넣기 가능", "Copied · Ready to paste") : Tr("복사 실패 · 다시 시도하세요", "Copy failed · Please try again");
-            }));
+                note.Text = host.Clipboard.Put(entry) ? Tr("복사 완료, 붙여넣기 가능", "Copied, ready to paste") : Tr("복사하지 못했습니다. 다시 시도하세요", "Copy failed. Try again");
+                Announcements.Say(note, note.Text, "clipboard");
+            }, main.Text);
+            RowDragOut.Attach(row, () => new ResultItem { Data = entry }); // files and pictures; words stay
+            list.Children.Add(row);
         }
     }
 
@@ -109,5 +133,9 @@ internal sealed class ClipTool : ITool
         Keyboard.Focus(search);
     }, DispatcherPriority.Input);
 
-    public void Closed() => host.Clipboard.Changed -= OnChanged;
+    public void Closed()
+    {
+        host.Clipboard.Changed -= OnChanged;
+        UserCommands.Changed -= ShowSnippetStep;
+    }
 }

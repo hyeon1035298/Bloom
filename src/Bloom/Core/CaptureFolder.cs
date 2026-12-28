@@ -8,9 +8,13 @@ namespace Bloom.Core;
 internal static class CaptureFolder
 {
     /// The folder picked in the settings while 캡처 바로 저장 is on; else (and until one is picked) the Screenshots folder.
-    public static string Current => Of(Settings.Current.CaptureQuickSave, Settings.Current.CaptureFolder, Paths.Screenshots);
+    public static string Current => Of(Settings.Current.CaptureQuickSave, Settings.Current.CaptureFolder);
 
-    internal static string Of(bool quickSave, string? picked, string screenshots) => quickSave && !string.IsNullOrWhiteSpace(picked) ? picked : screenshots;
+    internal static string Of(bool quickSave, string? picked, string? screenshots = null)
+    {
+        string dir = quickSave && !string.IsNullOrWhiteSpace(picked) ? picked : screenshots ?? Paths.Screenshots;
+        return Path.IsPathFullyQualified(dir) ? dir : "";
+    }
 
     /// "Bloom <date> <time>.png".
     public static string FileName(DateTime at) => "Bloom " + at.ToString("yyyy-MM-dd HHmmss", CultureInfo.InvariantCulture) + ".png";

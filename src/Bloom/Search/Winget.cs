@@ -63,7 +63,24 @@ internal static class Winget
 
     private static readonly System.Text.RegularExpressions.Regex PlainArg = new(@"^[A-Za-z0-9._+\-]+$");
 
-    private static async Task<(int code, string output)> Run(string exe, string[] args, CancellationToken stop)
+    internal static async Task<(int code, string output)> Run(string exe, string[] args, CancellationToken stop)
+    {
+        stop.ThrowIfCancellationRequested();
+        try
+        {
+            return await Execute(exe, args, stop);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            stop.ThrowIfCancellationRequested();
+            // An alias that was present need not still launch. Both the search and the
+            // install must leave their busy state and allow another attempt.
+            Core.Log.Error("winget", e);
+            return (-1, e.Message);
+        }
+    }
+
+    private static async Task<(int code, string output)> Execute(string exe, string[] args, CancellationToken stop)
     {
         var psi = new ProcessStartInfo(exe)
         {
@@ -77,25 +94,8 @@ internal static class Winget
         foreach (string a in args) psi.ArgumentList.Add(a);
         using var p = Bloom.Ai.ChildProcess.Spawn(psi);
         if (p is null) return (-1, "");
-        var read = p.StandardOutput.ReadToEndAsync(stop);
-        _ = p.StandardError.ReadToEndAsync(stop); // drained so a full pipe never stalls winget
-        try
-        {
-            await p.WaitForExitAsync(stop);
-            return (p.ExitCode, await read);
-        }
-        catch (OperationCanceledException)
-        {
-            try
-            {
-                p.Kill(true); // a search the user typed past
-            }
-            catch (InvalidOperationException)
-            {
-                // it ended by itself
-            }
-            throw;
-        }
+        var (code, output, _) = await CommandOutput.ReadAsync(p, stop);
+        return (code, output);
     }
 
     /// winget's table: a header, a line of dashes, then one package a line. The header's words mark where each column

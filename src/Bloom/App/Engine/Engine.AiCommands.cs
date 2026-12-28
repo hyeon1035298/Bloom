@@ -21,7 +21,7 @@ internal sealed partial class Engine
         f.Fields.Add(new FormField
         {
             Label = Tr("입력", "Input"),
-            Hint = Tr("선택 · 클립보드 · 없음 — Enter만 누르면 선택한 글", "Selection · Clipboard · None — Press Enter for selected text"),
+            Hint = Tr("선택한 글, 클립보드, 입력 없음", "Selected text, Clipboard, No Input"),
             Value = edit is null ? "" : AiInput.Name(edit.Input),
             Check = v => AiInput.Parse(v) is { } input ? (input, null) : (null, Tr("선택, 클립보드, 없음 중에서 입력하세요", "Enter one of: Selection, Clipboard, or None")),
         });
@@ -32,7 +32,7 @@ internal sealed partial class Engine
     private static FormField ScheduleField(string? every, Func<string> input) => new()
     {
         Label = Tr("주기", "Schedule"),
-        Hint = Tr("주기 (선택) — 예) 30분, 2시간, 3일, 매일 09:00 · 입력이 ‘없음’일 때만", "Schedule (optional) — e.g. 30m, 2h, 3d, daily 09:00 · Only when input is 'None'"),
+        Hint = Tr("입력 없음일 때만, 예) 30분, 매일 09:00", "No Input only, e.g. 30m, daily 09:00"),
         Value = every is null ? "" : AiSchedule.Name(every),
         Optional = true,
         Check = v =>
@@ -56,9 +56,9 @@ internal sealed partial class Engine
     /// "다음 실행 14:30" / "다음 실행 11월 8일 09:00".
     private static string NextRunText(UserCommand c)
     {
-        if (c.Every is null || AiSchedule.Next(c.Every, DateTimeOffset.FromUnixTimeMilliseconds(c.LastRun).LocalDateTime) is not { } next) return "";
-        if (next < DateTime.Now) next = DateTime.Now;
-        string when = When(next);
+        if (c.Every is null || AiSchedule.Next(c.Every, c.LastRun) is not { } next) return "";
+        var now = DateTimeOffset.UtcNow;
+        string when = When((next < now ? now : next).LocalDateTime);
         return Tr($"다음 실행 {when}", $"Next run {when}");
     }
 
@@ -71,6 +71,7 @@ internal sealed partial class Engine
             {
                 Title = c.Every is null ? Tr("주기 정하기", "Set schedule") : Tr("주기 바꾸기", "Change schedule"),
                 Glyph = G.Clock,
+                Group = ActionGroup.Item,
                 StayOpen = true,
                 Run = () => host.Window.StartForm(ScheduleForm(c)),
             });
@@ -79,13 +80,14 @@ internal sealed partial class Engine
             {
                 Title = Tr("주기 실행 켜기", "Enable scheduled run"),
                 Glyph = G.Clock,
+                Group = ActionGroup.Item,
                 StayOpen = true,
                 Run = () =>
                 {
                     c.Paused = false;
                     c.LastRun = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); // the first run is one interval on
                     UserCommands.Upsert(c);
-                    host.Window.ShowToast(AiSchedule.Name(c.Every!) + " · " + NextRunText(c));
+                    host.Window.ShowToast(AiSchedule.Name(c.Every!) + ", " + NextRunText(c));
                 },
             });
         if (c.Every is not null)
@@ -93,6 +95,7 @@ internal sealed partial class Engine
             {
                 Title = Tr("주기 실행 끄기", "Disable scheduled run"),
                 Glyph = G.Stop,
+                Group = ActionGroup.Item,
                 StayOpen = true,
                 Run = () =>
                 {
@@ -117,7 +120,7 @@ internal sealed partial class Engine
             c.LastRun = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             UserCommands.Upsert(c);
             host.Window.Go(Mode.Commands);
-            host.Window.ShowToast(c.Every is null ? Tr("주기 실행 끔", "Scheduled run disabled") : AiSchedule.Name(c.Every) + " · " + NextRunText(c));
+            host.Window.ShowToast(c.Every is null ? Tr("주기 실행 끔", "Scheduled run disabled") : AiSchedule.Name(c.Every) + ", " + NextRunText(c));
         };
         return f;
     }

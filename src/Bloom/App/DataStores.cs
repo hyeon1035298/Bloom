@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Bloom.Core;
+using Bloom.Music;
 using Bloom.Search;
 using Store = (string File, System.Action? Load, System.Action? Flush, bool Travels);
 
@@ -13,9 +14,10 @@ internal static class DataStores
 {
     public static readonly IReadOnlyList<Store> All =
     [
-        ("settings.json", Settings.Load, Settings.Flush, true),
-        ("usage.json", Usage.Load, Usage.Flush, false),
-        ("learned.json", QueryMemory.Load, QueryMemory.Flush, false),
+        ("settings.json", ReloadSettings, Settings.Flush, true),
+        (HomeBook.File, HomeBook.Reload, HomeBook.Flush, true),
+        ("usage.json", Usage.Load, Usage.Flush, true),
+        ("learned.json", QueryMemory.Load, QueryMemory.Flush, true),
         ("favorites.json", Favorites.Load, Favorites.Flush, true),
         ("names.json", AppNames.Load, AppNames.Flush, true),
         ("hidden.json", HiddenResults.Load, HiddenResults.Flush, true),
@@ -23,8 +25,8 @@ internal static class DataStores
         ("usercommands.json", UserCommands.Load, UserCommands.Flush, true),
         ("rates.json", Rates.Load, null, false), // a cache in the local folder, written when the rates are fetched
         ("notices.json", null, NoticeLog.Flush, false), // read the first time it is asked for
-        ("timers.json", Timers.Load, Timers.Flush, false),
-        ("notes.json", Notes.Load, Notes.Flush, false),
+        ("timers.json", Timers.Load, Timers.Flush, true),
+        ("notes.json", Notes.Load, Notes.Flush, true),
         ("colors.json", ColorBook.Load, ColorBook.Flush, true),
     ];
 
@@ -33,4 +35,15 @@ internal static class DataStores
 
     /// What a settings file brings, the settings first.
     public static IEnumerable<Store> Travelling => All.Where(s => s.Travels);
+
+    // Import and restore replace the settings without going through the player's controls.
+    private static void ReloadSettings()
+    {
+        var before = Settings.Current;
+        Settings.Load();
+        var now = Settings.Current;
+        if (PlayerWays.Of(before.PlayerMode) != MusicPlayer.Way ||
+            MusicPlayer.Way == PlayerWays.Jriver && (before.JriverAddress != now.JriverAddress || before.JriverUser != now.JriverUser))
+            MusicPlayer.ModeChanged(pollWhenHidden: false);
+    }
 }

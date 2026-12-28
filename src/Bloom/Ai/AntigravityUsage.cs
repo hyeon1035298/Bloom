@@ -14,8 +14,6 @@ namespace Bloom.Ai;
 /// counts against quota, and Bloom never reads credentials or OS keyrings directly.
 internal static class AntigravityUsage
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
-
     /// The model rows of Antigravity's other group (Claude and GPT models share one quota): the card's page of them.
     public const string ThirdPartyModel = "Claude/GPT";
 
@@ -80,20 +78,21 @@ internal static class AntigravityUsage
         psi.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true";
     }
 
-    /// One look at the signed-in Antigravity CLI account; null when not signed in, failed, or no Gemini quota reported.
-    public static async Task<UsageAccount?> Ask(string cli, AiAccount account)
+    /// One look at the signed-in Antigravity CLI account. A third-party bucket alone is not a Gemini allowance.
+    public static async Task<UsageLookup> Ask(string cli, AiAccount account)
     {
         _ = account;
         var psi = OneShot.Psi(cli);
         CleanEnvironment(psi);
         psi.ArgumentList.Add("usage");
         psi.ArgumentList.Add("--json");
-        var (code, output, error) = await OneShot.RunCli(psi, "", CancellationToken.None, Timeout);
+        var (code, output, error) = await OneShot.RunCli(psi, "", CancellationToken.None);
         var limits = Parse(output);
         if (code == 0 && limits.Exists(l => l.Model is null))
-            return new UsageAccount("Gemini", null, limits, DateTime.Now);
-        Log.Write("ai usage: antigravity — " + OneShot.Short((error + " " + output).Trim()));
-        return null;
+            return new UsageLookup(new UsageAccount("Gemini", null, limits, DateTime.Now));
+        var missed = UsageLookup.Failed(error + " " + output);
+        Log.Write($"ai usage: antigravity gave no limits (exit {code}, signed out {missed.SignedOut}, timeout {error == AiErrors.TimedOut})");
+        return missed;
     }
 
     /// Parses `agy usage --json` output into Bloom's limits: Gemini's 5-hour session and weekly limit, then each
@@ -120,7 +119,8 @@ internal static class AntigravityUsage
             {
                 if (g.ValueKind == JsonValueKind.Object && g.TryGetProperty("buckets", out var b) && b.ValueKind == JsonValueKind.Array && b.GetArrayLength() > 0)
                 {
-                    if (firstWithBuckets < 0) firstWithBuckets = index;
+                    // Older versions can leave the primary group unnamed. The Claude/GPT pool is never it.
+                    if (firstWithBuckets < 0 && !IsThirdParty(g, b)) firstWithBuckets = index;
                     if (IsPrimaryGroup(g, b))
                     {
                         primaryIndex = index;
@@ -206,6 +206,15 @@ internal static class AntigravityUsage
         return false;
     }
 
+    private static bool IsThirdParty(JsonElement group, JsonElement buckets)
+    {
+        string name = ApiJson.Str(group, "name");
+        if (name.Contains("claude", StringComparison.OrdinalIgnoreCase) || name.Contains("gpt", StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (var bucket in buckets.EnumerateArray())
+            if (ApiJson.Str(bucket, "id").StartsWith("3p-", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     private static bool TryBucket(JsonElement b, out string id, out string window, out double used, out DateTime? resets)
     {
         id = "";
@@ -213,7 +222,7 @@ internal static class AntigravityUsage
         used = 0;
         resets = null;
         if (b.ValueKind != JsonValueKind.Object) return false;
-        if (!b.TryGetProperty("remaining_fraction", out var frac) || frac.ValueKind != JsonValueKind.Number || !frac.TryGetDouble(out double remaining))
+        if (!b.TryGetProperty("remaining_fraction", out var frac) || frac.ValueKind != JsonValueKind.Number || !frac.TryGetDouble(out double remaining) || !double.IsFinite(remaining))
             return false;
         id = b.TryGetProperty("id", out var idProp) && idProp.ValueKind == JsonValueKind.String ? idProp.GetString() ?? "" : "";
         window = b.TryGetProperty("window", out var wProp) && wProp.ValueKind == JsonValueKind.String ? wProp.GetString() ?? "" : "";

@@ -51,7 +51,8 @@ def main():
             frames.append(Image.blend(a, b, i / STEPS))
             ms.append(step)
     out.parent.mkdir(parents=True, exist_ok=True)
-    frames[0].save(out, save_all=True, append_images=frames[1:], duration=ms, loop=0, quality=quality, method=6)
+    # every frame whole (kmax=1): stored as differences, a held picture keeps faint traces of the one before it
+    frames[0].save(out, save_all=True, append_images=frames[1:], duration=ms, loop=0, quality=quality, method=6, kmin=0, kmax=1)
     print(f"{out.name}: {len(frames)} frames, {sum(ms)} ms, {out.stat().st_size // 1024} KB")
 
 

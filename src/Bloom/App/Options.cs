@@ -39,6 +39,9 @@ internal sealed class Options
     public int MdBenchRounds = 5; // --qa-md-rounds <n>
     public bool AfterUnattended; // --unattended: started by an unattended run (Host.StartSuccessor) to reset or restart it
 
+    /// Without a separate data folder even a short probe or its successor would use the installed profile.
+    public bool MissingData => string.IsNullOrWhiteSpace(Data) && (Data is not null || Demo || Unattended);
+
     /// A run with no one in front of it: QA pictures (`--capture`, with `--demo` too), every `--qa-*` run and bench, and
     /// the Bloom one of them starts to reset or restart it (`--unattended`). Nothing of it is activated or takes the
     /// foreground (Native.Unattended). `--demo` alone is recorded by a person.
@@ -52,5 +55,7 @@ internal sealed class Options
 /// Host let the pixels go after an action (a full screen is 14 MB); Pixels() then reads them back from the PNG.
 internal sealed record LensShot(Ocr.ScreenRect Rect, byte[] Bgra, string Png, DateTime At)
 {
+    public bool Covered { get; init; }
+
     public byte[] Pixels() => Bgra.Length > 0 ? Bgra : Host.ReadLensPixels(this);
 }

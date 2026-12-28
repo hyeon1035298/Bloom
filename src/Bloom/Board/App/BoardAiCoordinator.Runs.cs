@@ -31,6 +31,7 @@ internal sealed partial class BoardAiCoordinator
         string? error = null;
         try
         {
+            run.Cancel.Token.ThrowIfCancellationRequested();
             var result = await runner.RunAsync(launch, e => OnEvent(run, e), run.Cancel.Token).ConfigureAwait(false);
             end = run.Cancel.IsCancellationRequested ? BoardAiRunState.Stopped : result.Ok ? BoardAiRunState.Done : BoardAiRunState.Failed;
             if (end == BoardAiRunState.Failed) error = result.Error ?? Tr("AI 작업을 마치지 못했습니다.", "The AI task could not finish.");
@@ -48,24 +49,27 @@ internal sealed partial class BoardAiCoordinator
         finally
         {
             run.Mcp?.Dispose(); // the turn's own board MCP ends with it, whatever ended the turn
+            run.Mcp = null;
         }
         Finish(run, end, error);
     }
 
     /// The card is brought up to date only while the board is open: a turn that outlives its board never opens it again
-    /// (ApplySystem and ReadOpen refuse a board that is not open).
+    /// (ApplySystem and ReadOpen refuse a board that is not open), and its card says how it ended once the board is open
+    /// (SettleCards).
     private void Finish(Run run, BoardAiRunState end, string? error)
     {
         lock (gate)
         {
             run.State = end;
             run.Error = error;
+            run.Drafts = null; // run history needs the result, not the streamed programs and their images
             if (active.TryGetValue(run.BoardId, out var current) && ReferenceEquals(current, run)) active.Remove(run.BoardId);
         }
         BoardManager.Raise(DraftChanged, run.BoardId); // DraftOf is null now: whatever the turn was still writing goes
         try
         {
-            UpdateCard(run, end, error);
+            UpdateCard(run);
         }
         catch (Exception e) when (e is KeyNotFoundException or ObjectDisposedException or IOException or UnauthorizedAccessException)
         {
@@ -77,31 +81,39 @@ internal sealed partial class BoardAiCoordinator
     }
 
     /// The card says how the turn ended and which cards it made; one the user deleted meanwhile stays deleted.
-    private void UpdateCard(Run run, BoardAiRunState end, string? error)
+    private void UpdateCard(Run run)
     {
-        var status = end == BoardAiRunState.Done ? AiTaskStatus.Done : AiTaskStatus.Failed;
+        if (!manager.IsOpen(run.BoardId)) return;
+        var ops = manager.ReadOpen(run.BoardId, s => s.Reducer.FindItem(run.TaskItemId) is { DeletedAt: null } ? EndOps(s.Ops, run.TaskItemId, run) : []);
+        if (ops.Length > 0) manager.ApplySystem(run.BoardId, ops);
+    }
+
+    /// A task card as the turn behind it left it when it ended; stopped when no `run` is known.
+    private static BoardOp[] EndOps(BoardOpFactory make, string card, Run? run)
+    {
+        BoardAiRunState end = run?.State ?? BoardAiRunState.Stopped;
         string summary = end switch
         {
             // the card draws its summary as plain words (here and in a shared board's page)
-            BoardAiRunState.Done => Clip(run.LastText is { } last ? MarkdownText.Plain(last) : Tr("완료했습니다.", "Done."), MaxCardSummary),
+            BoardAiRunState.Done => run?.Summary ?? Tr("완료했습니다.", "Done."),
             BoardAiRunState.Stopped => Tr("중지했습니다.", "Stopped."),
-            _ => Clip(error ?? "", MaxCardSummary),
+            _ => Clip(run?.Error ?? "", MaxCardSummary),
         };
-        var results = run.Results();
-        string id = run.TaskItemId;
-        if (!manager.IsOpen(run.BoardId)) return;
-        var ops = manager.ReadOpen(run.BoardId, s => s.Reducer.FindItem(id) is { DeletedAt: null }
-            ? new[] { s.Ops.SetField(id, "aiTask.status", status), s.Ops.SetField(id, "aiTask.summary", summary), s.Ops.SetField(id, "aiTask.resultItemIds", results) }
-            : []);
-        if (ops.Length > 0) manager.ApplySystem(run.BoardId, ops);
+        BoardOp[] ops =
+        [
+            make.SetField(card, "aiTask.status", end == BoardAiRunState.Done ? AiTaskStatus.Done : AiTaskStatus.Failed),
+            make.SetField(card, "aiTask.summary", summary),
+        ];
+        return run is null ? ops : [.. ops, make.SetField(card, "aiTask.resultItemIds", run.Results())];
     }
 
     private void OnEvent(Run run, BoardAiEvent e)
     {
-        if (run.Drafts.Apply(e)) BoardManager.Raise(DraftChanged, run.BoardId);
+        if (run.Cancel.IsCancellationRequested || run.Drafts is not { } drafts) return;
+        if (drafts.Apply(e)) BoardManager.Raise(DraftChanged, run.BoardId);
         if (e is BoardAiText text)
         {
-            run.LastText = text.Text;
+            run.Summary = Clip(MarkdownText.Plain(text.Text), MaxCardSummary);
             Append(run, AiAuthorId, "AI", text.Text, null);
         }
         // the status line only (the stream keeps answers and undo notices): a tool shows as soon as its call begins; the
@@ -144,22 +156,25 @@ internal sealed partial class BoardAiCoordinator
     /// Kept in ai\chat.jsonl (a long message in several, each within BoardChatLog.MaxTextLength) and told to the panel.
     private void Append(Run run, string authorId, string nick, string text, string? id)
     {
-        if (!manager.IsOpen(run.BoardId)) return;
+        if (run.Cancel.IsCancellationRequested) return;
         string dir;
         try
         {
-            dir = Path.Combine(manager.BoardDir(run.BoardId), AiChatFolder);
+            dir = Path.Combine(manager.ReadOpen(run.BoardId, s => s.Dir), AiChatFolder);
         }
         catch (Exception e) when (e is KeyNotFoundException or ObjectDisposedException)
         {
             return;
         }
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        int parts = Math.Max(1, (text.Length + BoardChatLog.MaxTextLength - 1) / BoardChatLog.MaxTextLength);
-        for (int i = 0; i < parts; i++)
+        for (int i = 0, start = 0; start < text.Length; i++)
         {
-            string piece = text.Substring(i * BoardChatLog.MaxTextLength, Math.Min(BoardChatLog.MaxTextLength, text.Length - (i * BoardChatLog.MaxTextLength)));
-            string messageId = id is null ? BoardOpFactory.NewId() : parts == 1 ? id : id + "-" + i.ToString(CultureInfo.InvariantCulture);
+            if (run.Cancel.IsCancellationRequested) return;
+            int end = start + Math.Min(BoardChatLog.MaxTextLength, text.Length - start);
+            if (end < text.Length && char.IsSurrogatePair(text, end - 1)) end--;
+            string piece = text[start..end];
+            start = end;
+            string messageId = id is null ? BoardOpFactory.NewId() : text.Length <= BoardChatLog.MaxTextLength ? id : id + "-" + i.ToString(CultureInfo.InvariantCulture);
             var message = BoardChatLog.Clean(new BoardChatMessage(messageId, authorId, nick, "host", piece, null, now));
             try
             {
@@ -277,7 +292,7 @@ internal sealed partial class BoardAiCoordinator
         public string TaskItemId { get; } = taskItemId;
 
         /// What the turn is writing right now (the reply so far and the live cards not yet answered).
-        public BoardAiDrafts Drafts { get; } = drafts;
+        public BoardAiDrafts? Drafts { get; set; } = drafts;
 
         public CancellationTokenSource Cancel { get; } = new();
 
@@ -290,7 +305,7 @@ internal sealed partial class BoardAiCoordinator
 
         public string? Error { get; set; }
 
-        public string? LastText { get; set; }
+        public string? Summary { get; set; }
 
         /// Tool calls whose badge went out when they began and whose whole message has not come yet (the runner's thread).
         public int BadgedStarts { get; set; }

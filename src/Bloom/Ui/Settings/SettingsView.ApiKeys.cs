@@ -15,7 +15,7 @@ internal sealed partial class SettingsView
 {
     private void ApiKeyRows(string filter)
     {
-        Header(Tr("API 키", "API Keys"));
+        Header(Tr("API 키", "API Keys"), Tr("이 PC에만 암호화해 저장하며 각 제공자에 보내는 요청에만 씁니다", "Encrypted and stored only on this PC, used only for requests to their provider"));
         var missing = new List<ApiProvider>();
         foreach (var p in ApiProviders.All)
         {
@@ -27,15 +27,14 @@ internal sealed partial class SettingsView
             int count = ApiCatalog.Models(p.Id).Count;
             string status = ApiCatalog.Refreshing(p.Id) ? Tr("모델 목록 불러오는 중…", "Loading model list…")
                 : ApiCatalog.Failure(p.Id) is { } failure ? failure.Split('\n')[0]
-                : Tr($"키 저장됨 · 모델 {count}개 · 이 PC에만 암호화 저장", $"Key saved · {count} models · Encrypted on this PC only");
-            var provider = p;
-            Add(p.Name, status, null, () => ApiKeyMenu(provider), null, filter);
+                : Tr($"키 저장됨, 모델 {count}개", $"Key saved, {count} models");
+            MenuRow(p.Name, status, null, [], end => OpenMenu(ApiKeyChoices(p), end), filter);
         }
         if (missing.Count == 0) return;
         // the providers with no key in one list: picking one asks for its key (ApiKeyWindow); their names find the line
         string sub = Tr($"키가 없는 제공자: {string.Join(", ", missing.Select(p => p.Name))}", $"Providers without a key: {string.Join(", ", missing.Select(p => p.Name))}");
         if (Record(Tr("API 키 추가…", "Add API Key…"), sub, filter)) return;
-        var dd = new Dropdown(missing.Select(p => (p.Id, p.Name, (string?)null)).ToArray(), Tr("제공자 고르기", "Choose Provider"));
+        var dd = new Dropdown(missing.Select(p => (p.Id, p.Name, (string?)null)).ToArray(), Tr("제공자 고르기", "Choose Provider"), onLine: true);
         dd.Picked += id =>
         {
             if (missing.Find(p => p.Id == id) is { } p) EnterApiKey(p);
@@ -45,38 +44,20 @@ internal sealed partial class SettingsView
         Add(Tr("API 키 추가…", "Add API Key…"), sub, dd, dd.Open, null, filter);
     }
 
-    /// No key yet: the key entry. Else: test (the model list asked again), another key, or no key.
-    private void ApiKeyMenu(ApiProvider p)
-    {
-        var owner = Window.GetWindow(this);
-        if (!ApiKeys.Has(p.Id))
-        {
-            EnterApiKey(p);
-            return;
-        }
-        switch (ConfirmWindow.Ask(owner, p.Name, Tr($"이 PC에만 암호화하여 저장된 키 · {p.Name}에 보내는 요청에만 사용", $"Key encrypted and stored only on this PC · Used only for requests to {p.Name}"),
-            (Tr("연결 테스트 · 모델 새로 고침", "Test Connection · Refresh Models"), MessageBoxResult.OK),
-            (Tr("키 바꾸기", "Change Key"), MessageBoxResult.Yes),
-            (Tr("키 삭제", "Delete Key"), MessageBoxResult.No),
-            (Tr("닫기", "Close"), MessageBoxResult.Cancel)))
-        {
-            case MessageBoxResult.OK:
-                _ = RefreshApiModels(p);
-                break;
-            case MessageBoxResult.Yes:
-                EnterApiKey(p);
-                break;
-            case MessageBoxResult.No:
-                if (ConfirmWindow.Ask(owner, Tr("키 삭제", "Delete Key"), Tr($"이 PC에서 {p.Name} API 키와 모델 목록을 삭제합니다.", $"Delete the {p.Name} API key and model list from this PC."),
-                    (Tr("삭제", "Delete"), MessageBoxResult.Yes), (Tr("취소", "Cancel"), MessageBoxResult.No)) != MessageBoxResult.Yes) break;
-                ApiCatalog.Forget(p.Id); // at once: a refresh under way publishes nothing
-                _ = RemoveApiKey(p);
-                break;
-        }
-    }
+    /// A stored key's menu: test it (the model list asked again), another key, or no key.
+    internal List<ActionItem> ApiKeyChoices(ApiProvider p) =>
+    [
+        new() { Title = Tr("연결 테스트와 모델 새로 고침", "Test connection and refresh models"), Run = () => _ = RefreshApiModels(p) },
+        new() { Title = Tr("키 바꾸기", "Change Key"), Run = () => EnterApiKey(p) },
+        new(),
+        new() { Title = Tr("키 삭제", "Delete Key"), Danger = true, Run = () => _ = RemoveApiKey(p) },
+    ];
 
     private async Task RemoveApiKey(ApiProvider p)
     {
+        if (ConfirmWindow.Ask(Window.GetWindow(this), Tr("키 삭제", "Delete Key"), Tr($"이 PC에서 {p.Name} API 키와 모델 목록을 삭제합니다.", $"Delete the {p.Name} API key and model list from this PC."),
+            (Tr("삭제", "Delete"), MessageBoxResult.Yes), (Tr("취소", "Cancel"), MessageBoxResult.No)) != MessageBoxResult.Yes) return;
+        ApiCatalog.Forget(p.Id); // at once: a refresh under way publishes nothing
         await ApiKeys.RemoveAsync(p.Id); // DPAPI and the file off the UI thread
         ApiBalances.Forget(p.Id); // its card on the home goes with it
         if (p.Balance != ApiBalanceWay.None) _ = AiUsage.RefreshBalances();

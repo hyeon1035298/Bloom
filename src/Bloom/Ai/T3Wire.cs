@@ -15,6 +15,9 @@ internal sealed record T3Row(string Id, string? ProjectId, string Title, string 
 {
     /// T3 has a turn of it going or about to (it reads on, and a send steers it).
     public bool Active => T3Wire.ActiveStatus(Status);
+
+    /// It waits for the user: an answer, or a yes to something it wants to do.
+    public bool Waits => Pending > 0 || Status == "waiting";
 }
 
 /// A project (folder) T3 keeps: its name, its folder, and the model new threads in it start with (null: T3's own).
@@ -24,6 +27,16 @@ internal sealed record T3Project(string Id, string Title, string? Root, string? 
 internal sealed record T3Item(int Position, string Id, string Type, string Status, string Text, string? Title, bool Truncated, int? NextTextOffset = null, string? RunId = null)
 {
     public bool Done => T3Wire.DoneStatus(Status);
+
+    /// When T3 last wrote it (UTC).
+    public DateTime? Updated { get; init; }
+
+    /// A command's line, and whether it has written anything yet.
+    public string? Command { get; init; }
+    public bool Wrote { get; init; }
+
+    /// A checkpoint's files (T3Mirror reads them once, off its text).
+    public ChangedFiles? Changed { get; init; }
 }
 
 /// A page of t3_thread_read: the thread as it is now, the items (in position order), the position to read on from,
@@ -83,7 +96,12 @@ internal static class T3Wire
             foreach (var i in list)
             {
                 if (i is not JsonObject o || Int(o["position"]) is not { } position || Str(o["itemId"]) is not { Length: > 0 } id) continue;
-                items.Add(new T3Item(position, id, Str(o["type"]) ?? "", Str(o["status"]) ?? "", Str(o["text"]) ?? "", Str(o["title"]), True(o["textTruncated"]), Int(o["nextTextOffset"]), Str(o["runId"])));
+                items.Add(new T3Item(position, id, Str(o["type"]) ?? "", Str(o["status"]) ?? "", Str(o["text"]) ?? "", Str(o["title"]), True(o["textTruncated"]), Int(o["nextTextOffset"]), Str(o["runId"]))
+                {
+                    Updated = Time(o["updatedAt"]),
+                    Command = Str(o["commandInput"]),
+                    Wrote = Str(o["commandOutput"]) is not null,
+                });
             }
         items.Sort((a, b) => a.Position.CompareTo(b.Position));
         HashSet<string>? stopped = null, failed = null;

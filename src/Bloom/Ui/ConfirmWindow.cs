@@ -1,70 +1,40 @@
 using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
+using Bloom.App;
 
 namespace Bloom.Ui;
 
-/// A question on Bloom's own surface whose buttons say what they do (초기화 · 취소, 데이터 삭제 · 데이터 유지 …) instead of
-/// 예 / 아니요: the title names the action, the text gives its consequence. The first choice is the accent one; Esc or
-/// the window's ✕ picks the last (취소 / 나중에). One choice makes it a plain notice (확인).
-/// The toned form gives each button its own look (a step that can't be undone in red) and names a default choice: it
-/// carries a ring without keyboard focus and Enter picks it.
-/// The form with content puts an element of the caller's (a list, links) between the text and the buttons.
-internal sealed class ConfirmWindow : Window
+/// Choices keep their result order even though the main step is drawn last. Esc and closing
+/// take the last result, Enter only a default the caller explicitly named.
+internal sealed class ConfirmWindow : SheetWindow
 {
     private MessageBoxResult result;
 
     private ConfirmWindow(Window? owner, string title, string text, (string label, MessageBoxResult value, ButtonTone tone)[] choices, int byDefault,
         FrameworkElement? below = null, double width = 0)
+        : base(owner, title, text, width)
     {
-        Title = title;
-        // the form with content is `width` wide inside the frame, as its surface was drawn; the others keep their 460 outside
-        if (width > 0) SizeToContent = SizeToContent.WidthAndHeight;
-        else
-        {
-            Width = 460;
-            SizeToContent = SizeToContent.Height;
-        }
-        ResizeMode = ResizeMode.NoResize;
-        if (owner is { IsVisible: true }) Owner = owner;
-        ShowInTaskbar = Owner is null; // a hidden owner isn't taken: the question then needs a taskbar button of its own to be found
-        WindowStartupLocation = Owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
-        UseLayoutRounding = true;
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-        Background = Theme.P.Solid;
-        Shots.TrackIcon(this);
         result = choices[^1].value;
-
-        var stack = new StackPanel { Margin = new Thickness(28, 22, 28, 20) };
-        stack.Children.Add(Theme.T(title, 17, Theme.P.Text, Theme.Semi));
-        var body = Theme.T(Core.Hangul.KeepAll(text), 13.5, Theme.P.TextDim, Theme.Regular, false); // Korean words stay whole when it wraps
-        body.TextWrapping = TextWrapping.Wrap;
-        body.Margin = new Thickness(0, 8, 0, 0);
-        stack.Children.Add(body);
-        if (below is not null) stack.Children.Add(below);
-        // under content the buttons come a little closer: its cards already part them from the text
-        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, below is null ? 20 : 12, 0, 0) };
+        if (below is not null) Body.Children.Add(below);
+        var steps = new SmoothBorder[choices.Length];
+        bool led = choices.Any(c => c.tone == ButtonTone.Accent); // one main step: what Enter takes beside it has a ring
         for (int i = 0; i < choices.Length; i++)
         {
             var value = choices[i].value;
-            var button = ActionButton.Make(choices[i].label, choices[i].tone, () =>
+            var tone = choices[i].tone;
+            bool ringed = i == byDefault && (tone == ButtonTone.Danger || led && tone != ButtonTone.Accent);
+            if (i == byDefault && !ringed) tone = ButtonTone.Accent;
+            var button = ActionButton.Step(choices[i].label, () =>
             {
                 result = value;
                 Close();
-            });
-            button.Margin = new Thickness(8, 6, 0, 0);
-            if (i == byDefault)
-            {
-                // the default's mark shows without keyboard focus (the buttons never take it)
-                button.BorderBrush = Theme.P.Text;
-                button.BorderThickness = new Thickness(1.5);
-            }
-            buttons.Children.Add(button);
+            }, tone);
+            if (tone == ButtonTone.Danger) ActionButton.RedWords(button);
+            if (ringed) ButtonLook.Ring(button, true);
+            steps[i] = button;
         }
-        stack.Children.Add(buttons);
-        Content = new Border { Background = Theme.P.Solid, Child = stack, Width = width > 0 ? width : double.NaN }; // one surface with the title bar (SolidCaption)
+        Actions(steps);
 
         PreviewKeyDown += (_, e) =>
         {
@@ -73,14 +43,13 @@ internal sealed class ConfirmWindow : Window
                 Close(); // the last choice stands
                 e.Handled = true;
             }
-            else if (e.Key == Key.Enter && byDefault >= 0)
+            else if (e.Key == Key.Enter && byDefault >= 0 && !TutorialParts.TakesEnter(Keyboard.FocusedElement))
             {
                 result = choices[byDefault].value;
                 Close();
                 e.Handled = true;
             }
         };
-        SourceInitialized += (_, _) => Shots.SolidCaption(this);
     }
 
     private static (string, MessageBoxResult, ButtonTone)[] Plain((string label, MessageBoxResult value)[] choices) =>
@@ -93,7 +62,8 @@ internal sealed class ConfirmWindow : Window
     public static MessageBoxResult Ask(Window? owner, string title, string text, params (string label, MessageBoxResult value)[] choices) =>
         new ConfirmWindow(owner, title, text, Plain(choices), -1).Wait();
 
-    /// As Ask, each button in its own tone; `byDefault` is the value Enter picks, its button ringed.
+    /// As Ask, each button in its own tone; `byDefault` is the value Enter picks: the main step, or ringed where it is
+    /// destructive or another is the main one.
     public static MessageBoxResult Ask(Window? owner, string title, string text, MessageBoxResult byDefault, params (string label, MessageBoxResult value, ButtonTone tone)[] choices) =>
         new ConfirmWindow(owner, title, text, choices, System.Array.FindIndex(choices, c => c.value == byDefault)).Wait();
 
@@ -102,19 +72,24 @@ internal sealed class ConfirmWindow : Window
         params (string label, MessageBoxResult value)[] choices) =>
         new ConfirmWindow(owner, title, text, Plain(choices), -1, below, width).Wait();
 
-    private MessageBoxResult Wait()
+    internal MessageBoxResult Wait()
     {
         if (QaAnswer is { } qa) return qa(this);
         ShowDialog();
         return result;
     }
 
-    /// The window unshown, for a QA capture (`--qa-set lang`).
-    public static Window ForQa(string title, string text, params (string label, MessageBoxResult value)[] choices) => new ConfirmWindow(null, title, text, Plain(choices), -1);
-
     /// The form with content, unshown, for a QA capture.
     internal static Window ForQa(string title, string text, FrameworkElement below, double width, params (string label, MessageBoxResult value)[] choices) =>
         new ConfirmWindow(null, title, text, Plain(choices), -1, below, width);
+
+    /// The second question when uninstalling. Only the explicit deletion choice can remove data.
+    internal static ConfirmWindow SavedData(Window? owner) => new(owner, Tr("저장된 데이터", "Saved Data"),
+        Tr("데이터를 삭제하면 AI 채팅, 설정, 즐겨찾기, 메모, 클립보드 기록이 영구 삭제되고, 추가한 AI 계정에서 먼저 로그아웃합니다. 유지하면 다시 설치한 뒤 그대로 사용할 수 있습니다.", "Deleting data permanently removes AI chats, settings, favorites, notes, and clipboard history, and signs out of added AI accounts first. Keeping data lets you continue where you left off if you reinstall.")
+            + (SetupPaths.AnyInstalled ? "\n\n" + Tr("데이터를 삭제하면 Bloom에서 설치한 AI 도구도 함께 삭제됩니다.", "Deleting data also removes AI tools installed from Bloom.") : ""),
+        [(Tr("데이터 유지", "Keep Data"), MessageBoxResult.No, ButtonTone.Accent),
+         (Tr("데이터 삭제", "Delete Data"), MessageBoxResult.Yes, ButtonTone.Danger),
+         (Tr("취소", "Cancel"), MessageBoxResult.Cancel, ButtonTone.Plain)], -1);
 
     /// A result to read and close (확인).
     public static void Tell(Window? owner, string title, string text) => Ask(owner, title, text, (Tr("확인", "OK"), MessageBoxResult.OK));

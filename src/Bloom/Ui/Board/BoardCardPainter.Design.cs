@@ -45,15 +45,24 @@ internal sealed partial class BoardCardPainter
             dc.Pop();
             return;
         }
-        var vision = filter switch
-        {
-            ImageFilter.ValueL => VisionFilter.ValueL,
-            ImageFilter.Protan => VisionFilter.Protanopia,
-            ImageFilter.Deutan => VisionFilter.Deuteranopia,
-            ImageFilter.Tritan => VisionFilter.Tritanopia,
-            _ => VisionFilter.Normal,
-        };
+        var vision = VisionOf(filter);
         dc.DrawImage(vision == VisionFilter.Normal ? source : Filtered(source, vision), at);
+    }
+
+    private static VisionFilter VisionOf(ImageFilter filter) => filter switch
+    {
+        ImageFilter.ValueL => VisionFilter.ValueL,
+        ImageFilter.Protan => VisionFilter.Protanopia,
+        ImageFilter.Deutan => VisionFilter.Deuteranopia,
+        ImageFilter.Tritan => VisionFilter.Tritanopia,
+        _ => VisionFilter.Normal,
+    };
+
+    /// `picture` in the colours the filter gives it (a turned one is turned by who draws it), made anew each time.
+    internal static BitmapSource Through(BitmapSource picture, ImageFilter filter)
+    {
+        var vision = VisionOf(filter);
+        return vision == VisionFilter.Normal ? picture : Seen(picture, vision) ?? picture;
     }
 
     /// The picture seen through `vision`; the picture itself when its pixels can't be read.
@@ -61,18 +70,18 @@ internal sealed partial class BoardCardPainter
     {
         var made = filtered.GetValue(source, static _ => new Dictionary<VisionFilter, ImageSource>());
         if (made.TryGetValue(vision, out var hit)) return hit;
-        var result = source;
-        if (source is BitmapSource bitmap)
-        {
-            double scale = Math.Min(1.0, FilterMaxSide / (double)Math.Max(1, Math.Max(bitmap.PixelWidth, bitmap.PixelHeight)));
-            if (ReadPixels(bitmap, scale) is { } p)
-            {
-                ColorVision.TransformPbgra32(p.Data, p.Data, p.Width, p.Height, p.Stride, vision);
-                result = ToBitmap(p.Data, p.Width, p.Height, p.Stride);
-            }
-        }
+        var result = (source is BitmapSource bitmap ? Seen(bitmap, vision) : null) ?? source;
         made[vision] = result;
         return result;
+    }
+
+    /// The picture's pixels seen through `vision`; null when they can't be read.
+    private static BitmapSource? Seen(BitmapSource bitmap, VisionFilter vision)
+    {
+        double scale = Math.Min(1.0, FilterMaxSide / (double)Math.Max(1, Math.Max(bitmap.PixelWidth, bitmap.PixelHeight)));
+        if (ReadPixels(bitmap, scale) is not { } p) return null;
+        ColorVision.TransformPbgra32(p.Data, p.Data, p.Width, p.Height, p.Stride, vision);
+        return ToBitmap(p.Data, p.Width, p.Height, p.Stride);
     }
 
     private static Pixels? ReadPixels(BitmapSource source, double scale)
@@ -102,100 +111,78 @@ internal sealed partial class BoardCardPainter
     }
 
     // ── colour token ────────────────────────────────────────────────────────────────────────────
+    /// The colours as one band with a label under each as far as they fit, and the contrast pair under them where the
+    /// band stays tall enough: a seed's steps, or the colours taken from a frame or a selection as they are.
     private void DrawColorToken(in CardPaint p, Rect body)
     {
-        var token = p.Item.ColorToken;
-        if (token is null) return;
-        // colours taken from a frame or a selection are shown as they are, not as one seed's scale
-        if (token.SourceMode != ColorSourceMode.Seed && token.PaletteHex.Count > 0)
+        if (p.Item.ColorToken is not { } token) return;
+        double y;
+        if (SeedOf(p.Item, p.Colors) is { } seed)
         {
-            DrawPalette(p, body, token);
+            var scale = ScaleOf(seed);
+            var stops = scale.Stops.Where(s => token.ScaleSteps.Contains(s.Step)).ToList();
+            if (stops.Count == 0) stops = scale.Stops.ToList();
+            int seedAt = stops.FindIndex(s => s.Step == scale.SeedStep);
+            y = DrawBand(p, body, stops.ConvertAll(s => s.Color), stops.ConvertAll(s => s.Step.ToString(CultureInfo.InvariantCulture)), BoardPaintKit.Regular, seedAt);
+            if (y > 0) DrawContrastPair(p, token, scale, scale[100], scale[700], body.X + Pad, y, body.Width - (Pad * 2));
             return;
         }
-        var dc = p.Dc;
-        var first = token.PaletteHex.Count > 0 ? BoardPaintKit.Parse(token.PaletteHex[0], p.Colors.Accent) : p.Colors.Accent;
-        var scale = ScaleOf(BoardPaintKit.Parse(token.SeedHex, first));
-        double x = body.X + Pad, width = Math.Max(22, body.Width - (Pad * 2)), y = body.Y + 8;
-
-        // the seed: a dot, where the colours came from, and its HEX
-        dc.DrawEllipse(BoardPaintKit.Fill(scale.Seed), BoardPaintKit.Line(p.Colors.CardBorder, p.Px), new Point(x + 6, y + 9), 6, 6);
-        string hex = ColorBook.Hex(scale.Seed);
-        var code = BoardPaintKit.Text(hex, BoardPaintKit.Mono, 10.5, p.Tone.Ink);
-        var chip = new Rect(x + width - code.Width - 14, y, code.Width + 14, BoardPaintKit.PillHeight);
-        dc.DrawRoundedRectangle(BoardPaintKit.Fill(p.Tone.Chip), null, chip, 5, 5);
-        BoardPaintKit.DrawMid(dc, code, chip.X + 7, y + 9);
-        string from = SourceLabel(token.SourceMode);
-        if (chip.X - x - 24 > 20)
-            BoardPaintKit.DrawMid(dc, BoardPaintKit.Text(from, BoardPaintKit.Medium, 11.5, p.Tone.Dim, chip.X - x - 24), x + 18, y + 9);
-        y += 25;
-
-        var stops = scale.Stops.Where(s => token.ScaleSteps.Contains(s.Step)).ToList();
-        if (stops.Count == 0) stops = scale.Stops.ToList();
-        double height = Math.Clamp(body.Bottom - y - 54, 14, 42);
-        double cell = width / stops.Count;
-        var strip = new Rect(x, y, width, height);
-        dc.PushClip(new RectangleGeometry(strip, 7, 7));
-        for (int i = 0; i < stops.Count; i++)
-            dc.DrawRectangle(BoardPaintKit.Fill(stops[i].Color), null, new Rect(x + (i * cell), y, cell + p.Px, height));
-        dc.Pop();
-        dc.DrawRoundedRectangle(null, BoardPaintKit.Line(p.Colors.CardBorder, p.Px), strip, 7, 7);
-        int seedAt = stops.FindIndex(s => s.Step == scale.SeedStep);
-        if (seedAt >= 0)
-            dc.DrawEllipse(BoardPaintKit.Fill(BoardPaintKit.InkOn(stops[seedAt].Color)), null, new Point(x + ((seedAt + 0.5) * cell), y + height - 7), 2.6, 2.6);
-        y += height + 3;
-
-        if (cell >= 17)
-        {
-            for (int i = 0; i < stops.Count; i++)
-            {
-                bool seed = i == seedAt;
-                var label = BoardPaintKit.Text(stops[i].Step.ToString(CultureInfo.InvariantCulture), seed ? BoardPaintKit.Bold : BoardPaintKit.Regular, 9.5, seed ? p.Tone.Ink : p.Tone.Faint);
-                BoardPaintKit.DrawCentered(dc, label, new Point(x + ((i + 0.5) * cell), y + 6));
-            }
-            y += 14;
-        }
-        y += 5;
-        if (y + 22 <= body.Bottom) DrawContrastPair(p, token, scale, scale[100], scale[700], x, y, width);
+        var colours = token.PaletteHex.Take(MaxSwatches).Select(h => BoardPaintKit.Parse(h, Colors.Gray)).ToList();
+        y = DrawBand(p, body, colours, colours.ConvertAll(c => ColorBook.Hex(c)), BoardPaintKit.Mono, -1);
+        if (y <= 0) return;
+        // the lightest on the darkest until a pair is chosen
+        var byLight = colours.OrderBy(c => Oklch.From(c).l).ToList();
+        DrawContrastPair(p, token, null, byLight[^1], byLight[0], body.X + Pad, y, body.Width - (Pad * 2));
     }
 
-    private static string SourceLabel(ColorSourceMode mode) => mode switch
+    /// The colour a card's scale is made from; null for a card of another kind and for colours that are shown as they are.
+    private static Color? SeedOf(BoardItem item, BoardCanvasColors colors)
     {
-        ColorSourceMode.Frame => Tr("프레임 팔레트", "From the frame"),
-        ColorSourceMode.Selection => Tr("선택한 카드", "From the selection"),
-        _ => Tr("시드 색", "Seed color"),
-    };
-
-    /// A palette of its own: where it came from, its colours side by side with their HEX when there is room, and the
-    /// chosen pair (its lightest on its darkest until one is chosen).
-    private static void DrawPalette(in CardPaint p, Rect body, BoardColorToken token)
-    {
-        var dc = p.Dc;
-        var swatches = token.PaletteHex.Take(MaxSwatches).Select(h => BoardPaintKit.Parse(h, Colors.Gray)).ToList();
-        double x = body.X + Pad, width = Math.Max(22, body.Width - (Pad * 2)), y = body.Y + 8;
-        BoardPaintKit.DrawMid(dc, BoardPaintKit.Text(SourceLabel(token.SourceMode), BoardPaintKit.Medium, 11.5, p.Tone.Dim, width), x, y + 9);
-        y += 25;
-
-        double height = Math.Clamp(body.Bottom - y - 54, 14, 42);
-        double cell = width / swatches.Count;
-        var strip = new Rect(x, y, width, height);
-        dc.PushClip(new RectangleGeometry(strip, 7, 7));
-        for (int i = 0; i < swatches.Count; i++)
-            dc.DrawRectangle(BoardPaintKit.Fill(swatches[i]), null, new Rect(x + (i * cell), y, cell + p.Px, height));
-        dc.Pop();
-        dc.DrawRoundedRectangle(null, BoardPaintKit.Line(p.Colors.CardBorder, p.Px), strip, 7, 7);
-        y += height + 3;
-
-        if (cell >= 44)
-        {
-            for (int i = 0; i < swatches.Count; i++)
-                BoardPaintKit.DrawCentered(dc, BoardPaintKit.Text(ColorBook.Hex(swatches[i]), BoardPaintKit.Mono, 9.5, p.Tone.Faint), new Point(x + ((i + 0.5) * cell), y + 6));
-            y += 14;
-        }
-        y += 5;
-        if (y + 22 > body.Bottom) return;
-        var byLight = swatches.OrderBy(c => Oklch.From(c).l).ToList();
-        DrawContrastPair(p, token, null, byLight[^1], byLight[0], x, y, width);
+        if (item.ColorToken is not { } token || (token.SourceMode != ColorSourceMode.Seed && token.PaletteHex.Count > 0)) return null;
+        var first = token.PaletteHex.Count > 0 ? BoardPaintKit.Parse(token.PaletteHex[0], colors.Accent) : colors.Accent;
+        return BoardPaintKit.Parse(token.SeedHex, first);
     }
+
+    /// The band and its labels; `marked` is the colour with a dot (none: -1). Returns where the contrast pair goes, 0 when
+    /// it has no room.
+    private static double DrawBand(in CardPaint p, Rect body, List<Color> colours, List<string> labels, Typeface face, int marked)
+    {
+        const double Top = 4, Foot = 12, LabelRow = 27, PairRow = 34, LabelSize = 12, LabelGap = 3;
+        const double BandWithPair = 40, BandWithLabels = 24, Least = 14;
+        double x = body.X + Pad, width = Math.Max(22, body.Width - (Pad * 2)), room = body.Height - Top - Foot;
+        double cell = width / colours.Count;
+        Color dim = p.Tone.Dim;
+        double widest = labels.Max(l => BoardPaintKit.SizeOf(l, face, LabelSize).Width);
+        if (widest + LabelGap > cell && labels[0].StartsWith('#'))
+        {
+            // the narrower letters, without the sign
+            (face, labels) = (BoardPaintKit.Regular, labels.ConvertAll(l => l[1..]));
+            widest = labels.Max(l => BoardPaintKit.SizeOf(l, face, LabelSize).Width);
+        }
+        bool labelled = widest + LabelGap <= cell && room - LabelRow >= BandWithLabels;
+        double rest = room - (labelled ? LabelRow : 0);
+        bool paired = rest - PairRow >= BandWithPair;
+        var band = new Rect(x, body.Y + Top, width, Math.Max(Least, rest - (paired ? PairRow : 0)));
+
+        var dc = p.Dc;
+        const double round = BoardCardFace.PictureRadius;
+        dc.PushClip(new RectangleGeometry(band, round, round));
+        for (int i = 0; i < colours.Count; i++)
+            dc.DrawRectangle(BoardPaintKit.Fill(colours[i]), null, new Rect(x + (i * cell), band.Y, cell + p.Px, band.Height));
+        dc.Pop();
+        dc.DrawRoundedRectangle(null, BoardPaintKit.Line(p.Colors.CardBorder, p.Px), band, round, round);
+        if (marked >= 0)
+            dc.DrawEllipse(BoardPaintKit.Fill(BoardPaintKit.InkOn(colours[marked])), null, new Point(x + ((marked + 0.5) * cell), band.Bottom - Math.Min(11, band.Height / 2)), 3, 3);
+        if (labelled)
+        {
+            for (int i = 0; i < labels.Count; i++)
+                BoardPaintKit.Centered(dc, labels[i], i == marked ? BoardPaintKit.Semi : face, LabelSize, i == marked ? p.Tone.Ink : dim, new Point(x + ((i + 0.5) * cell), band.Bottom + (LabelRow / 2) + 2));
+        }
+        return paired ? band.Bottom + (labelled ? LabelRow : 0) + PairRow - PairTall : 0;
+    }
+
+    /// The contrast pair's height.
+    private const double PairTall = 24;
 
     /// The chosen text and ground pair (`textFallback` on `groundFallback` until one is chosen) with its APCA and WCAG
     /// contrast, and the pair's steps when both are on `scale`.
@@ -204,9 +191,9 @@ internal sealed partial class BoardCardPainter
         var dc = p.Dc;
         var fg = BoardPaintKit.Parse(token.SelectedPair?.FgHex, textFallback);
         var bg = ColorPair.Over(BoardPaintKit.Parse(token.SelectedPair?.BgHex, groundFallback), p.Tone.Bg);
-        var sample = new Rect(x, y, 46, 24);
+        var sample = new Rect(x, y, 46, PairTall);
         dc.DrawRoundedRectangle(BoardPaintKit.Fill(bg), BoardPaintKit.Line(p.Colors.CardBorder, p.Px), sample, 6, 6);
-        BoardPaintKit.DrawCentered(dc, BoardPaintKit.Text("가Aa", BoardPaintKit.Bold, 12.5, fg), new Point(x + 23, y + 12));
+        BoardPaintKit.Centered(dc, "가Aa", BoardPaintKit.Bold, 12.5, fg, new Point(x + 23, y + 12));
 
         var seen = ColorPair.Over(fg, bg);
         double ratio = ColorBook.Contrast(seen, bg);
@@ -216,7 +203,7 @@ internal sealed partial class BoardCardPainter
         BoardPaintKit.Glyph(dc, passes ? '' : '', 11, passes ? p.Colors.Ok : p.Colors.Warn, new Point(at + 6, mid));
         at += 16;
         if (end - at < 20) return;
-        var main = BoardPaintKit.Text($"Lc {Math.Round(lc)}  {ContrastGrade.Label(ratio)}", BoardPaintKit.Semi, 11.5, p.Tone.Ink, end - at);
+        var main = BoardPaintKit.Text($"Lc {Math.Round(lc)}  {ContrastGrade.Label(ratio)}", BoardPaintKit.Semi, 12, p.Tone.Ink, end - at);
         BoardPaintKit.DrawMid(dc, main, at, mid);
         at += main.Width + 8;
 
@@ -232,7 +219,7 @@ internal sealed partial class BoardCardPainter
         }
         // cut, not rounded, so a ratio never reads as a bound it does not reach
         string wcag = "WCAG " + (Math.Floor(ratio * 10) / 10).ToString("0.0", CultureInfo.InvariantCulture) + ":1";
-        var small = BoardPaintKit.Text(wcag, BoardPaintKit.Regular, 11, p.Tone.Faint);
+        var small = BoardPaintKit.Text(wcag, BoardPaintKit.Regular, 12, p.Tone.Faint);
         if (end - at >= small.Width) BoardPaintKit.DrawMid(dc, small, at, mid);
     }
 
@@ -267,9 +254,9 @@ internal sealed partial class BoardCardPainter
             {
                 dc.DrawImage(diff.Image, BoardPaintKit.Fit(diff.Image, body));
                 string changed = diff.Percent.ToString("0.0", CultureInfo.InvariantCulture);
-                DrawChip(p, Tr($"차이 {changed}%", $"{changed}% changed"), body.X + 8, body.Y + 8, false, body.Width - 16);
+                DrawPlate(p, Tr($"차이 {changed}%", $"{changed}% changed"), body.X + 8, body.Y + 8, false, body.Width - 16);
             }
-            else DrawPlaceholder(p, body, '', Tr("차이를 볼 이미지 두 장 필요", "Two images needed for the difference"));
+            else DrawPlaceholder(p, body, '', Tr("이미지를 두 장 넣으세요", "Add two images"));
             return;
         }
 
@@ -294,8 +281,8 @@ internal sealed partial class BoardCardPainter
         }
 
         if (body.Height < 34) return;
-        DrawChip(p, "Before", body.X + 8, body.Bottom - BoardPaintKit.PillHeight - 8, false, body.Width / 2);
-        DrawChip(p, "After", body.Right - 8, body.Bottom - BoardPaintKit.PillHeight - 8, true, body.Width / 2);
+        DrawPlate(p, "A", body.X + 8, body.Bottom - BoardPaintKit.PillHeight - 8, false, body.Width / 2);
+        DrawPlate(p, "B", body.Right - 8, body.Bottom - BoardPaintKit.PillHeight - 8, true, body.Width / 2);
     }
 
     private static void DrawSide(in CardPaint p, ImageSource? source, Rect picture, Rect clip)
@@ -305,13 +292,6 @@ internal sealed partial class BoardCardPainter
         if (source is not null) p.Dc.DrawImage(source, picture);
         else DrawPlaceholder(p, clip, '', Tr("이미지 없음", "No image"));
         p.Dc.Pop();
-    }
-
-    /// A dark label that reads over any picture; `x` is its right edge when `alignRight`.
-    private static void DrawChip(in CardPaint p, string words, double x, double y, bool alignRight, double maxWidth)
-    {
-        if (alignRight) x -= BoardPaintKit.PillWidth(words, maxWidth, false);
-        BoardPaintKit.Pill(p.Dc, x, y, words, BoardPaintKit.Alpha(BoardPaintKit.NearBlack, 0xE0), BoardPaintKit.OffWhite, maxWidth);
     }
 
     private DiffView? DiffOf(BitmapSource a, BitmapSource b, Color highlight)

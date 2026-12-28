@@ -31,7 +31,7 @@ internal sealed class ColourField : StackPanel
             MinWidth = 76,
             FontFamily = Theme.Sans,
             FontSize = 14,
-            FontWeight = Theme.Medium,
+            FontWeight = Theme.Regular,
             Foreground = Theme.P.Text,
             CaretBrush = Theme.P.Accent,
             SelectionBrush = Theme.P.Selection,
@@ -42,7 +42,8 @@ internal sealed class ColourField : StackPanel
             Template = Launcher.BareTextBox(),
         };
         InputMethod.SetIsInputMethodEnabled(box, false);
-        var hint = Theme.T("#3A7BD5", 14, Theme.P.TextFaint, Theme.Medium, false);
+        System.Windows.Automation.AutomationProperties.SetName(box, "HEX");
+        var hint = Theme.T("#3A7BD5", 14, Theme.P.TextFaint, ellipsis: false);
         hint.IsHitTestVisible = false;
         hint.VerticalAlignment = VerticalAlignment.Center;
         var inner = new Grid();
@@ -57,7 +58,7 @@ internal sealed class ColourField : StackPanel
         var well = new SmoothBorder
         {
             Background = Theme.P.Well,
-            CornerRadius = Radii.Control(8),
+            Role = () => Radii.Control(30),
             Padding = new Thickness(10, 5, 10, 6),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.IBeam,
@@ -69,9 +70,8 @@ internal sealed class ColourField : StackPanel
             e.Handled = true;
         };
         var apply = ActionButton.Make(Tr("적용", "Apply"), true, Apply);
+        ((InvokeBorder)apply).TakeKeyboard();
         apply.Margin = new Thickness(8, 0, 0, 0);
-        apply.Height = 28; // a small button beside the field
-        apply.Padding = new Thickness(12, 0, 12, 0);
         Children.Add(well);
         Children.Add(apply);
         placed = placeError;
@@ -103,6 +103,7 @@ internal sealed class ColourField : StackPanel
     {
         Error.Text = text;
         if (placed) Error.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (text.Length > 0) Announcements.Say(Error, text, "colour");
     }
 
     private readonly bool placed;

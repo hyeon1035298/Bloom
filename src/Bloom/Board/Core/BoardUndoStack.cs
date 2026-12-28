@@ -44,8 +44,8 @@ internal sealed class BoardUndoStack
         foreach (var op in ops)
         {
             List<BoardOp> back = reducer.InverseOf(op);
-            if (!reducer.Apply(op)) continue;
-            applied.Add(op);
+            if (!reducer.Apply(op, out _, out var accepted)) continue;
+            applied.Add(accepted);
             inverse.InsertRange(0, back); // the last change is taken back first
         }
         if (inverse.Count == 0) return applied;
@@ -68,6 +68,34 @@ internal sealed class BoardUndoStack
         redo.Clear();
     }
 
+    /// A guest's later write must survive both directions, including a run of earlier edits to the same field.
+    /// Undoing creation still removes the card itself; redo takes its contents as they stand at removal.
+    internal void Supersede(BoardOp write)
+    {
+        Predicate<BoardOp> replaced = inverse => Conflicts(inverse, write) && (!OpKinds.IsDelete(inverse.Kind) || FieldOf(write) is null);
+        // Keep an emptied step: pressing Undo for a superseded edit must not remove the card one step below.
+        foreach (var step in undo) step.Inverse.RemoveAll(replaced);
+        foreach (var step in redo) step.Inverse.RemoveAll(replaced);
+    }
+
+    /// A whole entity and a whole payload each include the fields underneath.
+    internal static bool Conflicts(BoardOp inverse, BoardOp write)
+    {
+        if (inverse.TargetId != write.TargetId) return false;
+        string? a = FieldOf(inverse), b = FieldOf(write);
+        return a is null || b is null || a == b || Child(a, b) || Child(b, a);
+
+        static bool Child(string field, string parent) =>
+            field.Length > parent.Length && field[parent.Length] == '.' && field.StartsWith(parent, StringComparison.Ordinal);
+    }
+
+    private static string? FieldOf(BoardOp op) => op.Kind switch
+    {
+        OpKind.SetTitle => "title",
+        OpKind.SetOverview => "overviewMarkdown",
+        _ => op.Field,
+    };
+
     private List<BoardOp> Move(BoardReducer reducer, List<Step> from, List<Step> to)
     {
         ArgumentNullException.ThrowIfNull(reducer);
@@ -81,8 +109,8 @@ internal sealed class BoardUndoStack
         {
             var op = template with { OpId = BoardOpFactory.NewId(), Hlc = clock.Next(), ActorId = actorId, BatchId = batchId };
             List<BoardOp> again = reducer.InverseOf(op);
-            if (!reducer.Apply(op)) continue;
-            done.Add(op);
+            if (!reducer.Apply(op, out _, out var accepted)) continue;
+            done.Add(accepted);
             back.InsertRange(0, again);
         }
         if (back.Count > 0) Push(to, new Step(batchId, back));

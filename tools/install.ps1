@@ -27,6 +27,16 @@ if ($running.Count -gt 0) {
     foreach ($p in $running) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
     'stopped the running Bloom'
 }
+# a Bloom that quits hands a downloaded update to the setup's updater (Updates.ApplyOnQuit), which swaps the whole
+# install folder a few seconds later: it ends first, or the release it holds lands over this build
+if ($fromSetup) {
+    $updater = Join-Path (Split-Path $dest -Parent) 'Update.exe'
+    $until = (Get-Date).AddSeconds(90)
+    while (Get-CimInstance Win32_Process -Filter "Name='Update.exe'" | Where-Object { $_.ExecutablePath -eq $updater }) {
+        if ((Get-Date) -gt $until) { throw 'the updater is still putting in a downloaded update: nothing was installed and Bloom is closed; run this again once Update.exe has ended' }
+        Start-Sleep -Milliseconds 300
+    }
+}
 
 # 2. files (+ the Start menu shortcut outside the setup's install; --show: opening it from Start shows the launcher)
 New-Item -ItemType Directory -Force -Path $dest | Out-Null

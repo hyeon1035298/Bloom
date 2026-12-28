@@ -16,14 +16,16 @@ internal sealed partial class Engine
         {
             Title = now is null ? Tr("단축키 지정…", "Assign shortcut…") : Tr($"단축키 바꾸기… ({Hotkeys.Label(now)})", $"Change shortcut… ({Hotkeys.Label(now)})"),
             Glyph = G.Keyboard,
+            Group = ActionGroup.Bloom,
             StayOpen = true,
             Run = () => host.Window.StartForm(ItemKeyForm(entry, now)),
         });
         if (now is not null)
             list.Add(new ActionItem
             {
-                Title = Tr("단축키 지우기", "Remove shortcut"),
+                Title = Tr("단축키 삭제", "Remove shortcut"),
                 Glyph = G.Delete,
+                Group = ActionGroup.Bloom,
                 StayOpen = true,
                 Run = () =>
                 {
@@ -37,11 +39,11 @@ internal sealed partial class Engine
 
     private FormSpec ItemKeyForm(Favorites.Entry entry, string? now)
     {
-        var f = new FormSpec { Title = Tr($"단축키 · {Clip(entry.Title, 24)}", $"Shortcut · {Clip(entry.Title, 24)}") };
+        var f = new FormSpec { Title = Tr($"단축키, {Clip(entry.Title, 24)}", $"Shortcut, {Clip(entry.Title, 24)}") };
         f.Fields.Add(new FormField
         {
             Label = Tr("단축키", "Shortcuts"),
-            Hint = Tr("사용할 키를 누르세요 · 예: Ctrl+Alt+M · 어디서든 실행 가능", "Press a shortcut · e.g. Ctrl+Alt+M · Works anywhere"),
+            Hint = Tr("사용할 키를 누르세요 (예 Ctrl+Alt+M, 어디서든 실행 가능)", "Press a shortcut (e.g. Ctrl+Alt+M, works anywhere)"),
             Value = now is null ? "" : Hotkeys.Label(now),
             Keys = true,
             Check = v =>

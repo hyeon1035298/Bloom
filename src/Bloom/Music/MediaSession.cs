@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -10,7 +11,20 @@ internal enum MediaStatus { Closed, Opened, Changing, Stopped, Playing, Paused }
 
 internal sealed record MediaNow(string App, string Title, string Artist, MediaStatus Status, TimeSpan Position, TimeSpan Length, bool CanToggle, bool CanNext, bool CanPrevious, bool CanStop)
 {
+    /// Only when the app has several sessions: the Windows object and its local key. No title or list position
+    /// identifies a session, and neither stays the same when another song starts.
+    internal (object Source, string Key)? Instance { get; init; }
+    public string SessionKey => Instance?.Key ?? App;
+
     public string Album { get; init; } = "";
+
+    public bool Playing => Status == MediaStatus.Playing;
+
+    /// It is the one Windows gives the media keys to.
+    public bool HasKeys { get; init; }
+
+    /// Where the song begins on the app's own time; Position is counted from there, and a place to go to is told with it.
+    public TimeSpan Start { get; init; }
 
     /// When the app last told its position (it moves on from there while it plays).
     public DateTime At { get; init; } = DateTime.UtcNow;
@@ -51,22 +65,22 @@ internal static class MediaSession
     public static Task<List<MediaNow>> AllAsync() => Task.Run(() => Safe(Sessions) ?? new List<MediaNow>());
 
     /// Presses a button on the player's session; false: no session, the button is off, or Windows refused.
-    public static Task<bool> ControlAsync(string way, PlayerOp op) => Task.Run(() => Safe(() => Press(id => Matches(way, id), s => Button(s, op))));
+    public static Task<bool> ControlAsync(string way, PlayerOp op) => Task.Run(() => Safe(() => Press(all => all.Find(s => Matches(way, AppOf(s))), s => Button(s, op))));
 
-    // ── another app's session, by its exact app id (다른 앱: Spotify, a browser …) ─────────────────────────────────
-    public static Task<bool> PressAsync(string app, PlayerOp op) => Task.Run(() => Safe(() => Press(id => id == app, s => Button(s, op))));
+    // ── another app's session, as it was shown (다른 앱: Spotify, a browser …) ─────────────────────────────────
+    public static Task<bool> PressAsync(MediaNow song, PlayerOp op) => Task.Run(() => Safe(() => Press(all => Target(all, song, AppOf), s => Button(s, op))));
 
-    public static Task<bool> SeekAsync(string app, TimeSpan to) =>
-        Task.Run(() => Safe(() => Press(id => id == app, s => (s.TryChangePlaybackPositionAsync(Math.Max(0, to.Ticks), out IntPtr op), op))));
+    public static Task<bool> SeekAsync(MediaNow song, TimeSpan to) =>
+        Task.Run(() => Safe(() => Press(all => Target(all, song, AppOf), s => (s.TryChangePlaybackPositionAsync(Math.Max(0, to.Ticks), out IntPtr op), op))));
 
-    public static Task<bool> ShuffleAsync(string app, bool on) =>
-        Task.Run(() => Safe(() => Press(id => id == app, s => (s.TryChangeShuffleActiveAsync(on, out IntPtr op), op))));
+    public static Task<bool> ShuffleAsync(MediaNow song, bool on) =>
+        Task.Run(() => Safe(() => Press(all => Target(all, song, AppOf), s => (s.TryChangeShuffleActiveAsync(on, out IntPtr op), op))));
 
-    public static Task<bool> RepeatAsync(string app, Repeat repeat) =>
-        Task.Run(() => Safe(() => Press(id => id == app, s => (s.TryChangeAutoRepeatModeAsync(ModeOf(repeat), out IntPtr op), op))));
+    public static Task<bool> RepeatAsync(MediaNow song, Repeat repeat) =>
+        Task.Run(() => Safe(() => Press(all => Target(all, song, AppOf), s => (s.TryChangeAutoRepeatModeAsync(ModeOf(repeat), out IntPtr op), op))));
 
-    /// The picture the app gives for its song (a cover, a video's thumbnail): the file's bytes, or null.
-    public static Task<byte[]?> ThumbnailAsync(string app) => Task.Run(() => Safe(() => Thumbnail(app)));
+    /// The picture the app gives for its song (a cover, a video's thumbnail). Close after decoding.
+    public static Task<ThumbnailStream?> ThumbnailAsync(MediaNow song) => Task.Run(() => Safe(() => Thumbnail(song)));
 
     /// MediaPlaybackAutoRepeatMode (None 0, Track 1, List 2) ↔ 반복.
     public static Repeat RepeatOfMode(int mode) => mode switch { 1 => Repeat.One, 2 => Repeat.All, _ => Repeat.Off };
@@ -356,22 +370,77 @@ internal static class MediaSession
         }
     }
 
+    private static readonly ConditionalWeakTable<object, string> Instances = new();
+
     /// Every session, in Windows' order.
     private static List<MediaNow> Sessions()
     {
-        var list = new List<MediaNow>();
-        foreach (var session in Open())
+        var sessions = Open();
+        try
         {
-            try
+            return Cards(sessions, Describe, KeysApp(sessions));
+        }
+        finally
+        {
+            foreach (var session in sessions) Marshal.ReleaseComObject(session);
+        }
+    }
+
+    /// Each card needs its own key only where the same app occurs twice. GetObjectForIUnknown reuses the
+    /// wrapper for the same COM identity. Leave its first reference with the cards instead of releasing it
+    /// with the rest of this look. Later looks release their own references as usual.
+    internal static List<MediaNow> Cards<T>(List<T> release, Converter<T, MediaNow> describe, (string App, int Index) keys) where T : class
+    {
+        var list = release.ConvertAll(describe);
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            var song = list[i];
+            if (!Shared(i))
             {
-                list.Add(Describe(session));
+                list[i] = song with { HasKeys = song.App == keys.App };
+                continue;
             }
-            finally
+            var session = release[i];
+            lock (Gate)
             {
-                Marshal.ReleaseComObject(session);
+                if (!Instances.TryGetValue(session, out string? key))
+                {
+                    key = "\0" + Guid.NewGuid().ToString("N");
+                    Instances.Add(session, key);
+                    release.RemoveAt(i);
+                }
+                list[i] = song with { HasKeys = keys.Index >= 0 ? i == keys.Index : song.App == keys.App, Instance = (session, key) };
             }
         }
         return list;
+
+        bool Shared(int at)
+        {
+            for (int j = 0; j < list.Count; j++)
+                if (j != at && list[j].App == list[at].App) return true;
+            return false;
+        }
+    }
+
+    private static string AppOf(ISession session)
+    {
+        session.get_SourceAppUserModelId(out IntPtr id);
+        return Text(id);
+    }
+
+    /// The app Windows gives the media keys to, and its place in the list; -1 where Windows hands the current session out as
+    /// an object of its own, not one of the listed.
+    private static (string App, int Index) KeysApp(List<ISession> sessions)
+    {
+        if (Manager() is not { } m || m.GetCurrentSession(out IntPtr pointer) != 0 || As<ISession>(pointer) is not { } session) return ("", -1);
+        try
+        {
+            return (AppOf(session), sessions.FindIndex(s => ReferenceEquals(s, session)));
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(session);
+        }
     }
 
     /// The first session `whose` app id it is, described; null: none. Only that one is described (each other session
@@ -383,8 +452,7 @@ internal static class MediaSession
         {
             foreach (var session in sessions)
             {
-                session.get_SourceAppUserModelId(out IntPtr id);
-                if (whose(Text(id))) return Describe(session);
+                if (whose(AppOf(session))) return Describe(session);
             }
             return null;
         }
@@ -411,15 +479,22 @@ internal static class MediaSession
         return sessions;
     }
 
+    /// Where a song begins on its app's own time and how long it is (100 ns each). An app that leaves the end at 0 may still
+    /// tell from where to where it can be sought.
+    internal static (TimeSpan Start, TimeSpan Length) Span(long start, long end, long minSeek, long maxSeek)
+    {
+        var (from, to) = end > start || maxSeek <= minSeek ? (start, end) : (minSeek, maxSeek);
+        return (TimeSpan.FromTicks(from), TimeSpan.FromTicks(Math.Max(0, to - from)));
+    }
+
     private static MediaNow Describe(ISession s)
     {
-        s.get_SourceAppUserModelId(out IntPtr id);
-        string app = Text(id), title = "", artist = "", album = "";
+        string app = AppOf(s), title = "", artist = "", album = "";
         var status = MediaStatus.Closed;
         bool toggle = false, next = false, previous = false, stop = false, seek = false, canShuffle = false, canRepeat = false;
         bool? shuffle = null;
         Repeat? repeat = null;
-        TimeSpan position = TimeSpan.Zero, length = TimeSpan.Zero;
+        TimeSpan start = TimeSpan.Zero, position = TimeSpan.Zero, length = TimeSpan.Zero;
         var at = DateTime.UtcNow;
         if (s.GetPlaybackInfo(out IntPtr infoPtr) == 0 && As<IPlaybackInfo>(infoPtr) is { } info)
         {
@@ -455,8 +530,12 @@ internal static class MediaSession
         {
             try
             {
-                if (t.get_Position(out long p) == 0) position = TimeSpan.FromTicks(Math.Max(0, p));
-                if (t.get_EndTime(out long e) == 0 && t.get_StartTime(out long b) == 0) length = TimeSpan.FromTicks(Math.Max(0, e - b));
+                t.get_StartTime(out long begin);
+                t.get_EndTime(out long end);
+                t.get_MinSeekTime(out long least);
+                t.get_MaxSeekTime(out long most);
+                (start, length) = Span(begin, end, least, most);
+                if (t.get_Position(out long p) == 0) position = TimeSpan.FromTicks(Math.Max(0, p - start.Ticks));
                 if (t.get_LastUpdatedTime(out long told) == 0 && told > 0 && told < DateTime.MaxValue.ToFileTimeUtc()) at = DateTime.FromFileTimeUtc(told);
             }
             finally
@@ -484,6 +563,7 @@ internal static class MediaSession
         return new MediaNow(app, title, artist, status, position, length, toggle, next, previous, stop)
         {
             Album = album,
+            Start = start,
             At = at,
             CanSeek = seek,
             CanShuffle = canShuffle,
@@ -521,20 +601,30 @@ internal static class MediaSession
         }
     }
 
-    /// Presses something on the first session `whose` app id it is; false: none, or the app said no.
-    private static bool Press(Func<string, bool> whose, Func<ISession, (int hr, IntPtr op)> act)
+    /// A card for one of several sessions never falls back to a sibling. A card from when there was
+    /// just one session no longer tells which to press if a second one appeared since.
+    internal static T? Target<T>(List<T> sessions, MediaNow song, Func<T, string> app) where T : class
+    {
+        if (song.Instance is { } one) return sessions.Find(s => ReferenceEquals(s, one.Source));
+        T? found = null;
+        foreach (var session in sessions)
+        {
+            if (app(session) != song.App) continue;
+            if (found is not null) return null;
+            found = session;
+        }
+        return found;
+    }
+
+    /// Presses something on the selected session; false: none, or the app said no.
+    private static bool Press(Func<List<ISession>, ISession?> pick, Func<ISession, (int hr, IntPtr op)> act)
     {
         var sessions = Open();
         try
         {
-            foreach (var session in sessions)
-            {
-                session.get_SourceAppUserModelId(out IntPtr id);
-                if (!whose(Text(id))) continue;
-                var (hr, op) = act(session);
-                return Accepted(hr, op);
-            }
-            return false;
+            if (pick(sessions) is not { } session) return false;
+            var (hr, op) = act(session);
+            return Accepted(hr, op);
         }
         finally
         {
@@ -562,15 +652,13 @@ internal static class MediaSession
         return -1;
     }
 
-    private static byte[]? Thumbnail(string app)
+    private static ThumbnailStream? Thumbnail(MediaNow song)
     {
         var sessions = Open();
         try
         {
-            foreach (var session in sessions)
+            if (Target(sessions, song, AppOf) is { } session)
             {
-                session.get_SourceAppUserModelId(out IntPtr id);
-                if (Text(id) != app) continue;
                 int hr = session.TryGetMediaPropertiesAsync(out IntPtr op);
                 if (As<IMediaProperties>(Result(hr, op)) is not { } props) return null;
                 try
@@ -609,7 +697,7 @@ internal static class MediaSession
     }
 
     /// An IRandomAccessStream's bytes (at most MaxThumbnail), read through the IStream Windows wraps around it.
-    private static unsafe byte[]? Bytes(IntPtr randomAccess)
+    private static unsafe ThumbnailStream? Bytes(IntPtr randomAccess)
     {
         var iid = new Guid("0000000c-0000-0000-C000-000000000046"); // IStream
         if (CreateStreamOverRandomAccessStream(randomAccess, ref iid, out IntPtr pointer) != 0 || pointer == IntPtr.Zero) return null;
@@ -617,17 +705,18 @@ internal static class MediaSession
         Marshal.Release(pointer);
         try
         {
-            using var all = new System.IO.MemoryStream();
+            var all = new ThumbnailStream();
             var buffer = new byte[64 * 1024];
             int read = 0;
             do
             {
                 stream.Read(buffer, buffer.Length, (IntPtr)(&read));
+                if (read > MaxThumbnail - all.Length) return null;
                 all.Write(buffer, 0, read);
-                if (all.Length > MaxThumbnail) return null;
             }
             while (read > 0);
-            return all.Length > 0 ? all.ToArray() : null;
+            all.Position = 0;
+            return all.Length > 0 ? all : null;
         }
         finally
         {

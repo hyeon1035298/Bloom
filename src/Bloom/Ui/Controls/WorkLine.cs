@@ -13,6 +13,7 @@ internal sealed class WorkLine : Canvas
     private readonly Rectangle seg;
     private readonly TranslateTransform move = new();
     private readonly MinimizedWatch window;
+    private AnimationClock? sweep;
     private bool on;
 
     public WorkLine()
@@ -20,11 +21,19 @@ internal sealed class WorkLine : Canvas
         Height = 2;
         ClipToBounds = true;
         IsHitTestVisible = false;
-        seg = new Rectangle { Width = 180, Height = 2, RenderTransform = move, Visibility = Visibility.Collapsed };
+        // Only the opacity is fixed. The ink follows a change of theme even during a long task.
+        var fade = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        fade.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
+        fade.GradientStops.Add(new GradientStop(Palette.OffWhite, 0.5));
+        fade.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+        fade.Freeze();
+        seg = new Rectangle { Width = 180, Height = 2, Fill = Theme.P.Accent, OpacityMask = fade, RenderTransform = move, Visibility = Visibility.Collapsed };
         Children.Add(seg);
         SizeChanged += (_, _) =>
         {
-            if (on && OnScreen) Run();
+            if (!on) return;
+            if (OnScreen) Run();
+            else Rest();
         };
         // a hidden or minimized window draws nothing, but its animations still tick: the sweep runs only while the line
         // is on screen, and a window maximized or restored leaves a running sweep as it is
@@ -32,13 +41,16 @@ internal sealed class WorkLine : Canvas
         window = new MinimizedWatch(this, Shown);
     }
 
-    private bool OnScreen => IsVisible && !window.Minimized;
+    private bool OnScreen => IsVisible && ActualWidth > 0 && ActualHeight > 0 && !window.Minimized;
 
     private void Shown()
     {
-        if (!on || OnScreen == (seg.Visibility == Visibility.Visible)) return;
-        if (OnScreen) Run();
-        else Rest();
+        if (!on) return;
+        if (OnScreen)
+        {
+            if (seg.Visibility != Visibility.Visible || (sweep is not null) != Motion.Moves) Run();
+        }
+        else if (seg.Visibility == Visibility.Visible) Rest();
     }
 
     public bool Working
@@ -55,28 +67,20 @@ internal sealed class WorkLine : Canvas
 
     private void Rest()
     {
-        move.BeginAnimation(TranslateTransform.XProperty, null);
+        Motion.Repeat(move, TranslateTransform.XProperty, ref sweep, null);
         seg.Visibility = Visibility.Collapsed;
     }
 
     private void Run()
     {
-        // the accent of the current theme (rose differs between dark and light)
-        var c = Theme.P.Accent.Color;
-        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 0));
-        brush.GradientStops.Add(new GradientStop(c, 0.5));
-        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 1));
-        seg.Fill = brush;
         seg.Visibility = Visibility.Visible;
-        double w = Math.Max(ActualWidth, 400);
+        double w = ActualWidth;
         if (!Motion.Moves)
         {
-            move.BeginAnimation(TranslateTransform.XProperty, null);
+            Motion.Repeat(move, TranslateTransform.XProperty, ref sweep, null);
             move.X = (w - seg.Width) / 2; // a still line in the middle
             return;
         }
-        var a = Motion.Paced(new DoubleAnimation(-seg.Width, w, TimeSpan.FromMilliseconds(1300)) { RepeatBehavior = RepeatBehavior.Forever });
-        move.BeginAnimation(TranslateTransform.XProperty, a);
+        Motion.Repeat(move, TranslateTransform.XProperty, ref sweep, new DoubleAnimation(-seg.Width, w, TimeSpan.FromMilliseconds(1300)));
     }
 }

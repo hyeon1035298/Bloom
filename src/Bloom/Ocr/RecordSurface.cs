@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows;
 using Bloom.Native;
 using Bloom.Ui;
@@ -21,7 +20,7 @@ internal readonly record struct RecordSurface(RecordSurfaceKind Kind, Rect Box, 
         IntPtr mon = Win32.MonitorFromPoint(new Win32.POINT { X = area.X + area.Width / 2, Y = area.Y + area.Height / 2 }, Win32.MONITOR_DEFAULTTONEAREST);
         var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
         Win32.GetMonitorInfo(mon, ref info);
-        IntPtr taskbar = TaskbarOn(mon);
+        IntPtr taskbar = TaskbarEdge.WindowOn(mon);
         if (NoticeIsland.FindPixels(mon) is { } island)
         {
             IntPtr w = NoticeIsland.WindowOn(mon);
@@ -92,22 +91,4 @@ internal readonly record struct RecordSurface(RecordSurfaceKind Kind, Rect Box, 
         taskbar != IntPtr.Zero && Win32.GetWindowRect(taskbar, out var window)
             ? OutEdge(monitor, window, Win32.GetWindowRgnBox(taskbar, out var box), box)
             : null;
-
-    /// The taskbar on `monitor`: the primary one, or a secondary one Windows keeps on another monitor.
-    private static IntPtr TaskbarOn(IntPtr monitor)
-    {
-        IntPtr primary = NoticeIsland.TaskbarWindow;
-        if (primary != IntPtr.Zero && Win32.MonitorFromWindow(primary, Win32.MONITOR_DEFAULTTONEAREST) == monitor) return primary;
-        IntPtr found = IntPtr.Zero;
-        var name = new StringBuilder(32);
-        Win32.EnumWindows((h, _) =>
-        {
-            name.Clear();
-            if (Win32.GetClassName(h, name, name.Capacity) <= 0 || name.ToString() != "Shell_SecondaryTrayWnd") return true;
-            if (Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST) != monitor) return true;
-            found = h;
-            return false;
-        }, IntPtr.Zero);
-        return found;
-    }
 }

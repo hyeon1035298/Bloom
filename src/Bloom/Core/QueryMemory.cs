@@ -19,6 +19,9 @@ internal sealed class QueryMemory
 
     public const int MaxLines = 1500, MaxKey = 24;
 
+    /// The most one item's picks count for a line.
+    private const double MostPicks = 20;
+
     private readonly object gate = new();
     private static Saver? saver;
     private static string? file;
@@ -42,21 +45,22 @@ internal sealed class QueryMemory
     /// The form a typed line is kept under: trimmed, lower case, single spaces, at most 24 characters.
     public static string Key(string typed)
     {
-        var t = typed.AsSpan().Trim();
-        Span<char> k = t.Length <= 256 ? stackalloc char[256] : new char[t.Length];
-        k = k[..t.Length];
-        t.ToLowerInvariant(k);
-        // runs of spaces made one, in place (Trim left none at the ends), up to MaxKey characters
+        // Only fold the prefix we keep, even for a long paste. Take the next code unit too so a surrogate
+        // pair across the cut is folded as a whole.
+        Span<char> prefix = stackalloc char[MaxKey + 1];
         int n = 0;
         bool space = false;
-        foreach (char c in k)
+        foreach (char c in typed.AsSpan().Trim())
         {
-            if (n == MaxKey) break;
+            if (n == prefix.Length) break;
             if (c == ' ' && space) continue;
             space = c == ' ';
-            k[n++] = c;
+            prefix[n++] = c;
         }
-        return k[..n].SequenceEqual(typed) ? typed : new string(k[..n]);
+        Span<char> lower = stackalloc char[MaxKey + 1];
+        MemoryExtensions.ToLowerInvariant(prefix[..n], lower);
+        var key = lower[..Math.Min(n, MaxKey)];
+        return key.SequenceEqual(typed) ? typed : new string(key);
     }
 
     /// Items worth remembering: things that stay (apps, commands, settings, files, links), not answers or one-offs.
@@ -84,7 +88,7 @@ internal sealed class QueryMemory
             if (!Lines.TryGetValue(key, out var line)) Lines[key] = line = new Line();
             foreach (string other in line.Picks.Keys.ToList())
                 if (other != id && (line.Picks[other] *= 0.6) < 0.2) line.Picks.Remove(other);
-            line.Picks[id] = Math.Min(line.Picks.GetValueOrDefault(id) + 1, 20);
+            line.Picks[id] = Math.Min(line.Picks.GetValueOrDefault(id) + 1, MostPicks);
             line.Last = now;
             if (Lines.Count > MaxLines)
                 foreach (var old in Lines.OrderBy(kv => kv.Value.Last).Take(Lines.Count - MaxLines).Select(kv => kv.Key).ToList())
@@ -120,6 +124,21 @@ internal sealed class QueryMemory
 
     // one pick ≈ 130, three ≈ 230, eight and more ≈ 320; a pick that faded (another one won since) less
     private static double Weight(double picks) => picks < 1 ? 130 * picks : Math.Min(320, 130 + 100 * Math.Log2(picks));
+
+    /// What was picked under an old id of `moved` counts for its new one.
+    public static void Rekey(IReadOnlyDictionary<string, string> moved)
+    {
+        bool any = false;
+        lock (Current.gate)
+            foreach (var picks in Current.Lines.Values.Select(line => line.Picks))
+                foreach (string from in picks.Keys.Where(moved.ContainsKey).ToList())
+                {
+                    picks.Remove(from, out double times);
+                    picks[moved[from]] = Math.Min(picks.GetValueOrDefault(moved[from]) + times, MostPicks);
+                    any = true;
+                }
+        if (any) saver?.Touch();
+    }
 
     public static void Forget(string id)
     {

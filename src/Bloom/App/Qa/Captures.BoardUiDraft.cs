@@ -146,7 +146,7 @@ internal static partial class Captures
         var marks = layer.Marks.ToList();
         var spot = layer.Keys.Select(layer.BoundsOf).FirstOrDefault();
         log.AppendLine($"draft out of sight: spot {Box(spot)}, marks {marks.Count}" + string.Concat(marks.Select(m => $", \"{BoardDraftEdgeMarker.Shown(m.Title)}\" toward ({m.Toward.X:0},{m.Toward.Y:0}) at {Box(m.At)}")));
-        Rect sight = state.Viewport.WorldToScreen(BoardPanelKit.Sight(state, surface));
+        Rect sight = state.Viewport.WorldToScreen(BoardPanelKit.Sight(state));
         log.AppendLine($"  sight on the surface {Box(sight)}: mark inside it {marks.All(m => sight.Contains(m.At))}");
         Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-draft-4-edge.png"));
 
@@ -156,7 +156,7 @@ internal static partial class Captures
             mark.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
             mark.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
             await Task.Delay(700);
-            Rect seen = BoardPanelKit.Sight(state, surface);
+            Rect seen = BoardPanelKit.Sight(state);
             log.AppendLine($"mark pressed: draft in sight {spot is { } s && seen.IntersectsWith(s)}, marks {layer.Marks.Count()}, zoom {state.Viewport.Zoom:0.00}, selected {state.SelectedItemIds.Count}");
         }
 
@@ -188,7 +188,7 @@ internal static partial class Captures
         const double Room = 80, Tall = 340;
         Rect all = BoardUiState.ComputeContentBounds(state.Doc);
         all.Union(new Rect(draft.X, draft.Y, draft.Width, Tall));
-        double sightWidth = state.Viewport.WorldToScreen(BoardPanelKit.Sight(state, surface)).Width;
+        double sightWidth = state.Viewport.WorldToScreen(BoardPanelKit.Sight(state)).Width;
         double zoom = Math.Min(most, (sightWidth - Room) / all.Width);
         state.Viewport.SetZoom(zoom);
         state.Viewport.PanX = (sightWidth * 0.5) - ((all.X + (all.Width * 0.5)) * zoom);

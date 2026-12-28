@@ -125,7 +125,6 @@ internal static partial class Captures
             var head = new Border
             {
                 Height = DataHeader,
-                Background = new SolidColorBrush(colors.CardHeaderBg),
                 Child = new TextBlock { Text = title, FontSize = 10, Foreground = Theme.P.TextDim, FontFamily = Theme.Sans, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 9, 0) },
             };
             var card = new Border

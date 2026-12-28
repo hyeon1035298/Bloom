@@ -11,8 +11,8 @@ using Bloom.Core;
 namespace Bloom.Ui;
 
 /// MdSurface for screen readers (UI Automation): a document named by its first heading (or first text) whose value is
-/// its whole text, read-only; the links on screen (Invoke: opened) and checklist boxes on screen (Toggle: ticked) as its
-/// children.
+/// its whole text, read-only; the links on screen (Invoke: opened), the code blocks' 복사 (Invoke: copied) and checklist
+/// boxes on screen (Toggle: ticked) as its children.
 internal sealed partial class MdSurface
 {
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
@@ -35,7 +35,7 @@ internal sealed partial class MdSurface
         return first is null ? "" : string.Concat(first.Block.Spans.Select(s => s.Text)).Trim();
     }
 
-    /// The links and checklist boxes on screen, with where they are (this element's coordinates).
+    /// The links, checklist boxes and code blocks' 복사 on screen, with where they are (this element's coordinates).
     private IEnumerable<(object Target, Rect At, MdBox Box)> OnScreen()
     {
         if (env is null || boxes.Count == 0) yield break;
@@ -54,7 +54,7 @@ internal sealed partial class MdSurface
                     yield return (link, r, b);
                 }
             foreach (var spot in b.Spots)
-                if (spot.Owner.Block.Kind == MdKind.Item)
+                if (spot.Owner.Block.Kind is MdKind.Item or MdKind.Code)
                 {
                     var r = spot.R;
                     r.Offset(dx, dy);
@@ -101,20 +101,19 @@ internal sealed partial class MdSurface
         public void SetValue(string value) => throw new InvalidOperationException("read-only");
     }
 
-    /// A link (Invoke) or a checklist box (Toggle) on screen.
+    /// A link or a code block's 복사 (Invoke), or a checklist box (Toggle), on screen.
     private sealed class Child(MdSurface owner, object target, MdBox box) : AutomationPeer, IInvokeProvider, IToggleProvider
     {
         public Rect At;
 
         private bool IsLink => target is MdLink;
 
-        public override object? GetPattern(PatternInterface pattern) =>
-            pattern == PatternInterface.Invoke && IsLink ? this : pattern == PatternInterface.Toggle && !IsLink ? this : null;
+        private bool IsCopy => target is MdSpot { Owner.Block.Kind: MdKind.Code };
 
-        public void Invoke()
-        {
-            if (target is MdLink link) owner.OpenLink(link.Url);
-        }
+        public override object? GetPattern(PatternInterface pattern) =>
+            pattern == (IsLink || IsCopy ? PatternInterface.Invoke : PatternInterface.Toggle) ? this : null;
+
+        public void Invoke() => owner.Activate(target);
 
         public ToggleState ToggleState => target is MdSpot s && s.Owner.Block.Done == true ? ToggleState.On : ToggleState.Off;
 
@@ -133,10 +132,10 @@ internal sealed partial class MdSurface
                         if (l == link) text.Append(p.Text.Copy(s, e));
                 return text.ToString();
             }
-            return target is MdSpot spot ? string.Concat(spot.Owner.Block.Spans.Select(s => s.Text)).Trim() : "";
+            return IsCopy ? Tr("복사", "Copy") : target is MdSpot spot ? string.Concat(spot.Owner.Block.Spans.Select(s => s.Text)).Trim() : "";
         }
 
-        protected override AutomationControlType GetAutomationControlTypeCore() => IsLink ? AutomationControlType.Hyperlink : AutomationControlType.CheckBox;
+        protected override AutomationControlType GetAutomationControlTypeCore() => IsLink ? AutomationControlType.Hyperlink : IsCopy ? AutomationControlType.Button : AutomationControlType.CheckBox;
 
         protected override Rect GetBoundingRectangleCore()
         {
@@ -154,13 +153,13 @@ internal sealed partial class MdSurface
 
         protected override bool IsOffscreenCore() => false;
 
-        protected override bool IsEnabledCore() => IsLink || owner.Toggle is not null;
+        protected override bool IsEnabledCore() => IsLink || IsCopy || owner.Toggle is not null;
 
         protected override string GetAcceleratorKeyCore() => "";
         protected override string GetAccessKeyCore() => "";
         protected override string GetAutomationIdCore() => "";
         protected override List<AutomationPeer>? GetChildrenCore() => null;
-        protected override string GetClassNameCore() => IsLink ? "Hyperlink" : "CheckBox";
+        protected override string GetClassNameCore() => IsLink ? "Hyperlink" : IsCopy ? "Button" : "CheckBox";
         protected override string GetHelpTextCore() => "";
         protected override string GetItemStatusCore() => "";
         protected override string GetItemTypeCore() => "";

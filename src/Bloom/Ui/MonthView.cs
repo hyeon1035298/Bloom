@@ -1,18 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
+using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// One mark in a day cell: a deadline (rose) or a dated to-do (neutral).
-internal readonly record struct DayMark(string Label, bool Deadline, bool Hit);
-
-/// The calendar view's month: a header with the month and ‹ 오늘 ›, the weekdays, the day cells with up to
-/// two marks each. The selected day has the rose frame, today the rose number. Click picks a day.
-internal sealed class MonthView : SmoothBorder
+/// The calendar view's month: its name with ‹ 오늘 ›, the weekdays from the day Windows starts a week with, and a cell
+/// per day with its number and what is on it, as many as the cell has room for ("+n" for the rest, a dot for all of it).
+/// The chosen day fills its cell; only today's number has a round seat. A click picks a day.
+internal sealed partial class MonthView : SmoothBorder
 {
     private static readonly string[] Weekdays = { Tr("일", "Sun"), Tr("월", "Mon"), Tr("화", "Tue"), Tr("수", "Wed"), Tr("목", "Thu"), Tr("금", "Fri"), Tr("토", "Sat") };
 
@@ -20,179 +22,196 @@ internal sealed class MonthView : SmoothBorder
     public Action<int>? MonthStepped;
     public Action? TodayClicked;
 
+    /// Between two cells.
+    private const double Gap = 6;
+
+    /// The mark of a day too small for a chip.
+    private const double DotSize = 5;
+
+    /// How much of what a search does not match still shows.
+    private const double Missed = 0.35;
+
+    /// The room over and under the weekdays' names, with tall cells under them and with small ones.
+    private const double NamesAbove = 16, NamesBelow = 5, SmallNamesAbove = 6, SmallNamesBelow = 2;
+
+    /// What the small cells' heading leaves the days beyond the tall ones'.
+    private const double SmallGives = NamesAbove + NamesBelow - SmallNamesAbove - SmallNamesBelow;
+
+    private (DateTime month, DateTime selected, IReadOnlyDictionary<DateTime, List<DayMark>> marks)? shown;
+    private MonthCell size = MonthCell.Tall;
+    private readonly Grid days = new();
+
     public MonthView()
     {
-        Padding = new Thickness(14, 10, 10, 12);
+        // the cells' height says how much each can show: known once laid out, and again as the window is resized
+        days.SizeChanged += (_, _) =>
+        {
+            int weeks = days.RowDefinitions.Count;
+            if (weeks > 0 && (SizeFor(weeks) != size) && shown is { } s) Show(s.month, s.selected, s.marks);
+        };
     }
+
+    /// The measures `weeks` lines have room for as laid out now. Judged by the height they would have under the tall
+    /// heading, whichever is drawn: the room the small one gives would bring the tall one back, and that the small one again.
+    private MonthCell SizeFor(int weeks)
+    {
+        var (gives, gap) = (SmallGives, Gap);
+        return MonthCell.For((days.ActualHeight - (size.Small ? gives : 0)) / weeks - gap, gives / weeks);
+    }
+
+    /// How many days of the month before stand in its first week, when weeks start on `first`.
+    internal static int DaysBefore(DateTime month, DayOfWeek first) => ((int)new DateTime(month.Year, month.Month, 1).DayOfWeek - (int)first + 7) % 7;
 
     public void Show(DateTime month, DateTime selected, IReadOnlyDictionary<DateTime, List<DayMark>> marks)
     {
-        var first = new DateTime(month.Year, month.Month, 1);
-        int offset = (int)first.DayOfWeek;
-        int days = DateTime.DaysInMonth(month.Year, month.Month);
-        int weeks = (offset + days + 6) / 7;
+        shown = (month, selected, marks);
+        var firstWeekday = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek; // Windows' own setting, whatever Bloom's language
+        int before = DaysBefore(month, firstWeekday);
+        int weeks = (before + DateTime.DaysInMonth(month.Year, month.Month) + 6) / 7;
 
+        if (days.Parent is SmoothBorder card) card.Child = null;
+        else (days.Parent as Grid)?.Children.Remove(days);
+        days.Children.Clear();
+        if (days.ColumnDefinitions.Count == 0)
+            for (int i = 0; i < 7; i++) days.ColumnDefinitions.Add(new ColumnDefinition());
+        if (days.ActualHeight > 0) size = SizeFor(weeks);
+        if (days.RowDefinitions.Count != weeks)
+        {
+            days.RowDefinitions.Clear();
+            for (int w = 0; w < weeks; w++) days.RowDefinitions.Add(new RowDefinition());
+        }
+
+        var start = new DateTime(month.Year, month.Month, 1).AddDays(-before);
+        Padding = new Thickness(LauncherSpace.Side, DayHead.Top - 1, LauncherSpace.Side, 14);
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-
-        // header: 2026년 10월 · n개      ‹  오늘  ›
-        var head = new Grid { Margin = new Thickness(4, 0, 0, 8) };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var title = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        title.Children.Add(Theme.T(month.ToString(Tr("yyyy년 M월", "MMM yyyy"), Culture), 15, Theme.P.Text, Theme.Semi, false));
-        int count = 0;
-        foreach (var (d, list) in marks)
-            if (d.Year == month.Year && d.Month == month.Month) count += list.Count;
-        if (count > 0)
-        {
-            var c = Theme.T(count == 1 ? Tr("일정 1개", "1 event") : Tr($"일정 {count}개", $"{count} events"), 12, Theme.P.TextFaint, Theme.Regular, false);
-            c.Margin = new Thickness(10, 2, 0, 0);
-            c.VerticalAlignment = VerticalAlignment.Center;
-            title.Children.Add(c);
-        }
-        head.Children.Add(title);
-        var nav = new StackPanel { Orientation = Orientation.Horizontal };
-        nav.Children.Add(NavButton(Theme.Glyph('', 10, Theme.P.TextDim), Tr("지난달 (PgUp)", "Previous Month (PgUp)"), () => MonthStepped?.Invoke(-1)));
-        nav.Children.Add(NavButton(Theme.T(Tr("오늘", "Today"), 12, Theme.P.TextDim, Theme.Medium, false), Tr("오늘로 (Home)", "Go to Today (Home)"), () => TodayClicked?.Invoke()));
-        nav.Children.Add(NavButton(Theme.Glyph('', 10, Theme.P.TextDim), Tr("다음 달 (PgDn)", "Next Month (PgDn)"), () => MonthStepped?.Invoke(1)));
-        Grid.SetColumn(nav, 1);
-        head.Children.Add(nav);
-        root.Children.Add(head);
-
-        var names = new UniformGrid7();
+        root.RowDefinitions.Add(new RowDefinition());
+        root.Children.Add(Head(month));
+        var names = new UniformGrid { Rows = 1, Margin = new Thickness(-Gap / 2, size.Small ? SmallNamesAbove : NamesAbove, -Gap / 2, size.Small ? SmallNamesBelow : NamesBelow) };
         for (int i = 0; i < 7; i++)
         {
-            var w = Theme.T(Weekdays[i], 11, i == 0 ? Theme.P.AccentText : Theme.P.TextFaint, Theme.Medium, false);
-            w.Margin = new Thickness(6, 0, 0, 4);
-            names.Add(w, i, 0);
+            int day = ((int)firstWeekday + i) % 7;
+            var name = Theme.T(Weekdays[day], TextSize.Small, Theme.P.TextFaint);
+            name.Margin = new Thickness(Gap / 2 + size.Side + 2, 0, 0, 0);
+            names.Children.Add(name);
         }
         Grid.SetRow(names, 1);
         root.Children.Add(names);
 
-        var grid = new Grid();
-        for (int i = 0; i < 7; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (int w = 0; w < weeks; w++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var today = DateTime.Today;
+        days.Margin = new Thickness(-Gap / 2, 0, -Gap / 2, 0);
         for (int i = 0; i < weeks * 7; i++)
         {
-            var day = first.AddDays(i - offset);
-            bool inMonth = day.Month == month.Month;
-            var cell = Cell(day, inMonth, day == today, day == selected.Date, marks.TryGetValue(day, out var m) ? m : null, weeks >= 6 ? 1 : 2);
+            var day = start.AddDays(i);
+            var cell = Cell(day, day.Month == month.Month, day == selected.Date, marks.TryGetValue(day, out var m) ? m : []);
             Grid.SetColumn(cell, i % 7);
             Grid.SetRow(cell, i / 7);
-            grid.Children.Add(cell);
+            days.Children.Add(cell);
         }
-        Grid.SetRow(grid, 2);
-        root.Children.Add(grid);
+        Grid.SetRow(days, 2);
+        root.Children.Add(days);
         Child = root;
     }
 
-    /// A day: its number (today in a rose dot) with "+n" on the right, then up to `room` marks.
-    private FrameworkElement Cell(DateTime day, bool inMonth, bool today, bool selected, List<DayMark>? marks, int room)
+    private DockPanel Head(DateTime month)
     {
-        var stack = new StackPanel { Margin = new Thickness(5, 2, 4, 1) };
-        var top = new Grid { Height = 17 };
-        var n = Theme.T(day.Day.ToString(), 11.5, today ? Theme.P.AccentInk : inMonth ? (day.DayOfWeek == DayOfWeek.Sunday ? Theme.P.AccentText : Theme.P.Text) : Theme.P.TextFaint, today || selected ? Theme.Semi : Theme.Medium, false);
-        n.VerticalAlignment = VerticalAlignment.Center;
+        var head = new DockPanel { Height = ActionButton.SmallHeight };
+        var steps = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        steps.Children.Add(Step(G.Left, Tr("지난달 (PgUp)", "Previous Month (PgUp)"), () => MonthStepped?.Invoke(-1)));
+        var today = ActionButton.Make(Tr("오늘", "Today"), false, () => TodayClicked?.Invoke());
+        today.Margin = new Thickness(4, 0, 4, 0);
+        today.ToolTip = Tr("오늘로 (Home)", "Go to Today (Home)");
+        steps.Children.Add(today);
+        steps.Children.Add(Step(G.Right, Tr("다음 달 (PgDn)", "Next Month (PgDn)"), () => MonthStepped?.Invoke(1)));
+        DockPanel.SetDock(steps, Dock.Right);
+        head.Children.Add(steps);
+        head.Children.Add(Theme.T(month.ToString(Tr("yyyy년 M월", "MMMM yyyy"), Culture), DayHead.TitleSize, Theme.P.Text, Theme.Semi));
+        return head;
+    }
+
+    private static InvokeBorder Step(char glyph, string tip, Action click)
+    {
+        var b = new InvokeBorder(click) { Child = Theme.Glyph(glyph, TextSize.Least, Theme.P.TextDim), Width = 32, Height = ActionButton.SmallHeight, Role = () => Radii.Control(ActionButton.SmallHeight), ToolTip = tip };
+        b.TakePointer(plane: true);
+        return b;
+    }
+
+    private static void Pressed(FrameworkElement b, Action click) => b.MouseLeftButtonUp += (_, e) =>
+    {
+        click();
+        e.Handled = true;
+    };
+
+    /// A day: its number, a mark for what has no room, then a chip per thing on it.
+    private SmoothBorder Cell(DateTime day, bool inMonth, bool selected, List<DayMark> marks)
+    {
+        var p = Theme.P;
+        bool today = day == DateTime.Today;
+        int room = today ? size.TodayChips : size.Chips, chips = Math.Min(room, marks.Count);
+        var top = new DockPanel { Height = today ? size.TodayLine : size.Line, Margin = new Thickness(2, 0, 2, 0) };
+        // days still to come stand out from the ones gone by
+        var ink = today ? p.Text : inMonth && day > DateTime.Today ? p.Text : p.TextFaint;
+        var number = Theme.T(day.Day.ToString(CultureInfo.InvariantCulture), size.Number, ink, today ? Theme.Semi : Theme.Regular, false);
         if (today)
         {
-            n.HorizontalAlignment = HorizontalAlignment.Center;
-            top.Children.Add(new SmoothBorder { Width = 17, Height = 17, CornerRadius = new CornerRadius(8.5), Background = Theme.P.Accent, Child = n, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-3, 0, 0, 0) });
-        }
-        else
-        {
-            n.Margin = new Thickness(1, 0, 0, 0);
-            top.Children.Add(n);
-        }
-        int shown = Math.Min(room, marks?.Count ?? 0);
-        if (marks is not null && marks.Count > shown)
-        {
-            var more = Theme.T($"+{marks.Count - shown}", 10, Theme.P.TextFaint, Theme.Medium, false);
-            more.HorizontalAlignment = HorizontalAlignment.Right;
-            more.VerticalAlignment = VerticalAlignment.Center;
-            top.Children.Add(more);
-        }
-        stack.Children.Add(top);
-        for (int i = 0; i < shown; i++)
-        {
-            var m = marks![i];
-            var t = Theme.T(m.Label, 10, m.Deadline ? Theme.P.AccentText : Theme.P.TextDim, Theme.Medium);
-            stack.Children.Add(new SmoothBorder
+            number.TextAlignment = TextAlignment.Center;
+            top.Children.Add(new Border
             {
-                Background = m.Deadline ? Theme.P.AccentSoft : Theme.P.Tile,
-                CornerRadius = Radii.Control(4),
-                Padding = new Thickness(4, 0, 3, 1),
-                Margin = new Thickness(0, 1.5, 0, 0),
-                Opacity = m.Hit ? 1 : 0.35,
-                Child = t,
+                Width = MonthCell.TodaySize,
+                Height = MonthCell.TodaySize,
+                CornerRadius = new CornerRadius(MonthCell.TodaySize / 2),
+                Background = p.TileOn,
+                Child = number,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                ToolTip = Tr("오늘", "Today"),
             });
         }
+        else top.Children.Add(number);
+        if (marks.Count > chips)
+        {
+            // with no chip under it "+2" would read as part of the day's number: a dot says there is something
+            FrameworkElement more = chips > 0
+                ? Theme.T($"+{marks.Count - chips}", size.Small ? TextSize.Least : TextSize.Small, p.TextDim, ellipsis: false)
+                : new Ellipse { Width = DotSize, Height = DotSize, Fill = p.TextDim, Opacity = marks.Exists(m => m.Hit) ? 1 : Missed };
+            more.HorizontalAlignment = HorizontalAlignment.Right;
+            top.Children.Add(more);
+        }
+        var stack = new StackPanel();
+        stack.Children.Add(top);
+        for (int i = 0; i < chips; i++) stack.Children.Add(Chip(marks[i]));
+        var rest = !inMonth ? Brushes.Transparent : p.Pane;
         var b = new SmoothBorder
         {
             Child = stack,
-            CornerRadius = Radii.Row(8),
-            Margin = new Thickness(1.5),
+            Padding = new Thickness(size.Side, size.Top, size.Side, 0),
+            CornerRadius = Radii.Row,
+            Margin = new Thickness(Gap / 2),
             ClipToBounds = true,
-            Background = selected ? Theme.P.Selected : Brushes.Transparent,
-            BorderBrush = selected ? Theme.P.Accent : Brushes.Transparent,
-            BorderThickness = new Thickness(1.5),
-            Opacity = inMonth ? 1 : 0.55,
+            Background = selected ? p.PaneOn : rest,
             Cursor = Cursors.Hand,
+            ToolTip = marks.Count > chips ? string.Join("\n", marks.ConvertAll(m => m.Label)) : null,
         };
         if (!selected)
         {
-            b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-            b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+            b.MouseEnter += (_, _) => b.Background = p.PaneOver;
+            b.MouseLeave += (_, _) => b.Background = rest;
         }
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            DayClicked?.Invoke(day);
-            e.Handled = true;
-        };
+        Pressed(b, () => DayClicked?.Invoke(day));
         return b;
     }
 
-    private static FrameworkElement NavButton(FrameworkElement content, string tip, Action click)
+    /// One thing on a day: its words on a small tile, faint when a search does not match it.
+    private SmoothBorder Chip(DayMark mark)
     {
-        content.HorizontalAlignment = HorizontalAlignment.Center;
-        content.VerticalAlignment = VerticalAlignment.Center;
-        var b = new SmoothBorder
+        return new SmoothBorder
         {
-            Child = content,
-            MinWidth = 26,
-            Height = 24,
-            Padding = new Thickness(6, 0, 6, 0),
-            CornerRadius = Radii.Control(6),
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            ToolTip = tip,
-            Margin = new Thickness(2, 0, 0, 0),
+            Background = Theme.P.SegOn,
+            CornerRadius = Radii.Control(size.Chip),
+            Height = size.Chip,
+            Padding = new Thickness(size.Small ? 5 : 8, 0, size.Small ? 4 : 6, 0),
+            Margin = new Thickness(0, size.ChipGap, 0, 0),
+            Opacity = mark.Hit ? 1 : Missed,
+            Child = Theme.T(mark.Label, size.Small ? TextSize.Least : TextSize.Small, Theme.P.Text),
         };
-        b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        return b;
-    }
-
-    /// A 7-column grid row (the weekday names).
-    private sealed class UniformGrid7 : Grid
-    {
-        public UniformGrid7()
-        {
-            for (int i = 0; i < 7; i++) ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        }
-
-        public void Add(UIElement el, int col, int row)
-        {
-            SetColumn(el, col);
-            Children.Add(el);
-        }
     }
 }

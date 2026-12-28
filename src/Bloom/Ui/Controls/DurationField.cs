@@ -29,7 +29,7 @@ internal sealed class DurationField : StackPanel
     /// Enter or Esc in the field: where the keyboard goes next (설정's filter line).
     public Action? Done;
 
-    public DurationField(int minutes, int maxMinutes, (string key, string label, int minutes)[] units)
+    public DurationField(int minutes, int maxMinutes, (string key, string label, int minutes)[] units, string? name = null)
     {
         this.units = units;
         this.minutes = minutes;
@@ -38,11 +38,12 @@ internal sealed class DurationField : StackPanel
         VerticalAlignment = VerticalAlignment.Center;
         var (shown, per) = Split(minutes);
         box = DigitBox.Make(shown.ToString(CultureInfo.InvariantCulture), 6, 14, Theme.Medium, 36);
+        if (name is not null) System.Windows.Automation.AutomationProperties.SetName(box, name);
         var well = new SmoothBorder
         {
             Background = Theme.P.Well,
-            CornerRadius = Radii.Control(8),
-            Padding = new Thickness(10, 5, 10, 6),
+            CornerRadius = Radii.Control(32),
+            Padding = new Thickness(12, 6, 12, 7),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.IBeam,
             Child = box,
@@ -52,8 +53,9 @@ internal sealed class DurationField : StackPanel
             FocusBox();
             e.Handled = true;
         };
-        unit = new Segmented(units.Select(u => (u.key, u.label)), per.key) { Margin = new Thickness(8, 0, 0, 0) };
+        unit = new Segmented(units.Select(u => (u.key, u.label)), per.key, form: SegmentedForm.Line) { Margin = new Thickness(8, 0, 0, 0) };
         unit.Picked += _ => Keep();
+        unit.TakeKeyboard(arrows: true);
         Children.Add(well);
         Children.Add(unit);
         box.Tag = (Func<Key, bool>)(key =>

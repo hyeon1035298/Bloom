@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Bloom.Core;
@@ -109,7 +110,51 @@ internal sealed partial class UserCommands
         return ids.Count;
     }
 
-    public static void Flush() => saver?.Flush();
+    public static void Flush()
+    {
+        // An idle instance must not write its stale run times back over another instance's receipts.
+        if (saver is { } writer && (writer.Pending || !File.Exists(Paths.In("usercommands.json")))) writer.Flush();
+    }
+
+    /// The scheduled action may have external effects. Do not start it on a debounced receipt.
+    internal static bool MarkRun(UserCommand command, long at)
+    {
+        string file = Paths.In("usercommands.json");
+        if (saver is not { Pending: false } || Json.IsBlocked(file) || Json.Unwritten(file)) return false;
+        int index = Current.Items.IndexOf(command);
+        if (index < 0) return false;
+        try
+        {
+            // A second timer may have picked the same occurrence. Compare and replace under one
+            // claim. Never run a changed command or let a failed claim enqueue a later write.
+            using var claim = new FileStream(file + ".claim", FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            var stored = Json.Deserialize<UserCommands>(File.ReadAllBytes(file), Json.StoreOptions);
+            if (stored is null || stored.Items.Count != Current.Items.Count) return false;
+            long previous = command.LastRun;
+            for (int i = 0; i < stored.Items.Count; i++)
+            {
+                var other = stored.Items[i];
+                var local = Current.Items[i];
+                if (other.Id != local.Id) return false;
+                if (other.LastRun > local.LastRun)
+                {
+                    local.LastRun = other.LastRun;
+                    local.Thread = other.Thread;
+                }
+            }
+            if (command.LastRun != previous || Json.Serialize(stored) != Json.Serialize(Current)) return false;
+            stored.Items[index].LastRun = at;
+            AtomicFile.WriteBytes(file, JsonSerializer.SerializeToUtf8Bytes(stored, Json.Options), durable: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Log.Error("scheduled command receipt", e);
+            return false;
+        }
+        command.LastRun = at;
+        Changed?.Invoke();
+        return true;
+    }
 
     /// "bk D:\사진" → (백업, "D:\사진"); the keyword alone with a space waits for the words.
     public static (UserCommand command, string input)? Typed(string text)

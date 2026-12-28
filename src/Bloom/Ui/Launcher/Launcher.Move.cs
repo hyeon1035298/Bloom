@@ -8,13 +8,10 @@ using Bloom.Native;
 namespace Bloom.Ui;
 
 /// Moving the launcher: the search line and the footer are its handles. Dragged, it moves (its attached tools with it)
-/// and opens there again while the mouse is on that monitor; a double click puts it back in the middle. In the search
-/// box itself only the part past the text drags (on the text, a click places the caret and a drag selects), and only
-/// once the mouse really moves.
+/// and opens there again while the mouse is on that monitor; a double click puts it back in the middle, as Ctrl and a
+/// right click do anywhere on it. The search box itself is one where it is empty (BoxHandle).
 internal sealed partial class Launcher
 {
-    private Point? boxPress; // a press on the empty part of the search box, until it moves (drag) or lets go (click)
-
     private void MakeHandle(FrameworkElement el)
     {
         el.MouseLeftButtonDown += (_, e) =>
@@ -26,35 +23,13 @@ internal sealed partial class Launcher
         };
     }
 
-    private void WireBoxDrag()
+    private void WireBack()
     {
-        box.PreviewMouseLeftButtonDown += (_, e) =>
+        PreviewMouseRightButtonUp += (_, e) =>
         {
-            var p = e.GetPosition(box);
-            if (box.GetCharacterIndexFromPoint(p, false) >= 0) return; // on the text: the box's own
-            boxPress = p;
-            e.Handled = true;
-        };
-        box.PreviewMouseMove += (_, e) =>
-        {
-            if (boxPress is not { } start) return;
-            if (e.LeftButton != MouseButtonState.Pressed)
-            {
-                boxPress = null;
-                return;
-            }
-            var d = e.GetPosition(box) - start;
-            if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-            boxPress = null;
-            DragLauncher();
-        };
-        box.PreviewMouseLeftButtonUp += (_, e) =>
-        {
-            if (boxPress is null) return;
-            boxPress = null; // a click past the text: the caret goes to the end, as the box would put it
-            FocusBox();
-            box.CaretIndex = box.Text.Length;
-            e.Handled = true;
+            if (Keyboard.Modifiers != ModifierKeys.Control || Held) return;
+            e.Handled = true; // no menu of what is under the mouse
+            Recenter();
         };
     }
 

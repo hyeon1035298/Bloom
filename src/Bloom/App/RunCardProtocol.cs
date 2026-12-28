@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bloom.Addons;
 using Bloom.Ai;
 
 namespace Bloom.App;
@@ -21,6 +22,9 @@ internal static class RunCardProtocol
 
     /// An answer of "the terminal asks": Bloom answers nothing and brings the session's window to the front.
     public const string Terminal = "terminal";
+
+    /// Claude Code's name among the hello's companies (TaskbarChat.Session's source). A line names any other in `company`.
+    public const string Claude = "claude";
 
     // the add-on's lines
     public const string Hello = "hello", Prefs = "prefs", Shown = "shown", None = "none", Answer = "answer", Open = "open", Stop = "stop";
@@ -51,15 +55,18 @@ internal static class RunCardProtocol
     /// Only what identifies the turn and the event. The title, prompt, questions and answers stay in Bloom.
     public static string VisibleLine(string id, string session, AgentTask turn, string phase, string? requestId)
     {
+        string company = TaskbarChat.Session(turn.Key)?.source ?? Claude;
         var line = new JsonObject
         {
             ["t"] = Visible,
             ["id"] = id,
             ["session"] = session,
             ["phase"] = phase,
-            ["pid"] = turn.Pid ?? 0,
+            // only Claude Code's status files name the process; Codex's is a guess, good for a click but not to match a card
+            ["pid"] = company == Claude ? turn.Pid ?? 0 : 0,
             ["since"] = new DateTimeOffset(turn.Since).ToUnixTimeMilliseconds(),
         };
+        if (company != Claude) line["company"] = company;
         if (requestId is not null) line["requestId"] = requestId;
         return line.ToJsonString(Plain);
     }
@@ -144,7 +151,7 @@ internal static class RunCardProtocol
             {
                 case Hello:
                     if (!o.TryGetProperty("v", out var v) || Int(v) != Version) return null;
-                    return new RunCardMessage(kind, Approvals: Bool(o, "approvals") ?? false, Visibility: Bool(o, "visibility") ?? false);
+                    return new RunCardMessage(kind, Approvals: Bool(o, "approvals") ?? false, Visibility: Bool(o, "visibility") ?? false, Companies: Companies(o));
                 case Visible:
                     return Str(o, "id") is { } check && Bool(o, "visible") is { } seen ? new RunCardMessage(kind, Id: check, Visible: seen) : null;
                 case Prefs:
@@ -172,6 +179,17 @@ internal static class RunCardProtocol
         {
             return null;
         }
+    }
+
+    /// A hello's `companies`; null when it has none (an add-on that knows Claude Code only), nobody when it isn't a list.
+    private static HashSet<string>? Companies(JsonElement hello)
+    {
+        if (!hello.TryGetProperty("companies", out var list)) return null;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        if (list.ValueKind == JsonValueKind.Array)
+            foreach (var name in list.EnumerateArray())
+                if (name.ValueKind == JsonValueKind.String && name.GetString() is { Length: > 0 and <= 64 } s) names.Add(s);
+        return names;
     }
 
     // Optional, echoed to this client only. It identifies one panel operation, not the T3 question.

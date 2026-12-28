@@ -41,7 +41,7 @@ internal static partial class Captures
 
         Timers.Add("reminder", Tr("분기 보고서 최종본을 재무팀과 법무팀에 함께 보내고 회신 받기", "Send the final quarterly report to finance and legal and get both replies"), DateTime.Today.AddDays(1).AddHours(15));
         Timers.Add("timer", Tr("오븐 속 바스크 치즈케이크 겉면 색 확인하기", "Check the colour on top of the basque cheesecake"), DateTime.Now.AddMinutes(25));
-        Favorites.Add(new Favorites.Entry { Id = "url:" + url, Kind = "url", Title = Tr("사내 위키 · 신규 입사자 온보딩 가이드 전체 목차", "Team wiki: the whole onboarding guide for new starters"), Target = url });
+        Favorites.Add(new Favorites.Entry { Id = "url:" + url, Kind = "url", Title = Tr("사내 위키, 신규 입사자 온보딩 가이드 전체 목차", "Team wiki, full onboarding guide for new starters"), Target = url });
         await Shot(w, dir, "g02-home-long", Mode.Root, "", 900);
 
         var note = Notes.New(Tr("프로젝트 공개 전에 마지막으로 확인할 일들을 모아 둔 아주 긴 제목의 메모\n- 라이선스 확인\n- 링크 ", "A note with a very long title: everything to check one last time before going public\n- licence\n- link ") + url);
@@ -90,8 +90,8 @@ internal static partial class Captures
         }
 
         var nw = new NoticeWindow { Offscreen = true };
-        nw.Add(new Notice("done", Tr("Claude Code · 작업 완료", "Claude Code · Done"), Tr("결제 모듈 리팩터링과 통합 테스트 추가, 그리고 오래된 API 호출을 한꺼번에 정리하기", "Refactor the payment module, add integration tests and clean up the old API calls in one go"), Tr("47분 걸렸어요 · 파일 23개를 바꿨어요", "Took 47 min · 23 files changed")));
-        nw.Add(new Notice("waiting", Tr("Codex · 승인 대기", "Codex · Needs approval"), url, null));
+        nw.Add(new Notice("done", "Claude Code", Tr("결제 모듈 리팩터링과 통합 테스트 추가, 그리고 오래된 API 호출을 한꺼번에 정리하기", "Refactor the payment module, add integration tests and clean up the old API calls in one go"), Tr("47분 걸렸습니다. 파일 23개를 바꿨습니다", "Took 47 min, 23 files changed"), State: Tr("완료", "Done")));
+        nw.Add(new Notice("waiting", "Codex", url, null, State: WaitTone.Approval));
         await Task.Delay(400);
         await nw.Dispatcher.InvokeAsync(() => nw.Capture(Path.Combine(dir, "g11-notice-long.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         nw.Close();

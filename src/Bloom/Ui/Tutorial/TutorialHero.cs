@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Windows;
@@ -36,8 +37,10 @@ internal sealed class TutorialHero : Grid
     private Image? picture; // the clip decoded here, over the still
     private WriteableBitmap? frames; // its pixels while it plays, at the pixel size it is shown at
     private ClipReader? reader;
-    private long? anchor; // the drawing clock (100-ns ticks) less the clip time of the frame shown first
-    private TimeSpan drawn; // the last drawing time a frame was looked for, so one drawing looks once
+    private long started;
+    private long? anchor; // elapsed time less the clip time of the frame shown first, in 100-ns ticks
+    private readonly DispatcherTimer present = new(DispatcherPriority.Render);
+    private static readonly TimeSpan Waiting = TimeSpan.FromMilliseconds(15); // while the decoder has no picture ready
     private long at; // where the frame on screen is in the file (100-ns)
     private State state;
     private bool failed; // the clip would not play in this window: the still stays, no second try
@@ -47,6 +50,7 @@ internal sealed class TutorialHero : Grid
     public TutorialHero(TutorialEnv env)
     {
         this.env = env;
+        present.Tick += Present;
         Width = PageWidth;
         Height = PageHeight;
         ClipToBounds = true;
@@ -114,7 +118,7 @@ internal sealed class TutorialHero : Grid
             Margin = new Thickness(0, 474, 0, 0),
         };
         import.Children.Add(Theme.T(Tr("다른 PC에서 쓰던 설정이 있다면", "Have settings from another PC?") + " ", 12, Look.TextFaint, Theme.Regular, false));
-        import.Children.Add(TutorialParts.Link(Tr("불러오기", "Import"), () => ImportAsked?.Invoke(), 12, Look.AccentText));
+        import.Children.Add(TutorialParts.Link(Tr("불러오기", "Import"), () => ImportAsked?.Invoke(), 12, look: Look));
         Children.Add(import);
     }
 
@@ -193,8 +197,9 @@ internal sealed class TutorialHero : Grid
             if (reader is not null && reader == own) Fail(why);
         }));
         anchor = null;
-        drawn = TimeSpan.Zero;
-        CompositionTarget.Rendering += Present;
+        started = Stopwatch.GetTimestamp();
+        present.Interval = Waiting;
+        present.Start();
     }
 
     // the clip's pixel size on a screen of this scale: the page's, up to the clip's own (made at twice the page)
@@ -211,26 +216,39 @@ internal sealed class TutorialHero : Grid
         Enter();
     }
 
-    // every frame WPF draws: the clip's frame due by then, if a new one is (the reader decodes ahead on its own thread,
-    // and the drawing clock keeps the frames to their times, across the loop too)
+    // The reader knows when the next picture is due. Let WPF sleep between pictures instead of forcing a draw on
+    // every refresh of a faster screen. Count from the first picture, not the timer, so a late tick adds no drift.
     private void Present(object? sender, EventArgs e)
     {
-        if (reader is null || frames is null || e is not RenderingEventArgs r || r.RenderingTime == drawn) return;
-        drawn = r.RenderingTime;
-        long now = r.RenderingTime.Ticks;
+        if (reader is null || frames is null || !IsVisible || !Motion.Moves)
+        {
+            Leave();
+            return;
+        }
+        long now = Stopwatch.GetElapsedTime(started).Ticks;
         if (anchor is null)
         {
             if (reader.Next is not { } next) return;
             anchor = now - next;
         }
-        var f = reader.Due(now - anchor.Value);
-        if (f is null) return;
-        long late = now - anchor.Value - f.Time;
-        if (late > Late) anchor += late;
-        frames.WritePixels(new Int32Rect(0, 0, reader.Width, reader.Height), f.Pixels, reader.Stride, 0);
-        at = f.At;
-        reader.Return(f);
-        if (state == State.Loading) Shown(picture!);
+        long time = now - anchor.Value;
+        var f = reader.Due(time);
+        if (f is not null)
+        {
+            long late = time - f.Time;
+            if (late > Late) anchor += late;
+            frames.WritePixels(new Int32Rect(0, 0, reader.Width, reader.Height), f.Pixels, reader.Stride, 0);
+            at = f.At;
+            reader.Return(f);
+            if (state == State.Loading) Shown(picture!);
+        }
+        // DispatcherTimer works in whole milliseconds. Rounding down wakes it before the picture is due.
+        if (reader.Next is { } due)
+        {
+            var left = TimeSpan.FromTicks(due + anchor.Value - Stopwatch.GetElapsedTime(started).Ticks);
+            present.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Math.Ceiling(left.TotalMilliseconds)));
+        }
+        else present.Interval = Waiting;
     }
 
     // the clip's layer, just over the still
@@ -271,7 +289,7 @@ internal sealed class TutorialHero : Grid
     {
         StopLimit();
         state = State.Idle;
-        CompositionTarget.Rendering -= Present;
+        present.Stop();
         reader?.Dispose();
         reader = null;
         var played = frames;

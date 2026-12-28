@@ -63,7 +63,7 @@ internal sealed partial class SettingsView
         if (addon is null) return;
         string name = AddonCatalog.Find(addon.Id)?.Title(Lang.Code) ?? addon.Manifest?.Title(Lang.Code) ?? addon.Id;
         var note = s.Notices
-            ? Tr("작업 카드에 표시된 Claude Code 작업은 중복 알림을 띄우지 않습니다. 카드에 표시되지 않으면 Bloom이 알립니다", "Bloom skips duplicate notices for Claude Code tasks shown on a work card. If the card does not show the task, Bloom notifies you")
+            ? Tr("작업 카드에 보이는 작업은 중복 알림을 띄우지 않습니다. 카드에 없으면 Bloom이 알립니다", "Bloom skips duplicate notices for tasks shown on a work card. If the card does not show the task, Bloom notifies you")
             : Tr("Bloom 알림은 꺼져 있어도 작업 카드는 표시됩니다", "Work cards can still appear when Bloom notifications are off");
         Add(name, note, null, () => Go(AddonPageKey(addon.Id)), null, filter);
     }

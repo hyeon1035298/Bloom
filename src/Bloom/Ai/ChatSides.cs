@@ -31,15 +31,42 @@ internal static class ChatSides
         return list;
     }
 
-    /// The side a chat runs on. A chat whose session lives in an account keeps that account; an unstarted one shows the
-    /// account a new chat of its kind would take.
+    /// The account a chat goes on with on the side of `kind`: the one place that decides it, asked by what is shown (the
+    /// chip, its usage, the models and levels) and by what runs (Chats' pre-start, session and resume). A message on its
+    /// way keeps the account it was sent on, and a conversation the one it was held on, while that one is added and signed
+    /// in. Otherwise (a new chat, or an account that signed out or left) it is the one picked for AI chat.
+    public static AiAccount AccountOf(ChatThread? t, string kind) =>
+        t is null ? AiAccounts.Chat(kind)
+        : Usable(t.Busy ? t.Messages[^1].Account : null, kind)
+          ?? Usable((t.SessionProvider ?? "claude") == kind ? t.SessionAccount ?? (t.SessionId is null ? null : AiAccounts.DefaultId(kind)) : null, kind)
+          ?? AiAccounts.Chat(kind);
+
+    /// The account `t` runs `model` on (one with no accounts of Bloom's, as omp or an API, makes no use of it).
+    public static AiAccount AccountFor(ChatThread? t, string model) => AccountOf(t, AiModels.Provider(model));
+
+    private static AiAccount? Usable(string? id, string kind) =>
+        id is not null && AiAccounts.Find(id) is { } a && a.Kind == kind && SignedIn(a) ? a : null;
+
+    /// How long a look at an added account's sign-in file stands: every key typed and every repaint asks.
+    private const int SignInStandsMs = 1000;
+    private static readonly Dictionary<string, (long At, bool In)> looks = new(); // UI thread; by account id
+
+    private static bool SignedIn(AiAccount a)
+    {
+        if (a.IsDefault) return AiAccounts.SignedIn(a); // no file to look for
+        long now = Environment.TickCount64;
+        if (!looks.TryGetValue(a.Id, out var look) || now - look.At > SignInStandsMs) looks[a.Id] = look = (now, AiAccounts.SignedIn(a));
+        return look.In;
+    }
+
+    /// The side a chat runs on.
     public static string KeyOf(ChatThread t)
     {
         string model = AiModels.Normalize(t.Model);
         string kind = AiModels.Provider(model);
         return kind switch
         {
-            "claude" or "chatgpt" => kind + ":" + (t.SessionId is not null && t.SessionProvider is var p && (p ?? "claude") == kind ? t.SessionAccount ?? AiAccounts.DefaultId(kind) : AiAccounts.Chat(kind).Id),
+            "claude" or "chatgpt" => kind + ":" + AccountOf(t, kind).Id,
             "api" => "api:" + (AiModels.ApiParts(model)?.provider ?? ""),
             _ => kind,
         };
@@ -68,16 +95,17 @@ internal static class ChatSides
         int colon = key.IndexOf(':');
         string kind = colon < 0 ? key : key[..colon], rest = colon < 0 ? "" : key[(colon + 1)..];
         if (kind == "claude") return AiModels.Claude(AiAccounts.Find(rest)); // that account's own list
+        if (kind == "chatgpt") return GptCatalog.Of(AiAccounts.Find(rest)).Select(m => AiModels.Gpt(m.Slug)).ToList();
         return AiModels.All().Where(m => AiModels.Provider(m) == kind && (kind != "api" || AiModels.ApiParts(m)?.provider == rest)).ToList();
     }
 
     /// The usage line of an account the home has numbers for: the limit its taskbar shows (the week by default), what is
     /// left of it, and when it starts again. Null before the first look or for a side with no plan.
-    public static (double Left, DateTime? Resets, string? Plan)? Usage(string? accountId)
+    public static SideUsage? Usage(string? accountId)
     {
         if (accountId is null || AiAccounts.Find(accountId) is not { } a) return null;
         if (AiUsage.Accounts.Find(c => c.Id == accountId) is not { } card || UsageExport.BarLimit(card, a) is not { } limit) return null;
-        return (Math.Clamp(100 - limit.Percent, 0, 100), limit.Resets, card.Plan);
+        return SideUsage.Of(limit, card);
     }
 
     public static string KindName(string kind) => kind switch { "chatgpt" => "ChatGPT", "omp" => "omp", "api" => "API", _ => "Claude" };
@@ -87,7 +115,7 @@ internal static class ChatSides
     {
         if (Usage(a.Id) is not { } u) return a.IsDefault ? Tr("기본 계정", "Default account") : null;
         string? reset = u.Resets is { } r ? ResetText(r) : null;
-        return string.Join(" · ", new[] { u.Plan, reset }.Where(x => x is { Length: > 0 }));
+        return string.Join(", ", new[] { u.Plan, reset }.Where(x => x is { Length: > 0 }));
     }
 
     /// "오늘 21:00 초기화", "금 09:00 초기화", or the date when it is more than a week away.

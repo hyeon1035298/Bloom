@@ -29,6 +29,14 @@ internal sealed class MdView : ScrollViewer
     /// The drawn text (tests, QA).
     internal MdSurface Surface => surface;
 
+    // IScrollInfo's MouseWheelUp and MouseWheelDown lose the size of the delta, notably on a touchpad.
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (e.Handled) return;
+        surface.Wheel(e.Delta);
+        e.Handled = true;
+    }
+
     /// Where a clicked link goes.
     public System.Action<string> OpenLink
     {

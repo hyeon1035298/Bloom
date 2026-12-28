@@ -30,22 +30,18 @@ internal sealed partial class Engine
             Id = id,
             Kind = ItemKind.Url,
             Title = b.Title,
-            Subtitle = b.Folder.Length > 0 ? $"{host} · {b.Folder}" : host,
+            Subtitle = b.Folder.Length > 0 ? $"{host}, {b.Folder}" : host,
             Accessory = b.From,
             Icon = BookmarkIcons.For(b.Url) is { } site ? IconSpec.Thumb(site) : IconSpec.Of(G.Bookmark), // the browser's own icon or a kept one: never asks a bookmark's site
             Data = b,
-            PrimaryLabel = Tr("브라우저에서 열기", "Open in browser"),
+            PrimaryLabel = Tr("열기", "Open"),
             Run = () =>
             {
                 Usage.Touch(id);
                 Web.Open(b.Url);
             },
         };
-        item.MoreActions = () => new List<ActionItem>
-        {
-            new() { Title = Tr("기본 브라우저로 열기", "Open in default browser"), Keys = "Ctrl+Enter", Glyph = G.NewWindow, Run = () => { Usage.Touch(id); Web.Open(b.Url, defaultBrowser: true); } },
-            new() { Title = Tr("링크 복사", "Copy link"), Keys = "Ctrl+Shift+C", Glyph = G.Link, Run = () => Launch.Copy(b.Url) },
-        };
+        item.MoreActions = () => LinkActions(b.Url, id);
         return item;
     }
 }

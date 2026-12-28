@@ -6,15 +6,15 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The default style's window buttons at the top right of a window that draws its own caption: minimize, maximize or
-/// restore, close, as the glass windows' head buttons (GlassFrame.HeadButton). The maximize button takes no WPF click:
+/// The window buttons at the top right of a window that draws its own caption: minimize, maximize or restore, close, as
+/// the glass windows' head buttons (GlassFrame.HeadButton). The maximize button takes no WPF click:
 /// Windows' hit test calls it a maximize button (SnapMaxButton), which brings Windows 11's snap layouts over it, and
 /// its glyph and tooltip say what it does now. A document window's head (DocWindow), and the settings and AI chat
-/// windows in the default style (DewWindowChrome).
+/// windows (WindowCaption).
 internal sealed class WindowButtons : StackPanel
 {
-    // the buttons' glyphs (Segoe Fluent Icons)
-    private const char MinimizeGlyph = '\uE921', MaximizeGlyph = '\uE922', RestoreGlyph = '\uE923';
+    // the buttons' glyphs (Segoe Fluent Icons); the close one is as large as the maximize one (Grow), unlike G.Close
+    private const char MinimizeGlyph = '\uE921', MaximizeGlyph = '\uE922', RestoreGlyph = '\uE923', CloseGlyph = '\uE8BB';
 
     public SmoothBorder Minimize { get; }
     public SmoothBorder Zoom { get; }
@@ -43,6 +43,22 @@ internal sealed class WindowButtons : StackPanel
             window.Loaded -= OnState;
         };
         OnState(null, EventArgs.Empty);
+    }
+
+    /// A button once they are grown.
+    public const double Wide = 38, Tall = 32;
+
+    /// Larger, side by side, for a window whose top line is as tall as the launcher's search line.
+    public void Grow()
+    {
+        foreach (var b in new[] { Minimize, Zoom, Close })
+        {
+            b.Width = Wide;
+            b.Height = Tall;
+            b.Role = () => Radii.Control(Tall);
+            b.Margin = new Thickness(0);
+        }
+        ((TextBlock)Close.Child).Text = CloseGlyph.ToString();
     }
 
     /// The mouse is over the maximize button (Windows' non-client messages, through SnapMaxButton).

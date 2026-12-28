@@ -12,7 +12,7 @@ namespace Bloom.Addons;
 /// copies carries the SHA-256 it must have.
 internal sealed record AddonManifest(string Id, string Version, string License, string Source, System.Version MinBloom,
     string HostExe, int HostProtocol, IReadOnlyDictionary<string, string> Files, string? Settings = null,
-    IReadOnlyDictionary<string, string>? Names = null)
+    IReadOnlyDictionary<string, string>? Names = null, AddonHostKind HostKind = AddonHostKind.Inject)
 {
     public const string FileName = "addon.json";
 
@@ -40,6 +40,7 @@ internal sealed record AddonManifest(string Id, string Version, string License, 
         string exe = SafePath(Text(host, "exe")) ?? throw Bad("host.exe is not a path inside the add-on's folder");
         int protocol = host["protocol"] is JsonValue p && p.TryGetValue(out int n) ? n : throw Bad("host.protocol is not a number");
         if (protocol != AddonProtocol.Version) throw Bad($"host.protocol {protocol}, Bloom speaks {AddonProtocol.Version}");
+        var kind = HostKindOf(host["kind"]);
         if (root["files"] is not JsonObject list || list.Count == 0) throw Bad("no files");
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, hash) in list)
@@ -58,8 +59,25 @@ internal sealed record AddonManifest(string Id, string Version, string License, 
             if (!files.ContainsKey(settings)) throw Bad("settings is not among the files");
         }
         var names = LangTexts(root["name"], MaxName);
-        return new AddonManifest(id, version, license, source, minBloom, exe, protocol, files, settings, names);
+        return new AddonManifest(id, version, license, source, minBloom, exe, protocol, files, settings, names, kind);
     }
+
+    /// host.kind: "inject" or missing is the explorer host, "service" one that injects nothing; any other value is refused
+    /// (a kind this Bloom doesn't know would be started and judged as an explorer host).
+    private static AddonHostKind HostKindOf(JsonNode? node)
+    {
+        if (node is null) return AddonHostKind.Inject;
+        string? text = node is JsonValue v && v.TryGetValue(out string? s) ? s : null;
+        return text switch
+        {
+            "inject" => AddonHostKind.Inject,
+            "service" => AddonHostKind.Service,
+            _ => throw Bad("host.kind is not inject or service"),
+        };
+    }
+
+    /// The host injects nothing: its status comes from host-state.json alone.
+    public bool IsService => HostKind == AddonHostKind.Service;
 
     /// The longest name shown (addon.json's and the catalog's).
     public const int MaxName = 80;

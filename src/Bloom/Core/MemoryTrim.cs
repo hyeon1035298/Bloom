@@ -8,7 +8,7 @@ using Bloom.Native;
 
 namespace Bloom.Core;
 
-/// Explicit memory diagnostics and cleanup after unusually large operations. Normal hidden/idle
+/// Explicit memory diagnostics and cleanup after the start and unusually large operations. Normal hidden/idle
 /// periods leave collection to the runtime: forced compacting GC also pauses drawing and keyboard hooks.
 internal static class MemoryTrim
 {
@@ -35,8 +35,10 @@ internal static class MemoryTrim
 
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(1), QuietFor = TimeSpan.FromMinutes(1), AtMostEvery = TimeSpan.FromHours(1);
     private static readonly TimeSpan UnderPressure = TimeSpan.FromMinutes(15);
-    private static readonly TimeSpan WindowHoldsAtMost = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan HoldsAtMost = TimeSpan.FromMinutes(10); // a window that stays open, a PC at work all day
     private static readonly TimeSpan CpuSample = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan SlabAge = TimeSpan.FromMilliseconds(2250);
+    private const long NativeRefill = 2 * MiB;
     private const double BusyCpu = 0.25; // the share of all cores in use above which it waits
     private const long MiB = 1024 * 1024, StartupHeap = 16 * MiB, WorthCollecting = 12 * MiB, LargeGrowth = 24 * MiB, HighCommit = 160 * MiB;
 
@@ -50,6 +52,8 @@ internal static class MemoryTrim
     private static readonly HashSet<string> told = new(); // what it waited for, logged once a job
     private static DateTime last = DateTime.MinValue;
     private static DateTime waiting; // when the job now waiting first asked
+    private static Func<bool>? startupBusy; // non-null until the one startup collection
+    private static bool launcherUsed, firstUsePending;
 
     /// Coalesce a burst of jobs without postponing a pending check on every refresh.
     public static void AfterBigWork(string what, long releasedPictures = 0)
@@ -68,6 +72,29 @@ internal static class MemoryTrim
         }
     }
 
+    /// What a start leaves behind sits below StartupHeap, where Interval sees nothing: collected once, whatever it is,
+    /// and not counted against the hourly limit, so a big job soon after doesn't wait for this one.
+    public static void AfterStart(Func<bool> busy)
+    {
+        lock (gate)
+        {
+            startupBusy = busy;
+            AfterBigWork("start");
+        }
+    }
+
+    /// Live home sources start on the first real opening, not in prewarm. Finish that part of startup
+    /// once even if it leaves less than WorthCollecting, sharing a pending startup pass if possible.
+    /// Unlike the initial collection this one counts against the cooldown when it runs separately.
+    public static void AfterLauncher()
+    {
+        lock (gate)
+        {
+            if (!launcherUsed) launcherUsed = firstUsePending = true;
+            AfterBigWork("launcher");
+        }
+    }
+
     private static void Schedule(TimeSpan delay)
     {
         due = DateTime.UtcNow + delay;
@@ -77,12 +104,12 @@ internal static class MemoryTrim
 
     /// A hint, not a live-object measurement. Don't add overlapping estimates, or mistake a large
     /// but steady heap for garbage. Before the first full GC allow room for the launcher itself.
-    internal static TimeSpan? Interval(long committed, long managed, long? afterFull, long pictures, ulong privateBytes)
+    internal static TimeSpan? Interval(long committed, long managed, long? afterFull, long pictures, ulong privateBytes, bool start = false)
     {
         long unused = committed - managed;
         long growth = managed - (afterFull ?? StartupHeap);
         long potential = Math.Max(pictures, Math.Max(unused, growth));
-        if (potential < WorthCollecting) return null;
+        if (potential < WorthCollecting) return start ? AtMostEvery : null;
         return potential >= LargeGrowth && privateBytes >= HighCommit ? UnderPressure : AtMostEvery;
     }
 
@@ -92,15 +119,24 @@ internal static class MemoryTrim
         int job;
         long pictures;
         DateTime lastRun, since;
+        bool start, firstUse;
         lock (gate)
         {
-            (what, job, lastRun, since) = (asked, jobs, last, waiting);
+            (what, job, lastRun, since, start) = (asked, jobs, last, waiting, startupBusy is not null);
+            firstUse = firstUsePending;
+            // A slow first lookup can outlast the quiet minute. Use the existing retry and upper bound;
+            // a stalled provider must not keep the launcher waiting forever.
+            if (startupBusy is not null && DateTime.UtcNow - since < HoldsAtMost && startupBusy())
+            {
+                Schedule(CheckEvery);
+                return;
+            }
             pictures = generation == GC.CollectionCount(2) ? pictureBytes : 0;
         }
         if (what is null) return;
         var full = GC.GetGCMemoryInfo(GCKind.FullBlocking);
         var interval = Interval(GC.GetGCMemoryInfo().TotalCommittedBytes, GC.GetTotalMemory(false),
-            full.Index == 0 ? null : full.HeapSizeBytes - full.FragmentedBytes, pictures, Win32.PrivateBytes());
+            full.Index == 0 ? null : full.HeapSizeBytes - full.FragmentedBytes, pictures, Win32.PrivateBytes(), start || firstUse);
         var (wait, again) = interval is { } delay ? Waits(lastRun, DateTime.UtcNow - since, delay) : (null, TimeSpan.Zero);
         lock (gate)
         {
@@ -121,10 +157,12 @@ internal static class MemoryTrim
                 return;
             }
             asked = null;
+            startupBusy = null;
+            firstUsePending = false;
             pictureBytes = 0;
             told.Clear();
             if (interval is null) return;
-            last = DateTime.UtcNow;
+            if (!start) last = DateTime.UtcNow;
         }
         // A blocking GC runs at the priority of the thread that starts it.
         new Thread(() =>
@@ -154,19 +192,20 @@ internal static class MemoryTrim
         if (since < interval) return ("a recent collection", interval - since);
         var idle = InputIdle();
         if (idle < QuietFor) return ("input", QuietFor - idle);
-        // A pinned window can stop holding the normal hourly collection, never an early one.
-        bool needHidden = waited < WindowHoldsAtMost || since < AtMostEvery;
-        if (needHidden && BloomWindowShown()) return ("a Bloom window on the screen", CheckEvery);
-        double busy = CpuBusy();
+        // A pinned window or a busy PC can stop holding the normal hourly collection, never an early one. The quiet
+        // minute above always holds: nobody is typing or pointing then.
+        bool patient = waited < HoldsAtMost || since < AtMostEvery;
+        if (patient && BloomWindowShown()) return ("a Bloom window on the screen", CheckEvery);
+        double busy = patient ? CpuBusy() : 0;
         if (busy > BusyCpu) return ($"CPU {busy:P0}", CheckEvery);
         // Input or a new window during the CPU sample takes priority over cleanup.
         if (InputIdle() < QuietFor) return ("input", QuietFor);
-        if (needHidden && BloomWindowShown()) return ("a Bloom window on the screen", CheckEvery);
+        if (patient && BloomWindowShown()) return ("a Bloom window on the screen", CheckEvery);
         return (null, TimeSpan.Zero);
     }
 
-    /// One aggressive collection (emptied regions go back) and the finalizers (the pictures' native memory goes), in one
-    /// log line with the time every thread stood still and the private bytes before and after.
+    /// Aggressive also compacts the large object heap. Let the finalizers release native resources before
+    /// asking Windows for unused heap pages. Keep the prepared window resident, unlike the diagnostic trim.
     private static void Collect(string what)
     {
         using var me = Process.GetCurrentProcess();
@@ -178,6 +217,27 @@ internal static class MemoryTrim
         double pause = (GC.GetTotalPauseDuration() - paused).TotalMilliseconds;
         me.Refresh();
         Log.Write($"memory trim after {what}: threads stopped {pause:0} ms, private {before / 1048576.0:0} → {me.PrivateMemorySize64 / 1048576.0:0} MB, {clock.ElapsedMilliseconds} ms with the finalizers");
+        FinishNative(me.PrivateMemorySize64);
+    }
+
+    // Tiering triggered by the cleanup itself can refill the JIT's slab cache just after the GC.
+    // CoreCLR ages it on finalizer passes at least two seconds apart: rotate, then release.
+    // No further GC. Only the cleanup worker waits, and activity cancels the rest of this pass.
+    private static void FinishNative(long settled)
+    {
+        if (!Quiet()) return;
+        Thread.Sleep(SlabAge);
+        if (!Quiet()) return;
+        if (Win32.PrivateBytes() >= (ulong)(settled + NativeRefill))
+        {
+            GC.WaitForPendingFinalizers();
+            Thread.Sleep(SlabAge);
+            if (!Quiet()) return;
+            GC.WaitForPendingFinalizers();
+        }
+        if (Quiet()) Win32.OptimizeHeaps();
+
+        static bool Quiet() => InputIdle() >= QuietFor && !BloomWindowShown();
     }
 
     /// How long since the last key or mouse input anywhere in the session.

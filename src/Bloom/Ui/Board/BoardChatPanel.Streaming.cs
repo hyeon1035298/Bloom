@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Shapes;
 using Bloom.Board.App;
 using Bloom.Board.Core;
 using Bloom.Core;
@@ -26,15 +25,12 @@ internal sealed partial class BoardChatPanel
     private const int DraftGapMs = 100;
 
     /// The still block at the end of a reply being written; nothing here moves or ticks.
-    private const double CaretWidth = 6, CaretHeight = 12;
-
-    /// The dot before 작성 중 on a card being written.
-    private const double WritingDot = 6;
+    private const double CaretWidth = 6, CaretHeight = 14;
 
     private readonly Dictionary<string, ChatDraft> chatDrafts = new(StringComparer.Ordinal); // by tool call id
     private readonly HashSet<string> landedDrafts = new(StringComparer.Ordinal); // calls whose view their card took
     private readonly StackPanel draftRows = new();
-    private readonly TextBlock replyText = MessageText("");
+    private readonly TextBlock replyText = BoardChatLook.Words("");
     private readonly Run replyRun = new();
     private FrameworkElement? replyRow, draftHeader;
     private string replyDraft = "";
@@ -172,12 +168,16 @@ internal sealed partial class BoardChatPanel
             if (rebuild || replyRow is null) replyRow = ReplyRow();
             wanted.Add(replyRow);
         }
-        // as AiRow spaces its rows: 4 above a row, the header's own space above the first under a header
+        // as AiRow spaces its rows
         bool header = wanted.Count > 0 && NeedsAiHeader();
-        for (int i = 0; i < wanted.Count; i++) wanted[i].Margin = new Thickness(0, i == 0 && header ? 0 : 4, 0, 0);
+        for (int i = 0; i < wanted.Count; i++) wanted[i].Margin = new Thickness(0, i == 0 && header ? 0 : NextGap, 0, 0);
         if (header)
         {
-            if (rebuild || draftHeader is null) draftHeader = AiHeaderRow();
+            if (rebuild || draftHeader is null)
+            {
+                draftHeader = BoardChatLook.AiName(DateTime.Now);
+                draftHeader.Margin = new Thickness(0, HeadGap, 0, draftHeader.Margin.Bottom);
+            }
             wanted.Insert(0, draftHeader);
         }
         if (!draftRows.Children.Cast<UIElement>().SequenceEqual(wanted))
@@ -189,7 +189,7 @@ internal sealed partial class BoardChatPanel
                 draftRows.Children.Add(row);
             }
         }
-        KeepDraftsLast();
+        draftRows.Visibility = ai.All.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// The AI's header comes with the rows as it would with a stored line: after the user's prompt, or a long pause.
@@ -200,30 +200,8 @@ internal sealed partial class BoardChatPanel
         return !AiSide(last) || DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - last.CreatedAt > GroupGapMs;
     }
 
-    private void KeepDraftsLast()
-    {
-        var stack = ai.Stack;
-        if (draftRows.Children.Count == 0 || ai.All.Count == 0)
-        {
-            if (draftRows.Parent is Panel holder) holder.Children.Remove(draftRows);
-            return;
-        }
-        if (draftRows.Parent == stack && stack.Children[^1] == draftRows) return;
-        Detach(draftRows);
-        stack.Children.Add(draftRows);
-    }
-
-    private StackPanel AiHeaderRow()
-    {
-        var row = new StackPanel();
-        var header = AiHeader(DateTime.Now);
-        header.Margin = new Thickness(0, 10, 0, 5);
-        row.Children.Add(header);
-        return row;
-    }
-
-    /// The reply so far in the AI's bubble, a still caret after the last word.
-    private StackPanel ReplyRow()
+    /// The reply so far as the AI's words stand, a still caret after the last one.
+    private Border ReplyRow()
     {
         Detach(replyText);
         if (replyText.Inlines.Count == 0)
@@ -244,34 +222,21 @@ internal sealed partial class BoardChatPanel
             caret.Background = Theme.P.Accent;
         }
         replyText.Foreground = Theme.P.Text;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
-        row.Children.Add(Bubble(replyText, mine: false));
-        return row;
+        return BoardChatLook.Plain(replyText);
     }
 
-    /// A chat card being written: the live card's bubble (as wide, the same title line) with 작성 중 at the title's end
+    /// A chat card being written: the live card's plane (as wide, the same title line) with 작성 중 at the title's end
     /// and no 보드로 보내기 yet; its view draws the program so far, locked.
-    private StackPanel DraftCardRow(ChatDraft draft)
+    private SmoothBorder DraftCardRow(ChatDraft draft)
     {
-        draft.Title = Theme.T(TitleOf(draft.View.Title), 11.5, Theme.P.TextDim, Theme.Medium);
-        var dot = new Ellipse { Width = WritingDot, Height = WritingDot, Fill = Theme.P.Accent, Margin = new Thickness(8, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
-        var writing = new StackPanel { Orientation = Orientation.Horizontal };
-        writing.Children.Add(dot);
-        writing.Children.Add(Theme.T(Tr("작성 중", "Writing"), 11.5, Theme.P.AccentText, Theme.Medium, false));
-        DockPanel.SetDock(writing, Dock.Right);
-        var head = new DockPanel { LastChildFill = true };
-        head.Children.Add(writing);
-        head.Children.Add(draft.Title);
+        draft.Title = BoardChatLook.CardName(TitleOf(draft.View.Title));
+        var writing = BoardChatLook.Status(Tr("작성 중", "Writing"));
+        writing.Margin = new Thickness(8, 0, 0, 0);
         Detach(draft.View);
         var body = new StackPanel();
-        body.Children.Add(head);
+        body.Children.Add(BoardChatLook.CardTitle(draft.Title, writing));
         body.Children.Add(draft.View);
-        var bubble = Bubble(body, mine: false);
-        bubble.Width = surfaceWidth;
-        bubble.MaxWidth = surfaceWidth;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
-        row.Children.Add(bubble);
-        return row;
+        return BoardChatLook.Card(body, roomWidth);
     }
 
     private static string TitleOf(string title) => title.Length > 0 ? title : Tr("라이브 카드", "Live card");

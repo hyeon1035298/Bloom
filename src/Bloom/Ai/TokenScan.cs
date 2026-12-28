@@ -49,8 +49,14 @@ internal sealed class TokenScan
     /// The sums changed.
     public bool Changed { get; private set; }
 
-    /// Anything in the index changed (the sums or a file's state): it wants saving.
+    /// Anything in the index changed (the sums or a file's state).
     public bool Dirty { get; private set; }
+
+    // An append with no new counts or session data needn't rewrite the entire index just to advance
+    // the offsets. The next changed listing replays at most one read buffer from the saved positions.
+    // Never defer a first count, a replacement, a move, a lost file or a partial pass.
+    private bool appendsOnly;
+    public bool NeedsSave => Dirty && (!appendsOnly || Changed || Stopped || Missed || BytesRead + index.DeferredBytes > LogLines.First);
 
     /// Wanted said no before every file was read.
     public bool Stopped { get; private set; }
@@ -70,6 +76,13 @@ internal sealed class TokenScan
     /// A file as the folder listing tells it (Mtime: UTC ticks). Wal: an Antigravity database's -wal (Run adds it to its
     /// .db; Path is the .db's).
     private readonly record struct Found(string Path, long Size, long Mtime, TokenSource Source, bool Zst, bool Wal = false);
+
+    // Most of a first count's paths have a long common directory. A new Claude file uses
+    // the full path as its id too, so keep just its name and a shared prefix until its turn.
+    private readonly record struct PendingLog(string? Id, TokenFile? File, Found Found, string? Directory = null)
+    {
+        public Found Resolve() => Directory is null ? Found : Found with { Path = Directory + Found.Path };
+    }
 
     /// The log folders of these accounts ((Kind "claude" or "chatgpt", home folder)) and the Antigravity folders
     /// (AntigravityLog.Folders) that are there, each once by its real path (a folder reached through a link is the
@@ -98,19 +111,35 @@ internal sealed class TokenScan
     /// Antigravity conversation by its file's name, its uuid ("a|<uuid>"; its -wal is known as the same).
     public static string Id(TokenSource source, string path)
     {
-        string name = Path.GetFileName(path);
+        var name = Path.GetFileName(path.AsSpan());
         switch (source)
         {
             case TokenSource.Codex:
-                name = name.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
-                name = name.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) ? name[..^6] : name;
-                return "x|" + (name.Length >= 36 ? name[^36..] : name);
+                return string.Concat("x|", ThreadName(name));
             case TokenSource.Antigravity:
                 name = name.EndsWith(WalTail, StringComparison.OrdinalIgnoreCase) ? name[..^WalTail.Length] : name;
-                return "a|" + (name.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ? name[..^3] : name);
+                return string.Concat("a|", name.EndsWith(".db", StringComparison.OrdinalIgnoreCase) ? name[..^3] : name);
             default:
                 return path;
         }
+    }
+
+    private static ReadOnlySpan<char> ThreadName(ReadOnlySpan<char> name)
+    {
+        if (name.EndsWith(".zst", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        if (name.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)) name = name[..^6];
+        return name.Length >= 36 ? name[^36..] : name;
+    }
+
+    private bool Unchanged(TokenSource source, ReadOnlySpan<char> path, long size, long mtime)
+    {
+        if (index.Catalog is not { } catalog || source == TokenSource.Antigravity) return false;
+        if (source == TokenSource.Claude) return catalog.Same(path, path, size, mtime);
+        var name = ThreadName(Path.GetFileName(path));
+        Span<char> id = stackalloc char[38];
+        "x|".AsSpan().CopyTo(id);
+        name.CopyTo(id[2..]);
+        return catalog.Same(id[..(name.Length + 2)], path, size, mtime);
     }
 
     /// The tail of SQLite's write-ahead log beside a database.
@@ -122,8 +151,7 @@ internal sealed class TokenScan
         var print = new TokenPrint();
         try
         {
-            foreach (var root in roots)
-                foreach (var f in Files(root)) print.Add(f.Path, f.Size, f.Mtime);
+            foreach (var root in roots) ListFiles(root, ref print, null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -149,29 +177,35 @@ internal sealed class TokenScan
         roots.Where(r => r.Source == TokenSource.Codex).Select(r => Path.GetDirectoryName(r.Folder)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(home => Path.Combine(home, "session_index.jsonl"));
 
-    public void Run()
+    /// Leave the listing table behind before the long read. A new cursor is made only when
+    /// we reach its file, possibly on a later pass after an interruption.
+    private List<PendingLog> Pending()
     {
-        var clock = Stopwatch.StartNew();
         var present = new Dictionary<string, Found>(StringComparer.OrdinalIgnoreCase);
         var print = new TokenPrint();
         bool listed = true;
+        index.Catalog?.BeginListing();
         var whole = new List<string>(roots.Count); // the roots listed through, each ending in a separator
         foreach (var root in roots)
             try
             {
-                foreach (var f in Files(root))
+                ListFiles(root, ref print, (path, size, time) =>
                 {
-                    print.Add(f.Path, f.Size, f.Mtime);
-                    string id = Id(f.Source, f.Path);
+                    if (Unchanged(root.Source, path, size, time)) return;
+                    var f = new Found(path.ToString(), size, time, root.Source, path.EndsWith(".zst", StringComparison.OrdinalIgnoreCase),
+                        path.EndsWith(WalTail, StringComparison.OrdinalIgnoreCase));
+                    string id = Id(root.Source, f.Path);
+                    if (index.Expand(id) is { } earlier)
+                        present[id] = new Found(earlier.Path, earlier.Size, earlier.Mtime, f.Source, earlier.Path.EndsWith(".zst", StringComparison.OrdinalIgnoreCase));
                     if (f.Source == TokenSource.Antigravity)
                     {
                         Join(present, id, f);
-                        continue;
+                        return;
                     }
                     // the same thread twice (being compressed or moved): the plain file, else the newer one
-                    if (present.TryGetValue(id, out var had) && (had.Zst == f.Zst ? had.Mtime >= f.Mtime : f.Zst)) continue;
+                    if (present.TryGetValue(id, out var had) && (had.Zst == f.Zst ? had.Mtime >= f.Mtime : f.Zst)) return;
                     present[id] = f;
-                }
+                });
                 whole.Add(Path.EndsInDirectorySeparator(root.Folder) ? root.Folder : root.Folder + Path.DirectorySeparatorChar);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -184,14 +218,22 @@ internal sealed class TokenScan
 
         // a file is gone when its root was listed through without it; one under a root this pass lacks (an account or
         // T3 switched off for a while, a folder that couldn't be listed) keeps its place for when the root is back
+        if (index.Catalog is { } catalog)
+            foreach (string gone in catalog.Missing(whole))
+            {
+                index.RemoveFile(gone);
+                Dirty = true;
+            }
         foreach (string gone in index.Files.Where(e => !present.ContainsKey(e.Key) && whole.Exists(r => e.Value.Path.StartsWith(r, StringComparison.OrdinalIgnoreCase)))
             .Select(e => e.Key).ToList())
         {
-            index.Files.Remove(gone); // its sums stay
+            index.RemoveFile(gone); // its sums stay
             Dirty = true;
         }
 
-        var work = new List<(string Id, TokenFile File, Found Found)>();
+        var work = new List<PendingLog>(present.Count);
+        var folders = new HashSet<string>(StringComparer.Ordinal);
+        var byPrefix = folders.GetAlternateLookup<ReadOnlySpan<char>>();
         foreach (var (id, f) in present)
         {
             if (f.Wal) continue; // a -wal with no database left: nothing to open (what was counted stays)
@@ -202,19 +244,32 @@ internal sealed class TokenScan
                 if (state is not null && !SamePath(state.Path, f.Path))
                 {
                     (state.Path, state.Size, state.Mtime) = (f.Path, f.Size, f.Mtime);
+                    index.FileChanged(id);
                     Dirty = true;
                 }
                 continue;
             }
             if (state is null)
             {
-                work.Add((id, new TokenFile { Path = f.Path, Thread = f.Source == TokenSource.Codex ? id[2..] : null }, f));
+                if (f.Source == TokenSource.Claude && ReferenceEquals(id, f.Path))
+                {
+                    int split = f.Path.Length - Path.GetFileName(f.Path.AsSpan()).Length;
+                    var prefix = f.Path.AsSpan(0, split);
+                    if (!byPrefix.TryGetValue(prefix, out string? folder))
+                    {
+                        folder = prefix.ToString();
+                        folders.Add(folder);
+                    }
+                    work.Add(new(null, null, f with { Path = f.Path[split..] }, folder));
+                }
+                else work.Add(new(id, null, f));
                 continue;
             }
             if (!SamePath(state.Path, f.Path))
             {
                 Dirty = true;
                 state.Path = f.Path;
+                index.FileChanged(id);
                 if (state.Mtime == f.Mtime)
                 {
                     state.Size = f.Size; // moved, not written to
@@ -224,30 +279,38 @@ internal sealed class TokenScan
             else if (state.Size == f.Size && state.Mtime == f.Mtime) continue;
             if (f.Source == TokenSource.Antigravity)
             {
-                work.Add((id, state, f)); // a database changes in place, at any size: read whole (Offset stays 0)
+                work.Add(new(id, state, f)); // a database changes in place, at any size: read whole (Offset stays 0)
                 continue;
             }
             if (f.Size < state.Offset) state.Restart();
             if (f.Size == state.Offset)
             {
                 (state.Size, state.Mtime) = (f.Size, f.Mtime);
+                index.FileChanged(id);
                 Dirty = true;
                 continue;
             }
-            work.Add((id, state, f));
+            work.Add(new(id, state, f));
         }
         work.Sort((a, b) => b.Found.Mtime.CompareTo(a.Found.Mtime));
+        return work;
+    }
 
+    public void Run()
+    {
+        var clock = Stopwatch.StartNew();
+        var work = Pending();
         bool first = !index.Complete;
+        appendsOnly = !first && !Dirty && work.TrueForAll(w => w.File is { Offset: > 0 } file && file.Size < w.Found.Size);
         // a large new log folder after the first count (an account added, T3 linked) is saved as it goes too, so a pass
         // broken off there need not read it all again
-        bool checkpoints = first || work.Where(w => !index.Files.ContainsKey(w.Id)).Sum(w => w.Found.Size) >= SaveBytes;
-        long toRead = Math.Max(1, work.Sum(w => w.Found.Size - w.File.Offset));
-        var lines = new LogLines();
+        bool checkpoints = first || work.Where(w => w.File is null).Sum(w => w.Found.Size) >= SaveBytes;
+        long toRead = Math.Max(1, work.Sum(w => w.Found.Size - (w.File?.Offset ?? 0)));
+        var lines = new LogLines(first: 16 << 10);
         var asked = -AskEvery; // the first file asks at once
         var saved = clock.Elapsed;
         long savedBytes = 0;
-        foreach (var (id, state, f) in work)
+        for (int i = 0; i < work.Count; i++)
         {
             if (clock.Elapsed - asked >= AskEvery)
             {
@@ -259,7 +322,11 @@ internal sealed class TokenScan
                 }
                 if (first) Progress?.Invoke(Math.Min(1, (double)(lines.Bytes + databases) / toRead));
             }
-            Read(id, state, f, lines);
+            var next = work[i];
+            work[i] = default; // don't retain the separate names alongside the index's full paths
+            var f = next.Resolve();
+            string id = next.Id ?? f.Path;
+            Read(id, next.File ?? new TokenFile { Path = f.Path, Thread = f.Source == TokenSource.Codex ? id[2..] : null }, f, lines);
             if (checkpoints && Checkpoint is not null && (clock.Elapsed - saved >= SaveEvery || lines.Bytes + databases - savedBytes >= SaveBytes))
             {
                 index.Roll();
@@ -268,7 +335,7 @@ internal sealed class TokenScan
             }
         }
         BytesRead = lines.Bytes + databases;
-        if (!Stopped || codexRead) ReadNames(); // a pass stopped after a rollout too: the next one may not read it
+        if (!Stopped || newThread) ReadNames(); // a pass stopped after a new thread too: the next one may not read it
         if (!Stopped && !index.Complete)
         {
             index.Complete = true;
@@ -291,12 +358,14 @@ internal sealed class TokenScan
             return;
         }
         bool codex = f.Source == TokenSource.Codex;
+        int known = index.Sessions.Count;
+        var context = (state.Model, state.Effort, state.Records, state.LastTotal);
         var written = new DateTime(f.Mtime, DateTimeKind.Utc);
         string? named = codex ? null : UuidName(f.Path);
         var strings = codex ? null : new ClaudeLog.Strings();
         try
         {
-            long offset = lines.Read(f.Path, state.Offset, (line, at) =>
+            long offset = lines.ReadTokens(f.Path, state.Offset, f.Source, (line, at) =>
             {
                 TokenCall call;
                 if (codex)
@@ -308,22 +377,28 @@ internal sealed class TokenScan
                     call = named is not null && (read.Session is null || read.Session == named) ? read with { Session = named, Own = true } : read;
                 else
                 {
-                    if (line.Length <= TitleLineMost && line.IndexOf("-title\""u8) >= 0 && ClaudeLog.Title(line) is { } t && (t.Session ?? named) is { } session
+                    if (line.Length <= TitleLineMost && line.IndexOf("-title\""u8) >= 0 && ClaudeLog.Title(line, strings) is { } t && (t.Session ?? named) is { } session
                         && (named is null || session == named) && index.Title("claude", session, t.Title, t.Custom, written)) Changed = true;
                     return;
                 }
                 Count(call);
             });
             (state.Offset, state.Size, state.Mtime) = (offset, f.Size, f.Mtime);
+            if (codex && context != (state.Model, state.Effort, state.Records, state.LastTotal)) appendsOnly = false;
             if (state.Met)
             {
                 if (index.Describe("codex", state.Thread!, state.Parent, state.Folder, state.Bloom, written)) Changed = true;
                 (state.Met, state.Parent, state.Folder, state.Bloom) = (false, null, null, false);
             }
             index.Files[id] = state;
+            index.FileChanged(id);
             Dirty = true;
             FilesRead++;
-            if (codex) codexRead = true;
+            if (codex && index.Sessions.Count > known)
+            {
+                newThread = true;
+                appendsOnly = false;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -374,6 +449,7 @@ internal sealed class TokenScan
         {
             (state.Offset, state.Size, state.Mtime) = (0, f.Size, f.Mtime);
             index.Files[id] = state;
+            index.FileChanged(id);
             Dirty = true;
             FilesRead++;
             databases += f.Size;
@@ -395,12 +471,14 @@ internal sealed class TokenScan
     /// The most read of a session_index.jsonl: its last part, where the newest names are.
     public const int NamesMost = 1 << 20;
 
-    /// The session_index.jsonl files read, as they were (size, UTC ticks): read again when they change or a pass read
-    /// a rollout, stopped or not (a thread new to the index may have been named since); one not read is forgotten. The
-    /// counting thread's only.
+    /// The session_index.jsonl files read, as they were (size, UTC ticks): read again when they change or a pass
+    /// adds a thread, stopped or not. More lines on an existing thread don't change its name. Counting thread only.
     private static readonly Dictionary<string, (long Size, long Mtime)> namesRead = new(StringComparer.OrdinalIgnoreCase);
 
-    private bool codexRead;
+    private bool newThread;
+
+    /// A failed save may have left a new name only in memory. The next pass must pick it up again.
+    public static void ForgetNames() => namesRead.Clear();
 
     /// The Codex thread names next to the sessions folders (<home>\session_index.jsonl, the last line of an id wins)
     /// given to the threads the index has; a name of a thread it has not met is left (the pass that reads its rollout
@@ -414,13 +492,13 @@ internal sealed class TokenScan
                 var info = new FileInfo(path);
                 if (!info.Exists) continue;
                 var now = (info.Length, info.LastWriteTimeUtc.Ticks);
-                if (!codexRead && namesRead.TryGetValue(path, out var had) && had == now) continue;
+                if (!newThread && namesRead.TryGetValue(path, out var had) && had == now) continue;
                 var names = new Dictionary<string, string>(StringComparer.Ordinal);
                 using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 {
-                    long from = Math.Max(0, file.Length - NamesMost);
+                    long size = file.Length, from = Math.Max(0, size - NamesMost);
                     file.Position = from;
-                    int length = (int)(file.Length - from);
+                    int length = (int)(size - from);
                     using var bytes = PooledBytes.Read(file, length);
                     if (bytes.Got.Length < length) throw new EndOfStreamException(); // cut short while read: the next pass
                     var rest = bytes.Got;
@@ -455,15 +533,24 @@ internal sealed class TokenScan
 
     private static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
+    private delegate void Visit(ReadOnlySpan<char> path, long size, long time);
+
     /// The root's log files: *.jsonl for Claude Code, rollout-*.jsonl[.zst] for Codex, *.db and *.db-wal for Antigravity;
     /// no folder that is a link is gone into.
-    private static FileSystemEnumerable<Found> Files((TokenSource Source, string Folder) root)
+    private static void ListFiles((TokenSource Source, string Folder) root, ref TokenPrint print, Visit? visit)
     {
-        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true, BufferSize = 64 << 10 };
         var source = root.Source;
-        var files = new FileSystemEnumerable<Found>(root.Folder,
-            (ref FileSystemEntry e) => new Found(e.ToFullPath(), e.Length, e.LastWriteTimeUtc.UtcTicks, source, e.FileName.EndsWith(".zst", StringComparison.OrdinalIgnoreCase),
-                e.FileName.EndsWith(WalTail, StringComparison.OrdinalIgnoreCase)), options);
+        var result = print;
+        var files = new FileSystemEnumerable<int>(root.Folder, (ref FileSystemEntry e) =>
+        {
+            // The usual pass only compares the listing. Don't make a string for each path it hashes.
+            Span<char> buffer = stackalloc char[512];
+            ReadOnlySpan<char> path = Path.TryJoin(e.Directory, e.FileName, buffer, out int n) ? buffer[..n] : e.ToFullPath();
+            result.Add(path, e.Length, e.LastWriteTimeUtc.UtcTicks);
+            visit?.Invoke(path, e.Length, e.LastWriteTimeUtc.UtcTicks);
+            return 0;
+        }, options);
         files.ShouldIncludePredicate = source switch
         {
             TokenSource.Codex => (ref FileSystemEntry e) => !e.IsDirectory && e.FileName.StartsWith("rollout-", StringComparison.OrdinalIgnoreCase)
@@ -472,7 +559,8 @@ internal sealed class TokenScan
                 && (e.FileName.EndsWith(".db", StringComparison.OrdinalIgnoreCase) || e.FileName.EndsWith(".db" + WalTail, StringComparison.OrdinalIgnoreCase)),
             _ => (ref FileSystemEntry e) => !e.IsDirectory && e.FileName.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase),
         };
-        return files;
+        foreach (var _ in files) { }
+        print = result;
     }
 
     /// The calling thread's disk and memory priority lowered for the pass (on) and back after it (off); its CPU priority

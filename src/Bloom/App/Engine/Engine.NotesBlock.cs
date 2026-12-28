@@ -1,33 +1,48 @@
+using System;
 using System.Collections.Generic;
 using Bloom.Core;
 using Bloom.Search;
+using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// The home's 메모 block: the latest notes (Core\Notes.Ordered's order) as rows, a click opening one in 메모, and a row
-/// for a new note.
+/// The home's 메모 block: the latest notes (Core\Notes.Ordered's order) as rows, a click opening one in 메모, and 새 메모
+/// at the header's end.
 internal sealed partial class Engine
 {
-    /// As many notes as the block's rows (pinned first, then the newest), "고정 · 3분 전" under each, and 새 메모 last;
-    /// with no notes only 새 메모, so a block switched on never goes. The header counts them all when some are left out.
-    /// A blank note (새 메모's, still open in 메모) is neither a row nor counted.
+    /// The latest notes (pinned first, then the newest), each with when it was written; with no notes the
+    /// row 새 메모, so a block switched on never goes. A blank note (새 메모's, still open in 메모) is no row.
     private Section NotesBlock(HomeWidget w)
     {
-        var shown = Latest(Notes.Current.Items, Home.Count(w), out int all);
-        var s = new Section(Home.Name(w.Key), all > shown.Count ? Tr($"{all}개", $"{all}") : null);
-        foreach (var n in shown)
-            s.Items.Add(NoteItem(n, n.Pinned ? Tr("고정", "Pinned") + " · " + Ui.ToolUi.Ago(n.UpdatedAt) : Ui.ToolUi.Ago(n.UpdatedAt)));
-        s.Items.Add(new ResultItem
-        {
-            Id = "note:add",
-            Kind = ItemKind.Command,
-            Title = Tr("새 메모", "New note"),
-            Icon = IconSpec.Of(G.Add, true),
-            PrimaryLabel = Tr("만들기", "Create"),
-            StayOpen = true,
-            Run = () => host.Tools.Open("notes", Notes.New().Id), // left empty, 메모 deletes it again
-        });
+        var s = new Section(Home.Name(w.Key));
+        foreach (var n in Latest(Notes.Current.Items, DayList.Limit, out _)) s.Items.Add(HomeNote(n));
+        if (s.Items.Count == 0)
+            s.Items.Add(new ResultItem
+            {
+                Id = "note:add",
+                Kind = ItemKind.Command,
+                Title = NewNoteWords,
+                Icon = IconSpec.Of(G.Add, true),
+                PrimaryLabel = Tr("만들기", "Create"),
+                StayOpen = true,
+                Run = NewNote,
+            });
         return s;
+    }
+
+    private static string NewNoteWords => Tr("새 메모", "New note");
+
+    private void NewNote() => host.Tools.Open("notes", Notes.New().Id); // left empty, 메모 deletes it again
+
+    /// A note as the block's row: its title, and at the end when it was written, after a pin where it is pinned.
+    private ResultItem HomeNote(Note n)
+    {
+        bool pinned = n.Pinned;
+        var item = NoteItem(n, "");
+        (item.Subtitle, item.Accessory) = (null, WhenShort(n.UpdatedAt));
+        item.Tip = pinned ? Tr("고정", "Pinned") : null; // what the pin says; the kept home tells the two apart by it
+        item.MoreActions = () => [new ActionItem { Title = NewNoteWords, Glyph = G.Add, StayOpen = true, Run = NewNote }];
+        return item;
     }
 
     /// The first `rows` of the notes with words in Notes.Ordered's order (pinned first, then the newest; a tie keeps the

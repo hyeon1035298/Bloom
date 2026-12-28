@@ -1,31 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using Bloom.Board.Charts;
 using Bloom.Board.OpenUi;
+using Bloom.Core;
 
 namespace Bloom.Ui.Board;
 
 /// A live card's Table as one element: the layout (column widths, the page) comes from Bloom.Board.Charts, the header and
 /// every cell of plain text are drawn straight into its DrawingContext, and only a cell that holds a component (a button,
 /// a progress bar, a swatch) is a child control. Ten rows show at a time; past ten there is a pager at the bottom right
-/// (이전, 1 / 3, 다음). The header is a small dim line over a rule, the rows are separated by fine rules, numbers sit
-/// at the right of their column, and a long text wraps inside its cell.
+/// (이전, 1 / 3, 다음). The header is a small dim line, numbers sit at the right of their column, and a long text wraps
+/// inside its cell.
 internal sealed class LiveCardTable : Panel, IStyled
 {
     /// The width taken when the parent gives no limit.
     private const double UnboundedWidth = 360;
 
     /// Room right of a cell's text, above and below a row's content, under the header's words.
-    private const double CellPadRight = 8, RowPad = 5, HeaderPad = 5;
+    private const double CellPadRight = 8, RowPad = 6, HeaderPad = 6;
 
     /// The pager: its buttons' side, the room above it.
-    private const double PagerButton = 22, PagerGap = 6, PagerSpace = 6;
+    private const double PagerButton = 28, PagerGap = 6, PagerSpace = 6;
 
     /// Segoe Fluent Icons' left and right chevrons.
     private const char ChevronLeft = '', ChevronRight = '';
@@ -158,16 +157,16 @@ internal sealed class LiveCardTable : Panel, IStyled
     {
         base.OnRender(dc);
         if (plan is null) return;
-        var rule = new Pen(Theme.P.Rule, 1);
-        var edge = new Pen(Theme.P.Edge, 1);
+        // lines where the style has them between its parts (PartLine); in the others the rows are set apart by their room
+        bool lines = StyleForm.Now.Bands.Lines;
         for (int c = 0; c < headers.Length; c++) dc.DrawText(headers[c], new Point(plan.Columns[c].X, 0));
-        dc.DrawLine(edge, new Point(0, headerHeight - 0.5), new Point(planWidth, headerHeight - 0.5));
+        if (lines) dc.DrawRectangle(Theme.P.Line, null, new Rect(0, headerHeight - PartLine.Thick, planWidth, PartLine.Thick));
         for (int r = 0; r < rows.Count; r++)
         {
             var row = rows[r];
             foreach (var cell in row.Cells)
                 if (cell.Drawn is { } words) dc.DrawText(words, new Point(plan.Columns[cell.Column].X, row.Top + RowPad));
-            if (r < rows.Count - 1) dc.DrawLine(rule, new Point(0, row.Top + row.Height - 0.5), new Point(planWidth, row.Top + row.Height - 0.5));
+            if (lines && r < rows.Count - 1) dc.DrawRectangle(Theme.P.Rule, null, new Rect(0, row.Top + row.Height - PartLine.Thick, planWidth, PartLine.Thick));
         }
     }
 
@@ -177,7 +176,7 @@ internal sealed class LiveCardTable : Panel, IStyled
     private static FormattedText Words(string text, double size, Brush ink, TableColumnPlan column, double pixelsPerDip)
     {
         double room = Math.Max(1, column.Width - CellPadRight);
-        var words = LiveCardChartText.Make(text, size, ink, pixelsPerDip, room);
+        var words = LiveCardChartText.Make(Hangul.KeepAll(text), size, ink, pixelsPerDip, room);
         words.TextAlignment = column.Align == "right" ? TextAlignment.Right : TextAlignment.Left;
         return words;
     }
@@ -230,34 +229,9 @@ internal sealed class LiveCardTable : Panel, IStyled
         _ => "",
     };
 
-    /// A pager button: a chevron in an outlined square, `name` its tooltip and what a screen reader says; pressing it (or
-    /// invoking it through UI Automation) turns the page by `step`.
-    private InvokeBorder Turn(char glyph, string name, int step)
-    {
-        void Press() => GoTo(page + step);
-        var button = new InvokeBorder(Press)
-        {
-            Width = PagerButton,
-            Height = PagerButton,
-            CornerRadius = Radii.Control(7, PagerButton),
-            BorderThickness = new Thickness(1),
-            BorderBrush = Theme.P.Edge,
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            Child = Theme.Glyph(glyph, 9, Theme.P.TextDim),
-            ToolTip = name,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        AutomationProperties.SetName(button, name);
-        button.MouseEnter += (_, _) => button.Background = Theme.P.Hover;
-        button.MouseLeave += (_, _) => button.Background = Brushes.Transparent;
-        button.MouseLeftButtonUp += (_, e) =>
-        {
-            Press();
-            e.Handled = true;
-        };
-        return LiveCardControls.KeepPress(button);
-    }
+    /// A pager button: `name` is its tooltip and what a screen reader says; pressing it turns the page by `step`.
+    private SmoothBorder Turn(char glyph, string name, int step) =>
+        LiveCardControls.KeepPress(BoardPanelKit.IconButton(glyph, name, () => GoTo(page + step), PagerButton, 10));
 
     private void GoTo(int target)
     {

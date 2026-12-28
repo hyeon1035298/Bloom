@@ -131,7 +131,7 @@ internal static class TutorialFinish
             if (!ClaudeHooks.Set(v))
             {
                 s.NoticeApprove = !v;
-                Notices.Result(false, Tr("Bloom · 알림", "Bloom · Notification"), Tr("Claude Code 설정을 바꾸지 못했습니다", "Could not update Claude Code settings"), ClaudeHooks.SettingsFile);
+                Notices.Result(false, Tr("Bloom 알림", "Bloom notification"), Tr("Claude Code 설정을 바꾸지 못했습니다", "Could not update Claude Code settings"), ClaudeHooks.SettingsFile);
             }
             else ClaudeApprovals.Apply();
         }
@@ -198,7 +198,7 @@ internal static class TutorialFinish
 
     private static void ShowCard(Host host, (CardKind Kind, IReadOnlyList<Addon> Named) card)
     {
-        string head = Tr("Bloom · 애드온", "Bloom · Add-ons");
+        string head = Tr("Bloom 애드온", "Bloom add-ons");
         string open = Tr("애드온 설정 열기", "Open Add-ons Settings");
         void Open() => host.OpenSettings("addons");
         string names = string.Join(", ", card.Named.Select(a => AddonConsent.Describe(a).Name));

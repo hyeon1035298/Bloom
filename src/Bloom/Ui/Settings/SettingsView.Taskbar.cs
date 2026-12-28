@@ -33,6 +33,32 @@ internal sealed partial class SettingsView
         if (open) taskbarOpen.UnionWith(["look", "tray", "island", "folders"]);
     }
 
+    /// From 작업표시줄 꾸미기's 세부 설정: the taskbar page at the group with that 자세히, unfolded.
+    internal void TaskbarFold(string fold)
+    {
+        taskbarOpen.Add(fold);
+        GoForQa(AddonPageKey(AddonHub.Taskbar.Id));
+        ScrollGroup(fold switch
+        {
+            "look" => LookTitle,
+            "tray" => TrayTitle,
+            "island" => IslandTitle,
+            _ => FoldersTitle,
+        });
+    }
+
+    private static string LookTitle => Tr("작업표시줄 모양", "Taskbar Appearance");
+    private static string TrayTitle => Tr("작업표시줄 트레이", "Taskbar Tray");
+    private static string IslandTitle => Tr("숨김 아일랜드", "Hidden Island");
+    private static string FoldersTitle => Tr("작업표시줄 폴더", "Taskbar Folders");
+
+    /// The same title and optional second line on the card beside the taskbar as on this page.
+    internal static (FrameworkElement words, double height) TaskbarWords(string title, string? about)
+    {
+        var name = Theme.T(title, TitleSize, Theme.P.Text);
+        return (Words(name, about), about is { Length: > 0 } ? DescribedHeight : PlaneHeight);
+    }
+
     /// The folder editor's selection and half-done steps, kept across the page's rebuilds.
     private readonly TaskbarEditor.Edit taskbarEdit = new();
 
@@ -56,22 +82,18 @@ internal sealed partial class SettingsView
     // ── 폴더 ─────────────────────────────────────────────────────────────────────────────────────
     private void TaskbarFolders(Addon addon, AddonSchema schema, AddonValues v, AddonStatus status, string filter)
     {
-        Header(Tr("작업표시줄 폴더", "Taskbar Folders"));
+        Header(FoldersTitle);
         bool on = v.Bool("folders.enabled");
         SchemaRow(schema, v, "folders.enabled", filter, sub: on
             ? Tr("앱을 다른 앱 위에 끌어 놓으면 폴더가 됩니다", "Drag an app onto another app to create a folder")
             : Tr("켜면 고정한 앱을 폴더로 묶습니다", "Group pinned apps into folders on the taskbar"), rebuild: true);
         if (on && collected is null && filter.Length == 0)
         {
-            if (pageKey == current)
+            if (pageKey == current && status.State != AddonState.Checking)
             {
                 var state = addon.State();
-                string? why = status.State != AddonState.Running ? Tr("작업표시줄 꾸미기가 작동하는 동안 폴더를 고칠 수 있습니다", "Folders can be edited while taskbar styling is active")
-                    : state is null ? Tr("작업표시줄에서 아직 폴더 정보가 오지 않았습니다", "Folder data has not arrived from the taskbar yet")
-                    : addon.Commands.TimedOut ? Tr("작업표시줄이 5초 안에 답하지 않아 지금은 볼 수만 있습니다", "Taskbar did not respond within 5s; currently view-only")
-                    : state.Folders is { Enabled: false } ? Tr("작업표시줄 폴더가 아직 켜지지 않았습니다", "Taskbar folders are not enabled yet")
-                    : null;
-                Block(new TaskbarEditor(host, addon, v, state, taskbarEdit, why, RebuildInPlace), filter, true);
+                string? why = TaskbarEditor.ReadOnlyWhy(addon, state, status.State == AddonState.Running);
+                Block(() => new TaskbarEditor(host, addon, v, state, taskbarEdit, why, RebuildInPlace), filter);
             }
         }
         else if (on)
@@ -88,8 +110,8 @@ internal sealed partial class SettingsView
     // ── 모양 ─────────────────────────────────────────────────────────────────────────────────────
     private void TaskbarLook(AddonSchema schema, AddonValues v, string filter)
     {
-        Header(Tr("작업표시줄 모양", "Taskbar Appearance"));
-        Block(AddonPreviews.Taskbar(v, Screens()), filter, false);
+        Header(LookTitle, button: collected is null && filter.Length == 0 ? (Tr("작업표시줄에서 꾸미기", "Customize on the taskbar"), () => host.EditTaskbar()) : null);
+        Block(() => AddonPreviews.Taskbar(v, Screens()), filter);
         string size = SizeNow(v);
         var sizes = Sizes.Select(p => (p.key, p.key switch { "s" => Tr("작게", "Small"), "m" => Tr("보통", "Normal"), _ => Tr("크게", "Large") })).ToList();
         if (size == "custom") sizes.Add(("custom", Tr("직접", "Custom")));
@@ -135,17 +157,7 @@ internal sealed partial class SettingsView
         if (Record(title, sub, filter)) return;
         var records = schema[key] is null ? [] : v.Records(key);
         var screens = Screens().Where(s => s.Width > 0 && s.Height > 0).ToList();
-        string? Find(string id) => records.FirstOrDefault(r => string.Equals(r.id, id, StringComparison.OrdinalIgnoreCase)).id;
-        string? Direct(Native.MonitorNames.Screen s) => Find(s.Id) ?? Find("DISPLAY" + s.Number.ToString(CultureInfo.InvariantCulture));
-        // a record under an id derived another way (one side fell back to the GDI name, or read a cloned output through
-        // another path): the one under DISPLAY<n>, else the only one with the monitor's name that no other monitor answers to
-        string? RecordOf(Native.MonitorNames.Screen s)
-        {
-            if (Direct(s) is { } id) return id;
-            if (s.Name.Length == 0) return null;
-            var named = records.Where(r => r.name == s.Name && !screens.Exists(o => o != s && Direct(o) == r.id)).ToList();
-            return named.Count == 1 ? named[0].id : null;
-        }
+        string? RecordOf(Native.MonitorNames.Screen s) => TaskbarMap.RecordOf(s, screens, records);
         // records none of the connected monitors answers to: the common edge, as without
         bool own = PerMonitorEdges(v) && screens.Exists(s => RecordOf(s) is not null);
         bool allDisplays = TaskbarOnAllDisplays();
@@ -197,21 +209,22 @@ internal sealed partial class SettingsView
         };
         var placed = Place(title, sub, () =>
         {
-            var r = new Row(null) { Height = double.NaN, MinHeight = 56, Margin = new Thickness(0), Padding = new Thickness(0, 9, 12, 12), Selectable = false };
-            r.Add(EdgeMapLine(title, sub, chip, drawn), new GridLength(1, GridUnitType.Star));
+            var r = Blank();
+            var line = EdgeMapLine(title, sub, chip, drawn);
+            line.Margin = new Thickness(0, 5, 0, 9);
+            r.Add(line, new GridLength(1, GridUnitType.Star));
             return r;
         }, () => UseWindows(true), _ =>
         {
             drawn.FocusFirst();
             return true;
         }, filter);
-        if (placed is null) return;
-        int at = rows.Count - 1;
+        if (placed is null || needs is not null) return;
         // a click on the line (its title, the map between the monitors) only picks it: Windows대로 is the chip's to click
-        placed.Clicked = () => Select(at);
+        placed.Clicked = () => Select(placed);
         drawn.Escaped += () =>
         {
-            Select(at);
+            Select(placed);
             Keyboard.ClearFocus();
         };
     }
@@ -224,13 +237,7 @@ internal sealed partial class SettingsView
         DockPanel.SetDock(chip, Dock.Right);
         chip.Margin = new Thickness(16, 0, 0, 0);
         head.Children.Add(chip);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Theme.T(title, 13, Theme.P.Text, Theme.Medium));
-        var line = Theme.T(Hangul.KeepAll(sub), 12, Theme.P.TextFaint);
-        line.TextWrapping = TextWrapping.Wrap;
-        line.Margin = new Thickness(0, 2, 0, 0);
-        text.Children.Add(line);
-        head.Children.Add(text);
+        head.Children.Add(Words(Theme.T(title, TitleSize, Theme.P.Text), sub));
         var all = new StackPanel();
         all.Children.Add(head);
         all.Children.Add(map);
@@ -248,7 +255,7 @@ internal sealed partial class SettingsView
     // ── 트레이 ───────────────────────────────────────────────────────────────────────────────────
     private void TaskbarTray(AddonSchema schema, AddonValues v, string filter)
     {
-        Header(Tr("작업표시줄 트레이", "Taskbar Tray"));
+        Header(TrayTitle);
         IconChips(schema, v, Section.Tray, Tr("보일 아이콘", "Visible icons"), Tr("끈 아이콘은 자리도 남기지 않습니다", "Hidden icons take up no space"), filter);
         SchemaRow(schema, v, "tray.clock", filter, sub: "", rebuild: true);
         if (v.Text("tray.clock") != "hidden" || collected is not null || filter.Length > 0)
@@ -258,7 +265,7 @@ internal sealed partial class SettingsView
             indenting = false;
         }
         SchemaRow(schema, v, "media.enabled", filter, Tr("재생 중인 곡", "Now playing"), Tr("앨범 아트, 제목, 재생 단추", "Album art, title, and playback controls"), rebuild: true);
-        SchemaRow(schema, v, "usage.enabled", filter, Tr("AI 사용량", "AI Usage"), Tr("계정마다 막대 하나. 숨김 아일랜드에도 나옵니다", "One bar per account. Also shown on the Hidden Island"), rebuild: true);
+        SchemaRow(schema, v, "usage.enabled", filter, Tr("AI 사용량", "AI Usage"), Tr("숨김 아일랜드에도 나옵니다", "Also shown on the Hidden Island"), rebuild: true);
         // the add-on reads the usage file Bloom writes (설정 > 홈 화면 > AI 사용량), which is off by default
         if (collected is null && v.Bool("usage.enabled") && !UsageExport.On)
         {
@@ -277,6 +284,7 @@ internal sealed partial class SettingsView
         if (collected is not null || filter.Length > 0 || v.Bool("usage.enabled"))
         {
             indenting = true;
+            SchemaRow(schema, v, "usage.shape", filter); // the add-on's own; the rows under it are shared
             UsageBarRows(filter);
             UsageTagRow(filter);
             UsageLogoRow(v, Tr("홈 카드와 같은 설정입니다", "Shares the same setting as the Home card"), filter);
@@ -329,7 +337,7 @@ internal sealed partial class SettingsView
         // searched and collected by the chips' names too ("볼륨" finds this line)
         string names = string.Join(", ", chips.Select(c => c.label));
         bool normal = collected is null && filter.Length == 0;
-        string? shown = normal ? sub : sub is null ? names : $"{sub} · {names}";
+        string? shown = normal ? sub : sub is null ? names : $"{sub}, {names}";
         // while filtering the line alone is shown, as a match to open
         Place(title, shown, () => Line(title, shown, null, folding && filter.Length > 0, filter.Length == 0 ? Chips(chips, glyphs) : null), null, null, filter);
     }
@@ -356,6 +364,8 @@ internal sealed partial class SettingsView
         foreach (var (label, on, set) in chips)
         {
             var key = new ToggleKey(label, on, glyphs?[i++] ?? default) { Margin = new Thickness(0, 0, 6, 6) };
+            TutorialParts.TabStop(key, Radii.Grown(key.CornerRadius, 2));
+            TutorialParts.Keys(key, key.Toggle, enter: true);
             key.Changed += v =>
             {
                 set(v);
@@ -369,7 +379,7 @@ internal sealed partial class SettingsView
     // ── 숨김 아일랜드 ────────────────────────────────────────────────────────────────────────────
     private void TaskbarIsland(AddonSchema schema, AddonValues v, string filter)
     {
-        Header(Tr("숨김 아일랜드", "Hidden Island"));
+        Header(IslandTitle);
         bool on = v.Bool("island.enabled");
         if (schema["island.enabled"] is not null)
         {
@@ -388,12 +398,12 @@ internal sealed partial class SettingsView
         if (on || collected is not null || filter.Length > 0)
         {
             indenting = true;
-            Block(AddonPreviews.Island(v), filter, true);
+            Block(() => AddonPreviews.Island(v), filter);
             SchemaRow(schema, v, "island.reveal", filter, Tr("작업표시줄 부르기", "Show taskbar on"), "", rebuild: true);
             IslandColour(schema, v, filter);
             IconChips(schema, v, Section.Island, Tr("아일랜드에 보일 것", "Show on island"), null, filter);
             SchemaRow(schema, v, "island.hoverTransparency", filter, Tr("포인터를 올리면 비침", "Opacity on hover"),
-                Tr("0이면 그대로, 100이면 다 비칩니다", "0 keeps it solid; 100 makes it fully transparent"));
+                Tr("0이면 그대로, 100이면 다 비칩니다", "0 keeps it solid, 100 makes it fully transparent"));
             indenting = false;
         }
         Fold("island", Section.IslandMore, schema, v, filter, null, schema["island.font"] is null ? 0 : 1, () => IslandFont(schema, v, filter));
@@ -424,7 +434,7 @@ internal sealed partial class SettingsView
         if (schema["island.color"] is not { } item) return;
         string title = Tr("아일랜드 색", "Island color");
         if (Record(title, null, filter)) return;
-        var dots = new Swatches(item.Options.Select(o => (o.Value, o.Name.Shown, o.Value == "white" ? Color.FromRgb(0xFA, 0xFA, 0xFA) : Color.FromRgb(0x11, 0x11, 0x11))), v.Text("island.color"));
+        var dots = new Swatches(item.Options.Select(o => (o.Value, o.Name.Shown, o.Value == "white" ? Color.FromRgb(0xFA, 0xFA, 0xFA) : Color.FromRgb(0x11, 0x11, 0x11))), v.Text("island.color"), onLine: true);
         dots.Picked += x =>
         {
             v.Set("island.color", x);
@@ -450,7 +460,7 @@ internal sealed partial class SettingsView
                 RebuildInPlace();
             }
             int n = items.Count + extras, changed = items.Count(e => v.Changed(e.Key));
-            Disclose(Tr($"자세히 · {n}개", $"Details · {n}"), open ? openSub : changed > 0 ? Tr($"바꾼 값 {changed}개", $"{changed} modified") : null, open, Flip, filter);
+            Disclose(Tr($"자세히, {n}개", $"More, {n}"), open ? openSub : changed > 0 ? Tr($"바꾼 값 {changed}개", $"{changed} modified") : null, open, Flip, filter);
         }
         if (!open) return;
         extra?.Invoke();
@@ -468,7 +478,7 @@ internal sealed partial class SettingsView
         if (!value.StartsWith("display", StringComparison.Ordinal) || !int.TryParse(value.AsSpan(7), NumberStyles.None, CultureInfo.InvariantCulture, out int n)) return null;
         if (screens.FirstOrDefault(x => x.Number == n) is not { } s) return Tr("연결 안 됨", "Disconnected");
         string name = s.Name.Length > 0 ? s.Name : Tr("이름 없는 모니터", "Unnamed Monitor");
-        return s.Primary ? Tr($"{name} · 주 모니터", $"{name} · Primary monitor") : name;
+        return s.Primary ? Tr($"{name}, 주 모니터", $"{name}, primary monitor") : name;
     }
 
     /// "Bloom 버튼 (누르면 Bloom을 열고 닫습니다)" → the name, and the bracketed detail (null without one).
@@ -531,7 +541,7 @@ internal sealed partial class SettingsView
                     options = options.Select(o => (o.Value, parts: (o.parts.name, detail: MonitorDetail(o.Value, screens) ?? o.parts.detail))).ToArray();
                 }
                 var pictures = options.Select(o => AddonPictures.Option(schema, key, o.Value)).ToArray();
-                if (options.Length <= 4 && pictures.All(p => p is not null))
+                if (options.Length <= PictureChoice.Most && pictures.All(p => p is not null))
                 {
                     Pictures(title, sub, options.Select((o, i) => (o.Value, o.parts.name, pictures[i]!)).ToArray(), v.Text(key), x =>
                     {
@@ -577,7 +587,7 @@ internal sealed partial class SettingsView
                 int low = Special(key, min) is null ? min : min + 1;
                 string range = Tr($"{low}~{Unit(max, unit)}", $"{low}–{Unit(max, unit)}");
                 int now = v.Int(key);
-                Field(title, sub is null ? range : $"{sub} · {range}", Special(key, now) is null ? now.ToString(CultureInfo.InvariantCulture) : "",
+                Field(title, sub is null ? range : $"{sub}, {range}", Special(key, now) is null ? now.ToString(CultureInfo.InvariantCulture) : "",
                     Special(key, def) ?? def.ToString(CultureInfo.InvariantCulture),
                     x => v.Set(key, x.Length == 0 ? def : int.Parse(x, CultureInfo.InvariantCulture)), filter,
                     x => x.Length == 0 || int.TryParse(x, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n) && n >= min && n <= max ? null : range);
@@ -589,13 +599,11 @@ internal sealed partial class SettingsView
     }
 
     /// A piece that isn't a line (the folder editor, a row of chips) in the group's card, under the line before it: only
-    /// on the open category's page, never while filtering or collecting. `line`: a hairline above it.
-    private void Block(FrameworkElement e, string filter, bool line)
+    /// on the open category's page, never while filtering or collecting, and only then made (`make`).
+    private void Block(Func<FrameworkElement> make, string filter)
     {
         if (collected is not null || filter.Length > 0 || pageKey != current) return;
-        var into = Card(filter);
-        if (line && into.Children.Count > 0) into.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Rule });
-        into.Children.Add(e);
+        Card().Children.Add(new Border { Padding = new Thickness(0, LineGap, 0, LineGap), Child = make() });
     }
 
     /// QA pictures: the folder editor showing `selected` (null: the first folder) and `error` as a command's outcome.
@@ -613,28 +621,4 @@ internal sealed partial class SettingsView
         b.VerticalAlignment = VerticalAlignment.Center;
         return b;
     }
-
-    /// The status line under the switch.
-    internal static string TaskbarStatusText(AddonStatus st) => st.State switch
-    {
-        AddonState.Dev => Tr("개발 복사본에서는 켜지 않습니다", "Disabled in development builds"),
-        AddonState.NotShipped => Tr("아직 받지 않았습니다", "Not downloaded yet"),
-        AddonState.Broken => Tr("작업표시줄 애드온 파일이 올바르지 않거나 더 새 Bloom이 필요합니다", "Taskbar add-on files are invalid or require a newer version of Bloom"),
-        AddonState.Off => Tr("꺼짐", "Off"),
-        AddonState.Skipped => Tr("Shift를 누른 채 시작해 이번에는 켜지 않았습니다", "Skipped for this session because Bloom started with Shift held down"),
-        AddonState.Starting when st.Percent >= 0 => Tr($"켜는 중 · 기호 파일 받는 중 {st.Percent}%", $"Starting · Downloading symbol files {st.Percent}%"),
-        AddonState.Starting => Tr("켜는 중", "Starting"),
-        AddonState.Running when st.Note != RunningNote.None => RunningNoteText(st.Note),
-        AddonState.Running => Tr("작동 중", "Running"),
-        AddonState.PdbMissing => PdbMissingText(),
-        AddonState.PortCrashed => PortCrashedText(true),
-        AddonState.SafeMode => Tr("멈춤 · 탐색기가 연달아 멈춰 작업표시줄 꾸미기를 껐습니다", "Stopped · Taskbar styling was disabled because Explorer crashed repeatedly"),
-        AddonState.NoSymbols => Tr("기호 없음 · 이 Windows 버전에는 필요한 작업표시줄 기호가 없습니다", "Missing symbols · Required taskbar debug symbols are unavailable for this Windows version"),
-        AddonState.Windhawk => Tr("Windhawk에서 켜져 있음 · Windhawk에서 PillTaskbar 모드를 끄세요. Windhawk를 쓰지 않으면 서비스를 수동 시작으로 바꾸고 Windhawk를 끄거나 지워도 됩니다",
-            "Active in Windhawk · Disable the PillTaskbar mod in Windhawk. If you don't use Windhawk, set its service to manual startup and stop or uninstall it"),
-        AddonState.Blocked => Tr("보안 기능이 막음 · Windows 보안(스마트 앱 컨트롤)이 불러오기를 막았습니다", "Blocked by security · Windows Security (Smart App Control) blocked loading"),
-        AddonState.Download => DownloadStatusText(st.PortingHost),
-        AddonState.Restart => Tr("탐색기 재시작 필요 · 탐색기를 다시 시작한 뒤 다시 시도하세요", "Explorer restart required · Restart Explorer and try again"),
-        _ => Tr("멈춤 · 작업표시줄 꾸미기가 멈췄습니다", "Stopped · Taskbar styling has stopped"),
-    };
 }

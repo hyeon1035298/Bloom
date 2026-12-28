@@ -34,7 +34,11 @@ internal sealed partial class T3Chats
         var row = homeRows.Values.FirstOrDefault(x => x.Id == id);
         if (row?.ProjectId is not { } project) return;
         if (change(row) is { } next) homeRows[project] = next;
-        else homeRows.Remove(project);
+        else
+        {
+            homeRows.Remove(project); // archived: the chat before it comes with the whole list
+            if (Query.Length > 0) _ = EnsureProjects(refresh: true); // the sidebar's own read is of the words searched for
+        }
         HomeChanged?.Invoke();
     }
 

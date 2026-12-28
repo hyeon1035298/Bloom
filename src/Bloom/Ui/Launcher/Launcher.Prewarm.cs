@@ -13,12 +13,12 @@ namespace Bloom.Ui;
 internal sealed partial class Launcher
 {
     private bool paintingHome, restoreActivation;
-    private (string? Key, int Column, bool Folded, int Rows)[]? preparedLayout;
+    private (string? Key, int Column, int Span, double? Height, bool Folded, int Rows)[]? preparedLayout;
 
     // An equal HWND size does not mean the off-screen frame was the same home. In particular, the
     // calendar, recents and commands can arrive only on the first real opening.
-    internal static (string? Key, int Column, bool Folded, int Rows)[] HomeLayout(IEnumerable<Section> blocks) =>
-        blocks.Select(s => (s.HomeKey, s.HomeColumn, s.Collapsed, s.Items.Count)).ToArray();
+    internal static (string? Key, int Column, int Span, double? Height, bool Folded, int Rows)[] HomeLayout(IEnumerable<Section> blocks) =>
+        blocks.Select(s => (s.HomeKey, s.HomeColumn, s.HomeSpan, s.HomeHeight, s.Collapsed, s.Items.Count)).ToArray();
 
     private void CheckFirstLayout()
     {
@@ -44,7 +44,7 @@ internal sealed partial class Launcher
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             if (!Ready()) return;
             sections = first;
-            Render(sections, null);
+            Render(sections, null, preparing: true);
             int version = renderVersion;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             if (!Ready() || version != renderVersion) return;
@@ -69,6 +69,8 @@ internal sealed partial class Launcher
 
     private void FinishHomeFrame()
     {
+        // A page with gaps is never the finished frame, even if a live block still has no rows to show.
+        if (homeGrid.Sheet is { Reserved: true }) Glass.ForgetFrame(Handle);
         if (IsVisible) Hide();
         ShowActivated = restoreActivation;
         paintingHome = false;

@@ -45,18 +45,21 @@ internal static class UsageLogin
 
     private static string? CliFor(string kind) => kind == "chatgpt" ? CodexSession.FindCli(Settings.Current.CodexPath) : ClaudeSession.FindCli(Settings.Current.ClaudePath);
 
+    // A clock correction can make the new file older. Removing the old file alone is not a sign-in.
+    internal static bool Rewritten(string file, DateTime before) => File.GetLastWriteTimeUtc(file) != before && File.Exists(file);
+
     /// → null when signed in, else what went wrong (shown under the account).
     public static async Task<string?> Run(AiAccount account)
     {
-        if (account.Home is null) return Tr("기본 계정은 Claude Code · Codex에서 직접 로그인하세요", "Sign in to the default account directly in Claude Code · Codex");
-        if (LoginMarker.Alive(account.Home)) return Tr("이 계정의 로그인 터미널이 아직 열려 있습니다. 먼저 닫아 주세요.", "The sign-in terminal for this account is still open. Close it first.");
+        if (account.Home is null) return Tr("기본 계정은 Claude Code나 Codex에서 직접 로그인하세요", "Sign in to the default account directly in Claude Code or Codex");
+        if (LoginMarker.Alive(account.Home)) return Tr("이 계정의 로그인 터미널이 아직 열려 있습니다. 먼저 닫으세요.", "The sign-in terminal for this account is still open. Close it first.");
         if (Blocked(account.Kind) is { } why) return why;
         bool claude = account.Kind == "claude";
         string cli = CliFor(account.Kind)!;
         // a sign-in counts when the CLI writes its file anew: "다시 로그인" starts with the old, spent one still there
         string file = AiAccounts.SignInFile(account)!;
         var before = File.GetLastWriteTimeUtc(file); // 1601 when there is none yet
-        bool Fresh() => File.GetLastWriteTimeUtc(file) > before;
+        bool Fresh() => Rewritten(file, before);
         // a window of its own (no redirection): the CLI shows its link there and reads a pasted code itself
         var psi = new ProcessStartInfo(cli) { UseShellExecute = false, CreateNoWindow = false, WorkingDirectory = OneShot.WorkDir() };
         foreach (string a in claude ? new[] { "auth", "login", "--claudeai" } : new[] { "login" }) psi.ArgumentList.Add(a);
@@ -74,12 +77,12 @@ internal static class UsageLogin
             p = ChildProcess.Spawn(psi);
             if (p is null) return AiErrors.StartFailed;
             LoginMarker.Mark(account.Home, p);
-            var started = DateTime.Now;
+            var waiting = Stopwatch.StartNew();
             // Claude Code may stay open after its login; the sign-in file is the answer either way
-            while (!p.HasExited && !Fresh() && DateTime.Now - started < Longest)
+            while (!p.HasExited && !Fresh() && waiting.Elapsed < Longest)
                 await Task.Delay(1500);
             if (!Fresh()) await Task.Delay(1000); // written just as the CLI ended
-            if (!Fresh()) return Tr("로그인 안 됨 · 다시 시도하세요", "Not signed in · Please try again");
+            if (!Fresh()) return Tr("로그인되지 않았습니다. 다시 시도하세요", "Not signed in. Try again");
             signedIn[account.Home] = 0; // set before SignedIn's look, which asks it while the terminal stays open
             AiUsage.SignedIn(account.Id);
             if (claude) ClaudeCatalog.SignedIn(account); // its own model list, read again
@@ -107,7 +110,7 @@ internal static class UsageLogin
     /// The longest a sign-out's CLI may take before it is ended (the folder leaves either way).
     private static readonly TimeSpan SignOutLongest = TimeSpan.FromSeconds(30);
 
-    /// An added account leaves (설정 > AI 계정 › X or 로그아웃): off the list at once, then its CLI signs it out in its own
+    /// An added account leaves (설정 > AI 계정 › 로그아웃): off the list at once, then its CLI signs it out in its own
     /// folder — `claude auth logout` with CLAUDE_CONFIG_DIR, `codex logout` with CODEX_HOME, so the default sign-in is
     /// never touched — and the folder goes to the Recycle Bin without the sign-in file (deleted here when a CLI that is
     /// missing, failed or ran out of time left it) or tokens Bloom had not put in place yet (CodexAuth.Forget).

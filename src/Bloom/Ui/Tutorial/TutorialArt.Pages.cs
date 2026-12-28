@@ -8,8 +8,7 @@ using static Bloom.Ui.ArtKit;
 
 namespace Bloom.Ui;
 
-/// The pictures of the pages' large tiles: how Bloom opens, the themes, the AI programs, where a notice leads, the keys
-/// and what was set.
+/// The pictures of the pages' large tiles: how Bloom opens, the themes, where a notice leads and the keys.
 internal sealed partial class TutorialArt
 {
     // ---- how Bloom opens. The caps are at the top left of every tile that has them, the launcher under them
@@ -77,14 +76,9 @@ internal sealed partial class TutorialArt
         PutEnd(time, right, strip.Top + 8.5);
         PutEnd(date, right, strip.Top + 19);
 
-        // Bloom's own mark, lit: it is the one thing here that was started
+        // Bloom's own mark on a lighter plane: it is the one thing here that was started
         var mark = new Rect(Math.Round(right - Math.Max(time.Width, date.Width) - 9 - 15), strip.Top + 6, 15, 15);
-        var ring = mark;
-        ring.Inflate(6, 6);
-        Tile(ring, 9, Fade(tone.Accent, .14));
-        ring = mark;
-        ring.Inflate(3, 3);
-        Tile(ring, 6.5, Fade(tone.Accent, .42));
+        Tile(Rect.Inflate(mark, 4, 4), 6, tone.Stroke);
         dc.PushTransform(new TranslateTransform(mark.X, mark.Y));
         dc.DrawDrawing(Theme.MarkVisual(mark.Width).Drawing);
         dc.Pop();
@@ -98,7 +92,7 @@ internal sealed partial class TutorialArt
 
     private static Sample SampleOf(bool dark)
     {
-        var accent = Accents.Current ?? Accents.All[0];
+        var accent = Accents.Current;
         return dark
             ? new(0xFF242427, 0xFF1C1C1F, 0xFF3A3A40, 0xFF52525B, accent.Dark, 0x66101013)
             : new(0xFFE4E4E7, 0xFFFAFAFA, 0xFFD4D4D8, 0xFFA1A1AA, accent.Light, 0x1F18181B);
@@ -110,9 +104,12 @@ internal sealed partial class TutorialArt
     {
         var s = SampleOf(dark);
         dc.DrawRectangle(B(s.Ground), null, new Rect(0, 0, w, h));
+        // smaller where the picture is too low for it and a little of the ground over and under it
+        double fit = Math.Min(1, (h - 2 * LookRoom) / 74), corner = 10;
+        if (fit < 1) dc.PushTransform(new ScaleTransform(fit, fit, w / 2, h / 2));
         var win = new Rect(Math.Round((w - 136) / 2), Math.Round((h - 74) / 2) - 1, 136, 74);
-        Lift(win, 10, s.Shade);
-        Box(win, 10, s.Win, s.Line);
+        Lift(win, corner, s.Shade);
+        Box(win, corner, s.Win, s.Line);
         if (part != 2) Bar(win.X + 9, win.Y + 10, 64, 5, s.Bars);
         var row = part switch
         {
@@ -120,10 +117,15 @@ internal sealed partial class TutorialArt
             2 => new Rect(win.X + 76, win.Y + 46, 50, 16),
             _ => new Rect(win.X + 9, win.Y + 26, 116, 16),
         };
+        // the accent: a switch that is on at the chosen row's end
         Tile(row, 5, Mix(s.Win, s.Line, .5));
-        Tile(new Rect(row.X + 2, row.Y + 4, 3, 8), 1.5, s.Accent);
+        Bar(row.Right - 15, row.Y + 5, 10, 6, s.Accent);
         if (part == 0) Bar(win.X + 9, win.Y + 50, 90, 5, s.Line);
+        if (fit < 1) dc.Pop();
     }
+
+    /// The ground kept clear over and under a theme sample's window.
+    private const double LookRoom = 4;
 
     /// Windows' own choice: the light sample, and the dark one below a line across the middle.
     private void LookSystem()
@@ -143,34 +145,9 @@ internal sealed partial class TutorialArt
         dc.Pop();
     }
 
-    // ---- the AI programs: each one's mark in the middle, larger when the tiles are tall
-
-    private double MarkSize => h >= 140 ? 44 : 34;
-
-    private Rect MarkBox => new(Math.Round((w - MarkSize) / 2), Math.Round((h - MarkSize) / 2), MarkSize, MarkSize);
-
-    private void AiMark(string name) => DrawMark(dc, name, MarkBox, B(tone.Text));
-
-    private void AiT3()
-    {
-        var r = MarkBox;
-        Box(r, r.Width >= 44 ? 11 : 9, tone.Bar, tone.Line);
-        PutMid(Say("T3", r.Width >= 44 ? 16 : 13, FontWeights.Bold, tone.Text, r.Width - 8), r.X + r.Width / 2, r.Y + r.Height / 2);
-    }
-
-    /// omp runs in a terminal and has no mark: its name as typed there, the caret after it.
-    private void AiOmp()
-    {
-        bool tall = h >= 140;
-        var name = Say("omp", tall ? 24 : 19, FontWeights.Bold, tone.Text, w - 24, Theme.Mono);
-        double caret = tall ? 20 : 16, x = Math.Round((w - name.Width - 5) / 2), cy = Math.Round(h / 2);
-        Put(name, x, cy);
-        dc.DrawRectangle(B(tone.Accent), null, new Rect(Snap(x + name.Width + 3), cy - caret / 2 + 1, 2, caret));
-    }
-
     // ---- notices
 
-    private static Notice DoneNotice => new("Claude Code · " + Tr("작업 완료", "Completed"), Tr("결제 모듈 테스트", "Test payment module"));
+    private static Notice DoneNotice => new("Claude Code, " + Tr("작업 완료", "Completed"), Tr("결제 모듈 테스트", "Test payment module"));
 
     /// A notice card, an arrow, and where a click on the card leads: the window the work runs in, or the taskbar's
     /// pill with its chat panel open under it. The card is as wide as its words; what it leads to takes the rest, up
@@ -201,7 +178,7 @@ internal sealed partial class TutorialArt
 
         var pill = new Rect(x, edge - 2, width, 18);
         Box(pill, 9, tone.Block, tone.Line);
-        for (int i = 0; i < 3; i++) Tile(new Rect(pill.X + 7 + i * 13, pill.Y + 4, 10, 10), 3, i == 0 ? tone.Accent : tone.Stroke);
+        for (int i = 0; i < 3; i++) Tile(new Rect(pill.X + 7 + i * 13, pill.Y + 4, 10, 10), 3, i > 0 ? tone.Stroke : Fade(tone.Text, .42));
         double lit = Math.Min(20, width - 58);
         if (lit >= 10) Bar(pill.Right - 8 - lit, pill.Y + 7, lit, 4, tone.Accent);
         var panel = new Rect(x, pill.Bottom + 4, width, h - (edge - 2) - pill.Bottom - 4);
@@ -221,9 +198,9 @@ internal sealed partial class TutorialArt
 
         const double width = 232;
         double x = w - 18 - width;
-        var done = Card(new Notice(Tr("Codex · 작업 완료", "Codex · Task Completed"), Tr("결제 모듈 테스트 추가", "Add payment module tests"),
+        var done = Card(new Notice(Tr("Codex 작업 완료", "Codex task completed"), Tr("결제 모듈 테스트 추가", "Add payment module tests"),
             Tr("소요 시간 12분", "Elapsed: 12 min")), x, 10, width, 22);
-        Card(new Notice(Tr("Claude Code · 승인 대기", "Claude Code · Waiting for Approval"), Tr("빌드 스크립트 정리", "Tidy the build script"),
+        Card(new Notice(Tr("Claude Code 승인 대기", "Claude Code waiting for approval"), Tr("빌드 스크립트 정리", "Tidy the build script"),
             Yes: Tr("허용", "Allow"), No: Tr("거절", "Deny"), Warn: true), x, done.Bottom + 8, width, 22);
     }
 
@@ -251,7 +228,7 @@ internal sealed partial class TutorialArt
             Query(new Rect(r.X, r.Y, r.Width, 24), app, caret: true);
             var row = new Rect(r.X, r.Y + 24, r.Width, 26);
             Row(row, true);
-            IconTile(row.X + 11, row.Y + 13, G.App, tone.Blue);
+            IconTile(row.X + 11, row.Y + 13, G.App, tone.Blue, chosen: true);
             var enter = words.Text("↵", 9, FontWeights.Normal, tone.Faint);
             PutEnd(enter, row.Right - 10, row.Y + 13);
             Put(Say(app, 10, FontWeights.Normal, tone.Text, row.Right - 10 - enter.Width - 6 - (row.X + 32)), row.X + 32, row.Y + 13);
@@ -277,7 +254,7 @@ internal sealed partial class TutorialArt
             {
                 var row = new Rect(back.X, back.Y + 1 + i * 24, back.Width, 24);
                 Row(row, i == 0);
-                IconTile(row.X + 11, row.Y + 12, i == 0 ? G.App : '\0', tone.Blue);
+                IconTile(row.X + 11, row.Y + 12, i == 0 ? G.App : '\0', tone.Blue, chosen: i == 0);
                 Bar(row.X + 32, row.Y + 10, i == 0 ? 26 : 20, 4, tone.Stroke);
             }
         });
@@ -307,7 +284,7 @@ internal sealed partial class TutorialArt
         Caps(10, 9, w - 20, false, Keys(Data.Names, "Ctrl", "Alt", "L"));
         double[] text = [56, 70, 62, 44];
         for (int i = 0; i < text.Length; i++) Bar(12, 50 + i * 10, text[i], 4, tone.Stroke);
-        Dashed(new Rect(8, 55, 76, 22));
+        Picked(new Rect(8, 55, 76, 22));
         string[] lines = [Tr("1  AI에게 묻기", "1  Ask AI"), Tr("2  번역", "2  Translate"), Tr("3  글자 복사", "3  Copy text")];
         var list = new Rect(w - 10 - 82, 44, 82, 58);
         Inside(list, 9, () => Lines(list, 2, 18, 10, lines));
@@ -350,78 +327,5 @@ internal sealed partial class TutorialArt
                 Put(Say(samples[i].Words, 9.5, FontWeights.Normal, tone.Soft, r.Width - 26 - 9), r.X + 26, cy);
             }
         });
-    }
-
-    // ---- what was set
-
-    /// The keys that open Bloom: either one alone when only it is on.
-    private void DoneOpen()
-    {
-        bool win = Data.WinKey, alt = Data.AltSpace, none = !win && !alt;
-        double x = 12, y = Math.Round((h - 24) / 2);
-        if (none) dc.PushOpacity(.4);
-        if (win || none) x = Caps(x, y, w - 24, false, new Key(WinKey, 35));
-        if (win == alt)
-        {
-            var or = Say(Tr("또는", "or"), 11, FontWeights.Normal, tone.Faint, 44);
-            Put(or, x + 8, y + 11.5);
-            x += 8 + Math.Ceiling(or.Width) + 8;
-        }
-        if (alt || none) Caps(x, y, w - 12 - x, true, new Key("Alt"), new Key("Space", 52));
-        if (none) dc.Pop();
-    }
-
-    /// The add-ons picked, each by its icon and name, and that they are yet to be fetched: as many as fit whole, three
-    /// at most, their names at the largest size they fit at, and the rest counted. Only a name too long to stand alone
-    /// is cut.
-    private void DoneAddons()
-    {
-        // a pill: its add-on's icon on a small tile, then the name
-        const double gap = 6, disc = 20, high = 30, padLeft = 5, padRight = 10, icon = 20, iconGap = 7;
-        const double chrome = padLeft + icon + iconGap + padRight;
-        double cy = Math.Round(h / 2), right = w - 12;
-        dc.DrawEllipse(B(tone.Accent), null, new Point(right - disc / 2, cy), disc / 2, disc / 2);
-        Icon(G.Download, 10.5, tone.AccentInk, right - disc / 2, cy);
-
-        IReadOnlyList<string> names = Data.Names ?? [];
-        double room = right - disc - 10 - 12, size = 11, most = 0;
-        int shown = 0;
-        FormattedText? more = null;
-        for (int n = Math.Min(3, names.Count); n >= 1 && shown == 0; n--)
-        {
-            var rest = names.Count > n ? words.Text($"+{names.Count - n}", 10.5, FontWeights.Medium, tone.Faint) : null;
-            double space = room - (rest is null ? 0 : Math.Ceiling(rest.Width) + 8) - n * chrome - (n - 1) * gap;
-            for (double at = 11; at >= 9.5 && shown == 0; at -= .5)
-            {
-                double sum = 0;
-                for (int i = 0; i < n; i++) sum += Math.Ceiling(words.Text(names[i], at, FontWeights.Medium, tone.Text).Width);
-                if (sum <= space || (n == 1 && at == 9.5)) (shown, size, more, most) = (n, at, rest, space);
-            }
-        }
-
-        double x = 12;
-        for (int i = 0; i < shown; i++)
-        {
-            var name = Say(names[i], size, FontWeights.Medium, tone.Text, most, shrink: false);
-            var pill = new Rect(x, cy - high / 2, Math.Ceiling(name.Width) + chrome, high);
-            Box(pill, 9, tone.Block, tone.Line);
-            var tile = new Rect(pill.X + padLeft, cy - icon / 2, icon, icon);
-            Tile(tile, 6, tone.Wash);
-            Icon(Data.Glyphs is { } glyphs && i < glyphs.Count ? glyphs[i] : G.Plug, 11, tone.Soft, tile.X + icon / 2, cy);
-            Put(name, tile.Right + iconGap, cy);
-            x = pill.Right + gap;
-        }
-        if (more is not null) Put(more, x + 2, cy);
-    }
-
-    /// The notice as it will come; with notices off, pale, its icon struck through.
-    private void DoneNotify()
-    {
-        if (!Data.On) dc.PushOpacity(.4);
-        var card = Card(DoneNotice, 12, Math.Round((h - CardHeight(20)) / 2), w - 24, 20, least: 200);
-        if (Data.On) return;
-        var tile = new Rect(card.X + 9, card.Y + 6, 20, 20);
-        dc.DrawLine(Round(tone.Faint, 1.5), new Point(tile.Left - 1.5, tile.Bottom + 1.5), new Point(tile.Right + 1.5, tile.Top - 1.5));
-        dc.Pop();
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using Bloom.Core;
 
@@ -25,18 +24,17 @@ internal static class BoardPackage
     private const long MaxJsonBytes = 256L * 1024 * 1024;
     private const string AssetsPrefix = BoardAssets.AssetsFolder + "/";
 
-    private static readonly UTF8Encoding Utf8 = new(false);
-
     /// Writes the board in `boardDir` (board.json plus the ops logged after it) to `zipPath`, replacing it whole.
-    public static void Export(string boardDir, string zipPath)
+    public static void Export(string boardDir, string zipPath, string? expectedId = null)
     {
-        BoardDoc saved = BoardStore.ReadDoc(boardDir);
+        BoardDoc saved = BoardStore.ReadDoc(boardDir, expectedId);
         List<BoardOp> tail = BoardStore.ReadOps(boardDir);
         var reducer = new BoardReducer(saved);
         reducer.ApplyAll(tail);
         BoardDoc full = reducer.Snapshot();
         BoardDoc shared = BoardAssets.StripForShare(full);
-        HashSet<string> used = BoardAssets.ReferencedAssets(full);
+        HashSet<string> used = BoardAssets.ReferencedAssets(shared);
+        var included = new HashSet<string>(StringComparer.Ordinal);
 
         string target = Path.GetFullPath(zipPath);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -47,9 +45,8 @@ internal static class BoardPackage
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
             {
                 Add(zip, BoardStore.BoardFileName, JsonSerializer.SerializeToUtf8Bytes(shared, Json.Options));
-                var lines = new StringBuilder();
-                foreach (var op in tail) lines.Append(BoardJson.OpLine(BoardAssets.StripOpForShare(op))).Append('\n');
-                Add(zip, BoardStore.OpsFileName, Utf8.GetBytes(lines.ToString()));
+                // The snapshot already includes the tail. Its earlier ops can still hold deleted content.
+                Add(zip, BoardStore.OpsFileName, []);
                 string assets = BoardAssets.AssetsDir(boardDir);
                 if (Directory.Exists(assets))
                 {
@@ -65,8 +62,10 @@ internal static class BoardPackage
                         if (!string.Equals(BoardAssets.HashFile(file), name[..64], StringComparison.Ordinal))
                             throw new InvalidDataException("asset content does not match its name: " + name);
                         zip.CreateEntryFromFile(file, AssetsPrefix + name, CompressionLevel.Fastest);
+                        included.Add(name[..64]);
                     }
                 }
+                if (!used.IsSubsetOf(included)) throw new InvalidDataException("a board asset is missing");
             }
             File.Move(staging, target, overwrite: true);
         }
@@ -81,7 +80,9 @@ internal static class BoardPackage
     /// entry name that could reach outside the folder (.., a rooted path, a drive letter), an asset whose content
     /// doesn't match its name, an entry past its size limit, or a package without board.json; then nothing is left.
     /// Entries other than board.json, ops.jsonl and assets\<sha256>.<ext> are left out.
-    public static BoardDoc Import(string zipPath, string targetDir)
+    public static BoardDoc Import(string zipPath, string targetDir) => Import(zipPath, targetDir, out _);
+
+    internal static BoardDoc Import(string zipPath, string targetDir, out bool removedPasswords)
     {
         string root = Path.GetFullPath(targetDir);
         if (Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any())
@@ -132,21 +133,22 @@ internal static class BoardPackage
                 if (asset && !name.AsSpan(AssetsPrefix.Length, 64).SequenceEqual(sha))
                     throw new InvalidDataException(name + " does not hold the content its name says");
             }
-            BoardDoc doc = BoardAssets.StripForShare(BoardStore.ReadDoc(root));
-            doc.Meta ??= new BoardMeta();
-            BoardStore.WriteDoc(root, doc);
+            var reducer = new BoardReducer(BoardStore.ReadDoc(root));
             string opsFile = Path.Combine(root, BoardStore.OpsFileName);
             if (File.Exists(opsFile))
             {
                 long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                var sanitized = new StringBuilder();
                 foreach (var op in BoardStore.ReadOps(root))
                 {
                     if (!Hlc.IsWithinFutureDrift(op.Hlc, nowMs)) continue;
-                    if (BoardAssets.StripInboundOp(op) is { } cleanOp) sanitized.Append(BoardJson.OpLine(cleanOp)).Append('\n');
+                    if (BoardAssets.StripInboundOp(op) is { } clean) reducer.Apply(clean);
                 }
-                AtomicFile.WriteBytes(opsFile, Utf8.GetBytes(sanitized.ToString()), durable: true);
             }
+            // Fold the tail in staging. No superseded value from an old package becomes a new local log.
+            removedPasswords = reducer.RemovedPasswords;
+            BoardDoc doc = BoardAssets.StripForShare(reducer.Snapshot(), keepDeleted: true);
+            BoardStore.WriteDoc(root, doc);
+            if (File.Exists(opsFile)) AtomicFile.WriteBytes(opsFile, [], durable: true);
             return doc;
         }
         catch

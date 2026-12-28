@@ -5,38 +5,31 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Threading;
 using Bloom.Search;
 using Bloom.Ui;
 
 namespace Bloom.Space;
 
-/// Bloom Space Cleaner: where the disk space went, as a map (SpaceSniffer's idea, Bloom's look).
-/// Drives on top, the map in the middle (click = go in, Backspace = go out, right click = actions),
-/// the largest files on the right, the scan's progress at the bottom. Deleting always goes to the
-/// Recycle Bin after a question, and never touches drive roots or Windows' own folders.
-internal sealed class SpaceWindow : Window
+/// The disk map and its largest files share the same scan and selection. Only an explicit choice
+/// after the question moves anything to the Recycle Bin.
+internal sealed partial class SpaceWindow : Window
 {
-    private readonly Grid root;
-    private readonly StackPanel crumbs = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel drives = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TreemapView map = new();
-    private readonly StackPanel bigList = new();
-    private readonly TextBlock bigTitle;
-    private readonly TextBlock hoverText, scanText;
-    private readonly Popup menu = new() { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.MousePoint };
+    private readonly PopupMenu menu = new();
     private readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private SpaceScanner? scan;
     private SpaceDir? current;
     private DateTime bigAt = DateTime.MinValue;
-    private int bigRun; // the newest Big; an older one's late result is dropped
-    private bool asking; // a question is over the window: its keys go to it
+    private int bigRun; // an older walk's late result is dropped
 
-    public SpaceWindow(string? path)
+    public SpaceWindow(string? path) : this()
+    {
+        Scan(path ?? Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\");
+    }
+
+    private SpaceWindow()
     {
         Title = "Bloom Space Cleaner";
         Width = 1180;
@@ -44,113 +37,47 @@ internal sealed class SpaceWindow : Window
         MinWidth = 720;
         MinHeight = 460;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        UseLayoutRounding = true;
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-        Background = Theme.P.Solid;
+        GlassFrame.Prepare(this);
         Shots.TrackIcon(this);
+        Layout();
 
-        root = new Grid { Background = Theme.P.Solid };
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
-
-        // top: where we are, the drives, the folder picker
-        var top = new Grid { Margin = new Thickness(16, 0, 12, 0) };
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var back = Button("\uE72B", Tr("위로 (Backspace)", "Up (Backspace)"), Up);
-        back.Margin = new Thickness(0, 0, 10, 0);
-        top.Children.Add(back);
-        var crumbScroll = new ScrollViewer { Content = crumbs, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-        Grid.SetColumn(crumbScroll, 1);
-        top.Children.Add(crumbScroll);
-        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        right.Children.Add(drives);
-        var pick = TextButton(Tr("폴더 고르기…", "Select Folder…"), PickFolder);
-        pick.Margin = new Thickness(10, 0, 0, 0);
-        right.Children.Add(pick);
-        var again = Button(G.Refresh, Tr("다시 읽기 (F5)", "Rescan (F5)"), Rescan);
-        again.Margin = new Thickness(6, 0, 0, 0);
-        right.Children.Add(again);
-        Grid.SetColumn(right, 2);
-        top.Children.Add(right);
-        root.Children.Add(top);
-        Line(1);
-
-        // middle: the map and the largest files
-        var mid = new Grid();
-        mid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        mid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
-        map.Margin = new Thickness(8);
-        mid.Children.Add(map);
-        var side = new Grid();
-        side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
-        side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        bigTitle = Theme.T(Tr("큰 파일", "Large Files"), 11.5, Theme.P.TextFaint, Theme.Semi);
-        bigTitle.Margin = new Thickness(16, 0, 12, 0);
-        side.Children.Add(bigTitle);
-        var bigScroll = new ScrollViewer { Content = bigList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Template = Launcher.ThinScroll(), Focusable = false };
-        Grid.SetRow(bigScroll, 1);
-        side.Children.Add(bigScroll);
-        var sideFrame = new Border { BorderBrush = Theme.P.Line, BorderThickness = new Thickness(1, 0, 0, 0), Child = side };
-        Grid.SetColumn(sideFrame, 1);
-        mid.Children.Add(sideFrame);
-        Grid.SetRow(mid, 2);
-        root.Children.Add(mid);
-        Line(3);
-
-        // bottom: what is under the mouse, how the scan goes
-        var foot = new Grid { Margin = new Thickness(16, 0, 16, 0) };
-        hoverText = Theme.T("", 12, Theme.P.TextDim);
-        foot.Children.Add(hoverText);
-        scanText = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular, false);
-        scanText.HorizontalAlignment = HorizontalAlignment.Right;
-        foot.Children.Add(scanText);
-        Grid.SetRow(foot, 4);
-        root.Children.Add(foot);
-        Content = root;
-
-        map.Hovered += n => hoverText.Text = n is null ? "" : $"{n.Path}  ·  {TreemapView.Size(Volatile.Read(ref n.Size))}" + (n.IsDir ? Tr($"  ·  파일 {n.FileCount:#,0}개", $"  ·  {n.FileCount:#,0} files") : "");
-        map.Opened += Show;
+        map.Hovered += Hover;
+        map.Opened += node => Show(node);
         map.Menu += (n, _) => OpenMenu(n);
+        map.KindsChanged += Legend;
+        map.PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            if (map.Selected is not null && current is not null) Select(current, null);
+        };
         tick.Tick += (_, _) => Tick();
         PreviewKeyDown += OnKey;
         MouseUp += (_, e) =>
         {
             if (e.ChangedButton == MouseButton.XButton1) Up();
         };
-        SourceInitialized += (_, _) => Frame();
-        Theme.Changed += OnTheme;
         Closed += (_, _) =>
         {
-            Theme.Changed -= OnTheme;
+            ++bigRun;
+            menu.Close();
             tick.Stop();
             scan?.Stop();
-            Core.MemoryTrim.AfterBigWork("Space"); // the scanned tree and the map wait for a GC now
+            Core.MemoryTrim.AfterBigWork("Space");
         };
-        Drives();
-        Scan(path ?? Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\");
     }
 
-    private void Line(int row)
-    {
-        var l = new Border { Background = Theme.P.Line };
-        Grid.SetRow(l, row);
-        root.Children.Add(l);
-    }
-
-    // ── scanning and moving around ──────────────────────────────────────────────────────────────
     public void Scan(string path)
     {
-        if (!Directory.Exists(path)) return;
+        if (!Directory.Exists(path))
+        {
+            if (scan is null) Drives();
+            Tell(Tr("폴더를 찾을 수 없습니다.", "The folder was not found."));
+            return;
+        }
         scan?.Stop();
         scan = new SpaceScanner(path);
         scan.Start();
-        Show(scan.Root);
         tick.Start();
+        Show(scan.Root);
         Drives();
     }
 
@@ -159,63 +86,32 @@ internal sealed class SpaceWindow : Window
         if (current is not null) Scan(current.Path);
     }
 
-    private void Show(SpaceDir node)
+    private void Show(SpaceDir node, SpaceNode? selected = null)
     {
+        // Rows from the previous folder must no longer offer actions while the next walk runs.
+        restoreListFocus = bigList.IsKeyboardFocusWithin;
+        bigList.Children.Clear();
+        if (node != current) bigScroll.ScrollToTop();
         current = node;
-        map.Root = node;
         bigAt = DateTime.MinValue;
         Crumbs();
+        Select(node, selected);
         Tick();
     }
 
-    /// One level out; above where the scan started, a new scan of the parent folder.
+    private void Select(SpaceDir node, SpaceNode? selected)
+    {
+        map.Show(node, selected);
+        foreach (SpaceRow row in bigList.Children) row.Selected = row.Tag == selected;
+    }
+
+    /// Above the folder where the scan began, start a new scan of its parent.
     private void Up()
     {
         if (current?.Parent is { } p) Show(p);
-        else if (current is not null && Directory.GetParent(current.Path.TrimEnd('\\'))?.FullName is { } parent && current.Path.TrimEnd('\\').Length > 3) Scan(parent);
+        else if (current is not null && new DirectoryInfo(current.Path).Parent is { } parent) Scan(parent.FullName);
     }
 
-    private void Tick()
-    {
-        if (scan is null) return;
-        bool running = scan.Running;
-        double secs = ((scan.Finished ?? DateTime.UtcNow) - scan.Started).TotalSeconds;
-        long size = Volatile.Read(ref scan.Root.Size);
-        string status = running ? Tr("읽는 중", "Scanning") : Tr("읽기 완료", "Scan complete");
-        scanText.Text = scan.DeniedFolders > 0
-            ? Tr($"{status} · {TreemapView.Size(size)} · 폴더 {scan.Folders:#,0}개 · {secs:0.0}초 · 읽기 실패 폴더 {scan.DeniedFolders:#,0}개", $"{status} · {TreemapView.Size(size)} · {scan.Folders:#,0} folders · {secs:0.0}s · {scan.DeniedFolders:#,0} unreadable folders")
-            : Tr($"{status} · {TreemapView.Size(size)} · 폴더 {scan.Folders:#,0}개 · {secs:0.0}초", $"{status} · {TreemapView.Size(size)} · {scan.Folders:#,0} folders · {secs:0.0}s");
-        map.Redraw();
-        if (DateTime.UtcNow - bigAt > TimeSpan.FromSeconds(running ? 2 : 0) || !running) Big();
-        if (!running) tick.Stop();
-    }
-
-    private void Crumbs()
-    {
-        crumbs.Children.Clear();
-        if (current is null) return;
-        string full = current.Path.TrimEnd('\\');
-        var parts = full.Split('\\');
-        string acc = "";
-        for (int i = 0; i < parts.Length; i++)
-        {
-            acc = i == 0 ? parts[0] + "\\" : Path.Combine(acc, parts[i]);
-            string target = acc;
-            bool last = i == parts.Length - 1;
-            var t = Theme.T(i == 0 ? parts[0] : parts[i], 14, last ? Theme.P.Text : Theme.P.TextDim, last ? Theme.Semi : Theme.Medium, false);
-            var b = new SmoothBorder { Child = t, Padding = new Thickness(6, 3, 6, 4), CornerRadius = Radii.Control(6), Background = Brushes.Transparent, Cursor = last ? Cursors.Arrow : Cursors.Hand };
-            if (!last)
-            {
-                b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-                b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-                b.MouseLeftButtonUp += (_, _) => GoTo(target);
-            }
-            crumbs.Children.Add(b);
-            if (!last) crumbs.Children.Add(Theme.Glyph('\uE76C', 9, Theme.P.TextFaint));
-        }
-    }
-
-    /// A folder on the path: inside the scan it is a step out, above it a new scan.
     private void GoTo(string path)
     {
         for (var n = current; n is not null; n = n.Parent)
@@ -227,33 +123,34 @@ internal sealed class SpaceWindow : Window
         Scan(path);
     }
 
-    private void Drives()
+    private void Tick()
     {
-        drives.Children.Clear();
-        foreach (var d in SpaceScanner.Drives())
-        {
-            double used = d.TotalSize > 0 ? 1 - (double)d.AvailableFreeSpace / d.TotalSize : 0;
-            var bar = new Grid { Width = 46, Height = 4, Margin = new Thickness(0, 3, 0, 0) };
-            bar.Children.Add(new SmoothBorder { Background = Theme.P.Track, CornerRadius = Radii.Control(2, 4) });
-            bar.Children.Add(new SmoothBorder { Background = used > 0.9 ? Theme.P.Danger : Theme.P.Accent, CornerRadius = Radii.Control(2, 4), HorizontalAlignment = HorizontalAlignment.Left, Width = 46 * used });
-            var sp = new StackPanel();
-            sp.Children.Add(Theme.T(d.Name.TrimEnd('\\'), 12, Theme.P.Text, Theme.Semi, false));
-            sp.Children.Add(bar);
-            bool on = scan is not null && string.Equals(Path.GetPathRoot(scan.Root.Path), d.Name, StringComparison.OrdinalIgnoreCase);
-            var chip = new SmoothBorder
-            {
-                Child = sp,
-                Padding = new Thickness(9, 4, 9, 5),
-                Margin = new Thickness(4, 0, 0, 0),
-                CornerRadius = Radii.Control(7),
-                Background = on ? Theme.P.Selected : Theme.P.Tile,
-                Cursor = Cursors.Hand,
-                ToolTip = Tr($"{d.Name}  {(string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + "  ")}남은 공간 {TreemapView.Size(d.AvailableFreeSpace)} / {TreemapView.Size(d.TotalSize)}", $"{d.Name}  {(string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + "  ")}Free {TreemapView.Size(d.AvailableFreeSpace)} / {TreemapView.Size(d.TotalSize)}"),
-            };
-            string name = d.Name;
-            chip.MouseLeftButtonUp += (_, _) => Scan(name);
-            drives.Children.Add(chip);
-        }
+        if (scan is null || current is null) return;
+        bool running = scan.Running;
+        double secs = ((scan.Finished ?? DateTime.UtcNow) - scan.Started).TotalSeconds;
+        string status = running ? Tr("읽는 중", "Scanning") : Tr("읽기 완료", "Scan complete");
+        string size = TreemapView.Size(Volatile.Read(ref scan.Root.Size));
+        scanStatus = Tr($"{status}, {size}, 폴더 {scan.Folders:#,0}개, {secs:0.0}초", $"{status}, {size}, {scan.Folders:#,0} folders, {secs:0.0}s");
+        work.Working = running;
+        int denied = Volatile.Read(ref scan.DeniedFolders);
+        warning.Text = denied > 0 ? Tr($"읽지 못한 폴더 {denied:#,0}개", $"{denied:#,0} folders could not be read") : "";
+        warning.Visibility = denied > 0 ? Visibility.Visible : Visibility.Collapsed;
+        empty.Visibility = !running && !current.Denied && current.FileCount == 0 && current.ChildCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+        folderSize.Text = TreemapView.Size(Volatile.Read(ref current.Size));
+        Hover(null);
+        map.Redraw();
+        if (!running || DateTime.UtcNow - bigAt > TimeSpan.FromSeconds(2)) Big();
+        if (!running) tick.Stop();
+    }
+
+    private void Hover(SpaceNode? n)
+    {
+        if (current is null) return;
+        string summary = Tr($"파일 {current.FileCount:#,0}개, {folderSize.Text}", $"{current.FileCount:#,0} files, {folderSize.Text}");
+        hoverText.Text = n is not null
+            ? $"{n.Path}, {TreemapView.Size(Volatile.Read(ref n.Size))}" + (n.IsDir ? Tr($", 파일 {n.FileCount:#,0}개", $", {n.FileCount:#,0} files") : "")
+            : Scanning ? scanStatus : summary;
+        hoverText.ToolTip = n is null ? scanStatus : hoverText.Text;
     }
 
     private void PickFolder()
@@ -262,88 +159,18 @@ internal sealed class SpaceWindow : Window
         if (dlg.ShowDialog(this) == true) Scan(dlg.FolderName);
     }
 
-    // ── the largest files under what is shown ───────────────────────────────────────────────────
-    // The walk can cover hundreds of thousands of entries and runs every two seconds while a scan goes on, so it runs on
-    // a worker; the UI thread only makes the rows.
-    private async void Big()
-    {
-        bigAt = DateTime.UtcNow;
-        int run = ++bigRun;
-        if (current is not { } at)
-        {
-            bigList.Children.Clear();
-            return;
-        }
-        var top = await System.Threading.Tasks.Task.Run(() => at.Largest(40, 400_000));
-        if (run != bigRun || current != at) return; // a newer one is on its way
-        bigList.Children.Clear();
-        bigTitle.Text = Tr($"큰 파일 · {at.Name.TrimEnd('\\')} 안에서", $"Large Files · in {at.Name.TrimEnd('\\')}");
-        foreach (var f in top) bigList.Children.Add(BigRow(f));
-    }
+    private void OpenMenu(SpaceNode n, FrameworkElement? under = null) =>
+        menu.Open(Actions(n), under, $"{n.Name}, {TreemapView.Size(Volatile.Read(ref n.Size))}");
 
-    private FrameworkElement BigRow(SpaceNode f)
+    private List<ActionItem> Actions(SpaceNode n)
     {
-        var g = new Grid { Margin = new Thickness(8, 0, 8, 0), Height = 44, Background = Brushes.Transparent, Cursor = Cursors.Hand };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var dot = new SmoothBorder { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = TreemapView.Kind(f.Name), Margin = new Thickness(8, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-        g.Children.Add(dot);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Theme.T(f.Name, 12.5, Theme.P.Text, Theme.Medium));
-        var where = Theme.T(Path.GetDirectoryName(f.Path) ?? "", 11, Theme.P.TextFaint);
-        text.Children.Add(where);
-        Grid.SetColumn(text, 1);
-        g.Children.Add(text);
-        var size = Theme.T(TreemapView.Size(f.Size), 12, Theme.P.TextDim, Theme.Medium, false);
-        size.Margin = new Thickness(8, 0, 8, 0);
-        Grid.SetColumn(size, 2);
-        g.Children.Add(size);
-        var row = new SmoothBorder { Child = g, CornerRadius = Radii.Row(8) };
-        row.MouseEnter += (_, _) => row.Background = Theme.P.Hover;
-        row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
-        row.MouseLeftButtonUp += (_, _) =>
-        {
-            if (f.Parent is { } p) Show(p);
-        };
-        row.MouseRightButtonUp += (_, _) => OpenMenu(f);
-        row.ToolTip = f.Path;
-        return row;
-    }
-
-    // ── actions ─────────────────────────────────────────────────────────────────────────────────
-    private void OpenMenu(SpaceNode n)
-    {
-        var items = new List<(string label, char glyph, bool danger, Action run)>();
-        if (n is SpaceDir nd) items.Add((Tr("이 폴더로 들어가기", "Open This Folder"), '\uE8A7', false, () => Show(nd)));
-        items.Add((n.IsDir ? Tr("폴더 열기", "Open Folder") : Tr("열기", "Open"), G.NewWindow, false, () => Launch.Open(n.Path)));
-        items.Add((Tr("탐색기에서 보기", "Show in Explorer"), G.Folder, false, () => Launch.Reveal(n.Path)));
-        items.Add((Tr("경로 복사", "Copy path"), G.Copy, false, () => Launch.Copy(n.Path)));
-        if (Deletable(n.Path)) items.Add((Tr("휴지통으로 보내기…", "Move to Recycle Bin…"), G.Delete, true, () => AskDelete(n)));
-        var panel = new StackPanel { Margin = new Thickness(4) };
-        var head = Theme.T(n.Name + "  ·  " + TreemapView.Size(Volatile.Read(ref n.Size)), 11.5, Theme.P.TextFaint, Theme.Semi);
-        head.Margin = new Thickness(10, 6, 10, 6);
-        head.MaxWidth = 300;
-        panel.Children.Add(head);
-        foreach (var (label, glyph, danger, run) in items)
-        {
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            var gl = Theme.Glyph(glyph, 13, danger ? Theme.P.Danger : Theme.P.TextDim);
-            gl.Margin = new Thickness(0, 0, 10, 0);
-            sp.Children.Add(gl);
-            sp.Children.Add(Theme.T(label, 13, danger ? Theme.P.Danger : Theme.P.Text, Theme.Medium, false));
-            var b = new SmoothBorder { Child = sp, Padding = new Thickness(10, 7, 14, 7), CornerRadius = Radii.Row(7), Background = Brushes.Transparent, Cursor = Cursors.Hand };
-            b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-            b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-            b.MouseLeftButtonUp += (_, _) =>
-            {
-                menu.IsOpen = false;
-                run();
-            };
-            panel.Children.Add(b);
-        }
-        menu.Child = new SmoothBorder { Child = panel, Background = Theme.P.Popup, BorderBrush = Theme.P.PopupLine, BorderThickness = new Thickness(1), CornerRadius = Radii.Menu(10), MinWidth = 220 };
-        menu.IsOpen = true;
+        var items = new List<ActionItem>();
+        if (n is SpaceDir nd) items.Add(new() { Title = Tr("이 폴더로 들어가기", "Open This Folder"), Glyph = '\uE8A7', Run = () => Show(nd) });
+        items.Add(new() { Title = n.IsDir ? Tr("폴더 열기", "Open Folder") : Tr("열기", "Open"), Glyph = G.NewWindow, Run = () => Launch.Open(n.Path) });
+        items.Add(new() { Title = Tr("탐색기에서 보기", "Show in Explorer"), Glyph = G.Folder, Run = () => Launch.Reveal(n.Path) });
+        items.Add(new() { Title = Tr("경로 복사", "Copy path"), Glyph = G.Copy, Run = () => Launch.Copy(n.Path) });
+        if (Deletable(n.Path)) items.Add(new() { Title = Tr("휴지통으로 이동…", "Move to Recycle Bin…"), Glyph = G.Delete, Run = () => AskDelete(n) });
+        return items;
     }
 
     /// Never a drive root, Windows' own folders, or a profile / AppData folder itself.
@@ -374,57 +201,19 @@ internal sealed class SpaceWindow : Window
     {
         long size = Volatile.Read(ref n.Size);
         string what = n.IsDir ? Tr($"‘{n.Name}’ 폴더 (파일 {n.FileCount:#,0}개, {TreemapView.Size(size)})", $"Folder ‘{n.Name}’ ({n.FileCount:#,0} files, {TreemapView.Size(size)})") : $"‘{n.Name}’ ({TreemapView.Size(size)})";
-        Ask(Tr($"{what} — 휴지통 이동", $"{what} — Move to Recycle Bin"), Tr("휴지통에서 복원할 수 있습니다. 크기가 너무 커서 휴지통에 넣을 수 없으면 Windows 확인 창이 표시됩니다.", "You can restore it from the Recycle Bin. If it is too large for the Recycle Bin, Windows will show a confirmation dialog."), Tr("휴지통으로", "Move to bin"), () => Delete(n));
-    }
-
-    /// A question over the window (Enter = yes, Esc = no), in the window's own look.
-    private void Ask(string question, string note, string yes, Action run)
-    {
-        var dim = new Grid { Background = new SolidColorBrush(Color.FromArgb(0x80, 0, 0, 0)) };
-        Grid.SetRowSpan(dim, 5);
-        var card = new StackPanel { Margin = new Thickness(22, 20, 22, 16) };
-        var q = Theme.T(Core.Hangul.KeepAll(question), 14, Theme.P.Text, Theme.Semi, false);
-        q.TextWrapping = TextWrapping.Wrap;
-        card.Children.Add(q);
-        var n2 = Theme.T(Core.Hangul.KeepAll(note), 12, Theme.P.TextFaint, Theme.Regular, false);
-        n2.TextWrapping = TextWrapping.Wrap;
-        n2.Margin = new Thickness(0, 8, 0, 16);
-        card.Children.Add(n2);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        void Done(bool ok)
-        {
-            root.Children.Remove(dim);
-            PreviewKeyDown -= Keys;
-            asking = false;
-            if (ok) run();
-        }
-        void Keys(object s, KeyEventArgs e)
-        {
-            if (e.Key is Key.Enter or Key.Escape)
-            {
-                Done(e.Key == Key.Enter);
-                e.Handled = true;
-            }
-        }
-        var no = TextButton(Tr("취소", "Cancel"), () => Done(false));
-        var go = TextButton(yes, () => Done(true));
-        go.Background = Theme.P.Danger;
-        ((TextBlock)go.Child).Foreground = Theme.P.DangerInk;
-        go.Margin = new Thickness(8, 0, 0, 0);
-        buttons.Children.Add(no);
-        buttons.Children.Add(go);
-        card.Children.Add(buttons);
-        dim.Children.Add(new SmoothBorder { Child = card, Background = Theme.P.Popup, BorderBrush = Theme.P.PopupLine, BorderThickness = new Thickness(1), CornerRadius = Radii.Card(12), MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-        root.Children.Add(dim);
-        asking = true;
-        PreviewKeyDown += Keys;
+        var answer = ConfirmWindow.Ask(this, Tr($"{what} 휴지통으로 이동", $"Move {what} to Recycle Bin"),
+            Tr("휴지통에서 복원할 수 있습니다. 크기가 너무 커서 휴지통에 넣을 수 없으면 Windows 확인 창이 표시됩니다.", "You can restore it from the Recycle Bin. If it is too large for the Recycle Bin, Windows will show a confirmation dialog."),
+            MessageBoxResult.Cancel,
+            (Tr("휴지통으로 이동", "Move to Recycle Bin"), MessageBoxResult.Yes, ButtonTone.Accent),
+            (Tr("취소", "Cancel"), MessageBoxResult.Cancel, ButtonTone.Plain));
+        if (answer == MessageBoxResult.Yes) Delete(n);
     }
 
     private void Delete(SpaceNode n)
     {
         if (!Recycle(n.Path))
         {
-            hoverText.Text = Tr("휴지통 이동 실패 · 파일을 사용하는 앱을 닫고 권한을 확인한 뒤 다시 시도하세요", "Failed to move to Recycle Bin · Close any app using the file, check permissions, and try again");
+            Tell(Tr("휴지통으로 옮기지 못했습니다. 파일을 쓰는 앱을 닫고 권한을 확인한 뒤 다시 시도하세요.", "Could not move to Recycle Bin. Close any app using the file, check permissions, and try again."), hold: true);
             return;
         }
         // the map forgets it at once; its totals are read now, not when asked (the scan may have added to a folder since),
@@ -432,13 +221,8 @@ internal sealed class SpaceWindow : Window
         var (size, files) = n is SpaceDir d ? d.Detach() : (Volatile.Read(ref n.Size), n.FileCount);
         n.Parent?.Remove(n);
         n.Parent?.Grow(-size, -files);
-        if (current == n || IsUnder(current, n)) Show(n.Parent ?? scan!.Root);
-        else
-        {
-            map.Redraw();
-            Big();
-        }
-        hoverText.Text = Tr($"휴지통 이동 완료: {n.Path}", $"Moved to Recycle Bin: {n.Path}");
+        Show(IsUnder(current, n) ? n.Parent ?? scan!.Root : current!);
+        Tell(Tr($"휴지통으로 옮겼습니다, {TreemapView.Size(size)}", $"Moved to the Recycle Bin, {TreemapView.Size(size)}"));
         Drives();
     }
 
@@ -451,10 +235,13 @@ internal sealed class SpaceWindow : Window
 
     private bool Recycle(string path) => Bloom.Native.ShellFiles.Recycle(path, new WindowInteropHelper(this).Handle);
 
-    // ── chrome ──────────────────────────────────────────────────────────────────────────────────
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (asking) return;
+        if (menu.IsOpen)
+        {
+            e.Handled = menu.HandleKey(e.Key);
+            return;
+        }
         switch (e.Key)
         {
             case Key.Back:
@@ -464,7 +251,7 @@ internal sealed class SpaceWindow : Window
                 Rescan();
                 break;
             case Key.Escape:
-                if (menu.IsOpen) menu.IsOpen = false;
+                if (dismiss.Visibility == Visibility.Visible) Dismiss();
                 else Close();
                 break;
             default:
@@ -473,43 +260,7 @@ internal sealed class SpaceWindow : Window
         e.Handled = true;
     }
 
-    private static Border Button(object glyph, string tip, Action click)
-    {
-        var b = ButtonLook.Apply(new SmoothBorder
-        {
-            Width = 30,
-            Height = 30,
-            CornerRadius = Radii.Control(8, 30),
-            Cursor = Cursors.Hand,
-            ToolTip = tip,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = Theme.Glyph(glyph is char c ? c : ((string)glyph)[0], 13, Theme.P.TextDim),
-        });
-        b.MouseLeftButtonUp += (_, _) => click();
-        return b;
-    }
-
-    private static Border TextButton(string label, Action click)
-    {
-        var b = ToolUi.TextButton(label, click);
-        b.VerticalAlignment = VerticalAlignment.Center;
-        return b;
-    }
-
-    private void OnTheme()
-    {
-        Frame();
-        root.Background = Background = Theme.P.Solid;
-        Drives();
-        Crumbs();
-        map.Redraw();
-        Big();
-    }
-
-    private void Frame() => Shots.SolidCaption(this);
-
-
-    public void Capture(string file) => Shots.Save(root, file);
+    public void Capture(string file) => Shots.Save(frame, file);
 
     public bool Scanning => scan?.Running == true;
 
@@ -519,7 +270,7 @@ internal sealed class SpaceWindow : Window
         if (current?.Children().OfType<SpaceDir>().FirstOrDefault() is { } d) Show(d);
     }
 
-    public string StatusForQa => scanText.Text;
+    public string StatusForQa => warning.Text.Length == 0 ? scanStatus : $"{scanStatus}, {warning.Text}";
 
     public WeakReference? RootForQa => scan is null ? null : new WeakReference(scan.Root);
 }

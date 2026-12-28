@@ -22,17 +22,15 @@ internal sealed partial class Engine
     {
         if (Providers.Match(text) is not { } found)
         {
-            provAsked = null; // the line left the provider: a later identical line asks again
-            provStop?.Cancel();
+            CancelProvider();
             return null;
         }
         var (p, words) = found;
         var s = new Section(p.Name, p.Keyword);
         if (words.Length < p.MinChars)
         {
-            s.Items.Add(ProviderInfo(p, "hint", Tr($"{p.Name} — 검색어 입력", $"{p.Name} — Enter search query"), p.MinChars > 1 ? Tr($"{p.MinChars}글자 이상", $"At least {p.MinChars} characters") : null));
-            provAsked = null;
-            provStop?.Cancel();
+            s.Items.Add(ProviderInfo(p, "hint", Tr($"{p.Name} 검색어 입력", $"Enter {p.Name} search query"), p.MinChars > 1 ? Tr($"{p.MinChars}글자 이상", $"At least {p.MinChars} characters") : null));
+            CancelProvider();
             return s;
         }
         string key = p.Keyword + "\n" + words;
@@ -45,7 +43,7 @@ internal sealed partial class Engine
         for (int i = 0; i < reply.Items.Count; i++) s.Items.Add(ProviderItemRow(p, reply.Items[i], i));
         if (reply.Error is { } err) s.Items.Add(ProviderInfo(p, "error", err, null, G.Info));
         else if (reply.Items.Count == 0) s.Items.Add(ProviderInfo(p, "none", Tr("결과 없음", "No results"), null));
-        if (reply.Items.Count > 0) s.Note = Tr($"{reply.Items.Count}개 · {p.Keyword}", $"{reply.Items.Count} results · {p.Keyword}");
+        if (reply.Items.Count > 0) s.Note = Tr($"{reply.Items.Count}개, {p.Keyword}", $"{reply.Items.Count} results, {p.Keyword}");
         return s;
     }
 
@@ -61,7 +59,7 @@ internal sealed partial class Engine
             {
                 Id = "prov:" + p.Keyword,
                 Kind = ItemKind.Command,
-                Title = Tr($"{p.Name} — 검색어 입력", $"{p.Name} — Enter search query"),
+                Title = Tr($"{p.Name} 검색어 입력", $"Enter {p.Name} search query"),
                 Subtitle = p.Keyword + " " + Tr("＋ 스페이스 ＋ 검색어", "＋ Space ＋ query"),
                 Accessory = p.Keyword,
                 Icon = IconSpec.Of(G.Search),
@@ -103,7 +101,7 @@ internal sealed partial class Engine
                 {
                     if (!Providers.IsSafeUrl(a.Text))
                     {
-                        Notices.Result(false, p.Name, Tr("열기 실패", "Failed to open"), Tr("http·https 주소만 열 수 있습니다", "Only http and https URLs can be opened"));
+                        Notices.Result(false, p.Name, Tr("열기 실패", "Failed to open"), Tr("http와 https 주소만 열 수 있습니다", "Only http and https URLs can be opened"));
                         return;
                     }
                     Web.Open(a.Text!.Trim());
@@ -111,7 +109,7 @@ internal sealed partial class Engine
                 row.MoreActions = () => new List<ActionItem> { new() { Title = Tr("링크 복사", "Copy link"), Keys = "Ctrl+Shift+C", Glyph = G.Link, Run = () => Launch.Copy(a.Text!) } };
                 break;
             case "copy":
-                row.PrimaryLabel = Tr("복사", "Copy");
+                (row.PrimaryLabel, row.PrimaryGlyph) = (Tr("복사", "Copy"), G.Copy);
                 row.Run = () =>
                 {
                     Launch.Copy(a.Text!);
@@ -136,20 +134,29 @@ internal sealed partial class Engine
         return row;
     }
 
+    private void CancelProvider()
+    {
+        if (provStop is null) return;
+        provStop.Cancel();
+        provStop.Dispose();
+        provStop = null;
+        provAsked = null; // the line left the provider: a later identical line asks again
+        provReply = null;
+    }
+
     /// One run at a time: still typing → wait 250 ms; new words → the process before is killed.
     private void AskProvider(Provider p, string words, string key)
     {
-        provStop?.Cancel();
-        provStop?.Dispose();
-        var stop = provStop = new CancellationTokenSource();
+        CancelProvider();
+        provStop = new CancellationTokenSource();
+        var stop = provStop.Token; // another line may dispose the source before the worker starts
         provAsked = key;
-        provReply = null;
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(250, stop.Token);
-                var reply = await Providers.Run(p, words, stop.Token);
+                await Task.Delay(250, stop);
+                var reply = await Providers.Run(p, words, stop);
                 _ = host.Window.Dispatcher.BeginInvoke(() =>
                 {
                     if (provAsked != key || stop.IsCancellationRequested) return;

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Bloom.Core;
+using Bloom.Native;
 
 namespace Bloom.Search;
 
@@ -15,7 +16,7 @@ internal sealed class ProcGroup
     public string Name = "";
     public string Exe = "";
     public string? Path;
-    public readonly List<int> Pids = new();
+    public readonly List<(int Id, long Started)> Pids = new(); // when each started (FILETIME): its number goes to another once it ends
     public long Memory; // private working set, bytes (Task Manager's "메모리")
     public double Cpu = -1; // % of the whole machine; -1 = not measured yet
     public bool Protected; // Windows needs it to keep running
@@ -33,6 +34,15 @@ internal sealed class Processes
         "conhost", "dllhost", "runtimebroker", "taskhostw", "startmenuexperiencehost", "shellexperiencehost", "searchhost",
         "textinputhost", "lockapp", "userinit", "audiodg", "spoolsv", "memory compression", "registry", "system", "secure system",
     };
+
+    /// The shell has a restart of its own. A shared frame is not the app inside it.
+    internal static bool CanRestart(string path)
+    {
+        string name = System.IO.Path.GetFileNameWithoutExtension(path);
+        return !Critical.Contains(name) && !name.Equals("explorer", StringComparison.OrdinalIgnoreCase) &&
+            !name.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
+    }
 
     private readonly object gate = new();
     private Dictionary<int, (long create, long cpu)> last = new();
@@ -53,14 +63,19 @@ internal sealed class Processes
     public bool Measured { get; private set; }
 
     /// A new snapshot; CPU is the share since the previous one.
-    public void Sample()
+    public void Sample() => Sample(Snapshot);
+
+    internal void Sample(Func<List<Row>> snapshot)
     {
         if (Interlocked.Exchange(ref sampling, 1) == 1) return;
         try
         {
-            var rows = Snapshot();
+            Dictionary<int, (long create, long cpu)> baseline;
+            long since;
+            lock (gate) (baseline, since) = (last, lastAt);
+            var rows = snapshot();
             long now = Stopwatch.GetTimestamp();
-            double wall = lastAt == 0 ? 0 : (now - lastAt) * 1e7 / Stopwatch.Frequency; // 100-ns units
+            double wall = since == 0 ? 0 : (now - since) * 1e7 / Stopwatch.Frequency; // 100-ns units
             int session = Process.GetCurrentProcess().SessionId;
             int self = Environment.ProcessId;
             var map = new Dictionary<string, ProcGroup>(StringComparer.OrdinalIgnoreCase);
@@ -78,18 +93,22 @@ internal sealed class Processes
                     map[key] = g = new ProcGroup { Key = key, Exe = exe, Path = path, Name = DisplayName(path, bare), Protected = Critical.Contains(bare) };
                     g.Match = new MatchTarget(g.Name, new[] { bare, exe });
                 }
-                g.Pids.Add(r.pid);
+                g.Pids.Add((r.pid, r.create));
                 g.Memory += r.privateWs;
                 if (r.pid == self) g.Self = true;
-                if (wall > 0 && last.TryGetValue(r.pid, out var before) && before.create == r.create)
+                if (wall > 0 && baseline.TryGetValue(r.pid, out var before) && before.create == r.create)
                     g.Cpu = Math.Max(0, g.Cpu) + (r.cpu - before.cpu) / wall / Environment.ProcessorCount * 100;
                 else if (wall > 0 && g.Cpu < 0) g.Cpu = 0;
             }
-            last = seen;
-            lastAt = now;
-            Measured = wall > 0;
             var list = map.Values.ToList();
-            lock (gate) groups = list;
+            lock (gate)
+            {
+                if (last != baseline) return; // Reset replaced it while the snapshot was being read
+                last = seen;
+                lastAt = now;
+                Measured = wall > 0;
+                groups = list;
+            }
             // forget the paths of processes that are gone
             if (paths.Count > 4000) paths.Clear();
         }
@@ -105,9 +124,13 @@ internal sealed class Processes
 
     public void Reset()
     {
-        last = new();
-        lastAt = 0;
-        Measured = false;
+        lock (gate)
+        {
+            last = new();
+            lastAt = 0;
+            Measured = false;
+            groups = new();
+        }
     }
 
     private string? PathOf(int pid, long create)
@@ -142,13 +165,18 @@ internal sealed class Processes
     public static (int ended, int refused) End(ProcGroup g, bool force)
     {
         int ended = 0, refused = 0;
-        foreach (int pid in g.Pids)
+        foreach (var (pid, started) in g.Pids)
         {
             if (pid == Environment.ProcessId) continue;
             try
             {
                 using var p = Process.GetProcessById(pid);
-                if (force)
+                // Keep the process handle through the action: its number cannot be reused in between.
+                using var held = Win32.HoldProcess(pid);
+                long now = Win32.ProcessStarted(held);
+                if (started == 0 || now == 0) refused++;
+                else if (now != started) ended++; // the one that was picked has already ended
+                else if (force)
                 {
                     p.Kill();
                     ended++;
@@ -168,7 +196,7 @@ internal sealed class Processes
     }
 
     // ── the snapshot ────────────────────────────────────────────────────────────────────────────
-    private readonly record struct Row(int pid, string name, int session, long create, long cpu, long privateWs);
+    internal readonly record struct Row(int pid, string name, int session, long create, long cpu, long privateWs);
 
     private static List<Row> Snapshot()
     {

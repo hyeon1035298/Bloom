@@ -450,6 +450,23 @@ console.log("screenshots: " + SHOTS);
       && !/\son[a-z]+\s*=/i.test(markup) && !/\bjavascript:/i.test(html) && !/setAttribute\(\s*["'`]on/i.test(html) && !/<[a-z][^<>]*\son[a-z]+\s*=\s*["'`]/i.test(html));
 }
 
+/* ---- a rejection bypasses the inbound queue; the answer already being opened belongs to the old socket ---- */
+{
+  const source = ["00-util.js", "10-crypto.js", "20-model.js", "30-net.js"].map((f) => readFileSync(join(here, "src", "js", f), "utf8")).join("\n");
+  const session = new Function("reply", "addEventListener", "requestAnimationFrame", "onLive",
+    `"use strict";\n${source}\nopen = () => reply; return { S, onFrame };`);
+  const bytes = new TextEncoder().encode('{"board":{"meta":{"id":"test"},"items":[]}}');
+  for (const action of ["stop", "reconnect", "failure", "current"]) {
+    const { S, onFrame } = session(action === "failure" ? Promise.reject(new Error("stale")) : Promise.resolve(bytes), () => {}, () => {}, () => {});
+    Object.assign(S, { phase: "opening", ws: { close() {} }, key: {}, boardId: "test" });
+    const opening = onFrame({ type: "ciphertext", channel: "snapshot", from: "host", data: "AA==" });
+    if (action === "stop") await onFrame({ type: "rejected", reason: "share-stopped" });
+    if (action === "reconnect" || action === "failure") { S.ws = { close() {} }; S.phase = "waiting"; }
+    await opening;
+    ok("a late snapshot belongs to its socket: " + action, S.phase === (action === "current" ? "live" : action === "stop" ? "ended" : "waiting"), S.phase);
+  }
+}
+
 /* ---- the model's rules, on the source itself (src/js run in Node; viewer.html is these files, checked above) ---- */
 {
   const source = ["00-util.js", "10-crypto.js", "20-model.js", "40-color.js"].map((f) => readFileSync(join(here, "src", "js", f), "utf8")).join("\n");
@@ -621,6 +638,14 @@ try {
     await page.keyboard.press("Delete");
     const s2 = await rectOf(page, `.card[data-id="${B.ids.s2}"]`);
     await page.mouse.move(s2.cx, s2.cy); await page.mouse.down(); await page.mouse.move(s2.cx + 40, s2.cy + 30, { steps: 5 }); await page.mouse.up();
+    const readable = await page.evaluate((id) => {
+      const card = document.querySelector(`.card[data-id="${id}"]`), ruler = card.querySelector('[role="progressbar"]');
+      const marks = [...card.querySelectorAll('.todo [role="checkbox"]')];
+      return ruler?.getAttribute("aria-valuenow") === "50" && ruler.getAttribute("aria-valuetext") === "2 / 4"
+        && ruler.querySelectorAll("path").length === 2 && marks.map((m) => m.getAttribute("aria-checked")).join() === "true,true,false,false"
+        && marks.every((m) => m.getAttribute("aria-readonly") === "true" && m.getAttribute("aria-label") === m.nextElementSibling.textContent);
+    }, B.ids.md);
+    ok("[view link] a reader gets the count and every read-only check with its name", readable);
     const box = await rectOf(page, `.card[data-id="${B.ids.md}"] .todo`);
     if (box) await page.mouse.click(box.x + 8, box.cy);
     await sleep(400);
@@ -709,6 +734,14 @@ try {
     const deletes = host.kept(me.id, "review").filter((f) => f.body.kind.startsWith("Delete"));
     ok("[review link] the eraser takes this link's own stroke away on the review channel, and nothing it did not draw", erased.body.targetId === stroke.body.targetId && deletes.every((f) => mine.has(f.body.targetId)),
       `${deletes.length} delete frame(s)`);
+    // a stamp is taken by what it draws, a capsule in the middle of its box, not by the box's empty corners
+    const box = big.body.value, onScreen = (x, y) => [g.left + g.panX + x * g.zoom, g.top + g.panY + y * g.zoom], gone = () => host.kept(me.id, "review").some((f) => f.body.kind === "DeleteStamp" && f.body.targetId === box.id);
+    await page.mouse.click(...onScreen(box.x + 3, box.y + 3));
+    await sleep(150);
+    const byCorner = gone();
+    await page.mouse.click(...onScreen(box.x + box.w / 2, box.y + box.h / 2));
+    await until(gone, "the stamp's delete frame").catch(() => {});
+    ok("[review link] the eraser takes a stamp by its capsule: a press in the empty corner of its box leaves it, one on it takes it", !byCorner && gone(), `corner ${byCorner}, middle ${gone()}`);
     await page.click('.tools [data-tool="laser"]');
     const l0 = { x: p0.x - 40, y: p0.y + 20 };
     await page.mouse.move(l0.x, l0.y); await page.mouse.down();
@@ -1047,7 +1080,7 @@ try {
       const el = document.querySelector(sel), img = el && el.querySelector(".ouiimg img"), btn = (t) => el && [...el.querySelectorAll("button.ouib")].find((b) => b.textContent === t);
       const ask = btn("남은 일 AI에게 묻기"), wipe = btn("메모 비우기"), copy = btn("색 복사"), go = btn("자료 열기"), bad = btn("잘못된 주소");
       return el && { head: el.querySelector(".lhead").textContent, checks: [...el.querySelectorAll(".ouichk")].map((b) => b.getAttribute("aria-checked") === "true"), off: [...el.querySelectorAll(".ouichk, .ouichip, .ouiin")].every((b) => b.disabled),
-        bar: el.querySelector(".ouibar i").style.width, memo: el.querySelector("textarea.ouiin").value, radios: [...el.querySelectorAll(".ouichip")].map((b) => b.getAttribute("aria-checked") === "true"),
+        bar: el.querySelector('.prog [role="progressbar"]').getAttribute("aria-valuenow") + "%", memo: el.querySelector("textarea.ouiin").value, radios: [...el.querySelectorAll(".ouichip")].map((b) => b.getAttribute("aria-checked") === "true"),
         img: img ? img.naturalWidth : 0, ask: ask ? ask.disabled + " " + ask.title : "", lock: el.querySelector(".ouilock")?.textContent || "", swatch: el.querySelector(".ouisw")?.title || "",
         wipeOff: wipe ? wipe.disabled : null, copyOff: copy ? copy.disabled : null, goOff: go ? go.disabled : null, badOff: bad ? bad.disabled : null };
     }, card);
@@ -1071,7 +1104,7 @@ try {
     const tick = await until(() => host.kept(me.id, "op")[n0], "the live card's op frame");
     ok("[live card] an edit link's check is sealed as SetField ui.state on the card, and the host opens the whole new state",
       tick.body.kind === "SetField" && tick.body.field === "ui.state" && tick.body.targetId === B.ids.ui && JSON.stringify(tick.body.value) === JSON.stringify({ $done: { concept: true, model: true, place: true, props: true } }), tick.text.slice(0, 160));
-    await page.waitForFunction((sel) => document.querySelector(sel + " .ouibar i").style.width === "80%", {}, card);
+    await page.waitForFunction((sel) => document.querySelector(sel + ' .prog [role="progressbar"]').getAttribute("aria-valuenow") === "80", {}, card);
     await viewer.page.waitForFunction((sel) => document.querySelectorAll(sel + ' .ouichk[aria-checked="true"]').length === 4, { timeout: 5000 }, card);
     ok("[live card] the view link sees the check and the progress bar follow, live", (await look(viewer.page)).bar === "80%");
     // a choice: at once
@@ -1299,15 +1332,16 @@ try {
     hostOps(stampAt("star", "star", 20, 736), stampAt("idea", "idea", 125, 736), stampAt("question", "question", 230, 736), stampAt("check", "check", 335, 736), stampAt("none", "", 580, 790),
       { targetId: pal, kind: "UpsertItem", raw: JSON.stringify({ id: pal, kind: "ColorToken", x: 760, y: 660, w: 320, h: 150, z: 41, rotation: 0, locked: false, createdAt: Date.now(), colorToken: { sourceMode: "Selection", seedHex: five[0], scaleSteps: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950], paletteHex: five } }) });
     await page.waitForFunction((id) => !!document.querySelector(`.card[data-id="${id}"] .strip`), {}, pal);
-    const words = await page.evaluate((ids) => ids.map((id) => { const s = document.querySelector(`.stampv[data-id="${id}"]`); return s ? s.querySelector("text").textContent + (s.querySelector("path") ? " +tick" : "") : null; }), ["star", "idea", "question", "check", "none"].map((n) => id32("st-" + n)));
+    const words = await page.evaluate((ids) => ids.map((id) => { const s = document.querySelector(`.stampv[data-id="${id}"]`); return s ? s.querySelector("text").textContent : null; }), ["star", "idea", "question", "check", "none"].map((n) => id32("st-" + n)));
     await page.click('.tools [data-tool="stamp"]');
     await page.waitForSelector(".stamppick button");
-    const pick = await page.evaluate(() => [...document.querySelectorAll(".stamppick button")].map((b) => b.getAttribute("aria-label").replace(" 스탬프", "") + "=" + b.querySelector("text").textContent + (b.querySelector("path") ? "✓" : "")));
-    ok("[hardening] the stamp pack is Bloom's eight: star draws 중요 ★, idea 아이디어, question 질문 ?, check 확인 with a tick, and a stamp with no kind 표시",
-      words.join(" | ") === "중요 ★ | 아이디어 | 질문 ? | 확인 +tick | 표시" && pick.join(" ") === "승인=승인✓ 수정=수정 질문=질문 ? 좋음=좋음✓ 중요=중요 ★ 확인=확인✓ 아이디어=아이디어 보류=보류", `drawn: ${words.join(" | ")}; picker: ${pick.join(" ")}`);
+    const pick = await page.evaluate(() => [...document.querySelectorAll(".stamppick button")].map((b) => b.getAttribute("aria-label").replace(" 스탬프", "") + "=" + b.querySelector("text").textContent));
+    const icons = await page.evaluate(() => new Set([...document.querySelectorAll(".stamppick button g")].map((g) => g.innerHTML)).size);
+    ok("[hardening] the stamp pack is Bloom's eight, each with its word and an icon of its own, and a stamp with no kind is 표시",
+      words.join(" | ") === "중요 | 아이디어 | 질문 | 확인 | 표시" && pick.join(" ") === "승인=승인 수정=수정 질문=질문 좋음=좋음 중요=중요 확인=확인 아이디어=아이디어 보류=보류" && icons === 8, `drawn: ${words.join(" | ")}; picker: ${pick.join(" ")}, ${icons} icons`);
     const strip = await page.evaluate((id) => { const c = document.querySelector(`.card[data-id="${id}"]`); const hex = (v) => "#" + v.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join("").toUpperCase();
-      return { colors: [...c.querySelectorAll(".strip .step")].map((s) => hex(getComputedStyle(s).backgroundColor)), labels: [...c.querySelectorAll(".steplab")].map((s) => s.textContent).join(" "), from: c.querySelector(".chead .chipx").textContent }; }, pal);
-    ok("[hardening] a colour token made from chosen cards shows its own five colours, not an 11-step scale of the first", strip.colors.join() === five.join() && strip.labels === "1 2 3 4 5" && strip.from === "선택한 카드", `${strip.colors.join(" ")} (${strip.from})`);
+      return { colors: [...c.querySelectorAll(".strip .step")].map((s) => hex(getComputedStyle(s).backgroundColor)), labels: [...c.querySelectorAll(".steplab")].map((s) => s.textContent).join(" "), from: c.querySelector(".chead .cnote").textContent }; }, pal);
+    ok("[hardening] a colour token made from chosen cards shows its own five colours, not an 11-step scale of the first", strip.colors.join() === five.join() && strip.labels === five.join(" ") && strip.from === "선택한 카드", `${strip.colors.join(" ")} (${strip.from})`);
     await page.click('button[aria-label="화면에 맞추기"]');
     await qa(page, "23-stamps-palette-dark", "dark");
     await page.click('.tools [data-tool="select"]');
@@ -1351,10 +1385,10 @@ try {
     ok("[hardening] dragging a card out of its frame: one batch with x, y, frameId null, the stuck stroke's points and the pinned comment's place, each moved by the same distance",
       out.ops.length === 6 && out.ops.every((o) => o.kind === "SetField" && o.batchId && o.batchId === out.ops[0].batchId) && find(out.ops, img.id, "x").value === nx && find(out.ops, img.id, "y").value === ny
         && find(out.ops, img.id, "frameId") && find(out.ops, img.id, "frameId").value === null && pts && pts.value.length === k1.points.length && pts.value.every((p, i) => p.x === r2(k1.points[i].x + dx) && p.y === r2(k1.points[i].y + dy) && p.p === k1.points[i].p)
-        && find(out.ops, c1.id, "x").value === r2(c1.x + dx) && find(out.ops, c1.id, "y").value === r2(c1.y + dy) && Math.abs(pinAfter.x - pinBefore.x - 24) < 0.6 && Math.abs(pinAfter.y - pinBefore.y - up) < 0.6 && countBefore === "카드 6" && (await frameCount()) === "카드 5",
+        && find(out.ops, c1.id, "x").value === r2(c1.x + dx) && find(out.ops, c1.id, "y").value === r2(c1.y + dy) && Math.abs(pinAfter.x - pinBefore.x - 24) < 0.6 && Math.abs(pinAfter.y - pinBefore.y - up) < 0.6 && countBefore === "6" && (await frameCount()) === "5",
       `${out.ops.map((o) => (o.targetId === img.id ? "card" : o.targetId === k1.id ? "stroke" : "comment") + "." + o.field).join(" ")}; by (${r2(dx)}, ${r2(dy)}); frame ${countBefore} → ${await frameCount()}`);
     const back = await dragCard(B.ids.img, 0, -up, [40, 90]);
-    ok("[hardening] dragged back in: frameId is the frame its centre lands in", find(back.ops, img.id, "frameId") && find(back.ops, img.id, "frameId").value === B.ids.frame && (await frameCount()) === "카드 6", `frameId ${String(find(back.ops, img.id, "frameId")?.value).slice(0, 8)}…`);
+    ok("[hardening] dragged back in: frameId is the frame its centre lands in", find(back.ops, img.id, "frameId") && find(back.ops, img.id, "frameId").value === B.ids.frame && (await frameCount()) === "6", `frameId ${String(find(back.ops, img.id, "frameId")?.value).slice(0, 8)}…`);
     const stampBefore = await rectOf(page, `.stampv[data-id="${st2.id}"]`);
     const within = await dragCard(B.ids.color, 12, 10, [40, 30]);
     const cx = r2(color.x + 12 / within.g.zoom) - color.x, cy = r2(color.y + 10 / within.g.zoom) - color.y, stampAfter = await rectOf(page, `.stampv[data-id="${st2.id}"]`);
@@ -1550,7 +1584,7 @@ scatter = ScatterChart([ScatterSeries("릴스", [Point(12, 140), Point(18, 260),
     // the series colours: the accent first, then the ring of Palette.cs, in both themes
     const palette = readFileSync(join(here, "..", "..", "Ui", "Theme", "Palette.cs"), "utf8"), accents = {};
     for (const m of palette.matchAll(/new\("(\w+)",\s*Tr\([^)]*\),\s*0x[0-9A-F]{2}([0-9A-F]{6}),\s*0x[0-9A-F]{2}([0-9A-F]{6})/gi)) accents[m[1]] = { dark: "#" + m[2].toUpperCase(), light: "#" + m[3].toUpperCase() };
-    const ring = ["lavender", "tangerine", "sky", "mint", "lemon"], rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+    const ring = ["sky", "mint", "lemon", "rose", "lavender"], rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
     const shades = (theme) => page.evaluate((theme) => {
       document.documentElement.dataset.theme = theme;
       const probe = document.createElement("i");
@@ -1562,7 +1596,7 @@ scatter = ScatterChart([ScatterSeries("릴스", [Point(12, 140), Point(18, 260),
     }, theme);
     for (const theme of ["dark", "light"]) {
       const got = await shades(theme);
-      ok(`[data parts] series colours in the ${theme} theme: the accent, then lavender, tangerine, sky, mint, lemon from Palette.cs`,
+      ok(`[data parts] series colours in the ${theme} theme: the accent, then sky, mint, lemon, rose, lavender from Palette.cs`,
         got.series[0] === got.accent && got.series.slice(1).join() === ring.map((k) => rgb(accents[k][theme])).join(), got.series.join(" | "));
     }
 

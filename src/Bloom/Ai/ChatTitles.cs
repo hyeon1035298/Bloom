@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Bloom.Core;
 
 namespace Bloom.Ai;
 
@@ -22,11 +23,12 @@ internal static partial class ChatTitles
 
     /// The model's mark: ◆ Opus, ◇ Sonnet, ∴ Haiku, ❖ Fable; ✦ Astra, ✹ Sol, ◉ Terra, ☾ Luna for ChatGPT (by the family in
     /// the Codex slug, "gpt-6.1-sol"); another model keeps its own name. An API model is marked by its family the same
-    /// way when it is one of these, else named; an omp one the same when it is a Claude.
-    public static string Mark(string model)
+    /// way when it is one of these, else named; an omp one the same when it is a Claude. `account`: the one the
+    /// conversation runs on, whose list tells what a Claude or ChatGPT model is.
+    public static string Mark(string model, AiAccount? account = null)
     {
         // a Claude chat's model by the one it runs ("default" → claude-opus-5-5)
-        if (AiModels.Provider(model) == "claude" && ClaudeCatalog.Find(model) is { Resolved.Length: > 0 } listed) model = listed.Resolved;
+        if (AiModels.Provider(model) == "claude" && ClaudeCatalog.Find(model, account) is { Resolved.Length: > 0 } listed) model = listed.Resolved;
         if (model == ClaudeModel.Default) return AiModels.Name(model); // the list not in yet: no family to mark
         if (AiModels.ApiParts(model) is { } api)
         {
@@ -36,11 +38,11 @@ internal static partial class ChatTitles
         }
         if (AiModels.IsChatGpt(model))
         {
-            string slug = AiModels.GptSlug(model) ?? GptCatalog.DefaultSlug() ?? "";
+            string slug = AiModels.GptSlug(model) ?? GptCatalog.DefaultSlug(account) ?? "";
             string[] parts = slug.ToLowerInvariant().Split('-');
             foreach (var (family, mark) in new[] { ("astra", "✦ Astra"), ("sol", "✹ Sol"), ("terra", "◉ Terra"), ("luna", "☾ Luna") })
                 if (parts.Contains(family)) return mark;
-            return GptCatalog.Name(AiModels.GptSlug(model));
+            return GptCatalog.Name(AiModels.GptSlug(model), account);
         }
         if (AiModels.OmpSlug(model) is { } ompSlug)
         {
@@ -57,12 +59,12 @@ internal static partial class ChatTitles
     }
 
     /// "[◆ Opus • Code ] 로그인 수정"; a field not in the list counts as Etc.
-    public static string Compose(string model, string field, string task)
+    public static string Compose(string model, string field, string task, AiAccount? account = null)
     {
         string f = Fields.FirstOrDefault(x => string.Equals(x, field.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "Etc";
         string s = Spaces().Replace(task, " ").Trim().Trim('"', '\'', '“', '”', '‘', '’');
         if (s.Length > 40) s = s[..39].TrimEnd() + "…";
-        return $"[{Mark(model)} • {f} ] {s}";
+        return $"[{Mark(model, account)} • {f} ] {s}";
     }
 
     [GeneratedRegex(@"\s+")]

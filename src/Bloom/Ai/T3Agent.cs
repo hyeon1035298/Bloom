@@ -83,23 +83,24 @@ internal static class T3Agent
         public bool Ok => Node is not null;
     }
 
-    /// 설정 > AI 'T3 Code 연결': off, Bloom asks T3 nothing.
-    private static bool On => Settings.Current.T3Link;
+    /// Off or recording: no sign-in and no reads of the PC's threads. A demo can still have a made-up IT3Link.
+    private static bool On => !Demo.On && Settings.Current.T3Link;
 
     /// T3 Code is on this PC with its command to sign in with, and the switch is on (it may not be running).
     public static bool Present => On && Installed();
 
-    /// T3's state as read here: the thread a session runs in (T3Threads.Thread), whether a thread is on Antigravity
-    /// (T3Threads.AntigravityThread; null: can't tell), the running T3's address (RuntimeOrigin; null: not running) and
-    /// whether T3's command is there. A test's stand-in may take their place, so a test never reaches a real T3.
-    internal static Func<string, string?> ThreadOf = T3Threads.Thread;
+    /// T3's state as read here: the thread a session runs in, anew or as last found (T3Threads.Thread, KnownThread),
+    /// whether a thread is on Antigravity (T3Threads.AntigravityThread; null: can't tell), the running T3's address
+    /// (RuntimeOrigin; null: not running) and whether T3's command is there. A test's stand-in may take their place, so a
+    /// test never reaches a real T3.
+    internal static Func<string, string?> ThreadOf = T3Threads.Thread, KnownThreadOf = T3Threads.KnownThread;
     internal static Func<string, bool?> AntigravityThreadOf = T3Threads.AntigravityThread;
     internal static Func<string?> OriginOf = RuntimeOrigin;
     internal static Func<bool> Installed = () => File.Exists(Cli);
 
     /// T3 runs `session` in a thread Bloom could send to and stop (T3's command is there to sign in with); never one
-    /// on Antigravity.
-    public static bool Can(string session) => Present && ThreadOf(session) is { } thread && Barred(thread) is null;
+    /// on Antigravity. What is then sent or stopped looks for the thread itself, so the thread last found does here.
+    public static bool Can(string session) => Present && KnownThreadOf(session) is { } thread && Barred(thread) is null;
 
     /// Why Bloom sends nothing to the thread `session` runs in (ViewOnly, Unchecked); null when T3 runs it in none, or
     /// in one Bloom may write to.

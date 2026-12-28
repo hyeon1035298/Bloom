@@ -56,7 +56,7 @@ internal static partial class Captures
     }
 
     /// The home's 메모 block beside 이번 주, with made-up notes (one pinned) and the 장보기 note: two columns (1000) and
-    /// one (760) dark, two light, no notes at all (only 새 메모, one column light), 홈 편집 (its − n +), and folded.
+    /// one (760) dark, two light, no notes at all (only 새 메모, one column light), 홈 편집 with it chosen, and folded.
     private static async Task NotesBlockScreens(Launcher w, string dir, System.Text.StringBuilder log)
     {
         Settings.Current.Home = null;
@@ -87,6 +87,7 @@ internal static partial class Captures
         Notes.Current.Items.AddRange(kept);
         Theme.Apply("dark");
         w.ToggleHomeEdit();
+        w.ChooseForQa("notes");
         await Take("dark-h4-two-edit", 1000);
         w.ToggleHomeEdit();
         w.Go(Mode.Root, "");

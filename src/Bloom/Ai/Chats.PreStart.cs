@@ -64,6 +64,14 @@ internal sealed partial class Chats
         warmDelay.Start();
     }
 
+    /// UI thread. The model, thinking level or speed of the conversation was picked: every view that shows it says the new
+    /// one, and its process starts on it.
+    public void Chosen(ChatThread t)
+    {
+        Updated?.Invoke(t);
+        PreStart(t);
+    }
+
     /// UI thread. The conversation's view closed: a process nobody sent to ends (a used session stays as it was).
     public void CancelPreStart(ChatThread t)
     {
@@ -101,8 +109,9 @@ internal sealed partial class Chats
     private bool Covered(ChatThread t)
     {
         if (!sessions.TryGetValue(t.Id, out var s) || s.Model != t.Model || s.Effort != EffortOf(t) || s.FastMode != (LocalFastMode.Current(t) is not null)) return false;
-        if (!warm.TryGetValue(t.Id, out var w) || !ReferenceEquals(w.Session, s)) return s.Alive;
-        if (!Usable(w) || w.Print != PrintOf(t)) return false; // dead, or the settings moved on since: it starts again
+        if (!warm.TryGetValue(t.Id, out var w) || !ReferenceEquals(w.Session, s))
+            return s.Alive && runsOn.GetValueOrDefault(t.Id) == RunsOn(AiModels.Provider(t.Model), ChatSides.AccountFor(t, t.Model));
+        if (!Usable(w) || w.Print != PrintOf(t, t.Model, EffortOf(t))) return false; // dead, or the settings moved on since: it starts again
         w.Used = DateTime.UtcNow;
         return true;
     }
@@ -113,13 +122,13 @@ internal sealed partial class Chats
     /// What goes into the launch of a conversation's process (Claude's or Codex's) besides the message: the model, level,
     /// account and its folder, the session to resume, the CLI, Bloom's tools and permissions, and the other MCP servers
     /// switched on. A process pre-started under one print serves a send under the same print only.
-    private static string PrintOf(ChatThread t)
+    private static string PrintOf(ChatThread t, string model, string effort)
     {
-        string provider = AiModels.Provider(t.Model);
-        var account = AiAccounts.Chat(provider);
+        string provider = AiModels.Provider(model);
+        var account = ChatSides.AccountOf(t, provider);
         var s = Settings.Current;
         static string Sorted(IEnumerable<string> items) => string.Join(',', items.Order(StringComparer.Ordinal));
-        return string.Join('\n', t.Model, EffortOf(t), account.Id, account.Home, ResumeFor(t, provider, account.Id), provider switch { "chatgpt" => s.CodexPath, "omp" => s.OmpPath, _ => s.ClaudePath },
+        return string.Join('\n', model, effort, account.Id, account.Home, ResumeFor(t, provider, account.Id), provider switch { "chatgpt" => s.CodexPath, "omp" => s.OmpPath, _ => s.ClaudePath },
             s.AiTools, s.AiToolsOmp, s.OmpSearch, s.AiTitles, App.Mcp.BloomTools.OfferedTo(provider), Sorted(s.AiToolsOff), Sorted(s.McpOn), Sorted(s.McpFiles),
             Sorted(s.Permissions.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value)));
     }
@@ -157,6 +166,7 @@ internal sealed partial class Chats
         SessionFor(t, out string? resume, out _, out _, speed: t.FastMode, warming: true);
         var w = warm[t.Id];
         w.Start = StartWarm(t, w, resume);
+        if (warm.Count == 0) return; // the start could already have failed
         warmTimer ??= NewTimer(TimeSpan.FromSeconds(15), ReapWarm);
         warmTimer.Start();
     }
@@ -187,6 +197,7 @@ internal sealed partial class Chats
     private bool DropWarm(string id)
     {
         if (!warm.Remove(id, out var w)) return false;
+        if (warm.Count == 0) warmTimer?.Stop();
         _ = w.Cancellation.CancelAsync();
         if (sessions.TryGetValue(id, out var s) && ReferenceEquals(s, w.Session)) sessions.Remove(id);
         w.Session.Dispose();
@@ -214,6 +225,7 @@ internal sealed partial class Chats
     {
         if (!warm.TryGetValue(t.Id, out var w) || !ReferenceEquals(w.Session, session)) return null;
         warm.Remove(t.Id);
+        if (warm.Count == 0) warmTimer?.Stop();
         if (w.InitId is { } id)
         {
             t.SessionId = id;
@@ -229,7 +241,6 @@ internal sealed partial class Chats
     {
         foreach (var (id, w) in warm.ToList())
             if (!preparing.ContainsKey(id) && DateTime.UtcNow - w.Used >= WarmIdle) DropWarm(id);
-        if (warm.Count == 0) warmTimer?.Stop();
     }
 
     private void StopPreStart()

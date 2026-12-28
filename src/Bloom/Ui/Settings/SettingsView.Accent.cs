@@ -21,19 +21,19 @@ internal sealed partial class SettingsView
 
     private void AccentRows(Settings s, string filter)
     {
-        var accent = Accents.Current ?? Accents.All[0];
+        var accent = Accents.Current;
         bool customOk = Accents.TryParse(s.AccentCustom, out _, out _);
         bool dark = Theme.P.Dark;
         string colourTitle = Tr("색", "Color"), customTitle = Tr("직접 고른 색", "Custom Color");
-        string colourSub = Tr($"{accent.Name} · 켠 스위치, 고른 줄, 글자 커서에 쓰입니다", $"{accent.Name} · Used for active toggles, selected rows, and the text cursor");
-        string customSub = Tr("#RRGGBB 로 적습니다 (예: #3A7BD5) · 라이트는 그 색, 다크는 같은 색을 밝게", "Enter as #RRGGBB (e.g. #3A7BD5) · Used as-is in Light theme, brightened in Dark theme");
+        string colourSub = Tr($"{accent.Name}, 켠 스위치와 고른 줄, 글자 커서에 쓰입니다", $"{accent.Name}, used for active toggles, selected rows, and the text cursor");
+        string customSub = Tr("#RRGGBB 형식으로 적습니다 (예 #3A7BD5). 라이트는 그 색, 다크는 같은 색을 밝게 씁니다", "Enter as #RRGGBB (e.g. #3A7BD5). Used as-is in Light theme, brightened in Dark theme");
         if (Record(colourTitle, colourSub, filter))
         {
             Record(customTitle, customSub, filter);
             return;
         }
         bool custom = s.Accent == Accents.CustomKey && customOk;
-        var sw = new Swatches(Accents.Dots(s.AccentCustom, dark), accentOpen && !custom ? Accents.CustomKey : s.Accent == Accents.CustomKey && !customOk ? Accents.All[0].Key : accent.Key, Accents.CustomKey);
+        var sw = new Swatches(Accents.Dots(s.AccentCustom, dark), accentOpen && !custom ? Accents.CustomKey : s.Accent == Accents.CustomKey && !customOk ? Accents.All[0].Key : accent.Key, Accents.CustomKey, onLine: true);
         void PickAccent(string v)
         {
             if (v == Accents.CustomKey)
@@ -126,21 +126,15 @@ internal sealed partial class SettingsView
     /// 직접 고른 색's line: its title and what it does, 처음 색으로 at the end, the picker under them across the line.
     private static Row PickerLine(string title, FrameworkElement back, AccentPicker picker)
     {
-        var r = new Row(null) { Height = double.NaN, MinHeight = 56, Margin = new Thickness(0), Padding = new Thickness(0, 9, 16, 16), Selectable = false };
+        var r = Blank();
         var head = new DockPanel();
         DockPanel.SetDock(back, Dock.Right);
         back.Margin = new Thickness(16, 0, 0, 0);
         head.Children.Add(back);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Theme.T(title, 13, Theme.P.Text, Theme.Medium));
-        var sub = Theme.T(Hangul.KeepAll(Tr("지금 테마에서 보일 색을 고릅니다. 다른 테마의 색은 같은 색을 밝게 또는 어둡게 맞춥니다", "Pick the color shown in the current theme. The other theme adjusts the same color brighter or darker.")), 12, Theme.P.TextFaint);
-        sub.TextWrapping = TextWrapping.Wrap;
-        sub.Margin = new Thickness(0, 2, 0, 0);
-        text.Children.Add(sub);
-        head.Children.Add(text);
-        var body = new StackPanel();
+        head.Children.Add(Words(Theme.T(title, TitleSize, Theme.P.Text), Tr("지금 테마에서 보일 색을 고릅니다. 다른 테마의 색은 같은 색을 밝게 또는 어둡게 맞춥니다", "Pick the color shown in the current theme. The other theme adjusts the same color brighter or darker.")));
+        var body = new StackPanel { Margin = new Thickness(0, 4, 0, 11) };
         body.Children.Add(head);
-        picker.Margin = new Thickness(0, 14, 0, 0);
+        picker.Margin = new Thickness(0, 10, 0, 0);
         body.Children.Add(picker);
         r.Add(body, new GridLength(1, GridUnitType.Star));
         return r;

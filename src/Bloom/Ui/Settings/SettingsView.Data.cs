@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Bloom.Ai;
 using Bloom.App;
 using Bloom.Core;
@@ -32,6 +33,14 @@ internal sealed partial class SettingsView
     internal bool DataSettledForQa => !dataMeasuring && dataSizes is not null;
     internal IReadOnlyDictionary<string, long>? DataSizesForQa => dataSizes;
 
+    /// QA: a group's empty lines (Empties) opened or folded.
+    internal void UnfoldForQa(string group, bool open)
+    {
+        if (open) unfolded.Add("data/" + group);
+        else unfolded.Remove("data/" + group);
+        RebuildInPlace();
+    }
+
     private void PageData(Settings s, string filter)
     {
         if (!Page("data", Tr("데이터", "Data"), G.Save, Tr("Bloom이 이 PC에 저장한 것을 보고 지웁니다. 크기는 이 페이지를 열 때 잽니다.", "View and clear data stored by Bloom on this PC. Sizes are calculated when you open this page."), filter))
@@ -41,13 +50,15 @@ internal sealed partial class SettingsView
         }
         var added = Host.AddedHomes();
         bool live = collected is null; // collecting reads no disk and no counts
+        var copies = live ? AutoBackup.Copies() : [];
+        string kept = copies.Count > 0 ? " " + Tr("자동 백업에 든 사본은 남습니다.", "Copies in automatic backups remain.") : "";
 
         Header(Tr("저장 위치", "Storage Locations"));
         string where = Demo.On // the recording mode: an installed copy's folders, not this run's
-            ? $"{Short(Path.Combine(Paths.AppData, "Bloom"))} · {Short(Path.Combine(Paths.LocalAppData, "Bloom"))}"
-            : $"{Short(Paths.Data)} · {Short(Paths.Local)}";
+            ? $"{Short(Path.Combine(Paths.AppData, "Bloom"))}, {Short(Path.Combine(Paths.LocalAppData, "Bloom"))}"
+            : $"{Short(Paths.Data)}, {Short(Paths.Local)}";
         DataOpen("data", Tr("Bloom 데이터", "Bloom Data"), where, Paths.Data, filter);
-        if (live && filter.Length == 0 && dataSizes is { } sizes) Card(filter).Children.Add(SpaceBar(sizes));
+        if (live && filter.Length == 0 && dataSizes is { } sizes && Space(sizes) is { } space) Card().Children.Add(space);
         // the add-ons' files are in use while their hosts run (a run copy loaded in Explorer): shown, not deleted here
         if (!live || DataParts.Addons.Any(Directory.Exists))
             DataOpen("addons", Tr("애드온 데이터", "Add-on Data"), Tr("애드온의 설정, 상태, 실행 사본", "Add-on settings, state, and runtime copies"), DataParts.Addons[0], filter);
@@ -55,7 +66,7 @@ internal sealed partial class SettingsView
         Header(Tr("대화와 기록", "Chats & History"));
         int chats = live ? host.Chats.Threads.Count : 0;
         Clearable("chats", Tr("AI 채팅 기록", "AI Chat History"), live ? Tr($"대화 {chats}개와 첨부 파일", $"{chats} chats and attachments") : Tr("대화와 첨부 파일", "Chats and attachments"), chats == 0,
-            Tr($"AI 채팅 대화 {chats}개와 첨부 파일을 지웁니다. 열린 AI 채팅 창은 닫힙니다. Claude Code와 Codex가 자기 폴더에 저장한 기록은 남습니다. 되돌릴 수 없습니다.", $"Clear {chats} AI Chat conversations and their attachments. Open AI Chat windows will close. History saved by Claude Code and Codex in their own folders will remain. This cannot be undone."),
+            Tr($"AI 채팅 대화 {chats}개와 첨부 파일을 지웁니다. 열린 AI 채팅 창은 닫힙니다. Claude Code와 Codex가 자기 폴더에 저장한 기록은 남습니다. 되돌릴 수 없습니다.", $"Clear {chats} AI Chat conversations and their attachments. Open AI Chat windows will close. History saved by Claude Code and Codex in their own folders will remain. This cannot be undone.") + kept,
             () => Task.FromResult(host.ClearChats()), filter);
         if (added.Count > 0)
         {
@@ -65,15 +76,15 @@ internal sealed partial class SettingsView
                 host.ClearCliHistory, filter);
         }
         int clips = live ? host.Clipboard.Items.Count(e => !e.Pinned) : 0;
-        Clearable("clipboard", Tr("클립보드 기록", "Clipboard History"), live ? Tr($"복사한 내용 {clips}개 · 고정한 항목은 남음", $"{clips} copied items · Pinned items remain") : Tr("복사한 내용 · 고정한 항목은 남음", "Copied items · Pinned items remain"), clips == 0,
+        Clearable("clipboard", Tr("클립보드 기록", "Clipboard History"), live ? Tr($"복사한 내용 {clips}개 (고정한 항목은 남음)", $"{clips} copied items (pinned items remain)") : Tr("복사한 내용 (고정한 항목은 남음)", "Copied items (pinned items remain)"), clips == 0,
             Tr($"복사한 내용 {clips}개를 지웁니다. 고정한 항목은 남습니다. 되돌릴 수 없습니다.", $"Clear {clips} copied items. Pinned items will remain. This cannot be undone."),
             Done(() => host.Clipboard.Clear()), filter);
         int notes = Notes.Current.Items.Count;
         Clearable("notes", Tr("메모", "Notes"), live ? Tr($"메모 {notes}개", $"{notes} notes") : Tr("메모", "Notes"), notes == 0,
-            Tr($"메모 {notes}개를 휴지통으로 보냅니다. 휴지통에서 복원할 수 있습니다.", $"Move {notes} notes to the Recycle Bin. You can restore them from the Recycle Bin."),
+            Tr($"메모 {notes}개를 휴지통으로 보냅니다. 휴지통에서 복원할 수 있습니다.", $"Move {notes} notes to the Recycle Bin. You can restore them from the Recycle Bin.") + kept,
             () => Task.FromResult(Notes.DeleteAll()), filter, trash: true);
         int timers = Timers.Current.Items.Count;
-        Clearable("timers", Tr("타이머 · 알림", "Timers · Reminders"), live ? Tr($"진행 중 {timers}개", $"{timers} active") : Tr("진행 중인 타이머와 알림", "Active timers and reminders"), timers == 0,
+        Clearable("timers", Tr("타이머와 알림", "Timers and reminders"), live ? Tr($"진행 중 {timers}개", $"{timers} active") : Tr("진행 중인 타이머와 알림", "Active timers and reminders"), timers == 0,
             Tr($"진행 중인 타이머와 알림 {timers}개를 취소합니다. 되돌릴 수 없습니다.", $"Cancel {timers} active timers and reminders. This cannot be undone."),
             Done(() => Timers.Clear()), filter);
         Clearable("usage", Tr("최근 사용", "Recent Items"), Tr("최근 사용 목록과 실행 횟수", "Recent items list and launch counts"), Usage.Current.Items.Count == 0,
@@ -88,7 +99,7 @@ internal sealed partial class SettingsView
             Tr($"고른 결과 기록 {learned}개를 지웁니다. 되돌릴 수 없습니다.", $"Clear {learned} selected result records. This cannot be undone."),
             Done(QueryMemory.Clear), filter);
         int colours = ColorBook.Current.Recent.Count, palettes = ColorBook.Current.Palettes.Count;
-        Clearable("colors", Tr("최근 색 · 팔레트", "Recent Colors · Palettes"), live ? Tr($"최근 색 {colours}개와 팔레트 {palettes}개", $"{colours} recent colors and {palettes} palettes") : Tr("최근 색과 팔레트", "Recent colors and palettes"), colours + palettes == 0,
+        Clearable("colors", Tr("최근 색과 팔레트", "Recent colors and palettes"), live ? Tr($"최근 색 {colours}개와 팔레트 {palettes}개", $"{colours} recent colors and {palettes} palettes") : Tr("최근 색과 팔레트", "Recent colors and palettes"), colours + palettes == 0,
             Tr($"최근 색 {colours}개와 팔레트 {palettes}개를 지웁니다. 되돌릴 수 없습니다.", $"Clear {colours} recent colors and {palettes} palettes. This cannot be undone."),
             Done(ColorBook.Clear), filter);
         long? shots = dataSizes is { } ls && ls.TryGetValue("lens#", out long n) ? n : null;
@@ -106,6 +117,7 @@ internal sealed partial class SettingsView
                 LabStore.Clear();
                 return DataWipe.Delete(DataParts.Lab); // what Clear left (a file in use)
             }), filter, heading: Tr("실험실 기록 모두 지우기", "Clear all Design Lab history"));
+        Empties(filter);
 
         Header(Tr("만든 항목", "Created Items"));
         int favs = Favorites.All().Count(e => e.Kind != Favorites.GroupKind);
@@ -117,9 +129,9 @@ internal sealed partial class SettingsView
                 host.Window.Refresh(true);
             }), filter);
         int links = Quicklinks.Current.Items.Count;
-        Clearable("quicklinks", Tr("사이트 바로 가기", "Site Shortcuts"), live ? Tr($"바로 가기 {links}개", $"{links} shortcuts") : Tr("직접 만든 바로 가기", "Custom shortcuts"), false,
+        Clearable("quicklinks", Tr("사이트 바로 가기", "Site Shortcuts"), live ? Tr($"바로 가기 {links}개", $"{links} shortcuts") : Tr("직접 만든 바로 가기", "Custom shortcuts"), live && Quicklinks.AsMade(),
             Tr("직접 만든 바로 가기를 지우고 기본 바로 가기로 되돌립니다. 되돌릴 수 없습니다.", "Clear custom shortcuts and restore default shortcuts. This cannot be undone."),
-            Done(Quicklinks.Reset), filter);
+            Done(Quicklinks.Reset), filter, nothing: Tr("기본 바로 가기만 있음", "Default shortcuts only"));
         int commands = UserCommands.Current.Items.Count;
         Clearable("commands", Tr("사용자 명령", "Custom Commands"), live ? Tr($"스크립트, 상용구, 묶음 {commands}개", $"{commands} scripts, snippets, and bundles") : Tr("스크립트, 상용구, 묶음", "Scripts, snippets, and bundles"), commands == 0,
             Tr($"스크립트, 상용구, 묶음 {commands}개와 그 단축키를 지웁니다. 되돌릴 수 없습니다.", $"Clear {commands} scripts, snippets, and bundles along with their shortcuts. This cannot be undone."),
@@ -146,6 +158,7 @@ internal sealed partial class SettingsView
                 () => Task.FromResult(lists.Count(l => !Playlists.Delete(l))), filter, trash: true);
         if (live && HasEntries(DataParts.Recovered))
             DataLine("recovered", Tr("복구한 문서", "Recovered Documents"), Tr("저장하지 못한 문서 편집분", "Unsaved document edits"), false, filter, ClearRecovered, Tr("휴지통으로", "To the Recycle Bin"));
+        Empties(filter);
 
         Header(Tr("로그인 정보", "Sign-in Info"));
         int accounts = AiAccounts.All.Count(a => !a.IsDefault);
@@ -164,12 +177,14 @@ internal sealed partial class SettingsView
                     await StoreJriverPassword("");
                     return 0;
                 }, filter);
+        Empties(filter);
 
         Header(Tr("설정", "Settings"));
-        Add(Tr("설정 내보내기", "Export Settings"), Tr("설정, 즐겨찾기, 앱 이름, 사이트 바로 가기, 최근 색을 파일 하나로", "Save settings, favorites, app names, site shortcuts, and recent colors to a single file"),
+        Add(Tr("설정 내보내기", "Export Settings"), Tr("설정, 즐겨찾기, 메모, 사용 기록을 파일 하나로 저장합니다. 암호화하지 않으므로 파일을 여는 사람은 메모를 읽을 수 있습니다.", "Save settings, favorites, notes, and usage history to a single file. It is not encrypted, so anyone who opens it can read your notes."),
             DataButton(Tr("내보내기", "Export"), () => host.ExportSettings(Window.GetWindow(this))), () => host.ExportSettings(Window.GetWindow(this)), null, filter);
-        Add(Tr("설정 불러오기", "Import Settings"), Tr("내보낸 설정 파일에서 불러옵니다. 지금 설정은 데이터 폴더에 백업합니다.", "Import from an exported settings file. Current settings are backed up to the data folder."),
+        Add(Tr("설정 불러오기", "Import Settings"), Tr("내보낸 설정 파일에서 불러옵니다. 메모는 기존 메모와 합치고, 현재 설정은 데이터 폴더에 백업합니다.", "Import from an exported settings file. Its notes join the current ones, and current settings are backed up to the data folder."),
             DataButton(Tr("불러오기", "Import"), () => host.ImportSettings(Window.GetWindow(this))), () => host.ImportSettings(Window.GetWindow(this)), null, filter);
+        BackupRows(s, copies, filter);
         DataLine("settings", Tr("설정 기본값으로", "Reset Settings to Default"), Tr("즐겨찾기, 대화, 계정, API 키는 남습니다", "Favorites, chats, accounts, and API keys will remain"), false, filter, () =>
         {
             if (Demo.On) return;
@@ -188,10 +203,10 @@ internal sealed partial class SettingsView
                     TokenStats.Refresh();
                     return Task.FromResult(left);
                 }, filter);
-        int backups = live ? BackupCount() : 0;
+        int backups = live ? DataParts.Backups().Count() : 0;
         if (backups > 0)
             Clearable("backups", Tr("설정 백업", "Settings Backups"), Tr($"옛 설정 사본 {backups}개", $"{backups} previous settings backups"), false,
-                Tr($"설정을 불러오기 전에 만든 옛 설정 사본 {backups}개를 지웁니다.", $"Clear {backups} previous settings backups created before importing settings."),
+                Tr($"설정을 불러오기 전에 만든 이전 설정 백업 {backups}개를 지웁니다. 자동 백업은 남습니다.", $"Clear {backups} previous settings backups created before importing settings. Automatic backups remain."),
                 () => Task.Run(() => DataWipe.Delete(DataParts.Backups().ToList())), filter);
 
         Header(Tr("캐시와 로그", "Cache & Logs"));
@@ -208,6 +223,7 @@ internal sealed partial class SettingsView
         Clearable("logs", Tr("로그", "Logs"), Tr("문제 보고에 쓰는 기록", "Diagnostic logs used for reporting issues"), null,
             Tr("문제 보고에 쓰는 기록을 비웁니다.", "Clear diagnostic logs used for reporting issues."),
             () => Task.FromResult((Log.Clear() ? 0 : 1) + DataWipe.Delete(Paths.In("memory.txt"))), filter, step: Tr("비우기", "Clear"), heading: Tr("로그 비우기", "Clear Logs"));
+        Empties(filter);
 
         Header(Tr("전체", "All Data"));
         Add(Tr("Bloom 초기화", "Reset Bloom"), Tr("모든 데이터를 지우고 처음 설정 화면부터 다시 시작합니다", "Clear all data and restart from initial setup"),
@@ -236,23 +252,45 @@ internal sealed partial class SettingsView
         Add(title, sub, OpenButton(folder), () => OpenFolder(folder), null, filter);
     }
 
-    /// A line that asks, deletes and says how it went (Wipe). `empty`: nothing to delete ("없음", the button off); null
-    /// judges by the measured size, the button off until it is known. The step's button is red unless the line sends to
-    /// the Recycle Bin (`trash`) or a `tone` says otherwise.
+    /// A line that asks, deletes and says how it went (Wipe). `empty`: nothing to delete ("없음", or `nothing`, the button
+    /// off); null judges by the measured size, the button off until it is known. The step's button is red unless the line
+    /// sends to the Recycle Bin (`trash`) or a `tone` says otherwise.
     private void Clearable(string? key, string title, string what, bool? empty, string body, Func<Task<int>> delete, string filter,
-        bool trash = false, string? step = null, string? heading = null, ButtonTone? tone = null, FrameworkElement? extra = null)
+        bool trash = false, string? step = null, string? heading = null, ButtonTone? tone = null, FrameworkElement? extra = null, string? nothing = null)
     {
         string label = step ?? (trash ? Tr("휴지통으로", "To the Recycle Bin") : Tr("지우기", "Clear"));
         DataLine(key, title, what, empty, filter, () =>
         {
             if (Demo.On) return; // the recording mode shows the page and deletes nothing
             if (AskData(heading ?? Tr($"{title} 지우기", $"Clear {title}"), body, label, tone ?? (trash ? ButtonTone.Plain : ButtonTone.Danger))) Wipe(key, title, trash, delete);
-        }, label, extra);
+        }, label, extra, nothing);
     }
 
-    /// One line of 데이터: what it holds, then its size once measured; "없음" and its button off when `empty` (null: by
-    /// the size, off while it is measured). Collecting records the title and what it holds only.
-    private void DataLine(string? key, string title, string what, bool? empty, string filter, Action run, string button, FrameworkElement? extra = null)
+    /// The group's lines with nothing to delete, for its last line (Empties).
+    private readonly List<(string title, Action add)> empties = [];
+
+    /// The last line of a group on 데이터: how many of its lines are empty and which, and under it those lines, folded until
+    /// it is pressed.
+    private void Empties(string filter)
+    {
+        if (empties.Count == 0) return;
+        var lines = empties.ToList();
+        empties.Clear();
+        string key = pageKey + "/" + groupTitle;
+        bool open = unfolded.Contains(key);
+        Disclose(Tr($"비어 있음 {lines.Count}개", $"{lines.Count} empty"), string.Join(", ", lines.Select(l => l.title)), open, () =>
+        {
+            if (!unfolded.Remove(key)) unfolded.Add(key);
+            RebuildInPlace();
+        }, filter);
+        if (!open) return;
+        foreach (var (_, add) in lines) add();
+    }
+
+    /// One line of 데이터: what it holds, then its size once measured; "없음" (or `nothing`) and its button off when `empty`
+    /// (null: by the size, off while it is measured), which puts it with its group's empty ones. Collecting records the
+    /// title and what it holds only.
+    private void DataLine(string? key, string title, string what, bool? empty, string filter, Action run, string button, FrameworkElement? extra = null, string? nothing = null)
     {
         if (Record(title, what, filter)) return;
         if (DataRunsForQa is { } runs) runs[key ?? title] = run;
@@ -261,7 +299,7 @@ internal sealed partial class SettingsView
         bool none = empty ?? bytes is 0;
         bool wiping = dataWiping.Contains(key ?? title);
         bool off = none || empty is null && measuring || wiping;
-        string sub = wiping ? Join(what, Tr("진행 중", "In progress")) : none ? Tr("없음", "None") : measuring ? Join(what, Tr("크기 계산 중", "Calculating size")) : bytes is { } size ? Join(what, Engine.Size(size)) : what;
+        string sub = wiping ? Join(what, Tr("진행 중", "In progress")) : none ? nothing ?? Tr("없음", "None") : measuring ? Join(what, Tr("크기 계산 중", "Calculating size")) : bytes is { } size ? Join(what, Engine.Size(size)) : what;
         var act = DataButton(button, run);
         if (off)
         {
@@ -276,7 +314,10 @@ internal sealed partial class SettingsView
             both.Children.Add(act);
             control = both;
         }
-        Add(title, sub, control, off ? null : run, null, filter);
+        if (none && !wiping && extra is null && filter.Length == 0) empties.Add((title, Show));
+        else Show();
+
+        void Show() => Add(title, sub, control, off ? null : run, null, filter);
     }
 
     private readonly HashSet<string> dataWiping = new(); // the lines whose Wipe runs, by key (or title): 진행 중, button off
@@ -314,14 +355,14 @@ internal sealed partial class SettingsView
             dataSizes = fresh;
             DataRebuild();
         }
-        string head = Tr("Bloom · 데이터", "Bloom · Data");
+        string head = Tr("Bloom 데이터", "Bloom data");
         if (left > 0)
             Notices.Result(false, head, Tr($"{title} 일부를 지우지 못함", $"Could not clear part of {title}"), Tr("다른 프로그램이 쓰고 있는 파일이 남았습니다. 그 프로그램을 닫고 다시 시도하세요.", "Some files are in use by another program. Close that program and try again."));
         else if (trash) Notices.Result(true, head, Tr($"{title} 휴지통으로 이동", $"Moved {title} to Recycle Bin"), null);
         else if (before is { } was && key is not null)
         {
             string freed = Engine.Size(Math.Max(0, was - fresh.GetValueOrDefault(key)));
-            Notices.Result(true, head, Tr($"{title} 삭제 · {freed} 확보", $"Deleted {title} · {freed} freed"), null);
+            Notices.Result(true, head, Tr($"{title} 삭제, {freed} 확보", $"Deleted {title}, {freed} freed"), null);
         }
         else Notices.Result(true, head, Tr($"{title} 삭제", $"Deleted {title}"), null);
     }
@@ -413,6 +454,7 @@ internal sealed partial class SettingsView
         {
             ["data"] = DataWipe.Size(data) + (nested ? 0 : DataWipe.Size(local)),
             ["addons"] = S(DataParts.Addons),
+            ["aitools"] = DataWipe.Size(SetupPaths.Root),
             ["chats"] = S(DataParts.Chats),
             ["cli"] = cli,
             ["clipboard"] = S(DataParts.Clipboard),
@@ -436,47 +478,44 @@ internal sealed partial class SettingsView
             ["settings"] = S(DataParts.File("settings.json")),
             ["prices"] = DataWipe.Size(DataParts.Prices),
             ["backups"] = S(DataParts.Backups()),
+            ["autobackups"] = DataWipe.Size(AutoBackup.Folder),
             ["cache"] = S(DataParts.Cache()),
             ["tokens"] = S(DataParts.Tokens),
             ["logs"] = S(DataParts.Logs),
         };
     }
 
-    /// Under 저장 위치: one bar of the data's size, the big parts first in steps of the text colour, and their sizes under it.
-    private static FrameworkElement SpaceBar(Dictionary<string, long> sizes)
+    /// Under 저장 위치: the two parts that take the most of the data's size and the rest of it, as strokes and in words.
+    /// Null while no part has anything.
+    private static StackPanel? Space(Dictionary<string, long> sizes)
     {
-        long total = Math.Max(1, sizes.GetValueOrDefault("data"));
-        var parts = new List<(string name, long bytes)>
+        var named = new (string name, long bytes)[]
         {
+            (Tr("AI 채팅 기록", "AI Chat History"), sizes.GetValueOrDefault("chats")),
             (Tr("추가 계정의 CLI 기록", "CLI History for Added Accounts"), sizes.GetValueOrDefault("cli")),
-            (Tr("캐시", "Cache"), sizes.GetValueOrDefault("cache")),
             (Tr("추가한 AI 계정", "Added AI Accounts"), sizes.GetValueOrDefault("accounts")),
-            (Tr("토큰 집계", "Token Counts"), sizes.GetValueOrDefault("tokens")),
             (Tr("Bloom Lens 캡처", "Bloom Lens Captures"), sizes.GetValueOrDefault("lens")),
-        };
-        parts.Add((Tr("나머지", "Other"), Math.Max(0, total - parts.Sum(p => p.bytes))));
-        double[] tones = { 0.62, 0.44, 0.3, 0.2, 0.13, 0.08 };
-        var bar = new Grid { Height = 6 };
+            (Tr("실험실 기록", "Design Lab history"), sizes.GetValueOrDefault("lab")),
+            (Tr("보드", "Boards"), sizes.GetValueOrDefault("boards")),
+            (Tr("애드온 데이터", "Add-on Data"), sizes.GetValueOrDefault("addons")),
+            (Tr("AI 도구", "AI Tools"), sizes.GetValueOrDefault("aitools")),
+            (Tr("캐시", "Cache"), sizes.GetValueOrDefault("cache")),
+            (Tr("토큰 집계", "Token Counts"), sizes.GetValueOrDefault("tokens")),
+            (Tr("자동 백업", "Automatic Backup"), sizes.GetValueOrDefault("autobackups")),
+        }.Where(p => p.bytes > 0).OrderByDescending(p => p.bytes).Take(2).ToList();
+        if (named.Count == 0) return null;
+        named.Add((Tr("나머지", "Other"), Math.Max(0, sizes.GetValueOrDefault("data") - named.Sum(p => p.bytes))));
+        Brush[] inks = named.Count == 2 ? [Theme.P.Text, Theme.P.Track] : [Theme.P.Text, Theme.P.TextFaint, Theme.P.Track];
         var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        for (int i = 0; i < parts.Count; i++)
+        foreach (var ((name, bytes), ink) in named.Zip(inks))
         {
-            if (parts[i].bytes <= 0) continue;
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(parts[i].bytes, GridUnitType.Star) });
-            var seg = new Border { Background = Theme.P.Text, Opacity = tones[i] };
-            Grid.SetColumn(seg, bar.ColumnDefinitions.Count - 1);
-            bar.Children.Add(seg);
-            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 4) };
-            item.Children.Add(new SmoothBorder { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = Theme.P.Text, Opacity = tones[i], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
-            item.Children.Add(Theme.T($"{parts[i].name} {Engine.Size(parts[i].bytes)}", 12, Theme.P.TextFaint));
-            legend.Children.Add(item);
+            var tick = new Border { Width = 2, Height = 10, CornerRadius = new CornerRadius(1), Background = ink, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+            legend.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 16, 0), Children = { tick, Theme.T($"{name} {Engine.Size(bytes)}", AboutSize, Theme.P.TextFaint) } });
         }
-        var box = new StackPanel { Margin = new Thickness(12, 2, 12, 12) };
-        box.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(3), Background = Theme.P.Track, Child = bar, ClipToBounds = true });
-        box.Children.Add(legend);
-        return box;
+        return new StackPanel { Margin = new Thickness(WordPad, 6, WordPad, 12), Children = { new SpaceTicks([.. named.Zip(inks, (p, ink) => (p.bytes, ink))]), legend } };
     }
 
-    /// A neutral 32-high button at the end of a line.
+    /// A neutral button at the end of a line.
     private static SmoothBorder DataButton(string label, Action click)
     {
         var b = ActionButton.Make(label, ButtonTone.Plain, click);
@@ -503,7 +542,7 @@ internal sealed partial class SettingsView
         return Task.FromResult(0);
     };
 
-    private static string Join(string what, string more) => what.Length == 0 ? more : what + " · " + more;
+    private static string Join(string what, string more) => what.Length == 0 ? more : what + ", " + more;
 
     /// The measured size of a line in words, for the question before it goes.
     private string SizeOf(string key) => dataSizes is { } d ? Engine.Size(d.GetValueOrDefault(key)) : Tr("전부", "all");
@@ -526,20 +565,6 @@ internal sealed partial class SettingsView
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return false;
-        }
-    }
-
-    /// The old settings copies: one folder each in backups\, and each *.broken file.
-    private static int BackupCount()
-    {
-        try
-        {
-            string dir = Paths.In("backups");
-            return (Directory.Exists(dir) ? Directory.GetDirectories(dir).Length + Directory.GetFiles(dir).Length : 0) + DataParts.Backups().Count(File.Exists);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return 0;
         }
     }
 }

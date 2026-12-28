@@ -44,6 +44,9 @@ internal sealed class ClipboardHistory : IDisposable
     private WinEventProc? winEventProc; // kept alive while hooked
     private IntPtr lastForeground;
     private readonly Saver saver;
+    private readonly HashSet<string> dropped = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<ClipEntry> arriving = new(); // pictures made on the pool, not yet added on the UI thread
+    private readonly object pictureFiles = new(); // a worker reusing a file and a save removing it take turns
     private readonly Dictionary<(uint pid, long started), string?> appNames = new(); // the start time tells a reused pid apart
     private Task work = Task.CompletedTask; // the copies' entries being made, one after another (Capture)
     private int busyTries;
@@ -58,8 +61,6 @@ internal sealed class ClipboardHistory : IDisposable
     public ClipboardHistory(Dispatcher ui)
     {
         this.ui = ui;
-        // recording off: the history (decrypting up to a few MB) waits until something asks for it
-        if (Settings.Current.ClipHistory) _ = Data;
         saver = new Saver(Save, SaveDelayMs);
         settle = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = SettleTime };
         settle.Tick += (_, _) =>
@@ -74,11 +75,13 @@ internal sealed class ClipboardHistory : IDisposable
             expiry.Stop();
             if (Prune()) Changed?.Invoke();
         };
+        // recording off: the history (decrypting up to a few MB) waits until something asks for it
+        if (Settings.Current.ClipHistory) _ = Data;
     }
 
     public IReadOnlyList<ClipEntry> Items => Snapshot();
 
-    /// The history, read from its file on first use.
+    /// The history, read from its file on first use; what went past its time while it lay there goes before anyone sees it.
     private ClipFile Data
     {
         get
@@ -89,6 +92,7 @@ internal sealed class ClipboardHistory : IDisposable
                 {
                     data = Load(out bool whole, out bool blocked);
                     (loadedWhole, saveBlocked) = (whole, blocked);
+                    Prune();
                 }
                 return data;
             }
@@ -100,9 +104,12 @@ internal sealed class ClipboardHistory : IDisposable
         lock (gate) return Data.Items.ToList();
     }
 
-    private static string HistoryFile => Paths.InLocal(@"clipboard\history.dat");
+    private const string Folder = "clipboard";
 
-    private static string Dir => Path.GetDirectoryName(HistoryFile)!;
+    private static string HistoryFile => Paths.InLocal(Path.Combine(Folder, "history.dat"));
+
+    // A preview only needs the path. Creating the folder for every picture makes opening a long history wait on disk.
+    private static string Dir => Path.Combine(Paths.Local, Folder);
 
     public static string ImagePath(ClipEntry e) => Path.Combine(Dir, e.Image ?? "");
 
@@ -121,22 +128,45 @@ internal sealed class ClipboardHistory : IDisposable
         _ = Win32.GetWindowThreadProcessId(fg, out uint pid);
         if (pid != Environment.ProcessId) lastForeground = fg;
         Apply();
-        if (data is null) return; // not read (recording off): nothing to prune or sweep before it is
-        Prune();
-        if (loadedWhole) Sweep();
+        if (loadedWhole) work = Sweep(); // finish checking old files before a fresh copy can reuse one of them
+    }
+
+    // Only the ten-byte hash and its exact size variant belong to the history. A viewer can save
+    // unrelated pictures beside either of them.
+    internal static bool PictureFile(string name)
+    {
+        if (name.Length < 24 || !name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || !name.Take(20).All(char.IsAsciiHexDigit)) return false;
+        if (name.Length == 24) return true;
+        if (name[20] != '-') return false;
+        var size = name.AsSpan(21, name.Length - 25);
+        int x = size.IndexOf('x');
+        return x > 0 && int.TryParse(size[..x], out int w) && int.TryParse(size[(x + 1)..], out int h)
+            && w > 0 && h > 0 && (long)w * h <= MaxPixels && size.SequenceEqual($"{w}x{h}");
+    }
+
+    private static bool StagingFile(string name)
+    {
+        if (!name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) return false;
+        string file = Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(name));
+        return (file.Equals("history.dat", StringComparison.OrdinalIgnoreCase) || PictureFile(file)) && AtomicFile.IsStaging(name, file);
     }
 
     /// Pictures no entry names (Bloom closed while a copy's entry was being made, a crash) and half-written ones: a
     /// screenshot shouldn't stay on disk with nothing in the history to show or remove it. Only files from before this
     /// start, so a copy saved meanwhile stays.
-    private void Sweep()
+    internal Task Sweep()
     {
         var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         lock (gate)
             foreach (var e in Data.Items)
                 if (e.Image is { } file) named.Add(file);
         var started = DateTime.UtcNow;
-        _ = Task.Run(() =>
+        bool InUse(string name)
+        {
+            lock (gate) return arriving.Any(HasName) || Data.Items.Exists(HasName);
+            bool HasName(ClipEntry e) => name.Equals(e.Image, StringComparison.OrdinalIgnoreCase);
+        }
+        return Task.Run(() =>
         {
             int held = 0;
             try
@@ -145,14 +175,31 @@ internal sealed class ClipboardHistory : IDisposable
                 foreach (string f in Directory.EnumerateFiles(Dir))
                 {
                     string name = Path.GetFileName(f);
-                    bool stray = name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || (name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && !named.Contains(name));
+                    bool stray = StagingFile(name) || (PictureFile(name) && !named.Contains(name));
                     try
                     {
-                        if (stray && File.GetLastWriteTimeUtc(f) < started) File.Delete(f);
+                        if (!stray || File.GetLastWriteTimeUtc(f) >= started) continue;
+                        lock (pictureFiles)
+                            if (!InUse(name)) File.Delete(f);
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
                         held++; // open in a viewer, read-only: the next start tries again, the others go now
+                    }
+                }
+                foreach (string copies in Directory.EnumerateDirectories(Dir)) // NamedPicture's, one folder a picture
+                {
+                    string picture = copies + ".png";
+                    try
+                    {
+                        string name = Path.GetFileName(picture);
+                        if (named.Contains(name) || Directory.GetCreationTimeUtc(copies) >= started) continue;
+                        lock (pictureFiles)
+                            if (!InUse(name)) NamedPicture.Forget(picture);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        held++;
                     }
                 }
             }
@@ -204,6 +251,7 @@ internal sealed class ClipboardHistory : IDisposable
     }
 
     public void Flush() => saver.Flush();
+    internal bool Pending => saver.Pending;
 
     // ── reading the clipboard ───────────────────────────────────────────────────────────────────
     /// The copy is read here, on the UI thread (the clipboard's data object belongs to it); its entry is made off it,
@@ -227,7 +275,7 @@ internal sealed class ClipboardHistory : IDisposable
                 settle.Start();
                 return;
             }
-            if (d is null || Private(d)) return;
+            if (d is null || ClipMarks.On(d)) return;
             string? source = SourceApp(out bool privateApp);
             if (privateApp) return;
             long copied = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -255,42 +303,50 @@ internal sealed class ClipboardHistory : IDisposable
         }
     }
 
-    /// The marks Windows' clipboard history and cloud clipboard honour (password managers set them).
-    private static bool Private(IDataObject d)
+    /// The text on the clipboard now, for a text made from it; null when there is none. `secret`: the history passes this
+    /// copy by (its marks, or the app it is from), so what is made from it goes back marked (Launch.Copy).
+    /// Throws COMException while another app holds the clipboard.
+    public string? TextNow(out bool secret, bool allowPrivate = true)
     {
-        var formats = d.GetFormats(false);
-        if (formats.Contains("ExcludeClipboardContentFromMonitorProcessing") || formats.Contains("Clipboard Viewer Ignore")) return true;
-        // a DWORD 0 here = "keep out of clipboard history"
-        return formats.Contains("CanIncludeInClipboardHistory") && d.GetData("CanIncludeInClipboardHistory") is MemoryStream { Length: >= 4 } ms
-            && BitConverter.ToInt32(ms.ToArray(), 0) == 0;
+        secret = false;
+        if (Demo.On || Launch.GetClipboard() is not { } d) return null;
+        secret = ClipMarks.On(d);
+        if (!secret) SourceApp(out secret);
+        // A tool request or a fallback after an empty selection is not a paste by the user.
+        if (secret && !allowPrivate || !d.GetDataPresent(DataFormats.UnicodeText)) return null;
+        return d.GetData(DataFormats.UnicodeText) as string;
     }
 
+    /// The app the copy is from. `privateApp`: its copies are not kept (a password manager, one the user picked).
     private string? SourceApp(out bool privateApp)
     {
         privateApp = false;
+        uint pid = SourceProcess();
+        return pid == 0 ? null : AppOf(pid, out privateApp);
+    }
+
+    /// A substitute clipboard has its own source, not the app in front of the test.
+    internal Func<uint> SourceProcess { get; init; } = ClipboardProcess;
+
+    private static uint ClipboardProcess()
+    {
         IntPtr owner = GetClipboardOwner();
         if (owner == IntPtr.Zero) owner = Win32.GetForegroundWindow();
-        if (owner == IntPtr.Zero) return null;
+        if (owner == IntPtr.Zero) return 0;
         _ = Win32.GetWindowThreadProcessId(owner, out uint pid);
-        if (pid == 0) return null;
+        return pid;
+    }
+
+    internal string? AppOf(uint pid, out bool privateApp)
+    {
+        privateApp = false;
         var key = (pid, Win32.ProcessStarted(pid));
         if (!appNames.TryGetValue(key, out string? name))
         {
             try
             {
                 using var p = Process.GetProcessById((int)pid);
-                string exe = p.ProcessName;
-                string? desc = null;
-                try
-                {
-                    desc = p.MainModule?.FileVersionInfo.FileDescription;
-                }
-                catch
-                {
-                    /* elevated or 32-bit: the process name will do */
-                }
-                name = string.IsNullOrWhiteSpace(desc) ? exe : desc!.Trim();
-                if (PrivateApps.Any(a => exe.Contains(a.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) || name.Contains(a, StringComparison.OrdinalIgnoreCase))) name = "\0private";
+                name = SourceName(p) ?? "\0private";
             }
             catch
             {
@@ -304,12 +360,35 @@ internal sealed class ClipboardHistory : IDisposable
             privateApp = true;
             return null;
         }
-        return pid == Environment.ProcessId ? "Bloom" : name;
+        if (pid == Environment.ProcessId) return "Bloom";
+        privateApp = Skips(name);
+        return name;
     }
+
+    /// The name on both an entry and the running-app picker. Password managers stay out of both.
+    internal static string? SourceName(Process process)
+    {
+        string exe = process.ProcessName;
+        string? desc = null;
+        try
+        {
+            // asked by its path, which an elevated program tells too: its name is the same either way
+            if (Win32.ProcessPath((uint)process.Id) is { } path) desc = FileVersionInfo.GetVersionInfo(path).FileDescription;
+        }
+        catch
+        {
+            /* its file can't be read: the process name will do */
+        }
+        string name = string.IsNullOrWhiteSpace(desc) ? exe : desc.Trim();
+        return PrivateApps.Any(a => exe.Contains(a.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) || name.Contains(a, StringComparison.OrdinalIgnoreCase)) ? null : name;
+    }
+
+    /// The user keeps this app's copies out of the history (Skip).
+    internal static bool Skips(string? app) => app is not null && Settings.Current.ClipSkipApps.Contains(app, StringComparer.OrdinalIgnoreCase);
 
     /// Files first (Explorer), then text (Office puts a picture of the cells next to the text), then a picture. What the
     /// copy holds is taken from the data object here; the returned work makes the entry on any thread.
-    private static Func<ClipEntry?>? Read(IDataObject d)
+    internal Func<ClipEntry?>? Read(IDataObject d)
     {
         if (d.GetDataPresent(DataFormats.FileDrop) && d.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
             return () => new ClipEntry { Kind = "files", Files = files.ToList(), Id = "clip:" + Hash(Encoding.UTF8.GetBytes(string.Join("\n", files).ToLowerInvariant())) };
@@ -327,9 +406,9 @@ internal sealed class ClipboardHistory : IDisposable
                 byte[] bytes = png.ToArray();
                 return () => Picture(new PngBitmapDecoder(new MemoryStream(bytes), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None).Frames[0]);
             }
-            // the DIB is the fallback: its bitmap belongs to this thread, so the work gets it frozen (a copy only when
-            // it can't be frozen)
-            if (d.GetDataPresent(DataFormats.Bitmap) && Clipboard.GetImage() is { } bmp)
+            // Read the bitmap from the copy whose marks we checked. Reopening the clipboard here could pick up
+            // the next app's private copy instead. The work gets it frozen (a copy only when it can't be frozen).
+            if (d.GetDataPresent(DataFormats.Bitmap) && d.GetData(DataFormats.Bitmap) is BitmapSource bmp)
             {
                 if ((long)bmp.PixelWidth * bmp.PixelHeight > MaxPixels) return null;
                 BitmapSource frozen = bmp.CanFreeze ? bmp : new WriteableBitmap(bmp);
@@ -344,24 +423,37 @@ internal sealed class ClipboardHistory : IDisposable
         return null;
     }
 
-    /// A picture's entry: its pixels' hash names the PNG saved in Local\clipboard (once: the same picture copied again
-    /// finds its file).
-    private static ClipEntry? Picture(BitmapSource bmp)
+    /// Equal pixel bytes can form different rectangles. Keep the first picture's name and give
+    /// another shape a PNG of its own.
+    internal ClipEntry? Picture(BitmapSource bmp)
     {
         if ((long)bmp.PixelWidth * bmp.PixelHeight > MaxPixels) return null;
         var bgra = new FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0);
         string hash = Hash(bgra);
+        var entry = new ClipEntry { Kind = "image", Width = bmp.PixelWidth, Height = bmp.PixelHeight, Id = "clip:" + hash };
+        entry.Identify();
         string file = hash + ".png";
-        string path = Path.Combine(Dir, file);
-        if (!File.Exists(path))
+        lock (pictureFiles)
         {
-            // whole or not at all: Bloom may close while the pool writes it, and a cut file would keep its name
-            var enc = new PngBitmapEncoder();
-            enc.Frames.Add(BitmapFrame.Create(bgra));
-            AtomicFile.Write(path, enc.Save);
+            bool exists = File.Exists(Path.Combine(Dir, file));
+            lock (gate)
+            {
+                var same = Data.Items.Find(e => e.Id == entry.Id) ?? arriving.FirstOrDefault(e => e.Id == entry.Id);
+                bool sized = same is not null ? same.Image != file : exists || Data.Items.Exists(e => e.Image == file);
+                entry.Image = sized ? $"{hash}-{entry.Width}x{entry.Height}.png" : file;
+            }
+            string path = ImagePath(entry);
+            if (!File.Exists(path))
+            {
+                // whole or not at all: Bloom may close while the pool writes it, and a cut file would keep its name
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(bgra));
+                AtomicFile.Write(path, enc.Save);
+            }
+            lock (gate) arriving.Add(entry);
         }
         MemoryTrim.AfterBigWork("clipboard picture", (long)bmp.PixelWidth * bmp.PixelHeight * 4);
-        return new ClipEntry { Kind = "image", Image = file, Width = bmp.PixelWidth, Height = bmp.PixelHeight, Id = "clip:" + hash };
+        return entry;
     }
 
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes), 0, 10).ToLowerInvariant();
@@ -390,6 +482,17 @@ internal sealed class ClipboardHistory : IDisposable
     /// Also the QA captures' sample entries.
     public void Add(ClipEntry e)
     {
+        e.Identify();
+        // A copy can finish decoding after its app was excluded. A picture may already be on disk.
+        if (e.Source != "Bloom" && Skips(e.Source))
+        {
+            if (e.Image is not null)
+            {
+                DropImage(e);
+                saver.Touch();
+            }
+            return;
+        }
         lock (gate)
         {
             int at = Data.Items.FindIndex(x => x.Id == e.Id);
@@ -400,6 +503,11 @@ internal sealed class ClipboardHistory : IDisposable
                 Data.Items.RemoveAt(at);
             }
             Data.Items.Insert(0, e);
+            if (e.Image is { } image)
+            {
+                arriving.Remove(e);
+                dropped.Remove(image);
+            }
         }
         Prune();
         saver.Touch();
@@ -427,13 +535,33 @@ internal sealed class ClipboardHistory : IDisposable
     }
 
     /// Everything but the pinned entries.
-    public int Clear()
+    public int Clear() => Remove(_ => true);
+
+    /// Nothing copied in `app` (ClipEntry.Source) is kept from now on, and what is there of it goes, pinned entries aside.
+    /// Taken back in 설정 › 도구.
+    public int Skip(string app)
+    {
+        if (!Skips(app))
+        {
+            Settings.Current.ClipSkipApps.Add(app);
+            Settings.Save();
+        }
+        return Remove(x => IsFrom(x, app));
+    }
+
+    /// How many entries Skip would delete.
+    public int Unpinned(string app) => Snapshot().Count(x => !x.Pinned && IsFrom(x, app));
+
+    private static bool IsFrom(ClipEntry e, string app) => string.Equals(e.Source, app, StringComparison.OrdinalIgnoreCase);
+
+    /// The unpinned entries that are `these`.
+    private int Remove(Predicate<ClipEntry> these)
     {
         List<ClipEntry> gone;
         lock (gate)
         {
-            gone = Data.Items.Where(x => !x.Pinned).ToList();
-            Data.Items.RemoveAll(x => !x.Pinned);
+            gone = Data.Items.FindAll(x => !x.Pinned && these(x));
+            Data.Items.RemoveAll(x => !x.Pinned && these(x));
         }
         foreach (var e in gone) DropImage(e);
         saver.Touch();
@@ -491,25 +619,22 @@ internal sealed class ClipboardHistory : IDisposable
     {
         if (e.Image is null) return;
         lock (gate)
-            if (Data.Items.Any(x => x.Image == e.Image)) return;
-        try
         {
-            File.Delete(ImagePath(e));
-        }
-        catch
-        {
-            /* in use by a preview: the next start's Sweep removes it */
+            arriving.Remove(e); // a decoded copy can be discarded before it ever joins the list
+            if (!saveBlocked && !Data.Items.Any(x => x.Image == e.Image)) dropped.Add(e.Image);
         }
     }
 
     /// Search: every word in the text, the file names or the app it came from.
-    public List<ClipEntry> Find(string query)
+    public List<ClipEntry> Find(string query, string kind = "all")
     {
         var all = Snapshot();
+        if (kind is "files" or "image") all.RemoveAll(e => e.Kind != kind);
+        else if (kind != "all") all.RemoveAll(e => FilterKind(e) != kind);
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 0) return all;
         // the text and the app looked at apart (a word has no space, so none spans the two): no joined copy of each text
-        return all.Where(e =>
+        return all.FindAll(e =>
         {
             string hay = e.Kind switch
             {
@@ -517,8 +642,10 @@ internal sealed class ClipboardHistory : IDisposable
                 "image" => $"이미지 image {e.Width}x{e.Height}",
                 _ => e.Text ?? "",
             };
-            return words.All(w => hay.Contains(w, StringComparison.OrdinalIgnoreCase) || (e.Source?.Contains(w, StringComparison.OrdinalIgnoreCase) ?? false));
-        }).ToList();
+            foreach (var word in words)
+                if (!hay.Contains(word, StringComparison.OrdinalIgnoreCase) && e.Source?.Contains(word, StringComparison.OrdinalIgnoreCase) != true) return false;
+            return true;
+        });
     }
 
     // ── putting it back ─────────────────────────────────────────────────────────────────────────
@@ -567,13 +694,16 @@ internal sealed class ClipboardHistory : IDisposable
     /// The window that was in front before the launcher (where a paste goes).
     public IntPtr LastForeground => lastForeground;
 
-    /// Text onto the clipboard and Ctrl+V into the window that was in front (emoji, AI results).
-    public Task<bool> PasteText(string text, IntPtr? to = null) => Paste(new ClipEntry { Kind = "text", Text = text }, to);
+    /// Text onto the clipboard and Ctrl+V into the window that was in front (emoji, snippets, AI results). `secret`: kept
+    /// out of clipboard histories (Launch.Copy).
+    public Task<bool> PasteText(string text, IntPtr? to = null, bool secret = false, int left = 0) => PasteInto(Launch.Copy(text, secret), to, left);
 
     /// Back on the clipboard, then Ctrl+V into the window that was in front of the launcher.
-    public async Task<bool> Paste(ClipEntry e, IntPtr? to = null)
+    public Task<bool> Paste(ClipEntry e, IntPtr? to = null) => PasteInto(Put(e), to);
+
+    private async Task<bool> PasteInto(bool copied, IntPtr? to, int left = 0)
     {
-        if (!Put(e)) return false;
+        if (!copied) return false;
         IntPtr target = to ?? lastForeground;
         if (target == IntPtr.Zero || !IsWindow(target)) return true;
         await Task.Delay(30);
@@ -581,8 +711,8 @@ internal sealed class ClipboardHistory : IDisposable
         // the keys that opened the launcher or picked the entry must be up first
         for (int i = 0; i < 30 && Win32.ModifiersDown(); i++) await Task.Delay(20);
         await Task.Delay(60);
-        if (Win32.GetForegroundWindow() != target) return true; // focus went elsewhere: it stays on the clipboard
-        Win32.SendChord(0x11, 0x56); // Ctrl+V
+        if (Win32.GetForegroundWindow() != target || Win32.ModifiersDown()) return true; // it stays on the clipboard
+        Win32.Paste(left);
         return true;
     }
 
@@ -634,15 +764,33 @@ internal sealed class ClipboardHistory : IDisposable
         return n > most ? new string(kept[..most]) + "…" : new string(kept[..n]);
     }
 
+    /// Links and colours are stored as text but listed as kinds of their own.
+    internal static string FilterKind(ClipEntry e) => e.Kind != "text" ? e.Kind
+        : Url(e) is not null ? "link" : CopiedColor(e.Text ?? "") is not null ? "color" : "text";
+
+    /// What a clip is, in a few words, with a text's length ("텍스트 23자 2줄").
     public static string Detail(ClipEntry e)
     {
-        string what = e.Kind switch
+        string text = e.Text ?? "";
+        return FilterKind(e) switch
         {
             "image" => Tr("이미지", "Image"),
             "files" => (e.Files?.Count ?? 0) > 1 ? Tr($"파일 {e.Files!.Count}개", $"{e.Files!.Count} files") : Tr("파일", "File"),
-            _ => Lines(e.Text ?? "") is var n and > 1 ? Tr($"{(e.Text ?? "").Length:#,0}자 · {n}줄", $"{(e.Text ?? "").Length:#,0} chars · {n} lines") : Tr($"{(e.Text ?? "").Length:#,0}자", $"{(e.Text ?? "").Length:#,0} chars"),
+            "link" => Tr("링크", "Link"),
+            "color" => Tr("색", "Color"),
+            _ when Lines(text) is var n and > 1 => Tr($"텍스트 {text.Length:#,0}자 {n:#,0}줄", $"Text, {text.Length:#,0} characters, {n:#,0} lines"),
+            _ => Tr($"텍스트 {text.Length:#,0}자", $"Text, {text.Length:#,0} characters"),
         };
-        return e.Source is { Length: > 0 } s ? $"{s} · {what}" : what;
+    }
+
+    /// The colour a copied text is the code of: written with its # or as a function (rgb(…)). A bare "a1b2c3" is as
+    /// likely an id, and a # before three or four plain digits a number in a list ("#123").
+    internal static System.Windows.Media.Color? CopiedColor(string text)
+    {
+        var t = text.AsSpan().Trim();
+        if (t.Length == 0 || (t[0] != '#' && t[^1] != ')')) return null;
+        if (t[0] == '#' && t.Length <= 5 && !t[1..].ContainsAnyExceptInRange('0', '9')) return null;
+        return Core.ColorCss.Parse(text);
     }
 
     /// How many lines, a line break at the end not counting one more.
@@ -657,7 +805,7 @@ internal sealed class ClipboardHistory : IDisposable
     }
 
     // ── storage (DPAPI, current user) ───────────────────────────────────────────────────────────
-    /// `read`: the history file was read whole, or there was none (Sweep goes only then); an empty file counts as none.
+    /// `read`: the history file was read whole, or there was none (Sweep goes only then).
     /// `blocked`: it is there but could not be read (held by another program), so the empty history of this run is not
     /// saved over it. A file that does not open (sealed for another Windows user, or cut short) or opens to broken JSON
     /// would stay that way for good, so it is kept beside it as .broken and replaced; blocked only if that copy fails.
@@ -669,15 +817,10 @@ internal sealed class ClipboardHistory : IDisposable
         byte[]? plain;
         try
         {
-            if (!File.Exists(file))
-            {
-                read = true;
-                return new ClipFile();
-            }
             byte[] raw = Json.ReadRetrying(() => File.ReadAllBytes(file));
             if (raw.Length == 0)
             {
-                read = true;
+                StoreIssue.Report(file);
                 return new ClipFile();
             }
             plain = Dpapi(raw, false);
@@ -690,6 +833,7 @@ internal sealed class ClipboardHistory : IDisposable
         catch (Exception e)
         {
             Log.Error("clipboard load, not saving over it", e);
+            StoreIssue.Report(file);
             blocked = true;
             return new ClipFile();
         }
@@ -698,8 +842,9 @@ internal sealed class ClipboardHistory : IDisposable
         {
             try
             {
-                if (JsonSerializer.Deserialize<ClipFile>(plain, Json.Options) is { } loaded)
+                if (JsonSerializer.Deserialize<ClipFile>(plain, Json.StoreOptions) is { } loaded)
                 {
+                    MergeRepeatedCopies(loaded);
                     read = true;
                     return loaded;
                 }
@@ -709,39 +854,71 @@ internal sealed class ClipboardHistory : IDisposable
                 Log.Error("clipboard load", e);
             }
         }
-        try
-        {
-            File.Copy(file, file + ".broken", true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Error("clipboard load, not saving over it", e);
-            blocked = true;
-        }
+        blocked = !StoreIssue.KeepBroken(file);
         return new ClipFile();
     }
 
-    /// False only when the file could not be written now, so the saver tries again; a blocked run or a history Windows
-    /// would not seal counts as done (trying again would not change it).
+    // A build using only the hash can add a copy beside its qualified id. After Identify both
+    // have the same id: merge the pin before expiry can remove both. The newest copy comes first.
+    private static void MergeRepeatedCopies(ClipFile history)
+    {
+        var seen = new Dictionary<string, ClipEntry>();
+        history.Items.RemoveAll(e =>
+        {
+            if (e.Kind is not ("files" or "image") || !e.Id.StartsWith("clip:", StringComparison.Ordinal) || seen.TryAdd(e.Id, e)) return false;
+            var kept = seen[e.Id];
+            kept.Pinned |= e.Pinned;
+            kept.Source ??= e.Source;
+            // The plain hash may belong to a different rectangle with the same pixels.
+            if (e.Image is { } file && file != kept.Image && file.EndsWith($"-{e.Width}x{e.Height}.png", StringComparison.OrdinalIgnoreCase) && File.Exists(ImagePath(e)))
+                kept.Image = file;
+            return true;
+        });
+    }
+
+    /// A blocked run waits for a new load. A write or seal failure is retried without ever writing plaintext.
     private bool Save()
     {
         byte[] json;
+        string[] pictures;
         lock (gate)
         {
             // Never read or overwrite history.dat if it was never loaded this run (recording off) or could not be read.
             if (data is null || saveBlocked) return true;
             json = JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
+            pictures = [.. dropped];
         }
         byte[]? sealedBytes = Dpapi(json, true);
-        if (sealedBytes is null) return true;
+        if (sealedBytes is null)
+        {
+            StoreIssue.Report(HistoryFile, writing: true);
+            return false;
+        }
         try
         {
             AtomicFile.WriteBytes(HistoryFile, sealedBytes, durable: true);
+            // Until the new history is durable, the last good history still needs these files.
+            foreach (string name in pictures)
+            {
+                string picture = Path.Combine(Dir, name);
+                try
+                {
+                    lock (pictureFiles)
+                    {
+                        lock (gate)
+                            if (arriving.Any(e => name.Equals(e.Image, StringComparison.OrdinalIgnoreCase)) || !dropped.Remove(name)) continue;
+                        File.Delete(picture);
+                        NamedPicture.Forget(picture);
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Sweep retries at startup */ }
+            }
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error("clipboard save", e);
+            StoreIssue.Report(HistoryFile, writing: true);
             return false;
         }
     }

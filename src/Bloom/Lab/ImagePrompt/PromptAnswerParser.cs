@@ -41,20 +41,26 @@ internal static partial class PromptAnswerParser
         {
             string name = "", prompt = "";
             string? id = key;
+            LayerBox? box = null;
             if (value.ValueKind == JsonValueKind.String) prompt = value.GetString() ?? "";
             else if (value.ValueKind == JsonValueKind.Object)
             {
                 prompt = Text(value, "prompt", "text", "description");
                 name = Text(value, "name", "label", "title");
                 id ??= Text(value, "id", "layer", "slot");
+                foreach (string place in BoxNames)
+                    if (box is null && TryGet(value, place, out var where)) box = LayerBox.Read(where);
             }
             int slot = SlotOf(id) ?? next;
             next = slot + 1;
             if (slot < 0 || slot >= Slots) continue;
-            slots[slot] = new PromptLayer("L" + slot, name.Trim(), Clean(prompt));
+            string words = Clean(prompt);
+            slots[slot] = new PromptLayer("L" + slot, name.Trim(), words, words.Length > 0 ? box : null);
         }
         return slots;
     }
+
+    private static readonly string[] BoxNames = ["box", "place", "position", "bounds"];
 
     /// 0–8 from "L3", "l3" or "3"; null for anything else.
     private static int? SlotOf(string? id)

@@ -64,10 +64,7 @@ internal sealed partial class Host
             Reload();
             Log.Write($"settings imported ({files.Count} files)");
             Tell(owner, Tr("설정 불러오기 완료", "Settings Imported"), Tr("기존 설정은 데이터 폴더에 백업되었습니다. AI 권한과 MCP 서버 선택은 이 PC의 설정을 그대로 유지했습니다.", "Your previous settings were backed up in the data folder. AI permissions and MCP server selections on this PC were kept unchanged.") + ImportedLists(counts));
-            if (Lang.Pending(Settings.Current.Language)
-                && ConfirmWindow.Ask(owner, Tr("Bloom 다시 시작", "Restart Bloom"), Tr("불러온 언어를 적용하려면 Bloom을 다시 시작해야 합니다.", "Restart Bloom to apply the imported language setting."),
-                    (Tr("다시 시작", "Restart"), MessageBoxResult.Yes), (Tr("나중에", "Later"), MessageBoxResult.No)) == MessageBoxResult.Yes)
-                Restart(restartThen);
+            RestartForLanguage(owner, restartThen);
             return true;
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -82,12 +79,23 @@ internal sealed partial class Host
         }
     }
 
-    /// What came in from the lists that run things, and that scheduled AI commands wait paused ("" when none came).
+    /// The settings that came in may name another language: Bloom starts again when the user says so.
+    private void RestartForLanguage(Window? owner, string? then)
+    {
+        if (Lang.Pending(Settings.Current.Language)
+            && ConfirmWindow.Ask(owner, Tr("Bloom 다시 시작", "Restart Bloom"), Tr("불러온 언어를 적용하려면 Bloom을 다시 시작해야 합니다.", "Restart Bloom to apply the imported language setting."),
+                (Tr("다시 시작", "Restart"), MessageBoxResult.Yes), (Tr("나중에", "Later"), MessageBoxResult.No)) == MessageBoxResult.Yes)
+            Restart(then);
+    }
+
+    /// What came in: the notes that joined the ones here, the lists that run things, and that scheduled AI commands wait
+    /// paused ("" when none came).
     private static string ImportedLists(ImportCounts c)
     {
-        if (c.Commands + c.Favorites + c.Quicklinks == 0) return "";
-        string text = "\n\n" + Tr($"불러온 항목: 내 명령 {c.Commands}개, 즐겨찾기 {c.Favorites}개, 퀵 검색 {c.Quicklinks}개.", $"Imported: {c.Commands} custom command(s), {c.Favorites} favorite(s), {c.Quicklinks} quick search(es).");
-        if (c.Paused > 0) text += " " + Tr($"주기 실행이 설정된 AI 명령 {c.Paused}개는 멈춘 상태로 불러왔습니다. 내 명령에서 ‘주기 실행 켜기’를 선택하면 다시 실행됩니다.", $"{c.Paused} scheduled AI command(s) were imported in a paused state. Select ‘Enable Schedule’ in My Commands to resume them.");
+        string text = c.Notes == 0 ? "" : "\n\n" + Tr($"메모 {c.Notes}개를 합쳤습니다. 이 PC에 있던 메모는 지우지 않았습니다.", $"Merged {c.Notes} note(s). Notes already on this PC were kept.");
+        if (c.Commands + c.Favorites + c.Quicklinks == 0) return text;
+        text += "\n\n" + Tr($"불러온 항목: 사용자 명령 {c.Commands}개, 즐겨찾기 {c.Favorites}개, 사이트 바로 가기 {c.Quicklinks}개.", $"Imported: {c.Commands} custom command(s), {c.Favorites} favorite(s), {c.Quicklinks} site shortcut(s).");
+        if (c.Paused > 0) text += " " + Tr($"주기 실행이 설정된 AI 명령 {c.Paused}개는 멈춘 상태로 불러왔습니다. 사용자 명령에서 ‘주기 실행 켜기’를 선택하면 다시 실행됩니다.", $"{c.Paused} scheduled AI command(s) were imported in a paused state. Select ‘Enable scheduled run’ in Custom Commands to resume them.");
         return text;
     }
 
@@ -101,9 +109,11 @@ internal sealed partial class Host
     {
         bool helper = WinKeyHelperInstalled;
         string head = Tr("Bloom 초기화", "Reset Bloom");
-        string what = Tr("Bloom이 저장한 모든 데이터를 지우고 처음 설정 화면부터 다시 시작합니다. 설정, 즐겨찾기, AI 채팅, 메모, 클립보드 기록, 추가한 AI 계정의 로그인, API 키, 애드온의 설정이 포함됩니다. Windows 시작 시 실행은 다시 켜집니다. 되돌릴 수 없습니다.",
-                "All data saved by Bloom will be erased and Bloom will restart from the initial setup screen. This includes settings, favorites, AI chats, notes, clipboard history, added AI account sign-ins, API keys, and add-on settings. Launch at Windows startup will be re-enabled. This cannot be undone.")
+        string what = Tr("Bloom이 저장한 모든 데이터를 지우고 처음 설정 화면부터 다시 시작합니다. 설정, 즐겨찾기, AI 채팅, 메모, 자동 백업, 클립보드 기록, 추가한 AI 계정 로그인, API 키, 애드온 설정이 포함됩니다. Windows 시작 시 실행은 다시 켜집니다. 되돌릴 수 없습니다.",
+                "All data saved by Bloom will be erased and Bloom will restart from the initial setup screen. This includes settings, favorites, AI chats, notes, automatic backups, clipboard history, added AI account sign-ins, API keys, and add-on settings. Launch at Windows startup will be re-enabled. This cannot be undone.")
+            + "\n\n" + Tr("설정을 내보내면 설정, 즐겨찾기, 메모, 사용 기록이 파일에 저장됩니다. AI 채팅과 클립보드 기록은 포함되지 않습니다.", "Exporting settings keeps your settings, favorites, notes, and usage history in a file. AI chats and clipboard history are not included.")
             + "\n\n" + Tr("Bloom 프로그램, Claude Code와 Codex의 기본 로그인 및 기록, 이 PC의 다른 파일은 그대로 유지됩니다.", "The Bloom application, default sign-ins and history for Claude Code and Codex, and other files on this PC will remain.")
+            + (SetupPaths.AnyInstalled ? "\n\n" + Tr("Bloom에서 설치한 AI 도구도 함께 삭제합니다.", "AI tools installed from Bloom will also be removed.") : "")
             + (helper ? "\n\n" + Tr("관리자 Win 키 도우미도 함께 삭제합니다. 관리자 승인을 요청합니다.", "The administrator Win-key helper will also be removed. Administrator approval will be requested.") : "");
         var pick = ConfirmWindow.Ask(owner, head, what, MessageBoxResult.Cancel,
             (Tr("설정 내보내기 후 초기화", "Export Settings and Reset"), MessageBoxResult.Yes, ButtonTone.Plain),
@@ -142,9 +152,7 @@ internal sealed partial class Host
             : Tr("설치 프로그램으로 설치하지 않은 Bloom입니다. Bloom이 종료되고 Windows 시작 시 자동 실행이 해제됩니다. 종료 후 열리는 폴더를 직접 삭제하세요.", "This copy of Bloom was not installed with the installer. Bloom will close and launch at Windows startup will be disabled. Delete the folder that opens after Bloom exits.");
         if (ConfirmWindow.Ask(owner, Tr("Bloom 삭제", "Uninstall Bloom"), what, (Tr("Bloom 삭제", "Uninstall Bloom"), MessageBoxResult.OK), (Tr("취소", "Cancel"), MessageBoxResult.Cancel)) != MessageBoxResult.OK) return false;
         // keeping is the accent choice: deleting the data can't be undone
-        var data = ConfirmWindow.Ask(owner, Tr("저장된 데이터", "Saved Data"),
-            Tr("데이터를 삭제하면 AI 채팅, 설정, 즐겨찾기, 메모, 클립보드 기록이 영구 삭제되고, 추가한 AI 계정에서 먼저 로그아웃합니다. 유지하면 다시 설치한 뒤 그대로 사용할 수 있습니다.", "Deleting data permanently removes AI chats, settings, favorites, notes, and clipboard history, and signs out of added AI accounts first. Keeping data lets you continue where you left off if you reinstall."),
-            (Tr("데이터 유지", "Keep Data"), MessageBoxResult.No), (Tr("데이터 삭제", "Delete Data"), MessageBoxResult.Yes), (Tr("취소", "Cancel"), MessageBoxResult.Cancel));
+        var data = ConfirmWindow.SavedData(owner).Wait();
         if (data == MessageBoxResult.Cancel) return false;
         bool wipe = data == MessageBoxResult.Yes;
         if (!DocWindow.SettleAll()) return false; // a document's edits not in its file yet: asked before anything starts
@@ -208,7 +216,7 @@ internal sealed partial class Host
     public void Restart(string? then = null)
     {
         if (!DocWindow.SettleAll()) return; // 취소 on a document's unwritten edits: no restart
-        SaveAll();
+        if (!SaveForRestart()) return;
         if (!StartSuccessor("--restart-from", then is null ? Array.Empty<string>() : new[] { then })) return;
         Log.Write("restart");
         Restarting = true;
@@ -240,6 +248,7 @@ internal sealed partial class Host
         }
         tour?.SettingsReplaced(); // an open tutorial reads its pages' state and the home again, before it is drawn again
         Theme.Apply(Settings.Current.Theme);
+        Motion.Refresh();
         ApplyHotkeys();
         AppsChanged();
         Window.DataChanged();

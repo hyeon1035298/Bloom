@@ -7,16 +7,19 @@ using Bloom.Board.Core;
 
 namespace Bloom.Ui.Board;
 
-/// 연결하기 from one card's right-click menu: the next card pressed is connected to it (one Ctrl+Z step), or the two
+/// 연결 from one card's right-click menu: the next card pressed is connected to it (one Ctrl+Z step), or the two
 /// are disconnected when a connector already runs between them. A dashed line runs from the card to the pointer
 /// meanwhile; a press on no card, the right button or Esc ends it with nothing changed.
 internal sealed partial class WpfBoardSurface
 {
     private string? connectFrom;
     private Point connectPointer; // screen
-    private bool swallowRightUp; // the right press that ended 연결하기: its release opens no menu
+    private bool swallowRightUp; // the right press that ended 연결: its release opens no menu
 
     private bool Connecting => connectFrom is not null;
+
+    /// 연결 pressed outside the board's own menu: the next press on a card links it to this one.
+    public void Connect(string itemId) => BeginConnect(itemId);
 
     private void BeginConnect(string itemId)
     {
@@ -27,7 +30,7 @@ internal sealed partial class WpfBoardSurface
         RequestOverlay();
     }
 
-    /// A press while connecting: it ends 연결하기 and is not taken as anything else.
+    /// A press while connecting: it ends 연결 and is not taken as anything else.
     private void FinishConnect(MouseButton button, Point world)
     {
         string from = connectFrom!;

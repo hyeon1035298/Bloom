@@ -40,14 +40,31 @@ internal sealed class ImagePromptDoc
 
     public void Save(LabSession s)
     {
+        if (LabStore.Deleted(s)) return; // a field left by the deletion hands over its words after it
         Directory.CreateDirectory(Path.Combine(s.Folder, LabStore.OutputsDir));
         Json.Save(Path.Combine(s.Folder, RelativeFile), this);
     }
 
-    /// Takes the AI's prompts in; the colours and the size stay.
-    public void Take(PromptAnswer answer)
+    /// Takes the AI's prompts in; the colours and the size stay, and a layer the answer gives no place keeps the one it had.
+    /// `asked`: the layers as they were when the AI was asked, so what was changed by hand since stays.
+    public void Take(PromptAnswer answer, IReadOnlyList<PromptLayer>? asked = null)
     {
         OneLine = answer.OneLine;
-        Layers = answer.Layers.ToList();
+        Layers = answer.Layers.Select(l => l.Box is null && l.Prompt.Length > 0 ? l with { Box = Layer(l.Id)?.Box } : l).Select(l => ByHand(l, asked)).ToList();
+    }
+
+    /// The AI's `next` with the words and the place its layer was given by hand since `asked`.
+    private PromptLayer ByHand(PromptLayer next, IReadOnlyList<PromptLayer>? asked)
+    {
+        if (Layer(next.Id) is not { } now || asked?.FirstOrDefault(l => l.Id == next.Id) is not { } then) return next;
+        if (now.Prompt != then.Prompt) next = next with { Prompt = now.Prompt };
+        return now.Box != then.Box ? next with { Box = now.Box } : next;
+    }
+
+    /// Puts `layer` in its slot's place.
+    public void Put(PromptLayer layer)
+    {
+        int at = Layers.FindIndex(l => l.Id == layer.Id);
+        if (at >= 0) Layers[at] = layer;
     }
 }

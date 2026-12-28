@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using Bloom.Clip;
 using Bloom.Core;
 using Bloom.Native;
 
@@ -88,14 +89,22 @@ internal static class Launch
         if (dir is not null) Open(dir);
     }
 
-    /// Text on the clipboard; false when it couldn't be put there (another app kept holding it).
-    public static bool Copy(string text) => Put(text, "clipboard");
+    /// Text on the clipboard; false when it couldn't be put there (another app kept holding it). `secret`: marked to stay
+    /// out of clipboard histories, as what it was made from was.
+    public static bool Copy(string text, bool secret = false) => Put(secret ? ClipMarks.Marked(text) : text, "clipboard");
+
+    /// A file or folder itself on the clipboard, as Explorer puts it there. Its path is not put beside it as text: many
+    /// editors that find both paste the text and leave the file.
+    public static bool CopyFile(string path) => Put(new DataObject(DataFormats.FileDrop, new[] { path }), "clipboard file");
 
     /// The toast after a copy: `done`, or that the clipboard couldn't be had.
     public static string Copied(bool ok, string done) => ok ? done : Tr("클립보드에 복사하지 못했습니다. 다시 시도하세요.", "Could not copy to clipboard. Please try again.");
 
     /// What puts data on the clipboard (to stay after Bloom quits); a test puts in one that fails.
     internal static Action<object> SetClipboard { get; set; } = data => Clipboard.SetDataObject(data, true);
+
+    /// What is on the clipboard, for a text made from it; a test puts in its own.
+    internal static Func<IDataObject?> GetClipboard { get; set; } = Clipboard.GetDataObject;
 
     /// A picture to paste anywhere: the bitmap for every app, plus "PNG" (transparency, browsers, Office) when its file is given.
     public static bool CopyImage(BitmapSource picture, string? png = null) =>
@@ -113,20 +122,50 @@ internal static class Launch
 
     private static bool PutImage(BitmapSource picture, byte[]? png)
     {
-        byte[] dib;
+        DataObject obj;
         try
         {
-            dib = Dib(picture);
+            obj = ImageData(Dib(picture), png);
         }
         catch (Exception e) // too big for one array, a picture WIC can't convert: said as a failed copy, as before
         {
             Log.Error("clipboard image", e);
             return false;
         }
+        return Put(obj, "clipboard image");
+    }
+
+    /// The formats of a saved picture, already prepared on a worker.
+    internal static bool CopyPicture(byte[] dib, byte[] png) => Put(ImageData(dib, png), "clipboard image");
+
+    private static DataObject ImageData(byte[] dib, byte[]? png)
+    {
         var obj = new DataObject();
         obj.SetData(DataFormats.Dib, new MemoryStream(dib, false));
         if (png is not null) obj.SetData("PNG", new MemoryStream(png));
-        return Put(obj, "clipboard image");
+        return obj;
+    }
+
+    /// A PNG file as what is dragged into another app: the file, and the picture for an app that takes no files; the
+    /// file alone when it doesn't read as a picture, null when it is gone. The picture is read from `copy`, the same one on
+    /// a quick drive, as long as that is there: the file's folder is the user's and can be anywhere.
+    public static DataObject? PictureToDrag(string file, string copy)
+    {
+        if (!File.Exists(file)) return null;
+        DataObject obj;
+        try
+        {
+            byte[] png = File.ReadAllBytes(File.Exists(copy) ? copy : file);
+            using var read = new MemoryStream(png);
+            obj = ImageData(Dib(BitmapDecoder.Create(read, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0]), png);
+        }
+        catch (Exception e)
+        {
+            Log.Error("drag image", e);
+            obj = new DataObject();
+        }
+        obj.SetData(DataFormats.FileDrop, new[] { file });
+        return obj;
     }
 
     /// The picture as CF_DIB: a BITMAPINFOHEADER and its 32-bit BGRA rows, bottom-up. Windows makes CF_BITMAP and

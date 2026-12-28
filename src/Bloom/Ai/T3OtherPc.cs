@@ -28,7 +28,7 @@ internal static class T3OtherPc
     {
         var mine = accounts.Where(a => a.Kind is "claude" or "chatgpt" && a.Email?.Trim() is { Length: > 0 })
             .Select(a => (a.Kind, Email: a.Email!.Trim())).ToList();
-        var usable = instances.Where(i => i.Linked is not null && !i.Unavailable && i.Limits.Count > 0).ToList();
+        var usable = instances.Where(i => i.Linked is not null && i.HasCard).ToList();
         var picked = usable.Where(i => i.Kind is "claude" or "chatgpt" && i.Email is not null)
             .GroupBy(i => (i.Kind, Email: i.Email!.ToUpperInvariant()))
             .Where(g => !mine.Exists(m => m.Kind == g.Key.Kind && string.Equals(m.Email, g.Key.Email, StringComparison.OrdinalIgnoreCase)))
@@ -41,7 +41,7 @@ internal static class T3OtherPc
     }
 
     private static UsageAccount Card(T3UsageInstance i) =>
-        new(i.DisplayName is { Length: > 0 } name ? name : DefaultName(i.Kind), i.Plan, i.Limits, i.Checked)
+        new(UsageAccount.SharedLabel(i.DisplayName, i.Email) ?? DefaultName(i.Kind), i.Plan, i.Limits, i.Checked)
         {
             Id = IdPrefix + i.Linked + ":" + i.Id,
             OtherPc = true,

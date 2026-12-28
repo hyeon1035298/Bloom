@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -12,49 +14,47 @@ namespace Bloom.Ui;
 
 internal enum TileMark { None, Pick, Badge, Switch }
 
-/// A picture with a name under it. The mark says how it is chosen.
+/// A picture with a name under it. The mark says how it is chosen: an outline in the accent and a check at the corner.
 internal sealed class PictureTile : Grid
 {
-    private const double Radius = 12;
     /// A line under the name that starts with this shows a drawn check in its place: the font's own is a thin,
     /// lopsided stroke beside the marks drawn on the tiles.
     private const string CheckLead = "✓ ";
 
     private readonly TileMark mark;
-    private readonly bool small;
+    private readonly bool small, switchUnder;
     private readonly int nameLines;
     private readonly string nameText;
     private readonly Grid sceneBox = new();
-    private readonly SmoothBorder line = new() { CornerRadius = new CornerRadius(Radius), IsHitTestVisible = false };
+    private readonly SmoothBorder card = new() { CornerRadius = Radii.Raised };
+    private readonly SmoothBorder line = new() { CornerRadius = Radii.Raised, IsHitTestVisible = false };
     private readonly Grid meta = new();
     private readonly TextBlock name, about;
     private readonly TutorialParts.EvenLines nameSlot, aboutSlot;
     private readonly FrameworkElement aboutCheck;
     private readonly DockPanel aboutLine = new() { LastChildFill = true };
-    private readonly Border linkBox = new() { Visibility = Visibility.Collapsed };
     private readonly Switch? toggle;
     private readonly Grid? disc;
-    private bool on, aboutAccent, dim, off, hover, nameWraps;
+    private bool on, aboutAccent, off, hover, nameWraps;
     private string? aboutText;
     private Action? click;
-    private (string label, Action open)? linkTo;
     private double fittedFor = double.NaN;
 
+    /// `switchUnder`: the switch is at the tile's foot, under the words, which have its whole width (narrow tiles).
     public PictureTile(FrameworkElement scene, double sceneHeight, string name, string? about = null,
-        TileMark mark = TileMark.None, bool on = false, bool small = false, int nameLines = 1)
+        TileMark mark = TileMark.None, bool on = false, bool small = false, int nameLines = 1, bool switchUnder = false)
     {
-        (this.mark, this.on, this.small, this.nameLines, nameText) = (mark, on, small, Math.Max(1, nameLines), name);
-        Scene = scene;
+        (this.mark, this.on, this.small, this.nameLines, this.switchUnder, nameText) = (mark, on, small, Math.Max(1, nameLines), switchUnder, name);
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(sceneHeight) });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         // the card takes the pointer for the whole tile; the scene lies on it, cut to the card's top corners
-        var card = new SmoothBorder { CornerRadius = new CornerRadius(Radius), Background = Theme.P.Card };
         SetRowSpan(card, 2);
         Children.Add(card);
         scene.Height = sceneHeight;
+        var corners = Radii.Top(card.CornerRadius);
         sceneBox.Children.Add(scene);
-        sceneBox.SizeChanged += (_, e) => sceneBox.Clip = SmoothBorder.Shape(new Rect(e.NewSize), new CornerRadius(Radius, Radius, 0, 0));
+        sceneBox.SizeChanged += (_, e) => sceneBox.Clip = SmoothBorder.Shape(new Rect(e.NewSize), corners);
         Children.Add(sceneBox);
 
         this.name = Theme.T(name, small ? 11.5 : 13, Theme.P.Text, Theme.Semi);
@@ -71,7 +71,6 @@ internal sealed class PictureTile : Grid
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
         text.Children.Add(nameSlot);
         text.Children.Add(aboutLine);
-        text.Children.Add(linkBox);
         meta.Margin = small ? new Thickness(9, 6, 8, 7) : new Thickness(11, 8, 10, 9);
         if (small)
         {
@@ -84,7 +83,17 @@ internal sealed class PictureTile : Grid
         if (mark == TileMark.Switch)
         {
             toggle = new Switch(on);
-            SetColumn(toggle, 1);
+            if (switchUnder)
+            {
+                // at the foot of the tile, not right under the words: the switches of a row stand in one line
+                meta.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                meta.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                SetRow(toggle, 1);
+                toggle.LayoutTransform = new ScaleTransform(SwitchScale, SwitchScale);
+                toggle.HorizontalAlignment = HorizontalAlignment.Left;
+                toggle.Margin = new Thickness(0, SwitchGap / SwitchScale, 0, 0);
+            }
+            else SetColumn(toggle, 1);
             meta.Children.Add(toggle);
         }
         SetRow(meta, 1);
@@ -116,8 +125,9 @@ internal sealed class PictureTile : Grid
             Press();
             e.Handled = true;
         };
-        TutorialParts.TabStop(this, new CornerRadius(Radius + 2));
+        TutorialParts.TabStop(this, Radii.Grown(card.CornerRadius, 2));
         TutorialParts.Keys(this, Press);
+        AutomationProperties.SetName(this, name);
         Loaded += (_, _) =>
         {
             Theme.Changed -= Draw;
@@ -127,8 +137,6 @@ internal sealed class PictureTile : Grid
         Unloaded += (_, _) => Theme.Changed -= Draw;
         Draw();
     }
-
-    public FrameworkElement Scene { get; }
 
     public bool On
     {
@@ -179,33 +187,6 @@ internal sealed class PictureTile : Grid
         }
     }
 
-    public (string label, Action open)? Link
-    {
-        get => linkTo;
-        set
-        {
-            linkTo = value;
-            linkBox.Child = null;
-            if (value is { } l)
-            {
-                var link = TutorialParts.Link(l.label, l.open, small ? 10.5 : 11.5);
-                if (link is TextBlock t) TutorialParts.Lines(t, small ? 13 : AboutLine);
-                linkBox.Child = link;
-            }
-            ShowLines();
-        }
-    }
-
-    public bool Dim
-    {
-        get => dim;
-        set
-        {
-            dim = value;
-            Scene.Opacity = value ? 0.4 : 1;
-        }
-    }
-
     public bool Off
     {
         get => off;
@@ -221,6 +202,15 @@ internal sealed class PictureTile : Grid
 
     /// The tile does something when pressed: it has a mark, or a click of its own.
     private bool Takes => !off && (mark != TileMark.None || click is not null);
+
+    /// One of several to pick from is a button for a screen reader, which hears which one is picked (Draw); one that is
+    /// switched says whether it is on.
+    protected override AutomationPeer OnCreateAutomationPeer() => mark switch
+    {
+        TileMark.None => base.OnCreateAutomationPeer(),
+        TileMark.Pick => new InvokeBorder.Peer(this, Press),
+        _ => new InvokeBorder.Peer(this, Press, () => on),
+    };
 
     /// What a click does, by mark: Switch and Badge flip, Pick turns on once, None runs Click.
     internal void Press()
@@ -238,6 +228,7 @@ internal sealed class PictureTile : Grid
                 break;
             default:
                 On = !on;
+                InvokeBorder.Toggled(this, on);
                 Toggled?.Invoke(on);
                 break;
         }
@@ -249,21 +240,21 @@ internal sealed class PictureTile : Grid
         Draw();
     }
 
-    /// Under the name: the link when there is one, else the line; neither where a small tile's name takes both lines.
+    /// A small tile has no room for the description when its name takes both lines.
     private void ShowLines()
     {
-        bool room = !nameWraps;
-        linkBox.Visibility = room && linkTo is not null ? Visibility.Visible : Visibility.Collapsed;
-        aboutLine.Visibility = room && linkTo is null && aboutText is not null ? Visibility.Visible : Visibility.Collapsed;
-        if (toggle is null) return;
+        bool under = aboutText is not null;
+        aboutLine.Visibility = !nameWraps && under ? Visibility.Visible : Visibility.Collapsed;
+        if (toggle is null || switchUnder) return;
         // beside the name and the first line under it, wherever the text ends: tiles of a grid are equally tall and
         // their texts are not, and this way their switches still stand in one line
-        bool under = linkTo is not null || aboutText is not null;
         toggle.VerticalAlignment = under ? VerticalAlignment.Top : VerticalAlignment.Center;
         toggle.Margin = new Thickness(SwitchGap, under ? (NameLine + AboutLine - toggle.Height) / 2 : 0, 0, 0);
     }
 
-    private const double SwitchGap = 8, NameLine = 17, AboutLine = 15;
+    /// From the words to the switch beside or under them, and how small the one under them is.
+    private const double SwitchGap = 8, SwitchScale = .8;
+    private const double NameLine = 17, AboutLine = 15;
 
     private void Refit()
     {
@@ -282,7 +273,7 @@ internal sealed class PictureTile : Grid
         if (!double.IsInfinity(constraint.Width) && !(Math.Abs(fittedFor - constraint.Width) < 0.01))
         {
             fittedFor = constraint.Width;
-            double room = constraint.Width - meta.Margin.Left - meta.Margin.Right - (toggle is null ? 0 : toggle.Width + SwitchGap);
+            double room = constraint.Width - meta.Margin.Left - meta.Margin.Right - (toggle is null || switchUnder ? 0 : toggle.Width + SwitchGap);
             if (small) FitSmallName(room);
             FitAbout(room - (aboutCheck.Visibility == Visibility.Visible ? aboutCheck.Width + aboutCheck.Margin.Right : 0));
             ShowLines();
@@ -323,6 +314,8 @@ internal sealed class PictureTile : Grid
     private void Draw()
     {
         bool lit = on && mark != TileMark.None, pick = mark == TileMark.Pick;
+        card.Background = Theme.P.Card;
+        // a step lighter under the pointer
         // the outline lies over the scene, so the scene keeps the tile's whole width
         line.BorderThickness = new Thickness(lit && pick ? 1.5 : 1);
         line.BorderBrush = lit ? Theme.P.Accent : hover && Takes ? Theme.P.EdgeStrong : Theme.P.CardLine;
@@ -333,6 +326,7 @@ internal sealed class PictureTile : Grid
         Focusable = Takes;
         if (toggle is not null && toggle.On != on) toggle.On = on;
         if (disc is not null) DrawDisc();
+        if (pick) AutomationProperties.SetItemStatus(this, on ? Tr("선택됨", "Selected") : "");
     }
 
     private bool? discOn, discDark;

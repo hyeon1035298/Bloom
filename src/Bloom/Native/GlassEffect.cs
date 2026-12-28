@@ -1,16 +1,15 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Windows.Media;
 
 namespace Bloom.Native;
 
-/// The glass's luminosity layer, as Windows' own acrylic has one: the host backdrop (what is behind the window, blurred)
-/// gets a grey's luminosity mixed in while it keeps its own hue and saturation, so a bright window behind a dark Bloom
-/// window comes out dark (and a dark one behind a light window light) and the words keep reading on it. Made of
-/// Direct2D effects that composition runs itself: Blend (luminosity) of a Flood over the backdrop, the Flood's alpha
-/// being how much of the grey's luminosity goes in.
+/// The frost of the glass (GlassFrost) as an effect on the host backdrop, which is what is behind the window, blurred by
+/// Windows: its colours spread, then its light brought into the frost's range, so that a white window behind a dark Bloom
+/// window comes out dark (and a black one behind a light window light) and the words keep reading on it. Two Direct2D
+/// effects that composition runs itself: a ColorMatrix and over it a GammaTransfer.
 /// Composition only asks an effect description its effect's CLSID, its properties by Direct2D's index and its sources
 /// (IGraphicsEffectD2D1Interop), so the descriptions are small COM objects of our own instead of Win2D's.
 internal static unsafe class GlassEffect
@@ -25,66 +24,65 @@ internal static unsafe class GlassEffect
     private static readonly Guid IID_ICompositionEffectSourceParameterFactory = new("B3D9F276-ABA3-4724-ACF3-D0397464DB1C");
 
     // d2d1effects.h
-    private static readonly Guid CLSID_Blend = new("81C5B77B-13F8-4CDD-AD20-C890547AC65D");
-    private static readonly Guid CLSID_Flood = new("61C23C20-AE69-4D8E-94CF-50078DF638F2");
     private static readonly Guid CLSID_ColorMatrix = new("921F03D6-641C-47DF-852D-B4BB6153AE11");
-
-    /// The foreground's luminosity with the background's hue and saturation. Direct2D calls that 23
-    /// (D2D1_BLEND_MODE_LUMINOSITY), but composition has 22 and 23 the other way round: 22 does it here (a white
-    /// backdrop comes out as the Flood's grey).
-    private const uint Luminosity = 22;
+    private static readonly Guid CLSID_GammaTransfer = new("409444C4-C419-41A0-B0C1-8CD0C0A18E42");
 
     /// The source parameter the backdrop brush is set to (CompositionEffectBrush.SetSourceParameter).
     public const string Backdrop = "Backdrop";
 
-    /// The grey for each theme: near the windows' own ground, whose luminosity replaces the backdrop's.
-    public static Color Grey(bool dark) => dark ? Color.FromRgb(0x1E, 0x1E, 0x20) : Color.FromRgb(0xFC, 0xFC, 0xFC);
+    /// The effect description of `frost` (an IGraphicsEffect, owned by the caller).
+    public static IntPtr Make(GlassFrost frost) => Ranged(Saturated(frost.Saturation), frost);
 
-    /// How much of the grey's luminosity goes in, by the glass transparency (`see`, 0–100; 설정 > 성능 > 유리 투명도).
-    /// The frost is the tint over the glass (DewLook), so the grey is a light touch: the colour behind comes through
-    /// about as in the Dew design (a tenth or more of the light behind), and a higher glass transparency lets more
-    /// through, never less: 0.45 at the default 30, 0.30 at 75, at most 0.55. Enough stays that faint words keep 4.5:1
-    /// over a white or a black window behind.
-    public static float Amount(int see) => Math.Clamp(0.45f - (see - 30) * (0.15f / 45f), 0.30f, 0.55f);
-
-    /// The saturation of what is behind before the grey's luminosity goes in (the Dew design's saturate(160%)): the
-    /// colour that comes through the frost stays colour instead of greying.
-    public const float Saturation = 1.6f;
-
-    /// The effect description for the glass (an IGraphicsEffect, owned by the caller): Blend in luminosity mode of the
-    /// source parameter Backdrop (`saturation` other than 1: through a ColorMatrix that saturates it first) and a Flood
-    /// of `grey` at `amount`.
-    public static IntPtr Make(Color grey, float amount, float saturation = 1)
+    /// The source parameter Backdrop with its colour spread by `s` through a ColorMatrix, as an effect's source.
+    private static IntPtr Saturated(float s)
     {
-        float* color = stackalloc float[] { grey.R / 255f, grey.G / 255f, grey.B / 255f, amount }; // straight alpha
-        IntPtr floodColor = SingleArray(color, 4);
-        IntPtr mode = IntPtr.Zero, param = IntPtr.Zero, flood = IntPtr.Zero, matrix = IntPtr.Zero, alpha = IntPtr.Zero, clamp = IntPtr.Zero;
+        float* m = stackalloc float[20];
+        Saturate(s, m);
+        var properties = new List<IntPtr>(); // until the effect holds them
+        IntPtr source = SourceParameter(Backdrop);
         try
         {
-            mode = UInt32(Luminosity);
-            param = SourceParameter(Backdrop);
-            if (saturation != 1)
-            {
-                float* m = stackalloc float[20];
-                Saturate(saturation, m);
-                matrix = SingleArray(m, 20);
-                alpha = UInt32(1); // D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED
-                clamp = Boolean(true); // the spread colour kept inside 0–1
-                // every property in Direct2D's order (COLOR_MATRIX, ALPHA_MODE, CLAMP_OUTPUT): composition refuses fewer
-                var saturate = new Effect(CLSID_ColorMatrix, [matrix, alpha, clamp], [param]);
-                matrix = alpha = clamp = param = IntPtr.Zero;
-                param = Wrap(saturate, IID_IGraphicsEffectSource);
-            }
-            flood = Wrap(new Effect(CLSID_Flood, [floodColor], []), IID_IGraphicsEffectSource);
-            floodColor = IntPtr.Zero;
-            var blend = new Effect(CLSID_Blend, [mode], [param, flood]); // Blend: 0 the background, 1 the foreground
-            mode = param = flood = IntPtr.Zero;
-            return Wrap(blend, IID_IGraphicsEffect);
+            // every property in Direct2D's order: composition refuses fewer
+            properties.Add(SingleArray(m, 20)); // COLOR_MATRIX
+            properties.Add(UInt32(1)); // ALPHA_MODE: D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED
+            properties.Add(Boolean(true)); // CLAMP_OUTPUT: the spread colour kept inside 0–1
+            var saturate = new Effect(CLSID_ColorMatrix, [.. properties], [source]);
+            properties.Clear();
+            source = IntPtr.Zero;
+            return Wrap(saturate, IID_IGraphicsEffectSource);
         }
         finally
         {
-            foreach (var p in new[] { floodColor, mode, param, flood, matrix, alpha, clamp })
-                if (p != IntPtr.Zero) Marshal.Release(p);
+            foreach (var p in properties) Marshal.Release(p);
+            if (source != IntPtr.Zero) Marshal.Release(source);
+        }
+    }
+
+    /// `source` (taken over) with its light brought into `frost`'s range by a gamma transfer, as an IGraphicsEffect.
+    private static IntPtr Ranged(IntPtr source, GlassFrost frost)
+    {
+        var properties = new List<IntPtr>();
+        try
+        {
+            // amplitude, exponent, offset and whether it is off, for red, green, blue and alpha, then CLAMP_OUTPUT
+            for (int channel = 0; channel < 4; channel++)
+            {
+                bool alpha = channel == 3;
+                properties.Add(Single(alpha ? 1 : frost.White - frost.Black));
+                properties.Add(Single(alpha ? 1 : frost.Bend));
+                properties.Add(Single(alpha ? 0 : frost.Black));
+                properties.Add(Boolean(alpha));
+            }
+            properties.Add(Boolean(true));
+            var range = new Effect(CLSID_GammaTransfer, [.. properties], [source]);
+            properties.Clear();
+            source = IntPtr.Zero;
+            return Wrap(range, IID_IGraphicsEffect);
+        }
+        finally
+        {
+            foreach (var p in properties) Marshal.Release(p);
+            if (source != IntPtr.Zero) Marshal.Release(source);
         }
     }
 
@@ -116,6 +114,14 @@ internal static unsafe class GlassEffect
     {
         IntPtr s = Statics(), made;
         WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, byte, IntPtr*, int>)WinRt.Slot(s, 17))(s, v ? (byte)1 : (byte)0, &made));
+        return QueryAndRelease(made, IID_IPropertyValue);
+    }
+
+    /// PropertyValue.CreateSingle, as its IPropertyValue.
+    private static IntPtr Single(float v)
+    {
+        IntPtr s = Statics(), made;
+        WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, float, IntPtr*, int>)WinRt.Slot(s, 14))(s, v, &made));
         return QueryAndRelease(made, IID_IPropertyValue);
     }
 
@@ -160,8 +166,8 @@ internal static unsafe class GlassEffect
 
     // ── the effect descriptions ─────────────────────────────────────────────────────────────────
 
-    /// One effect: its CLSID, its properties in Direct2D's order (D2D1_BLEND_PROP_MODE, D2D1_FLOOD_PROP_COLOR) and its
-    /// inputs, each pointer held until the description is gone.
+    /// One effect: its CLSID, its properties in Direct2D's order and its inputs, each pointer held until the description
+    /// is gone.
     private sealed class Effect(Guid id, IntPtr[] properties, IntPtr[] sources)
     {
         public readonly Guid Id = id;
@@ -204,11 +210,9 @@ internal static unsafe class GlassEffect
             }
             IntPtr* unknown = Table(3);
             IntPtr* inspectable = Table(6);
-            inspectable[3] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint*, Guid**, int>)&GetIids;
-            inspectable[4] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)&GetRuntimeClassName;
-            inspectable[5] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, int*, int>)&GetTrustLevel;
+            OwnInspectable.Fill(inspectable);
             IntPtr* effect = Table(8);
-            for (int i = 3; i < 6; i++) effect[i] = inspectable[i];
+            OwnInspectable.Fill(effect);
             effect[6] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)&GetName;
             effect[7] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)&PutName;
             IntPtr* d2d = Table(9);
@@ -236,31 +240,6 @@ internal static unsafe class GlassEffect
         protected override object CreateObject(IntPtr externalComObject, CreateObjectFlags flags) => throw new NotSupportedException();
 
         protected override void ReleaseObjects(IEnumerable objects) => throw new NotSupportedException();
-    }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static int GetIids(IntPtr self, uint* count, Guid** iids)
-    {
-        if (count == null || iids == null) return E_POINTER;
-        *count = 0;
-        *iids = null;
-        return S_OK;
-    }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static int GetRuntimeClassName(IntPtr self, IntPtr* name)
-    {
-        if (name == null) return E_POINTER;
-        *name = IntPtr.Zero; // the empty string
-        return S_OK;
-    }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static int GetTrustLevel(IntPtr self, int* level)
-    {
-        if (level == null) return E_POINTER;
-        *level = 0; // BaseTrust
-        return S_OK;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]

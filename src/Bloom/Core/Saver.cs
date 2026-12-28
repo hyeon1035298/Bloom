@@ -23,7 +23,9 @@ internal sealed class Saver : IDisposable
     private bool pending, disposed;
     private int failures; // writes failed in a row
 
-    /// For stores that already synchronize access to their data: a write that reports nothing is not tried again.
+    internal bool Pending { get { lock (stateGate) return pending; } }
+
+    /// For stores that already synchronize access to their data: an exception leaves the write pending.
     public Saver(Action save, int delayMs = 400) : this(() => Done(save), null, delayMs) { }
 
     /// For stores that already synchronize access to their data (clipboard, query memory, app names): `save` says
@@ -42,15 +44,23 @@ internal sealed class Saver : IDisposable
     /// Call while loading the store on its owning UI thread. Only the immutable JSON goes to a worker.
     public static Saver ForJson<T>(string file, Func<T> value, int delayMs = 400) => new(() =>
     {
-        byte[] snapshot = JsonSerializer.SerializeToUtf8Bytes(value(), Json.Options);
-        return () => Json.TrySaveBytes(file, snapshot) || Json.IsBlocked(file); // a blocked file waits for a new Load, not a retry
+        try
+        {
+            byte[] snapshot = JsonSerializer.SerializeToUtf8Bytes(value(), Json.Options);
+            return () => Json.TrySaveBytes(file, snapshot) || Json.IsBlocked(file); // a blocked file waits for a new Load, not a retry
+        }
+        catch (Exception e)
+        {
+            Json.WriteFailed(file, e);
+            return static () => false;
+        }
     }, Dispatcher.CurrentDispatcher, delayMs);
 
     /// For data a UI holds itself (a document's text): `prepare` runs on this thread's dispatcher and takes the snapshot,
     /// the write it hands back runs on a worker (on the caller's thread for Flush).
     public static Saver ForUi(Func<Action> prepare, int delayMs) => new(() => Done(prepare()), Dispatcher.CurrentDispatcher, delayMs);
 
-    /// A write that reports nothing: what it throws is logged and not tried again.
+    /// A write that reports nothing succeeds when it returns.
     private static Func<bool> Done(Action write) => () =>
     {
         write();
@@ -118,6 +128,7 @@ internal sealed class Saver : IDisposable
         catch (Exception e)
         {
             Log.Error("saver snapshot", e);
+            lock (stateGate) Settle(version, written: false);
         }
     }
 
@@ -127,7 +138,7 @@ internal sealed class Saver : IDisposable
         {
             lock (stateGate)
                 if (disposed || !pending || version != revision) return;
-            bool written = true;
+            bool written = false;
             try
             {
                 written = commit();

@@ -81,33 +81,30 @@ internal sealed class DocWindow : Window
         shown = file.Read();
         pane = NewPane(shown);
 
-        // head: the document's glyph (the full path on it) and name, 보기 / 편집, its folder, minimize, maximize, close
+        // The name remains a draggable caption. Show the full path on the folder button.
         var buttons = new StackPanel();
         buttons.Children.Add(modeSlot);
         WindowChrome.SetIsHitTestVisibleInChrome(modeSlot, true);
-        buttons.Children.Add(GlassFrame.HeadButton(G.Folder, Tr("폴더에서 보기", "Show in folder"), () => Launch.Reveal(FilePath)));
+        buttons.Children.Add(GlassFrame.HeadButton(G.Folder, Tr("폴더에서 보기", "Show in folder") + Environment.NewLine + path, () => Launch.Reveal(FilePath)));
         var windowButtons = new WindowButtons(this, ToggleMaximize);
         snap = new SnapMaxButton(this, () => windowButtons.Zoom, ToggleMaximize, windowButtons.ZoomHover);
         buttons.Children.Add(windowButtons);
-        var head = GlassFrame.Head(G.Page, name, buttons, out var title);
-        // the name stays the caption (dragged, snapped, double-clicked like any title bar); the glyph tells the path
-        var mark = ((Panel)title).Children[0];
-        ((FrameworkElement)mark).ToolTip = path;
-        WindowChrome.SetIsHitTestVisibleInChrome(mark, true);
+        var head = GlassFrame.Head(G.Page, name, buttons, out _);
 
         // the body: the bar for another program's change, the text, the line saying how it is kept
         body = new Grid();
         body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        barText = Theme.T("", 12.5, Theme.P.Text, Theme.Medium);
+        body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
+        barText = Theme.T("", 14, Theme.P.Text);
+        barText.TextWrapping = TextWrapping.Wrap;
         barText.VerticalAlignment = VerticalAlignment.Center;
         reloadButton = ToolUi.TextButton(Tr("다시 읽기", "Reload"), Reload);
         reloadButton.Margin = new Thickness(10, 0, 0, 0);
         var mine = ToolUi.TextButton(Tr("고친 내용 저장", "Save my edits"), SaveMine);
-        mine.Margin = new Thickness(6, 0, 0, 0);
+        mine.Margin = new Thickness(ActionButton.Gap, 0, 0, 0);
         var barRow = new DockPanel();
-        var warn = Theme.Glyph(G.Warning, 13, Theme.P.Accent);
+        var warn = Theme.Glyph(G.Warning, 16, Theme.P.Warn);
         warn.Margin = new Thickness(0, 0, 8, 0);
         warn.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(warn, Dock.Left);
@@ -118,20 +115,28 @@ internal sealed class DocWindow : Window
         DockPanel.SetDock(barButtons, Dock.Right);
         barRow.Children.Add(barButtons);
         barRow.Children.Add(barText);
+        // A narrow document shows the actions under the warning, not over the message.
+        barRow.SizeChanged += (_, e) =>
+        {
+            bool narrow = e.NewSize.Width < 460;
+            DockPanel.SetDock(barButtons, narrow ? Dock.Bottom : Dock.Right);
+            barButtons.HorizontalAlignment = HorizontalAlignment.Right;
+            barButtons.Margin = narrow ? new Thickness(0, 8, 0, 0) : default;
+        };
         bar = new SmoothBorder
         {
             Child = barRow,
-            Background = Theme.P.Card,
-            BorderBrush = Theme.P.CardLine,
-            BorderThickness = new Thickness(1),
-            Role = () => Radii.Card(9),
-            Padding = new Thickness(12, 7, 8, 7),
+            Background = Theme.P.Raised,
+            MinHeight = 60,
+            Role = () => Radii.Raised,
+            Padding = new Thickness(12, 8, 12, 8),
             Margin = new Thickness(10, 8, 10, 2),
             Visibility = Visibility.Collapsed,
         };
         body.Children.Add(bar);
-        status = Theme.T("", 11.5, Theme.P.TextFaint);
-        status.Margin = new Thickness(14, 2, 14, 8);
+        status = Theme.T("", 12.5, Theme.P.TextFaint);
+        status.VerticalAlignment = VerticalAlignment.Center;
+        status.Margin = new Thickness(FootInset, 0, FootInset, 0);
         Grid.SetRow(status, 2);
         body.Children.Add(status);
         Put(pane);
@@ -250,6 +255,7 @@ internal sealed class DocWindow : Window
     private MdPane NewPane(DocText t)
     {
         var p = new MdPane(t.Text, !t.Large, Path.GetDirectoryName(FilePath), t.ReadOnly is not null, true) { OpenLink = Follow };
+        p.Margin = new Thickness(0, 6, 0, 0);
         p.Edited += Typed;
         return p;
     }
@@ -303,11 +309,13 @@ internal sealed class DocWindow : Window
                 Ask("gone");
                 break;
             case DocSaved.Busy:
-                status.Text = Tr("저장 못 함 · 다른 프로그램이 파일을 쓰는 중 · 곧 다시 저장", "Could not save · File is in use by another program · Retrying soon");
+                status.Visibility = Visibility.Visible;
+                status.Text = Tr("저장하지 못했습니다. 다른 프로그램이 파일을 쓰는 중이라 곧 다시 저장합니다", "Could not save. Another program is using the file, retrying soon");
                 saver.Touch();
                 break;
             default:
-                status.Text = Tr("저장 못 함", "Could not save") + " · " + reason;
+                status.Visibility = Visibility.Visible;
+                status.Text = Tr("저장 못 함", "Could not save") + ", " + reason;
                 break;
         }
     }
@@ -397,10 +405,11 @@ internal sealed class DocWindow : Window
         barFor = why;
         paused = why.Length > 0;
         bar.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+        status.Visibility = paused && shown.ReadOnly is null ? Visibility.Hidden : Visibility.Visible;
         reloadButton.Visibility = why == "changed" ? Visibility.Visible : Visibility.Collapsed;
         barText.Text = why == "gone"
-            ? Tr("파일이 삭제되었거나 이동됨 · 글은 여기에 그대로 있음", "File was deleted or moved · Your text is still here")
-            : Tr("다른 프로그램이 이 파일을 바꿈", "Modified by another program");
+            ? Tr("파일이 삭제되었거나 이동되었습니다. 글은 여기에 그대로 있습니다", "File was deleted or moved. Your text is still here")
+            : Tr("다른 앱이 이 파일을 바꿨습니다", "Another app changed this file");
         barText.ToolTip = barText.Text;
     }
 
@@ -409,11 +418,11 @@ internal sealed class DocWindow : Window
     {
         if (shown.ReadOnly is { } why)
         {
-            status.Text = Tr("보기 전용", "Read-only") + " · " + why;
+            status.Text = Tr("보기 전용", "Read-only") + ", " + why;
             return;
         }
         DateTime when = at ?? (File.Exists(FilePath) ? File.GetLastWriteTime(FilePath) : DateTime.Now);
-        status.Text = Tr($"자동 저장 · {ToolUi.Ago(when)}", $"Auto-saved · {ToolUi.Ago(when)}");
+        status.Text = Tr($"자동 저장, {ToolUi.Ago(when)}", $"Auto-saved, {ToolUi.Ago(when)}");
     }
 
     /// Closing: what waits is written; what can't be (the bar asks, the file is held, no permission) is asked about.
@@ -473,7 +482,14 @@ internal sealed class DocWindow : Window
 
     // ── the window ──────────────────────────────────────────────────────────────────────────────
 
-    private void Paint() => GlassFrame.Paint(this, frame);
+    private void Paint()
+    {
+        GlassFrame.Paint(this, frame);
+        pane.RefreshEdges();
+    }
+
+    /// The foot's line in from the window's sides.
+    private const double FootInset = 14;
 
     private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 

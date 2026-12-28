@@ -13,6 +13,9 @@ internal enum TasteSource
 /// The names the source kinds are kept under in LabSession.Options.
 internal static class TasteSources
 {
+    /// The options a session keeps its source's kind and its address under.
+    public const string OptionKey = "source", AddressKey = "address";
+
     public static string Key(this TasteSource source) => source switch
     {
         TasteSource.Url => "url",

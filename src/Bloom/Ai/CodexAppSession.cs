@@ -41,7 +41,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
     private IChatSession? fallback;
     private readonly Dictionary<long, TaskCompletionSource<JsonElement>> calls = new();
     private long nextCall, turn;
-    private string? threadId, turnId, sessionId, turnError;
+    private string? threadId, turnId, finishedTurnId, sessionId, turnError;
     private bool busy, ending, disposed, stopped, interruptLater, launching, wroteText, statusSinceText;
     private bool opening, lost; // the start may still fall back; the process ended meanwhile (nothing told: the fallback takes over)
     private bool revoked; // the account's sign-in changed under the current process: it is being ended
@@ -52,6 +52,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
     private PendingToolAsks? asks;
     private JsonElement? usage; // the turn's token counts, as last reported
     private readonly HashSet<string> streamed = new(); // the turn's agent messages that came as deltas
+    private HashSet<string> items = new(), previousItems = new();
     private readonly CitationFilter citations = new();
     private Timer? interruptWatch;
     private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -117,8 +118,9 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         var tools = CodexSession.PcTools?.Invoke();
         var reader = CodexSession.PrepareMcp?.Invoke();
         var relay = reader is null ? null : CodexSession.Relay?.Invoke();
-        var plan = new Plan(Settings.Current.CodexPath, WorkDir ?? Path.Combine(Paths.Local, "ai"), AiModels.GptSlug(Model) ?? GptCatalog.DefaultSlug(),
-            AiModels.Fit(Model, Effort), CodexSession.Instructions(tools?.hint, Settings.Current.AiTitles), tools, relay, reader, resume);
+        var account = AiAccounts.Of("chatgpt", AccountHome);
+        var plan = new Plan(Settings.Current.CodexPath, WorkDir ?? Path.Combine(Paths.Local, "ai"), AiModels.GptSlug(Model) ?? GptCatalog.DefaultSlug(account),
+            AiModels.Fit(Model, Effort, account), CodexSession.Instructions(tools?.hint, Settings.Current.AiTitles), tools, relay, reader, resume);
         lock (gate) planned = plan;
         return Task.Run(async () =>
         {
@@ -240,6 +242,9 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
                 if (disposed || cancellation.IsCancellationRequested) throw new OperationCanceledException(cancellation);
                 if (lost || (revoked |= claimed.Ended) || !ReferenceEquals(pipe, p)) throw new IOException("codex app-server ended");
                 threadId = id;
+                finishedTurnId = null;
+                items.Clear();
+                previousItems.Clear();
                 sessionId = plan.Resume; // a new thread is told with its first turn (SessionStarted), as `codex exec` did
                 opening = false; // from here its end is the chat's to hear (Exited)
             }
@@ -512,7 +517,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
             TaskCompletionSource<JsonElement>? done = null;
             lock (gate)
             {
-                if (hasId && id.TryGetInt64(out long n) && ReferenceEquals(pipe, p)) calls.Remove(n, out done);
+                if (hasId && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out long n) && ReferenceEquals(pipe, p)) calls.Remove(n, out done);
             }
             if (done is null) return;
             if (r.TryGetProperty("error", out var error)) done.TrySetException(new InvalidOperationException(Str(error, "message") is { Length: > 0 } m ? m : error.GetRawText()));
@@ -543,12 +548,15 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         switch (method)
         {
             case "turn/started":
-                if (busy && turnId is null && n.TryGetProperty("turn", out var started)) Begun(Str(started, "id"));
+                if (busy && turnId is null && n.TryGetProperty("turn", out var started) && Str(started, "id") is { Length: > 0 } id && id != finishedTurnId)
+                    Begun(id);
                 break;
             case "item/agentMessage/delta":
                 if (!busy || !SameTurn(n)) break;
                 string item = Str(n, "itemId");
+                if (!OwnsItem(n, item)) break;
                 string text = Str(n, "delta");
+                if (text.Length == 0) break; // a keep-alive must not hide the whole message at item/completed
                 if (streamed.Add(item))
                 {
                     citations.Reset();
@@ -562,7 +570,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
                 TextDelta?.Invoke(text);
                 break;
             case "item/started":
-                if (!busy || !SameTurn(n) || !n.TryGetProperty("item", out var it)) break;
+                if (!busy || !SameTurn(n) || !n.TryGetProperty("item", out var it) || !OwnsItem(n, Str(it, "id"))) break;
                 string? status = Str(it, "type") switch
                 {
                     "reasoning" => Tr("생각하는 중…", "Thinking…"),
@@ -579,7 +587,8 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
                 break;
             case "item/completed":
                 // a message that came whole, without deltas
-                if (busy && SameTurn(n) && n.TryGetProperty("item", out var done) && Str(done, "type") == "agentMessage" && !streamed.Contains(Str(done, "id"))
+                if (busy && SameTurn(n) && n.TryGetProperty("item", out var done) && OwnsItem(n, Str(done, "id"))
+                    && Str(done, "type") == "agentMessage" && !streamed.Contains(Str(done, "id"))
                     && CodexSession.Clean(Str(done, "text")) is { Length: > 0 } whole)
                 {
                     streamed.Add(Str(done, "id"));
@@ -590,7 +599,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
                 }
                 break;
             case "mcpServer/startupStatus/updated":
-                if (Str(n, "status") == "failed") Log.Write($"codex app-server: MCP server {Str(n, "name")} failed: {Str(n, "error")}");
+                if (Str(n, "status") == "failed") Log.Write("codex app-server: MCP server failed");
                 break;
             case "thread/tokenUsage/updated":
                 if (busy && SameTurn(n) && n.TryGetProperty("tokenUsage", out var tokens) && tokens.TryGetProperty("last", out var last)) usage = last.Clone();
@@ -601,7 +610,11 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
                     turnError = Describe(err);
                 break;
             case "turn/completed":
-                if (!busy || !n.TryGetProperty("turn", out var ended) || (turnId is not null && Str(ended, "id") != turnId)) break;
+                if (!busy || !SameTurn(n)) break;
+                n.TryGetProperty("turn", out var ended);
+                string completedId = Str(ended, "id");
+                if (completedId.Length > 0 ? !SameTurn(completedId) : Str(n, "threadId") != threadId) break;
+                finishedTurnId = completedId.Length > 0 ? completedId : turnId;
                 Announce();
                 busy = false;
                 lastUsed = DateTime.UtcNow;
@@ -620,7 +633,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
                         TurnEnded?.Invoke(false, AiErrors.Stopped);
                         break;
                     default:
-                        string? why = ended.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.Object ? Describe(e) : null;
+                        string? why = ended.ValueKind == JsonValueKind.Object && ended.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.Object ? Describe(e) : null;
                         TurnEnded?.Invoke(false, why ?? turnError ?? Tr("Codex 오류", "Codex error"));
                         break;
                 }
@@ -629,7 +642,20 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         }
     }
 
-    private bool SameTurn(JsonElement n) => turnId is null || Str(n, "turnId") is not { Length: > 0 } t || t == turnId;
+    // While turn/start is still in flight, a late notification for the last turn is not an acknowledgement of this one.
+    private bool SameTurn(JsonElement n) => SameTurn(Str(n, "turnId"));
+
+    private bool SameTurn(string id) => id.Length == 0 || (turnId is null ? id != finishedTurnId : id == turnId);
+
+    // The first delta can beat the start reply. An absent turn id alone is not evidence of a stale
+    // message, but an item already seen in the preceding turn is, unless explicitly reassigned.
+    private bool OwnsItem(JsonElement n, string id)
+    {
+        if (id.Length == 0 || items.Contains(id)) return true;
+        if (Str(n, "turnId").Length == 0 && previousItems.Contains(id)) return false;
+        items.Add(id);
+        return true;
+    }
 
     /// A TurnError in words AiErrors.Friendly knows (a usage limit, a sign-in), its details under it.
     internal static string Describe(JsonElement error)
@@ -688,6 +714,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         content.Add(new JsonObject { ["type"] = "text", ["text"] = text });
         long version;
         Task<JsonElement> call;
+        CancellationTokenSource start;
         lock (gate)
         {
             if (!Alive || busy || disposed || threadId is null) return false;
@@ -696,6 +723,8 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
             turnId = turnError = null;
             usage = null;
             streamed.Clear();
+            (previousItems, items) = (items, previousItems);
+            items.Clear();
             lastUsed = DateTime.UtcNow;
             version = ++turn;
             asks = new PendingToolAsks(id => ToolAskWithdrawn?.Invoke(id));
@@ -703,9 +732,11 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
             // Older resumes can restore a saved paid tier even after thread/resume's reset. Clear it on every turn.
             if (PerTurnSpeed) parameters["serviceTierForTurn"] = FastMode ? "priority" : "default";
             else parameters["serviceTier"] = null;
-            call = Call("turn/start", parameters, CancellationToken.None);
+            start = new CancellationTokenSource(StartTimeout);
+            call = Call("turn/start", parameters, start.Token);
             if (call.IsFaulted)
             {
+                start.Dispose();
                 busy = false;
                 asks.Dispose();
                 asks = null;
@@ -714,19 +745,33 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         }
         _ = call.ContinueWith(c =>
         {
+            start.Dispose();
+            AppServerPipe? stalled;
             lock (gate)
             {
                 if (turn != version || !busy) return;
-                if (c.IsCompletedSuccessfully)
+                // The notification may beat (or replace) the RPC reply. Only the acknowledgement is timed,
+                // never the turn itself. Don't reuse a server that might already be working on the prompt.
+                if (turnId is not null) return;
+                if (c.IsCompletedSuccessfully && c.Result.ValueKind == JsonValueKind.Object &&
+                    c.Result.TryGetProperty("turn", out var t) && Str(t, "id") is { Length: > 0 } id && id != finishedTurnId)
                 {
-                    if (turnId is null) Begun(c.Result.TryGetProperty("turn", out var t) ? Str(t, "id") : "");
+                    Begun(id);
                     return;
                 }
-                busy = false;
-                asks?.Dispose();
-                asks = null;
-                TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : c.Exception?.InnerException?.Message ?? AiErrors.CodexNoAnswer);
+                if (c.IsFaulted)
+                {
+                    busy = false;
+                    asks?.Dispose();
+                    asks = null;
+                    TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : c.Exception?.InnerException?.Message ?? AiErrors.CodexNoAnswer);
+                    return;
+                }
+                turnError = AiErrors.CodexNoAnswer;
+                ending = true;
+                stalled = pipe;
             }
+            stalled?.Kill(); // the reader ends the turn exactly once
         }, TaskScheduler.Default);
         return true;
     }
@@ -758,7 +803,7 @@ internal sealed class CodexAppSession : IChatSession, IAsksInChat
         lock (gate)
         {
             asks?.Dispose();
-            if (!busy || ending) return;
+            if (!busy || ending || stopped) return;
             stopped = true;
             if (turnId is null) interruptLater = true;
             else SendInterrupt();

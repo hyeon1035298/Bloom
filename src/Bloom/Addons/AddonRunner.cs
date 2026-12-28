@@ -66,6 +66,9 @@ internal sealed class AddonRunner : IDisposable
     /// How many processes this runner started (the tests count them).
     public int Spawns { get; private set; }
 
+    /// When Start last began a run (UTC): a state file the host wrote before it belongs to an earlier run.
+    public DateTime StartedUtc { get; private set; }
+
     public bool Running
     {
         get
@@ -84,11 +87,13 @@ internal sealed class AddonRunner : IDisposable
     }
 
     /// The host's arguments after `--serve`: this Bloom's process id, its exe (for the host to open it) and its local
-    /// data folder (the add-on's data folder is under it, also for a dev copy's own).
-    public static List<string> Arguments(int bloomPid, string bloomExe, string bloomLocal, bool resetSafeMode)
+    /// data folder (the add-on's data folder is under it, also for a dev copy's own). `standIn`: the host may put up its
+    /// own taskbar where it cannot go into explorer.
+    public static List<string> Arguments(int bloomPid, string bloomExe, string bloomLocal, bool resetSafeMode, bool standIn = false)
     {
         var a = new List<string> { AddonProtocol.ServeArg, bloomPid.ToString(System.Globalization.CultureInfo.InvariantCulture), AddonProtocol.BloomArg, bloomExe, AddonProtocol.BloomLocalArg, bloomLocal };
         if (resetSafeMode) a.Add(AddonProtocol.ResetSafeModeArg);
+        if (standIn) a.Add(AddonProtocol.StandInArg);
         return a;
     }
 
@@ -106,6 +111,7 @@ internal sealed class AddonRunner : IDisposable
             failures = 0;
             GaveUp = false;
             LastExit = null;
+            StartedUtc = DateTime.UtcNow;
             // a Stop of an earlier run may still be set while some process holds the event open: the new host would end at once
             using (var ev = new EventWaitHandle(false, EventResetMode.ManualReset, stopEvent)) ev.Reset();
             return Spawn(resetSafeMode);
@@ -116,9 +122,12 @@ internal sealed class AddonRunner : IDisposable
     {
         try
         {
-            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)! };
+            string folder = Path.GetDirectoryName(exe)!;
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder };
             foreach (string a in lead) psi.ArgumentList.Add(a);
-            foreach (string a in Arguments(Environment.ProcessId, Environment.ProcessPath ?? "", Paths.Local, resetSafeMode)) psi.ArgumentList.Add(a);
+            // only to a host that ships the taskbar: an older one ends with an error on an argument it does not know
+            bool standIn = File.Exists(Path.Combine(folder, AddonProtocol.StandInExe));
+            foreach (string a in Arguments(Environment.ProcessId, Environment.ProcessPath ?? "", Paths.Local, resetSafeMode, standIn)) psi.ArgumentList.Add(a);
             // under the shell, so Task Manager shows the host as a program of its own and not inside Bloom's memory and CPU
             var p = ShellChild.Start(exe, psi.ArgumentList, psi.WorkingDirectory) ?? Ai.ChildProcess.Spawn(psi) ?? throw new InvalidOperationException("not started");
             Spawns++;

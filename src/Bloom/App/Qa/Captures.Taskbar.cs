@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -28,7 +29,8 @@ internal static partial class Captures
             foreach (var (name, status) in new[]
             {
                 ("symbols", new AddonStatus(AddonState.Starting, 42)), ("running", new AddonStatus(AddonState.Running)), ("safe-mode", new AddonStatus(AddonState.SafeMode)),
-                ("ported", new AddonStatus(AddonState.Running, -1, RunningNote.Ported)), ("pdb-missing", new AddonStatus(AddonState.PdbMissing)),
+                ("ported", new AddonStatus(AddonState.Running, -1, RunningNote.Ported)), ("stand-in", new AddonStatus(AddonState.Running, -1, RunningNote.StandIn)),
+                ("pdb-missing", new AddonStatus(AddonState.PdbMissing)),
                 ("port-crashed", new AddonStatus(AddonState.PortCrashed)),
             })
             {
@@ -52,7 +54,8 @@ internal static partial class Captures
     }
 
     /// `--qa-set addons`: 설정 > 애드온 for the catalog's add-ons besides the taskbar one and the ones in this dev copy's
-    /// user-addons folder, as a dev copy shows them, then with the statuses a real host reports drawn in their place.
+    /// user-addons folder, as a dev copy shows them, then with the statuses a real host reports drawn in their place, and
+    /// with downloads on their way.
     private static async Task AddonScreens(Host host, Launcher w, string dir)
     {
         string l = Lang.Code;
@@ -63,13 +66,33 @@ internal static partial class Captures
         foreach (string theme in new[] { "light", "dark" })
         {
             Theme.Apply(theme);
-            foreach (var (name, status) in new (string, AddonStatus?)[] { ("dev", null), ("running", new AddonStatus(AddonState.Running)), ("windhawk", new AddonStatus(AddonState.Windhawk)), ("stopped", new AddonStatus(AddonState.Stopped)) })
+            foreach (var (name, status) in new (string, AddonStatus?)[] { ("dev", null), ("running", new AddonStatus(AddonState.Running)), ("windhawk", new AddonStatus(AddonState.Windhawk)), ("stopped", new AddonStatus(AddonState.Stopped)),
+                         ("host-failed", new AddonStatus(AddonState.Stopped, HostMessage: "the server stopped: the address is in use")) })
             {
                 foreach (var a in list) a.QaStatus = status;
                 await TaskbarShot(sw, Path.Combine(dir, $"{l}-{theme}-addons-{name}.png"));
             }
+            foreach (var a in list) a.QaStatus = null;
+            await AddonFetchShots(sw, list, Path.Combine(dir, $"{l}-{theme}-addons"));
         }
-        foreach (var a in list) a.QaStatus = null;
         sw.Close();
+    }
+
+    /// The downloads, none of them real: one that began, one part of the way, one that failed; the page of the second; and
+    /// what the button over the list found.
+    private static async Task AddonFetchShots(SettingsWindow sw, List<Addon> list, string name)
+    {
+        if (list.Count < 3) return;
+        list[0].Fetch.Begin();
+        list[1].Fetch.Begin();
+        list[1].Fetch.Report(1_730_000, 4_120_000);
+        list[2].Fetch.Begin();
+        list[2].Fetch.End(AddonFailure.Network);
+        await TaskbarShot(sw, $"{name}-fetching.png");
+        await TaskbarShot(sw, $"{name}-page-fetching.png", SettingsView.AddonPageKey(list[1].Id));
+        foreach (var a in list.Take(3)) a.Fetch.End(null);
+        sw.ViewForQa.AddonFoundForQa(SettingsView.AddonCheckText([new(Tr("커피", "Coffee"), "0.1.9", "0.1.10", null, false), new(Tr("메모리 정리", "Memory Clean"), "0.4.0", "0.4.0", "0.4.1", true)], true));
+        await TaskbarShot(sw, $"{name}-found.png");
+        sw.ViewForQa.AddonFoundForQa(null);
     }
 }

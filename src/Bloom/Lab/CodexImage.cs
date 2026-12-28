@@ -16,7 +16,7 @@ namespace Bloom.Lab;
 /// (`generated_images`), which Bloom never reads, so the run is told to copy the finished PNG into its own working folder
 /// and that folder is the only place its sandbox may write (workspace-write, no extra folders). Bloom then finds the file
 /// there. The run keeps Codex's own instructions and shell tool (the copy is a shell command), so unlike LabAi's answers it
-/// is not a no-tools call; one at a time. Like LabAi's calls it has no time limit (중지 ends it), and with a step 실험 채팅
+/// is not a no-tools call; one at a time. Like LabAi's calls it has no time limit (정지 ends it), and with a step 작업 기록
 /// shows what it is doing.
 internal static class CodexImage
 {
@@ -27,7 +27,7 @@ internal static class CodexImage
     public static bool Available => !Demo.On && CodexSession.FindCli(Settings.Current.CodexPath) is not null && AiAccounts.SignedIn(AiAccounts.Chat("chatgpt"));
 
     /// → (the new PNG in `outDir`, null) or (null, error); (null, null) when cancelled. `reference`: a picture the new one
-    /// should follow, or null. `step`: the 실험 채팅 step the run shows in (it ends with the run).
+    /// should follow, or null. `step`: the 작업 기록 step the run shows in (it ends with the run).
     public static async Task<(string? png, string? error)> Generate(string prompt, string? reference, string outDir, CancellationToken ct, LabStep? step = null)
     {
         string? png = null, error = null;
@@ -72,7 +72,7 @@ internal static class CodexImage
             if (Find(outDir, name, before) is { } png) return (png, null);
             var (answer, failure) = OneShot.CodexResult(output);
             if (failure is not null) return (null, AiErrors.Friendly(failure, true));
-            if (code != 0) return (null, OneShot.Tail(error, "", Tr("Codex 응답 실패 · 다시 시도하세요", "Codex response failed · Please try again"), true));
+            if (code != 0) return (null, OneShot.Tail(error, "", Tr("Codex가 응답하지 못했습니다. 다시 시도하세요", "Codex failed to respond. Try again"), true));
             return (null, Tr("ChatGPT가 이미지를 만들지 못했습니다. 다시 시도하세요.", "ChatGPT did not make a picture. Please try again.") + (answer is { Length: > 0 } ? "\n\n" + AiErrors.Head(answer.Trim(), AiErrors.ShownChars) : ""));
         }
         finally

@@ -42,6 +42,7 @@ Keep prompts sent to AI unchanged. Apply this voice to authored demo responses a
 | Calculator | 계산기 | Calculator | 電卓 | 计算器 |
 | Calendar | 캘린더 | Calendar | カレンダー | 日历 |
 | Timer | 타이머 | Timer | タイマー | 计时器 |
+| Gauge (how full something is) | 게이지 | Gauge | ゲージ | 进度条 |
 | Reminder | 알림 | Reminder | リマインダー | 提醒 |
 | Clipboard history | 클립보드 기록 | Clipboard history | クリップボード履歴 | 剪贴板历史 |
 | Color picker | 컬러 피커 | Color picker | カラーピッカー | 取色器 |

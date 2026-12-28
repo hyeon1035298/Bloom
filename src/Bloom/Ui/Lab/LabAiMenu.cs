@@ -7,19 +7,12 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// The lists a lab session's AI is picked from, for the start panel's chips (LabAiChips) and the chips of the composer
-/// under a result: the models and the thinking levels. A pick hands the new LabAiChoice back; the caller keeps it.
+/// The lists a lab session's AI is picked from, for the AI line of the right column (StudioAiField) and the ask line's
+/// chip: the models and the thinking levels. A pick hands the new LabAiChoice back; the caller keeps it.
 internal static class LabAiMenu
 {
     /// The level the session asks at: its own, else the lab's default level as near as the model takes it.
     public static string Level(LabAiChoice ai) => ai.Effort ?? AiModels.Fit(ai.Model, LabAiChoice.Level);
-
-    /// "생각 high" on the start panel's level chip.
-    public static string LevelLabel(LabAiChoice ai)
-    {
-        string name = AiModels.EffortName(Level(ai));
-        return Tr($"생각 {name}", $"Thinking {name}");
-    }
 
     /// `ai` on `model`: the side follows the model, the level stays as near as the model takes it.
     public static LabAiChoice With(LabAiChoice ai, string model) =>
@@ -38,6 +31,20 @@ internal static class LabAiMenu
             items.Add(PickerItem.Section(ChatSides.KindName(group.Key)));
             items.AddRange(group.Select(Item));
         }
+        return items;
+    }
+
+    /// One list for both: the model's levels, then the models (Models).
+    public static List<PickerItem> ModelsAndLevels(LabAiChoice ai, bool everySide, Action<LabAiChoice> pick)
+    {
+        var items = new List<PickerItem>();
+        if (AiModels.HasEffort(AiModels.Normalize(ai.Model)))
+        {
+            items.Add(PickerItem.Section(Tr("생각 수준", "Thinking level")));
+            items.AddRange(Levels(ai, pick));
+        }
+        if (!everySide) items.Add(PickerItem.Section(Tr("모델", "Model")));
+        items.AddRange(Models(ai, everySide, pick));
         return items;
     }
 

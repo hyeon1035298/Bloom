@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -13,29 +14,31 @@ namespace Bloom.Ui;
 /// the link. The keyboard side is in TutorialFocus.cs.
 internal static partial class TutorialParts
 {
-    /// Title, one line under it, an optional tag above and an optional control at the title's right.
+    /// Title, one line under it, an optional tag above and an optional control at the title's right. Named by its title,
+    /// which is what a screen reader hears of a page gone to.
     public static FrameworkElement Header(string title, string? sub, string? tag = null, FrameworkElement? end = null)
     {
         var sp = new StackPanel();
+        AutomationProperties.SetName(sp, title);
         if (tag is not null)
         {
             var mark = Theme.Sparkle(10, Theme.P.AccentText);
             mark.Margin = new Thickness(0, 0, 5, 0);
             var words = new StackPanel { Orientation = Orientation.Horizontal };
             words.Children.Add(mark);
-            words.Children.Add(Theme.Label(tag, 11.5, Theme.P.AccentText, Theme.Semi, inBorder: true));
+            words.Children.Add(Theme.Label(tag, 11.5, Theme.P.Text, Theme.Semi, inBorder: true));
             sp.Children.Add(new SmoothBorder
             {
                 Child = words,
                 Height = 22,
-                CornerRadius = Radii.Control(6, 22),
+                Role = () => Radii.Control(22),
                 Padding = new Thickness(8, 0, 8, 0),
                 Margin = new Thickness(0, 0, 0, 10),
                 Background = Theme.P.AccentSoft,
                 HorizontalAlignment = HorizontalAlignment.Left,
             });
         }
-        var name = Lines(Theme.T(title, 24, Theme.P.Text, Theme.Semi), 30);
+        var name = Lines(Theme.T(title, 21, Theme.P.Text, Theme.Semi), 30);
         if (end is null) sp.Children.Add(name);
         else
         {
@@ -79,19 +82,16 @@ internal static partial class TutorialParts
         return t;
     }
 
-    /// A text link that takes keyboard focus; Enter or Space runs it. `color` null = Theme.P.AccentText.
-    public static FrameworkElement Link(string text, Action open, double size = 12.5, Brush? color = null)
+    /// A text link that takes keyboard focus; Enter or Space runs it.
+    public static FrameworkElement Link(string text, Action open, double size = 12.5, Brush? color = null, Palette? look = null)
     {
-        var ink = color ?? Theme.P.AccentText;
-        // in a colour it is underlined, which tells it from a status line in the same colour; in one of the text's own
-        // grays (the footer's skip) it is a quiet one, underlined only under the pointer and with the keyboard on it
-        bool quiet = ReferenceEquals(ink, Theme.P.TextFaint) || ReferenceEquals(ink, Theme.P.TextDim) || ReferenceEquals(ink, Theme.P.Text);
-        var t = Theme.T(text, size, ink, Theme.Medium, false);
+        look ??= Theme.P;
+        var t = Theme.T(text, size, color ?? look.Text, ellipsis: false);
         t.HorizontalAlignment = HorizontalAlignment.Left;
         t.Background = Brushes.Transparent; // the whole line box takes the click, not only the glyphs' ink
         t.Cursor = Cursors.Hand;
         bool over = false;
-        void Underline() => t.TextDecorations = !quiet || over || RingShown(t) ? TextDecorations.Underline : null;
+        void Underline() => t.TextDecorations = Theme.LinkLine(over || RingShown(t), look);
         t.MouseEnter += (_, _) =>
         {
             over = true;

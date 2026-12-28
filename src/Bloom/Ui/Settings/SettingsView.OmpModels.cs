@@ -39,13 +39,13 @@ internal sealed partial class SettingsView
         {
             string slug = m.Slug;
             bool gone = OmpModelList.Gone(slug);
-            string sub = slug + (gone ? Tr(" · omp 목록에 없음 (그대로 둠)", " · Not in omp list (kept as-is)") : "");
+            string sub = slug + (gone ? Tr(", omp 목록에 없음 (그대로 둠)", ", not in omp list (kept as-is)") : "");
             var ctl = new StackPanel { Orientation = Orientation.Horizontal };
             var levels = OmpCatalog.LevelsOf(slug);
             if (levels.Length > 1)
             {
                 var opts = new[] { ("", Tr("기본 단계", "Default Level"), (string?)null) }.Concat(levels.Select(l => (l, AiModels.EffortName(l), (string?)null))).ToArray();
-                var dd = new Dropdown(opts, m.Effort is { Length: > 0 } e && levels.Contains(e) ? e : "") { Margin = new Thickness(8, 0, 0, 0), ToolTip = Tr("이 모델로 새 대화를 시작할 때의 생각 수준", "Thinking level when starting a new chat with this model") };
+                var dd = new Dropdown(opts, m.Effort is { Length: > 0 } e && levels.Contains(e) ? e : "", onLine: true) { Margin = new Thickness(8, 0, 0, 0), ToolTip = Tr("이 모델로 새 대화를 시작할 때의 생각 수준", "Thinking level when starting a new chat with this model") };
                 dd.Picked += v => OmpModelList.SetEffort(slug, v);
                 dropdowns.Add(dd);
                 ctl.Children.Add(dd);
@@ -63,7 +63,7 @@ internal sealed partial class SettingsView
                 RebuildSoon();
             }, null, filter);
             if (renaming == slug)
-                Field(Tr("표시 이름", "Display Name"), Tr($"메뉴에 보이는 이름 · 비우면 기본 이름 ({OmpCli.ShortName(slug)})", $"Name shown in the menu · Leave blank for default ({OmpCli.ShortName(slug)})"), m.Name, OmpCli.ShortName(slug), v =>
+                Field(Tr("표시 이름", "Display Name"), Tr($"메뉴에 보이는 이름, 비우면 기본 이름 ({OmpCli.ShortName(slug)})", $"Name shown in the menu, leave blank for default ({OmpCli.ShortName(slug)})"), m.Name, OmpCli.ShortName(slug), v =>
                 {
                     OmpModelList.Rename(slug, v);
                     renaming = null;
@@ -80,14 +80,14 @@ internal sealed partial class SettingsView
                 addProvider = null;
                 RebuildSoon();
             }, null, filter);
-        Field(Tr("직접 추가", "Add Manually"), Tr("제공자/모델 모양으로 적고 Enter (예: anthropic/claude-sonnet-5-5)", "Enter as provider/model and press Enter (e.g. anthropic/claude-sonnet-5-5)"), null, "provider/model",
+        Field(Tr("직접 추가", "Add Manually"), Tr("제공자/모델 모양으로 적고 Enter, 예) anthropic/claude-sonnet-5-5", "Enter as provider/model and press Enter (e.g. anthropic/claude-sonnet-5-5)"), null, "provider/model",
             v =>
             {
                 if (v.Length > 0) OmpModelList.Add(v);
             }, filter, v => v.Contains('/') ? OmpModelList.Contains(v.Trim()) ? Tr("이미 목록에 있습니다", "Already in the list") : null : Tr("제공자/모델 모양이어야 합니다", "Must be in provider/model format"));
         string when = OmpCatalog.Read is { } t ? t.ToString("yyyy-MM-dd HH:mm") : Tr("아직 읽지 않음", "Not loaded yet");
         Add(refreshing ? Tr("불러오는 중…", "Loading…") : Tr("omp 모델 목록 새로고침", "Refresh omp Model List"),
-            Tr($"omp models를 지금 다시 읽습니다 · {OmpCatalog.All.Count}개 · 마지막 {when}", $"Reloads omp models now · {OmpCatalog.All.Count} models · Last updated {when}") + refreshNote, null, () =>
+            Tr($"omp models를 지금 다시 읽습니다 ({OmpCatalog.All.Count}개, 마지막 {when})", $"Reloads omp models now ({OmpCatalog.All.Count} models, last updated {when})") + refreshNote, null, () =>
             {
                 if (refreshing) return;
                 refreshing = true;
@@ -96,7 +96,7 @@ internal sealed partial class SettingsView
                 _ = OmpCatalog.Refresh(ok => Dispatcher.BeginInvoke(() =>
                 {
                     refreshing = false;
-                    refreshNote = ok ? "" : Tr(" · 읽지 못했습니다 — omp를 확인하세요", " · Failed to load — check omp");
+                    refreshNote = ok ? "" : Tr(", 읽지 못했습니다. omp를 확인하세요", ", failed to load. Check omp");
                     Build(lastFilter);
                 }));
             }, null, filter);
@@ -115,7 +115,7 @@ internal sealed partial class SettingsView
     {
         var all = OmpCatalog.All;
         Header(Tr("추가할 모델", "Models to Add"));
-        Field(Tr("찾기", "Search"), Tr("글자로 찾습니다 (제공자 이름도 가능) · 비우면 제공자별로 표시합니다", "Filter by text (including provider name) · Leave blank to group by provider"), addQuery, Tr("예: gemini", "e.g. gemini"), v =>
+        Field(Tr("찾기", "Search"), Tr("글자로 찾습니다 (제공자 이름도 가능). 비우면 제공자별로 표시합니다", "Filter by text (including provider name). Leave blank to group by provider"), addQuery, Tr("예: gemini", "e.g. gemini"), v =>
         {
             addQuery = v;
             addProvider = null;
@@ -145,7 +145,7 @@ internal sealed partial class SettingsView
         int shown = 0;
         foreach (var g in all.Where(e => words.All(w => e.Slug.Contains(w, StringComparison.OrdinalIgnoreCase))).GroupBy(e => e.Provider).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
-            Header(g.Key + " · " + g.Count());
+            Header(g.Key + ", " + g.Count());
             ModelRows(g, 30, filter);
             shown += g.Count();
         }
@@ -159,8 +159,8 @@ internal sealed partial class SettingsView
         {
             string slug = e.Slug;
             bool have = OmpModelList.Contains(slug);
-            string levels = e.Thinking.Length == 0 ? Tr("생각 단계 없음", "No thinking levels") : string.Join(" · ", e.Thinking.Select(AiModels.EffortName));
-            Add(OmpCli.ShortName(slug), slug + " · " + levels + (have ? Tr(" · 목록에 있음", " · In list") : ""), null, () =>
+            string levels = e.Thinking.Length == 0 ? Tr("생각 단계 없음", "No thinking levels") : string.Join(", ", e.Thinking.Select(AiModels.EffortName));
+            Add(OmpCli.ShortName(slug), slug + ", " + levels + (have ? Tr(", 목록에 있음", ", in list") : ""), null, () =>
             {
                 if (have) OmpModelList.Remove(slug);
                 else OmpModelList.Add(slug);

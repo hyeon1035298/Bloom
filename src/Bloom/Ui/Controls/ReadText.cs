@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -26,6 +27,9 @@ internal interface IComposerHost
 /// so does a click that selects nothing.
 internal sealed class ReadText : RichTextBox
 {
+    /// What Plain(fit) leaves after its widest line, for the selection's end and rounding.
+    public const double FitRoom = 6;
+
     private double? natural; // Plain(fit): the widest line's width, so a short message makes a narrow bubble
     private PopupMenu? menu;
 
@@ -46,15 +50,27 @@ internal sealed class ReadText : RichTextBox
         Cursor = Cursors.IBeam;
         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-        // RichTextBox gives its document 5 px each side once it is shown: none, so the text lines up with the rest
-        Loaded += (_, _) => Document.PagePadding = new Thickness(0);
         DataObject.AddCopyingHandler(this, OnCopying);
     }
 
-    /// One plain paragraph (a question, an error), Korean kept together on wrap; `fit` sizes it to its widest line.
-    public static ReadText Plain(string text, double size, FontWeight weight, Brush? ink = null, bool fit = false)
+    /// RichTextBox gives its document 5 px each side with its template: none, so the text lines up with the rest. Taken
+    /// away at once, before the text is laid out for the first time, or it is laid out twice.
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        Document.PagePadding = new Thickness(0);
+    }
+
+    /// One plain paragraph (a question, an error), Korean kept together on wrap; `fit` sizes it to its widest line,
+    /// `line` is a line's height in place of the usual.
+    public static ReadText Plain(string text, double size, FontWeight weight, Brush? ink = null, bool fit = false, double? line = null)
     {
         var p = Paragraph(size, weight);
+        if (line is { } height)
+        {
+            p.LineHeight = height;
+            p.Margin = new Thickness(0);
+        }
         if (ink is not null) p.Foreground = ink;
         string shown = Hangul.KeepAll(text.Replace("\r\n", "\n"));
         var lines = shown.Split('\n');
@@ -64,7 +80,7 @@ internal sealed class ReadText : RichTextBox
             p.Inlines.Add(new Run(lines[i]));
         }
         var rt = new ReadText(Doc(size, p));
-        if (fit) rt.natural = lines.Max(l => Measure(l, size, weight)) + 6; // room for the selection's end and rounding
+        if (fit) rt.natural = lines.Max(l => Measure(l, size, weight)) + FitRoom;
         return rt;
     }
 
@@ -84,23 +100,39 @@ internal sealed class ReadText : RichTextBox
         Margin = new Thickness(0, 0, 0, 8),
     };
 
-    private static double Measure(string line, double size, FontWeight weight) =>
-        new FormattedText(line, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(Theme.Sans, FontStyles.Normal, weight, FontStretches.Normal), size, Brushes.Black, null, TextFormattingMode.Display, 1).WidthIncludingTrailingWhitespace; // as the windows draw it
+    private static double Measure(string line, double size, FontWeight weight) => TextWidth.Of(line, size, weight);
 
     protected override Size MeasureOverride(Size constraint)
     {
-        if (natural is not { } w) return base.MeasureOverride(constraint);
+        if (natural is not { } w)
+        {
+            if (!double.IsInfinity(constraint.Width)) AnswerTable.Fit(Document.Blocks, constraint.Width);
+            return base.MeasureOverride(constraint);
+        }
         double width = Math.Min(constraint.Width, w);
         var s = base.MeasureOverride(new Size(width, constraint.Height));
         return new Size(width, s.Height);
     }
 
     // ── copying ─────────────────────────────────────────────────────────────────────────────────
-    /// What a copy puts on the clipboard now.
-    public string SelectedText => AsCopied(Selection.Text);
+    /// What a copy puts on the clipboard now: no Korean joiners, no line break at the end, and none of a table's cells
+    /// that are only a picture (a bar, read as one space between tabs), so the columns stay the written ones.
+    public string SelectedText
+    {
+        get
+        {
+            string text = Hangul.Unjoin(Selection.Text);
+            if (HasPictureCells(Document.Blocks)) text = text.Replace("\t \t", "\t", StringComparison.Ordinal);
+            return text.TrimEnd('\r', '\n');
+        }
+    }
 
-    /// A TextRange's text as a copy carries it: no Korean joiners, no line break at the end.
-    public static string AsCopied(string text) => Hangul.Unjoin(text).TrimEnd('\r', '\n');
+    private static bool HasPictureCells(BlockCollection blocks) => blocks.Any(block => block switch
+    {
+        Table table => table.RowGroups.SelectMany(g => g.Rows).SelectMany(r => r.Cells).Any(c => c.Blocks.FirstBlock is BlockUIContainer),
+        System.Windows.Documents.Section quote => HasPictureCells(quote.Blocks),
+        _ => false,
+    });
 
     /// The box's own copy (and dragging the selection out) would carry rich text with Bloom's colours and the Korean
     /// joiners: it is stopped, and CopyNow puts plain text on the clipboard instead.

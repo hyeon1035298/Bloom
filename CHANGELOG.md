@@ -2,6 +2,14 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
+## 1.19.0
+
+- Fixed: In English, dates in the "This week" block no longer get cut off when using multiple columns on Home.
+
+### 한국어
+
+- 고침: 영어 화면에서 홈을 여러 열로 쓸 때 이번 주 블록의 날짜가 잘리지 않습니다.
+
 ## 1.18.1
 
 - Performance: Bloom uses less memory when opening and closing Settings, boards, or images, and when viewing AI usage stats.

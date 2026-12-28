@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishReadyToRunCrossgen2ExtraArgs">
 
   <!-- Bloom: a native (WPF) launcher — apps, files (Everything), calculator, AI chat (Claude Code / Codex CLIs),
        clipboard history, quick searches, screen OCR + translation, timers and reminders, a colour picker, a disk map. No WebView, and
@@ -16,7 +16,7 @@
     <RootNamespace>Bloom</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
-    <Version>1.18.1</Version>
+    <Version>1.19.0</Version>
     <Product>Bloom</Product>
     <AssemblyTitle>Bloom</AssemblyTitle>
     <Company>Hyeon</Company>
@@ -25,9 +25,8 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- off: ~4 MB less private memory for a launcher that mostly waits (measured) -->
     <TieredPGO>false</TieredPGO>
-    <!-- runtimeconfig.template.json (JSON, no comments): System.GC.Gen0MaxBudget 4 MB caps the gen0 budget, which
-         otherwise follows the L3 cache (~48 MB here). Measured: private while in use ~17 MB less on average and
-         ~40 MB lower at the peak, same CPU, launcher opening no slower. System.GC.Gen0Size is ignored by .NET 10. -->
+    <!-- runtimeconfig.template.json: cap the gen0 budget instead of letting it follow the L3 cache.
+         Small regions let the collector return space in finer steps for the small heap kept while hidden. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>$(NoWarn);CA1416;SYSLIB1054</NoWarn>
   </PropertyGroup>
@@ -36,7 +35,7 @@
     <!-- the emoji / symbol search (tools\make_symbols.py) -->
     <EmbeddedResource Include="Assets\symbols.tsv" LogicalName="Bloom.Assets.symbols.tsv" Gzip="true" />
     <!-- the taskbar folders' icon set (tools\folder-icons.py, Ui\FolderIconSet.cs) -->
-    <EmbeddedResource Include="Assets\folder-icons.json" LogicalName="Bloom.Assets.folder-icons.json" />
+    <EmbeddedResource Include="Assets\folder-icons.json" LogicalName="Bloom.Assets.folder-icons.json" Gzip="true" />
     <!-- uiGradients' gradients.json as published (MIT, third_party\uiGradients; Core\UiGradients.cs) -->
     <EmbeddedResource Include="Assets\uigradients.json" LogicalName="Bloom.Assets.uigradients.json" Gzip="true" />
     <!-- colours typed as words: CSS's named colours (W3C), Tailwind v4's colours (MIT, third_party\TailwindCSS) and Bloom's Korean colour words (Core\ColorWords.cs, Core\TailwindColors.cs) -->
@@ -56,7 +55,7 @@
     <!-- the taste canvas template (extract-taste, MIT) a Lab experiment copies beside its result: Assets\Lab\taste in the output -->
     <None Include="Assets\Lab\taste\*" Link="Assets\Lab\taste\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- each experiment's instructions to the AI (Lab\LabPrompts), read from the assembly -->
-    <EmbeddedResource Include="Assets\Lab\*.md" LogicalName="Bloom.Lab.Prompts.%(Filename).md" />
+    <EmbeddedResource Include="Assets\Lab\*.md" LogicalName="Bloom.Lab.Prompts.%(Filename).md" Gzip="true" />
     <!-- the web review viewer a board share serves (Board\WebViewer\build_viewer.mjs makes it from src\; Board\WebViewer\BoardWebViewerAssets.cs) -->
     <EmbeddedResource Include="Board\WebViewer\viewer.html" LogicalName="Bloom.Board.WebViewer.viewer.html" Gzip="true" />
     <!-- live cards' OpenUI Lang library (LibrarySpec bloom-board@1.0.0); Board\OpenUi\Library\BloomBoardLibrary.cs -->
@@ -81,6 +80,21 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>
 
+  <!-- tools\profile-start.ps1 alone builds the recorder. The release uses its list of methods, not the recorder
+       itself. Leave the update and OCR libraries as shipped by their authors. -->
+  <ItemGroup Condition="'$(BloomTrainStartup)' == 'true'">
+    <Compile Include="..\..\tools\StartupProfile.cs" />
+  </ItemGroup>
+  <!-- Keep the publisher's partial profile. Let its closed collection and LINQ instantiations
+       over Bloom types live in this image without locking it to a particular framework build. -->
+  <PropertyGroup Condition="'$(BloomStartupProfile)' != ''">
+    <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs);--compilebubblegenerics;--opt-cross-module:System.Private.CoreLib;--opt-cross-module:System.Linq</PublishReadyToRunCrossgen2ExtraArgs>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BloomStartupProfile)' != ''">
+    <PublishReadyToRunPgoFiles Include="$(BloomStartupProfile)" />
+    <PublishReadyToRunExclude Include="Velopack.dll;Microsoft.ML.OnnxRuntime.dll;System.Numerics.Tensors.dll" />
+  </ItemGroup>
+
   <!-- The text files marked Gzip="true" above go into the dll gzipped, under the same names (Core\EmbeddedFile.cs unpacks
        them): the language tables are most of it. Packed again only when one is newer than its packed copy. -->
   <UsingTask TaskName="BloomGzip" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -91,13 +105,15 @@
       <Using Namespace="System.IO" />
       <Using Namespace="System.IO.Compression" />
       <Code Type="Fragment" Language="cs"><![CDATA[
+// The inline task compiles against .NET Standard, which predates SmallestSize.
+if (!System.Enum.TryParse("SmallestSize", out CompressionLevel level)) level = CompressionLevel.Optimal;
 foreach (var file in Files)
 {
     string to = file.GetMetadata("Packed");
     Directory.CreateDirectory(Path.GetDirectoryName(to));
     using (var input = File.OpenRead(file.ItemSpec))
     using (var output = File.Create(to))
-    using (var gzip = new GZipStream(output, CompressionLevel.Optimal))
+    using (var gzip = new GZipStream(output, level))
         input.CopyTo(gzip);
 }
 ]]></Code>
@@ -110,7 +126,7 @@ foreach (var file in Files)
     </ItemGroup>
   </Target>
 
-  <Target Name="BloomGzipFiles" DependsOnTargets="BloomListGzip" Inputs="@(_BloomGzip)" Outputs="@(_BloomGzip->'%(Packed)')">
+  <Target Name="BloomGzipFiles" DependsOnTargets="BloomListGzip" Inputs="$(MSBuildProjectFullPath);@(_BloomGzip)" Outputs="@(_BloomGzip->'%(Packed)')">
     <BloomGzip Files="@(_BloomGzip)" />
   </Target>
 

@@ -105,6 +105,12 @@ internal static class NoticePlacement
     public static Point Avoid(Rect work, Size window, Point at, Rect? island)
     {
         if (island is not { } i || !Across(at.X, window.Width, i)) return at;
+        // A taskbar along a side leaves no room above or below. Stay at the chosen height.
+        if (i.Height > i.Width && i.Top <= work.Top && i.Bottom >= work.Bottom)
+        {
+            double x = i.Left <= work.Left ? i.Right + IslandGap : i.Left - IslandGap - window.Width;
+            return Clamp(work, window, new Point(x, at.Y));
+        }
         if (Low(work, i))
         {
             if (at.Y + window.Height <= i.Top - IslandGap || at.Y >= i.Bottom) return at;
@@ -132,9 +138,9 @@ internal static class NoticePlacement
     /// A box in the lower half of the work area is at the bottom edge: the cards keep over it, not under it.
     private static bool Low(Rect work, Rect box) => box.Top + box.Bottom > work.Top + work.Bottom;
 
-    /// The taskbar's box in DIPs while it shows at the top or the bottom of the monitor (rectangle px, at its scale): the
+    /// The taskbar's box in DIPs while it shows at an edge of the monitor (rectangle px, at its scale): the
     /// part of its window its region leaves (`regionKind` as GetWindowRgnBox answers) on the monitor. Null when it is
-    /// hidden (an empty region, or a sliver at the edge), on another monitor, or against neither edge.
+    /// hidden (an empty region, or a sliver at the edge), on another monitor, or against no edge.
     /// While it slides in or out the box is the part on the screen, so a window kept clear of it follows it.
     public static Rect? Taskbar(Win32.RECT window, int regionKind, Win32.RECT regionBox, Win32.RECT monitor, double scale)
     {
@@ -151,7 +157,12 @@ internal static class NoticePlacement
         top = Math.Max(top, monitor.Top);
         right = Math.Min(right, monitor.Right);
         bottom = Math.Min(bottom, monitor.Bottom);
-        if (right <= left || bottom <= top || (top > monitor.Top && bottom < monitor.Bottom) || (bottom - top) / scale <= TaskbarSliver) return null;
+        if (right <= left || bottom <= top) return null;
+        if (window.Bottom - window.Top > window.Right - window.Left)
+        {
+            if ((left > monitor.Left && right < monitor.Right) || (right - left) / scale <= TaskbarSliver) return null;
+        }
+        else if ((top > monitor.Top && bottom < monitor.Bottom) || (bottom - top) / scale <= TaskbarSliver) return null;
         return new Rect(left / scale, top / scale, (right - left) / scale, (bottom - top) / scale);
     }
 

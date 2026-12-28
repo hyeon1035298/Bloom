@@ -3,16 +3,32 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using Bloom.App;
 using Bloom.Core;
+using Bloom.Native;
 using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// What can be done to a result: its actions panel, confirmations, pickers, home editing, favorites.
+/// What can be done to a result: its actions panel, confirmations, pickers, favorites.
 internal sealed partial class Launcher
 {
+    /// A press outside the open panel closes it and does nothing more, as at the popup menus; only the right button's
+    /// release still opens the menu of what it is on.
+    private void WireActions()
+    {
+        PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (!actions.IsOpen || actions.IsMouseOver) return;
+            actions.Close();
+            swallowUp = e.Handled = true;
+        };
+        PreviewMouseRightButtonDown += (_, _) =>
+        {
+            if (!actions.IsMouseOver) actions.Close();
+        };
+    }
+
     public void RunAction(ActionItem a)
     {
         actions.Close();
@@ -28,20 +44,26 @@ internal sealed partial class Launcher
         if (a.StayOpen && IsShowing && !actions.IsOpen) FocusBox();
     }
 
-    /// A yes/no question in the action panel: Enter = the action, Esc = cancel.
-    public void Confirm(string question, ActionItem yes) =>
-        actions.Open(question, new List<ActionItem> { yes, new() { Title = Tr("취소", "Cancel"), Keys = "Esc", Glyph = G.Close, StayOpen = true, Run = () => { } } });
+    /// A second Enter must never confirm a destructive action.
+    public void Confirm(string question, string? note, ActionItem yes)
+    {
+        var cancel = new ActionItem { Title = Tr("취소", "Cancel"), StayOpen = true };
+        actions.Ask(question, note, [cancel, yes], chosen: yes.Danger ? 0 : 1);
+    }
 
     /// A few choices in the action panel, on the selected row (컬러 팔레트's 전체 복사) or under `near`, the control that
-    /// opened them (its 색 순서): Enter runs one, Esc closes it.
-    public void Choose(string title, List<ActionItem> list, FrameworkElement? near = null) =>
-        actions.Open(title, list, 0, near is not null && BoxOf(near) is { } box ? box : SelectedBox());
+    /// opened them (its 색 순서), with the one at `select` chosen first: Enter runs one, Esc closes it.
+    public void Choose(string title, List<ActionItem> list, FrameworkElement? near = null, int select = 0)
+    {
+        if (panel is { IsActive: true }) Unattended.Activate(this); // the keyboard goes where the choices are
+        actions.Open(title, list, select, near is not null && BoxOf(near) is { } box ? box : SelectedBox());
+    }
 
     public List<ActionItem> ActionsFor(ResultItem item)
     {
         var list = new List<ActionItem>();
         if (item.Run is not null && item.PrimaryLabel.Length > 0)
-            list.Add(new ActionItem { Title = item.PrimaryLabel, Keys = "Enter", Glyph = item.Kind == ItemKind.Calc ? G.Copy : G.NewWindow, Run = item.Run, StayOpen = item.StayOpen });
+            list.Add(new ActionItem { Title = item.PrimaryLabel, Keys = "Enter", Glyph = MainGlyph(item), Run = item.Run, StayOpen = item.StayOpen });
         if (item.MoreActions?.Invoke() is { } more) list.AddRange(more);
         if (item.Pinnable)
         {
@@ -51,33 +73,41 @@ internal sealed partial class Launcher
                 Title = fav ? Tr("즐겨찾기에서 빼기", "Remove from Favorites") : Tr("즐겨찾기에 추가", "Add to Favorites"),
                 Keys = "Ctrl+D",
                 Glyph = fav ? G.Unstar : G.Star,
+                Group = ActionGroup.Bloom,
                 StayOpen = true,
                 Run = () => ToggleFavorite(item),
             });
             // the menu keeps what is about the item itself (a longer one was cut off at its end): a favorite
             // moves with Ctrl+Shift+←→ or a drag in the row, and AI drawing and the original icon sit in 아이콘 바꾸기
             if (fav)
-                list.Add(new ActionItem { Title = Tr("아이콘 바꾸기…", "Change icon…"), Glyph = G.Palette, StayOpen = true, Run = () => PickPicture(item.Id, item.Title) });
-            list.Add(new ActionItem { Title = Tr("즐겨찾기 폴더에 넣기…", "Add to Favorites folder…"), Glyph = G.Folder, StayOpen = true, Run = () => PickGroup(item) });
+                list.Add(new ActionItem { Title = Tr("아이콘 바꾸기…", "Change icon…"), Glyph = G.Palette, Group = ActionGroup.Bloom, StayOpen = true, Run = () => PickPicture(item.Id, item.Title) });
+            list.Add(new ActionItem { Title = Tr("즐겨찾기 폴더에 넣기…", "Add to Favorites folder…"), Glyph = G.Folder, Group = ActionGroup.Bloom, StayOpen = true, Run = () => PickGroup(item) });
             list.AddRange(Engine.ItemKeyActions(item));
             if (Home.ForCommand(item.Id) is { } widget)
             {
                 bool on = Home.IsOn(widget);
-                list.Add(new ActionItem { Title = on ? Tr($"홈에서 빼기 ({Home.Name(widget)})", $"Remove from Home ({Home.Name(widget)})") : Tr($"홈에 고정 ({Home.Name(widget)})", $"Pin to Home ({Home.Name(widget)})"), Glyph = on ? G.Unstar : G.Star, StayOpen = true, Run = () => { Home.Set(widget, !on); ShowToast(on ? Tr($"홈에서 ‘{Home.Name(widget)}’ 제거 완료", $"Removed ‘{Home.Name(widget)}’ from Home") : Tr($"홈에 ‘{Home.Name(widget)}’ 고정 완료", $"Pinned ‘{Home.Name(widget)}’ to Home")); Refresh(true); } });
+                list.Add(new ActionItem { Title = on ? Tr($"홈에서 빼기 ({Home.Name(widget)})", $"Remove from Home ({Home.Name(widget)})") : Tr($"홈에 고정 ({Home.Name(widget)})", $"Pin to Home ({Home.Name(widget)})"), Glyph = G.Pin, Group = ActionGroup.Bloom, StayOpen = true, Run = () => { Home.Set(widget, !on); ShowToast(on ? Tr($"홈에서 ‘{Home.Name(widget)}’ 제거 완료", $"Removed ‘{Home.Name(widget)}’ from Home") : Tr($"홈에 ‘{Home.Name(widget)}’ 고정 완료", $"Pinned ‘{Home.Name(widget)}’ to Home")); Refresh(true); } });
             }
             if (Usage.Current.Items.ContainsKey(item.Id) && Mode == Mode.Root && box.Text.Length == 0 && !fav)
-                list.Add(new ActionItem { Title = Tr("최근 사용에서 지우기", "Remove from Recent"), Glyph = G.Delete, StayOpen = true, Run = () => { Usage.Forget(item.Id); Refresh(false); } });
+            {
+                bool often = inStrip && strip!.KeyOf(stripSel) == Home.MostUsedKey;
+                list.Add(new ActionItem { Title = often ? Tr("자주 여는 앱에서 빼기", "Remove from Most Opened Apps") : Tr("최근 사용에서 빼기", "Remove from Recent"), Glyph = G.Delete, Group = ActionGroup.Bloom, StayOpen = true, Run = () => { Usage.Forget(item.Id); Refresh(false); } });
+            }
         }
         if (Mode == Mode.Root && HiddenResults.CanHide(item) && !(box.Text.Length == 0 && Favorites.Has(item.Id))) // a favorite stays on the home
-            list.Add(new ActionItem { Title = Tr("검색에서 숨기기", "Hide from search"), Glyph = G.Hide, StayOpen = true, Run = () => HideResult(item) });
+            list.Add(new ActionItem { Title = Tr("검색에서 숨기기", "Hide from search"), Glyph = G.Hide, Group = ActionGroup.Bloom, StayOpen = true, Run = () => HideResult(item) });
         return list;
     }
+
+    /// The symbol of the menu's first line, what Enter does: its own where it was given one, else the item's.
+    private static char MainGlyph(ResultItem item) =>
+        item.PrimaryGlyph != '\0' ? item.PrimaryGlyph : item.Icon.Glyph != '\0' ? item.Icon.Glyph : G.NewWindow;
 
     /// Ctrl+K › 검색에서 숨기기: the row leaves the search and the home's suggestions until 설정 › 런처 › 숨긴 항목 brings it back.
     private void HideResult(ResultItem item)
     {
         HiddenResults.Add(item);
-        ShowToast(Tr($"‘{ClipText(item.Title, 16)}’ 숨김 · 설정 › 런처 › 숨긴 항목에서 되돌리기", $"Hidden ‘{ClipText(item.Title, 16)}’ · Restore in Settings › Launcher › Hidden Items"));
+        ShowToast(Tr($"‘{ClipText(item.Title, 16)}’을(를) 숨겼습니다. 설정 › 런처 › 숨긴 항목에서 되돌릴 수 있습니다", $"Hidden ‘{ClipText(item.Title, 16)}’. Restore in Settings › Launcher › Hidden items"));
         Refresh(false);
     }
 
@@ -88,7 +118,8 @@ internal sealed partial class Launcher
         var list = Icons.Pictures.Select(p => new ActionItem
         {
             Title = p.name,
-            Glyph = p.value == now ? G.Check : p.value == "pic:sparkle" ? G.Sparkle : (char)int.Parse(p.value.AsSpan(4), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture),
+            Glyph = p.value == "pic:sparkle" ? G.Sparkle : (char)int.Parse(p.value.AsSpan(4), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture),
+            On = p.value == now,
             StayOpen = true,
             Run = () =>
             {
@@ -101,31 +132,6 @@ internal sealed partial class Launcher
         actions.Open(Tr($"‘{ClipText(title, 16)}’ 그림 아이콘", $"Graphic icon for ‘{ClipText(title, 16)}’"), list, Math.Max(0, Array.FindIndex(Icons.Pictures, p => p.value == now) + 1));
     }
 
-    public static bool ShowHomeToolsForQa;
-
-    /// 홈 편집: the blocks show their tools (Launcher.HomeTools), drag by their header rows and fold by their titles
-    /// (Launcher.HomeDrag.cs), the AI usage cards ‹ › ✎, and each column ends with "+ 블록 추가" (Launcher.HomeAdd.cs).
-    public bool HomeEditing { get; private set; }
-
-    public void ToggleHomeEdit()
-    {
-        HomeEditing = !HomeEditing;
-        addOpen = null;
-        if (HomeEditing && (Mode != Mode.Root || box.Text.Length > 0)) Go(Mode.Root);
-        else Refresh(true);
-        if (HomeEditing) ShowToast(Tr("홈 편집 · 블록 제목 줄을 끌어 옮기고 제목을 눌러 접기 · ▲ ▼ ‹ › 이동, − + 개수, ✕ 숨기기 · ‘+ 블록 추가’로 다시 넣기 · 끝내려면 Esc", "Edit Home · Drag block headers to move, click title to collapse · ▲ ▼ ‹ › move, − + count, ✕ hide · Re-add via ‘+ Add Block’ · Esc to finish"));
-    }
-
-    /// The home blocks shown as last drawn (their ▲ ▼ ‹ › go past these only).
-    private HashSet<string> homeShown = [];
-
-    /// A block's header: folded to its header, or open again.
-    private void FoldBlock(string key, bool folded)
-    {
-        Home.SetCollapsed(key, folded);
-        Refresh(true);
-    }
-
     /// AI draws a favorite's icon (one Claude call); the toast says when it starts and how it ended.
     public async void DrawIcon(string id, string name, string? idea)
     {
@@ -133,57 +139,12 @@ internal sealed partial class Launcher
         var (icon, error) = await Ai.IconMaker.Draw(name, idea, System.Threading.CancellationToken.None);
         if (icon is null)
         {
-            ShowToast(error ?? Tr("아이콘 생성 실패 · 다시 시도하세요", "Failed to generate icon · Please try again"));
+            ShowToast(error ?? Tr("아이콘을 만들지 못했습니다. 다시 시도하세요", "Could not generate icon. Try again"));
             return;
         }
         Favorites.SetMono(id, icon);
         if (IsShowing && Mode == Mode.Root) Refresh(true);
-        ShowToast(Tr($"‘{ClipText(name, 14)}’ 아이콘 변경 완료 · Ctrl+K로 다시 그리기", $"‘{ClipText(name, 14)}’ icon updated · Ctrl+K to redraw"));
-    }
-
-    /// A home block's tools (top right, over its header): − n + for a list's rows, ≡ to drag it (as its whole header row
-    /// does, Launcher.HomeDrag.cs), ▲ ▼ a place up or down as laid out (one column: through them all), ‹ › to the column
-    /// before or after (as laid out; in one column among those the blocks are kept in, none when one is picked), ✕ to
-    /// hide it. Drawn from the block's section `s` (its column and count), which its kept key holds (Launcher.Kept.cs).
-    private FrameworkElement HomeTools(string key, Section s)
-    {
-        int columns = HomeLaidOut(), across = columns > 1 ? columns : Home.Kept();
-        var shownNow = homeShown;
-        void Then(Action change)
-        {
-            change();
-            Refresh(true);
-        }
-        void Hide()
-        {
-            Home.Set(key, false);
-            ShowToast(Tr($"‘{Home.Name(key)}’ 숨김 · ‘+ 블록 추가’로 다시 넣기", $"‘{Home.Name(key)}’ hidden · Re-add via ‘+ Add Block’"));
-            Refresh(true);
-        }
-        var grip = HomeViews.EditButton(G.Grip, Tr("끌어서 옮기기", "Drag to move"), true, null);
-        grip.Cursor = Cursors.SizeAll;
-        var buttons = new List<UIElement>
-        {
-            grip,
-            HomeViews.EditButton(G.Up, Tr("위로", "Move Up"), Home.CanStep(key, -1, columns, shownNow), () => Then(() => Home.Step(key, -1, columns, shownNow))),
-            HomeViews.EditButton(G.Down, Tr("아래로", "Move Down"), Home.CanStep(key, 1, columns, shownNow), () => Then(() => Home.Step(key, 1, columns, shownNow))),
-        };
-        if (across > 1)
-        {
-            buttons.Add(HomeViews.EditButton(G.Left, Tr("왼쪽 열로", "Move to left column"), Home.CanMoveAcross(key, -1, across), () => Then(() => Home.MoveAcross(key, -1, across, shownNow))));
-            buttons.Add(HomeViews.EditButton(G.Right, Tr("오른쪽 열로", "Move to right column"), Home.CanMoveAcross(key, 1, across), () => Then(() => Home.MoveAcross(key, 1, across, shownNow))));
-        }
-        buttons.Add(HomeViews.EditButton(G.Close, Tr("홈에서 숨기기", "Hide from Home"), true, Hide));
-        var bar = HomeViews.Pill(buttons.ToArray());
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 16, 0) };
-        if (s.HomeCount > 0)
-        {
-            var stepper = HomeViews.Stepper(s.HomeCount, Home.CountMin, Home.CountMax, n => Then(() => Home.SetCount(key, n)));
-            stepper.Margin = new Thickness(0, 0, 6, 0);
-            tools.Children.Add(stepper);
-        }
-        tools.Children.Add(bar);
-        return tools;
+        ShowToast(Tr($"‘{ClipText(name, 14)}’ 아이콘을 바꿨습니다. Ctrl+K로 다시 그릴 수 있습니다", $"‘{ClipText(name, 14)}’ icon updated. Press Ctrl+K to redraw"));
     }
 
     /// Which folder an item goes into (or a new one).
@@ -194,8 +155,10 @@ internal sealed partial class Launcher
         string? now = Favorites.GroupOf(item.Id)?.Id;
         var list = groups.Select(g => new ActionItem
         {
-            Title = g.Title + (g.Id == now ? Tr("  (지금 여기)", "  (current)") : Tr($"  · {g.Items?.Count ?? 0}개", $"  · {g.Items?.Count ?? 0} items")),
-            Glyph = g.Id == now ? G.Check : G.Folder,
+            Title = g.Title,
+            Note = Tr($"{g.Items?.Count ?? 0}개", $"{g.Items?.Count ?? 0}"),
+            Glyph = G.Folder,
+            On = g.Id == now,
             StayOpen = true,
             Run = () =>
             {
@@ -205,7 +168,7 @@ internal sealed partial class Launcher
             },
         }).ToList();
         list.Add(new ActionItem { Title = Tr("새 폴더 만들기…", "New Folder…"), Glyph = G.Add, StayOpen = true, Run = () => StartForm(Engine.GroupForm(null, entry)) });
-        actions.Open(Tr($"즐겨찾기 폴더에 넣기 · {ClipText(item.Title, 20)}", $"Add to Favorites Folder · {ClipText(item.Title, 20)}"), list);
+        actions.Open(Tr($"즐겨찾기 폴더에 넣기, {ClipText(item.Title, 20)}", $"Add to favorites folder, {ClipText(item.Title, 20)}"), list);
     }
 
     private void ToggleFavorite(ResultItem item)
@@ -238,26 +201,34 @@ internal sealed partial class Launcher
         {
             var items = chat.Actions(thread);
             items.Insert(Math.Min(4, items.Count), new ActionItem { Title = Tr("AI 채팅 창에서 열기", "Open in AI Chat Window"), Keys = "Ctrl+Shift+O", Glyph = G.NewWindow, Run = OpenInWindow });
+            items.Insert(5, new ActionItem { Title = Pinned ? Tr("고정 해제", "Unpin") : Tr("맨 위에 고정", "Pin to top"), Keys = "Ctrl+P", Glyph = Pinned ? '\uE77A' : '\uE718', StayOpen = true, Run = () => SetPinned(!Pinned) });
+            // the folder chip takes no keyboard focus: this list is the way to it by keys
+            if (thread is not null && Ai.T3Chats.IsDraft(thread) && FolderWords() is not null)
+                items.Insert(6, new ActionItem { Title = Tr("T3에서 작업할 폴더", "Folder to work in with T3"), Glyph = G.Folder, StayOpen = true, Run = PickFolder });
             actions.Open(Tr("AI 채팅", "AI Chat"), items);
             return;
         }
-        if (Selected is not { } item) return;
-        var list = ActionsFor(item);
-        if (list.Count == 0) return;
-        actions.Open(item.Title, list, 0, SelectedBox());
+        if (Selected is { } item) OpenActions(item, SelectedBox());
+        else if (emptyWords?.Steps is [{ Keys: "Ctrl+K" } step, ..]) RunAction(step);
     }
 
     /// A small choice of its own in the action panel (Bloom Lens' 실험실로 보내기: which experiment).
     public void OpenChoices(string title, List<ActionItem> choices) => actions.Open(title, choices, 0, SelectedBox());
 
-    public void OpenActions(ResultItem item)
+    public void OpenActions(ResultItem item) => OpenActions(item, null);
+
+    /// What can be done to `item`, on `near`; away from it the menu says whose it is. What a second key does as well stands
+    /// once, with the first.
+    private void OpenActions(ResultItem item, Rect? near)
     {
-        var list = ActionsFor(item);
-        if (list.Count > 0) actions.Open(item.Title, list);
+        var list = ActionsFor(item).DistinctBy(a => a.Title).ToList();
+        if (list.Count > 0) actions.Open(near is null ? item.Title : "", list, 0, near);
     }
 
     /// The selected row's box in the body (the 더보기 menu opens on it); null when it isn't a list row.
-    private Rect? SelectedBox() => rows.Find(r => r.Selected) is { } row ? BoxOf(row) : null;
+    private Rect? SelectedBox() =>
+        rows.Find(r => r.Selected) is { } row ? BoxOf(row)
+        : gridAt < grids.Count && grids[gridAt].CellAt(cellAt) is { } cell ? BoxOf(cell) : null;
 
     /// `el`'s box in the body; null when it isn't shown there.
     private Rect? BoxOf(FrameworkElement el)
@@ -265,7 +236,10 @@ internal sealed partial class Launcher
         if (!el.IsVisible || el.ActualHeight <= 0) return null;
         try
         {
-            return el.TransformToAncestor(body).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            // The file-kind arrow lives above the body, in the search line. Place its menu at the body's top.
+            var bounds = el.TransformToVisual(body).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            if (bounds.Bottom < 0) bounds.Offset(0, -bounds.Bottom);
+            return bounds;
         }
         catch (InvalidOperationException)
         {
@@ -273,7 +247,15 @@ internal sealed partial class Launcher
         }
     }
 
-    public void ActionsClosed() => FocusBox();
+    private bool boxOnReturn; // the panel closed as the keyboard went elsewhere: the search line has it once it is back
+
+    /// The panel has closed: the search line takes the keyboard, or with the launcher no longer in front waits for it (it
+    /// would take it back from the window that has it now).
+    public void ActionsClosed()
+    {
+        if (IsActive) FocusBox();
+        else boxOnReturn = true;
+    }
 
     public void CloseActionsForQa() => actions.Close();
 

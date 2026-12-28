@@ -34,7 +34,7 @@ internal static partial class MusicPlayer
             if (!ReferenceEquals(s, media)) return;
             var t = Queue.Current;
             playing = paused = false;
-            if (t is not null) Skipped(new List<(Track, string)> { (t, Tr("열 수 없는 파일입니다", "Cannot open this file") + (e.ErrorException is { } ex ? " · " + ex.Message : "")) }, true);
+            if (t is not null) Skipped(new List<(Track, string)> { (t, Tr("열 수 없는 파일입니다", "Cannot open this file") + (e.ErrorException is { } ex ? ", " + ex.Message : "")) }, true);
             if (++failedRun < Queue.Items.Count) Advance(1);
             else Changed?.Invoke(); // none of them opens
         };
@@ -121,7 +121,7 @@ internal static partial class MusicPlayer
         string title = list.Count == 1 ? list[0].track.Line : Tr($"{list.Count}곡", $"{list.Count} tracks");
         string head = passedOver ? Tr("건너뛰었습니다", "Skipped") : Tr("재생하지 않았습니다", "Not played");
         Note = list[0].reason;
-        Notices.Result(false, Tr("미니 플레이어", "Mini Player"), $"{head} · {title}", list[0].reason);
+        Notices.Result(false, Tr("미니 플레이어", "Mini Player"), $"{head}, {title}", list[0].reason);
         Changed?.Invoke();
     }
 }

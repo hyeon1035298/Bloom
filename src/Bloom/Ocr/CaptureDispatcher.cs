@@ -18,13 +18,14 @@ internal static class CaptureDispatcher
             T result = default!;
             Exception? error = null;
             bool finished = false;
-            dispatcher.UnhandledException += (_, e) =>
+            DispatcherUnhandledExceptionEventHandler failed = (_, e) =>
             {
                 // Keep the dispatcher alive long enough for the waiting operation's finally to close its windows.
                 error ??= e.Exception;
                 e.Handled = true;
                 abort.Cancel();
             };
+            dispatcher.UnhandledException += failed;
             try
             {
                 dispatcher.BeginInvoke(new Action(async () =>
@@ -59,6 +60,9 @@ internal static class CaptureDispatcher
                 {
                     error ??= e;
                 }
+                // some of WPF's statics keep the first dispatcher they meet for good: a picture of the whole screen
+                // must not stay in memory with it
+                dispatcher.UnhandledException -= failed;
                 if (error is not null) done.TrySetException(error);
                 else if (finished) done.TrySetResult(result);
                 else done.TrySetException(new InvalidOperationException("Capture dispatcher stopped before completion."));

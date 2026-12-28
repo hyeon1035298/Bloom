@@ -69,7 +69,7 @@ internal static class Updates
             if (Manager() is not { } m || m.UpdatePendingRestart is not { } pending) return false;
             string mark = Paths.InLocal("update-tried.txt"), v = pending.Version.ToString();
             if (File.Exists(mark) && File.ReadAllText(mark).Trim() == v) return false;
-            File.WriteAllText(mark, v);
+            AtomicFile.WriteText(mark, v, durable: true);
             Log.Write("update: putting in " + v + " at the start");
             m.ApplyUpdatesAndRestart(pending, args);
             return true;

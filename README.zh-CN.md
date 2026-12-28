@@ -254,7 +254,7 @@ Bloom 的 AI 使用本机已安装并登录的官方 CLI，或你添加的 API �
 
 #### pc 工具
 
-Bloom 通过一个只有本机当前 Windows 用户能打开的 MCP 服务器（`Bloom.exe --mcp`，命名管道）提供一个工具 `pc`。它的 5 个分组可以在 设置 › 电脑操作 · MCP 中分别开关。
+Bloom 通过一个只有本机当前 Windows 用户能打开的 MCP 服务器（`Bloom.exe --mcp`，命名管道）提供一个工具 `pc`。它的 5 个分组可以在 设置 › 电脑操作与 MCP 中分别开关。
 
 - 查询应用、文件（Everything）、最近的文件、窗口、计时器和日程、笔记以及自定义命令。查询无需确认。
 - 打开应用、文件和网站，运行 `volume 30` 这样的搜索栏输入，运行自定义命令。
@@ -262,7 +262,7 @@ Bloom 通过一个只有本机当前 Windows 用户能打开的 MCP 服务器（
 - 重命名、移动、复制文件，以及把文件移到回收站。
 - 读取和写入剪贴板。
 
-除查询外的所有操作均遵循 设置 › 电脑操作 · MCP › 权限。默认的“自动”仅在运行新下载或创建的文件以及读取剪贴板时通过聊天中的卡片询问；设为“每次询问”时，所有操作都通过“允许”“在此对话中始终允许”“拒绝”按钮决定。结果会以 ✓ 或 ✕ 留在回答下方。当 Claude 对话工具设为“自动”时，会以 Claude Code 的自动模式（`--permission-mode auto`）运行，只有 Claude Code 询问的操作才会通过 `--permission-prompt-tool stdio` 显示在聊天中。Bloom 的 PC 工具始终由 Bloom 自行判断。Codex 和 omp 无法自行询问，所以由 Bloom 的 MCP 服务器在执行前显示同样的卡片。
+除查询外的所有操作均遵循 设置 › 电脑操作与 MCP › 权限。默认的“自动”仅在运行新下载或创建的文件以及读取剪贴板时通过聊天中的卡片询问；设为“每次询问”时，所有操作都通过“允许”“在此对话中始终允许”“拒绝”按钮决定。结果会以 ✓ 或 ✕ 留在回答下方。当 Claude 对话工具设为“自动”时，会以 Claude Code 的自动模式（`--permission-mode auto`）运行，只有 Claude Code 询问的操作才会通过 `--permission-prompt-tool stdio` 显示在聊天中。Bloom 的 PC 工具始终由 Bloom 自行判断。Codex 和 omp 无法自行询问，所以由 Bloom 的 MCP 服务器在执行前显示同样的卡片。
 
 工具定义每次请求约增加 250 到 500 个输入 token，关闭分组可以减少。Codex 只在每次聊天运行时通过 `-c mcp_servers.bloom…` 获得这个服务器。omp 则写在 `%LOCALAPPDATA%\Bloom\ai\omp-work` 下该聊天自己的 `.omp/mcp.json` 中，不会写入 omp 自身的设置。
 

@@ -14,13 +14,14 @@ internal static class BrowserHost
     private static readonly object State = new();
     private static readonly SemaphoreSlim Starting = new(1, 1);
     private static readonly Timer Idle = new(_ => CloseIdle(), null, Timeout.Infinite, Timeout.Infinite);
+    private static CancellationTokenSource lifetime = new();
     private static BrowserProcess? browser;
     private static int active;
 
     /// Runs `work` on a blank tab of the shared browser (started now when it is not running) and closes the tab after.
     public static async Task<T> WithPage<T>(Func<BrowserPage, Task<T>> work, CancellationToken ct)
     {
-        var browser = await Acquire(ct).ConfigureAwait(false);
+        var browser = await Acquire(BrowserProcess.Start, ct).ConfigureAwait(false);
         try
         {
             await using var page = await BrowserPage.Open(browser, ct).ConfigureAwait(false);
@@ -33,15 +34,25 @@ internal static class BrowserHost
     }
 
     /// The running browser with this job counted on it; one that has died is replaced.
-    private static async Task<BrowserProcess> Acquire(CancellationToken ct)
+    internal static async Task<BrowserProcess> Acquire(Func<CancellationToken, Task<BrowserProcess>> start, CancellationToken ct)
     {
+        CancellationToken stop;
+        CancellationTokenSource linked;
+        lock (State)
+        {
+            stop = lifetime.Token;
+            linked = CancellationTokenSource.CreateLinkedTokenSource(stop, ct);
+        }
+        using var request = linked;
+        ct = request.Token;
         while (true)
         {
-            if (Take() is { } running) return running;
+            ct.ThrowIfCancellationRequested();
+            if (Take(stop) is { } running) return running;
             await Starting.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                if (Take() is { } started) return started;
+                if (Take(stop) is { } started) return started;
                 BrowserProcess? dead;
                 lock (State)
                 {
@@ -49,8 +60,19 @@ internal static class BrowserHost
                     browser = null;
                 }
                 dead?.Dispose();
-                var fresh = await BrowserProcess.Start(ct).ConfigureAwait(false);
-                lock (State) browser = fresh;
+                var fresh = await Task.Run(() => start(ct), ct).ConfigureAwait(false);
+                lock (State)
+                {
+                    if (stop == lifetime.Token && !ct.IsCancellationRequested)
+                    {
+                        browser = fresh;
+                        if (Take(stop) is { } ready) return ready;
+                        continue; // it died before the first page opened
+                    }
+                }
+                // Stop can win even after the last cancellable step of connecting.
+                Close(fresh);
+                throw new OperationCanceledException(ct);
             }
             finally
             {
@@ -59,10 +81,11 @@ internal static class BrowserHost
         }
     }
 
-    private static BrowserProcess? Take()
+    private static BrowserProcess? Take(CancellationToken stop)
     {
         lock (State)
         {
+            if (stop != lifetime.Token) throw new OperationCanceledException(stop);
             if (browser is not { Alive: true } running) return null;
             active++;
             Idle.Change(Timeout.Infinite, Timeout.Infinite);
@@ -74,7 +97,7 @@ internal static class BrowserHost
     {
         lock (State)
         {
-            if (--active == 0) Idle.Change(IdleClose, Timeout.InfiniteTimeSpan);
+            if (--active == 0 && browser is not null) Idle.Change(IdleClose, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -94,12 +117,17 @@ internal static class BrowserHost
     public static void Stop()
     {
         BrowserProcess? running;
+        CancellationTokenSource ending;
         lock (State)
         {
+            ending = lifetime;
+            lifetime = new();
             running = browser;
             browser = null;
             Idle.Change(Timeout.Infinite, Timeout.Infinite);
         }
+        ending.Cancel();
+        ending.Dispose();
         Close(running);
     }
 

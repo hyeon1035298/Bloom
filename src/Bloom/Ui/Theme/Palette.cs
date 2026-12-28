@@ -5,26 +5,82 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// Colour tokens. The brushes are shared and mutated in place, so a theme switch repaints every
-/// element that uses them. Neutral zinc grays (the same whatever the accent) and one accent, rose by
-/// default — #ff7a9e dark, #e04e78 light — used only for what is on: a switch, a lit line, the caret.
-internal sealed class Palette
+/// Colour tokens. The brushes are shared and mutated in place, so a theme switch repaints every element that uses them.
+/// Each style has a table of its own for them (Palette.Default.cs, Palette.Glass.cs); one accent goes over it, rose by
+/// default (#ff7a9e dark, #e04e78 light), used only for what is on: a switch, a lit line, the caret.
+internal sealed partial class Palette
 {
-    public readonly SolidColorBrush Solid = new(), Text = new(), TextDim = new(), TextFaint = new(), Line = new(),
-        Hover = new(), Selected = new(), Accent = new(), AccentSoft = new(), AccentText = new(), AccentInk = new(), Card = new(),
-        CardLine = new(), Tile = new(), TileFg = new(), Key = new(), KeyFg = new(), Danger = new(), Popup = new(), PopupLine = new(),
-        Code = new(), UserBubble = new(), Track = new(), Thumb = new(), Selection = new(), Well = new(), Raised = new();
+    /// The window's ground where no glass is drawn, and what is written: the words, quieter ones, the quietest.
+    public readonly SolidColorBrush Solid = new(), Text = new(), TextDim = new(), TextFaint = new();
 
-    /// A button and a key that is on: its fill, the fill under the pointer, and its edges (dark: a light line along the
-    /// top; light: a hairline round it and a darker one along the bottom, as white on a light card needs an edge).
-    public readonly SolidColorBrush Btn = new(), BtnHover = new(), BtnTop = new(), BtnEdge = new(), BtnBottom = new();
+    /// The quietest words where they lie on the window itself, with no card under them.
+    public readonly SolidColorBrush TextOnFrame = new();
 
-    /// The light line on top of a chosen segment, the shade under a key cap, the outlines of what is off (Edge: a key,
-    /// EdgeStrong: a switch's track), the hairlines between a card's rows.
-    public readonly SolidColorBrush Hilite = new(), Shade = new(), Edge = new(), EdgeStrong = new(), Rule = new();
+    /// The accent, thin under what is on, as words, and what is written on it.
+    public readonly SolidColorBrush Accent = new(), AccentSoft = new(), AccentText = new(), AccentInk = new();
 
-    /// States: working, a warning, and the fill of a button that cannot be undone.
-    public readonly SolidColorBrush Ok = new(), Warn = new(), DangerFill = new();
+    /// A hairline, and one between a card's rows; the outlines of what is off (Edge: a key, EdgeStrong: a field).
+    public readonly SolidColorBrush Line = new(), Rule = new(), Edge = new(), EdgeStrong = new();
+
+    /// A card of a page and the line round it; a plane raised over it; and one that lies over other things (what is carried
+    /// across a page, a bar over it) and hides them.
+    public readonly SolidColorBrush Card = new(), CardLine = new(), Raised = new(), Lifted = new();
+
+    /// A card of a view's own (a day, a note, a file): on the window, or on the card the whole view lies on where the
+    /// style has one (ContentCard); the same under the pointer, and the one that is chosen.
+    public readonly SolidColorBrush Pane = new(), PaneOver = new(), PaneOn = new();
+
+    /// The part of a home block that stands before the rest, as what waits for the user, and the line it ends with: where a
+    /// theme's cards are as light as can be the line alone parts it from the rest, else its tone does.
+    public readonly SolidColorBrush Lead = new(), LeadLine = new();
+
+    /// Over what the pointer is on, and the plane under what is chosen.
+    public readonly SolidColorBrush Hover = new(), Selected = new();
+
+    /// The tile behind an icon and its ink; the ink where it is the icon of a control that is off; the tile on the plane of
+    /// what is chosen (SelectedTone), a step past it, which is also the plane of a switch that is on, and that under the
+    /// pointer or chosen; and one that is lit (a switch that is on) and its ink.
+    public readonly SolidColorBrush Tile = new(), TileFg = new(), TileOff = new(), TileOn = new(), TileOnHover = new(), On = new(), OnFg = new();
+
+    /// A key cap and its ink; the cap on a tile, thin: a step from it whatever the tile lies on; and the cap inside an accent
+    /// button, one step further from its ink.
+    public readonly SolidColorBrush Key = new(), KeyFg = new(), TileKey = new(), AccentKey = new();
+
+    /// A button, and the same under the pointer; and a small control lying on the window itself (a chip of the search line, a
+    /// button of the footer).
+    public readonly SolidColorBrush Btn = new(), BtnHover = new(), Chip = new();
+
+    /// A segmented choice on a well of its own (Segmented): the well, and the plane under the option chosen; on a chosen
+    /// row (SelectedTone) the well sinks into the row's plane instead of adding to it, so the option still stands out. A
+    /// field on an opened row does the same.
+    public readonly SolidColorBrush SegWell = new(), SegOn = new(), SegWellOn = new();
+
+    /// What a value has yet to reach; a switch's track while it is off; the scroll bar's thumb; and a bar of a chart beside the
+    /// one in the accent, that of a day off and of a working day.
+    public readonly SolidColorBrush Track = new(), Off = new(), Thumb = new(), Bar = new(), BarDay = new();
+
+    /// The floor between the home’s plates. Where the frame shows through, there is no floor.
+    public SolidColorBrush? HomeFloor => paneIsCard ? Well : null;
+
+    /// Where something is typed, sunk into what it is on; under code; and the deeper ground of a block of code or a stage.
+    public readonly SolidColorBrush Well = new(), Code = new(), CodeWell = new();
+
+    /// A few words over a window for a moment, and the line round it.
+    public readonly SolidColorBrush Popup = new(), PopupLine = new();
+
+    /// The plane under selected words.
+    public readonly SolidColorBrush Selection = new();
+
+    /// What grows out of the window's edge over a view (PastChats): its fill, which hides what is behind it, its outline,
+    /// and the dot of something waiting on it (a mark, so it can be clearer than Warn's words).
+    public readonly SolidColorBrush Dock = new(), DockLine = new(), DockDot = new();
+
+    /// Each AI's own colour, for its mark (AiMark) and the bars in its answers (WideAnswer): the companies' hues, evened
+    /// out so none is louder than the others on the theme's ground.
+    public readonly SolidColorBrush Claude = new(), ChatGpt = new(), Gemini = new();
+
+    /// States: working, a warning, what cannot be undone, and the fill of a button that does it.
+    public readonly SolidColorBrush Ok = new(), Warn = new(), Danger = new(), DangerFill = new();
 
     /// The lightest colour Bloom draws, in both themes: the words on DangerFill, and the marks and words it lays over
     /// the screen or over a colour. Not pure white, which glares.
@@ -34,29 +90,79 @@ internal sealed class Palette
     /// The words on DangerFill: off-white in both themes.
     public readonly SolidColorBrush DangerInk = new(OffWhite);
 
-    /// 이슬's colours inside a window (UiStyle.Dew): kept in step with this palette whatever the style, so a switch to
-    /// it finds them ready.
-    public readonly DewInk Dew = new();
+    /// Text as it is now, in a brush that never changes: for long text that is drawn anew with every theme and style (an
+    /// answer). WPF lists every line drawn in a brush that may still change, and goes through the whole list for each
+    /// line it adds.
+    public SolidColorBrush TextStill => textStill.Color == Text.Color ? textStill : textStill = Frozen(Text.Color);
+    private SolidColorBrush textStill = Frozen(OffWhite);
+
+    /// Selected controls on PC level sliders.
+    public readonly DeskInk Desk = new();
 
     public bool Dark { get; private set; }
 
     private static Color C(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
-    public void Apply(bool dark, AccentPreset? accent)
+    /// The colours of a style (UiStyle's keys), for a picture of it whichever one is in use.
+    public static Palette Of(string style, bool dark, AccentPreset? accent)
     {
-        Base(dark);
-        if (accent is { Key: not "rose" } a) Recolor(dark, a);
-        Dew.Apply(dark, Accents.Swatch(accent ?? Accents.All[0], false));
-        Dew.OnAccent(Accent.Color, AccentInk.Color);
+        var p = new Palette();
+        p.Apply(dark, accent, style);
+        return p;
     }
+
+    public void Apply(bool dark, AccentPreset? accent) => Apply(dark, accent, UiStyle.Key);
+
+    private void Apply(bool dark, AccentPreset? accent, string of)
+    {
+        style = of;
+        Dark = dark;
+        Screens(dark);
+        if (style == UiStyle.GlassKey) Glass(dark);
+        else Default(dark);
+        Desk.Apply(dark);
+        Pieces(dark);
+        plain = (Text.Color, TextDim.Color, TextFaint.Color, TextOnFrame.Color, Ok.Color, Warn.Color, Danger.Color);
+        DangerInk.Color = OffWhite;
+        ContrastTheme = false;
+        if (accent is { Key: not "rose" } a) Recolor(dark, a);
+        else Rose(dark);
+        PaintMain();
+        FollowGlass();
+        if (ReferenceEquals(this, Theme.P) && System.Windows.SystemParameters.HighContrast) SystemContrast();
+    }
+
+    private string? style; // the one whose colours it holds
+
+    /// The colours of the style in use, where they are still another one's. Before anything is drawn again for a style:
+    /// a border keeps the shades of the surface it was last drawn as.
+    public void FollowStyle()
+    {
+        if (style is not null && style != UiStyle.Key) Apply(Dark, Accents.Current);
+    }
+
+    // the style's own (Default, Glass): whether a view's own cards are such ones as a page's too, and whether what is lit has
+    // the accent's colour
+    private bool paneIsCard, litInAccent;
 
     /// The accent alone, in the theme shown (설정 > 일반 > 직접 고른 색 while it is dragged): the brushes change in place
     /// and nothing else is told.
     public void Recolor(AccentPreset a)
     {
+        if (ContrastTheme) return;
         Recolor(Dark, a);
-        Dew.Recolor(Accents.Swatch(a, false));
-        Dew.OnAccent(Accent.Color, AccentInk.Color);
+        PaintMain();
+        PaintMark();
+    }
+
+    /// The accent there is while none is picked.
+    private void Rose(bool dark)
+    {
+        Set(Accent, dark ? 0xFFFF7A9E : 0xFFE04E78);
+        Set(AccentSoft, dark ? 0x1FFF7A9Eu : 0x1FE04E78u);
+        Set(AccentText, dark ? 0xFFFF8EAE : 0xFFCC3D68);
+        Set(AccentInk, dark ? 0xFF18181B : 0xFFFAFAFA);
+        Set(Selection, dark ? 0x59FF7A9Eu : 0x4DE04E78u);
     }
 
     /// Another colour from the settings: the accent and its soft / text / selection shades. The grays stay as they are.
@@ -66,11 +172,15 @@ internal sealed class Palette
         var (ah, asat, al) = Hsl.From(acc);
         Accent.Color = acc;
         AccentSoft.Color = Color.FromArgb(0x1F, acc.R, acc.G, acc.B);
-        UserBubble.Color = Color.FromArgb(0x26, acc.R, acc.G, acc.B);
         Selection.Color = Color.FromArgb((byte)(dark ? 0x59 : 0x4D), acc.R, acc.G, acc.B);
         AccentText.Color = Hsl.To(0xFF, ah, asat, Math.Clamp(al + (dark ? 0.05 : -0.06), 0, 1));
         AccentInk.Color = InkOn(acc, dark);
     }
+
+    private static Color Thin(Color ink) => Color.FromArgb(0x24, ink.R, ink.G, ink.B);
+
+    /// The colour of an AI's mark by its account kind ("claude", "chatgpt", "gemini"); null for another.
+    public SolidColorBrush? Brand(string? kind) => kind switch { "claude" => Claude, "chatgpt" => ChatGpt, "gemini" => Gemini, _ => null };
 
     /// The text on the accent `acc` (a primary button) in the dark or light theme: the theme's own ink, or the other one
     /// when a pale or deep colour leaves it under 3:1 and the other reads better.
@@ -80,102 +190,6 @@ internal sealed class Palette
         Color other = dark ? Color.FromRgb(0xFA, 0xFA, 0xFA) : Color.FromRgb(0x18, 0x18, 0x1B);
         double own = Accents.Contrast(ink, acc);
         return own >= Accents.MinContrast || own >= Accents.Contrast(other, acc) ? ink : other;
-    }
-
-    private void Base(bool dark)
-    {
-        Dark = dark;
-        if (dark)
-        {
-            // window #18181B, raised #3F3F46, text #ECEDEE; the rest white over the window by alpha. The dim and faint
-            // words are the Dew design's (--muted, --faint) in both styles: over the glass and on its raised fields and
-            // cards the earlier #A1A1AA / #97989A fell under 4.5:1 (a placeholder in the search capsule, a field's icon,
-            // a focused card's sub text), and the dim words stay brighter than the faint.
-            Set(Solid, 0xFF18181B);
-            Set(Text, 0xFFECEDEE);
-            Set(TextDim, 0xFFCDCDD5);
-            Set(TextFaint, 0xFFBDBDC7);
-            Set(Line, 0x14FFFFFF);
-            Set(Hover, 0x14FFFFFF);
-            Set(Selected, 0x1AFFFFFF);
-            Set(Accent, 0xFFFF7A9E);
-            Set(AccentSoft, 0x1FFF7A9E);
-            Set(AccentText, 0xFFFF8EAE);
-            Set(AccentInk, 0xFF18181B);
-            Set(Card, 0x0DFFFFFF);
-            Set(CardLine, 0x14FFFFFF);
-            Set(Tile, 0x14FFFFFF);
-            Set(TileFg, 0xFFD4D4D8);
-            Set(Key, 0x14FFFFFF);
-            Set(KeyFg, 0xFFA1A1AA);
-            Set(Danger, 0xFFE77578);
-            Set(Popup, 0xF527272A);
-            Set(PopupLine, 0x14FFFFFF);
-            Set(Code, 0x660E0E10);
-            Set(UserBubble, 0x26FF7A9E);
-            Set(Track, 0x1AFFFFFF);
-            Set(Thumb, 0x26FFFFFF);
-            Set(Selection, 0x59FF7A9E);
-            Set(Well, 0x14FFFFFF);
-            Set(Raised, 0xFF3F3F46);
-            Set(Btn, 0xFF3F3F46);
-            Set(BtnHover, 0xFF52525B);
-            Set(BtnTop, 0x14FFFFFF);
-            Set(BtnEdge, 0x00FFFFFF);
-            Set(BtnBottom, 0x00000000);
-            Set(Hilite, 0x14FFFFFF);
-            Set(Shade, 0x73000000);
-            Set(Edge, 0x26FFFFFF);
-            Set(EdgeStrong, 0x40FFFFFF);
-            Set(Rule, 0x0DFFFFFF);
-            Set(Ok, 0xFF17C964);
-            Set(Warn, 0xFFF7B750);
-            Set(DangerFill, 0xFFC62F35);
-        }
-        else
-        {
-            // window #F4F4F5, buttons #FAFAFA with an edge, text #11181C / #3F3F46; the rest #111 over the window by alpha
-            Set(Solid, 0xFFF4F4F5);
-            Set(Text, 0xFF11181C);
-            Set(TextDim, 0xFF3F3F46);
-            Set(TextFaint, 0xFF52525B);
-            Set(Line, 0x14111111);
-            Set(Hover, 0x14111111);
-            Set(Selected, 0x1A111111);
-            Set(Accent, 0xFFE04E78);
-            Set(AccentSoft, 0x1FE04E78);
-            Set(AccentText, 0xFFCC3D68);
-            Set(AccentInk, 0xFFFAFAFA);
-            Set(Card, 0x0D111111);
-            Set(CardLine, 0x14111111);
-            Set(Tile, 0x14111111);
-            Set(TileFg, 0xFF3F3F46);
-            Set(Key, 0x14111111);
-            Set(KeyFg, 0xFF3F3F46);
-            Set(Danger, 0xFFB3363A);
-            Set(Popup, 0xFAFAFAFA);
-            Set(PopupLine, 0x14111111);
-            Set(Code, 0x0D111111);
-            Set(UserBubble, 0x26E04E78);
-            Set(Track, 0x1A111111);
-            Set(Thumb, 0x26111111);
-            Set(Selection, 0x4DE04E78);
-            Set(Well, 0x14111111);
-            Set(Raised, 0xFFFAFAFA);
-            Set(Btn, 0xFFFAFAFA);
-            Set(BtnHover, 0xFFF0F0F2);
-            Set(BtnTop, 0x00FFFFFF);
-            Set(BtnEdge, 0x1A111111);
-            Set(BtnBottom, 0x26111111);
-            Set(Hilite, 0x99FAFAFA);
-            Set(Shade, 0x33000000);
-            Set(Edge, 0x26111111);
-            Set(EdgeStrong, 0x40111111);
-            Set(Rule, 0x0D111111);
-            Set(Ok, 0xFF0E793C);
-            Set(Warn, 0xFF62420E);
-            Set(DangerFill, 0xFFDC3E42);
-        }
     }
 
     private static void Set(SolidColorBrush b, uint argb) => b.Color = C(argb);
@@ -196,23 +210,27 @@ internal sealed record AccentPreset(string Key, string Name, uint Dark, uint Lig
 
 internal static class Accents
 {
+    /// The first is the one a fresh install has.
     public static readonly AccentPreset[] All =
     {
+        new("gray", Tr("그레이", "Gray"), 0xFFE4E4E4, 0xFF2E2E2E, true),
         new("rose", Tr("장미", "Rose"), 0xFFFF7A9E, 0xFFE04E78),
         new("lavender", Tr("라벤더", "Lavender"), 0xFFB49CFF, 0xFF7B5BDB),
         new("sky", Tr("하늘", "Sky"), 0xFF72B6FF, 0xFF2F72D6),
         new("mint", Tr("민트", "Mint"), 0xFF5ED3AE, 0xFF168F6C),
         new("tangerine", Tr("귤", "Tangerine"), 0xFFFF9B5E, 0xFFD9652A),
         new("lemon", Tr("레몬", "Lemon"), 0xFFEDC94F, 0xFFA87C00),
-        new("gray", Tr("그레이", "Gray"), 0xFFE4E4E4, 0xFF2E2E2E, true),
     };
 
     public static AccentPreset? Find(string? key) => Array.Find(All, a => a.Key == key);
 
     public const string CustomKey = "custom";
 
-    /// The accent the settings name: a preset, or "custom" (a #RRGGBB the user typed); null when there is none (Rose).
-    public static AccentPreset? Current => Resolve(Core.Settings.Current.Accent, Core.Settings.Current.AccentCustom);
+    /// The preset that stands in for a gray accent where a hue is needed: ink over a picture, the next series of a chart.
+    public const string GrayStandIn = "sky";
+
+    /// The accent the settings name: a preset, or "custom" (a #RRGGBB the user typed); the first when there is none.
+    public static AccentPreset Current => Resolve(Core.Settings.Current.Accent, Core.Settings.Current.AccentCustom) ?? All[0];
 
     public static AccentPreset? Resolve(string? key, string? custom) =>
         key == CustomKey ? (TryParse(custom, out var c, out _) ? Custom(c) : null) : Find(key);
@@ -225,12 +243,12 @@ internal static class Accents
         if (t.StartsWith('#')) t = t[1..];
         if (t.Length == 0)
         {
-            error = Tr("색 코드를 적어 주세요 (예: #3A7BD5)", "Enter a color code (e.g. #3A7BD5)");
+            error = Tr("색 코드를 적으세요 (예 #3A7BD5)", "Enter a color code (e.g. #3A7BD5)");
             return false;
         }
         if (t.Length != 6 || !t.All(Uri.IsHexDigit))
         {
-            error = Tr("#과 16진수 6자리(0-9, A-F)로 적어 주세요 (예: #3A7BD5)", "Enter # followed by 6 hex digits (0-9, A-F) (e.g. #3A7BD5)");
+            error = Tr("#과 16진수 6자리(0-9, A-F)로 적으세요 (예 #3A7BD5)", "Enter # followed by 6 hex digits (0-9, A-F) (e.g. #3A7BD5)");
             return false;
         }
         uint v = Convert.ToUInt32(t, 16);
@@ -248,8 +266,8 @@ internal static class Accents
         return new AccentPreset(CustomKey, Tr("직접", "Custom"), U(dark), U(c), s < 0.06);
     }
 
-    /// The window's ground in each theme (Palette.Solid), which an accent that is on is seen against.
-    public static readonly Color DarkGround = Color.FromRgb(0x18, 0x18, 0x1B), LightGround = Color.FromRgb(0xF4, 0xF4, 0xF5);
+    /// The window's ground in each theme (the default style's Palette.Solid), which an accent that is on is seen against.
+    public static readonly Color DarkGround = Color.FromRgb(0x14, 0x15, 0x18), LightGround = Color.FromRgb(0xEB, 0xEB, 0xEE);
 
     /// The least contrast a lit switch needs against its ground (WCAG's 3:1 for what is not text).
     public const double MinContrast = 3;
@@ -298,52 +316,6 @@ internal static class Accents
     /// hue and chroma held (VisibleAccent); with none, the one where the weaker of the two is strongest.
     public static Color MakeVisible(Color light) => VisibleAccent.Of(light);
 
-    /// The least contrast of OffWhite words on 이슬's selected row (WCAG's 4.5:1 for text).
-    public const double SelectionContrast = 4.5;
-
-    /// How far one step of SelectionShade moves the OKLCH lightness.
-    private const double ShadeStep = 0.01;
-
-    /// The least contrast 이슬's selected row keeps with the dark theme's glass, to read as a row at all.
-    public const double SelectionStandOut = 1.4;
-
-    /// The dark theme's glass a selected row lies on (DewLook.Dark's frost, opaque).
-    private static readonly Color DarkGlass = Color.FromRgb(DewLook.Dark.Tint.R, DewLook.Dark.Tint.G, DewLook.Dark.Tint.B);
-
-    /// SelectionShade in the theme shown. In the dark theme a shade that barely differs from the glass (under
-    /// SelectionStandOut: gray's #2E2E2E, a dark colour of one's own) is lifted along its own hue to the lightest colour
-    /// OffWhite words still read on (SelectionContrast), so the row and the menu line under the mouse stand out.
-    public static Color SelectionShade(Color accent, bool dark)
-    {
-        var c = SelectionShade(accent);
-        if (!dark || Contrast(c, DarkGlass) >= SelectionStandOut) return c;
-        var (l, chroma, h) = Core.Oklch.From(c);
-        var best = c;
-        for (int k = 1; l + k * ShadeStep < 1; k++)
-        {
-            var lighter = Core.Oklch.To(l + k * ShadeStep, chroma, h);
-            if (Contrast(lighter, Palette.OffWhite) < SelectionContrast) break;
-            best = lighter;
-        }
-        return best;
-    }
-
-    /// 이슬's selected row: the accent filled under OffWhite words. A colour too light for them is darkened a step at a
-    /// time along its own hue (OKLCH lightness, chroma and hue kept where sRGB allows) until the words reach
-    /// SelectionContrast; Rose's #E04E78 becomes #CB3967. One dark enough already stays as it is.
-    public static Color SelectionShade(Color accent)
-    {
-        var c = Color.FromRgb(accent.R, accent.G, accent.B);
-        if (Contrast(c, Palette.OffWhite) >= SelectionContrast) return c;
-        var (l, chroma, h) = Core.Oklch.From(c);
-        for (int k = 1; l - k * ShadeStep > 0; k++)
-        {
-            c = Core.Oklch.To(l - k * ShadeStep, chroma, h);
-            if (Contrast(c, Palette.OffWhite) >= SelectionContrast) return c;
-        }
-        return Core.Oklch.To(0, 0, h); // black: never reached, any hue clears 4.5:1 well before it
-    }
-
     public static Color Swatch(AccentPreset a, bool dark)
     {
         uint v = dark ? a.Dark : a.Light;
@@ -362,7 +334,7 @@ internal static class Accents
     }
 
     /// The pair (dark theme's, light theme's) the colour picker opens on: the typed colour while 직접 is in use, else
-    /// the accent in use (Rose when there is none).
+    /// the accent in use (the first when there is none).
     public static (Color dark, Color light) PickerStart(string? key, string? custom)
     {
         if (key == CustomKey && TryParse(custom, out var c, out _)) return (DarkOf(c), c);

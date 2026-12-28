@@ -48,7 +48,7 @@ internal sealed class ColorStage : StackPanel
     /// The header line: the label as a list header has it, the recent colours at its right end.
     private FrameworkElement Head(string label, IReadOnlyList<Color> recent)
     {
-        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var right = new StackPanel { Orientation = Orientation.Horizontal };
         if (recent.Count > 0)
         {
             var words = Theme.T(Tr("최근 색", "Recent Colors"), 11.5, Theme.P.TextFaint, null, false);
@@ -57,10 +57,7 @@ internal sealed class ColorStage : StackPanel
             right.Children.Add(words);
             foreach (var c in recent) right.Children.Add(RecentSwatch(c));
         }
-        var head = Section2.Header(label, null);
-        head.Margin = new Thickness(22, 8, 22, 6);
-        head.Children.Add(right);
-        return head;
+        return Section2.Header(label, null, extra: right);
     }
 
     private SmoothBorder RecentSwatch(Color c)
@@ -70,7 +67,7 @@ internal sealed class ColorStage : StackPanel
         {
             Width = SwatchSide,
             Height = SwatchSide,
-            CornerRadius = new CornerRadius(5),
+            CornerRadius = Radii.Control(SwatchSide),
             Background = ColorInk.Frozen(c),
             BorderBrush = Theme.P.Edge,
             BorderThickness = new Thickness(1),
@@ -128,8 +125,8 @@ internal sealed class ColorStage : StackPanel
         return new SmoothBorder
         {
             Height = small ? SmallBandHeight : BandHeight,
-            Margin = new Thickness(small ? 12 : 16, 0, small ? 12 : 16, 0),
-            CornerRadius = Radii.Card(small ? 10 : 12),
+            Margin = new Thickness(LauncherSpace.Side, 0, LauncherSpace.Side, 0),
+            CornerRadius = Radii.Raised,
             Background = ColorInk.Frozen(seen),
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
@@ -177,7 +174,7 @@ internal sealed class ColorStage : StackPanel
         if (swatch is { } p)
         {
             double side = small ? SmallPreviousSide : PreviousSide;
-            line.Children.Add(new SmoothBorder { Width = side, Height = side, CornerRadius = new CornerRadius(3), Background = ColorInk.Frozen(p), BorderBrush = ColorInk.Faded(ink, PreviousEdge), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(new SmoothBorder { Width = side, Height = side, CornerRadius = Radii.Control(side), Background = ColorInk.Frozen(p), BorderBrush = ColorInk.Faded(ink, PreviousEdge), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
         }
         var words = Theme.T(label, small ? 11.5 : 12.5, ink, Theme.Regular, false);
         words.VerticalAlignment = VerticalAlignment.Center;
@@ -208,7 +205,7 @@ internal sealed class ColorStage : StackPanel
     {
         Height = size + 7,
         Padding = new Thickness(6, 0, 6, 0),
-        CornerRadius = new CornerRadius(5),
+        CornerRadius = Radii.Key,
         Background = ColorInk.Faded(ink, GradeFill),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock { Text = ContrastGrade.Label(ratio), FontFamily = Theme.Sans, FontSize = size, FontWeight = Theme.Semi, Foreground = ink, VerticalAlignment = VerticalAlignment.Center },
@@ -221,8 +218,8 @@ internal sealed class ColorStage : StackPanel
     private static FrameworkElement GradientZone(ColorShow show, bool small)
     {
         double fill = small ? SmallGradientHeight : GradientHeight;
-        var zone = new Grid { Height = small ? SmallBandHeight : BandHeight, Margin = new Thickness(small ? 12 : 16, 0, small ? 12 : 16, 0) };
-        zone.Children.Add(new SmoothBorder { Height = fill, VerticalAlignment = VerticalAlignment.Top, CornerRadius = Radii.Card(small ? 10 : 12), Background = ColorBook.Brush(show.Stops), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1) });
+        var zone = new Grid { Height = small ? SmallBandHeight : BandHeight, Margin = new Thickness(LauncherSpace.Side, 0, LauncherSpace.Side, 0) };
+        zone.Children.Add(new SmoothBorder { Height = fill, VerticalAlignment = VerticalAlignment.Top, CornerRadius = Radii.Raised, Background = ColorBook.Brush(show.Stops), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1) });
         var pins = new Canvas { Height = PinHeight, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, fill - PinOverlap, 0, 0), ClipToBounds = false };
         int n = show.Stops.Count;
         var chips = new List<FrameworkElement>(n);
@@ -246,24 +243,31 @@ internal sealed class ColorStage : StackPanel
         return zone;
     }
 
-    /// The chips where their stops lie (the first and last kept in from the ends), pushed apart where they would touch.
     private static void PlacePins(List<FrameworkElement> chips, double width)
     {
-        int n = chips.Count;
         var w = chips.Select(c =>
         {
             c.Measure(new Size(double.PositiveInfinity, PinHeight));
             return c.DesiredSize.Width;
         }).ToArray();
+        var x = Places(w, width, PinInset, PinGap);
+        for (int i = 0; i < x.Length; i++) Canvas.SetLeft(chips[i], Math.Max(0, x[i]));
+    }
+
+    /// Chips as wide as `w` where their stops lie across `width` (the first and last `inset` from the ends), pushed apart
+    /// to `gap` where they would touch.
+    internal static double[] Places(double[] w, double width, double inset, double gap)
+    {
+        int n = w.Length;
         var x = new double[n];
         for (int i = 0; i < n; i++)
         {
             double at = width * i / (n - 1);
-            x[i] = i == 0 ? PinInset : i == n - 1 ? width - PinInset - w[i] : at - w[i] / 2;
+            x[i] = i == 0 ? inset : i == n - 1 ? width - inset - w[i] : at - w[i] / 2;
         }
-        for (int i = 1; i < n; i++) x[i] = Math.Max(x[i], x[i - 1] + w[i - 1] + PinGap);
-        for (int i = n - 2; i >= 0; i--) x[i] = Math.Min(x[i], x[i + 1] - w[i] - PinGap);
-        for (int i = 0; i < n; i++) Canvas.SetLeft(chips[i], Math.Max(0, x[i]));
+        for (int i = 1; i < n; i++) x[i] = Math.Max(x[i], x[i - 1] + w[i - 1] + gap);
+        for (int i = n - 2; i >= 0; i--) x[i] = Math.Min(x[i], x[i + 1] - w[i] - gap);
+        return x;
     }
 
     /// A stop's chip: its colour, HEX and place; the view's own colour (`own`, its words) with a ringed dot and those words.
@@ -271,7 +275,7 @@ internal sealed class ColorStage : StackPanel
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         if (own is null)
-            row.Children.Add(new SmoothBorder { Width = 12, Height = 12, CornerRadius = new CornerRadius(4), Background = ColorInk.Frozen(c), BorderBrush = Theme.P.Edge, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new SmoothBorder { Width = 12, Height = 12, CornerRadius = Radii.Control(12), Background = ColorInk.Frozen(c), BorderBrush = Theme.P.Edge, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
         else
         {
             var dot = new Grid { Width = 15, Height = 15, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -292,6 +296,6 @@ internal sealed class ColorStage : StackPanel
             mark.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(new SmoothBorder { BorderBrush = Theme.P.Edge, BorderThickness = new Thickness(1, 0, 0, 0), Margin = new Thickness(9, 3, 0, 3), Padding = new Thickness(9, 0, 0, 0), Child = mark });
         }
-        return new SmoothBorder { Height = PinHeight, CornerRadius = new CornerRadius(8), Background = Theme.P.Solid, BorderBrush = Theme.P.Edge, BorderThickness = new Thickness(1), Padding = new Thickness(8, 0, 10, 0), Child = row };
+        return new SmoothBorder { Height = PinHeight, CornerRadius = Radii.Control(PinHeight), Background = Theme.P.Solid, BorderBrush = Theme.P.Edge, BorderThickness = new Thickness(1), Padding = new Thickness(8, 0, 10, 0), Child = row };
     }
 }

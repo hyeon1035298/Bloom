@@ -12,7 +12,7 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// What every glass window shares beside its glass (DewGlass): hiding it while it draws its first frame (no DWM
+/// What every glass window shares beside its glass (WindowGlass): hiding it while it draws its first frame (no DWM
 /// show/hide animation: the launcher opens 100+ times a day, it must appear instantly) and keeping a tool window out
 /// of Alt+Tab and the taskbar.
 internal static class Glass
@@ -47,6 +47,10 @@ internal static class Glass
     private static int openings;
     private static readonly Dictionary<IntPtr, int> claims = []; // a cloaked window → the newest opening that reveals it
     private static readonly Dictionary<IntPtr, (int, int, Thickness?)> drawnAt = []; // size and glass insets at the last frame
+
+    /// WPF calls the window visible even while we wait for its first frame under the cloak.
+    internal static bool AwaitingFrame(Window? window) =>
+        claims.Count > 0 && window is not null && PresentationSource.FromVisual(window) is HwndSource source && claims.ContainsKey(source.Handle);
 
     /// The longest an opening window stays cloaked if no frame comes; the first frame came 6–85 ms after opening (measured).
     private static readonly TimeSpan RevealGuard = TimeSpan.FromMilliseconds(500);

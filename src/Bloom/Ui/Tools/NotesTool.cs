@@ -16,11 +16,13 @@ internal sealed class NotesTool : ITool
     private readonly Grid view = new();
     private readonly Grid listPage = new();
     private readonly Grid page = new();
-    private readonly StackPanel list = new() { Margin = new Thickness(8, 4, 8, 8) };
+    private readonly ToolRows<Note> list;
     private readonly TextBox search;
     private readonly StackPanel head = new() { Orientation = Orientation.Horizontal };
     private readonly Border modeSlot = new(); // the open note's 보기 / 편집
-    private readonly SmoothBorder backButton, deleteButton;
+    private readonly SmoothBorder addButton;
+    public event Action? CaptionChanged;
+    public string? Caption => note?.Title;
     private readonly TextBlock saved;
     private Note? note; // the open one; null: the list
     private MdPane? pane; // the open note's text
@@ -38,13 +40,13 @@ internal sealed class NotesTool : ITool
         // the list: a search field, a new note, the notes
         listPage.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         listPage.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var (field, box) = ToolUi.Field(Tr("메모 찾기 · Enter로 새 메모", "Search notes · Press Enter for new note"));
+        var (field, box) = ToolUi.Field(Tr("메모 찾기, Enter로 새 메모", "Search notes, press Enter for new note"));
         search = box;
         field.Margin = new Thickness(12, 10, 12, 4);
         listPage.Children.Add(field);
-        var scroll = ToolUi.Scroll(list);
-        Grid.SetRow(scroll, 1);
-        listPage.Children.Add(scroll);
+        list = new ToolRows<Note>(new Thickness(8, 4, 8, 8), NoteRow);
+        Grid.SetRow(list, 1);
+        listPage.Children.Add(list);
         search.TextChanged += (_, _) => Fill();
         // shown again (a docked tool hides with the launcher): the list's or the open note's "5분 전" counted from now
         ToolUi.AgoWhenShown(view, () => written, () =>
@@ -64,7 +66,7 @@ internal sealed class NotesTool : ITool
         // one note: the text (a pane per note, Open), and when it was kept
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        saved = Theme.T("", 11.5, Theme.P.TextFaint);
+        saved = Theme.T("", 12.5, Theme.P.TextFaint);
         saved.Margin = new Thickness(14, 2, 14, 8);
         Grid.SetRow(saved, 1);
         page.Children.Add(saved);
@@ -72,20 +74,21 @@ internal sealed class NotesTool : ITool
         view.Children.Add(listPage);
         view.Children.Add(page);
 
-        backButton = ToolUi.Button('', Tr("메모 목록", "Notes list"), () => Open(null));
-        deleteButton = ToolUi.Button(G.Delete, Tr("이 메모 지우기 (휴지통으로)", "Delete this note (to Recycle Bin)"), () =>
-        {
-            if (note is { } n && !Delete(n)) return; // not in the Recycle Bin: the note stays open
-            note = null;
-            Open(null);
-        });
+        addButton = ToolUi.Button(G.Add, Tr("새 메모", "New note"), New);
         head.Children.Add(modeSlot);
-        head.Children.Add(backButton);
-        head.Children.Add(deleteButton);
-        head.Children.Add(ToolUi.Button(G.Add, Tr("새 메모", "New note"), () => Open(Notes.New())));
+        head.Children.Add(addButton);
 
         Notes.Changed += OnChanged;
         Open(noteId is null ? null : Notes.Find(noteId));
+    }
+
+    public void Back() => Open(null);
+
+    public void New() => Open(Notes.New());
+
+    public void DeleteOpen()
+    {
+        if (note is { } n) Delete(n); // OnChanged leaves the editor only if the deletion succeeded
     }
 
     /// Shows a note by its id (the search line's results open their note here); the one already open stays as it is
@@ -109,12 +112,14 @@ internal sealed class NotesTool : ITool
 
     private void Open(Note? n)
     {
-        // an empty note left behind just goes
-        if (note is { } was && !ReferenceEquals(was, n) && was.Text.Trim().Length == 0 && Notes.Find(was.Id) is not null) Notes.Delete(was);
+        var was = note;
         note = n;
+        // An empty note left behind just goes. Its change notification belongs to the new selection.
+        if (was is not null && !ReferenceEquals(was, n) && was.Text.Trim().Length == 0 && Notes.Find(was.Id) is not null) Notes.Delete(was);
         listPage.Visibility = n is null ? Visibility.Visible : Visibility.Collapsed;
         page.Visibility = n is null ? Visibility.Collapsed : Visibility.Visible;
-        modeSlot.Visibility = backButton.Visibility = deleteButton.Visibility = n is null ? Visibility.Collapsed : Visibility.Visible;
+        modeSlot.Visibility = n is null ? Visibility.Collapsed : Visibility.Visible;
+        addButton.Visibility = n is null ? Visibility.Visible : Visibility.Collapsed;
         if (pane is not null) page.Children.Remove(pane);
         pane = null;
         modeSlot.Child = null;
@@ -133,13 +138,14 @@ internal sealed class NotesTool : ITool
             modeSlot.Child = pane.ToggleButton;
             ShowKept(n);
         }
+        CaptionChanged?.Invoke();
         FocusFirst();
     }
 
     /// The open note's line: when it was last kept.
     private void ShowKept(Note n)
     {
-        saved.Text = Tr($"자동 저장 · {ToolUi.Ago(n.UpdatedAt)}", $"Auto-saved · {ToolUi.Ago(n.UpdatedAt)}");
+        saved.Text = Tr($"자동 저장, {ToolUi.Ago(n.UpdatedAt)}", $"Auto-saved, {ToolUi.Ago(n.UpdatedAt)}");
         written = DateTime.Now;
     }
 
@@ -168,54 +174,72 @@ internal sealed class NotesTool : ITool
 
     private void OnChanged(Note? changed)
     {
+        // A reload can replace the open note. After a deletion there is no longer a note to save edits to.
+        if (changed is null && note is { } was)
+        {
+            if (Notes.Find(was.Id) is not { } now)
+            {
+                Open(null);
+                return;
+            }
+            if (!ReferenceEquals(now, was)) changed = note = now;
+        }
         // the list follows every change; the open note what was written into it elsewhere (the AI's WriteNote) — its own
         // keystrokes and ticks are in the pane already
         if (note is null) Fill();
-        else if (ReferenceEquals(changed, note) && pane is { } p && p.Text != note.Text) p.Text = note.Text;
+        else if (ReferenceEquals(changed, note) && pane is { } p)
+        {
+            if (p.Text != note.Text) p.Text = note.Text;
+            CaptionChanged?.Invoke();
+        }
     }
 
     private void Fill()
     {
         written = DateTime.Now;
-        list.Children.Clear();
+        list.ItemsSource = null;
+        list.Items.Clear();
         string q = search.Text.Trim();
         var notes = (q.Length == 0 ? Notes.Ordered : Matching(q)).ToList();
         if (notes.Count == 0)
         {
-            list.Children.Add(ToolUi.Empty(q.Length == 0 ? Tr("저장된 메모 없음 · 위에 입력하고 Enter로 저장하세요", "No saved notes · Type above and press Enter to save") : Tr("검색된 메모 없음 · Enter로 새 메모 저장", "No matching notes · Press Enter to save as new note")));
+            list.Items.Add(ToolUi.Empty(q.Length == 0 ? Tr("저장된 메모가 없습니다. 위에 입력하고 Enter로 저장하세요", "No saved notes. Type above and press Enter to save") : Tr("검색된 메모가 없습니다. Enter로 새 메모 저장", "No matching notes. Press Enter to save as new note")));
             return;
         }
-        foreach (var n in notes)
+        list.ItemsSource = notes;
+    }
+
+    private FrameworkElement NoteRow(Note n)
+    {
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var text = new StackPanel();
+        text.Children.Add(ToolWords.Name(n.Title));
+        string rest = string.Join(" ", n.Body.Select(line => line.Trim()));
+        text.Children.Add(ToolWords.Detail(ToolUi.Ago(n.UpdatedAt) + (rest.Length > 0 ? ", " + rest : "")));
+        g.Children.Add(text);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var pin = ToolUi.Button(n.Pinned ? '' : '', n.Pinned ? Tr("고정 해제", "Unpin") : Tr("맨 위에 고정", "Pin to top"), () => Notes.SetPinned(n, !n.Pinned), n.Pinned ? Theme.P.Accent : null);
+        var delete = ToolUi.Button(G.Delete, Tr("지우기 (휴지통으로)", "Delete (to Recycle Bin)"), () => Delete(n));
+        // a pinned note shows its pin; the rest of the buttons come under the mouse
+        delete.Visibility = Visibility.Hidden;
+        if (!n.Pinned) pin.Visibility = Visibility.Hidden;
+        buttons.Children.Add(pin);
+        buttons.Children.Add(delete);
+        Grid.SetColumn(buttons, 1);
+        g.Children.Add(buttons);
+        var row = ToolUi.Row(g, () => Open(n), n.Title);
+        void Buttons()
         {
-            var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var text = new StackPanel();
-            text.Children.Add(Theme.T(n.Title, 13, Theme.P.Text, Theme.Semi));
-            string rest = string.Join(" ", n.Text.Split('\n').Skip(1).Select(l => l.Trim()).Where(l => l.Length > 0));
-            var sub = Theme.T(ToolUi.Ago(n.UpdatedAt) + (rest.Length > 0 ? " · " + rest : ""), 11.5, Theme.P.TextFaint);
-            sub.Margin = new Thickness(0, 2, 0, 0);
-            text.Children.Add(sub);
-            g.Children.Add(text);
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var pin = ToolUi.Button(n.Pinned ? '' : '', n.Pinned ? Tr("고정 풀기", "Unpin") : Tr("맨 위에 고정", "Pin to top"), () => Notes.SetPinned(n, !n.Pinned), n.Pinned ? Theme.P.Accent : null);
-            var delete = ToolUi.Button(G.Delete, Tr("지우기 (휴지통으로)", "Delete (to Recycle Bin)"), () => Delete(n));
-            // a pinned note shows its pin; the rest of the buttons come under the mouse
-            delete.Visibility = Visibility.Hidden;
-            if (!n.Pinned) pin.Visibility = Visibility.Hidden;
-            buttons.Children.Add(pin);
-            buttons.Children.Add(delete);
-            Grid.SetColumn(buttons, 1);
-            g.Children.Add(buttons);
-            var row = ToolUi.Row(g, () => Open(n));
-            row.MouseEnter += (_, _) => pin.Visibility = delete.Visibility = Visibility.Visible;
-            row.MouseLeave += (_, _) =>
-            {
-                delete.Visibility = Visibility.Hidden;
-                if (!n.Pinned) pin.Visibility = Visibility.Hidden;
-            };
-            list.Children.Add(row);
+            bool here = row.IsMouseOver || row.IsKeyboardFocusWithin;
+            delete.Visibility = here ? Visibility.Visible : Visibility.Hidden;
+            pin.Visibility = n.Pinned || here ? Visibility.Visible : Visibility.Hidden;
         }
+        row.MouseEnter += (_, _) => Buttons();
+        row.MouseLeave += (_, _) => Buttons();
+        row.IsKeyboardFocusWithinChanged += (_, _) => Buttons();
+        return row;
     }
 
     public void FocusFirst()

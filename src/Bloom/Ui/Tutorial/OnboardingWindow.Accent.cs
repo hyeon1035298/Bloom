@@ -20,6 +20,7 @@ internal sealed partial class OnboardingWindow
     private AccentPicker? accentPicker; // the picker in it
     private bool accentDark; // the theme the open picker was made for
     private bool accentReopen; // a colour is being picked from the screen: the picker comes back with it
+    private bool accentPressed; // the click being made closed the picker: on 직접 it does not open it again
 
     /// The colour dots, with 직접 at the end in the colour kept for it (gray while there is none).
     private Swatches AccentDots(Settings s)
@@ -27,7 +28,7 @@ internal sealed partial class OnboardingWindow
         bool dark = Theme.P.Dark;
         bool customOk = Accents.TryParse(s.AccentCustom, out _, out _);
         string first = Accents.All[0].Key;
-        string current = s.Accent == Accents.CustomKey && !customOk ? first : (Accents.Current ?? Accents.All[0]).Key;
+        string current = s.Accent == Accents.CustomKey && !customOk ? first : Accents.Current.Key;
         var dots = new Swatches(Accents.Dots(s.AccentCustom, dark), current, Accents.CustomKey);
         void Pick(string v)
         {
@@ -46,7 +47,7 @@ internal sealed partial class OnboardingWindow
             }
             if (customOk) Pick(v);
             else dots.Set(current); // no colour of its own yet: the ring stays where it was until one is picked
-            OpenAccent();
+            if (!accentPressed) OpenAccent();
         };
         // the keys go over the colours there are: 직접 without a colour is passed by
         void Step(int d)
@@ -120,7 +121,7 @@ internal sealed partial class OnboardingWindow
             Background = ground,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Menu(12),
+            CornerRadius = Radii.Menu,
             Padding = new Thickness(16, 16, 16, 14),
             Width = AccentWidth,
             Margin = new Thickness(ShadowSide, 4, ShadowSide, 20), // room for the shadow inside the popup
@@ -169,8 +170,10 @@ internal sealed partial class OnboardingWindow
     {
         PreviewMouseDown += (_, _) =>
         {
-            if (accentPopup is { Child: UIElement { IsMouseOver: false } }) CloseAccent();
+            accentPressed = accentPopup is { Child: UIElement { IsMouseOver: false } };
+            if (accentPressed) CloseAccent();
         };
+        AddHandler(MouseUpEvent, new MouseButtonEventHandler((_, _) => accentPressed = false), true); // what was clicked has it by now
         LocationChanged += (_, _) => CloseAccent();
         Deactivated += (_, _) => CloseAccent();
     }

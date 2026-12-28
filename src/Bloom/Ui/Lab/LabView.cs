@@ -8,10 +8,11 @@ using Bloom.Lab;
 
 namespace Bloom.Ui;
 
-/// One experiment kind's screen on the AI chat window's lab side (direction A: one centred column in a maximized
-/// window). The window (the shell) owns the side list, the bar's title, the kind cards of 새 실험 and the composer under
-/// the result; the view owns everything between them. Before the session has started the view shows its start panel
-/// (inputs, options, 반복 횟수, 시작); after, its result. Reopening a saved session shows the result as it was left.
+/// One kind of job's screen on the AI chat window's lab side. The page round it (LabStudio) owns the top line, the rail
+/// of jobs, the ask line and the columns' places; the view itself is the middle (its canvas), and gives what the left
+/// column lists (Choices) and what the right one shows of what is chosen (Properties). Before the session has started
+/// they are the start's: what goes in, its options and 시작; after, the result. Reopening a saved session shows the
+/// result as it was left.
 internal abstract class LabView : Grid, IDisposable
 {
     protected LabView(LabSession session, ILabHost host)
@@ -24,34 +25,53 @@ internal abstract class LabView : Grid, IDisposable
 
     protected ILabHost Host { get; }
 
-    /// True once the experiment has been started (Session.Status is no longer LabStatus.New).
+    /// True once the job has been started (Session.Status is no longer LabStatus.New).
     public bool Started => Session.Status != LabStatus.New;
 
-    /// The buttons at the right of the window's bar for this screen (다시 하기, 보고서 열기, 브라우저로 열기, 이미지 바꾸기);
-    /// the shell adds ⋯ (이름 바꾸기, 지우기) after them. Asked again after Relayout.
+    /// What was put in before the start, as the top line names the job until it has a title; null while nothing was.
+    public virtual string? InputName => null;
+
+    /// The buttons at the right of the top line for this screen (다시 하기, 보고서 열기, 브라우저에서 열기); the page adds
+    /// 보드로 보내기, the zoom and ⋯ after them. Asked again after Relayout.
     public virtual IReadOnlyList<FrameworkElement> BarTools => Array.Empty<FrameworkElement>();
 
-    /// The page margins the view keeps around its start panel when it stands alone; under 새 실험's kind cards the shell
-    /// takes them back so the panel's edges line up with the cards'.
-    public virtual Thickness StartInset => new();
+    /// The canvas in the view's middle; null for a view without one.
+    public virtual StudioStage? Stage => null;
 
-    /// True while the experiment runs (the shell disables the composer's send and offers 중지).
+    /// What the left column lists (before the start it stands under the tools); null for nothing.
+    public virtual FrameworkElement? Choices => null;
+
+    /// The right column's page; null leaves the column out.
+    public virtual FrameworkElement? Properties => null;
+
+    /// What is chosen, for the ask line's chip and the words sent to the AI.
+    public virtual LabChosen? Chosen => null;
+
+    /// The colour the eyedropper took on the canvas: true when it went to what is chosen.
+    public virtual bool TakeColour(string hex) => false;
+
+    /// What is chosen, listed or shown at the side changed: the page takes the parts in again.
+    public event Action? Changed;
+
+    protected void Touch() => Changed?.Invoke();
+
+    /// True while the job runs (the ask line's send key is 정지 then).
     public abstract bool Busy { get; }
 
-    /// Stops a run under way (중지, or the window closing); the session is saved as LabStatus.Stopped.
+    /// Stops a run under way (정지, or the window closing); the session is saved as LabStatus.Stopped.
     public abstract void Stop();
 
-    /// Starts the experiment with the inputs taken so far and the session's default options, as its 시작 would (a board
-    /// card sent to the lab) → true when it started. False for a kind that asks before it runs (Type QA), or when what
-    /// 시작 needs is not there yet.
+    /// Starts the job with the inputs taken so far and the session's default options, as its 시작 would (a board card sent
+    /// to the lab) → true when it started. False for a kind that asks before it runs (Type QA), or when what 시작 needs is
+    /// not there yet.
     public virtual bool StartNow() => false;
 
-    /// Text the composer under the result shows when empty; null hides the composer (before the start).
-    public virtual string? FollowUpHint => Started ? Tr("이 결과로 AI에게 시킬 일…", "Ask the AI about this result…") : null;
+    /// Text the ask line shows when empty; null hides the line (before the start).
+    public virtual string? FollowUpHint => Started ? Tr("어떻게 바꿀까요", "What should change?") : null;
 
-    /// The composer's words (and attached files) for this result: the view asks the session's AI with the result as
-    /// context, updates the result in place and returns the AI's short reply for the shell to show above the composer
-    /// (null when there is nothing to say), or throws OperationCanceledException when stopped.
+    /// The ask line's words (and attached files) for this result: the view asks the session's AI with the result as
+    /// context, updates the result in place and returns the AI's short reply for the page to show above the line (null
+    /// when there is nothing to say), or throws OperationCanceledException when stopped.
     public abstract Task<string?> FollowUp(string text, IReadOnlyList<string> files, CancellationToken ct);
 
     /// Files dropped on the window or pasted while this screen shows (a reference picture, a capture): true when taken.
@@ -60,10 +80,18 @@ internal abstract class LabView : Grid, IDisposable
     /// A web address handed to the screen (dropped or pasted on Extract Taste's home block): true when taken.
     public virtual bool AcceptAddress(string address) => false;
 
-    /// The screen goes: its run stops and its 실험 채팅 leaves memory (once a step still running has ended).
+    /// Chooses one thing of the result, for a picture of the screen with something chosen; false when there is none.
+    internal virtual bool ChooseForQa() => false;
+
+    /// The screen goes: its run stops, its pictures and its 작업 기록 leave memory (once a step still running has ended).
     public void Dispose()
     {
         Stop();
+        Stage?.Canvas.Let();
+        Let();
         LabChat.Let(Session);
     }
+
+    /// What this screen has to let go of besides its canvas, once, when it goes.
+    protected virtual void Let() { }
 }

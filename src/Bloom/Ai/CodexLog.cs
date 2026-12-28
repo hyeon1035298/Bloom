@@ -18,17 +18,20 @@ internal static class CodexLog
     /// changes `file`.
     public static TokenCall? Parse(ReadOnlySpan<byte> line, TokenFile file, long at = 0)
     {
-        if (line.IndexOf("\"turn_context\""u8) < 0 && line.IndexOf("\"token_usage_record\""u8) < 0 && line.IndexOf("\"token_count\""u8) < 0
-            && (at > 0 || line.IndexOf("\"session_meta\""u8) < 0)) return null;
+        if (!MayCount(line, at)) return null;
         try
         {
             return Read(line, file, at);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return null;
         }
     }
+
+    internal static bool MayCount(ReadOnlySpan<byte> bytes, long at) =>
+        bytes.IndexOf("\"turn_context\""u8) >= 0 || bytes.IndexOf("\"token_usage_record\""u8) >= 0 || bytes.IndexOf("\"token_count\""u8) >= 0
+        || (at == 0 && bytes.IndexOf("\"session_meta\""u8) >= 0);
 
     private static TokenCall? Read(ReadOnlySpan<byte> line, TokenFile file, long at)
     {
@@ -128,7 +131,7 @@ internal static class CodexLog
             }
             return string.IsNullOrEmpty(id) ? null : (id, name);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return null;
         }

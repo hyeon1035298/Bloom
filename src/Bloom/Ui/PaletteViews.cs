@@ -24,8 +24,7 @@ internal static class PaletteViews
     /// there to make it again (`setCount`), − n + for how many colours.
     public static FrameworkElement Header(string note, string orderName, Action<FrameworkElement> pickOrder, int count, Action<int>? setCount)
     {
-        var head = Section2.Header(Tr("컬러 팔레트", "Color Palette"), null);
-        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var right = new StackPanel { Orientation = Orientation.Horizontal };
         var words = Theme.T(note, 11.5, Theme.P.TextFaint, null, false);
         words.VerticalAlignment = VerticalAlignment.Center;
         right.Children.Add(words);
@@ -39,11 +38,9 @@ internal static class PaletteViews
             label.Margin = new Thickness(14, 0, 8, 0);
             right.Children.Add(label);
             right.Children.Add(HomeViews.Stepper(count, PaletteExtract.MinCount, PaletteExtract.MaxCount, setCount,
-                (Tr($"색 개수 ({PaletteExtract.MinCount}–{PaletteExtract.MaxCount}) · − + 키", $"Color Count ({PaletteExtract.MinCount}–{PaletteExtract.MaxCount}) · − + keys"), Tr("한 색 줄이기", "Fewer colors"), Tr("한 색 늘리기", "More colors"))));
+                (Tr($"색 개수 ({PaletteExtract.MinCount}~{PaletteExtract.MaxCount}), − + 키", $"Color count ({PaletteExtract.MinCount}-{PaletteExtract.MaxCount}), − + keys"), Tr("한 색 줄이기", "Fewer colors"), Tr("한 색 늘리기", "More colors"))));
         }
-        head.Children.Add(right);
-        head.Margin = new Thickness(22, 8, 22, 4);
-        return head;
+        return Section2.Header(Tr("컬러 팔레트", "Color Palette"), null, extra: right);
     }
 
     /// The order control's room: its gap after the count (its own padding makes up the rest), its height.
@@ -52,8 +49,8 @@ internal static class PaletteViews
     /// The order control's Tag (QA opens its choices where a click would).
     public const string OrderTag = "palette-order";
 
-    /// The order shown as a quiet control in the header's words: its name and ▾ in the dim text colour, a hover fill as
-    /// 홈 편집's column keys have, and no fill or edge otherwise, so it reads as part of the line.
+    /// The order shown as a quiet control in the header's words: its name and ▾ in the dim text colour, a hover fill,
+    /// and no fill or edge otherwise, so it reads as part of the line.
     private static SmoothBorder OrderControl(string name, Action<FrameworkElement> pick)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal };
@@ -62,7 +59,7 @@ internal static class PaletteViews
         chevron.VerticalAlignment = VerticalAlignment.Center;
         chevron.Margin = new Thickness(6, 1, 0, 0);
         line.Children.Add(chevron);
-        var b = new SmoothBorder { Height = OrderHeight, CornerRadius = Radii.Control(5, OrderHeight), Padding = new Thickness(6, 0, 7, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = line, ToolTip = Tr("색 순서 바꾸기", "Change color order"), VerticalAlignment = VerticalAlignment.Center, Tag = OrderTag };
+        var b = new SmoothBorder { Height = OrderHeight, CornerRadius = Radii.Control(OrderHeight), Padding = new Thickness(6, 0, 7, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = line, ToolTip = Tr("색 순서 바꾸기", "Change color order"), VerticalAlignment = VerticalAlignment.Center, Tag = OrderTag };
         b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonDown += (_, e) => e.Handled = true; // the search line keeps the focus
@@ -75,7 +72,7 @@ internal static class PaletteViews
     }
 
     /// The band as the list's row for the colour picked (`item`: Enter copies its HEX): the swatches edge to edge, each
-    /// as wide as its share (PaletteBand), the picked one ringed in the accent with its name, HEX large, RGB and share,
+    /// as wide as its share (PaletteBand), the picked one ringed in the text colour with its name, HEX large, RGB and share,
     /// and ↵ on it while the row is chosen. A click on a swatch is `pick`. `busy`: being made again, so they are faded.
     /// `shares`: the shares are written on the swatches (not for colours collected in a screen pick, all equal).
     public static Row BandRow(ResultItem item, IReadOnlyList<PaletteColor> colors, int selected, bool busy, bool shares, Action<int> pick)
@@ -101,7 +98,7 @@ internal static class PaletteViews
             band.Children.Add(swatch);
         }
         band.Fitted = (i, width) => fits[i](width);
-        var r = new Row(item, BandHeight) { Margin = new Thickness(16, 6, 16, 4), Padding = new Thickness(0), CornerRadius = new CornerRadius(0), Child = band };
+        var r = new Row(item, BandHeight) { Margin = new Thickness(LauncherSpace.Side, 0, LauncherSpace.Side, 4), Padding = new Thickness(0), CornerRadius = new CornerRadius(0), Child = band };
         r.OwnLook = chosen =>
         {
             if (enter is not null) enter.Visibility = chosen ? Visibility.Visible : Visibility.Collapsed;
@@ -132,11 +129,12 @@ internal static class PaletteViews
         g.Children.Add(foot);
         var block = new SmoothBorder
         {
-            CornerRadius = new CornerRadius(first ? 12 : 0, last ? 12 : 0, last ? 12 : 0, first ? 12 : 0),
+            CornerRadius = new CornerRadius(first ? Radii.Raised.TopLeft : 0, last ? Radii.Raised.TopRight : 0,
+                last ? Radii.Raised.BottomRight : 0, first ? Radii.Raised.BottomLeft : 0),
             Background = ColorInk.Frozen(c),
             ClipToBounds = true,
             Cursor = Cursors.Hand,
-            ToolTip = $"{ColorBook.Hex(c)} · {ColorBook.Rgb(c)} · {ColorBook.Name(c)}",
+            ToolTip = $"{ColorBook.Hex(c)}, {ColorBook.Rgb(c)}, {ColorBook.Name(c)}",
             Child = g,
         };
         void Fit(double width)
@@ -162,8 +160,8 @@ internal static class PaletteViews
     /// The picked swatch's ↵: its ink at about 15% under it, about 25% round it.
     private const byte CapFill = 0x26, CapEdge = 0x40;
 
-    /// The picked swatch: ringed in the accent (a gap of the window's colour inside the ring), its share and ↵ at the top,
-    /// its name and HEX large at the lower left, its RGB at the lower right.
+    /// The picked swatch: ringed in the text colour (a gap of the window's colour inside the ring), its share and ↵ at the top, its
+    /// name and HEX large at the lower left, its RGB at the lower right.
     private static (FrameworkElement swatch, Action<double> fit, FrameworkElement? cap) Picked(PaletteColor p, bool shares)
     {
         var c = p.Color;
@@ -174,11 +172,8 @@ internal static class PaletteViews
         share.Margin = new Thickness(16, 13, 8, 0);
         share.VerticalAlignment = VerticalAlignment.Top;
         g.Children.Add(share);
-        // ↵ as a key cap in the swatch's own ink (the theme's cap would vanish on a colour)
-        var enter = Theme.T("↵", 12, ink, Theme.Medium, false);
-        enter.HorizontalAlignment = HorizontalAlignment.Center;
-        enter.VerticalAlignment = VerticalAlignment.Center;
-        var cap = new SmoothBorder { MinWidth = 22, Height = 20, CornerRadius = new CornerRadius(5), Background = ColorInk.Faded(ink, CapFill), BorderBrush = ColorInk.Faded(ink, CapEdge), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 10, 0), Child = enter };
+        var cap = EnterOn(ink);
+        cap.Margin = new Thickness(0, 10, 10, 0);
         g.Children.Add(cap);
         var id = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16, 0, 8, 12) };
         id.Children.Add(Theme.T(ColorBook.Name(c), 13, ink, Theme.Medium, false));
@@ -191,9 +186,9 @@ internal static class PaletteViews
         rgb.Margin = new Thickness(0, 0, 16, 19);
         Typography.SetNumeralAlignment(rgb, FontNumeralAlignment.Tabular);
         g.Children.Add(rgb);
-        var block = new SmoothBorder { CornerRadius = new CornerRadius(10), Background = ColorInk.Frozen(c), ClipToBounds = true, Child = g, Cursor = Cursors.Hand, ToolTip = $"{ColorBook.Hex(c)} · {ColorBook.Rgb(c)} · {ColorBook.Name(c)}" };
-        var gap = new SmoothBorder { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), BorderBrush = Theme.P.Solid, Child = block };
-        var ring = new SmoothBorder { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(2), BorderBrush = Theme.P.Accent, Child = gap };
+        var block = new SmoothBorder { CornerRadius = Radii.Grown(Radii.Raised, -4), Background = ColorInk.Frozen(c), ClipToBounds = true, Child = g, Cursor = Cursors.Hand, ToolTip = $"{ColorBook.Hex(c)}, {ColorBook.Rgb(c)}, {ColorBook.Name(c)}" };
+        var gap = new SmoothBorder { CornerRadius = Radii.Grown(Radii.Raised, -2), BorderThickness = new Thickness(2), BorderBrush = Theme.P.Solid, Child = block };
+        var ring = new SmoothBorder { CornerRadius = Radii.Raised, BorderThickness = new Thickness(2), BorderBrush = Theme.P.Text, Child = gap };
         void Fit(double width)
         {
             rgb.Visibility = width >= PickedRgbFrom ? Visibility.Visible : Visibility.Collapsed;
@@ -202,25 +197,39 @@ internal static class PaletteViews
         return (ring, Fit, cap);
     }
 
-    /// 전체 복사's row: the band's hint on the left; on the right 전체 복사 and a button for each of its choices for the
+    /// ↵ as a key cap in a colour's own `ink` (the theme's cap would vanish on a colour), for its upper right corner.
+    private static SmoothBorder EnterOn(SolidColorBrush ink)
+    {
+        var enter = Theme.T("↵", 12, ink, Theme.Medium, false);
+        enter.HorizontalAlignment = HorizontalAlignment.Center;
+        enter.VerticalAlignment = VerticalAlignment.Center;
+        return new SmoothBorder { MinWidth = 22, Height = 20, CornerRadius = Radii.Key, Background = ColorInk.Faded(ink, CapFill), BorderBrush = ColorInk.Faded(ink, CapEdge), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = enter };
+    }
+
+    /// 전체 복사's row: on the right 전체 복사 and a button for each of its choices for the
     /// mouse. As a row (`item`) its Enter opens the same choices as a list, as before.
     public static Row CopyRow(ResultItem item, IReadOnlyList<ActionItem> choices)
     {
-        var r = new Row(item, CopyRowHeight) { CornerRadius = Radii.ResultRow(8) };
-        r.Add(Theme.T(Tr("클릭하면 HEX 복사 · ← → 색 고르기", "Click to copy HEX · ← → Select color"), 11.5, Theme.P.TextFaint), new GridLength(1, GridUnitType.Star));
+        var r = new Row(item, CopyRowHeight) { CornerRadius = Radii.Row };
+        r.Add(new FrameworkElement(), new GridLength(1, GridUnitType.Star));
         var label = Theme.T(Tr("전체 복사", "Copy all"), 12, Theme.P.TextFaint, null, false);
         label.VerticalAlignment = VerticalAlignment.Center;
         label.Margin = new Thickness(8, 0, 6, 0);
         r.Add(label, GridLength.Auto);
+        foreach (var b in CopyButtons(choices)) r.Add(b, GridLength.Auto);
+        r.KeepEnter();
+        return r;
+    }
+
+    private static IEnumerable<SmoothBorder> CopyButtons(IReadOnlyList<ActionItem> choices)
+    {
         var words = new[] { Tr("HEX 목록", "HEX list"), Tr("CSS 변수", "CSS variables"), Tr("팔레트 이미지(PNG)", "Palette image (PNG)") };
         for (int i = 0; i < choices.Count && i < words.Length; i++)
         {
             var b = CopyButton(choices[i].Glyph, words[i], choices[i].Title, choices[i].Run);
             b.Margin = new Thickness(6, 0, 0, 0);
-            r.Add(b, GridLength.Auto);
+            yield return b;
         }
-        r.KeepEnter();
-        return r;
     }
 
     /// One of 전체 복사's choices as a small button: its glyph and short name, the full name as its tip.
@@ -232,7 +241,7 @@ internal static class PaletteViews
         g.Margin = new Thickness(0, 1, 6, 0);
         line.Children.Add(g);
         line.Children.Add(Theme.Label(text, 12, Theme.P.Text, Theme.Medium, inBorder: true));
-        var b = ButtonLook.Apply(new SmoothBorder { Role = () => Radii.Control(7, 28), Height = 28, Padding = new Thickness(9, 0, 10, 0), Cursor = Cursors.Hand, Child = line, ToolTip = tip, VerticalAlignment = VerticalAlignment.Center });
+        var b = ButtonLook.Apply(new SmoothBorder { Role = () => Radii.Control(28), Height = 28, Padding = new Thickness(9, 0, 10, 0), Cursor = Cursors.Hand, Child = line, ToolTip = tip, VerticalAlignment = VerticalAlignment.Center });
         b.MouseLeftButtonDown += (_, e) => e.Handled = true; // the search line keeps the focus
         b.MouseLeftButtonUp += (_, e) =>
         {

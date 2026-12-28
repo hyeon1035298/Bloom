@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -74,7 +73,7 @@ internal sealed class AddonPrefs
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                AtomicFile.Write(file, stream => stream.Write(Encoding.UTF8.GetBytes(text)));
+                AtomicFile.WriteText(file, text, durable: true);
                 pending.Clear();
                 unwritten = false;
                 seen = Stamp();
@@ -82,14 +81,15 @@ internal sealed class AddonPrefs
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (!unwritten) Log.Error("add-on prefs " + Path.GetFileName(file), e); // once per run of failures
+                StoreIssue.Report(file, writing: true);
                 unwritten = true;
                 timer = new Timer(_ => Flush(), null, RetryEvery, Timeout.InfiniteTimeSpan);
             }
         }
     }
 
-    /// Reads the file again when it changed (`force`: always), then puts the waiting changes back on top. A missing or
-    /// empty file reads as {}. A read that fails (not JSON, not an object, locked) keeps what was read before and is tried
+    /// Reads the file again when it changed (`force`: always), then puts the waiting changes back on top. A missing
+    /// file reads as {}. A read that fails (not JSON, not an object, locked) keeps what was read before and is tried
     /// again on the next call; `unread` says so until a read works.
     private void Fresh(bool force)
     {
@@ -98,12 +98,14 @@ internal sealed class AddonPrefs
         JsonObject read = new();
         try
         {
-            if (stamp.length > 0)
-                read = JsonNode.Parse(System.IO.File.ReadAllText(file)) as JsonObject ?? throw new JsonException("not a JSON object");
+            read = JsonNode.Parse(System.IO.File.ReadAllText(file), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject
+                ?? throw new JsonException("not a JSON object");
         }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { /* a new file */ }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
             if (!unread) Log.Error("add-on prefs " + Path.GetFileName(file), e); // once per run of failures
+            StoreIssue.Report(file);
             unread = true;
             return;
         }

@@ -42,11 +42,14 @@ internal sealed class CatalogReader(string? accountHome, string defaultHome, Fun
 
     internal static IReadOnlyList<GptCatalog.Model> ParseModels(byte[] json, bool fallback = false)
     {
-        using var doc = JsonDocument.Parse(json);
+        var models = JsonPart.Property(json, "models"u8);
         var rows = new List<(int Priority, GptCatalog.Model Model)>();
-        if (doc.RootElement.TryGetProperty("models", out var models) && models.ValueKind == JsonValueKind.Array)
-            foreach (var model in models.EnumerateArray())
+        var reader = new Utf8JsonReader(models.Span);
+        if (!models.IsEmpty && reader.Read() && reader.TokenType == JsonTokenType.StartArray)
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
+                using var doc = JsonDocument.Parse(JsonPart.Value(models, ref reader));
+                var model = doc.RootElement;
                 string slug = Str(model, "slug");
                 if (slug.Length == 0 || Str(model, "visibility") != "list") continue;
                 var levels = new List<string>();
@@ -74,9 +77,8 @@ internal sealed class CatalogReader(string? accountHome, string defaultHome, Fun
 
     internal static string? ParseConfig(string text)
     {
-        foreach (string line in text.TrimStart('\uFEFF').Split('\n'))
+        foreach (string value in TomlLines.Of(text.TrimStart('\uFEFF')))
         {
-            string value = line.Trim();
             if (value.StartsWith('[')) break;
             if (value.Split('=', 2) is [var key, var model] && key.Trim() == "model") return model.Trim().Trim('"', '\'');
         }

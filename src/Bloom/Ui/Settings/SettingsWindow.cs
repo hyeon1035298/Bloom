@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,47 +11,47 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// Settings in a window of their own (taskbar, Alt+Tab, resizable): the filter field and the categories on the
-/// left, the open category's page on the right, the keys under it.
-/// The window draws its own caption on Bloom's glass (DewWindowChrome). In the default style: the window's name over the
-/// sidebar and the window buttons (WindowButtons) over the page, at the top right. In 이슬: the window buttons
-/// (TrafficLights) over the sidebar, the sidebar on the window's ground with a capsule search field and coloured
-/// category tiles, the page on a plate beside it. A switch of style rebuilds this in place.
+/// Settings in a window of their own (taskbar, Alt+Tab, resizable): the filter field, the categories on the left, the
+/// open category's head and page beside them, the keys at the foot.
+/// The window draws its own caption on Bloom's glass (WindowCaption) and is laid out as the launcher is: the filter line
+/// across the top with the window buttons (WindowButtons) at its end, the foot across the bottom.
 internal sealed class SettingsWindow : Window
 {
     private readonly SettingsView view;
     private readonly TextBox box;
-    private readonly TextBlock placeholder, glyph, saved;
-    private readonly StackPanel foot;
-    private readonly Grid root, main, bar;
-    private readonly SmoothBorder field;
-    private readonly Border name;
-    private readonly RowDefinition band;
-    private readonly DewWindowChrome chrome;
+    private readonly TextBlock placeholder;
+    private readonly Grid root;
+    private readonly ColumnDefinition sideColumn;
+    private readonly WindowCaption chrome;
     private bool filterQueued; // FilterSoon's build is on its way
+    private bool seen; // its first frame is out
 
-    /// 이슬: the caption band (the window buttons' row, down to the search field) and, over the page, the strip left
-    /// free of it to drag the window by; the page's title then lines up with the search field.
-    private const double DewCaption = 44, DewBand = 24;
+    /// The window as it opens, where the screen has the room.
+    private const double DefaultWidth = 1240, DefaultHeight = 796;
 
-    /// The default style's caption band: the window's name over the sidebar, the window buttons over the page (the
-    /// glass windows' head, GlassFrame).
-    private const double DefaultCaption = GlassFrame.HeadHeight;
+    /// The grid's rows: the filter line and the line under it, the page, the foot's line, the foot.
+    private const int TopRow = 0, TopLineRow = 1, PageRow = 2, FootLineRow = 3, FootRow = 4;
+
+    /// The grid's columns: the sidebar, the line after it, the page.
+    private const int SideColumn = 0, SideLineColumn = 1, PageColumn = 2, AllColumns = 3;
 
     /// The sidebar's width, and in a window narrower than NarrowBelow (the minimum size and a little over).
-    private const double SideWidth = 232, SideWidthNarrow = 184, NarrowBelow = 860;
+    private const double SideWidth = 252, SideWidthNarrow = 184, NarrowBelow = 860;
 
-    /// The foot's words and keys, in from the page's edges; the least room between the two.
-    private const double FootInset = 16, FootGap = 12;
+    /// The filter line: as far as its field reaches at the most (past it the line drags the window), its words' size, and
+    /// the window buttons in from the window's edge.
+    private const double FilterWide = 560, FilterText = 20, ButtonsInset = 12;
 
-    /// 이슬: the window buttons' squares, in from the window's corner (the lights' circles 16 and 18 in).
-    private static readonly Thickness DewLights = new(12, 14, 0, 10);
+    /// The foot's mark from the window's name after it.
+    private const double MarkGap = 10;
 
-    public SettingsWindow(Host host)
+    /// `page`: the category it opens on (SettingsView.OpenOn), else the one open last; `filter`: words already in the filter
+    /// line. Its page is built once, with both.
+    public SettingsWindow(Host host, string? page = null, string? filter = null)
     {
         Title = Tr("Bloom 설정", "Bloom Settings");
-        Width = 1040;
-        Height = 780;
+        Width = DefaultWidth;
+        Height = DefaultHeight;
         MinWidth = 700;
         MinHeight = 460;
         WindowStartupLocation = WindowStartupLocation.CenterScreen; // the screen with the mouse
@@ -59,35 +61,34 @@ internal sealed class SettingsWindow : Window
         Shots.TrackIcon(this);
 
         root = new Grid { Background = Theme.P.Solid };
-        main = new Grid();
-        chrome = new DewWindowChrome(this, root, () => UiStyle.Dew ? DewCaption : DefaultCaption) { Page = main };
-        var sideColumn = new ColumnDefinition { Width = new GridLength(SideWidth) };
-        root.ColumnDefinitions.Add(sideColumn);
-        // a narrow window gives the page the room: the list keeps its names whole at the narrower width
-        root.SizeChanged += (_, _) => sideColumn.Width = new GridLength(root.ActualWidth < NarrowBelow ? SideWidthNarrow : SideWidth);
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
+        foreach (var height in new[] { new GridLength(LauncherSpace.Bar), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(LauncherSpace.Foot) })
+            root.RowDefinitions.Add(new RowDefinition { Height = height });
+        root.ColumnDefinitions.Add(sideColumn = new ColumnDefinition());
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        root.SizeChanged += (_, _) => SideRoom();
 
-        // left: the window's name (default) or the window buttons (이슬), the filter field over the categories
-        var side = new Grid();
-        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        chrome.Lights.Margin = DewLights;
-        side.Children.Add(chrome.Lights);
-        name = new Border { Height = DefaultCaption, Padding = new Thickness(GlassFrame.NameInset, 0, 0, 0), Child = GlassFrame.Name(G.Settings, Title) };
-        side.Children.Add(name);
-        bar = new Grid { Margin = new Thickness(10, 0, 0, 0) };
+        chrome = new WindowCaption(this, root, () => LauncherSpace.Bar);
+
+        // the filter: the line across the top
+        var bar = new Grid();
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        glyph = Theme.Glyph(G.Search, 14, Theme.P.TextFaint);
-        glyph.Margin = new Thickness(0, 0, 8, 0);
+        WindowChrome.SetIsHitTestVisibleInChrome(bar, true);
+        bar.Background = Brushes.Transparent; // the whole field takes the click
+        bar.Cursor = Cursors.IBeam;
+        bar.MouseLeftButtonDown += (_, _) => DragByFilter();
+        var glyph = Theme.Glyph(G.Search, 18, Theme.P.TextOnFrame);
+        glyph.Width = 20;
+        glyph.Margin = new Thickness(0, 0, 12, 0);
+        glyph.HorizontalAlignment = HorizontalAlignment.Center;
         glyph.VerticalAlignment = VerticalAlignment.Center;
         bar.Children.Add(glyph);
         box = new TextBox
         {
+            Text = filter ?? "",
             FontFamily = Theme.Sans,
-            FontSize = 13,
+            FontSize = FilterText,
             Foreground = Theme.P.Text,
             CaretBrush = Theme.P.Accent,
             SelectionBrush = Theme.P.Selection,
@@ -98,7 +99,8 @@ internal sealed class SettingsWindow : Window
             Padding = new Thickness(0),
             Template = Launcher.BareTextBox(),
         };
-        placeholder = Theme.T(Tr("설정 찾기", "Search settings"), 13, Theme.P.TextFaint);
+        placeholder = Theme.T(Tr("설정 찾기", "Search settings"), FilterText, Theme.P.TextOnFrame);
+        System.Windows.Automation.AutomationProperties.SetName(box, placeholder.Text);
         placeholder.IsHitTestVisible = false;
         placeholder.VerticalAlignment = VerticalAlignment.Center;
         var boxHost = new Grid();
@@ -106,111 +108,107 @@ internal sealed class SettingsWindow : Window
         boxHost.Children.Add(box);
         Grid.SetColumn(boxHost, 1);
         bar.Children.Add(boxHost);
-        field = new SmoothBorder
-        {
-            Height = 32,
-            CornerRadius = Radii.Control(8, 32),
-            Background = Theme.P.Well,
-            Margin = new Thickness(12, 12, 12, 10),
-            Child = bar,
-            Cursor = Cursors.IBeam,
-        };
-        Grid.SetRow(field, 1);
-        side.Children.Add(field);
-
-        view = new SettingsView(host) { ClearFilter = () => box.Clear() };
-        view.FocusFilter = () =>
-        {
-            box.Focus();
-            Keyboard.Focus(box);
-        };
-        var navScroll = new ScrollViewer { Content = view.Nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
-        Grid.SetRow(navScroll, 2);
-        side.Children.Add(navScroll);
-        root.Children.Add(side);
-
-        var line = new SmoothBorder { Background = Theme.P.Line };
-        Grid.SetColumn(line, 1);
-        root.Children.Add(line);
-
-        // right: the caption band (the default style's window buttons; in 이슬 a strip to drag the window by), the page,
-        // the keys under it
-        band = new RowDefinition { Height = new GridLength(0) };
-        main.RowDefinitions.Add(band);
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
-        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
+        var top = new Grid { Margin = new Thickness(LauncherSpace.Side, 0, ButtonsInset, 0) };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star), MaxWidth = FilterWide });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        chrome.Buttons.Grow();
         chrome.Buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        chrome.Buttons.Margin = new Thickness(0, 0, GlassFrame.ButtonsInset, 0);
-        main.Children.Add(chrome.Buttons);
-        Grid.SetRow(view, 1);
-        WindowChrome.SetIsHitTestVisibleInChrome(view, true); // the page takes its clicks under the caption band
+        chrome.Buttons.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(chrome.Buttons, 2);
+        top.Children.Add(chrome.Buttons);
+        top.Children.Add(bar);
+        Put(top, SideColumn, AllColumns, TopRow);
+        Put(new PartLine(), SideColumn, AllColumns, TopLineRow);
+
+        // the sidebar: the categories
+        view = new SettingsView(host) { ClearFilter = () => box.Clear(), FocusFilter = FocusBox };
+        Put(view.Nav, SideColumn, 1, PageRow);
+        Put(new PartLine(upright: true), SideLineColumn, 1, PageRow);
+
+        // the page: its head, what parts them, what scrolls under it
+        var main = new Grid();
+        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        main.Children.Add(view.Head);
+        var headLine = new PartLine();
+        Grid.SetRow(headLine, 1);
+        main.Children.Add(headLine);
+        Grid.SetRow(view, 2);
         main.Children.Add(view);
-        var footLine = new SmoothBorder { Background = Theme.P.Line };
-        Grid.SetRow(footLine, 2);
-        main.Children.Add(footLine);
-        // the left of the foot: a change needs no saving (FootRoom: how it meets the keys in a narrow window)
-        saved = Theme.T(Tr("바꾼 값은 바로 들어갑니다", "Changes apply immediately"), 12, Theme.P.TextFaint, Theme.Regular, false);
-        saved.Margin = new Thickness(FootInset, 0, 0, 0);
-        Grid.SetRow(saved, 3);
-        main.Children.Add(saved);
-        foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, FootInset, 0) };
-        void Hint(string label, string keys, bool divider)
+        Put(main, PageColumn, 1, PageRow);
+
+        // the foot: the mark, the window's name, the keys
+        Put(new PartLine(), SideColumn, AllColumns, FootLineRow);
+        var foot = new Grid { Margin = new Thickness(LauncherSpace.Side, 0, LauncherSpace.Side, 0) };
+        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        foot.Children.Add(Launcher.FlowerImage(16));
+        var name = Theme.T(Title, 13, Theme.P.TextDim);
+        name.Margin = new Thickness(MarkGap, 0, 0, 0);
+        name.HorizontalAlignment = HorizontalAlignment.Left;
+        name.ToolTip = Tr("바꾼 값은 바로 들어갑니다", "Changes apply immediately");
+        Grid.SetColumn(name, 1);
+        foot.Children.Add(name);
+        var hints = new StackPanel { Orientation = Orientation.Horizontal };
+        view.ShowKeyHints = show => hints.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+        void Hint(string label, string keys)
         {
-            var t = Theme.T(label, 12, Theme.P.TextDim, Theme.Medium, false);
-            t.Margin = new Thickness(0, 0, 3, 0);
-            foot.Children.Add(t);
-            foot.Children.Add(Keys.Caps(keys));
-            if (divider) foot.Children.Add(new SmoothBorder { Width = 1, Height = 14, Background = Theme.P.Line, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
+            var caps = Keys.Caps(keys, KeyTone.Raised);
+            caps.Margin = new Thickness(LauncherSpace.HintGap - Keys.Gap, 0, 8, 0);
+            hints.Children.Add(caps);
+            hints.Children.Add(Theme.T(label, 13, Theme.P.TextDim, ellipsis: false));
         }
-        Hint(Tr("분류", "Category"), "Ctrl+Tab", true);
-        Hint(Tr("바꾸기", "Change"), "Enter", true);
-        Hint(Tr("고르기", "Select"), "←→", true);
-        Hint(Tr("닫기", "Close"), "Esc", false);
-        Grid.SetRow(foot, 3);
-        main.Children.Add(foot);
-        foot.SizeChanged += (_, _) => FootRoom();
-        Grid.SetColumn(main, 2);
-        root.Children.Add(main);
+        Hint(Tr("분류", "Category"), "Ctrl+Tab");
+        Hint(Tr("고르기", "Select"), "Left+Right");
+        Hint(Tr("바꾸기", "Change"), "Enter");
+        Hint(Tr("닫기", "Close"), "Esc");
+        Grid.SetColumn(hints, 2);
+        foot.Children.Add(hints);
+        Put(foot, SideColumn, AllColumns, FootRow);
         Content = root;
         Theme.Scaled(this, root); // 설정 > 일반 > 크기
-        // a small screen, or a large 크기, still shows the whole window
-        Width = System.Math.Min(Width, SystemParameters.WorkArea.Width);
-        Height = System.Math.Min(Height, SystemParameters.WorkArea.Height);
 
+        void Hinted() => placeholder.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Hinted();
         box.TextChanged += (_, _) =>
         {
-            placeholder.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Hinted();
             FilterSoon();
         };
         PreviewKeyDown += (_, e) =>
         {
+            if (Hotkeys.AltGr(Keyboard.Modifiers)) return;
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            // An empty filter still gives Space to the selected line with the Korean IME on.
+            // Inside a query it can be the IME's conversion key.
+            if (e.Key == Key.ImeProcessed && e.ImeProcessedKey == Key.Space && box.Text.Length == 0 && box.IsKeyboardFocused) key = Key.Space;
+            if (key == Key.Space && filterQueued) return; // it goes on with the words being typed
             // the keys that act on the lines act on those of the filter typed so far
             if (key is Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right or Key.Tab or Key.PageUp or Key.PageDown) FilterNow();
             if (key == Key.Escape)
             {
-                if (!view.HandleKey(key)) // an open list closes first
+                if (!view.HandleKey(key, e.IsRepeat)) // an open list closes first
                 {
                     if (box.Text.Length > 0) box.Clear();
-                    else Close();
+                    else if (!view.GoUp()) Close();
                 }
                 e.Handled = true;
                 return;
             }
-            if (view.HandleKey(key)) e.Handled = true;
+            if (view.HandleKey(key, e.IsRepeat)) e.Handled = true;
         };
         PreviewMouseDown += (_, e) =>
         {
             if (e.ChangedButton == MouseButton.XButton1 && view.GoUp()) e.Handled = true;
         };
-        ApplyStyle();
+        SideRoom();
         chrome.Apply();
-        Loaded += (_, _) =>
-        {
-            box.Focus();
-            Keyboard.Focus(box);
-        };
+        BoxHandle.Wire(box, DragByFilter, FocusBox);
+        Loaded += (_, _) => FocusBox();
+        ContentRendered += (_, _) => seen = true;
         Theme.Changed += OnTheme;
         UiStyle.Changed += OnStyle;
         Closed += (_, _) =>
@@ -220,7 +218,8 @@ internal sealed class SettingsWindow : Window
             UiStyle.Changed -= OnStyle;
             MemoryTrim.AfterBigWork("settings");
         };
-        view.Build("");
+        if (page is not null) view.OpenOn(page);
+        view.Build(box.Text);
     }
 
     /// The filter's lines once the dispatcher has taken in the keys typed meanwhile (Background priority): keys typed
@@ -243,59 +242,68 @@ internal sealed class SettingsWindow : Window
     private void OnTheme()
     {
         chrome.Apply();
-        Paint();
-        view.Build(box.Text);
+        view.Repaint(box.Text);
     }
 
-    /// Another style: the caption, the sidebar's top and the surfaces again, and the page in that style.
-    private void OnStyle()
+    /// Another style: the page in that style.
+    private void OnStyle() => view.Build(box.Text);
+
+    /// Puts a part of the window into its cells of the grid.
+    private void Put(FrameworkElement part, int column, int columns, int row)
     {
-        ApplyStyle();
-        view.Build(box.Text);
+        Grid.SetColumn(part, column);
+        Grid.SetColumnSpan(part, columns);
+        Grid.SetRow(part, row);
+        root.Children.Add(part);
     }
 
-    /// The parts the style shapes here: the window's name, the search field, the band over the page (the window's
-    /// chrome follows the Theme.Changed a switch of style raises first).
-    private void ApplyStyle()
+    /// The filter line is the window's handle as the launcher's search line is.
+    private void DragByFilter()
     {
-        bool dew = UiStyle.Dew;
-        name.Visibility = dew ? Visibility.Collapsed : Visibility.Visible;
-        band.Height = new GridLength(dew ? DewBand : DefaultCaption);
-        field.Height = dew ? 30 : 32;
-        field.CornerRadius = Radii.Control(8, field.Height);
-        field.Margin = dew ? new Thickness(10, 0, 10, 8) : new Thickness(12, 12, 12, 10);
-        bar.Margin = new Thickness(dew ? 12 : 10, 0, 0, 0);
-        glyph.FontSize = dew ? 12 : 14;
-        box.FontSize = placeholder.FontSize = dew ? 12 : 13;
-        FootRoom();
-        Paint();
+        chrome.Drag();
+        FocusBox();
     }
 
-    /// The foot's words in a narrow window, in either style: cut short FootGap before the keys (run under them, the
-    /// words and the keys both went unreadable at the smallest size).
-    private void FootRoom()
+    private void FocusBox()
     {
-        saved.TextTrimming = TextTrimming.CharacterEllipsis;
-        saved.Margin = new Thickness(FootInset, 0, foot.ActualWidth + FootInset + FootGap, 0);
+        box.Focus();
+        Keyboard.Focus(box);
     }
 
-    /// The search field in the theme and style shown: 이슬's raised capsule, or the default well.
-    private void Paint()
+    /// The sidebar's width: a narrow window gives the page the room, and the list keeps its names whole all the same.
+    private void SideRoom()
     {
-        bool dew = UiStyle.Dew;
-        field.Background = dew ? DewTones.Now.Field : Theme.P.Well;
-        field.TopLine = dew ? DewTones.Now.FieldTop : null;
+        bool narrow = root.ActualWidth > 0 && root.ActualWidth < NarrowBelow;
+        if (narrow && sideNarrow is null && view.NavWhole is var whole) sideNarrow = Math.Clamp(whole, SideWidthNarrow, SideWidth);
+        sideColumn.Width = new GridLength(narrow ? sideNarrow!.Value : SideWidth);
     }
+
+    private double? sideNarrow; // for the names of this language, measured once
 
     /// The list again (a connection or the Tool changed state).
-    public void Refresh() => view.Build(box.Text);
+    public void Refresh() => view.Repaint(box.Text);
 
-    /// Back in front: the page follows what moved, but not over a field being typed in (Refresh builds at once).
-    public void Reactivated() => view.Redraw();
+    /// Back in front: the page follows what moved, but not over a field being typed in (Refresh builds at once). Not as the
+    /// window opens, when it was built just before.
+    public void Reactivated()
+    {
+        if (seen) view.Redraw();
+    }
+
+    /// A tool's line or a card gave AI chat another AI or account.
+    public void ChatMoved() => view.ChatMoved();
 
     public void Filter(string text) => box.Text = text;
 
     public void Page(string key) => view.GoForQa(key);
+
+    /// The taskbar page at the group with that 자세히, unfolded (SettingsView.TaskbarFold).
+    public void TaskbarFold(string fold)
+    {
+        box.Clear();
+        FilterNow(); // a build on its way would start the page at its top again
+        view.TaskbarFold(fold);
+    }
 
     /// Whether the list has that page (SettingsView.Has).
     public bool Has(string key) => view.Has(key);
@@ -306,12 +314,10 @@ internal sealed class SettingsWindow : Window
 
     public void TaskbarForQa(string? selected, string? error) => view.TaskbarForQa(selected, error);
 
-    public void DragHomeForQa(string key, int before) => view.DragHomeForQa(key, before);
-
     public void GroupForQa(string title) => view.GroupForQa(title);
 
     public void Capture(string file) => Shots.Save(root, file);
 
-    /// QA: the window's caption (its buttons, the green one's hit test).
-    internal DewWindowChrome ChromeForQa => chrome;
+    /// QA: the window's caption (its buttons, the maximize button's hit test).
+    internal WindowCaption ChromeForQa => chrome;
 }

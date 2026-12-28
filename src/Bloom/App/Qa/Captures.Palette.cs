@@ -14,7 +14,7 @@ namespace Bloom.App;
 
 /// palette: Bloom Lens with 7 컬러 팔레트 and the palette made of a drawn poster (no screen, nothing personal) — the first
 /// swatch picked, another picked (its gradients), 9 colours, 색 추출 중, 전체 복사's choices, a drawn app window's palette opened again
-/// from the history (its white background once), the colour view with the palettes kept — at the default 760 × 476 and
+/// from the history (its white background once), the colour view with the palettes kept — at a small 760 × 476 and
 /// at 1100 × 700, dark and light; the screen picker's lens and keys; a palette collected in a screen pick and the colour
 /// view's contrast with the previous colour (PickedScreens); the drawing bar with its palette button; the picture 전체 복사 › 팔레트 이미지 makes;
 /// the poster's palette in each order with the order's choices open (OrderScreens); and
@@ -110,19 +110,20 @@ internal static partial class Captures
 
         // 화면 캡처's drawing bar: the palette button between AI and 저장
         var shot = BitmapSource.Create(app.w, app.h, 96, 96, PixelFormats.Bgra32, null, app.px, app.w * 4);
-        var canvas = new Canvas { Width = 900, Height = 420, Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x4A, 0x63)) };
+        var room = new Size(900, 460);
+        var canvas = new Canvas { Width = room.Width, Height = room.Height, Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x4A, 0x63)) };
         var sel = new Rect(120, 40, app.w, app.h);
         var image = new System.Windows.Controls.Image { Source = shot, Width = app.w, Height = app.h };
         Canvas.SetLeft(image, sel.X);
         Canvas.SetTop(image, sel.Y);
         canvas.Children.Add(image);
-        var layer = new Ocr.DrawLayer(canvas, sel, new Size(900, 420), _ => { });
+        var layer = new Ocr.DrawLayer(canvas, sel, room, _ => { });
         layer.AddForQa("pen", 0, new Point(250, 214), new Point(300, 196), new Point(350, 214));
-        canvas.Measure(new Size(900, 420));
-        canvas.Arrange(new Rect(0, 0, 900, 420));
+        canvas.Measure(room);
+        canvas.Arrange(new Rect(room));
         canvas.UpdateLayout();
         await Task.Delay(50);
-        var rtb = new RenderTargetBitmap(1350, 630, 144, 144, PixelFormats.Pbgra32);
+        var rtb = new RenderTargetBitmap(1350, 690, 144, 144, PixelFormats.Pbgra32);
         rtb.Render(canvas);
         Png(rtb, Path.Combine(dir, $"{l}-p09-draw-bar.png"));
         // the bar's palette is made of the picture with the ink in it (the red stroke)

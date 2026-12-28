@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Board.Core;
@@ -57,11 +58,15 @@ internal sealed partial class BoardManager
     public async Task<BoardHostProcess> StartShareAsync(string boardId, BoardShareOptions shareOptions, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(shareOptions);
-        Entry(boardId);
         BoardHostProcess process;
         lock (gate)
         {
+            Entry(boardId);
             if (shares.ContainsKey(boardId)) throw new InvalidOperationException("The board is shared already.");
+            // Every Tailscale route on this host uses the same dedicated HTTPS port.
+            if (shareOptions.Transport == BoardShareTransport.TailscaleServe &&
+                shares.Values.Any(s => s.Options.Transport == BoardShareTransport.TailscaleServe))
+                throw new InvalidOperationException("Another board is using Tailscale Serve.");
             process = new BoardHostProcess(this, boardId, shareOptions, options.Log);
             shares[boardId] = process;
         }
@@ -72,21 +77,27 @@ internal sealed partial class BoardManager
         }
         catch
         {
-            lock (gate)
-                if (shares.TryGetValue(boardId, out var current) && ReferenceEquals(current, process)) shares.Remove(boardId);
-            await process.DisposeAsync().ConfigureAwait(false);
+            await StopShareAsync(boardId, process).ConfigureAwait(false);
             throw;
         }
     }
 
     /// Stops the board's share: every guest is let go, the transport comes down. False when it was not shared.
-    public async Task<bool> StopShareAsync(string boardId)
+    public async Task<bool> StopShareAsync(string boardId, BoardHostProcess? expected = null)
     {
         BoardHostProcess? process;
         lock (gate)
-            if (!shares.Remove(boardId, out process)) return false;
-        await process.DisposeAsync().ConfigureAwait(false);
-        return true;
+            if (!shares.TryGetValue(boardId, out process) || (expected is not null && process != expected)) return false;
+        try
+        {
+            await process.DisposeAsync().ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            lock (gate)
+                if (shares.TryGetValue(boardId, out var current) && current == process) shares.Remove(boardId);
+        }
     }
 
     public BoardHostProcess? GetShare(string boardId)

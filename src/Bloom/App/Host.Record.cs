@@ -37,6 +37,23 @@ internal sealed partial class Host
     /// The same shortcut, menu item or command again while a recording is open: stop it (or close its bar).
     public void StopRecording() => recording?.Finish();
 
+    /// The Videos library may be on a sleeping drive. A cancelled lookup must not start a recorder later.
+    internal static Task<string> RecordingPath(Func<string> folder, CancellationToken ct) => Task.Run(() =>
+    {
+        string dir = folder();
+        ct.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(dir);
+        string name = "Bloom " + DateTime.Now.ToString("yyyy-MM-dd HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        string path = Path.Combine(dir, name + ".mp4");
+        for (int i = 2; File.Exists(path); i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            path = Path.Combine(dir, $"{name} ({i}).mp4");
+        }
+        ct.ThrowIfCancellationRequested();
+        return path;
+    }, ct);
+
     private sealed class RecordSession
     {
         private enum Step { Menu, Counting, Recording, Saving, Done }
@@ -48,9 +65,9 @@ internal sealed partial class Host
         private readonly IntPtr before; // the app in front before the bar took the keyboard, given it back at the start
         private readonly CancellationTokenSource counting = new();
         private RecorderProcess? process;
+        private IDisposable? unseen; // Bloom's cards are out of the video, from the countdown on
         private string? file;
         private Step step = Step.Menu;
-        private bool barClosed; // the bar is gone already: Close has no bar to fade out
 
         public RecordSession(Host host, ScreenRect area)
         {
@@ -65,20 +82,12 @@ internal sealed partial class Host
                 var surface = RecordSurface.Find(area);
                 bar = new RecordBar(surface, area, surface.Kind == RecordSurfaceKind.Island ? IslandInk() : Theme.P, s.RecordSystemAudio, s.RecordMic);
                 bar.StartClicked += () => _ = Start();
-                bar.CancelClicked += Finish;
-                bar.StopClicked += Finish;
+                bar.FinishRequested += Finish;
                 bar.SoundsChanged += (system, mic) =>
                 {
                     s.RecordSystemAudio = system;
                     s.RecordMic = mic;
                     Settings.Save();
-                };
-                // closed some other way (Alt+F4 while it has the keyboard): nothing recorded yet, so the session ends
-                // as 취소 ends it, and the dimmed screen goes with it
-                bar.Closed += (_, _) =>
-                {
-                    barClosed = true;
-                    if (step is Step.Menu or Step.Counting) Finish();
                 };
                 bar.Show();
                 Unattended.Activate(bar); // Enter starts, Esc cancels
@@ -104,26 +113,27 @@ internal sealed partial class Host
         {
             if (step != Step.Menu) return;
             step = Step.Counting;
+            bar.Counting();
             try
             {
-                file = NewFile();
+                file = await RecordingPath(() => Paths.ScreenRecordings, counting.Token);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (OperationCanceledException) when (counting.IsCancellationRequested) { return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
                 // no folder to record into: the session ends, rather than leave a bar that answers nothing
-                Log.Error("record", e);
-                _ = Close();
+                Fail("io", e.Message);
                 return;
             }
+            if (step != Step.Counting) return; // the bar was closed while the folder was being looked up
             process = RecorderProcess.Start(area, file, bar.SystemAudio, bar.Mic);
-            process.Failed += (code, message) => host.Window.Dispatcher.BeginInvoke(() => Fail(code, message));
             // a recorder that can't start (no sound device, no encoder) is told at once, not after the countdown
             _ = process.Ready.ContinueWith(t => host.Window.Dispatcher.BeginInvoke(() =>
             {
                 var e = t.Exception?.InnerException;
                 if (step == Step.Counting) Fail((e as RecorderException)?.Code ?? "start", e?.Message);
             }), TaskContinuationOptions.OnlyOnFaulted);
-            bar.Counting();
+            unseen = UnseenCards.Hold();
             frame.Recording(Theme.P.DangerFill.Color);
             if (before != IntPtr.Zero) Win32.ForceForeground(before); // the keyboard back to the app being recorded
             var count = new RecordCountdown(area);
@@ -138,9 +148,15 @@ internal sealed partial class Host
                 return; // told by the continuation above
             }
             if (step != Step.Counting) return;
-            process.Go();
-            step = Step.Recording;
-            bar.Recording();
+            if (process.Go())
+            {
+                step = Step.Recording;
+                bar.Recording();
+            }
+            // Ready does not guarantee the child lived through the rest of the countdown.
+            // Once Stop was requested, Save owns both the result and its notice.
+            var result = await process.Ended;
+            if (!result.Ok && step is Step.Counting or Step.Recording) Fail(result.ErrorCode ?? "exit", result.Message);
         }
 
         /// 멈춤, Esc, or the shortcut again: before the start the bar just closes; while counting nothing was recorded
@@ -179,8 +195,8 @@ internal sealed partial class Host
             string length = Length(result.Duration);
             string name = Path.GetFileName(result.File);
             Notices.Done("Bloom Lens", Tr("녹화 저장 완료", "Recording Saved"),
-                copied ? Tr($"{length} · 파일을 클립보드에 복사함 · Screen Recordings", $"{length} · Copied file to clipboard · Screen Recordings")
-                    : Tr($"{length} · {name} · Screen Recordings", $"{length} · {name} · Screen Recordings"),
+                copied ? Tr($"{length}, 파일을 클립보드에 복사했습니다 (Screen Recordings)", $"{length}, file copied to clipboard (Screen Recordings)")
+                    : Tr($"{length}, {name} (Screen Recordings)", $"{length}, {name} (Screen Recordings)"),
                 new (string, Action)[]
                 {
                     (Tr("열기", "Open"), () => Launch.Open(result.File)),
@@ -216,22 +232,12 @@ internal sealed partial class Host
         {
             if (step == Step.Done) return;
             step = Step.Done;
+            unseen?.Dispose();
             frame.Close();
-            if (!barClosed) await bar.Leave();
+            await bar.Leave();
             process?.Dispose();
             if (ReferenceEquals(host.recording, this)) host.recording = null;
             host.SyncEco(); // its windows went before it ended
-        }
-
-        /// "Bloom <date> <time>.mp4" in Screen Recordings, " (2)" … when that name is taken.
-        private static string NewFile()
-        {
-            string dir = Paths.ScreenRecordings;
-            Directory.CreateDirectory(dir);
-            string name = "Bloom " + DateTime.Now.ToString("yyyy-MM-dd HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-            string path = Path.Combine(dir, name + ".mp4");
-            for (int i = 2; File.Exists(path); i++) path = Path.Combine(dir, $"{name} ({i}).mp4");
-            return path;
         }
 
         /// The video on the clipboard as a file, to paste into a chat or a folder.

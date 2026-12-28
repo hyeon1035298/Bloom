@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Bloom.Ui;
@@ -41,7 +41,7 @@ internal sealed class MonitorMap : SmoothBorder
     {
         this.focus = focus;
         Height = Area;
-        CornerRadius = Radii.Card(8);
+        CornerRadius = Radii.Raised;
         Background = Theme.P.Well;
         Margin = new Thickness(0, 12, 0, 0);
         ClipToBounds = true;
@@ -98,28 +98,27 @@ internal sealed class MonitorMap : SmoothBorder
 
     private SmoothBorder Tile(Screen s)
     {
-        var text = Theme.P.Text.Color;
         var grid = new Grid();
         var names = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
-        var name = Theme.T(s.Name, 12, Theme.P.TextDim, Theme.Medium);
+        var name = Theme.T(s.Name, 12.5, Theme.P.TextDim);
         name.HorizontalAlignment = HorizontalAlignment.Center;
         names.Children.Add(name);
         if (s.Primary)
         {
-            var main = Theme.T(Tr("주 모니터", "Primary monitor"), 11, Theme.P.TextFaint);
+            var main = Theme.T(Tr("주 모니터", "Primary monitor"), 11.5, Theme.P.TextFaint);
             main.HorizontalAlignment = HorizontalAlignment.Center;
             main.Margin = new Thickness(0, 2, 0, 0);
             names.Children.Add(main);
         }
         grid.Children.Add(names);
-        var ghost = new SmoothBorder { CornerRadius = new CornerRadius(Thick / 2), Background = new SolidColorBrush(Color.FromArgb(0x38, text.R, text.G, text.B)), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        var ghost = new SmoothBorder { CornerRadius = new CornerRadius(Thick / 2), Background = Theme.P.GhostLine, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         grid.Children.Add(ghost);
         var tile = new SmoothBorder
         {
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = Radii.Key,
             BorderThickness = new Thickness(1.5),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x6B, text.R, text.G, text.B)),
-            Background = new SolidColorBrush(Color.FromArgb(0x0D, text.R, text.G, text.B)),
+            BorderBrush = Theme.P.GhostLine,
+            Background = Theme.P.GhostFill,
             Child = grid,
             ToolTip = s.Name,
         };
@@ -171,7 +170,8 @@ internal sealed class MonitorMap : SmoothBorder
         // the keyboard: a Tab stop with the page's ring, the arrows move the taskbar (SettingsView.HandleKey hands them
         // to the focused element's own key reader); held with Ctrl they are the page's (its pages), except ← and →, which the
         // page would give to the line it is on and so move the keyboard away from the map; Escape leaves the map
-        TutorialParts.TabStop(tile, new CornerRadius(8));
+        TutorialParts.TabStop(tile, Radii.Key);
+        AutomationProperties.SetName(tile, s.Name); // also what the page finds it by again after a move, to leave the keyboard on it
         tile.Tag = (Func<Key, bool>)(key =>
         {
             if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) return key is Key.Left or Key.Right;

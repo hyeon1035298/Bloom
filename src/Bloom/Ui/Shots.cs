@@ -21,7 +21,9 @@ internal static class Shots
         el.UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(el);
         double sx = dpi.DpiScaleX * Scale, sy = dpi.DpiScaleY * Scale;
-        int w = (int)Math.Round(el.ActualWidth * sx), h = (int)Math.Round(el.ActualHeight * sy);
+        // a window's 크기 is a transform on its content, which ActualWidth leaves out
+        var drawn = el.LayoutTransform.TransformBounds(new Rect(el.RenderSize));
+        int w = (int)Math.Round(drawn.Width * sx), h = (int)Math.Round(drawn.Height * sy);
         var rtb = new RenderTargetBitmap(w, h, 96 * sx, 96 * sy, PixelFormats.Pbgra32);
         rtb.Render(el);
         App.DesignCheck.Look(el, rtb, sx, file);
@@ -65,6 +67,45 @@ internal static class Shots
         enc.Frames.Add(BitmapFrame.Create(all));
         using var fs = File.Create(file);
         enc.Save(fs);
+    }
+
+    /// `el` with a picker's card where it opens, in one picture (on the screen the card is in a popup, a window of its
+    /// own). The picture grows where the card reaches past `el`.
+    public static void SaveWith(FrameworkElement el, SmoothBorder card, PickerPlace place, string file)
+    {
+        MenuCard.Open(card);
+        var spot = place.Spot(PickerPopup.SizeOf(card));
+        var host = new System.Windows.Controls.Grid { Children = { card } };
+        host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        host.Arrange(new Rect(host.DesiredSize));
+        host.UpdateLayout();
+        el.UpdateLayout();
+        var from = place.Anchor.TranslatePoint(new Point(), el);
+        var whole = new Rect(0, 0, el.ActualWidth, el.ActualHeight);
+        var over = new Rect(new Point(from.X + spot.X - card.Margin.Left, from.Y + spot.Y - card.Margin.Top), host.DesiredSize);
+        var all = Rect.Union(whole, new Rect(from.X + spot.X, from.Y + spot.Y, card.ActualWidth, card.ActualHeight));
+        var dpi = VisualTreeHelper.GetDpi(el);
+        double sx = dpi.DpiScaleX * Scale, sy = dpi.DpiScaleY * Scale;
+        var both = new DrawingVisual();
+        using (var dc = both.RenderOpen())
+        {
+            foreach (var (part, at) in new[] { (el, whole), (host, over) })
+            {
+                var drawn = Drawn(part, at.Size);
+                dc.DrawImage(drawn, new Rect(at.X - all.X, at.Y - all.Y, drawn.Width, drawn.Height));
+            }
+        }
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(Drawn(both, all.Size)));
+        using var fs = File.Create(file);
+        enc.Save(fs);
+
+        BitmapSource Drawn(Visual part, Size size)
+        {
+            var rtb = new RenderTargetBitmap((int)Math.Ceiling(size.Width * sx), (int)Math.Ceiling(size.Height * sy), 96 * sx, 96 * sy, PixelFormats.Pbgra32);
+            rtb.Render(part);
+            return rtb;
+        }
     }
 
     private static BitmapSource? icon;

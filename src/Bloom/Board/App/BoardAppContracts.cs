@@ -42,7 +42,10 @@ internal enum BoardShareState
 
 /// A share's state for the share popover. PublicOrigin is the tunnel's or tailnet's address (no token, no key); Error is
 /// a line for the user when it failed.
-internal sealed record BoardShareStatus(string BoardId, BoardShareState State, string? PublicOrigin, string? Error);
+internal sealed record BoardShareStatus(string BoardId, BoardShareState State, string? PublicOrigin, string? Error)
+{
+    public bool RouteRemovalUnconfirmed { get; init; }
+}
 
 /// Everyone in a share's waiting room or admitted, in the order they arrived.
 internal sealed record BoardSharePeers(string BoardId, IReadOnlyList<WaitingClient> Peers);

@@ -16,10 +16,10 @@ internal static class LabDrop
         place.AllowDrop = true;
         void Over(DragEventArgs e)
         {
-            bool ok = Files(e) is { } files && fits(files);
+            bool ok = IncomingDrop.Files(e) is { } files && fits(files);
             lit?.Invoke(ok);
             if (!ok) return; // the window's own cursor for them
-            e.Effects = DragDropEffects.Copy;
+            e.Effects = IncomingDrop.Effect(e.AllowedEffects);
             e.Handled = true;
         }
         place.DragEnter += (_, e) => Over(e);
@@ -28,9 +28,9 @@ internal static class LabDrop
         place.Drop += (_, e) =>
         {
             lit?.Invoke(false);
-            if (Files(e) is { } files && fits(files)) e.Handled = take(files);
+            if (IncomingDrop.Files(e) is not { } files || !fits(files) || !take(files)) return;
+            e.Effects = IncomingDrop.Effect(e.AllowedEffects);
+            e.Handled = true;
         };
     }
-
-    private static string[]? Files(DragEventArgs e) => e.Data.GetData(DataFormats.FileDrop) as string[];
 }

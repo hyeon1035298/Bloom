@@ -25,7 +25,7 @@ internal sealed class MatchTarget
             if (w.Length > 0) ini.Append(w[0]);
         Initials = ini.ToString();
         Chosung = Hangul.HasHangul(Lower) ? Hangul.Chosung(Lower) : "";
-        Keys = Hangul.Keys(Lower);
+        Keys = Chosung.Length == 0 ? Compact : Hangul.Keys(Lower);
         if (aliases is not null)
         {
             var list = new List<MatchTarget>();
@@ -75,10 +75,13 @@ internal sealed class Query
         Compact = Lower.Replace(" ", "");
         HasHangul = Hangul.HasHangul(Lower);
         Chosung = Hangul.IsChosungQuery(Lower);
-        Keys = Hangul.Keys(Lower);
+        Keys = HasHangul ? Hangul.Keys(Lower) : Compact;
     }
 
     public bool IsEmpty => Lower.Length == 0;
+
+    /// One letter alone: standing inside a word it is chance ("색" is in 검색).
+    public bool OneLetter => Compact.Length < 2;
 }
 
 internal static class Matcher
@@ -98,13 +101,33 @@ internal static class Matcher
         return best;
     }
 
+    /// Whether `t` itself, its aliases left out, matches at a start (AtStart).
+    public static bool Begins(Query q, MatchTarget t) => !q.IsEmpty && Core(q, t) >= AtStart;
+
+    /// A name used just once (an Everything reply). A literal prefix needs no word, initial or key index.
+    public static int ScoreName(Query q, ReadOnlySpan<char> name)
+    {
+        if (q.IsEmpty) return 0;
+        name = name.Trim();
+        if (name.StartsWith(q.Lower, StringComparison.Ordinal)) return PrefixScore(q.Lower.Length, name.Length);
+        return Score(q, new MatchTarget(name.ToString()));
+    }
+
+    private static int Coverage(int typed, int length) => Math.Min(60, typed * 60 / length);
+
+    private static int PrefixScore(int typed, int length) => typed == length ? 1000 : 900 + Coverage(typed, length);
+
     private static int Core(Query q, MatchTarget t)
     {
         string s = t.Lower, qs = q.Lower;
         if (s.Length == 0) return 0;
-        if (s == qs || t.Compact == q.Compact) return 1000;
-        int coverage = Math.Min(60, qs.Length * 60 / Math.Max(1, s.Length));
-        if (s.StartsWith(qs, StringComparison.Ordinal)) return 900 + coverage;
+        if (s[0] == qs[0] && s.StartsWith(qs, StringComparison.Ordinal)) return PrefixScore(qs.Length, s.Length);
+        // Even a fuzzy match needs the first letter and room for every letter. The keys in the other input
+        // mode can still fit, and initial consonants need not occur as literal letters in the name.
+        if (q.Compact.Length > t.Compact.Length || (q.HasHangul && t.Chosung.Length == 0) || (!q.Chosung && !s.Contains(qs[0])))
+            return KeyScore(q, t);
+        if (t.Compact == q.Compact) return 1000;
+        int coverage = Coverage(qs.Length, s.Length);
         if (t.Compact.StartsWith(q.Compact, StringComparison.Ordinal)) return 880 + coverage;
         foreach (string w in t.Words)
             if (w.StartsWith(qs, StringComparison.Ordinal))
@@ -117,15 +140,19 @@ internal static class Matcher
         }
         int at = s.IndexOf(qs, StringComparison.Ordinal);
         if (at >= 0) return 660 - Math.Min(at, 60);
-        // the same keys in the other input mode, or a syllable still being composed
-        if (q.Keys.Length >= 2 && q.Keys != q.Compact || (q.Keys.Length >= 3 && t.Keys != t.Compact))
-        {
-            if (t.Keys.StartsWith(q.Keys, StringComparison.Ordinal)) return 720 + coverage / 2;
-            int k = t.Keys.IndexOf(q.Keys, StringComparison.Ordinal);
-            if (k >= 0 && q.Keys.Length >= 3) return 560 - Math.Min(k, 60);
-        }
+        int keys = KeyScore(q, t);
+        if (keys != 0) return keys;
         if (q.Compact.Length >= 2) return Fuzzy(q.Compact, t.Compact);
         return 0;
+    }
+
+    /// The same keys in the other input mode, or a syllable still being composed.
+    private static int KeyScore(Query q, MatchTarget t)
+    {
+        if (q.Keys.Length < 2 || q.Keys.Length > t.Keys.Length || (!q.HasHangul && (q.Keys.Length < 3 || t.Chosung.Length == 0))) return 0;
+        int k = t.Keys.IndexOf(q.Keys, StringComparison.Ordinal);
+        if (k == 0) return 720 + Coverage(q.Lower.Length, t.Lower.Length) / 2;
+        return k > 0 && q.Keys.Length >= 3 ? 560 - Math.Min(k, 60) : 0;
     }
 
     /// In-order subsequence with bonuses for runs and word starts; 0 if not all chars appear.

@@ -25,10 +25,14 @@ internal static class Theme
 
     public static event Action? Changed;
 
+    /// How often Changed was raised after the start's own Apply. What is kept out of sight compares it with what it was
+    /// when it last showed: a change back and forth in between counts too, which comparing the style would not tell.
+    public static int Changes { get; private set; } = -1;
+
     /// 설정 > 일반 > 크기 (Ctrl+= / Ctrl+- in the launcher): the launcher, its tools, the chat and settings windows draw
     /// their content through this one transform, and their window sizes follow it.
     public static readonly ScaleTransform Zoom = new(1, 1);
-    public static readonly double[] Scales = { 0.8, 0.9, 1.0, 1.1, 1.25, 1.5 };
+    public static readonly double[] Scales = { 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.25 };
     public static double Scale => Zoom.ScaleX;
 
     /// The scale changed: (old, new).
@@ -55,26 +59,42 @@ internal static class Theme
         SetScale(Scales[Math.Clamp((i < 0 ? 2 : i) + d, 0, Scales.Length - 1)]);
     }
 
-    /// A window's content at Bloom's scale: its size (and least size) grow with it, now and on every change.
+    /// A window's content at Bloom's scale: its size (and least size) grow with it, now and on every change, and neither is
+    /// ever more than its monitor has room for.
     public static void Scaled(Window w, FrameworkElement content)
     {
         content.LayoutTransform = Zoom;
-        double s = Scale;
-        if (Math.Abs(s - 1) > 0.001) Resize(w, 1, s);
-        Action<double, double> on = (o, n) => Resize(w, o, n);
+        var least = new Size(w.MinWidth, w.MinHeight);
+        Resize(w, least, 1, Scale);
+        // its monitor is known for sure now, and what set a size since (a kept one) did not ask for the room there
+        w.SourceInitialized += (_, _) => Resize(w, least, Scale, Scale);
+        Action<double, double> on = (o, n) => Resize(w, least, o, n);
         ScaleChanged += on;
         w.Closed += (_, _) => ScaleChanged -= on;
     }
 
-    private static void Resize(Window w, double from, double to)
+    private static void Resize(Window w, Size least, double from, double to)
     {
         double k = to / from;
-        if (w.MinWidth > 0) w.MinWidth *= k;
-        if (w.MinHeight > 0) w.MinHeight *= k;
-        if (!double.IsNaN(w.Width)) w.Width *= k;
-        if (!double.IsNaN(w.Height)) w.Height *= k;
-        // grown from its top-left corner, it may now reach past its monitor (onto the next one): back inside once laid out
-        if (k > 1) w.Dispatcher.BeginInvoke(() => OnMonitor.Keep(w), System.Windows.Threading.DispatcherPriority.Background);
+        // Even the minimum at 225% can exceed a whole screen. Keep the original minimum for the
+        // way back: multiplying the clipped one would let a 700-wide page shrink below 700 at 100%.
+        var room = OnMonitor.Room(w);
+        var width = Zoomed(w.Width, least.Width, k, to, room?.Width);
+        var height = Zoomed(w.Height, least.Height, k, to, room?.Height);
+        bool cut = width.size < w.Width * k - 0.5 || height.size < w.Height * k - 0.5;
+        (w.MinWidth, w.MinHeight) = (width.min, height.min);
+        if (!double.IsNaN(width.size)) w.Width = width.size;
+        if (!double.IsNaN(height.size)) w.Height = height.size;
+        // grown from its top-left corner, or placed for a size it did not get, it may reach past its monitor (onto the next
+        // one): back inside once laid out
+        if (k > 1 || cut) w.Dispatcher.BeginInvoke(() => OnMonitor.Keep(w), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    internal static (double min, double size) Zoomed(double size, double least, double change, double scale, double? room)
+    {
+        double limit = room ?? double.PositiveInfinity;
+        double min = Math.Min(least * scale, limit);
+        return (min, Math.Clamp(size * change, min, limit));
     }
 
     /// Transparency effects on → glass under our tint; off → a solid background. Off too where Windows keeps its own
@@ -84,15 +104,20 @@ internal static class Theme
     private static bool WantsAcrylic() =>
         Core.Settings.Current.Transparency != "off" && SystemTransparency() && !Native.SystemEffects.Off && Environment.OSVersion.Version.Build >= 22621;
 
-    /// Windows turned its glass off or on while Bloom runs (투명 효과, high contrast, a remote desktop, energy saver):
-    /// Bloom's windows follow.
+    /// Windows can change app mode without changing glass, including while Bloom is hidden.
     public static void SystemChanged()
     {
-        if (WantsAcrylic() != Acrylic) Apply(Core.Settings.Current.Theme);
+        Motion.Refresh();
+        string setting = Core.Settings.Current.Theme;
+        if (WantsAcrylic() != Acrylic || P.ContrastTheme != SystemParameters.HighContrast ||
+            (!P.ContrastTheme && setting is not ("dark" or "light") && Core.SystemTheme.Dark(setting) != P.Dark) ||
+            (P.ContrastTheme && (P.Solid.Color != SystemColors.WindowColor || P.Text.Color != SystemColors.WindowTextColor ||
+                P.Main.Color != SystemColors.HighlightColor || P.MainInk.Color != SystemColors.HighlightTextColor)))
+            Apply(setting);
     }
 
     public static FontWeight Regular => FontWeights.Normal;
-    public static FontWeight Medium => FontWeights.Medium;
+    public static FontWeight Medium => Regular;
     public static FontWeight Semi => FontWeights.SemiBold;
 
     private static bool SystemTransparency()
@@ -110,17 +135,55 @@ internal static class Theme
 
     public static void Apply(string setting)
     {
-        bool dark = Core.SystemTheme.Dark(setting);
+        bool dark = SystemParameters.HighContrast ? Accents.Luminance(SystemColors.WindowColor) < Accents.Luminance(SystemColors.WindowTextColor) : Core.SystemTheme.Dark(setting);
         Acrylic = WantsAcrylic();
         P.Apply(dark, Accents.Current);
         // a ResourceDictionary freezes what it holds, so the scroll thumb gets a fresh copy each time
-        if (Application.Current is { } app) app.Resources["AL.Thumb"] = P.Thumb.CloneCurrentValue();
+        if (Application.Current is { } app)
+        {
+            app.Resources["AL.Thumb"] = P.Thumb.CloneCurrentValue();
+            // once: each change of a resource goes through every window's elements
+            if (!app.Resources.Contains(ScrollRoom)) app.Resources[ScrollRoom] = new Thickness(0, 6, 2, 6);
+            if (!app.Resources.Contains(typeof(ToolTip))) app.Resources[typeof(ToolTip)] = TipCard.Make();
+            CutWords.Follow();
+        }
+        Changes++;
         Changed?.Invoke();
     }
 
+    /// The room round a scroll bar (Launcher.ThinScroll reads it by this name): of its own in what has round corners
+    /// (ContentCard).
+    public const string ScrollRoom = "AL.ScrollRoom";
+
+    /// The glass transparency changed (설정 > 성능 > 유리 투명도): the glass under every window, and the cards on it.
+    public static void FollowGlass()
+    {
+        OwnGlass.Follow();
+        P.FollowGlass();
+    }
+
     // ── text helpers ────────────────────────────────────────────────────────────────────────────
+    /// A link keeps the ink of the line it is part of. Only its underline changes.
+    public static TextDecorationCollection LinkLine(bool hot, Palette? look = null)
+    {
+        look ??= P;
+        return
+        [
+            new TextDecoration(TextDecorationLocation.Underline, new Pen(hot ? look.Text : look.EdgeStrong, 1), 0,
+                TextDecorationUnit.Pixel, TextDecorationUnit.Pixel),
+        ];
+    }
+
     public static TextBlock T(string text, double size, Brush color, FontWeight? weight = null, bool ellipsis = true) =>
         Set(new TextBlock { VerticalAlignment = VerticalAlignment.Center }, text, size, color, weight, ellipsis);
+
+    /// The title of a group over what it names, as the style writes them: `quiet` is its place's ink where they are quieter
+    /// than the words under them.
+    public static TextBlock Title(string text, double size, Brush quiet)
+    {
+        var words = StyleForm.Now.Words;
+        return T(text, size, words.TitleFull ? P.Text : quiet, words.Title);
+    }
 
     /// A one-line control label with its ink in the middle of its box (InkText): its own, or with `inBorder` the nearest
     /// Border's, whose padding (uneven too) then stays as it is and so does the Border's height.
@@ -194,21 +257,38 @@ internal static class Theme
         }
         var white = new SolidColorBrush(Tint(Color.FromRgb(0xF1, 0xEC, 0xEE)));
         var rose = new SolidColorBrush(a is null ? Color.FromRgb(0xFF, 0x7A, 0x9E) : Accents.Swatch(a, true));
-        double cx = s / 2, cy = s * MarkCentreY; // the flower's box (one petal up) centred on the tile
-        var petal = MarkPetal(s, cx, cy);
-        for (int i = 0; i < 5; i++)
-        {
-            dc.PushTransform(new RotateTransform(i * 72, cx, cy));
-            dc.DrawGeometry(white, null, petal);
-            dc.Pop();
-        }
-        double r = Math.Max(1.5, s * MarkCentreR);
-        dc.DrawEllipse(rose, null, new Point(cx, cy), r, r);
+        Flower(dc, s, new Point(s / 2, s * MarkCentreY), white, rose); // the flower's box (one petal up) centred on the tile
         return v;
     }
 
-    // The mark's measures in units of its size; tools\make_icon.ps1 uses the same numbers.
-    private const double MarkCentreY = 0.5273, MarkCentreR = 0.0586;
+    /// The mark's flower alone, filling a box of `size` px, for the window itself: pale petals in the dark theme, the
+    /// accent's in the light one, where pale ones would not show; its centre is a hole in the window's colour.
+    public static DrawingVisual FlowerVisual(double size)
+    {
+        var v = new DrawingVisual();
+        using var dc = v.RenderOpen();
+        double s = size / FlowerSpan;
+        Flower(dc, s, new Point(size / 2, size / 2 + s * (MarkCentreY - 0.5)), P.Dark ? P.Text : P.Accent, P.Solid);
+        return v;
+    }
+
+    /// The five petals about `centre` and the dot on them, in units of a mark `s` large.
+    private static void Flower(DrawingContext dc, double s, Point centre, Brush petals, Brush dot)
+    {
+        var petal = MarkPetal(s, centre.X, centre.Y);
+        for (int i = 0; i < 5; i++)
+        {
+            dc.PushTransform(new RotateTransform(i * 72, centre.X, centre.Y));
+            dc.DrawGeometry(petals, null, petal);
+            dc.Pop();
+        }
+        double r = Math.Max(1.5, s * MarkCentreR);
+        dc.DrawEllipse(dot, null, centre, r, r);
+    }
+
+    // The mark's measures in units of its size; tools\make_icon.ps1 uses the same numbers. FlowerSpan: how wide its
+    // flower is.
+    private const double MarkCentreY = 0.5273, MarkCentreR = 0.0586, FlowerSpan = 0.77;
 
     /// One petal of the mark pointing up from (cx, cy): a narrow base at the centre, broad sides and a
     /// V notch in the tip, drawn as the right half and its mirror.

@@ -40,6 +40,7 @@ internal sealed class EverythingClient : IDisposable
     private sealed record Reply(int Total, List<EvItem> Items);
 
     private readonly HwndSource window;
+    private volatile bool disposed;
     private readonly Dictionary<uint, (TaskCompletionSource<Reply?> Done, DispatcherTimer GiveUp)> pending = new();
     private uint nextId = 0x41530000;
     private readonly string own;
@@ -127,12 +128,27 @@ internal sealed class EverythingClient : IDisposable
     /// (up to the 1.5 s time-out on a busy PC); Everything's reply reaches the window meanwhile, as before.
     public async Task<List<EvItem>?> Query(string search, int max, uint sort) => (await Ask(search, max, sort, own: false))?.Items;
 
+    /// The first `want` items of a search that nearly everything matches, those in noise folders left out here: to do that
+    /// Everything itself would make the path of all of them. Only where too few are left is it asked to (NoiseFolders).
+    public async Task<List<EvItem>?> OutsideNoise(string search, int want, uint sort)
+    {
+        if (await Ask(search, want * Beyond, sort, own: false) is not { } all) return null;
+        var kept = all.Items.FindAll(f => !NoiseFolders.Hold(f.Dir));
+        if (kept.Count >= want) return kept.GetRange(0, want);
+        return all.Total <= all.Items.Count ? kept : await Query(search + NoiseFolders.Without, want, sort) ?? kept;
+    }
+
+    /// How many times as many as wanted are looked through first.
+    private const int Beyond = 7;
+
     /// How many items match `search` (null: no answer), asked of the one a query goes to, or of the embedded one (`own`).
     public async Task<int?> Count(string search, bool own = false) => (await Ask(search, 0, SortName, own))?.Total;
 
     private Task<Reply?> Ask(string search, int max, uint sort, bool own)
     {
+        if (disposed) return Task.FromResult<Reply?>(null);
         var ui = window.Dispatcher;
+        if (ui.HasShutdownStarted) return Task.FromResult<Reply?>(null);
         if (!ui.CheckAccess()) return ui.InvokeAsync(() => Ask(search, max, sort, own)).Task.Unwrap();
         IntPtr ev = Demo.On ? IntPtr.Zero : own ? FindOwn() : Find();
         if (ev == IntPtr.Zero) return Task.FromResult<Reply?>(null);
@@ -146,7 +162,7 @@ internal sealed class EverythingClient : IDisposable
         byte[] text = Encoding.Unicode.GetBytes(search + "\0");
         _ = Task.Run(() =>
         {
-            if (!Send(ev, reply, id, text, max, sort)) ui.BeginInvoke(() => Drop(id));
+            if (!disposed && !Send(ev, reply, id, text, max, sort)) ui.BeginInvoke(() => Drop(id));
         });
         timer.Start();
         return tcs.Task;
@@ -253,5 +269,16 @@ internal sealed class EverythingClient : IDisposable
         return s;
     }
 
-    public void Dispose() => window.Dispose();
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        foreach (var p in pending.Values)
+        {
+            p.GiveUp.Stop();
+            p.Done.TrySetResult(null);
+        }
+        pending.Clear();
+        window.Dispose();
+    }
 }

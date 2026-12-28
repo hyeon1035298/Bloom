@@ -95,19 +95,36 @@ internal static class ApiKeys
 
     private static Dictionary<string, string> Blobs() => blobs ??= Read(FilePath);
 
-    internal static string Protect(string key) =>
-        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Entropy, DataProtectionScope.CurrentUser));
+    /// The caller keeps the string, but the UTF-8 copy is only needed for the DPAPI call.
+    internal static string Protect(string key)
+    {
+        byte[] clear = Encoding.UTF8.GetBytes(key);
+        try
+        {
+            return Convert.ToBase64String(ProtectedData.Protect(clear, Entropy, DataProtectionScope.CurrentUser));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(clear);
+        }
+    }
 
     internal static string? Unprotect(string blob)
     {
+        byte[]? clear = null;
         try
         {
-            return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(blob), Entropy, DataProtectionScope.CurrentUser));
+            clear = ProtectedData.Unprotect(Convert.FromBase64String(blob), Entropy, DataProtectionScope.CurrentUser);
+            return Encoding.UTF8.GetString(clear);
         }
         catch (Exception e) when (e is CryptographicException or FormatException)
         {
             Log.Write("api keys: a stored key could not be opened"); // never the blob or the key
             return null;
+        }
+        finally
+        {
+            if (clear is not null) CryptographicOperations.ZeroMemory(clear);
         }
     }
 

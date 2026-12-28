@@ -106,10 +106,83 @@ internal static class Hangul
         return result;
     }
 
+    /// What the keys of `typed` write in the Korean mode ("qhrhtj" → "보고서"), anything but a letter kept as it is; null
+    /// when a letter would be left standing alone, as with nearly every English word.
+    public static string? FromKeys(string typed)
+    {
+        var made = new StringBuilder(typed.Length);
+        bool any = false;
+        for (int i = 0; i < typed.Length;)
+        {
+            if (!char.IsAsciiLetter(typed[i]))
+            {
+                made.Append(typed[i++]);
+                continue;
+            }
+            int cho = At(ChoKeys, typed, i, 1);
+            if (cho < 0) return null;
+            int two = At(JungKeys, typed, ++i, 2), jung = two >= 0 ? two : At(JungKeys, typed, i, 1);
+            if (jung < 0) return null;
+            i += JungKeys[jung].Length;
+            // the consonants after it that make one, but for the one the next vowel takes
+            int jong = 0;
+            for (int n = 2; n > 0 && jong == 0; n--)
+                if (At(JongKeys, typed, i, n) is > 0 and var j && At(JungKeys, typed, i + n, 1) < 0) jong = j;
+            i += JongKeys[jong].Length;
+            made.Append((char)('가' + (cho * JungKeys.Length + jung) * JongKeys.Length + jong));
+            any = true;
+        }
+        return any ? made.ToString() : null;
+    }
+
+    /// Which of `keys` the `n` letters of `typed` from `at` on are, or -1. Only a few letters are another one with Shift.
+    private static int At(string[] keys, string typed, int at, int n)
+    {
+        if (at + n > typed.Length) return -1;
+        Span<char> now = stackalloc char[n];
+        for (int i = 0; i < n; i++)
+        {
+            char c = typed[at + i];
+            now[i] = Shifted.Contains(c) ? c : char.ToLowerInvariant(c);
+        }
+        for (int i = 0; i < keys.Length; i++)
+            if (now.SequenceEqual(keys[i])) return i;
+        return -1;
+    }
+
+    private const string Shifted = "QWERTOP";
+
     private static void Put(Span<char> to, ref int n, string keys)
     {
         keys.CopyTo(to[n..]);
         n += keys.Length;
+    }
+
+    /// `word` with 와 or 과 after it, as its end is read aloud: "스피커와", "헤드폰 1과".
+    public static string And(string word) => word + (Batchim(word) == 0 ? "와" : "과");
+
+    /// `word` with 를 or 을 after it, as its end is read aloud: "U87AI를", "M149를", "건반을".
+    public static string Object(string word) => word + (Batchim(word) == 0 ? "를" : "을");
+
+    /// `word` with 로 or 으로 after it, as its end is read aloud: "USB 2로", "믹스 3으로".
+    public static string By(string word) => word + (Batchim(word) is 0 or Rieul ? "로" : "으로");
+
+    /// The ㄹ among a syllable's final consonants, which takes 로 where the others take 으로.
+    private const int Rieul = 8;
+
+    /// The final consonant the word ends in as it is read, 0 for none: its last syllable's own, or the one of a digit's
+    /// or a Latin letter's Korean name (1 일, 3 삼, L 엘, N 엔).
+    private static int Batchim(string word)
+    {
+        const int other = 1; // any final consonant but ㄹ
+        char c = word.Length == 0 ? ' ' : char.ToUpperInvariant(word[^1]);
+        if (IsSyllable(c)) return (c - '가') % 28;
+        return c switch
+        {
+            '1' or '7' or '8' or 'L' or 'R' => Rieul,
+            '0' or '3' or '6' or 'M' or 'N' => other,
+            _ => 0,
+        };
     }
 
     private const char Joiner = '\u2060'; // WORD JOINER

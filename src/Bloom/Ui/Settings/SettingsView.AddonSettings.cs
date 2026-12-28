@@ -25,9 +25,6 @@ internal sealed partial class SettingsView
     /// The add-on whose page is being drawn: AddonEasy's and AddonPictures' entries are its.
     private string easyAddon = "";
 
-    /// 실행 중에서 고르기's list while it is open.
-    private PopupMenu? running;
-
     /// Whether the add-on's page has settings to draw.
     private static bool HasSettings(Addon addon) =>
         addon.Schema is { } schema && schema.Groups.SelectMany(g => g.Items).Any(i => !Followed.Contains(i.Key));
@@ -75,7 +72,7 @@ internal sealed partial class SettingsView
         if (!all)
         {
             int monitors = items.Where(i => i.Type == "records").Sum(i => v.Records(i.Key).Count);
-            string words = monitors > 0 ? Tr($"자세히 · 모니터 {monitors}대", $"Details · {monitors} monitors") : Tr($"자세히 · {items.Count}개", $"Details · {items.Count}");
+            string words = monitors > 0 ? Tr($"자세히, 모니터 {monitors}대", $"More, {monitors} monitors") : Tr($"자세히, {items.Count}개", $"More, {items.Count}");
             Disclose(words, null, open, () =>
             {
                 if (!unfolded.Remove(key)) unfolded.Add(key);
@@ -98,13 +95,13 @@ internal sealed partial class SettingsView
         switch (easyAddon, key)
         {
             case ("brightness", "taskbar.number"):
-                Block(AddonPreviews.Brightness(v), filter, false);
+                Block(() => AddonPreviews.Brightness(v), filter);
                 break;
             case ("brightness", "idle.minutes") when v.Bool("idle.on"):
-                Block(AddonPreviews.Idle(v), filter, true);
+                Block(() => AddonPreviews.Idle(v), filter);
                 break;
             case ("keep-awake", "awake.display"):
-                Block(AddonPreviews.Coffee(v), filter, false);
+                Block(() => AddonPreviews.Coffee(v), filter);
                 break;
             case ("alt-tab-per-monitor", "monitor.winAltTabLocation"):
                 WinSame(v, filter);
@@ -270,7 +267,7 @@ internal sealed partial class SettingsView
             chips.Add((o.Name.Shown, (bits & bit) != 0, set));
         }
         string names = string.Join(", ", chips.Select(c => c.label));
-        string? shown = collected is null && filter.Length == 0 ? sub : sub is null ? names : $"{sub} · {names}";
+        string? shown = collected is null && filter.Length == 0 ? sub : sub is null ? names : $"{sub}, {names}";
         Place(title, shown, () => Line(title, shown, null, folding && filter.Length > 0, filter.Length == 0 ? Chips(chips) : null), null, null, filter);
     }
 
@@ -301,48 +298,12 @@ internal sealed partial class SettingsView
         string? suffix = item.Suffix;
         if (suffix == ".exe")
         {
-            string pickTitle = Tr("실행 중에서 고르기", "Pick from Running Apps");
-            FrameworkElement? button = null;
-            void Pick()
-            {
-                running?.Close();
-                var taken = v.List(key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-                var windowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // a program with a window of its own
-                // processes with a visible, unowned top-level window (what Process.MainWindowHandle looks for), in one
-                // pass: MainWindowHandle walks every window again for each process it is asked about
-                var shown = new HashSet<uint>();
-                Native.Win32.EnumWindows((h, _) =>
+            RunningRow(title, Tr("실행 중인 프로그램에서 고르거나, 아래에 이름을 입력하세요", "Pick from running apps or enter a name below"), filter,
+                p => ListEntry(p.ProcessName + ".exe", suffix), () => v.List(key), n =>
                 {
-                    if (Native.Win32.IsWindowVisible(h) && Native.Win32.GetWindow(h, 4 /* GW_OWNER */) == IntPtr.Zero
-                        && Native.Win32.GetWindowThreadProcessId(h, out uint pid) != 0) shown.Add(pid);
-                    return true;
-                }, IntPtr.Zero);
-                foreach (var p in System.Diagnostics.Process.GetProcesses())
-                    using (p)
-                    {
-                        string exe = ListEntry(p.ProcessName + ".exe", suffix);
-                        if (exe.Length == 0 || p.SessionId == 0 || taken.Contains(exe)) continue;
-                        names.Add(exe);
-                        if (shown.Contains((uint)p.Id)) windowed.Add(exe);
-                    }
-                // the programs one sees first (stable sort: each part stays by name), then the background ones
-                var items = names.OrderBy(n => !windowed.Contains(n)).Take(40).Select(n => new ActionItem
-                {
-                    Title = n,
-                    Glyph = G.App,
-                    Run = () =>
-                    {
-                        if (!v.List(key).Contains(n)) v.SetList(key, v.List(key).Append(n));
-                        Dispatcher.BeginInvoke(RebuildInPlace);
-                    },
-                }).ToList();
-                if (items.Count == 0) return;
-                running = new PopupMenu();
-                running.Open(items, button);
-            }
-            button = RowButton(pickTitle, Pick);
-            Add(title, Tr("실행 중인 프로그램에서 고르거나, 아래에 이름을 입력하세요", "Pick from running apps or enter a name below"), button, Pick, null, filter);
+                    if (!v.List(key).Contains(n)) v.SetList(key, v.List(key).Append(n));
+                    Dispatcher.BeginInvoke(RebuildInPlace);
+                }, most: 40);
         }
         string sub = suffix is null
             ? Tr("이름을 입력하고 Enter를 누릅니다", "Enter a name and press Enter")
@@ -448,6 +409,7 @@ internal sealed partial class SettingsView
         string sub = Tr($"밝기 0은 실제 {low}%, 100은 실제 {high}%입니다", $"Brightness 0 maps to {low}%, and 100 maps to {high}%");
         if (Record(title, sub, filter)) return;
         var range = new RangeSlider(low, high, min, max, 1, (a, b) => $"{a}–{b}%");
+        range.Call(lo.Split().name, hi.Split().name);
         range.Picked += (a, b) =>
         {
             v.SetRecord(key, id, lo.Key, JsonValue.Create(a));

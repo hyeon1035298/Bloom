@@ -14,31 +14,37 @@ internal sealed partial class Engine
 
     private IEnumerable<ActionItem> FileActions(string path, string name, bool folder)
     {
-        yield return new ActionItem { Title = Tr("이름 바꾸기…", "Rename…"), Glyph = RenameGlyph, StayOpen = true, Run = () => host.Window.StartForm(RenameForm(path, name, folder)) };
-        yield return new ActionItem { Title = Tr("다른 폴더로 옮기기…", "Move to another folder…"), Glyph = MoveGlyph, Run = () => host.MoveOrCopy(path, true) };
-        yield return new ActionItem { Title = Tr("다른 폴더에 복사…", "Copy to another folder…"), Glyph = G.Copy, Run = () => host.MoveOrCopy(path, false) };
-        yield return new ActionItem
+        yield return new ActionItem { Title = Tr("이름 바꾸기…", "Rename…"), Glyph = RenameGlyph, Group = ActionGroup.Item, StayOpen = true, Run = () => host.Window.StartForm(RenameForm(path, name, folder)) };
+        yield return new ActionItem { Title = Tr("다른 폴더로 옮기기…", "Move to another folder…"), Glyph = MoveGlyph, Group = ActionGroup.Item, Run = () => host.MoveOrCopy(path, true) };
+        yield return new ActionItem { Title = Tr("다른 폴더에 복사…", "Copy to another folder…"), Glyph = G.Copy, Group = ActionGroup.Item, Run = () => host.MoveOrCopy(path, false) };
+        yield return RecycleAction(path, name);
+    }
+
+    private ActionItem RecycleAction(string path, string name, Action? confirmed = null) =>
+        new()
         {
             Title = Tr("휴지통으로 보내기", "Move to Recycle Bin"),
             Glyph = G.Delete,
             Danger = true,
             StayOpen = true,
-            Run = () => host.Window.Confirm(Tr($"‘{name}’을 휴지통으로 옮깁니다.", $"Move '{name}' to the Recycle Bin."), new ActionItem
-            {
-                Title = Tr("휴지통으로", "Move to bin"),
-                Keys = "Enter",
-                Glyph = G.Delete,
-                Danger = true,
-                StayOpen = true,
-                Run = () =>
+            Run = () => host.Window.Confirm(Tr($"‘{name}’ 항목을 휴지통으로 옮깁니다", $"Move ‘{name}’ to the Recycle Bin?"),
+                Tr("휴지통에서 복원할 수 있습니다.", "You can restore it from the Recycle Bin."), new ActionItem
                 {
-                    bool ok = host.Recycle(path);
-                    host.Window.Refresh(false);
-                    host.Window.ShowToast(ok ? Tr($"‘{name}’ 휴지통 이동 완료 · 휴지통에서 복원 가능", $"Moved '{name}' to Recycle Bin · Can be restored from Recycle Bin")
-                        : Tr("휴지통 이동 실패 · 파일을 사용하는 앱을 닫고 권한을 확인한 뒤 다시 시도하세요", "Failed to move to Recycle Bin · Close any app using the file, check permissions, and try again"));
-                },
-            }),
+                    Title = Tr("휴지통으로", "Move to bin"),
+                    Glyph = G.Delete,
+                    Danger = true,
+                    StayOpen = true,
+                    Run = confirmed ?? (() => RecycleFile(path, name)),
+                }),
         };
+
+    private void RecycleFile(string path, string name, Func<bool>? stillSelected = null)
+    {
+        bool ok = FileUndo.Recycle(path, out var undo, stillSelected);
+        if (host.Window.Mode == Mode.Captures) host.Window.ReloadCaptures();
+        else host.Window.Refresh(false);
+        if (ok) host.Window.FileResult(Tr($"‘{name}’을(를) 휴지통으로 옮겼습니다. 휴지통에서 복원할 수 있습니다", $"Moved '{name}' to Recycle Bin. You can restore it there"), undo, recycled: true);
+        else host.Window.ShowToast(Tr("휴지통으로 옮기지 못했습니다. 파일을 쓰는 앱을 닫고 권한을 확인한 뒤 다시 시도하세요", "Could not move to Recycle Bin. Close any app using the file, check permissions, and try again"));
     }
 
     /// The file's (or folder's) real name in its folder; afterwards the view searches for the new name.
@@ -50,7 +56,7 @@ internal sealed partial class Engine
         f.Fields.Add(new FormField
         {
             Label = Tr("새 이름", "New name"),
-            Hint = folder ? Tr("새 폴더 이름", "New folder name") : Tr("새 파일 이름 — 확장자까지 적은 그대로 바뀝니다", "New file name — Changes exactly as typed, including extension"),
+            Hint = folder ? Tr("새 폴더 이름", "New folder name") : Tr("새 파일 이름. 확장자까지 적은 그대로 바뀝니다", "New file name. Changes exactly as typed, including extension"),
             Value = name,
             Check = v =>
             {
@@ -67,9 +73,10 @@ internal sealed partial class Engine
         f.Done = form =>
         {
             string n = form[0];
-            bool ok = ShellFiles.Rename(path, n, IntPtr.Zero);
+            bool ok = FileUndo.Track(path, Path.Combine(dir, n), () => ShellFiles.Rename(path, n, IntPtr.Zero), out var undo);
             host.Window.Go(back, ok ? Path.GetFileNameWithoutExtension(n) : "");
-            host.Window.ShowToast(ok ? Tr($"‘{name}’ → ‘{n}’", $"‘{name}’ → ‘{n}’") : Tr("이름 변경 실패 · 파일을 사용하는 앱을 닫고 권한을 확인한 뒤 다시 시도하세요", "Rename failed · Close any app using the file, check permissions, and try again"));
+            if (ok) host.Window.FileResult(Tr($"‘{name}’ → ‘{n}’", $"‘{name}’ → ‘{n}’"), undo);
+            else host.Window.ShowToast(Tr("이름을 바꾸지 못했습니다. 파일을 쓰는 앱을 닫고 권한을 확인한 뒤 다시 시도하세요", "Could not rename. Close any app using the file, check permissions, and try again"));
         };
         return f;
     }

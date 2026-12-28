@@ -41,16 +41,41 @@ internal static partial class Captures
         ["keys"] = KeysScreens,
         ["paste"] = PasteScreens,
         ["player"] = PlayerScreens,
+        ["playersizes"] = PlayerSizeScreens,
+        ["floats"] = FloatScreens,
+        ["soak"] = Soak,
+        ["waitcards"] = WaitCardScreens,
         ["chat"] = ChatScreens,
+        ["quick"] = QuickScreens,
         ["chatwin"] = ChatWindowScreens,
+        ["chatstates"] = ChatStateScreens,
         ["lab"] = LabScreens,
+        ["labjobs"] = LabJobScreens,
+        ["labjobs-light"] = LabJobLightScreens,
+        ["labjobs-glass"] = LabJobGlassScreens,
+        ["labnew"] = LabNewScreens,
+        ["labkinds"] = LabKindScreens,
+        ["labstudio"] = LabStudioScreens,
+        ["labstudio-fit"] = LabStudioFitScreens,
+        ["labfix"] = LabFixScreens,
+        ["labrecolour"] = LabRecolourScreens,
         ["labmotion"] = LabMotionScreens,
         ["labclose"] = LabCloseCheck,
         ["labchat"] = LabChatScreens,
         ["labchatlive"] = LabChatLiveRun,
-        ["t3chat"] = T3ChatScreens,
+        ["t3chat"] = (host, w, dir) => T3ChatScreens(host, w, dir, UiStyle.DefaultKey),
+        ["t3chat-glass"] = (host, w, dir) => T3ChatScreens(host, w, dir, UiStyle.GlassKey),
+        ["t3chat-sizes"] = (host, w, dir) => T3ChatScreens(host, w, dir, null),
+        ["t3chat-sizes-glass"] = (host, w, dir) => T3ChatScreens(host, w, dir, null, UiStyle.GlassKey),
+        ["pickers"] = PickerScreens,
         ["mine"] = MineScreens,
         ["snippets"] = SnippetScreens,
+        ["toolviews-files"] = FileViewScreens,
+        ["toolviews-clips"] = ClipViewScreens,
+        ["toolviews-clipskip"] = ClipSkipScreens,
+        ["toolviews-emoji"] = EmojiViewScreens,
+        ["toolviews-layout"] = LayoutViewScreens,
+        ["toolviews-rest"] = ToolRestScreens,
         ["mcp"] = McpScreens,
         ["tools"] = ToolsScreens,
         ["notesmd"] = NotesMdScreens,
@@ -65,6 +90,7 @@ internal static partial class Captures
         ["readme-home"] = ReadmeHomeSetScreens,
         ["new"] = NewScreens,
         ["draw"] = DrawScreens,
+        ["drawmarks"] = DrawMarks,
         ["drawclip"] = DrawClipScreens,
         ["edgeclip"] = EdgeClipScreens,
         ["issues"] = IssueScreens,
@@ -72,8 +98,25 @@ internal static partial class Captures
         ["bookmarkicons"] = BookmarkIconScreens,
         ["guide"] = GuideScreens,
         ["home"] = HomeScreens,
+        ["homedrawer"] = HomeDrawerScreens,
+        ["homeedit-cost"] = HomeEditCost,
         ["homecmd"] = HomeCommandScreens,
+        ["dropstrip"] = DropStripScreens,
         ["homeinput"] = HomeInputScreens,
+        ["homesystem"] = HomeSystemScreens,
+        ["homeparts"] = HomePartScreens,
+        ["systemwindow"] = SystemWindowScreens,
+        ["homeheights"] = HomeHeightScreens,
+        ["homeblocks"] = HomeBlockScreens,
+        ["homegrid"] = HomeGridScreens,
+        ["homegrid-edit"] = HomeGridEditScreens,
+        ["homegrid-drawer"] = HomeGridDrawerScreens,
+        ["homegrid-pages"] = HomeGridPagesScreens,
+        ["homegrid-first"] = HomeFirstScreens,
+        ["homeedit"] = HomeEditScreens,
+        ["homethrow"] = HomeThrowScreens,
+        ["homeusage"] = HomeUsageScreens,
+        ["hometasks"] = HomeTaskScreens,
         ["omp"] = OmpScreens,
         ["omp-missing"] = OmpMissingScreens,
         ["palette"] = PaletteScreens,
@@ -88,6 +131,7 @@ internal static partial class Captures
         ["addons"] = AddonScreens,
         ["addonart"] = AddonArtScreens,
         ["addon-pages"] = AddonPageScreens,
+        ["taskbar-edit"] = TaskbarEditScreens,
         ["taskbar-folders"] = TaskbarFolderScreens,
         ["taskbar-usage"] = TaskbarUsageScreens,
         ["usagecards"] = UsageCardScreens,
@@ -97,7 +141,16 @@ internal static partial class Captures
         ["datareset"] = DataResetScreens,
         ["hidden"] = HiddenScreens,
         ["tutorial"] = TutorialScreens,
+        ["setup"] = SetupScreens,
         ["styles"] = StyleScreens,
+        ["states"] = StateScreens,
+        ["search"] = SearchScreens,
+        ["settings"] = SettingsScreens,
+        ["settings-own"] = SettingsOwnScreens,
+        ["reminderdays"] = ReminderDayScreens,
+        ["repeats"] = RepeatScreens,
+        ["toolviews"] = ToolViewScreens,
+        ["toolviews-glass"] = (host, w, dir) => ToolViews(w, dir, UiStyle.GlassKey),
         ["resultorder"] = ResultOrderScreens,
         ["colorwords"] = ColorWordScreens,
         ["everything"] = EverythingScreens,
@@ -105,6 +158,10 @@ internal static partial class Captures
         ["translate"] = TranslateScreens,
         ["board"] = BoardScreens,
         ["board-ui"] = BoardUiScreens,
+        ["board-window"] = BoardWindowScreens,
+        ["board-glass"] = BoardGlassScreens,
+        ["board-more-glass"] = BoardMoreScreens,
+        ["board-open"] = BoardOpenCost,
         ["board-mcp"] = BoardMcpRun,
     };
 
@@ -113,6 +170,8 @@ internal static partial class Captures
         Directory.CreateDirectory(dir);
         // no picture plays or fetches the tutorial's clip
         TutorialEnv.Forced ??= TutorialEnv.Detect() with { Still = true };
+        // made-up data only: with no address for it the PC's own T3 is neither signed in to nor read
+        if (host.Opt.Demo) T3Agent.OriginOf = () => null;
         var w = host.Window;
         // shell icons at the pictures' resolution: a 48 px one drawn into a 2× capture is stretched without smoothing
         if (host.Opt.QaScale is { } iconScale) Icons.Pixels = (int)Math.Ceiling(Icons.Pixels * iconScale);
@@ -211,8 +270,8 @@ internal static partial class Captures
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out Native.Win32.RECT rect, int size);
 
     /// `--qa-glass <png>`: a busy backdrop over the given monitor (BLOOM_QA_GLASS_BACK=white or black: that colour
-    /// alone), the launcher shown and focused on top of it for a moment, a screen grab of the launcher's rectangle, then
-    /// everything closes.
+    /// alone; a picture's path: that picture, BackPicture), the launcher shown and focused on top of it for a moment, a
+    /// screen grab of the launcher's rectangle, then everything closes.
     public static async Task Glass(Host host, string file, int display)
     {
         var backdrop = new Window
@@ -239,6 +298,10 @@ internal static partial class Captures
                 backdrop.Background = Brushes.Black;
                 backdrop.Content = null;
                 break;
+            case not null when BackPicture("dark") is { } picture:
+                backdrop.Background = picture;
+                backdrop.Content = null;
+                break;
         }
         var w = host.Window;
         try
@@ -251,7 +314,11 @@ internal static partial class Captures
             backdrop.Show();
             Native.Win32.SetWindowPos(new WindowInteropHelper(backdrop).Handle, Native.Win32.HWND_TOPMOST, mr.Left, mr.Top, mr.Right - mr.Left, mr.Bottom - mr.Top, Native.Win32.SWP_NOACTIVATE);
             for (int i = 0; i < 40 && !host.Apps.Ready; i++) await Task.Delay(100);
-            if (Environment.GetEnvironmentVariable("BLOOM_QA_GLASS_WINDOWS") == "1") await GlassWindows(host, file, display, backdrop, mr, info.rcWork);
+            string? windows = Environment.GetEnvironmentVariable("BLOOM_QA_GLASS_WINDOWS");
+            if (windows == "1") await GlassWindows(host, file, display, backdrop, mr, info.rcWork);
+            else if (windows == "launcher") await GlassLauncher(host, file, display, backdrop, mr);
+            else if (windows == "tools") await GlassTools(host, file, display, backdrop, mr);
+            else if (windows == "board") await GlassBoard(host, file, backdrop, mr);
             else foreach (string theme in new[] { "dark", "light" })
             {
                 Theme.Apply(theme);

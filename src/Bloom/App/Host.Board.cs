@@ -24,6 +24,10 @@ internal sealed partial class Host
     /// How long a quit or 보드 지우기 waits for the shares and the board MCP to stop.
     private static readonly TimeSpan BoardStopWait = TimeSpan.FromSeconds(5);
 
+    /// How long a quit lets files still being copied onto a board go on. Short: Windows gives the whole of a sign-out about
+    /// five seconds, and the chats are written after the boards.
+    private static readonly TimeSpan BoardArrivalWait = TimeSpan.FromSeconds(2);
+
     /// The longest image header read for its size (a JPEG's size can sit after its metadata).
     private const int ImageHeadBytes = 1 << 20;
 
@@ -228,9 +232,11 @@ internal sealed partial class Host
         }, TaskScheduler.Default);
     }
 
-    /// WriteAndLetGo's step: the board windows close and the boards stop before Bloom ends.
+    /// WriteAndLetGo's step: what is on its way onto a board is placed, the board windows close and the boards stop before
+    /// Bloom ends.
     private void LetGoOfBoards()
     {
+        boards?.PlaceArrivals(BoardArrivalWait);
         BoardWindow.CloseAll();
         StopBoardsAsync().Wait(BoardStopWait + BoardStopWait);
     }

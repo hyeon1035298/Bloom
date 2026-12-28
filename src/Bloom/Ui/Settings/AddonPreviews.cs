@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using Bloom.Addons;
 using Bloom.App;
 
@@ -15,13 +16,11 @@ namespace Bloom.Ui;
 /// Still pictures, made again when the page is (a value changed); nothing moves and nothing stays when the page closes.
 internal static class AddonPreviews
 {
-    private static readonly Color WallTop = Color.FromRgb(0xCD, 0xD7, 0xE6), WallBottom = Color.FromRgb(0x9F, 0xB0, 0xC7);
-
     /// A preview's frame inside a card: a faint inset panel; `indent` sets it under the switch it belongs to.
     public static SmoothBorder Stage(FrameworkElement content, bool indent = false) => new()
     {
-        CornerRadius = new CornerRadius(10),
-        Background = Theme.P.Card,
+        CornerRadius = Radii.Raised,
+        Background = Theme.P.Raised,
         Padding = new Thickness(14, 12, 14, 12),
         Margin = new Thickness(indent ? 20 : 0, 0, 0, 0),
         Child = content,
@@ -30,7 +29,7 @@ internal static class AddonPreviews
     /// A small faint caption ("미리 보기"), its ink centred on its line.
     private static TextBlock Caption(string text, Brush? brush = null)
     {
-        var t = Theme.T(text, 12, brush ?? Theme.P.TextFaint);
+        var t = Theme.T(text, 12.5, brush ?? Theme.P.TextFaint);
         t.VerticalAlignment = VerticalAlignment.Center;
         return t;
     }
@@ -47,7 +46,6 @@ internal static class AddonPreviews
     {
         int edge = MainEdge(v, screens);
         bool side = edge is 3 or 4;
-        bool dark = Theme.P.Dark;
         int height = 48, icon = 24, spacing = 20;
         if (v.Bool("size.enabled"))
         {
@@ -57,8 +55,7 @@ internal static class AddonPreviews
         }
         const double k = 0.66; // the desktop is drawn at two thirds
         double h = Math.Round(height * k), s = Math.Round(icon * k), gap = Math.Round(spacing * k * 0.6);
-        var ink = new SolidColorBrush(dark ? Color.FromRgb(0xEC, 0xED, 0xEE) : Color.FromRgb(0x27, 0x27, 0x2A));
-        var tiles = new[] { Color.FromRgb(0x7D, 0x8A, 0xA0), Color.FromRgb(0x8B, 0x9A, 0xB0), Color.FromRgb(0x6E, 0x7C, 0x93), Color.FromRgb(0x7D, 0x8A, 0xA0) };
+        var ink = Theme.P.Text;
 
         var row = new StackPanel { Orientation = side ? Orientation.Vertical : Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         void Add(FrameworkElement e, double before)
@@ -78,7 +75,7 @@ internal static class AddonPreviews
                 Add(new Viewbox { Width = s, Height = s, Child = new Pic(true, 12, 12).Flower(6, 6, 1.9).Done() }, 0);
                 break;
         }
-        foreach (var c in tiles) Add(new SmoothBorder { Width = s, Height = s, CornerRadius = new CornerRadius(s / 4), Background = new SolidColorBrush(c) }, gap + 4);
+        for (int app = 0; app < 4; app++) Add(new SmoothBorder { Width = s, Height = s, CornerRadius = new CornerRadius(s / 4), Background = Theme.P.TextDim, Opacity = 0.45 }, gap + 4);
         double trayGap = 8;
         if (v.Bool("media.enabled") && side)
             Add(new SmoothBorder { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Background = Theme.P.Accent }, 14); // the album art; the title is a tooltip there
@@ -86,12 +83,12 @@ internal static class AddonPreviews
         {
             var media = new StackPanel { Orientation = Orientation.Horizontal };
             media.Children.Add(new SmoothBorder { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), Background = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center });
-            var title = Theme.Label("Lo-fi", 10, ink, Theme.Regular, false, true);
+            var title = Theme.Label(Song, 10, ink, Theme.Regular, false, true);
             title.Margin = new Thickness(5, 0, 0, 0);
             media.Children.Add(title);
-            Add(new SmoothBorder { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(3, 0, 6, 0), Background = new SolidColorBrush(Color.FromArgb(dark ? (byte)0x1A : (byte)0x10, (byte)(dark ? 255 : 0), (byte)(dark ? 255 : 0), (byte)(dark ? 255 : 0))), Child = media }, 14);
+            Add(new SmoothBorder { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(3, 0, 6, 0), Background = Theme.P.Tile, Child = media }, 14);
         }
-        if (v.Bool("usage.enabled")) Add(UsageBars(side ? Math.Min(26, h - 12) : 26, 3, Color.FromArgb(0x24, ink.Color.R, ink.Color.G, ink.Color.B)), trayGap);
+        if (v.Bool("usage.enabled")) Add(Usage(v, ink, side), trayGap);
         foreach (var (key, glyph) in new[] { ("tray.hideMicrophone", '\uE720'), ("tray.hideVolume", '\uE767'), ("tray.hideNetwork", '\uE701'), ("tray.hideBattery", '\uE83F') })
             if (!v.Bool(key)) Add(Theme.Glyph(glyph, 12, ink), trayGap);
         if (v.Text("tray.bell") != "hidden") Add(Theme.Glyph('\uEA8F', 12, ink), trayGap);
@@ -104,7 +101,7 @@ internal static class AddonPreviews
             {
                 var two = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 var t1 = Theme.T(time, 10, ink, Theme.Medium, false);
-                var t2 = Theme.T(side ? "11-09" : "2026-11-09", 9, ink, Theme.Regular, false);
+                var t2 = Theme.T(side ? "11-09" : Day, 9, ink, Theme.Regular, false);
                 t1.HorizontalAlignment = t2.HorizontalAlignment = side ? HorizontalAlignment.Center : HorizontalAlignment.Right;
                 two.Children.Add(t1);
                 two.Children.Add(t2);
@@ -122,10 +119,10 @@ internal static class AddonPreviews
             Height = side ? double.NaN : h,
             CornerRadius = new CornerRadius(h / 2),
             Padding = side ? new Thickness(0, end, 0, end) : new Thickness(end, 0, end, 0),
-            Background = new SolidColorBrush(dark ? Color.FromArgb(0xC8, 0x20, 0x20, 0x24) : Color.FromArgb(0xBD, 0xFA, 0xFA, 0xFA)),
-            BorderBrush = style == "windowGlass" ? null : new SolidColorBrush(dark ? Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)),
+            Background = Theme.P.ScreenBar,
+            BorderBrush = style == "windowGlass" ? null : Theme.P.PaneLine,
             BorderThickness = new Thickness(style == "windowGlass" ? 0 : 1),
-            TopLine = style == "glass" && !side ? new SolidColorBrush(Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)) : null,
+            TopLine = style == "glass" && !side ? Palette.OffWhiteBrush : null,
             Child = row,
             // on a side, pill.align's left / centre / right read as top / middle / bottom
             HorizontalAlignment = side ? edge == 3 ? HorizontalAlignment.Left : HorizontalAlignment.Right
@@ -135,7 +132,7 @@ internal static class AddonPreviews
             Margin = side ? new Thickness(9, 12, 9, 12) : new Thickness(12, 9, 12, 9),
         };
         pill.Lift(10, 2, 0.14);
-        var tag = Caption(Tr("미리 보기", "Preview"), new SolidColorBrush(Color.FromRgb(0x3F, 0x3F, 0x46)));
+        var tag = Caption(Tr("미리 보기", "Preview"), Theme.P.Text);
         tag.Margin = new Thickness(12, 9, 12, 9);
         // the caption in a corner the pill keeps clear of
         tag.HorizontalAlignment = side && edge == 3 ? HorizontalAlignment.Right : HorizontalAlignment.Left;
@@ -147,8 +144,8 @@ internal static class AddonPreviews
         {
             Height = side ? double.NaN : 136, // a column makes the desk as tall as it needs
             MinHeight = 136,
-            CornerRadius = new CornerRadius(10),
-            Background = new LinearGradientBrush(WallTop, WallBottom, 70),
+            CornerRadius = Radii.Raised,
+            Background = Theme.P.ScreenDesk,
             ClipToBounds = true,
             Child = desk,
         };
@@ -158,21 +155,67 @@ internal static class AddonPreviews
     /// add-on can use it, else the common one (TaskbarMap.EdgeOf).
     private static int MainEdge(AddonValues v, IReadOnlyList<Native.MonitorNames.Screen> screens) => TaskbarMap.EdgeOf(v, screens.FirstOrDefault(s => s.Primary)?.Id);
 
-    /// "21:41", or "오후 9:41" / "9:41 PM" on a 12-hour clock.
-    private static string Clock(bool twelve) => twelve ? Tr("오후 9:41", "9:41 PM") : "21:41";
+    /// The date a pictured taskbar shows with its time, and the song it plays.
+    internal const string Day = "2026-11-09", Song = "Lo-fi";
 
-    /// Two usage bars, the first longer.
-    private static FrameworkElement UsageBars(double width, double height, Color track)
+    /// "21:41", or "오후 9:41" / "9:41 PM" on a 12-hour clock.
+    internal static string Clock(bool twelve) => twelve ? Tr("오후 9:41", "9:41 PM") : "21:41";
+
+    /// An account's usage as the add-on shows it: its mark, and how much of its limit is left in the shape picked for the
+    /// add-on (`bar` and `ring` are what line and edge were called), or in Bloom's where it follows that. `stacked`: on a
+    /// bar at a side. The island has no line round its usage (`round`).
+    private static FrameworkElement Usage(AddonValues v, Brush ink, bool stacked = false, bool round = true)
     {
-        var bars = new StackPanel { Width = width, VerticalAlignment = VerticalAlignment.Center };
-        foreach (double share in new[] { 0.62, 0.3 })
+        const double Left = 0.62;
+        var (shape, gauge) = v.Text("usage.shape") switch
         {
-            var g = new Grid { Height = height, Margin = new Thickness(0, bars.Children.Count == 0 ? 0 : 2, 0, 0) };
-            g.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(height / 2), Background = new SolidColorBrush(track) });
-            g.Children.Add(new SmoothBorder { CornerRadius = new CornerRadius(height / 2), Background = new SolidColorBrush(Color.FromRgb(0xD9, 0x77, 0x57)), Width = Math.Round(width * share), HorizontalAlignment = HorizontalAlignment.Left });
-            bars.Children.Add(g);
+            "line" or "bar" => (UsageShape.Gauge, GaugeShape.Line),
+            "ruler" => (UsageShape.Gauge, GaugeShape.Ruler),
+            "ring" => (UsageShape.Edge, GaugeShapes.Now),
+            "" or "style" => (UsageShapes.Now, GaugeShapes.Now),
+            var own => (UsageShapes.Of(own), GaugeShapes.Now),
+        };
+        FrameworkElement level;
+        switch (shape, gauge)
+        {
+            case (UsageShape.Gauge, GaugeShape.Ruler):
+                var strokes = new StackPanel { Orientation = Orientation.Horizontal };
+                const int Last = 8;
+                for (int i = 0; i <= Last; i++)
+                {
+                    bool lit = i <= Left * Last;
+                    strokes.Children.Add(new Rectangle { Width = 1.5, Height = i % 4 == 0 ? 7 : 5, RadiusX = 0.75, RadiusY = 0.75, Margin = new Thickness(i == 0 ? 0 : stacked ? 1.5 : 2.5, 0, 0, 0), Fill = lit ? Theme.P.Accent : ink, Opacity = lit ? 1 : 0.25 });
+                }
+                level = strokes;
+                break;
+            case (UsageShape.Gauge, _):
+                double width = stacked ? 22 : 27;
+                level = new Grid
+                {
+                    Width = width,
+                    Height = 3,
+                    Children =
+                    {
+                        new Rectangle { RadiusX = 1.5, RadiusY = 1.5, Fill = ink, Opacity = 0.25 },
+                        new Rectangle { RadiusX = 1.5, RadiusY = 1.5, Fill = Theme.P.Accent, Width = Math.Round(width * Left), HorizontalAlignment = HorizontalAlignment.Left },
+                    },
+                };
+                break;
+            default:
+                level = Theme.T("62%", 10, ink, Theme.Medium, false);
+                break;
         }
-        return bars;
+        var mark = new Ellipse { Width = 9, Height = 9, Fill = Theme.P.Claude };
+        level.Margin = stacked ? new Thickness(0, 4, 0, 0) : new Thickness(5, 0, 0, 0);
+        var account = new StackPanel { Orientation = stacked ? Orientation.Vertical : Orientation.Horizontal, Children = { mark, level } };
+        foreach (FrameworkElement part in account.Children)
+        {
+            part.VerticalAlignment = VerticalAlignment.Center;
+            part.HorizontalAlignment = HorizontalAlignment.Center;
+        }
+        if (shape != UsageShape.Edge || stacked || !round) return account;
+        account.Margin = new Thickness(8, 0, 8, 0);
+        return new Grid { Height = 20, Children = { new EdgeGauge(() => new CornerRadius(Radii.Capsule)) { Share = Left }, account } };
     }
 
     // ── 숨김 아일랜드 ───────────────────────────────────────────────────────────────────────────
@@ -190,7 +233,7 @@ internal static class AddonPreviews
         }
         if (v.Bool("island.showClock")) Add(Theme.Label(Clock(v.Text("tray.clockFormat") == "h12"), 10, ink, Theme.Semi, false, true));
         if (v.Bool("island.showMedia")) Add(new SmoothBorder { Width = 10, Height = 10, CornerRadius = new CornerRadius(2.5), Background = Theme.P.Accent });
-        if (v.Bool("island.showUsage")) Add(UsageBars(22, 2.5, Color.FromArgb(0x33, ink.Color.R, ink.Color.G, ink.Color.B)));
+        if (v.Bool("island.showUsage")) Add(Usage(v, ink, round: false));
         if (v.Bool("island.showMemory")) Add(Theme.Label("RAM 62%", 10, ink, Theme.Semi, false, true));
         if (v.Bool("island.showCpu")) Add(Theme.Label("CPU 12%", 10, ink, Theme.Semi, false, true));
         // its font and text size (an add-on without them reads 0 and keeps the default)
@@ -278,10 +321,10 @@ internal static class AddonPreviews
         Monitor(10, 0.55, "100", false, Tr("쓰는 동안", "While in use"));
         Arrow(88, 232);
         p.Acc(118, 17, 84, 22, 6).Text(Tr($"{minutes}분 그대로", $"Idle for {minutes} min"), 160, 28, 11, paint: "accentInk", width: 84);
-        Monitor(246, 0.1, level.ToString(CultureInfo.CurrentCulture), true, Tr("어둡게", "Dim"));
+        Monitor(246, 0.1, level.ToString(CultureInfo.CurrentCulture), true, Tr("어둡게", "Dimmed"));
         Arrow(324, 430);
-        p.Text(Tr("마우스·키보드", "Mouse · Keyboard"), 377, 18, 11, false, 0.7, width: 110);
-        Monitor(444, 0.55, "100", false, Tr("원래대로", "Back"));
+        p.Text(Tr("마우스와 키보드", "Mouse and keyboard"), 377, 18, 11, false, 0.7, width: 110);
+        Monitor(444, 0.55, "100", false, Tr("원래대로", "Back to normal"));
         return Stage(Fit(p), indent: true);
     }
 
@@ -303,7 +346,7 @@ internal static class AddonPreviews
         void Arrow(double x) => p.Stroke(Invariant($"M {x},21 H {x + 18} M {x + 13},16 L {x + 18},21 {x + 13},26"), 1.3, 0.4);
         Mouse(60, true, Tr("왼쪽 클릭", "Left-click"));
         Arrow(98);
-        p.Box(124, 6, 108, 30, 7, 0.06).Outline(124, 6, 108, 30, 7, 1, 0.18).Text(Tr("30분 · 1시간 …", "30 min · 1 hr …"), 178, 21, 11, false, width: 104)
+        p.Box(124, 6, 108, 30, 7, 0.06).Outline(124, 6, 108, 30, 7, 1, 0.18).Text(Tr("30분, 1시간 …", "30 min, 1 hr …"), 178, 21, 11, false, width: 104)
             .Text(Tr("그때그때 고르기", "Choose each time"), 178, 50, 11, false, 0.75, width: 110);
         Mouse(256, false, Tr("오른쪽 클릭", "Right-click"));
         Arrow(294);

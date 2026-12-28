@@ -22,8 +22,12 @@ internal static class T3Lines
         switch (m.Kind)
         {
             case RunCardProtocol.Can:
-                p.Asked(session);
-                _ = Task.Run(() => Tell(p, session), ct);
+                if (p.Asked(session) is not { } wait) return true;
+                _ = Task.Run(async () =>
+                {
+                    if (wait > 0) await Task.Delay(wait, ct);
+                    Tell(p, session);
+                }, ct);
                 return true;
             case RunCardProtocol.Say:
                 _ = Task.Run(async () =>

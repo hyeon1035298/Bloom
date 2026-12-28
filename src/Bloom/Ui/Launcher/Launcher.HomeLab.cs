@@ -14,19 +14,15 @@ namespace Bloom.Ui;
 /// typing never meets this.
 internal sealed partial class Launcher
 {
-    /// The lines a start button of the 디자인 실험실 block gives its experiment's one-sentence about (Row.Card): two, so a
-    /// column at its least still shows it whole.
-    private const int LabStartAboutLines = 2;
-
     private Row LabDropRow(ResultItem item, LabHomeBlocks.Drop drop)
     {
         var row = Row.DropTile(item);
+        row.Margin = new Thickness(0); // its block stands it in from the sides
         row.AllowDrop = true;
         void Over(DragEventArgs e)
         {
-            bool takes = LabInput(e.Data, drop.Kind) is not (null, null);
-            row.Light(takes);
-            e.Effects = takes ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Effects = LabInput(e.Data, drop.Kind) is not (null, null) ? IncomingDrop.Effect(e.AllowedEffects) : DragDropEffects.None;
+            row.Light(e.Effects != DragDropEffects.None);
             e.Handled = true; // not the launcher's own drop (files for the AI chat)
         }
         row.DragEnter += (_, e) => Over(e);
@@ -37,7 +33,8 @@ internal sealed partial class Launcher
             row.Light(false);
             e.Handled = true;
             var (files, address) = LabInput(e.Data, drop.Kind);
-            if (files is not null || address is not null) host.SendToLab(drop.Kind, files, address);
+            e.Effects = files is not null || address is not null ? IncomingDrop.Effect(e.AllowedEffects) : DragDropEffects.None;
+            if (e.Effects != DragDropEffects.None) host.SendToLab(drop.Kind, files, address);
         };
         return row;
     }
@@ -46,8 +43,8 @@ internal sealed partial class Launcher
     /// a web address; neither: (null, null).
     private static (IReadOnlyList<string>? files, string? address) LabInput(IDataObject data, LabKind kind)
     {
-        if (data.GetData(DataFormats.FileDrop) is string[] files) return LabHomeBlocks.Takes(kind, files) ? (files, null) : (null, null);
-        if (kind == LabKind.Taste && data.GetData(DataFormats.UnicodeText) is string text && LabHomeBlocks.Address(text) is { } address) return (null, address);
+        if (IncomingDrop.Read(data, DataFormats.FileDrop) is string[] files) return LabHomeBlocks.Takes(kind, files) ? (files, null) : (null, null);
+        if (kind == LabKind.Taste && IncomingDrop.Read(data, DataFormats.UnicodeText) is string text && LabHomeBlocks.Address(text) is { } address) return (null, address);
         return (null, null);
     }
 

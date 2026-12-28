@@ -11,10 +11,15 @@ namespace Bloom.Native;
 /// Bloom runs.
 internal static class SystemEffects
 {
-    public static bool Off => HighContrast() || Win32.GetSystemMetrics(SM_REMOTESESSION) != 0 || energySaver || batterySaver;
+    public static bool Saving => energySaver || batterySaver;
+
+    public static bool Off => HighContrast() || Win32.GetSystemMetrics(SM_REMOTESESSION) != 0 || Saving;
+
+    public static bool SavingPower => Saving || GetSystemPowerStatus(out var s) && s.ACLineStatus == 0;
 
     private static HwndSource? window;
     private static bool pending;
+    public static event Action? ClockChanged;
     // as the power notices last said (Windows sends each one's state when Watch asks for them): energy saver from
     // Windows 11 24H2 on, where the older battery saver state no longer follows it, and battery saver before
     private static bool energySaver, batterySaver = BatterySaver();
@@ -35,10 +40,13 @@ internal static class SystemEffects
         var ui = Dispatcher.CurrentDispatcher;
         window.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
         {
+            if (msg == WM_TIMECHANGE || msg == WM_POWERBROADCAST && w.ToInt64() == PBT_APMRESUMEAUTOMATIC
+                || msg == WM_WTSSESSION_CHANGE && w.ToInt64() == WTS_SESSION_UNLOCK)
+                ui.BeginInvoke(() => ClockChanged?.Invoke());
             bool mine = msg switch
             {
-                WM_SETTINGCHANGE or WM_WTSSESSION_CHANGE => true, // 투명 효과, high contrast; a remote desktop joined or left
-                WM_POWERBROADCAST => w.ToInt64() == PBT_POWERSETTINGCHANGE && PowerSetting(l),
+                WM_SETTINGCHANGE or WM_THEMECHANGED or WM_WTSSESSION_CHANGE => true, // app mode, glass, contrast or a change of session
+                WM_POWERBROADCAST => w.ToInt64() == PBT_APMRESUMEAUTOMATIC || w.ToInt64() == PBT_POWERSETTINGCHANGE && PowerSetting(l),
                 _ => false,
             };
             if (mine && !pending)
@@ -74,9 +82,16 @@ internal static class SystemEffects
 
     private static bool BatterySaver() => GetSystemPowerStatus(out var s) && s.SystemStatusFlag == 1;
 
+    /// This PC has a battery (true too when Windows can't tell).
+    public static bool HasBattery() => !GetSystemPowerStatus(out var s) || (s.BatteryFlag & NoBattery) == 0 || s.BatteryFlag == UnknownBattery;
+
+    private const byte NoBattery = 128, UnknownBattery = 255;
+
     private const int SM_REMOTESESSION = 0x1000;
-    private const int WM_SETTINGCHANGE = 0x001A, WM_POWERBROADCAST = 0x0218, WM_WTSSESSION_CHANGE = 0x02B1;
+    private const int WM_SETTINGCHANGE = 0x001A, WM_THEMECHANGED = 0x031A, WM_POWERBROADCAST = 0x0218, WM_WTSSESSION_CHANGE = 0x02B1;
     private const int PBT_POWERSETTINGCHANGE = 0x8013;
+    private const int WM_TIMECHANGE = 0x001E, PBT_APMRESUMEAUTOMATIC = 0x12;
+    private const int WTS_SESSION_UNLOCK = 8;
     private const uint SPI_GETHIGHCONTRAST = 0x0042;
     private const uint WS_POPUP = 0x80000000;
     private const int WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;

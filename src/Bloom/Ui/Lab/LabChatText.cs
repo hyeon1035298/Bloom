@@ -6,7 +6,7 @@ using System.Windows.Media;
 
 namespace Bloom.Ui;
 
-/// Text in 실험 채팅 that grows as an AI writes it (a file of a thousand lines and more): kept in blocks of BlockLines
+/// Text in 작업 기록 that grows as an AI writes it (a file of a thousand lines and more): kept in blocks of BlockLines
 /// lines, so a piece that comes lays out only the last block again, not the whole text. Code keeps its lines (no wrap,
 /// cut at the column's edge); thinking wraps.
 internal sealed class LabChatText : StackPanel

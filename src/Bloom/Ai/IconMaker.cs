@@ -38,7 +38,7 @@ internal static partial class IconMaker
         if (ct.IsCancellationRequested) return (null, null);
         if (code != 0 || output.Trim().Length == 0) return (null, error.Trim().Length > 0 ? AiErrors.Friendly(error, false) : Tr("Claude의 응답이 없습니다. 다시 시도하세요.", "No response from Claude. Please try again."));
         string? d = PathData(output);
-        if (d is null) return (null, Tr("아이콘을 읽지 못했습니다. 다시 그려 주세요.", "Could not read the icon. Please draw it again."));
+        if (d is null) return (null, Tr("아이콘을 읽지 못했습니다. 다시 그리세요.", "Could not read the icon. Draw it again."));
         return ("svg:" + d, null);
     }
 

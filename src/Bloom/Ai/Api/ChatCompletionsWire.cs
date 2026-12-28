@@ -94,25 +94,28 @@ internal sealed class ChatCompletionsWire : IApiWire
         {
             using var doc = JsonDocument.Parse(e.Data);
             var root = doc.RootElement;
-            if (root.TryGetProperty("error", out _) && ApiJson.ErrorOf(root) is { } error) return new ApiChunk(Error: error);
             // the counts: in the last chunk (its choices empty), or beside the finish reason (Gemini)
             var tokens = root.TryGetProperty("usage", out var usage) ? ApiTokens.Of(usage, "prompt_tokens", "completion_tokens") : null;
-            if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
+            if (root.TryGetProperty("error", out _) && ApiJson.ErrorOf(root) is { } error) return new ApiChunk(Error: error, Tokens: tokens);
+            if (root.TryGetProperty("choices", out var choices) && choices.ValueKind != JsonValueKind.Array) throw new JsonException();
+            if (choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
             {
                 var choice = choices[0];
                 var delta = choice.TryGetProperty("delta", out var d) ? d : default;
-                // the last chunk names why the answer ended ("length": the ceiling cut it); a provider that sends no
-                // [DONE] after it (Gemini) has still ended whole
-                var end = ApiJson.Str(choice, "finish_reason") switch { "" => ApiEnd.None, "length" => ApiEnd.Cut, _ => ApiEnd.Complete };
+                if (delta.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined)) throw new JsonException();
+                // The last chunk can report a cut even when [DONE] follows it.
+                var end = ApiJson.Str(choice, "finish_reason") switch
+                {
+                    "" => ApiEnd.None,
+                    "length" or "content_filter" or "error" => ApiEnd.Cut,
+                    _ => ApiEnd.Complete
+                };
                 string reasoning = ApiJson.Str(delta, "reasoning_content");
                 return new ApiChunk(ApiJson.Str(delta, "content"), End: end, Calls: CallPieces(delta), Reasoning: reasoning.Length > 0 ? reasoning : null, Tokens: tokens);
             }
             if (tokens is not null) return new ApiChunk(Tokens: tokens);
         }
-        catch (JsonException)
-        {
-            /* a line that isn't an event of ours */
-        }
+        catch (JsonException) { return ApiChunk.Unreadable(e); }
         return ApiChunk.None;
     }
 
@@ -121,15 +124,16 @@ internal sealed class ChatCompletionsWire : IApiWire
     /// Gemini's `extra_content` (the thought signature) as it came.
     private static ApiCallPiece[]? CallPieces(JsonElement delta)
     {
-        if (delta.ValueKind != JsonValueKind.Object || !delta.TryGetProperty("tool_calls", out var calls) || calls.ValueKind != JsonValueKind.Array) return null;
+        if (delta.ValueKind != JsonValueKind.Object || !delta.TryGetProperty("tool_calls", out var calls) || calls.ValueKind == JsonValueKind.Null) return null;
+        if (calls.ValueKind != JsonValueKind.Array) throw new JsonException();
         var pieces = new List<ApiCallPiece>();
         foreach (var c in calls.EnumerateArray())
         {
-            int index = c.TryGetProperty("index", out var i) && i.TryGetInt32(out int n) ? n : pieces.Count;
-            var f = c.TryGetProperty("function", out var fn) ? fn : default;
+            int index = ApiJson.CallIndex(c, "index", pieces.Count);
+            if (c.TryGetProperty("function", out var f) && f.ValueKind != JsonValueKind.Object) throw new JsonException();
             string? extra = c.TryGetProperty("extra_content", out var x) && x.ValueKind == JsonValueKind.Object ? x.GetRawText() : null;
             pieces.Add(new ApiCallPiece(index, ApiJson.Str(c, "id") is { Length: > 0 } id ? id : null, ApiJson.Str(f, "name") is { Length: > 0 } name ? name : null,
-                ApiJson.Str(f, "arguments"), Extra: extra));
+                f.ValueKind == JsonValueKind.Object && f.TryGetProperty("arguments", out _) ? ApiJson.ArgumentText(f, "arguments") : null, Extra: extra));
         }
         return pieces.ToArray();
     }

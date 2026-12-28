@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Bloom.Addons;
 using Bloom.App;
 using Bloom.Core;
@@ -19,12 +20,12 @@ internal sealed partial class OnboardingWindow
     {
         var c = Choices;
         page.Children.Add(TutorialParts.Header(Tr("애드온", "Add-ons"), Tr("Windows에 기능을 더합니다. 켠 것은 마칠 때 받습니다.", "Add features to Windows. Selected add-ons are downloaded when you finish."), NewTag));
-        var grid = Under(new TileGrid(3, 9, 9), 18);
+        var grid = Under(new TileGrid(4, 8, 8), 18); // two rows hold eight, and the page does not scroll
         foreach (string id in c.AddonsListed)
         {
             if (AddonHub.All.FirstOrDefault(a => a.Id == id) is not { } addon) continue;
             // the catalog's own names are as long as they are: two lines rather than cut
-            var tile = new PictureTile(AddonArt.Tile(id, frozen: env.Still) ?? Plain(G.Plug), 84, AddonName(addon), null, TileMark.Switch, c.Addons.Contains(id), nameLines: 2);
+            var tile = new PictureTile(AddonScene(id), AddonScenes, AddonName(addon), null, TileMark.Switch, c.Addons.Contains(id), nameLines: 2, switchUnder: true);
             void Say()
             {
                 (tile.About, tile.AboutAccent) = AddonAbout(id, addon.On, c.Addons.Contains(id), addon.Catalog?.About(Code));
@@ -43,11 +44,21 @@ internal sealed partial class OnboardingWindow
         if (!UpdateOnly) page.Children.Add(Under(TutorialParts.Note(Tr("설정에서 언제든 끌 수 있습니다.", "You can turn them off anytime in Settings.")), 14));
     }
 
+    /// The add-ons' pictures: a tile's width of the four, and the height kept for them.
+    private const double AddonWide = 132, AddonScenes = 66;
+
+    /// An add-on's picture made as small as its tile.
+    private FrameworkElement AddonScene(string id)
+    {
+        if (AddonArt.Tile(id, frozen: env.Still) is not { } art) return Plain(G.Plug);
+        double scale = AddonWide / art.Width;
+        art.LayoutTransform = new ScaleTransform(scale, scale);
+        art.VerticalAlignment = VerticalAlignment.Top;
+        return new Grid { Children = { art } };
+    }
+
     private static string AddonName(Addon a) =>
         a.Id == AddonProtocol.Id ? Tr("작업표시줄", "Taskbar") : a.Catalog?.Title(Code) ?? AddonConsent.Describe(a).Name;
-
-    /// An add-on's icon as Settings' add-on list shows it: the taskbar's screen, the plug for every other.
-    internal static char AddonGlyph(Addon a) => a.Id == AddonProtocol.Id ? G.Screen : G.Plug;
 
     /// The line under an add-on's name, and whether it is said in the accent: that it is on already while it stays
     /// picked, else what it does (the tutorial's short wording for the add-ons it knows, the catalog's for the rest).
@@ -92,12 +103,15 @@ internal sealed partial class OnboardingWindow
             body.Opacity = c.Notices ? 1 : 0.45;
             body.IsHitTestVisible = body.IsEnabled = c.Notices;
         }
-        TutorialParts.Focusable(master, () =>
+        void Flip()
         {
             c.Notices = master.On = !master.On;
             Dim();
-        }, Radii.Grown(master.CornerRadius, 2));
-        page.Children.Add(TutorialParts.Header(Tr("작업 알림", "Task Notifications"),
+        }
+        string title = Tr("작업 알림", "Task Notifications");
+        TutorialParts.Focusable(master, Flip, Radii.Grown(master.CornerRadius, 2));
+        master.Bind(title, Flip);
+        page.Children.Add(TutorialParts.Header(title,
             Tr("Claude Code와 Codex가 일을 마치거나 승인을 기다리면 카드로 알립니다.", "Notifies you with a card when Claude Code or Codex finishes work or waits for approval."), NewTag, master));
         page.Children.Add(body);
         Dim();
@@ -136,9 +150,9 @@ internal sealed partial class OnboardingWindow
         // no choice of where a click goes: the cards themselves are the picture
         var cards = new Grid { Width = PageWidth, Height = 156 };
         var art = TutorialArt.For(TutorialScene.NotifyCards, PageWidth, 156);
-        art.Clip = SmoothBorder.Shape(new Rect(0, 0, PageWidth, 156), Radii.Card(12));
+        art.Clip = SmoothBorder.Shape(new Rect(0, 0, PageWidth, 156), Radii.Raised);
         cards.Children.Add(art);
-        cards.Children.Add(new SmoothBorder { CornerRadius = Radii.Card(12), BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), IsHitTestVisible = false });
+        cards.Children.Add(new SmoothBorder { CornerRadius = Radii.Raised, BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), IsHitTestVisible = false });
         body.Children.Add(Under(cards, 18));
         if (env.Claude) Approve();
         if (c.Taskbar) Windows(); // Windows' notices are read through the taskbar add-on
@@ -151,92 +165,74 @@ internal sealed partial class OnboardingWindow
     // ── the keys ────────────────────────────────────────────────────────────────────────────────
     private void KeysToKnow(StackPanel page)
     {
-        var s = Settings.Current;
         page.Children.Add(TutorialParts.Header(Tr("알아 두면 편한 키", "Handy Keys to Know"), Tr("이것만 알면 거의 다 됩니다.", "These few keys cover almost everything."), NewTag));
-        var grid = Under(new TileGrid(3, 9, 9), 18);
-        void Tile(TutorialScene picture, string name, TutorialArtData? data = null) =>
-            grid.Add(new PictureTile(TutorialArt.For(picture, 178, 112, data), 112, name, nameLines: 2));
-        // the caps are the user's own combinations; one that is switched off has no tile
-        void Combo(TutorialScene picture, string name, string combo)
+        page.Children.Add(Under(KeyTiles(KeyColumns * 2), 18));
+    }
+
+    private const int KeyColumns = 3;
+
+    /// A requested shortcut may belong to another app. The words and the picture must name the same way in.
+    internal static TutorialArtData? OpeningKeys(Settings s, bool hooked, string altStatus)
+    {
+        bool win = s.WinKey && hooked, alt = s.AltSpace && altStatus == "ok";
+        return win || alt ? new TutorialArtData(WinKey: win, AltSpace: alt) : null;
+    }
+
+    private TutorialArtData? OpenKeys => env.Still || Demo.On
+        ? OpeningKeys(Settings.Current, true, "ok") : OpeningKeys(Settings.Current, host.WinKeyActive, host.AltSpaceStatus);
+
+    /// The keys that take one through Bloom, the first `most` of them. The caps are the user's own combinations; one that
+    /// is switched off has no tile.
+    private TileGrid KeyTiles(int most)
+    {
+        var s = Settings.Current;
+        var grid = new TileGrid(KeyColumns, 9, 9);
+        void Tile(TutorialScene picture, string name, TutorialArtData? data = null)
         {
-            if (combo != "off") Tile(picture, name, new TutorialArtData(Names: Hotkeys.Parts(combo)));
+            if (grid.Children.Count < most) grid.Add(new PictureTile(TutorialArt.For(picture, 178, 112, data), 112, name, nameLines: 2));
         }
-        Tile(TutorialScene.KeyOpen, Tr("열고 적기", "Open and type"), new TutorialArtData(WinKey: s.WinKey, AltSpace: s.AltSpace));
+        void Combo(TutorialScene picture, string name, string key, string combo)
+        {
+            if (combo != "off" && (env.Still || Demo.On || host.Shortcuts?.Status(key) == "ok"))
+                Tile(picture, name, new TutorialArtData(Names: Hotkeys.Parts(combo)));
+        }
+        if (OpenKeys is { } opening) Tile(TutorialScene.KeyOpen, Tr("열고 적기", "Open and type"), opening);
         if (env.AnyProvider) Tile(TutorialScene.KeyTab, Tr("적은 말을 AI에게 묻기", "Ask AI what you typed"));
         Tile(TutorialScene.KeyMore, Tr("더보기", "More"));
-        Combo(TutorialScene.KeyLens, "Bloom Lens", s.LensHotkey);
-        Combo(TutorialScene.KeyClipboard, Tr("클립보드와 상용구", "Clipboard & Snippets"), s.ClipHotkey);
+        Combo(TutorialScene.KeyLens, "Bloom Lens", "lens", s.LensHotkey);
+        Combo(TutorialScene.KeyClipboard, Tr("클립보드와 상용구", "Clipboard & Snippets"), "clipboard", s.ClipHotkey);
         Tile(TutorialScene.KeyHelp, Tr("적을 수 있는 말", "What you can type"));
-        page.Children.Add(grid);
+        return grid;
     }
 
     // ── the last page ───────────────────────────────────────────────────────────────────────────
     private void Done(StackPanel page)
     {
-        var s = Settings.Current;
-        var c = Choices;
-        var mark = Launcher.MarkImage(52);
-        mark.HorizontalAlignment = HorizontalAlignment.Left;
-        page.Children.Add(mark);
-        page.Children.Add(Under(TutorialParts.Lines(Theme.T(Tr("준비됐습니다", "You're All Set"), 24, Theme.P.Text, Theme.Semi), 30), 16));
-        string sub = s.WinKey ? Tr("Win 키를 눌러 바로 써 보세요.", "Press the Win key to try it right now.")
-            : s.AltSpace ? Tr("Alt + Space를 눌러 바로 써 보세요.", "Press Alt + Space to try it right now.")
-            : Tr("트레이 아이콘을 눌러 열 수 있습니다.", "You can open it by clicking the tray icon.");
-        page.Children.Add(Under(new TutorialParts.EvenLines(Theme.T(Hangul.KeepAll(sub), 13.5, Theme.P.TextDim), 20, 2), 6));
-
-        // what was chosen, one picture each
-        var grid = Under(new TileGrid(2, 10, 10), 18);
-        void Tile(FrameworkElement scene, string name) => grid.Add(new PictureTile(scene, 64, name, nameLines: 2));
-        if (s.WinKey || s.AltSpace)
-            Tile(TutorialArt.For(TutorialScene.DoneOpen, 271, 64, new TutorialArtData(WinKey: s.WinKey, AltSpace: s.AltSpace)),
-                s.WinKey && s.AltSpace ? Tr("Win 키, Alt + Space로 열기", "Open with Win key or Alt + Space")
-                : s.WinKey ? Tr("Win 키로 열기", "Open with Win key") : Tr("Alt + Space로 열기", "Open with Alt + Space"));
-        var home = ids.Contains(TutorialSteps.Home) ? HomeRow() : [];
-        int n = home.Count;
-        if (n > 0) Tile(HomeScene(home), n == 1 ? Tr("홈 기능 1개", "1 Home feature") : Tr($"홈 기능 {n}개", $"{n} Home features"));
-        var plan = PlanForQa();
-        if (plan.TurnOn.Count > 0)
+        var opening = OpenKeys;
+        page.Children.Add(TutorialParts.Header(Tr("준비됐습니다", "You're All Set"),
+            opening is { WinKey: true } ? Tr("Win 키를 눌러 바로 써 보세요.", "Press the Win key to try it right now.")
+            : opening is { AltSpace: true } ? Tr("Alt + Space를 눌러 바로 써 보세요.", "Press Alt + Space to try it right now.")
+            : Tr("트레이 아이콘을 눌러 열 수 있습니다.", "You can open it by clicking the tray icon.")));
+        double gap = 18;
+        foreach (var tool in setup.Tools.Where(Open))
         {
-            var addons = plan.TurnOn.Select(id => AddonHub.All.FirstOrDefault(a => a.Id == id)).OfType<Addon>().ToList();
-            var data = new TutorialArtData(Names: [.. addons.Select(AddonName)], Glyphs: [.. addons.Select(AddonGlyph)]);
-            int k = plan.TurnOn.Count;
-            // the finish asks only about an add-on not confirmed before (or the AI panel): ones confirmed earlier just go on
-            string line = plan.Consent
-                ? k == 1 ? Tr("애드온 1개는 확인하고 받습니다", "1 add-on to confirm and download") : Tr($"애드온 {k}개는 확인하고 받습니다", $"{k} add-ons to confirm and download")
-                : k == 1 ? Tr("애드온 1개를 켭니다", "Turn on 1 add-on") : Tr($"애드온 {k}개를 켭니다", $"Turn on {k} add-ons");
-            Tile(TutorialArt.For(TutorialScene.DoneAddons, 271, 64, data), line);
+            page.Children.Add(Under(new SetupRow(host, setup, tool.Kind, SetupPlace.Brief), gap));
+            gap = 6;
         }
-        if (c.NotifyShown)
-            Tile(TutorialArt.For(TutorialScene.DoneNotify, 271, 64, new TutorialArtData(On: c.Notices)),
-                c.Notices ? Tr("작업 알림 켬", "Task Notifications on") : Tr("작업 알림 끔", "Task Notifications off"));
-        page.Children.Add(grid);
-
+        // beside the tools there is room for one row
+        page.Children.Add(Under(KeyTiles(gap < 18 ? KeyColumns : KeyColumns * 2), 18));
+        // the finish asks only about an add-on not confirmed before (or the AI panel): ones confirmed earlier just go on
+        if (PlanForQa() is { Consent: true, TurnOn.Count: > 0 and var k })
+            page.Children.Add(Under(TutorialParts.Note(k == 1
+                ? Tr("Bloom을 열기 전에 애드온 1개를 받을지 확인합니다.", "Before Bloom opens, it asks once about downloading 1 add-on.")
+                : Tr($"Bloom을 열기 전에 애드온 {k}개를 받을지 확인합니다.", $"Before Bloom opens, it asks once about downloading {k} add-ons.")), 14));
         var link = TutorialParts.Link(Tr("Bloom 설정 열기", "Open Bloom Settings"), () => host.OpenSettings("general"));
         var note = TutorialParts.Note(Tr("이 안내는 Bloom에서 ‘둘러보기’를 적으면 다시 볼 수 있습니다.", "You can view this guide again by typing ‘Tour’ in Bloom."));
-        page.Children.Add(Under(new Beside(link, note), 16));
-    }
+        page.Children.Add(Under(new Beside(link, note), 14));
 
-    /// The home's row as the last page shows it: every feature's icon up to eight, else seven and how many more.
-    private static FrameworkElement HomeScene(List<SysEntry> on)
-    {
-        const int most = 8;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        int shown = on.Count > most ? most - 1 : on.Count;
-        for (int i = 0; i < shown; i++) row.Children.Add(HomeIcon(on[i].Glyph, first: i == 0, gap: i == 0 ? 0 : 6));
-        if (shown < on.Count)
-            row.Children.Add(new SmoothBorder
-            {
-                Height = 26,
-                MinWidth = 26,
-                CornerRadius = Radii.Control(7, 26),
-                Background = Theme.P.Well,
-                Padding = new Thickness(6, 0, 6, 0),
-                Margin = new Thickness(6, 0, 0, 0),
-                Child = Theme.Label("+" + (on.Count - shown), 11.5, Theme.P.TextDim, Theme.Semi, inBorder: true),
-            });
-        var scene = new Grid();
-        scene.Children.Add(row);
-        return scene;
+        // a tool on its way, one that waits for the user, one ticked but not started, one the AI chat could change to
+        bool Open(SetupTool t) => t.State is SetupState.Installing or SetupState.SigningIn or SetupState.NeedsSignIn or SetupState.Failed
+            || t.State == SetupState.Missing && toInstall.Contains(t.Kind) || host.OffersChat(t);
     }
 
     /// A link with a note beside it on one line; a note too long for the rest of the line goes under the link, whole.

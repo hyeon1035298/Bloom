@@ -15,7 +15,7 @@ internal static class FramesAnswer
     /// → (the settings the answer gives, its reason, null), or (null, null, why not).
     public static (FramesSettings? settings, string? reason, string? error) Parse(string? text, FramesSettings current)
     {
-        string unreadable = Tr("AI의 답을 읽지 못했습니다", "Could not read the AI's answer");
+        string unreadable = Tr("AI의 답을 읽지 못했습니다. 다시 시도하세요.", "Could not read the AI's answer. Please try again.");
         var options = new JsonDocumentOptions { AllowTrailingCommas = true };
         if (JsonBlock.Find(text, options) is not { } json) return (null, null, unreadable);
         try

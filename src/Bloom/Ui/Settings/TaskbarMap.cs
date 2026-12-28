@@ -65,6 +65,7 @@ internal static class TaskbarMap
         new("tray.hideLanguageExtras", Section.TrayMore, Control.Shown),
         new("media.maxWidth", Section.TrayMore, Control.Number),
         new("usage.logoColor", Section.Tray, Control.Curated), // 아이콘 색, one setting with the home cards' (Settings.UsageLogo)
+        new("usage.shape", Section.Tray, Control.Curated),
         new("usage.gapBefore", Section.TrayMore, Control.Number),
         new("usage.gapAfter", Section.TrayMore, Control.Number),
         new("usage.sessions", Section.Tray, Control.Curated),
@@ -205,6 +206,53 @@ internal static class TaskbarMap
             return e;
         return CommonEdge(v);
     }
+
+    /// The record of pill.monitorEdges a monitor answers to, null for none: the one under its id or, for an id derived
+    /// another way (one side fell back to the GDI name, or read a cloned output through another path), under DISPLAY<n>,
+    /// else the only one with the monitor's name that no other monitor answers to.
+    public static string? RecordOf(Native.MonitorNames.Screen s, IReadOnlyList<Native.MonitorNames.Screen> screens, IReadOnlyList<(string id, string name)> records)
+    {
+        string? Find(string id) => records.FirstOrDefault(r => string.Equals(r.id, id, System.StringComparison.OrdinalIgnoreCase)).id;
+        string? Direct(Native.MonitorNames.Screen x) => Find(x.Id) ?? Find("DISPLAY" + x.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (Direct(s) is { } id) return id;
+        if (s.Name.Length == 0) return null;
+        var named = records.Where(r => r.name == s.Name && !screens.Any(o => o != s && Direct(o) == r.id)).ToList();
+        return named.Count == 1 ? named[0].id : null;
+    }
+
+    /// Moves the taskbar of the monitor `on` to an edge (1 top, 2 bottom, 3 left, 4 right): its own record while the add-on
+    /// gives each monitor its edge, else pill.edge, which every monitor's taskbar follows.
+    public static void Move(Bloom.Addons.AddonValues v, Native.MonitorNames.Screen? on, IReadOnlyList<Native.MonitorNames.Screen> screens, int edge)
+    {
+        const string key = "pill.monitorEdges";
+        if (on is not null && PerMonitorEdges(v) && RecordOf(on, screens, v.Records(key)) is { } id) v.SetRecord(key, id, "edge", System.Text.Json.Nodes.JsonValue.Create(edge));
+        else v.Set("pill.edge", EdgeName(edge));
+    }
+
+    /// The part of the taskbar a setting belongs to in 작업표시줄 꾸미기, whose card has it or leads to it (세부 설정).
+    public static string PartOf(string key) => key switch
+    {
+        "start.mode" or "search.hidden" => "start",
+        "tray.clock" or "tray.clockFormat" => "clock",
+        _ => key[..System.Math.Max(0, key.IndexOf('.'))] switch
+        {
+            "media" => "media",
+            "usage" => "usage",
+            "tray" => "tray",
+            "island" or "autohide" => "island",
+            "folders" => "folder",
+            _ => "bar",
+        },
+    };
+
+    /// The fold (자세히) of the settings page with the rest of a part's settings.
+    public static string FoldOf(string part) => part switch
+    {
+        "bar" or "start" => "look",
+        "folder" => "folders",
+        "island" => "island",
+        _ => "tray",
+    };
 
     /// Whether the add-on can give each monitor its own edge on this Windows build: true only when it wrote
     /// "perMonitorEdges": true into prefs.json (missing: no). Without it, pill.monitorEdges' records do nothing.

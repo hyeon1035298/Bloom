@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
-using Bloom.Search;
 
 namespace Bloom.Ui;
 
@@ -14,101 +16,153 @@ internal sealed class Dropdown : SmoothBorder
 {
     private readonly (string value, string label, string? sub)[] options;
     private readonly TextBlock text;
-    private System.Windows.Controls.Primitives.Popup? popup;
-    private long closedAt;
+    private LightPopup? popup;
     private readonly List<Row> rows = new();
-    private readonly PointerGate pointer = new();
     private int sel;
 
     public string Value { get; private set; }
     public event Action<string>? Picked;
-    public Action<Dropdown>? OpenPicker { get; init; }
     public bool IsOpen => popup is { IsOpen: true };
 
-    public Dropdown((string value, string label, string? sub)[] options, string value)
+    /// The height of one on a settings line.
+    private const double LineHeight = 32;
+
+    /// `onLine`: on a line of the settings or beside a settings page's name: a flat tile, a size larger, as the segmented
+    /// choice there (SegmentedForm.Line).
+    public Dropdown((string value, string label, string? sub)[] options, string value, bool onLine = false)
     {
         this.options = options;
         Value = value;
-        CornerRadius = Radii.Control(10);
-        Background = Theme.P.Well;
-        BorderBrush = Theme.P.Line;
-        BorderThickness = new Thickness(1);
-        Padding = new Thickness(11, 3, 9, 4);
         Cursor = Cursors.Hand;
         VerticalAlignment = VerticalAlignment.Center;
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        text = Theme.Label(LabelOf(value), 12, Theme.P.Text, Theme.Medium, inBorder: true);
+        text = Theme.Label(LabelOf(value), onLine ? 13 : 12, Theme.P.Text, inBorder: true);
         sp.Children.Add(text);
         var chevron = Theme.Glyph('\uE70D', 9, Theme.P.TextFaint);
-        chevron.Margin = new Thickness(9, 1, 0, 0);
+        chevron.Margin = new Thickness(onLine ? 10 : 9, 1, 0, 0);
         sp.Children.Add(chevron);
         Child = sp;
-        // a click on the control while the list is open closes the list on its way in; don't reopen it
-        MouseLeftButtonUp += (_, e) =>
+        if (onLine)
+        {
+            Height = LineHeight;
+            Role = () => Radii.Control(LineHeight);
+            Padding = new Thickness(12, 0, 12, 0);
+            Background = Theme.P.Tile;
+        }
+        else
+        {
+            Role = () => Radii.Control(32);
+            Background = Theme.P.Well;
+            BorderBrush = Theme.P.Line;
+            BorderThickness = new Thickness(1);
+            Padding = new Thickness(11, 3, 9, 4);
+        }
+        ButtonPress.On(this, over =>
+        {
+            if (over) Background = Theme.P.BtnHover;
+            else if (onLine) Rest();
+            else Background = Theme.P.Well;
+        }).Click = () =>
         {
             if (IsOpen) Close();
-            else if (Environment.TickCount64 - closedAt > 250) Open();
-            e.Handled = true;
+            else Open();
         };
+        AutomationProperties.SetName(this, text.Text);
+    }
+
+    /// The tile with the pointer off it.
+    private void Rest()
+    {
+        Background = Theme.P.Tile;
+        SelectedTone.Rested(this);
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(Dropdown list) : InvokeBorder.Peer(list, list.Open), IExpandCollapseProvider, IValueProvider
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ComboBox;
+
+        protected override string GetClassNameCore() => "ComboBox";
+
+        public override object? GetPattern(PatternInterface pattern) =>
+            pattern is PatternInterface.ExpandCollapse or PatternInterface.Value ? this : base.GetPattern(pattern);
+
+        public ExpandCollapseState ExpandCollapseState => ((Dropdown)Owner).IsOpen ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+
+        public void Expand() => Invoke();
+
+        public void Collapse()
+        {
+            if (!Owner.IsEnabled) throw new ElementNotEnabledException();
+            ((Dropdown)Owner).Close();
+        }
+
+        public bool IsReadOnly => true;
+
+        public string Value => ((Dropdown)Owner).text.Text;
+
+        public void SetValue(string value) => throw new InvalidOperationException();
+    }
+
+    private void Expanded(bool open)
+    {
+        if (UIElementAutomationPeer.FromElement(this) is Peer peer)
+            peer.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+                open ? ExpandCollapseState.Collapsed : ExpandCollapseState.Expanded, peer.ExpandCollapseState);
+    }
+
+    /// Makes it a Tab stop; Space and Enter open the list. (On a settings line the line has the keys.)
+    public void TakeKeyboard()
+    {
+        TutorialParts.TabStop(this, Radii.Grown(CornerRadius, 2));
+        TutorialParts.Keys(this, Open, enter: true);
     }
 
     private string LabelOf(string v) => Array.Find(options, o => o.value == v).label ?? v;
 
-    public void Open()
+    /// A list taller than this scrolls.
+    private const double ListMost = 360;
+
+    /// The list on its own for a picture, or inside the popup.
+    internal SmoothBorder Choices()
     {
-        if (OpenPicker is { } pick) { pick(this); return; }
-        if (IsOpen) return;
         var list = new StackPanel();
         rows.Clear();
         foreach (var (v, label, sub) in options)
         {
-            var r = new Row(null, sub is null ? 34 : 46) { Margin = new Thickness(MenuCard.Inset, 0, MenuCard.Inset, 0) };
-            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            words.Children.Add(Theme.T(label, 13, Theme.P.Text, Theme.Medium));
-            if (sub is not null)
-            {
-                var s = Theme.T(sub, 11.5, Theme.P.TextFaint);
-                s.Margin = new Thickness(0, 2, 0, 0);
-                words.Children.Add(s);
-            }
-            r.Add(words, new GridLength(1, GridUnitType.Star));
-            var check = Theme.Glyph(G.Check, 12, Theme.P.Accent);
-            check.Margin = new Thickness(14, 0, 0, 0);
-            check.Visibility = v == Value ? Visibility.Visible : Visibility.Hidden;
-            r.Add(check, GridLength.Auto);
+            var r = MenuLine.Make(list, label, sub, check: v == Value);
             string vv = v;
             r.Clicked = () => Pick(vv);
-            int at = rows.Count;
-            r.MouseEnter += (_, _) => Point(at);
             rows.Add(r);
             list.Children.Add(r);
         }
         sel = Math.Max(0, Array.FindIndex(options, o => o.value == Value));
-        var sv = new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
-        var card = MenuCard.Rows(sv, minWidth: 280);
-        popup = new System.Windows.Controls.Primitives.Popup
-        {
-            Child = card,
-            AllowsTransparency = true,
-            StaysOpen = false,
-            PlacementTarget = this,
-            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
-            PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.None,
-        };
+        var sv = new ScrollViewer { Content = list, MaxHeight = ListMost, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
+        if (sel < rows.Count) rows[sel].Selected = true;
+        return MenuCard.Rows(sv, minWidth: 280);
+    }
+
+    public void Open()
+    {
+        if (IsOpen) return;
+        var card = Choices();
+        popup = new LightPopup { Child = card, PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         popup.Closed += (sender, _) =>
         {
             if (sender != popup) return; // this list might already have been reopened
-            closedAt = Environment.TickCount64;
             // A ScrollViewer's automation peer can keep even removed rows. Let the whole popup go.
             popup = null;
             rows.Clear();
+            Expanded(false);
         };
         // the list's right edge under the control's right edge
         MenuCard.Open(card);
+        MenuCard.Fit(card, (ScrollViewer)card.Child, ListMost, this);
         card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         popup.HorizontalOffset = ActualWidth - MenuCard.Wide(card) + MenuCard.Room.Right;
-        pointer.Reset();
         popup.IsOpen = true;
+        Expanded(true);
         Paint();
         Dispatcher.BeginInvoke(Paint, System.Windows.Threading.DispatcherPriority.Loaded);
     }
@@ -124,14 +178,6 @@ internal sealed class Dropdown : SmoothBorder
         if (sel >= 0 && sel < rows.Count) rows[sel].BringIntoView();
     }
 
-    /// 이슬: the row under the pointer is the chosen one, filled (as ↑↓ choose); the default style lights it alone.
-    private void Point(int i)
-    {
-        if (!UiStyle.Dew || i == sel || !pointer.Moved) return;
-        sel = i;
-        for (int k = 0; k < rows.Count; k++) rows[k].Selected = k == sel;
-    }
-
     private void Pick(string v)
     {
         Close();
@@ -141,9 +187,28 @@ internal sealed class Dropdown : SmoothBorder
 
     public void Set(string v)
     {
+        string was = text.Text;
         Value = v;
         text.Text = LabelOf(v);
+        Announce();
+        if (was != text.Text && UIElementAutomationPeer.FromElement(this) is Peer peer)
+            peer.RaisePropertyChangedEvent(ValuePatternIdentifiers.ValueProperty, was, text.Text);
     }
+
+    private string? named;
+
+    /// What it chooses, for one that stands by itself: a screen reader then hears it before the value.
+    public string? Named
+    {
+        get => named;
+        set
+        {
+            named = value;
+            Announce();
+        }
+    }
+
+    private void Announce() => AutomationProperties.SetName(this, named is null ? text.Text : named + ", " + text.Text);
 
     public string Step(int delta)
     {
@@ -164,12 +229,16 @@ internal sealed class Dropdown : SmoothBorder
                 sel = MenuSelection.Step(sel, rows.Count, key == Key.Down);
                 Paint();
                 return true;
+            case Key.Space:
             case Key.Enter:
                 if (sel >= 0 && sel < options.Length) Pick(options[sel].value);
                 return true;
             case Key.Escape:
                 Close();
                 return true;
+            case Key.Tab:
+                Close();
+                return false;
         }
         return true; // everything else waits until the list is closed
     }

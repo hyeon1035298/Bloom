@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using Bloom.Board.OpenUi;
 
@@ -44,7 +43,7 @@ internal sealed partial class LiveCardControls
         var frame = new SmoothBorder
         {
             Background = picture is null ? Theme.P.Well : null,
-            CornerRadius = Radii.Card(8),
+            Role = () => Radii.Raised,
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
@@ -74,11 +73,12 @@ internal sealed partial class LiveCardControls
         return frame;
     }
 
-    /// A bar from 0 to max (100 when none is given) with its label and the percent above it.
+    /// How far a value is from 0 to max (100 when none is given), with its label and the percent above it.
     private StackPanel Progress(OpenUiNode node)
     {
-        var label = Theme.T("", CaptionSize + 0.5, Theme.P.TextDim, Theme.Regular);
-        var percent = Theme.T("", CaptionSize + 0.5, Theme.P.TextFaint, Theme.Medium, false);
+        const double BarHeight = 10;
+        var label = Theme.T("", CaptionSize, Theme.P.TextDim, Theme.Regular);
+        var percent = Theme.T("", CaptionSize, Theme.P.Text, Theme.Semi, false);
         percent.Margin = new Thickness(8, 0, 0, 0);
         var head = new Grid { Margin = new Thickness(0, 0, 0, 6) };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -87,27 +87,17 @@ internal sealed partial class LiveCardControls
         Grid.SetColumn(percent, 1);
         head.Children.Add(percent);
 
-        var done = new ColumnDefinition();
-        var left = new ColumnDefinition();
-        var bar = new Grid { Height = 6 };
-        bar.ColumnDefinitions.Add(done);
-        bar.ColumnDefinitions.Add(left);
-        var track = new Border { Background = Theme.P.Well, CornerRadius = new CornerRadius(3) };
-        Grid.SetColumnSpan(track, 2);
-        bar.Children.Add(track);
-        bar.Children.Add(new Border { Background = Theme.P.Accent, CornerRadius = new CornerRadius(3) });
-
+        var bar = new GaugeBar(BarHeight);
         var panel = new StackPanel();
         panel.Children.Add(head);
         panel.Children.Add(bar);
         void Show(OpenUiNode n)
         {
             double max = Num(n, "max") is { } m && m > 0 ? m : 100;
-            double share = Math.Clamp((Num(n, "value") ?? 0) / max * 100, 0, 100);
+            double share = Math.Clamp((Num(n, "value") ?? 0) / max, 0, 1);
             label.Text = Words(n, "label");
-            percent.Text = Math.Round(share).ToString(CultureInfo.CurrentCulture) + "%";
-            done.Width = new GridLength(share, GridUnitType.Star);
-            left.Width = new GridLength(100 - share, GridUnitType.Star);
+            percent.Text = Math.Round(share * 100).ToString(CultureInfo.CurrentCulture) + "%";
+            bar.Share = share;
             AutomationProperties.SetName(panel, (label.Text.Length > 0 ? label.Text + " " : "") + percent.Text);
         }
         Show(node);
@@ -123,12 +113,12 @@ internal sealed partial class LiveCardControls
         {
             Width = ChipSide,
             Height = ChipSide,
-            CornerRadius = Radii.Row(7),
-            BorderBrush = Theme.P.Line,
+            Role = () => Radii.Row,
+            BorderBrush = Theme.P.Line, // a colour close to the card's still has an edge
             BorderThickness = new Thickness(1),
             Margin = new Thickness(0, 0, 9, 0),
         };
-        var hex = Theme.T("", 12, Theme.P.Text, Theme.Medium, false);
+        var hex = Theme.T("", BodySize, Theme.P.Text, Theme.Regular, false);
         hex.FontFamily = Theme.Mono;
         var name = Theme.T("", CaptionSize, Theme.P.TextDim, Theme.Regular);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -138,19 +128,17 @@ internal sealed partial class LiveCardControls
         row.Children.Add(chip);
         row.Children.Add(words);
         string code = "";
-        var face = Pressable(new InvokeBorder(() => view.Copy(code))
+        var face = new InvokeBorder(() => view.Copy(code))
         {
             Child = row,
             Padding = new Thickness(4),
             Margin = new Thickness(-4),
-            CornerRadius = Radii.Row(8),
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
+            Role = () => Radii.Row,
             HorizontalAlignment = HorizontalAlignment.Left,
             ToolTip = Tr("HEX 복사", "Copy HEX"),
-        }, () => view.Copy(code));
-        face.MouseEnter += (_, _) => face.Background = Theme.P.Hover;
-        face.MouseLeave += (_, _) => face.Background = Brushes.Transparent;
+        };
+        face.TakePointer(plane: true);
+        face.TakeKeyboard();
         void Show(OpenUiNode n)
         {
             code = Words(n, "hex");

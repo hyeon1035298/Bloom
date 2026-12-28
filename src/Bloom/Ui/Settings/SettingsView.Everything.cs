@@ -19,6 +19,7 @@ internal sealed partial class SettingsView
         if (collected is not null) // collecting asks no program
         {
             Add(title, Tr("내장 Everything 켜고 끄기, 모든 드라이브 빠르게 찾기", "Turn built-in Everything on or off, Fast Search on All Drives"), null, null, null, filter);
+            WorkRow(s, filter);
             return;
         }
         var sw = Toggle(s.EmbeddedEverything, v => s.EmbeddedEverything = v, out var toggle); // Settings.Saved starts or stops it
@@ -33,7 +34,14 @@ internal sealed partial class SettingsView
             control = end;
         }
         if (Add(title, host.EverythingLine(), control, toggle, null, filter) is not null) host.RefreshEverythingCount();
+        WorkRow(s, filter);
     }
+
+    /// What the embedded one leaves out, taken in on request (Settings.EverythingWork).
+    private void WorkRow(Settings s, string filter) =>
+        SwitchRow(Tr("임시 파일과 개발용 폴더도 찾기", "Include Temporary and Developer Folders"),
+            Tr("휴지통, 임시 폴더, node_modules, .git, Unity 캐시까지 검색 대상에 포함합니다. 메모리를 더 씁니다", "Also indexes the Recycle Bin, temporary folders, node_modules, .git and Unity caches. Uses more memory"),
+            s.EverythingWork, v => s.EverythingWork = v, filter);
 
     /// 설정 › 정보 › 라이선스's second line: the embedded Everything is voidtools' program under its own license.
     private void EverythingLicenseRow(string filter) =>

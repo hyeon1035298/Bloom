@@ -1,71 +1,85 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Bloom.App;
 using Bloom.Core;
 
 namespace Bloom.Ui;
 
-/// The home's blocks in their columns (HomeColumns), and 홈 편집's drag: a block picked up by its header row (≡ and
-/// title included) or a hidden block's card from "+ 블록 추가" (Launcher.HomeAdd.cs), put down in a gap of any
-/// column. Once the mouse has moved a little it lifts — a block out of its column onto a raised plate, a card alike —
-/// and follows the mouse, and a gap opens where it would land: in the column under the mouse, and in one column (or the
-/// last one, with columns folded into it) the gap's neighbours choose its column among those (Home.Drop). The list scrolls near its ends; Esc puts it back. A press let go
-/// where it was is a click: on a block's title it folds the block, on a card it adds the card's block.
+/// A press lifts the picture of a block. The pointer moves it directly; after a short stay a new place
+/// opens for the block on the grid. Nothing goes into the settings until the button comes up.
 /// Data that changes meanwhile refreshes the list once the drag is over. Drawn anew under the mouse, the held block lost
 /// the mouse, the drag ended, and the button let go then ran the row under it (seen with real input:
-/// App\Qa\Captures.HomeInput.cs); a hold that loses the mouse anyway (Esc twice: 홈 편집 ends) leaves that release to
-/// nothing.
+/// App\Qa\Captures.HomeInput.cs); a hold that loses the mouse anyway (홈 편집 ends) leaves that release to nothing.
 internal sealed partial class Launcher
 {
-    private readonly HomeColumns homeGrid = new();
+    private HomeColumns homeGrid = new() { Background = Brushes.Transparent }; // the wheel turns between the blocks too
 
-    /// What a press on a block's header or on a card holds. `Source` has the mouse; `Block`: the block (null: a card,
-    /// its block still off).
+    /// What a press on a block, a part of one or a tile holds. `Source` has the mouse; `Block`: the block's box
+    /// (null: a tile, its block still off, or a part).
     private sealed class Hold
     {
         public required FrameworkElement Source;
         public required string Key;
         public FrameworkElement? Block;
+
+        /// The blocks that go together, in their order: more than one for those drawn as one.
+        public IReadOnlyList<string> Keys { get => field ?? [Key]; set; }
+
+        public FrameworkElement? Part; // the one of those drawn as one that is held alone
         public Point From, At; // pressed here, last held over (the columns' coordinates)
         public Point Grab; // … this far into what it lifts
         public Action? Click; // let go where it was pressed
         public bool Moved, Lifted, Cancelled;
-        public double Gap; // the gap it opens: as tall as the lifted block shows (LiftMax at most), a card's NewBlock
-        public UIElement? Plate, Raised; // lifted: the block's plate; the card's foot drawn over the blocks
+        public UIElement? Plate, Raised;
+        public readonly TranslateTransform Move = new();
+        public HomeSheet Sheet = null!;
+        public HomePage Start = null!, Now = null!;
+        public HomeFrame? AimFrame;
+        public HomeFit Window = null!;
+        public double Scroll;
+        public Point? Aimed;
+        public bool Swap;
+        public string? Above, Layer;
+        public HomePage? LayerAt;
+        public UIElement? LayerWord;
+        public string? Remaining;
+        public IReadOnlyList<string>? Group;
+        public Vector GroupOffset;
+        public bool OverHome; // … over the home, where its block would land
+        public BitmapSource? Look; // its picture as it stood, `LookSize` large (Launcher.HomeThrow.cs)
+        public Size LookSize;
+        public Rect Seen = Rect.Empty; // where it was seen as it was let go of, in the columns (Launcher.HomeSettle.cs)
+        public HomeThrow? Thrown; // … under the mouse out of the launcher: let go now, it leaves the home
+
+        public bool Tile => Block is null && Part is null;
     }
 
+    private readonly EdgeScroll edgeScroll = new();
+    private readonly DispatcherTimer hover = new() { Interval = TimeSpan.FromMilliseconds(90) };
+    private const double ChangeAim = 8;
+
     private Hold? hold;
-    private bool refreshAfterHold; // data changed while something was held: the list follows once it is let go
-    private bool swallowUp; // a hold lost the mouse with the button down: that button's release clicks nothing
+    private bool refreshAfterHold; // data changed while the mouse was down on the home (Held): the list follows after it
+    private bool swallowUp; // a hold lost the mouse with the button down, or its press closed a menu: that button's release clicks nothing
 
-    /// How much of a lifted block shows (a long list lifts its top, fading out); the gap a card opens.
-    private const double LiftMax = 168, NewBlock = 64;
-
-    /// A home whose columns come or go while it is edited gets its tools anew, looked at as that comes (a drag on by
-    /// then, begun after the flip too: once it is let go, its drop taken against the columns as they are then).
-    /// The release of a hold that lost the mouse (EndHold) goes to nothing, wherever it comes; a new press ends that.
-    /// The columns' cuts are kept once a handle between them is let go or double-clicked (read as the home is drawn):
-    /// two columns' in HomeSplit as always, three's in HomeSplit3.
+    /// A lost mouse capture can leave a release over an unrelated row. Ignore it until the next press.
     private void WireHomeGrid()
     {
-        homeGrid.SplitSet += (count, cuts) =>
+        WireHomeTouch();
+        WirePages();
+        overLayer.Tick += (_, _) => MarkLayer();
+        hover.Tick += (_, _) =>
         {
-            if (cuts.SequenceEqual(KeptCuts(count))) return; // as kept: nothing to save
-            if (count == 2) Settings.Current.HomeSplit = cuts[0];
-            else Settings.Current.HomeSplit3 = cuts;
-            Settings.Save();
+            hover.Stop();
+            if (hold is { Lifted: true } h) Aim(h);
         };
-        homeGrid.Flipped += () => Dispatcher.BeginInvoke(() =>
-        {
-            if (!HomeEditing || Mode != Mode.Root || box.Text.Length > 0) return;
-            if (hold is not null) refreshAfterHold = true;
-            else Refresh(true);
-        }, DispatcherPriority.Background);
         PreviewMouseLeftButtonDown += (_, _) => swallowUp = false;
         PreviewMouseLeftButtonUp += (_, e) =>
         {
@@ -75,37 +89,29 @@ internal sealed partial class Launcher
         };
     }
 
-    /// 홈 편집: a block's header row as its handle (its tools sit on it). Pressed anywhere on it, ≡ included, and moved,
-    /// the block is picked up; let go where it was, a press on the title folds it (`fold`). The tools' buttons and the
-    /// header's ↻ keep their clicks.
-    private FrameworkElement HeaderHandle(FrameworkElement header, Grid block, FrameworkElement tools, Action? fold)
-    {
-        var row = new Border { Background = Brushes.Transparent, Padding = header.Margin, Cursor = Cursors.SizeAll, Child = header };
-        header.Margin = new Thickness(0);
-        block.PreviewMouseLeftButtonDown += (_, e) =>
-        {
-            var on = e.OriginalSource as DependencyObject;
-            if (!Up(on).Any(d => d == row || d == tools)) return; // below the header: its rows, a widget's own buttons
-            bool title = Up(on).TakeWhile(d => d != block).Any(d => d is FrameworkElement { Tag: var t } && ReferenceEquals(t, Section2.FoldTag));
-            if (!title && OnButton(on, block)) return; // ▲ ▼ ‹ › ✕ − + ↻ click as they do
-            e.Handled = true; // the search line keeps the focus; the title waits to see a click or a drag
-            Press(block, (string)block.Tag, block, e, title ? fold : null);
-        };
-        WireHold(block);
-        return row;
-    }
+    /// A block is held, or an edge of the chosen one dragged.
+    private bool Busy => hold is not null || stretch is not null;
 
-    /// A hidden block's card under "+ 블록 추가" (Row.Card): pressed and moved, it is held over the columns; let go
-    /// where it was, the row's own click adds its block at its column's end.
-    private void WireCard(Row card, string key)
+    /// The mouse button is down on what a new drawing would take from under it (Busy, or an icon): the drawing waits
+    /// until it is let go (CatchUp).
+    private bool Held => Busy || strips.Exists(s => s.Icons.Pressed);
+
+    /// A hidden block's tile in the drawer: pressed and moved, its picture is held over the home; let go where it was,
+    /// `click` adds its block.
+    private void WireCard(FrameworkElement card, string key, Action click)
     {
-        card.PreviewMouseLeftButtonDown += (_, e) => Press(card, key, null, e, null);
+        card.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true; // the search line keeps the focus
+            Press(card, key, null, e, click);
+        };
         WireHold(card);
     }
 
     private void Press(FrameworkElement source, string key, FrameworkElement? block, MouseButtonEventArgs e, Action? click)
     {
-        if (!source.CaptureMouse()) return;
+        if (homeGrid.Sheet is null || !source.CaptureMouse()) return;
+        ScrollGlide.End(scroll);
         var from = e.GetPosition(homeGrid);
         hold = new Hold { Source = source, Key = key, Block = block, From = from, At = from, Grab = e.GetPosition(block ?? source), Click = click };
     }
@@ -129,58 +135,66 @@ internal sealed partial class Launcher
         {
             if (hold is not { } h || h.Source != source) return;
             // where it is let go, against the columns as they are now (they may have come or gone since the last move)
-            var to = h.Moved && !h.Cancelled ? DropTarget(e.GetPosition(homeGrid)) : default;
+            if (h.Lifted && !h.Cancelled && h.Thrown is null) Aim(h);
+            if (!h.Cancelled) h.Thrown?.Away();
             EndHold(); // before the mouse goes: let go, it is not lost
             source.ReleaseMouseCapture();
             if (h.Moved || h.Cancelled) e.Handled = true; // a drag, or one Esc took back, is no click
             if (h.Cancelled) return;
-            if (h.Moved) Put(h, to);
+            if (h.Moved) Put(h);
             else if (h.Click is { } click)
             {
                 e.Handled = true;
                 click();
             }
         };
-        // lost with the button still down (the list drawn anew under it: Esc twice ends 홈 편집): its release, when it
-        // comes, clicks nothing — not the row it lands on
+        // lost with the button still down (홈 편집 ended under it): its release, when it comes, clicks nothing, not the
+        // row it lands on
         source.LostMouseCapture += (_, _) =>
         {
-            if (hold?.Source != source) return;
+            if (hold is not { } h || h.Source != source) return;
             swallowUp = true;
+            h.Cancelled = true;
             EndHold();
         };
     }
 
-    /// The press became a drag: what it holds lifts — a block out of its column onto a raised plate, a card over the
-    /// blocks — and the gap it opens is as tall as it shows.
+    /// The press became a drag: what it holds lifts (a block out of its column onto a raised plate, a tile's picture out of
+    /// the drawer) and the gap it opens is as tall as it is.
     private void Lift(Hold h)
     {
         h.Moved = h.Lifted = true;
-        var lifted = h.Block ?? h.Source;
-        if (h.Block is Grid block)
+        h.Sheet = homeGrid.Sheet!;
+        h.Scroll = scroll.VerticalOffset;
+        h.Start = h.Sheet.Active;
+        h.Window = h.Sheet.Fit;
+        if (h.Block is not null && h.Part is null && ChosenPlate is { } members && members.Contains(h.Key)) h.Group = members;
+        if (h.Part is not null && BlockOf(h.Key) is { } group && group.Key == h.Key)
         {
-            h.Gap = Math.Min(block.ActualHeight, LiftMax);
-            var plate = new SmoothBorder { Background = Theme.P.Raised, BorderBrush = Theme.P.PopupLine, BorderThickness = new Thickness(1), CornerRadius = Radii.Card(10), Margin = new Thickness(8, 0, 8, 0), Height = h.Gap, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
-            plate.Lift(22, 5, 0.35);
-            h.Plate = plate;
-            block.Children.Insert(0, plate);
-            // a long list lifts its top: the rest fades out
-            if (block.ActualHeight > LiftMax)
-                block.OpacityMask = new LinearGradientBrush(Colors.Black, Colors.Transparent, new Point(0, LiftMax - 40), new Point(0, LiftMax)) { MappingMode = BrushMappingMode.Absolute };
-            homeGrid.Lift(block);
+            h.Remaining = group.Keys[1];
+            h.Start = h.Start with { Places = [.. h.Start.Places.Select(p => p.Key == h.Key ? p with { Key = h.Remaining } : p)] };
         }
-        else
+        if (h.Tile || h.Part is not null) h.Window = FitForNew(h.Sheet, h.Key);
+        h.Now = h.Start;
+        h.AimFrame = h.Sheet.Frame;
+        ShowTools(false);
+        if (h.Tile)
         {
-            h.Gap = NewBlock;
-            h.Raised = Up(h.Source).OfType<UIElement>().First(d => VisualTreeHelper.GetParent(d) == homeGrid);
-            Panel.SetZIndex(h.Raised, 1);
-            var card = (Row)h.Source;
-            card.Background = Theme.P.Raised;
-            card.Lift(22, 5, 0.35);
+            homeGrid.Preview(h.Start, h.Key);
+            LiftTile(h);
+            return;
         }
-        lifted.Opacity = 0.96;
-        lifted.RenderTransform = new TranslateTransform();
-        Panel.SetZIndex(lifted, 1);
+        PictureHeld(h);
+        FoldDrawer(true);
+        LiftPicture(h);
+        homeGrid.Preview(h.Start, h.Key, h.Remaining, h.Group);
+    }
+
+    private static SmoothBorder Plate(Thickness margin)
+    {
+        var plate = new SmoothBorder { Background = Theme.P.Lifted, BorderBrush = Theme.P.PopupLine, BorderThickness = new Thickness(1), CornerRadius = Radii.Card, Margin = margin, IsHitTestVisible = false };
+        plate.Lift(22, 5, 0.35);
+        return plate;
     }
 
     /// What is held over `p` (the columns' coordinates): the gap where it would land, it under the mouse where it was
@@ -188,69 +202,131 @@ internal sealed partial class Launcher
     private void HoldOver(Hold h, Point p)
     {
         h.At = p;
-        double y = homeGrid.TranslatePoint(p, scroll).Y;
-        if (y < 28) scroll.ScrollToVerticalOffset(scroll.VerticalOffset - 16);
-        else if (y > scroll.ActualHeight - 28) scroll.ScrollToVerticalOffset(scroll.VerticalOffset + 16);
-        var (column, _, below) = homeGrid.DropAt(p);
-        homeGrid.OpenGap(column, below, h.Gap);
-        // laid out first: a card's foot moves down as the gap opens above it; in one column it goes up and down only
-        homeGrid.UpdateLayout();
-        var lifted = h.Block ?? h.Source;
-        var move = (TranslateTransform)lifted.RenderTransform;
-        var at = lifted.TranslatePoint(new Point(-move.X, -move.Y), homeGrid);
-        move.X = homeGrid.Count > 1 ? p.X - h.Grab.X - at.X : 0;
-        move.Y = p.Y - h.Grab.Y - at.Y;
-    }
-
-    /// Where what is held would land let go at `p`, in the columns as laid out now: the blocks around the gap, its
-    /// column and how many there are (HomeColumns.DropAt).
-    private (string? above, string? below, int column, int columns) DropTarget(Point p)
-    {
-        var (column, above, below) = homeGrid.DropAt(p);
-        return ((above as FrameworkElement)?.Tag as string, (below as FrameworkElement)?.Tag as string, column, homeGrid.Count);
-    }
-
-    /// Let go after a drag: the block where the gap was, or the card's block on there.
-    private void Put(Hold h, (string? above, string? below, int column, int columns) to)
-    {
-        if (h.Block is null)
+        if (h.Tile ? !TileOverHome(h, p) : ThrownAt(h, p))
         {
-            AddBlock(h.Key, to.column, to.columns, to);
+            LeaveLayer(h);
+            hover.Stop();
+            edgeScroll.Stop();
             return;
         }
-        Home.Drop(h.Key, to.above, to.below, to.column, to.columns);
-        Refresh(true);
+        if (!h.Tile)
+        {
+            var at = homeGrid.TranslatePoint(p, list);
+            (h.Move.X, h.Move.Y) = (at.X - h.Grab.X, at.Y - h.Grab.Y);
+        }
+        double y = homeGrid.TranslatePoint(p, scroll).Y;
+        edgeScroll.Follow(scroll, EdgeScroll.Depth(y, scroll.ViewportHeight), () =>
+        {
+            if (h.Lifted) HoldOver(h, finger?.Device.GetTouchPoint(homeGrid).Position ?? Mouse.GetPosition(homeGrid));
+        });
+        if (hover.IsEnabled || h.Aimed is { } last && (p - last).Length < ChangeAim
+            && h.Swap == Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
+        hover.Start();
     }
 
-    /// Back as it was (no lift, no gap).
+    /// At the old place the home comes back exactly as it was, including all the breadths
+    /// other blocks had to give up on the way there.
+    private void Aim(Hold h)
+    {
+        if (h.Tile && !h.OverHome || h.Thrown is not null || h.Cancelled) return;
+        var p = h.At;
+        bool swap = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        bool back = h.Block is not null && (h.Group?.Any(k => h.Sheet.Box(k).Contains(p)) ?? h.Sheet.Box(h.Key).Contains(p));
+        if (!back && h.Swap == swap && h.Aimed is { } last && (p - last).Length < ChangeAim) return;
+        if (h.Above is not null && (back || swap || Under(h) != h.Above)) LeaveLayer(h);
+        h.Aimed = p;
+        h.Swap = swap;
+        if (!back && !swap && h.Above is null) WaitForLayer(h);
+        if (h.Above is not null) return;
+        var next = back ? h.Start
+            : h.Group is { Count: > 1 } many ? HomeCarry.To(h.Start, h.Now, many, p - h.Sheet.Origin, h.Window)
+            : HomePlaces.Drop(h.Start, h.Now, h.Key, p - h.Sheet.Origin, h.Window, swap);
+        if (next is null || next.Same(h.Now)) return;
+        h.Now = next;
+        homeGrid.Preview(next, h.Key, h.Remaining, h.Group);
+        h.AimFrame = homeGrid.PreviewFrame;
+        if (!h.Sheet.Folded) return;
+        var slot = homeGrid.PreviewBox(h.Key);
+        if (slot.IsEmpty) return;
+        double top = homeGrid.TranslatePoint(slot.TopLeft, scroll).Y;
+        double bottom = top + Math.Min(slot.Height, scroll.ViewportHeight);
+        double by = top < 0 ? top : Math.Max(0, bottom - scroll.ViewportHeight);
+        if (by != 0) ScrollGlide.By(scroll, by, Motion.Place);
+    }
+
+    private void Put(Hold h)
+    {
+        if (h.Thrown is not null)
+        {
+            TakeOff(h.Group is { Count: > 1 } group ? [.. group.SelectMany(KeysOf)] : h.Keys);
+            return;
+        }
+        if (h.Layer is { } layer)
+        {
+            StackOn(h.Sheet, h.Key, layer, h.LayerAt);
+            return;
+        }
+        if (h.Now.Same(h.Start)) return;
+        if (h.Tile)
+        {
+            if (h.OverHome) AddBlock(h.Sheet, h.Key, h.Now);
+            return;
+        }
+        if (!h.Seen.IsEmpty && h.Group is null) homeGrid.ComeFrom(h.Key, h.Seen);
+        if (h.Part is null) ChangePage(h.Sheet, h.Key, h.Now);
+        else
+        {
+            HomeHistory.Step(h.Key, () => h.Sheet.Keep(h.Now, separate: h.Key));
+            chosen = (h.Key, false);
+            Refresh(true);
+        }
+        if (h.Group is not { Count: > 1 }) Settle(h.Key);
+        BringFromUnder();
+    }
+
     private void Unlift(Hold h)
     {
         if (!h.Lifted) return;
         h.Lifted = false;
-        var lifted = h.Block ?? h.Source;
-        lifted.RenderTransform = Transform.Identity;
-        lifted.Opacity = 1;
-        Panel.SetZIndex(lifted, 0);
-        if (h.Block is Grid block)
+        overLayer.Stop();
+        if (h.LayerWord is not null) editLayer?.Held.Children.Remove(h.LayerWord);
+        hover.Stop();
+        edgeScroll.Stop();
+        h.Thrown?.Leave();
+        ShowTools(true);
+        h.Seen = SeenHeld(h);
+        homeGrid.Preview(null);
+        if (h.Cancelled)
         {
-            block.Children.Remove(h.Plate);
-            block.OpacityMask = null;
-            homeGrid.Lift(null);
-            return;
+            ScrollGlide.End(scroll);
+            scroll.ScrollToVerticalOffset(h.Scroll);
         }
-        homeGrid.OpenGap(0, null, 0);
-        if (h.Raised is not null) Panel.SetZIndex(h.Raised, 0);
-        var card = (Row)h.Source;
-        card.Unlift();
-        card.Selected = card.Selected; // its own fill again
+        if (h.Tile) DropTile(h);
+        else
+        {
+            FoldDrawer(false);
+            if (h.Part is not null) h.Part.Opacity = 1;
+            editLayer?.Held.Children.Clear();
+            if (h.Group is { Count: > 1 } members && !h.Seen.IsEmpty)
+            {
+                var by = h.Seen.Location - h.Sheet.Box(h.Key).Location;
+                foreach (string key in members) homeGrid.ComeFrom(key, Rect.Offset(h.Sheet.Box(key), by));
+            }
+            else if (h.Block is not null && !h.Seen.IsEmpty) homeGrid.ComeFrom(h.Key, h.Seen);
+        }
     }
 
-    /// The mouse let go of what was held (or lost it); a refresh put off meanwhile comes now.
     private void EndHold()
     {
         if (hold is not { } h) return;
         hold = null;
         Unlift(h);
+        CatchUp();
+    }
+
+    /// A refresh put off while something was held or dragged comes now.
+    private void CatchUp()
+    {
         if (!refreshAfterHold) return;
         refreshAfterHold = false;
         Dispatcher.BeginInvoke(() => DataChanged(), DispatcherPriority.Background);
@@ -268,25 +344,44 @@ internal sealed partial class Launcher
     /// QA: the home's columns (real input finds its blocks there).
     public HomeColumns HomeForQa => homeGrid;
 
-    /// QA: home block `key` picked up by its header (`card`: the card of hidden block `key`, under an open "+ 블록 추가")
-    /// and held over a point of the list as it shows (`fx`, `fy`: fractions of its width and height), as the mouse does it.
-    public void HoldForQa(string key, bool card, double fx, double fy)
+    /// QA: home block `key` picked up (`card`: hidden block `key`'s tile in the drawer; `part`: it alone, out of the token
+    /// blocks drawn as one) and held over a point of the list as it shows (`fx`, `fy`: fractions of its width and height),
+    /// as the mouse does it.
+    public void HoldForQa(string key, bool card, double fx, double fy, bool part = false)
     {
-        FrameworkElement? source = card ? rows.Find(r => r.Item?.Data is HomeAdd { Key: var k } && k == key)
-            : homeGrid.Children.OfType<FrameworkElement>().FirstOrDefault(c => c.Tag as string == key);
+        var block = card ? null : BlockOf(key);
+        FrameworkElement? source = card ? drawer?.Row.Tiles.FirstOrDefault(t => t.Id == key) : block is null ? null : BoxOf(block);
         if (source is null) return;
+        if (hold is { } before) Unlift(before); // held over another point
+        var alone = part ? PartOf(block!, key) : null;
         var grab = new Point(60, 14);
-        hold = new Hold { Source = source, Key = key, Block = card ? null : source, From = source.TranslatePoint(grab, homeGrid), Grab = grab };
+        hold = new Hold { Source = source, Key = alone is null ? block?.Key ?? key : key, Block = card || alone is not null ? null : source, Part = alone, From = (alone ?? source).TranslatePoint(grab, homeGrid), Grab = grab };
+        if (block is not null && alone is null) hold.Keys = block.Keys;
         Lift(hold);
         HoldOver(hold, scroll.TranslatePoint(new Point(scroll.ActualWidth * fx, scroll.ActualHeight * fy), homeGrid));
+        Aim(hold);
     }
 
+    /// QA: the picture of what is held out of the launcher.
+    internal void HoldByForQa(string key, string other, bool card = false, bool part = false, bool centre = false)
+    {
+        var target = homeGrid.Sheet!.Box(other);
+        var p = homeGrid.TranslatePoint(new Point(target.Left + target.Width / 2, target.Top + (centre ? target.Height / 2 : 18)), scroll);
+        HoldForQa(key, card, p.X / scroll.ActualWidth, p.Y / scroll.ActualHeight, part);
+    }
+
+    public Point? HeldAtForQa => hold is { Plate: not null } h ? h.At - (Vector)h.Grab : null;
+    public HomeThrow? ThrownForQa => hold?.Thrown;
+
     /// QA: what is held let go where it is.
-    public void DropForQa()
+    public void DropForQa() => DropHeld();
+
+    private void DropHeld()
     {
         if (hold is not { } h) return;
-        var to = DropTarget(h.At);
+        if (h.Thrown is null && !h.Cancelled) Aim(h);
+        if (!h.Cancelled) h.Thrown?.Away();
         EndHold();
-        Put(h, to);
+        if (!h.Cancelled) Put(h);
     }
 }

@@ -26,6 +26,14 @@ internal static unsafe class ColorEmoji
     /// The emoji view's pages and the lists' icons of a long session; past it the ones not shown again since they were
     /// drawn go first (emptying it all at once had every emoji on screen drawn again, ~3 ms each).
     internal const int MaxCached = 600;
+
+    /// Wider than this a picture is drawn for the one shown large and not kept: 280 KB to 1 MB each, one for every emoji
+    /// the arrow keys go past.
+    private const int WidestCached = 200;
+
+    /// The emoji's own size in the square it is drawn in.
+    internal const float FaceShare = 0.78f;
+
     private static readonly CacheAges<(string, int, bool)> Ages = new(MaxCached);
     private static readonly object Gate = new();
 
@@ -81,8 +89,9 @@ internal static unsafe class ColorEmoji
                 Log.Error("color emoji", e);
                 broken = true; // plain text from now on
             }
+            if (px > WidestCached) return result;
             Cache[(text, px, dark)] = result;
-            Ages.Add((text, px, dark), static old => Cache.TryRemove(old, out _));
+            Ages.Add((text, px, dark), static old => Cache.TryRemove(old, out _), result is null ? 0 : px * px);
             return result;
         }
     }
@@ -130,7 +139,7 @@ internal static unsafe class ColorEmoji
             var props = new RenderTargetProperties { Type = 0, Format = 87, Alpha = 1, DpiX = 96, DpiY = 96 };
             Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, RenderTargetProperties*, IntPtr*, int>)Slot(d2d, 13))(d2d, bitmap, &props, &target));
             // IDWriteFactory::CreateTextFormat (15): family, collection, weight, style, stretch, size, locale
-            float size = px * 0.78f;
+            float size = px * FaceShare;
             fixed (char* family = "Segoe UI Emoji")
             fixed (char* locale = "en-us")
                 Check(((delegate* unmanaged[Stdcall]<IntPtr, char*, IntPtr, int, int, int, float, char*, IntPtr*, int>)Slot(dwrite, 15))(dwrite, family, IntPtr.Zero, 400, 0, 5, size, locale, &format));

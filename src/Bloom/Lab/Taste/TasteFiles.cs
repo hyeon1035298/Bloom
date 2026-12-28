@@ -14,6 +14,10 @@ internal static class TasteFiles
     /// The folder in a round where the gate saves each piece's shot.
     public const string CheckDir = "check";
 
+    /// A file in the check folder while its shots do not stand for the canvas: the gate has not shot every piece yet, or
+    /// the canvas it shot was taken back.
+    public const string UnfinishedMark = "unfinished";
+
     /// The template's files copied beside the canvas (Assets\Lab\taste in the output).
     private const string TemplateDir = @"Assets\Lab\taste";
 

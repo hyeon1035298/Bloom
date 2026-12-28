@@ -13,6 +13,7 @@ internal static class LogJson
 
     private static readonly object Gate = new();
     private static readonly List<(byte[] Utf8, string Name)> names = [];
+    [ThreadStatic] private static (byte[] Utf8, string Name)? last;
 
     /// The reader's options for a log line: deep enough for the content of any message (which is skipped, not read).
     public static readonly JsonReaderOptions Options = new() { MaxDepth = 4096 };
@@ -36,13 +37,20 @@ internal static class LogJson
     {
         if (r.ValueIsEscaped || r.HasValueSequence) return string.Intern(r.GetString() ?? "");
         var span = r.ValueSpan;
+        // A run of responses on the same model needn't take the lock or walk the table.
+        if (last is { } hit && span.SequenceEqual(hit.Utf8)) return hit.Name;
         lock (Gate)
         {
-            foreach (var (utf8, name) in names)
-                if (span.SequenceEqual(utf8)) return name;
-            string made = Encoding.UTF8.GetString(span);
-            names.Add((span.ToArray(), made));
-            return made;
+            foreach (var pair in names)
+                if (span.SequenceEqual(pair.Utf8))
+                {
+                    last = pair;
+                    return pair.Name;
+                }
+            var made = (Utf8: span.ToArray(), Name: Encoding.UTF8.GetString(span));
+            names.Add(made);
+            last = made;
+            return made.Name;
         }
     }
 

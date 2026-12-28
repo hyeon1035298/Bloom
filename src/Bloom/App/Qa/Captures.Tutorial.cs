@@ -31,9 +31,8 @@ internal static partial class Captures
         TutorialArt.TrackTrims = true;
         TutorialArt.Trims.Clear();
 
-        // made-up PCs: the browsers are named here and borrow one program's icon, so no picture shows this PC's list
-        string sample = Browser.Web.Installed is [var first, ..] ? first.Exe : Environment.ProcessPath ?? "";
-        var everything = new TutorialEnv
+        // made-up PCs
+        var full = new TutorialEnv
         {
             Claude = true,
             Codex = true,
@@ -42,17 +41,26 @@ internal static partial class Captures
             Everything = true,
             AdminOffered = true,
             AddonsOffered = true,
-            DefaultBrowserExe = sample,
             Still = true,
+            Setup = SetupSamples.Make(SetupState.Installed),
         };
-        TutorialEnv B(int k) => everything with
+        var one = new TutorialEnv
         {
-            Browsers = [.. Enumerable.Range(1, k).Select(i => new Browser.InstalledBrowser($"b{i}", $"Browser {i}", sample))],
+            Claude = true,
+            Everything = true,
+            AddonsOffered = true,
+            Still = true,
+            Setup = SetupSamples.Make(SetupState.Installed, SetupState.Missing, SetupState.Missing),
         };
-        var full = B(3);
-        var one = new TutorialEnv { Claude = true, Everything = true, AddonsOffered = true, Browsers = full.Browsers, DefaultBrowserExe = sample, Still = true };
-        var none = new TutorialEnv { AddonsOffered = true, Browsers = full.Browsers, DefaultBrowserExe = sample, Still = true };
+        var none = one with { Claude = false, Everything = false, Setup = SetupSamples.Make(SetupState.Missing) };
         var noAdd = full with { AddonsOffered = false };
+        // the AI page while its tools arrive: what is here follows the rows
+        TutorialEnv Tools(SetupState claude, SetupState chatgpt, SetupState omp, params string[] errors)
+        {
+            var rows = SetupSamples.Make(claude, chatgpt, omp).Tools.ToArray();
+            for (int i = 0; i < errors.Length; i++) rows[i] = rows[i] with { Error = errors[i], LogPath = "setup.log" };
+            return none with { Claude = rows[0].Path is not null, Codex = rows[1].Path is not null, Omp = rows[2].Path is not null, Setup = new AiSetup(rows) };
+        }
 
         string theme = "light";
         void Fail(string what) => report.Add($"{l}-{theme}\tFAIL {what}");
@@ -63,6 +71,7 @@ internal static partial class Captures
             foreach (var e in Favorites.Current.Items.ToList()) Favorites.Remove(e.Id);
             Settings.Current.Onboarded = false;
             Settings.Current.TutorialSeen = null;
+            host.SetupForQa = env.Setup;
             var ob = new OnboardingWindow(host, only, env) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false };
             ob.Show();
             return ob;
@@ -129,17 +138,15 @@ internal static partial class Captures
                 await Page("03-looks", full, TutorialSteps.Looks);
                 try
                 {
-                    await Page("03-looks-dew", full, TutorialSteps.Looks, _ => SettingEffects.UiStyle(UiStyle.DewKey), _ =>
+                    await Page("03-looks-glass", full, TutorialSteps.Looks, _ => SettingEffects.UiStyle(UiStyle.GlassKey), _ =>
                     {
-                        if (UiStyle.Normalize(Settings.Current.UiStyle) != UiStyle.DewKey) Fail("03-looks-dew: the style was not picked");
+                        if (UiStyle.Normalize(Settings.Current.UiStyle) != UiStyle.GlassKey) Fail("03-looks-glass: the style was not picked");
                     });
                 }
                 finally
                 {
                     SettingEffects.UiStyle(style0);
                 }
-                await Page("04-browser", full, TutorialSteps.Browser);
-                foreach (int k in new[] { 0, 1, 5, 9 }) await Page($"04-browser-{k + 1}", B(k), TutorialSteps.Browser);
                 await Page("05-home", full, TutorialSteps.Home);
                 await Page("05-home-none", none, TutorialSteps.Home);
                 // '모든 드라이브 빠르게 찾기' offered (a picture run starts no Everything, so it is said to be)
@@ -156,27 +163,17 @@ internal static partial class Captures
                 {
                     host.AllDrivesForQa = null;
                 }
-                // 홈 나누기: as the launcher is now, then three picked (kept, and the launcher widened to hold them), in 이슬 too
-                await Page("05-columns", full, TutorialSteps.Columns);
-                var (columns0, width0) = (Settings.Current.HomeColumnCount, Settings.Current.Width);
-                try
-                {
-                    await Page("05-columns-3", full, TutorialSteps.Columns, _ => Launcher.SetHomeColumns(3), _ =>
-                    {
-                        if (Settings.Current.HomeColumnCount != 3) Fail("05-columns-3: the count was not kept");
-                        if (Settings.Current.Width < 3 * HomeColumns.ColumnMin) Fail($"05-columns-3: the launcher stayed {Settings.Current.Width} wide");
-                    });
-                    await Page("05-columns-dew", full, TutorialSteps.Columns, _ => SettingEffects.UiStyle(UiStyle.DewKey));
-                }
-                finally
-                {
-                    SettingEffects.UiStyle(style0);
-                    (Settings.Current.HomeColumnCount, Settings.Current.Width) = (columns0, width0);
-                }
                 await Page("06-ai-many", full, TutorialSteps.Ai);
                 await Page("06-ai-one", one, TutorialSteps.Ai);
                 await Page("06-ai-none", none, TutorialSteps.Ai);
-                await Page("06-lab", full, TutorialSteps.Lab);
+                await Page("06-ai-asked", none, TutorialSteps.Ai, ob => ob.ToggleToolForQa("cmd:ai"), ob =>
+                {
+                    if (!Texts(ob).Contains(Tr("선택한 도구 설치", "Install Selected"))) Fail("06-ai-asked: no install button");
+                });
+                await Page("06-ai-installing", Tools(SetupState.Installing, SetupState.Installing, SetupState.Missing), TutorialSteps.Ai);
+                await Page("06-ai-signin", Tools(SetupState.NeedsSignIn, SetupState.SigningIn, SetupState.Ready), TutorialSteps.Ai);
+                await Page("06-ai-ready", Tools(SetupState.Ready, SetupState.Ready, SetupState.Cancelled), TutorialSteps.Ai);
+                await Page("06-ai-failed", Tools(SetupState.Failed, SetupState.Failed, SetupState.Failed, SetupError.Explain(new System.Net.Http.HttpRequestException()), SetupError.Integrity, SetupError.System), TutorialSteps.Ai);
                 await Page("07-addons", full, TutorialSteps.Addons);
                 await Page("07-addons-picked", full, TutorialSteps.Addons, PickTwo);
                 await Page("07-addons-noclaude", none, TutorialSteps.Addons);
@@ -187,32 +184,30 @@ internal static partial class Captures
                 await Page("08-notify-taskbar", full, TutorialSteps.Notify, PickTwo);
                 await Page("08-notify-off", full, TutorialSteps.Notify, ob => ob.Choices.Notices = false);
                 await Page("08-notify-one", one, TutorialSteps.Notify);
-                await Page("09-keys", full, TutorialSteps.Keys);
-                await Page("09-keys-noai", none, TutorialSteps.Keys);
+                await Page("10-done", full, TutorialSteps.Done, PickTwo);
+                await Page("10-done-noai", none, TutorialSteps.Done);
+                await Page("10-done-tools", Tools(SetupState.Installing, SetupState.NeedsSignIn, SetupState.Failed), TutorialSteps.Done, PickTwo);
+                await Page("10-done-ready", Tools(SetupState.Missing, SetupState.Ready, SetupState.Missing), TutorialSteps.Done, check: ob =>
+                {
+                    if (!Texts(ob).Contains(Host.UseForChatText)) Fail("10-done-ready: the chat is not offered");
+                });
                 bool winKey = Settings.Current.WinKey;
                 Settings.Current.WinKey = false;
                 try
                 {
-                    await Page("09-keys-winoff", full, TutorialSteps.Keys);
+                    await Page("10-done-winoff", full, TutorialSteps.Done);
                 }
                 finally
                 {
                     Settings.Current.WinKey = winKey;
                 }
-                await Page("10-done", full, TutorialSteps.Done, PickTwo, ob =>
-                {
-                    string on = Tr("작업 알림 켬", "Task Notifications on");
-                    if (!Texts(ob).Contains(on)) Fail($"10-done: no \"{on}\" tile");
-                });
-                await Page("10-done-min", none, TutorialSteps.Done);
 
                 // the pages each environment leaves out
                 var check = Open(none);
                 if (check.Go(TutorialSteps.Notify)) Fail("NONE has a notify page");
-                if (check.Go(TutorialSteps.Lab)) Fail("NONE has a lab page");
                 check.Close();
-                check = Open(full with { LabOn = false });
-                if (check.Go(TutorialSteps.Lab)) Fail("the lab switched off still has its page");
+                check = Open(full);
+                if (check.Go(TutorialSteps.Lab) || check.Go(TutorialSteps.Keys)) Fail("the tour has a page that only tells");
                 check.Close();
                 check = Open(noAdd);
                 if (check.Go(TutorialSteps.Addons)) Fail("NOADD has an addons page");
@@ -264,6 +259,7 @@ internal static partial class Captures
         finally
         {
             TutorialArt.TrackTrims = false;
+            host.SetupForQa = null;
             s = Settings.Current;
             s.Notices = notices;
             s.Theme = theme0;

@@ -19,12 +19,14 @@ internal static class UsageIcons
     /// settings. Throws IOException / UnauthorizedAccessException when it can't be read or written.
     public static void Pick(AiAccount a, string file)
     {
+        if (a.Id != Path.GetFileName(a.Id) || a.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new IOException("not an account id");
         string ext = Path.GetExtension(file).ToLowerInvariant();
         if (!Types.Contains(ext)) throw new IOException("not an .svg, .png or .ico file");
         byte[] bytes = File.ReadAllBytes(file);
         Directory.CreateDirectory(Dir);
         string copy = Path.Combine(Dir, $"{a.Id}-{Convert.ToHexStringLower(SHA256.HashData(bytes))[..12]}{ext}");
-        if (!File.Exists(copy)) File.WriteAllBytes(copy, bytes);
+        if (!File.Exists(copy) || new FileInfo(copy).Length != bytes.Length) AtomicFile.WriteBytes(copy, bytes, durable: true);
         string? old = a.Icon;
         a.Icon = copy;
         Settings.Save();
@@ -51,6 +53,8 @@ internal static class UsageIcons
     {
         if (file is null || file == a.Icon || AiAccounts.All.Any(o => o.Icon == file)) return;
         if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(file)), Path.GetFullPath(Dir), StringComparison.OrdinalIgnoreCase)) return;
+        Settings.Flush(); // keep the previous icon for as long as the settings on disk can still name it
+        if (Json.IsBlocked(Paths.In("settings.json")) || Json.Unwritten(Paths.In("settings.json"))) return;
         try
         {
             File.Delete(file);

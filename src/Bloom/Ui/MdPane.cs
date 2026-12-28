@@ -24,8 +24,11 @@ internal sealed class MdPane : Grid, IComposerHost
 
     private readonly TextBox editor;
     private readonly MdView view;
-    private readonly SmoothBorder toggle, badge;
-    private readonly TextBlock toggleGlyph, badgeText;
+    private readonly EdgeFade? readingEdge;
+    private EdgeFade? writingEdge;
+    private readonly SmoothBorder toggle;
+    private readonly TextBlock toggleGlyph;
+    private readonly ToastCard badge = new() { Margin = new Thickness(0, 0, 0, 14) };
     private readonly DispatcherTimer redraw = new() { Interval = TimeSpan.FromMilliseconds(120) }, hide = new();
     private readonly string? baseDir;
     private readonly bool readOnly, document;
@@ -75,6 +78,7 @@ internal sealed class MdPane : Grid, IComposerHost
             IsReadOnly = readOnly,
             TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Template = Launcher.ScrollTextBox(),
             Padding = new Thickness(14, 12, 12, 8),
             Text = text,
         };
@@ -86,28 +90,23 @@ internal sealed class MdPane : Grid, IComposerHost
         Children.Add(editor);
         view = new MdView { Visibility = Visibility.Collapsed, OpenLink = url => OpenLink(url), Toggle = readOnly ? null : Toggle };
         Children.Add(view);
+        if (document)
+        {
+            readingEdge = new EdgeFade(view);
+            editor.Loaded += (_, _) =>
+            {
+                if (editor.Template.FindName("PART_ContentHost", editor) is ScrollViewer scroll)
+                    writingEdge ??= new EdgeFade(scroll);
+                RefreshEdges();
+            };
+        }
 
         // "글자 크기 16" for a moment, low in the middle
-        badgeText = Theme.T("", 12, Theme.P.Text, Theme.Medium);
-        badge = new SmoothBorder
-        {
-            Child = badgeText,
-            Background = Theme.P.Popup,
-            BorderBrush = Theme.P.PopupLine,
-            BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Control(8),
-            Padding = new Thickness(11, 5, 11, 6),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 14),
-            IsHitTestVisible = false,
-            Visibility = Visibility.Collapsed,
-        };
         Children.Add(badge);
         hide.Tick += (_, _) =>
         {
             hide.Stop();
-            badge.Visibility = Visibility.Collapsed;
+            badge.TakeOff();
         };
         redraw.Tick += (_, _) =>
         {
@@ -146,6 +145,12 @@ internal sealed class MdPane : Grid, IComposerHost
         if (startInView) InView = true;
     }
 
+    internal void RefreshEdges()
+    {
+        readingEdge?.Refresh();
+        writingEdge?.Refresh();
+    }
+
     /// The text now. Set: the owner's text changed elsewhere (another program, the AI): shown in its place, the scroll
     /// and the caret kept; Edited is not raised for it.
     public string Text
@@ -171,7 +176,7 @@ internal sealed class MdPane : Grid, IComposerHost
             if (value == inView) return;
             if (value && editor.Text.Length > MaxView)
             {
-                Flash(Tr("너무 긴 글 · 편집 화면으로만 표시", "Text too long · Shown in editor view only"), 2500);
+                Flash(Tr("글이 너무 길어 편집 화면으로만 표시합니다", "Text too long, shown in editor view only"), 2500);
                 return;
             }
             Switch(value, Fraction());
@@ -304,8 +309,7 @@ internal sealed class MdPane : Grid, IComposerHost
 
     private void Flash(string text, int ms)
     {
-        badgeText.Text = text;
-        badge.Visibility = Visibility.Visible;
+        badge.Hold(text);
         hide.Stop();
         hide.Interval = TimeSpan.FromMilliseconds(ms);
         hide.Start();

@@ -44,11 +44,15 @@ internal static class TailscaleHelper
         ArgumentOutOfRangeException.ThrowIfLessThan(httpsPort, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(httpsPort, 65535);
         if (FindExe() is not { } exe) return null;
-        var (code, _) = await TunnelRunner.RunToEndAsync(exe, new[] { "serve", "--bg", $"--https={httpsPort}", $"http://127.0.0.1:{localPort}" }, CommandTimeout, ct).ConfigureAwait(false);
-        if (code != 0) return null;
         var (statusCode, json) = await TunnelRunner.RunToEndAsync(exe, new[] { "status", "--json" }, CommandTimeout, ct).ConfigureAwait(false);
         if (statusCode != 0 || ParseTailnetUrl(json) is not { } baseUrl) return null;
-        return httpsPort == 443 ? baseUrl : new UriBuilder(baseUrl) { Port = httpsPort }.Uri;
+        var url = httpsPort == 443 ? baseUrl : new UriBuilder(baseUrl) { Port = httpsPort }.Uri;
+        // Once serve begins, wait for its bounded answer: cancellation must still learn about
+        // a successful --bg route so that the transport can take it down.
+        ct.ThrowIfCancellationRequested();
+        var (code, _) = await TunnelRunner.RunToEndAsync(exe, new[] { "serve", "--bg", $"--https={httpsPort}", $"http://127.0.0.1:{localPort}" },
+            CommandTimeout, CancellationToken.None).ConfigureAwait(false);
+        return code == 0 ? url : null;
     }
 
     /// Takes the dedicated tailnet HTTPS serve port down again without touching other user serve handlers.

@@ -51,6 +51,16 @@ internal static class SettingEffects
         Ui.UiStyle.RaiseChanged();
     }
 
+    /// 게이지 모양: what is kept out of sight sees by the repaint that it has to be drawn again, and what is open is drawn at once.
+    public static void Gauges(string shape)
+    {
+        var s = Settings.Current;
+        s.GaugeShape = shape;
+        Settings.Save();
+        Ui.Theme.Apply(s.Theme);
+        Ui.Restyles.All();
+    }
+
     /// 유리 효과: every window repaints with or without the see-through.
     public static void Glass(bool on)
     {

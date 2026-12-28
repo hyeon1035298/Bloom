@@ -14,14 +14,34 @@ namespace Bloom.Ui.Board;
 /// once its card is deleted.
 internal sealed class BoardMarkupPainter : IBoardMarkupPainter
 {
-    private const double FrameRadius = 14;
-    private const double StampHeight = 32;
+    /// The side of a stamp's box in which its capsule has its own size; in another box it is larger or smaller with it.
+    private const double StampSide = 72;
+
+    /// The web viewer stores a stamp in a box as high as its capsule, not in a square: this high for one of its own size,
+    /// and always more than WebStampShape times as wide.
+    private const double WebStampTall = 32, WebStampShape = 1.5;
+
+    /// How far a stamp's capsule may reach past its box across: a long word keeps its size.
+    private const double StampReach = 1.4;
+
+    /// How a stamp of the pack is set down, in degrees: a hand never puts one straight.
+    private const double StampTilt = -7;
+
+    /// A stamp's capsule in its own size: how high it is, the room before its icon, the icon, the room between it and
+    /// the word, the word's size and the room after it.
+    private const double CapsuleTall = 30, CapsuleLead = 11, CapsuleIcon = 13, CapsuleGap = 7, CapsuleWord = 13.5, CapsuleEnd = 13;
+
+    /// The size of a frame's name, and the room the dot of its colour takes before it.
+    internal const double FrameNameSize = 13.5;
+
+    private const double TagRoom = 14;
+
     private const double PinRadius = 13;
     private const double BubbleMaxWidth = 190;
     private const int PaletteMax = 8;
 
     /// A teardrop whose point is at (0, 0) and whose round body is up and to the right of it.
-    private static readonly Geometry Pin = Frozen("M 0,0 L 0,-13 A 13,13 0 1 1 13,0 Z");
+    private static readonly Geometry Pin = BoardPaintKit.Frozen(Geometry.Parse("M 0,0 L 0,-13 A 13,13 0 1 1 13,0 Z"));
 
     public BoardMarkupPainter()
     {
@@ -39,26 +59,34 @@ internal sealed class BoardMarkupPainter : IBoardMarkupPainter
         var bg = tag is { } t ? BoardPaintKit.Alpha(t, 0x16) : colors.FrameBg;
         var edge = selected ? BoardPaintKit.Line(colors.SelectionStroke, 2)
             : BoardPaintKit.Line(tag is { } line ? BoardPaintKit.Alpha(line, 0x70) : colors.FrameBorder, 1);
-        dc.DrawRoundedRectangle(BoardPaintKit.Fill(bg), edge, rect, FrameRadius, FrameRadius);
+        dc.DrawRoundedRectangle(BoardPaintKit.Fill(bg), edge, rect, BoardCardFace.Radius, BoardCardFace.Radius);
 
-        // the title floats above the top-left corner
+        // the name, and how many cards it has behind it
+        const double CountGap = 7;
+        var at = NameAt(frame);
+        double x = at.X, mid = at.Y;
+        if (tag is { } dot) dc.DrawEllipse(BoardPaintKit.Fill(dot), null, new Point(x - TagRoom + 4, mid), 4, 4);
         int cards = doc.Items.Count(i => i.DeletedAt is null && i.FrameId == frame.Id);
-        var chip = BoardPaintKit.Mix(colors.CardHeaderBg, colors.Text, 0.02);
+        var count = BoardPaintKit.Text(cards.ToString(CultureInfo.CurrentCulture), BoardPaintKit.Regular, FrameNameSize, BoardPaintKit.Readable(colors.TextFaint, colors.Ground));
         var title = BoardPaintKit.Text(
             frame.Title.Length > 0 ? frame.Title : Tr("이름 없는 프레임", "Untitled frame"),
             BoardPaintKit.Semi,
-            12,
-            colors.Text,
-            Math.Max(40, rect.Width - 96));
-        var count = BoardPaintKit.Text(Tr($"카드 {cards}", $"{cards} cards"), BoardPaintKit.Regular, 11, BoardPaintKit.Readable(colors.TextFaint, chip));
-        var pill = new Rect(rect.X, rect.Y - 28, title.Width + count.Width + 40, 22);
-        dc.DrawRoundedRectangle(BoardPaintKit.Fill(chip), BoardPaintKit.Line(selected ? colors.SelectionStroke : colors.CardBorder, 1), pill, 11, 11);
-        double mid = pill.Y + (pill.Height / 2);
-        dc.DrawEllipse(BoardPaintKit.Fill(tag ?? colors.Warn), null, new Point(pill.X + 12, mid), 4, 4);
-        BoardPaintKit.DrawMid(dc, title, pill.X + 22, mid);
-        BoardPaintKit.DrawMid(dc, count, pill.X + 30 + title.Width, mid);
+            FrameNameSize,
+            selected ? colors.Text : colors.TextDim,
+            Math.Max(40, rect.Right - x - count.Width - CountGap));
+        BoardPaintKit.DrawMid(dc, title, x, mid);
+        BoardPaintKit.DrawMid(dc, count, x + title.Width + CountGap, mid);
 
         if (frame.ShowPaletteStrip) DrawFramePalette(dc, frame, doc, rect, colors);
+    }
+
+    /// Where a frame's name starts, on the middle of its line: on the board over the top-left corner, after the dot of the
+    /// frame's colour when it has one.
+    internal static Point NameAt(BoardFrame frame)
+    {
+        const double Rise = 14;
+        bool tagged = !string.IsNullOrWhiteSpace(frame.ColorTag) && ColorCss.Parse(frame.ColorTag) is not null;
+        return new Point(frame.X + 2 + (tagged ? TagRoom : 0), frame.Y - Rise);
     }
 
     private static void DrawFramePalette(DrawingContext dc, BoardFrame frame, BoardDoc doc, Rect rect, BoardCanvasColors colors)
@@ -287,7 +315,7 @@ internal sealed class BoardMarkupPainter : IBoardMarkupPainter
         ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(colors);
         if (CardGone(doc, stamp.AttachedToItemId)) return;
-        var rect = new Rect(stamp.X, stamp.Y, stamp.W > 0 ? stamp.W : 92, stamp.H > 0 ? stamp.H : StampHeight);
+        var rect = StampBox(stamp);
         bool rotated = Math.Abs(stamp.Rotation % 360) > 0.01;
         if (rotated) dc.PushTransform(new RotateTransform(stamp.Rotation, rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2)));
 
@@ -299,64 +327,67 @@ internal sealed class BoardMarkupPainter : IBoardMarkupPainter
             else
                 dc.DrawRoundedRectangle(BoardPaintKit.Fill(colors.FrameBg), BoardPaintKit.Line(colors.FrameBorder, 1, dashed: true), rect, 6, 6);
         }
-        else DrawPackStamp(dc, stamp.StampKind ?? "", rect, colors);
+        else DrawPackStamp(dc, BoardStampLook.Of(stamp.StampKind), rect);
 
         if (rotated) dc.Pop();
     }
 
-    /// A stamp of the built-in pack: a double-ruled badge drawn 32 high, then scaled into the stamp's box.
-    private static void DrawPackStamp(DrawingContext dc, string kind, Rect rect, BoardCanvasColors colors)
+    /// Whether `world` is on the stamp as it is drawn: on its capsule, or in the box of one with a picture of its own.
+    public static bool HitsStamp(BoardStamp stamp, Point world)
     {
-        var (words, tick, hue) = StampOf(kind, colors.Dark);
-        var ink = BoardPaintKit.Readable(hue, colors.CardBg);
-        var text = BoardPaintKit.Text(words, BoardPaintKit.Bold, 14, ink);
-        double tickRoom = tick ? 20 : 0;
-        double width = Math.Max(62, Math.Ceiling(text.Width) + tickRoom + 30);
-        double k = Math.Min(rect.Width / width, rect.Height / StampHeight);
-
-        dc.PushTransform(new TranslateTransform(rect.X + ((rect.Width - (width * k)) / 2), rect.Y + ((rect.Height - (StampHeight * k)) / 2)));
-        dc.PushTransform(new ScaleTransform(k, k));
-        var outer = new Rect(1.6, 1.6, width - 3.2, StampHeight - 3.2);
-        // a nearly opaque plate under the ink, so it reads over any picture
-        dc.DrawRoundedRectangle(BoardPaintKit.Fill(BoardPaintKit.Alpha(colors.CardBg, 0xEC)), null, outer, 6, 6);
-        dc.DrawRoundedRectangle(BoardPaintKit.Fill(BoardPaintKit.Alpha(ink, 0x14)), BoardPaintKit.Line(ink, 2.2), outer, 6, 6);
-        dc.DrawRoundedRectangle(null, BoardPaintKit.Line(BoardPaintKit.Alpha(ink, 0xB0), 0.9), new Rect(5, 5, width - 10, StampHeight - 10), 3.5, 3.5);
-        double x = (width - text.Width - tickRoom) / 2;
-        BoardPaintKit.DrawMid(dc, text, x, StampHeight / 2);
-        if (tick)
-        {
-            double at = x + text.Width + 6;
-            var pen = BoardPaintKit.Line(ink, 2.6);
-            dc.DrawLine(pen, new Point(at, 16.5), new Point(at + 4.5, 21));
-            dc.DrawLine(pen, new Point(at + 4.5, 21), new Point(at + 13.5, 11));
-        }
-        dc.Pop();
-        dc.Pop();
+        ArgumentNullException.ThrowIfNull(stamp);
+        Rect box = StampBox(stamp);
+        if (!string.IsNullOrEmpty(stamp.CustomAssetHash)) return box.Contains(world);
+        var (width, _, place) = CapsuleOf(BoardStampLook.Of(stamp.StampKind), box, stamp.Rotation);
+        if (!place.HasInverse) return false;
+        place.Invert();
+        Point at = place.Transform(world);
+        const double Round = CapsuleTall / 2;
+        return (at - new Point(Math.Clamp(at.X, Round, width - Round), Round)).Length <= Round;
     }
 
-    /// The pack, with the other names the web viewer takes for the same stamps. A kind from a newer Bloom shows its name.
-    private static (string Words, bool Tick, Color Hue) StampOf(string kind, bool dark)
+    /// The upright box round the stamp as it is drawn, without its shadow.
+    public static Rect StampOutline(BoardStamp stamp)
     {
-        var ok = BoardPaintKit.Rgb(dark ? 0x2BD37A : 0x0E793C);
-        var fix = BoardPaintKit.Rgb(dark ? 0xF0716A : 0xB4232A);
-        var ask = BoardPaintKit.Rgb(dark ? 0xF7B750 : 0x7A4E0B);
-        var info = BoardPaintKit.Rgb(dark ? 0x6CB6F0 : 0x1F6FB0);
-        var idea = BoardPaintKit.Rgb(dark ? 0xB9A6F5 : 0x5B3FB5);
-        var plain = BoardPaintKit.Rgb(dark ? 0xBDBDC7 : 0x52525B);
-        kind = kind.Trim(); // a blank kind is a plain 표시
-        return kind switch
-        {
-            "approve" or "approved" or "ok" => (Tr("승인", "Approved"), true, ok),
-            "revise" or "fix" or "edit" => (Tr("수정", "Revise"), false, fix),
-            "question" or "ask" => (Tr("질문 ?", "Question ?"), false, ask),
-            "star" => (Tr("중요 ★", "Important ★"), false, ask),
-            "idea" => (Tr("아이디어", "Idea"), false, idea),
-            "check" or "checked" => (Tr("확인", "Checked"), true, info),
-            "good" or "like" => (Tr("좋음", "Good"), true, info),
-            "hold" => (Tr("보류", "On hold"), false, plain),
-            "" => (Tr("표시", "Mark"), false, plain),
-            _ => (kind.Length > 8 ? kind[..8] : kind, false, plain),
-        };
+        ArgumentNullException.ThrowIfNull(stamp);
+        Rect box = StampBox(stamp);
+        if (!string.IsNullOrEmpty(stamp.CustomAssetHash)) return box;
+        var (width, scale, place) = CapsuleOf(BoardStampLook.Of(stamp.StampKind), box, stamp.Rotation);
+        const double Round = CapsuleTall / 2;
+        var outline = new Rect(place.Transform(new Point(Round, Round)), place.Transform(new Point(width - Round, Round)));
+        outline.Inflate(Round * scale, Round * scale);
+        return outline;
+    }
+
+    private static Rect StampBox(BoardStamp stamp) => new(stamp.X, stamp.Y, stamp.W > 0 ? stamp.W : StampSide, stamp.H > 0 ? stamp.H : StampSide);
+
+    /// The capsule of a stamp of the built-in pack: how wide it is in its own measure (CapsuleTall high), its scale on
+    /// the board, and where it stands there, tilted about the box's middle and `turned` with the stamp.
+    private static (double Width, double Scale, Matrix Place) CapsuleOf(BoardStampLook look, Rect box, double turned)
+    {
+        double width = CapsuleLead + CapsuleIcon + CapsuleGap + Math.Ceiling(BoardPaintKit.SizeOf(look.Word, BoardPaintKit.Semi, CapsuleWord).Width) + CapsuleEnd;
+        double own = box.Width > box.Height * WebStampShape ? box.Height / WebStampTall : Math.Min(box.Width, box.Height) / StampSide;
+        double scale = Math.Min(own, box.Width * StampReach / width);
+        var place = Matrix.Identity;
+        place.Translate(-width / 2, -CapsuleTall / 2);
+        place.Scale(scale, scale);
+        place.Rotate(StampTilt + turned);
+        place.Translate(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        return (width, scale, place);
+    }
+
+    /// A stamp of the built-in pack: a capsule with its icon and its word. Its own turn is on `dc` already.
+    private static void DrawPackStamp(DrawingContext dc, BoardStampLook look, Rect rect)
+    {
+        const double Tall = CapsuleTall;
+        var (width, _, place) = CapsuleOf(look, rect, turned: 0);
+        dc.PushTransform(new MatrixTransform(place));
+        for (int step = 2; step >= 1; step--) // its shadow, the farther the fainter
+            dc.DrawRoundedRectangle(BoardPaintKit.Fill(BoardPaintKit.Alpha(BoardPaintKit.NearBlack, step == 2 ? (byte)0x20 : (byte)0x38)), null, new Rect(step, step * 2, width - (step * 2), Tall), Tall / 2, Tall / 2);
+        dc.DrawRoundedRectangle(BoardPaintKit.Fill(look.Ground), null, new Rect(0, 0, width, Tall), Tall / 2, Tall / 2);
+        BoardPaintKit.Glyph(dc, look.Glyph, CapsuleIcon, look.Ink, new Point(CapsuleLead + (CapsuleIcon / 2), Tall / 2));
+        BoardPaintKit.DrawMid(dc, BoardPaintKit.Text(look.Word, BoardPaintKit.Semi, CapsuleWord, look.Ink), CapsuleLead + CapsuleIcon + CapsuleGap, Tall / 2);
+        dc.Pop();
     }
 
     // ── pin comments ────────────────────────────────────────────────────────────────────────────
@@ -408,7 +439,7 @@ internal sealed class BoardMarkupPainter : IBoardMarkupPainter
         var (author, text, box) = bubble;
         var edge = selected ? BoardPaintKit.Line(colors.SelectionStroke, 1.5)
             : BoardPaintKit.Line(comment.Resolved ? BoardPaintKit.Alpha(colors.Ok, 0x80) : colors.CardBorder, 1);
-        dc.DrawRoundedRectangle(BoardPaintKit.Fill(bg), edge, box, 8, 8);
+        dc.DrawRoundedRectangle(BoardPaintKit.Fill(bg), edge, box, BoardCardFace.PictureRadius, BoardCardFace.PictureRadius);
         dc.DrawText(author, new Point(box.X + 9, box.Y + 5));
         dc.DrawText(text, new Point(box.X + 9, box.Y + 6 + author.Height));
     }
@@ -423,10 +454,10 @@ internal sealed class BoardMarkupPainter : IBoardMarkupPainter
         var author = BoardPaintKit.Text(
             comment.Resolved ? Tr($"{comment.Author} 해결됨", $"{comment.Author}, resolved") : comment.Author,
             BoardPaintKit.Semi,
-            10.5,
+            12,
             authorInk,
             BubbleMaxWidth - 18);
-        var text = BoardPaintKit.Text(words, BoardPaintKit.Regular, 11.5, textInk, BubbleMaxWidth - 18, 2);
+        var text = BoardPaintKit.Text(words, BoardPaintKit.Regular, 12, textInk, BubbleMaxWidth - 18, 2);
         var at = new Point(comment.X + (PinRadius * 2) + 6, comment.Y - (PinRadius * 2));
         var box = new Rect(at.X, at.Y, Math.Max(author.Width, text.Width) + 18, author.Height + text.Height + 11);
         return (author, text, box);
@@ -458,11 +489,4 @@ internal sealed class BoardMarkupPainter : IBoardMarkupPainter
     private static Point At(StrokePoint p) => new(p.X, p.Y);
 
     private static Point Middle(StrokePoint a, StrokePoint b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2);
-
-    private static Geometry Frozen(string path)
-    {
-        var geometry = Geometry.Parse(path);
-        geometry.Freeze();
-        return geometry;
-    }
 }

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Bloom.App;
@@ -43,14 +44,14 @@ internal static partial class MusicPlayer
     /// Counted again from 0 when a song is chosen to play (Play, PlayAll, PlayAt, OpenHanded).
     private static int failedRun;
 
-    // ── another player: what it last said ───────────────────────────────────────────────────────
+    // ── another player: its song (null: none), and whether it plays by the commands sent, for one that does not say ──
     private static HttpClient? http;
-    private static bool polling, exHas, exPlaying;
-    private static string exTitle = "", exArtist = "";
-    private static TimeSpan exPosition, exLength;
-    private static DateTime exAt;
-    private static string? jrAuth;
-    private static bool jrAuthRead;
+    private static bool exPlaying;
+    /// Goes up with every change of the player or its login: an answer to an older one is dropped.
+    private static int playerVersion;
+    private static int? polling;
+    private static AppSong? ex;
+    private static Task<string?>? jrAuth;
 
     /// A line under the song: why nothing plays, what was skipped.
     public static string? Note { get; private set; }
@@ -59,27 +60,28 @@ internal static partial class MusicPlayer
     public static string? Via { get; private set; }
 
     // ── what the view shows ─────────────────────────────────────────────────────────────────────
-    public static bool HasSong => External ? exHas : Queue.Current is not null;
+    public static bool HasSong => External ? ex is not null : Queue.Current is not null;
 
-    public static bool IsPlaying => External ? exHas && exPlaying : playing;
+    public static bool IsPlaying => External ? ex is { Shown.Playing: true } : playing;
 
     /// Direct: a song is open and paused (it goes on from there).
     public static bool IsPaused => !External && paused;
 
-    public static string Title => External ? exTitle : Queue.Current?.Title ?? "";
+    public static string Title => (External ? ex?.Shown.Title : Queue.Current?.Title) ?? "";
 
-    public static string Artist => External ? exArtist : Queue.Current?.Artist ?? "";
+    public static string Artist => (External ? ex?.Shown.Artist : Queue.Current?.Artist) ?? "";
 
     public static string Album => External ? "" : Queue.Current?.Album ?? "";
 
-    public static TimeSpan Length => External ? exLength : length;
+    public static TimeSpan Length => External ? ex?.Shown.Length ?? TimeSpan.Zero : length;
 
     public static TimeSpan Position
     {
         get
         {
-            if (External) return exPlaying && exLength > TimeSpan.Zero ? Min(exPosition + (DateTime.UtcNow - exAt), exLength) : exPosition;
-            return media is null || !opened ? TimeSpan.Zero : media.Position;
+            if (!External) return media is null || !opened ? TimeSpan.Zero : media.Position;
+            // MusicBee's window names the song and no time
+            return ex is null || (Way == PlayerWays.MusicBee && Length == TimeSpan.Zero) ? TimeSpan.Zero : OtherApps.PositionOf(ex.Shown, DateTime.UtcNow);
         }
     }
 
@@ -88,8 +90,6 @@ internal static partial class MusicPlayer
 
     /// The volume is Bloom's own only when it plays (the others have their own).
     public static bool CanVolume => !External;
-
-    private static TimeSpan Min(TimeSpan a, TimeSpan b) => b > TimeSpan.Zero && a > b ? b : a;
 
     public static int Volume
     {
@@ -156,6 +156,9 @@ internal static partial class MusicPlayer
 
     public static bool Watched => watchers > 0;
 
+    /// Another app's song changed by a press or its answer (OtherApps): the views are told now, not at the next half second.
+    public static void Announce() => Changed?.Invoke();
+
     private static void OnTick(object? sender, EventArgs e)
     {
         if (++ticks % 2 == 0) Ask();
@@ -169,26 +172,28 @@ internal static partial class MusicPlayer
     }
 
     /// The settings' way of playing changed (or the JRiver address, user or password): what the other way was playing
-    /// stops (another player's own music is left alone).
-    public static void ModeChanged()
+    /// stops (another player's own music is left alone). An import need not contact a player nobody is watching.
+    public static void ModeChanged(bool pollWhenHidden = true)
     {
         StopDirect();
         Note = null;
-        exHas = exPlaying = false;
-        exTitle = exArtist = "";
-        exPosition = exLength = TimeSpan.Zero;
-        jrAuthRead = false;
+        ex = null;
+        exPlaying = false;
+        playerVersion++;
+        CancelJriver();
+        jrAuth = null;
         OtherApps.Forget();
-        if (External) _ = Poll();
-        else if (Watched) _ = OtherApps.Poll();
+        if (Watched || pollWhenHidden && External) Ask();
         Changed?.Invoke();
     }
 
     /// JRiver's address, user or password changed in the settings: it is asked again with them.
     public static void JriverChanged()
     {
-        jrAuthRead = false;
+        jrAuth = null;
         if (Way != PlayerWays.Jriver) return;
+        playerVersion++;
+        CancelJriver();
         Note = null;
         _ = Poll();
     }
@@ -208,9 +213,7 @@ internal static partial class MusicPlayer
         Note = null;
         if (External)
         {
-            exTitle = t.Title;
-            exArtist = t.Artist;
-            _ = Run(PlayerOp.Play, AudioFiles.Resolve(t.Path));
+            _ = Run(PlayerOp.Play, t);
             return;
         }
         failedRun = 0;
@@ -231,7 +234,7 @@ internal static partial class MusicPlayer
         Note = null;
         if (External)
         {
-            _ = Run(PlayerOp.Add, AudioFiles.Resolve(t.Path));
+            _ = Run(PlayerOp.Add, t);
             return;
         }
         Queue.Add(t);
@@ -269,7 +272,7 @@ internal static partial class MusicPlayer
     public static bool OpenPlaylist(string path, bool add = false)
     {
         string why;
-        if (External) why = Tr("재생목록은 직접 재생에서만 열 수 있습니다 — 설정 > 도구 > 미니 플레이어", "Playlists can only be opened in Direct Playback mode — Settings > Tools > Mini Player");
+        if (External) why = Tr("재생목록은 직접 재생에서만 열 수 있습니다 (설정 > 도구 > 미니 플레이어)", "Playlists can only be opened in Direct Playback mode (Settings > Tools > Mini Player)");
         else if (Playlists.Read(path) is not { Count: > 0 } tracks) why = Tr("재생할 곡이 없는 재생목록", "Playlist has no playable tracks");
         else
         {

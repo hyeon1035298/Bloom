@@ -84,6 +84,9 @@ internal sealed class ApiMcp : IDisposable
     /// error.
     public async Task<List<string>> PrepareAsync(IReadOnlyList<McpServerDef> defs, IEnumerable<string> reserved, CancellationToken stop, CancellationToken turnLife = default)
     {
+        // A file can repeat a name with different arguments. As in McpCatalog.Find, the first
+        // definition owns the key: starting both would leave one client outside the running list.
+        if (defs.Count > 1) defs = defs.DistinctBy(d => d.Key).ToList();
         var notes = new List<string>();
         List<McpServerDef> due;
         int at;
@@ -95,7 +98,7 @@ internal sealed class ApiMcp : IDisposable
             if (turnLife.IsCancellationRequested) return notes; // 권한 switched MCP off since the message was sent
             at = generation;
             closed = closing.Token;
-            var wanted = defs.GroupBy(d => d.Key).ToDictionary(g => g.Key, g => g.First().ConfigHash);
+            var wanted = defs.ToDictionary(d => d.Key, d => d.ConfigHash);
             foreach (string key in running.Keys.ToList())
                 if (!wanted.TryGetValue(key, out string? hash) || hash != running[key].Hash)
                 {
@@ -116,7 +119,7 @@ internal sealed class ApiMcp : IDisposable
             {
                 if (client is null || tools is null)
                 {
-                    if (!cancel.IsCancellationRequested && failed.GetValueOrDefault(def.Key) != def.ConfigHash)
+                    if (generation == at && !cancel.IsCancellationRequested && failed.GetValueOrDefault(def.Key) != def.ConfigHash)
                     {
                         failed[def.Key] = def.ConfigHash;
                         notes.Add(error is { Refused: true }
@@ -133,10 +136,9 @@ internal sealed class ApiMcp : IDisposable
         foreach (var c in late) c.Dispose();
         stop.ThrowIfCancellationRequested();
         if (closed.IsCancellationRequested || turnLife.IsCancellationRequested) return notes; // Close, or 권한, ended it all
-        int total = Offer(defs, reserved);
-        if (total > MaxTools && total != toldLeftOut)
+        int total = Offer(defs, reserved, at);
+        if (total > MaxTools)
         {
-            toldLeftOut = total;
             int left = total - MaxTools;
             notes.Add(Tr($"MCP 도구가 총 {total}개로 많아 {MaxTools}개만 활성화하고 {left}개는 제외했습니다. 자주 쓰지 않는 서버를 끄면 모두 제공됩니다.",
                 $"Too many MCP tools ({total} total); enabled {MaxTools} and skipped {left}. Turn off unused servers to include all tools."));
@@ -165,30 +167,40 @@ internal sealed class ApiMcp : IDisposable
     }
 
     /// The functions for the running servers, in `defs` order, a tool of each in turn up to MaxTools. → how many tools
-    /// the servers have in all.
-    private int Offer(IReadOnlyList<McpServerDef> defs, IEnumerable<string> reserved)
+    /// the servers have in all when there is a new count to report.
+    private int Offer(IReadOnlyList<McpServerDef> defs, IEnumerable<string> reserved, int at)
     {
+        List<(McpServerDef Def, Entry Entry)> lists;
         lock (gate)
         {
-            var taken = new HashSet<string>(reserved, StringComparer.OrdinalIgnoreCase);
-            var made = new Dictionary<string, Route>();
-            var tools = new List<ApiTool>();
-            var lists = defs.Where(d => running.ContainsKey(d.Key)).Select(d => (Def: d, Entry: running[d.Key])).ToList();
-            int total = lists.Sum(l => l.Entry.Tools.Count);
-            for (int i = 0; tools.Count < MaxTools && lists.Any(l => i < l.Entry.Tools.Count); i++)
-                foreach (var (def, entry) in lists)
-                {
-                    if (i >= entry.Tools.Count || tools.Count >= MaxTools) continue;
-                    var t = entry.Tools[i];
-                    string name = McpNames.Function(def.Name, t.Name, taken);
-                    made[name] = new Route(entry.Client, def.Name, t.Name, McpNames.ApprovalKey(entry.Identity, t.Name), entry.Secrets);
-                    // what the server wrote of itself, with its secrets out, before any provider reads it
-                    string about = McpSecrets.Redact($"{t.Description} (MCP server {def.Name}, its tool {t.Name}.)".Trim(), entry.Secrets);
-                    tools.Add(new ApiTool(name, about.Length > MaxDescription ? about[..MaxDescription] + "…" : about, Schema(t.Schema, entry.Secrets)));
-                }
+            if (generation != at) return 0;
+            lists = defs.Where(d => running.ContainsKey(d.Key)).Select(d => (d, running[d.Key])).ToList();
+        }
+        // The stop button takes the same lock. It must not wait for every tool's JSON to be read and redacted.
+        var taken = new HashSet<string>(reserved, StringComparer.OrdinalIgnoreCase);
+        var made = new Dictionary<string, Route>();
+        var tools = new List<ApiTool>();
+        int total = lists.Sum(l => l.Entry.Tools.Count);
+        for (int i = 0; tools.Count < MaxTools && lists.Any(l => i < l.Entry.Tools.Count); i++)
+            foreach (var (def, entry) in lists)
+            {
+                if (i >= entry.Tools.Count || tools.Count >= MaxTools) continue;
+                var t = entry.Tools[i];
+                string name = McpNames.Function(def.Name, t.Name, taken);
+                made[name] = new Route(entry.Client, def.Name, t.Name, McpNames.ApprovalKey(entry.Identity, t.Name), entry.Secrets);
+                // what the server wrote of itself, with its secrets out, before any provider reads it
+                string about = McpSecrets.Redact($"{t.Description} (MCP server {def.Name}, its tool {t.Name}.)".Trim(), entry.Secrets);
+                tools.Add(new ApiTool(name, about.Length > MaxDescription ? about[..MaxDescription] + "…" : about, Schema(t.Schema, entry.Secrets)));
+            }
+        var secrets = lists.SelectMany(l => l.Entry.Secrets).Distinct().ToList();
+        lock (gate)
+        {
+            if (generation != at) return 0;
             routes = made;
             offered = tools;
-            Secrets = lists.SelectMany(l => l.Entry.Secrets).Distinct().ToList();
+            Secrets = secrets;
+            if (total <= MaxTools || total == toldLeftOut) return 0;
+            toldLeftOut = total;
             return total;
         }
     }
@@ -250,7 +262,11 @@ internal sealed class ApiMcp : IDisposable
     /// Every server ends, on a worker thread (each may take a moment), and a start under way is cancelled. The next
     /// PrepareAsync starts them again; a server that failed stays left out for the conversation (a stop doesn't undo
     /// that), unless `forgetFailed` (the MCP settings changed).
-    public void Close(bool forgetFailed = false)
+    public void Close(bool forgetFailed = false) => Detach(forgetFailed).Invoke();
+
+    /// Take the servers out of use now. Only their shutdown goes to the worker: by the time it runs
+    /// another turn may already have started a new set, even under the very same names.
+    public Action Detach(bool forgetFailed = false)
     {
         List<McpClient> all;
         CancellationTokenSource old;
@@ -267,8 +283,11 @@ internal sealed class ApiMcp : IDisposable
             Secrets = [];
             toldLeftOut = 0;
         }
-        old.Cancel();
-        foreach (var c in all) c.Dispose();
+        return () =>
+        {
+            old.Cancel();
+            foreach (var c in all) c.Dispose();
+        };
     }
 
     public void Dispose() => Close();

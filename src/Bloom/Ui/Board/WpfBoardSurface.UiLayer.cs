@@ -14,9 +14,6 @@ namespace Bloom.Ui.Board;
 /// the wheel while a live card has focus, and the picture drawn for a hosted card that is not live.
 internal sealed partial class WpfBoardSurface
 {
-    /// BoardCardPainter's corner radius and smallest drawn side: the live content is cut to the same shape.
-    private const double UiCardRadius = 10, UiMinCardSide = 40;
-
     /// Picture scales are powers of two in this range (pixels per board unit), so a zoom drift does not redraw them.
     private const double UiPictureScaleMin = 0.25, UiPictureScaleMax = 4;
 
@@ -28,7 +25,7 @@ internal sealed partial class WpfBoardSurface
     /// The live card bodies over the card layer; whoever owns a card's content hosts it here.
     public BoardUiLayer UiLayer => uiLayer;
 
-    /// A key or mouse event came from a live card's controls (its source is in the layer): the board's one-key shortcuts,
+    /// A key or mouse event came from a live card's controls (in the layer or in chat): the board's one-key shortcuts,
     /// Delete and Ctrl+Z leave such keys to them.
     public bool IsFromLiveCard(object? source) => InUiLayer(source as DependencyObject);
 
@@ -144,21 +141,23 @@ internal sealed partial class WpfBoardSurface
     }
 
     /// One hosted card: its body below the header, turned about the card's middle, cut to the card's rounded shape minus
-    /// every card above it in Z that is not being dragged.
+    /// every card above it in Z that is not being dragged, each in its own shape and with the marks across its edge.
     private void PlaceUi(BoardItem item, int index)
     {
-        double header = cardPainter.HeaderHeight;
-        Rect card = PaintedCard(item);
-        var body = new Rect(card.X, card.Y + header, card.Width, Math.Max(0, card.Height - header));
+        var doc = state.Doc;
+        Rect card = BoardCardFace.Card(item), body = BoardCardFace.Body(item, doc);
+        double header = body.Y - card.Y;
         var key = new List<double> { body.X, body.Y, body.Width, body.Height, item.Rotation };
-        var covers = new List<BoardItem>();
+        var covers = new List<(BoardItem Item, CornerRadius Corners, Rect? Marks)>();
         Rect reach = ItemCullBounds(item);
         for (int j = index + 1; j < liveItems.Count; j++)
         {
             var other = liveItems[j];
             if (IsInDrag(other.Id) || !reach.IntersectsWith(ItemCullBounds(other))) continue;
-            covers.Add(other);
-            key.AddRange([other.X, other.Y, other.W, other.H, other.Rotation]);
+            var corners = BoardCardFace.Corners(other, doc);
+            var marks = BoardEdgeMarks.Bounds(other, doc);
+            covers.Add((other, corners, marks));
+            key.AddRange([other.X, other.Y, other.W, other.H, other.Rotation, corners.TopLeft, marks?.Width ?? 0]);
         }
         double[] place = [.. key];
         if (uiPlaces.TryGetValue(item.Id, out var last) && last.AsSpan().SequenceEqual(place)) return;
@@ -170,18 +169,22 @@ internal sealed partial class WpfBoardSurface
         toBody.RotateAt(-item.Rotation, middle.X, middle.Y);
         toBody.Translate(-body.X, -body.Y);
         Geometry clip = Geometry.Combine(
-            new RectangleGeometry(new Rect(0, -header, card.Width, card.Height), UiCardRadius, UiCardRadius),
+            BoardCardFace.Shape(new Rect(0, -header, card.Width, card.Height), BoardCardFace.Corners(item, doc)),
             new RectangleGeometry(new Rect(body.Size)),
             GeometryCombineMode.Intersect,
             null);
-        foreach (var other in covers)
+        foreach (var (other, corners, marks) in covers)
         {
-            Rect r = PaintedCard(other);
+            Rect r = BoardCardFace.Card(other);
             var m = Matrix.Identity;
             m.RotateAt(other.Rotation, r.X + (r.Width * 0.5), r.Y + (r.Height * 0.5));
             m.Append(toBody);
-            var shape = new RectangleGeometry(r, UiCardRadius, UiCardRadius) { Transform = new MatrixTransform(m) };
+            var there = new MatrixTransform(m);
+            var shape = BoardCardFace.Shape(r, corners).Clone();
+            shape.Transform = there;
             clip = Geometry.Combine(clip, shape, GeometryCombineMode.Exclude, null);
+            if (marks is { } edge)
+                clip = Geometry.Combine(clip, new RectangleGeometry(edge, BoardPaintKit.PillRadius, BoardPaintKit.PillRadius) { Transform = there }, GeometryCombineMode.Exclude, null);
         }
         clip.Freeze();
         uiLayer.Place(item.Id, body, item.Rotation, new Point(middle.X - body.X, middle.Y - body.Y), clip);
@@ -195,14 +198,12 @@ internal sealed partial class WpfBoardSurface
         if (uiLayer.Count == 0 || !uiLayer.IsHosted(item.Id)) return;
         bool reshaped = ReferenceEquals(item, ghost);
         if (!always && !reshaped && uiLayer.IsLive(item.Id)) return;
-        double header = cardPainter.HeaderHeight;
-        Rect card = PaintedCard(item);
-        var body = new Rect(card.X, card.Y + header, card.Width, card.Height - header);
+        Rect card = BoardCardFace.Card(item), body = BoardCardFace.Body(item, state.Doc);
         if (body.Height < 1) return;
         if (uiLayer.PictureFor(item.Id, body.Size, PictureScale(pixelsPerUnit), anySize: reshaped) is not { } picture) return;
         bool rotated = item.Rotation % 360 != 0;
         if (rotated) dc.PushTransform(new RotateTransform(item.Rotation, card.X + (card.Width * 0.5), card.Y + (card.Height * 0.5)));
-        dc.PushClip(new RectangleGeometry(Rect.Inflate(card, -px, -px), UiCardRadius, UiCardRadius));
+        dc.PushClip(new RectangleGeometry(Rect.Inflate(card, -px, -px), BoardCardFace.Radius, BoardCardFace.Radius));
         dc.PushClip(new RectangleGeometry(body));
         dc.DrawImage(picture, new Rect(body.X, body.Y, picture.Width, picture.Height));
         dc.Pop();
@@ -213,13 +214,11 @@ internal sealed partial class WpfBoardSurface
     private static double PictureScale(double pixelsPerUnit) =>
         Math.Pow(2, Math.Ceiling(Math.Log2(Math.Clamp(pixelsPerUnit, UiPictureScaleMin, UiPictureScaleMax))));
 
-    private static Rect PaintedCard(BoardItem item) => new(item.X, item.Y, Math.Max(UiMinCardSide, item.W), Math.Max(UiMinCardSide, item.H));
-
     private bool InUiLayer(DependencyObject? node)
     {
         while (node is not null)
         {
-            if (ReferenceEquals(node, uiLayer)) return true;
+            if (node is LiveCardView || ReferenceEquals(node, uiLayer)) return true;
             if (ReferenceEquals(node, this)) return false;
             node = node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
         }

@@ -50,6 +50,8 @@ internal sealed class BoardHostProcess : IAsyncDisposable
     private readonly object gate = new();
     private readonly object announceGate = new();
     private readonly CancellationTokenSource stopCts = new(); // canceled by DisposeAsync: a start still on its way gives up
+    private readonly TaskCompletionSource<bool> startup = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private byte[]? key;
     private WaitingRoom? room;
     private BoardHostBridge? bridge;
@@ -89,6 +91,8 @@ internal sealed class BoardHostProcess : IAsyncDisposable
 
     public bool IsLive => State == BoardShareState.Live;
 
+    public bool RouteRemovalUnconfirmed { get; private set; }
+
     /// The view link, key in its fragment: to copy for the user, never to log (ShareLink.ForLog).
     public ShareLink? ViewLink { get; private set; }
 
@@ -116,10 +120,12 @@ internal sealed class BoardHostProcess : IAsyncDisposable
             if (stopRequested) throw new ObjectDisposedException(nameof(BoardHostProcess), "The share was stopped before it started.");
             state = BoardShareState.Starting;
         }
-        Announce(BoardShareState.Starting, null);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, stopCts.Token);
+        bool live = false;
         try
         {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, stopCts.Token);
+            Announce(BoardShareState.Starting, null);
+            linked.Token.ThrowIfCancellationRequested();
             key = BoardCrypto.NewKey();
             string viewToken = BoardCrypto.NewToken();
             string? editToken = options.AllowEdit ? BoardCrypto.NewToken() : null;
@@ -133,6 +139,7 @@ internal sealed class BoardHostProcess : IAsyncDisposable
             transport = options.TransportOverride ?? BoardShareTransports.Create(options.Transport);
             linked.Token.ThrowIfCancellationRequested();
             Uri reached = await transport.StartAsync(server.Port, linked.Token).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
             string origin = reached.GetLeftPart(UriPartial.Authority);
             ViewLink = ShareLink.Create(origin, BoardId, viewToken, key);
             EditLink = editToken is null ? null : ShareLink.Create(origin, BoardId, editToken, key);
@@ -145,15 +152,29 @@ internal sealed class BoardHostProcess : IAsyncDisposable
             }
             log("[board] share live: " + ShareLink.ForLog(ViewLink.Web) + (EditLink is null ? "" : " · edit " + ShareLink.ForLog(EditLink.Web)));
             Announce(BoardShareState.Live, null);
+            live = true;
         }
         catch (Exception e)
         {
-            bool stopped;
-            lock (gate) stopped = stopRequested;
-            if (!stopped) log("[board] share did not start: " + e.GetType().Name);
             await ShutdownAsync().ConfigureAwait(false);
-            if (!stopped) SetState(BoardShareState.Failed, Tr("보드 공유를 시작하지 못했습니다.", "Could not start sharing the board."));
+            bool cancelled = ct.IsCancellationRequested;
+            lock (gate)
+            {
+                if (stopRequested) throw;
+                state = cancelled ? BoardShareState.Stopped : BoardShareState.Failed;
+            }
+            if (cancelled)
+            {
+                Announce(BoardShareState.Stopped, null);
+                throw;
+            }
+            log("[board] share did not start: " + e.GetType().Name);
+            Announce(BoardShareState.Failed, Tr("보드 공유를 시작하지 못했습니다.", "Could not start sharing the board."));
             throw;
+        }
+        finally
+        {
+            startup.SetResult(live);
         }
     }
 
@@ -198,31 +219,50 @@ internal sealed class BoardHostProcess : IAsyncDisposable
     }
 
     /// Stops the share (once): everyone is let go, the transport comes down. A start still on its way is canceled.
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         lock (gate)
         {
-            if (stopRequested) return;
+            if (stopRequested) return new ValueTask(stopped.Task);
             stopRequested = true;
-            if (state is BoardShareState.Stopped or BoardShareState.Failed) return; // never started, or its start cleaned up
+            if (state is BoardShareState.Stopped or BoardShareState.Failed)
+            {
+                stopCts.Dispose();
+                stopped.SetResult();
+                return ValueTask.CompletedTask;
+            }
             state = BoardShareState.Stopping;
         }
-        Announce(BoardShareState.Stopping, null);
-        try
-        {
-            await stopCts.CancelAsync().ConfigureAwait(false);
-        }
-        catch (AggregateException e)
-        {
-            Log.Error("board share stop", e.GetBaseException());
-        }
-        await ShutdownAsync().ConfigureAwait(false);
-        log("[board] share stopped");
-        SetState(BoardShareState.Stopped, null);
+        return StopAsync();
     }
 
-    /// Takes down what is up; safe to call again (a start canceled by DisposeAsync and DisposeAsync both call it), each
-    /// part taken by one caller only.
+    private async ValueTask StopAsync()
+    {
+        try
+        {
+            Announce(BoardShareState.Stopping, null);
+            try
+            {
+                await stopCts.CancelAsync().ConfigureAwait(false);
+            }
+            catch (AggregateException e)
+            {
+                Log.Error("board share stop", e.GetBaseException());
+            }
+            // A transport can acquire its route even after cancellation. Let StartAsync finish,
+            // including its own cleanup on failure, before giving the board back.
+            if (await startup.Task.ConfigureAwait(false)) await ShutdownAsync().ConfigureAwait(false);
+            if (!RouteRemovalUnconfirmed) log("[board] share stopped");
+            SetState(BoardShareState.Stopped, null);
+        }
+        finally
+        {
+            stopCts.Dispose();
+            stopped.SetResult();
+        }
+    }
+
+    /// The failing start or the stop of a live share takes down everything it owns.
     private async Task ShutdownAsync()
     {
         if (room is { } r)
@@ -243,12 +283,17 @@ internal sealed class BoardHostProcess : IAsyncDisposable
             if (Interlocked.Exchange(ref transport, null) is { } t)
             {
                 using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                await t.StopAsync(limit.Token).ConfigureAwait(false);
-                await t.DisposeAsync().ConfigureAwait(false);
+                await using (t.ConfigureAwait(false))
+                    await t.StopAsync(limit.Token).ConfigureAwait(false);
             }
         }
         catch (Exception e)
         {
+            if (options.Transport == BoardShareTransport.TailscaleServe)
+            {
+                RouteRemovalUnconfirmed = true;
+                log("[board] Tailscale Serve off unconfirmed; the HTTPS route may still be active");
+            }
             Log.Error("board share transport", e);
         }
         bridge?.ClearUploads();
@@ -274,7 +319,10 @@ internal sealed class BoardHostProcess : IAsyncDisposable
         lock (announceGate)
         {
             if (State != next) return;
-            manager.RaiseShareStatus(new BoardShareStatus(BoardId, next, PublicOrigin?.GetLeftPart(UriPartial.Authority), error));
+            manager.RaiseShareStatus(new BoardShareStatus(BoardId, next, PublicOrigin?.GetLeftPart(UriPartial.Authority), error)
+            {
+                RouteRemovalUnconfirmed = this.RouteRemovalUnconfirmed,
+            });
         }
     }
 

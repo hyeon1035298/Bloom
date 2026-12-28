@@ -15,7 +15,7 @@ internal sealed partial class Host
     public static void Ring(TimerEntry e)
     {
         Log.Write($"timer due: {e.Kind}");
-        new AlarmWindow(e, x => Timers.Add(x.Kind, x.Label, DateTime.Now.AddMinutes(5)), Settings.Current.TimerSound).Show();
+        new AlarmWindow(e, x => Timers.Snooze(x), Settings.Current.TimerSound).Show();
     }
 
     /// The colour picker: the frozen screen with a magnifier; the colour picked goes to the recent ones (and its HEX

@@ -13,15 +13,13 @@ namespace Bloom.Ui;
 /// circular corner of the same look would have); a radius of half the short side or more is a pill, its ends round.
 internal class SmoothBorder : Border, IStyled
 {
+    internal ButtonPress? PressLook { get; set; }
+
     /// A line drawn just inside the top edge (a button's light, a chosen segment's), clipped to the shape.
     public static readonly DependencyProperty TopLineProperty = DependencyProperty.Register(nameof(TopLine), typeof(Brush), typeof(SmoothBorder),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// A line drawn just inside the bottom edge (a key cap's shade), clipped to the shape.
-    public static readonly DependencyProperty BottomLineProperty = DependencyProperty.Register(nameof(BottomLine), typeof(Brush), typeof(SmoothBorder),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    /// A line drawn just outside the edge, 1 px wide, round the same corners (이슬's dark outer line round a menu).
+    /// A line drawn just outside the edge, 1 px wide, round the same corners (the dark line round a menu).
     /// Not part of the card: layout and hit-testing stay inside it.
     public static readonly DependencyProperty OuterLineProperty = DependencyProperty.Register(nameof(OuterLine), typeof(Brush), typeof(SmoothBorder),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -65,18 +63,13 @@ internal class SmoothBorder : Border, IStyled
     {
         if (role is not null) CornerRadius = role();
         look?.Invoke(this);
+        InvalidateVisual();
     }
 
     public Brush? TopLine
     {
         get => (Brush?)GetValue(TopLineProperty);
         set => SetValue(TopLineProperty, value);
-    }
-
-    public Brush? BottomLine
-    {
-        get => (Brush?)GetValue(BottomLineProperty);
-        set => SetValue(BottomLineProperty, value);
     }
 
     private Geometry? fill, stroke;
@@ -96,9 +89,9 @@ internal class SmoothBorder : Border, IStyled
     /// draws a soft shadow itself instead, rings around its shape fading out, which only a changed part redraws.
     public void Lift(double blur, double depth, double opacity)
     {
-        dew = null;
-        dewPicture = null;
-        dewDrawing = null;
+        layers = null;
+        shadow = null;
+        shadowDrawing = null;
         bool software = RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly || RenderCapability.Tier >> 16 == 0;
         if (software)
         {
@@ -109,49 +102,51 @@ internal class SmoothBorder : Border, IStyled
         else Effect = GpuShadow(blur, depth, opacity);
     }
 
-    // 이슬's shadow (LiftDew): its layers, the picture for the size and corner built, and the drawing it is drawn
+    // the soft shadow (LiftSoft): its layers, the picture for the size and corner built, and the drawing it is drawn
     // through (what the card has drawn holds that drawing, not the picture: emptied, it lets the picture go without the
-    // card being drawn again, which a closed popup never is)
-    private DewShadow[]? dew;
-    private (BitmapSource Picture, double Reach)? dewPicture;
-    private (Size Size, double Radius) dewFor;
-    private DrawingGroup? dewDrawing;
+    // card being drawn again, which a closed popup never is); `clear`: the card is seen through, so none of it lies under it
+    private SoftShadow[]? layers;
+    private bool clear;
+    private Geometry? around; // all but the card, for a clear one's shadow
+    private (BitmapSource Picture, double Reach)? shadow;
+    private (Size Size, double Radius) shadowFor;
+    private DrawingGroup? shadowDrawing;
 
-    /// 이슬's long, soft, tinted shadow under a floating card (DewLook.Menu: a menu, the 더보기 panel), drawn from one
-    /// picture made for the card's size (ShadowPicture), with the GPU or without: the frame's shadow is longer than
-    /// Lift's rings can draw without bands, and coloured.
-    public void LiftDew(DewShadow[] shadows)
+    /// The long, soft, tinted shadow under a floating card (GlassLook.Menu: a menu, the 더보기 panel), drawn from one
+    /// picture made for the card's size (ShadowPicture), with the GPU or without: it is longer than Lift's rings can
+    /// draw without bands, and coloured. `seenThrough`: only round the card, whose own fill does not hide it.
+    public void LiftSoft(SoftShadow[] shadows, bool seenThrough = false)
     {
+        if (!ReferenceEquals(layers, shadows)) (shadow, around) = (null, null);
+        (layers, clear) = (shadows, seenThrough);
         Effect = null;
         soft = null;
         rings = null;
-        if (!ReferenceEquals(dew, shadows)) dewPicture = null;
-        dew = shadows;
-        IsVisibleChanged -= DewShown; // once, however often the look is given again
-        IsVisibleChanged += DewShown;
+        IsVisibleChanged -= OnShown; // once, however often the look is given again
+        IsVisibleChanged += OnShown;
         InvalidateVisual();
     }
 
     /// Off screen (its popup closed, its panel or window hidden) a card lets go of its picture, so a closed menu holds
     /// none (ShadowPicture keeps the few last used), and draws it again as it shows.
-    private void DewShown(object? sender, DependencyPropertyChangedEventArgs e)
+    private void OnShown(object? sender, DependencyPropertyChangedEventArgs e)
     {
-        if (dew is null) return;
+        if (layers is null) return;
         if (IsVisible)
         {
             InvalidateVisual();
             return;
         }
-        dewPicture = null;
-        dewDrawing?.Children.Clear();
+        shadow = null;
+        shadowDrawing?.Children.Clear();
     }
 
     /// Takes off the shadow Lift gave (a card set down after a drag).
     public void Unlift()
     {
-        dew = null;
-        dewPicture = null;
-        dewDrawing = null;
+        layers = null;
+        shadow = null;
+        shadowDrawing = null;
         soft = null;
         rings = null;
         Effect = null;
@@ -178,19 +173,19 @@ internal class SmoothBorder : Border, IStyled
 
     /// The drawn shadow is not part of the card: a click on it goes to whatever is under it (outside a popup: closes it).
     protected override HitTestResult? HitTestCore(PointHitTestParameters hit) =>
-        (soft is not null || dew is not null) && !new Rect(RenderSize).Contains(hit.HitPoint) ? null : base.HitTestCore(hit);
+        (soft is not null || layers is not null) && !new Rect(RenderSize).Contains(hit.HitPoint) ? null : base.HitTestCore(hit);
 
-    /// 이슬's shadow is drawn outside the card's box, and a card under a scale gets a clip to that box whenever the
+    /// The soft shadow is drawn outside the card's box, and a card under a scale gets a clip to that box whenever the
     /// scaled size rounds to less than it asked for (at 150% a menu's shadow was gone but for the corners): no such
     /// clip on a card with that shadow, whose content is laid out to fit it anyway.
-    protected override Geometry? GetLayoutClip(Size layoutSlotSize) => dew is not null ? null : base.GetLayoutClip(layoutSlotSize);
+    protected override Geometry? GetLayoutClip(Size layoutSlotSize) => layers is not null ? null : base.GetLayoutClip(layoutSlotSize);
 
     protected override void OnRender(DrawingContext dc)
     {
         var size = new Size(ActualWidth, ActualHeight);
         if (size.Width <= 0 || size.Height <= 0) return;
         var cr = CornerRadius;
-        if (cr.TopLeft + cr.TopRight + cr.BottomRight + cr.BottomLeft <= 0 && TopLine is null && BottomLine is null && soft is null && dew is null && OuterLine is null)
+        if (cr.TopLeft + cr.TopRight + cr.BottomRight + cr.BottomLeft <= 0 && TopLine is null && soft is null && layers is null && OuterLine is null && PressLook is null)
         {
             base.OnRender(dc);
             return;
@@ -204,30 +199,47 @@ internal class SmoothBorder : Border, IStyled
             builtRadius = CornerRadius;
             builtThickness = t;
             rings = null;
+            around = null;
+        }
+        var scale = PressLook?.Scale;
+        if (scale is not null)
+        {
+            dc.DrawGeometry(Brushes.Transparent, null, fill); // the press never shrinks its own hit target
+            dc.PushTransform(scale);
         }
         if (soft is { } s) DrawSoftShadow(dc, size, s);
-        if (dew is { } layers)
+        if (layers is not null)
         {
-            if (dewPicture is null || dewFor != (size, CornerRadius.TopLeft))
+            if (shadow is null || shadowFor != (size, CornerRadius.TopLeft))
             {
-                dewPicture = ShadowPicture.For(size, CornerRadius.TopLeft, layers);
-                dewFor = (size, CornerRadius.TopLeft);
+                shadow = ShadowPicture.For(size, CornerRadius.TopLeft, layers);
+                shadowFor = (size, CornerRadius.TopLeft);
             }
-            var (picture, reach) = dewPicture.Value;
-            dewDrawing ??= new DrawingGroup();
-            using (var shadow = dewDrawing.Open()) shadow.DrawImage(picture, new Rect(-reach, -reach, picture.PixelWidth, picture.PixelHeight));
-            dc.DrawDrawing(dewDrawing);
+            var (picture, reach) = shadow.Value;
+            var over = new Rect(-reach, -reach, picture.PixelWidth, picture.PixelHeight);
+            shadowDrawing ??= new DrawingGroup();
+            using (var under = shadowDrawing.Open()) under.DrawImage(picture, over);
+            if (clear) dc.PushClip(around ??= Without(over, fill));
+            dc.DrawDrawing(shadowDrawing);
+            if (clear) dc.Pop();
         }
         if (OuterLine is { } outer) dc.DrawGeometry(null, OuterPen(outer), OuterPath(size, CornerRadius));
-        if (Background is { } bg) dc.DrawGeometry(bg, null, fill);
-        if (TopLine is not null || BottomLine is not null)
+        if ((PressLook?.Face ?? Background) is { } bg) dc.DrawGeometry(bg, null, fill);
+        if (TopLine is { } top)
         {
             dc.PushClip(fill);
-            if (TopLine is { } top) dc.DrawRectangle(top, null, new Rect(0, 0, size.Width, 1));
-            if (BottomLine is { } bottom) dc.DrawRectangle(bottom, null, new Rect(0, size.Height - 1, size.Width, 1));
+            dc.DrawRectangle(top, null, new Rect(0, 0, size.Width, 1));
             dc.Pop();
         }
         if (stroke is not null && BorderBrush is { } line) dc.DrawGeometry(null, LinePen(line, t), stroke);
+        if (scale is not null) dc.Pop();
+    }
+
+    private static CombinedGeometry Without(Rect whole, Geometry shape)
+    {
+        var left = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(whole), shape);
+        left.Freeze();
+        return left;
     }
 
     // the border's line, kept between renders (a row lit under the pointer, a card that grows): made again only for
@@ -375,7 +387,7 @@ internal class SmoothBorder : Border, IStyled
     private const double Far = 2 * Mid - 1; // the second: on the edge, on the tangent through the middle
 
     /// How far along each edge a corner reaches: the superellipse's box, or a pill's half height.
-    private static double Reach(double radius, double w, double h)
+    internal static double Reach(double radius, double w, double h)
     {
         if (radius <= 0) return 0;
         double max = Math.Min(w, h) / 2;

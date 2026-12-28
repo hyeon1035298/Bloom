@@ -71,6 +71,10 @@ internal sealed class Hlc
         return (totalMs << 16) | (uint)(c & 0xFFFF);
     }
 
+    /// A Unix time in milliseconds as a board's file gives it; 0 for one no stamp could carry (a file from elsewhere may
+    /// hold any number, and a date cannot be made from every one).
+    public static long KnownMillis(long utcMs) => utcMs is >= 0 and <= MaxMillis ? utcMs : 0;
+
     /// The wall time a stamp carries, in Unix milliseconds.
     public static long Millis(long hlc) => hlc >> 16;
 

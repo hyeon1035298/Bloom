@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Bloom.Core;
 using Bloom.Lab;
 
 namespace Bloom.Ui;
@@ -26,7 +27,7 @@ internal sealed class TypeQaRunner
     private readonly LabSession session;
     private readonly Action<string> status;
 
-    /// 실험 채팅: each measuring and each AI call a step, each correction round under its 보정 mark.
+    /// 작업 기록: each measuring and each AI call a step, each correction round under its 보정 mark.
     private readonly LabChat chat;
     private TypeQaQuestions? questions;
 
@@ -69,13 +70,13 @@ internal sealed class TypeQaRunner
         return TypeQaSessionState.Answers(session).TryGetValue(TypeQaArgs.Made, out string? made) && q.Lettering.Contains(made, StringComparer.Ordinal);
     }
 
-    /// One correction round numbered `n` from the best round so far: `moves` given (a follow-up's), or asked of the AI.
-    /// Null when it was measured, else why it stopped.
-    public async Task<string?> Round(int n, IReadOnlyList<TypeQaMove>? moves, CancellationToken ct)
+    /// One correction round numbered `n` from the picture of round `start` (null: the best round so far): `moves` given (a
+    /// follow-up's, or what the user ticked), or asked of the AI. Null when it was measured, else why it stopped.
+    public async Task<string?> Round(int n, IReadOnlyList<TypeQaMove>? moves, CancellationToken ct, int? start = null)
     {
         var rounds = TypeQaSessionState.Rounds(session);
         if (rounds.Count == 0) return Tr("잰 결과가 없습니다", "Nothing measured yet");
-        var from = rounds[TypeQaSessionState.Best(rounds)];
+        var from = rounds.FirstOrDefault(r => r.Number == start) ?? rounds[TypeQaSessionState.Best(rounds)];
         string dir = TypeQaSessionState.RoundDir(session, n);
         chat.Mark(Tr($"보정 {n}", $"Correction {n}"));
         status(Tr($"보정 {n}, 글자를 나누는 중", $"Correction {n}, splitting glyphs"));
@@ -130,6 +131,40 @@ internal sealed class TypeQaRunner
     public async Task<TypeQaPieces?> Pieces(TypeQaRound result, CancellationToken ct) => await Corrects(ct)
         ? await TypeQaEngine.Pieces(TypeQaRun.Read(TypeQaRun.Done, "", "", Path.GetDirectoryName(result.Report)!), Path.Combine(TypeQaSessionState.RoundDir(session, result.Number), OwnPiecesDir), ct)
         : null;
+
+    /// The letters of a round's picture, for the screen: as they were cut before (for a follow-up, or for the correction
+    /// that moved them), else cut now. Null for a session that measures no single picture, or when they can't be cut.
+    public async Task<TypeQaPieces?> Letters(TypeQaRound round, CancellationToken ct)
+    {
+        if (TypeQaSessionState.Mode(session) != TypeQaMode.Glyphs) return null;
+        string own = Path.Combine(TypeQaSessionState.RoundDir(session, round.Number), OwnPiecesDir);
+        var cut = TypeQaSessionState.Rounds(session).Where(r => r.From == round.Number)
+            .Select(r => Path.Combine(TypeQaSessionState.RoundDir(session, r.Number), PiecesDir)).Prepend(own);
+        foreach (string file in cut.Select(d => Path.Combine(d, TypeQaPieces.FileName)).Where(File.Exists))
+            if (Read(file) is { } kept) return kept;
+        if (!TypeQaEngine.Installed) return null;
+        try
+        {
+            return await TypeQaEngine.Pieces(TypeQaRun.Read(TypeQaRun.Done, "", "", Path.GetDirectoryName(round.Report)!), own, ct);
+        }
+        catch (InvalidOperationException e)
+        {
+            Log.Error("type-qa letters", e);
+            return null;
+        }
+    }
+
+    private static TypeQaPieces? Read(string file)
+    {
+        try
+        {
+            return TypeQaPieces.Load(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return null; // cut again
+        }
+    }
 
     /// The user text the AI reads: the pieces (compact), the summary as the tool wrote it and, for a follow-up, the question.
     internal static string Prompt(TypeQaPieces? pieces, string summary, string? question)

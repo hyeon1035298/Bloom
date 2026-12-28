@@ -17,24 +17,34 @@
   --raised: #3F3F46; --raised-edge: rgba(250,250,250,.07);
   --line: rgba(250,250,250,.09); --line2: rgba(250,250,250,.15); --chip: rgba(250,250,250,.07); --well: rgba(250,250,250,.045);
   --text: #ECEDEE; --dim: #CDCDD5; --faint: #BDBDC7;
-  --accent: #FF7A9E; --accent-fill: #FF7A9E; --accent-ink: #18181B; --accent-soft: rgba(255,122,158,.14); --accent-text: #FF7A9E;
+  --accent: #E4E4E4; --accent-fill: #E4E4E4; --accent-ink: #18181B; --accent-soft: rgba(228,228,228,.14); --accent-text: #E4E4E4;
   --ok: #17C964; --warn: #F7B750; --danger: #E77578; --off: #FAFAFA; --ink: #18181B;
   --sh: rgba(4,4,8,.55); --sh2: rgba(4,4,8,.3);
-  --frame-bg: rgba(250,250,250,.022); --frame-line: rgba(250,250,250,.08);
-  --stamp-ok: #2BD37A; --stamp-fix: #F0716A; --stamp-ask: #F7B750; --stamp-info: #6CB6F0; --stamp-idea: #B9A6F5; --stamp-hold: #BDBDC7;
-  --peer: #6CB6F0; --peer-ink: #14202B; --host: #C9A7F2; --host-ink: #241833; --me: #FF7A9E; --me-ink: #18181B;
+   --peer: #6CB6F0; --peer-ink: #14202B; --host: #C9A7F2; --host-ink: #241833; --me: #E4E4E4; --me-ink: #18181B;
   --mark: #F0716A;
   --desk: radial-gradient(760px 300px at 16% 0%, rgba(86,104,196,.62), transparent 70%),
           radial-gradient(640px 300px at 68% 0%, rgba(52,150,152,.46), transparent 70%),
           radial-gradient(420px 760px at 0% 62%, rgba(124,92,178,.50), transparent 70%),
           radial-gradient(520px 620px at 100% 70%, rgba(176,84,140,.40), transparent 70%), #15151A;
-  --st-amber: #57471C; --st-amber-top: #65531F; --st-amber-ink: #F8E9B8;
-  --st-rose: #5A2A3A; --st-rose-top: #683244; --st-rose-ink: #F9D3DF;
-  --st-mint: #1F4D3A; --st-mint-top: #275A45; --st-mint-ink: #C9F1DD;
-  --st-sky: #1F4460; --st-sky-top: #27506F; --st-sky-ink: #CDE6F8;
-  --st-lavender: #3F3565; --st-lavender-top: #4A3F74; --st-lavender-ink: #E1D8FA;
-  --st-neutral: #3F3F46; --st-neutral-top: #4A4A52; --st-neutral-ink: #ECEDEE;
-  --r-card: 8px; --r-isle: 10px; --r-tools: 12px; --r-ctl: 7px; --r-seg: 8px; --r-segi: 6px; --r-chip: 6px; --r-bub: 10px;
+  /* What lies on the board, in the colours Bloom's own board paints with (BoardCanvasColors, BoardPaintKit, BoardCardHeader);
+     the measures are in 58-cardlook.js. */
+  --cd-bg: #212126; --cd-line: rgba(236,237,238,.11); --cd-line-over: rgba(236,237,238,.33);
+  --cd-text: #ECEDEE; --cd-dim: #CDCDD5; --cd-faint: #A6A6B2;
+  --cd-chip: #313136; --cd-tag: #3D3E42; --cd-track: #393A3E; --cd-box: #85858F; /* the text's colour over the card's, at 8, 14 and 12 %, and the faint one's at 75 % */
+  --cd-box-live: rgba(250,250,251,.25); /* an unticked box of a live card, where --cd-box is a document's */
+  --cd-ok: #17C964; --cd-warn: #E8A838; --cd-danger: #F46B70;
+  --cd-shadow: rgba(8,8,16,.204); --cd-sheet1: rgba(20,20,24,.204); --cd-sheet2: rgba(20,20,24,.149); --cd-sheet3: rgba(20,20,24,.094);
+  --cd-frame: rgba(250,250,251,.035); --cd-frame-line: rgba(250,250,251,.11); --cd-link: rgba(180,180,196,.533);
+  --cd-plate: rgba(20,20,24,.77); --cd-on-plate: #FAFAFA; --cd-peer: #1F6FB0; --cd-on-peer: #FAFAFA; /* over a picture, and who is writing: the same in either theme */
+  --cd-r: 12px; --cd-r-framed: 8px;
+  /* A note is paper, so it keeps its tint in either theme (BoardPaper): its ground, its lighter top, its words and their head. */
+  --st-amber: #E0BD66; --st-amber-top: #E2C16E; --st-amber-ink: #3A2D0C; --st-amber-head: #2C210A;
+  --st-rose: #F2A9B9; --st-rose-top: #F7B1C0; --st-rose-ink: #45232B; --st-rose-head: #361A21;
+  --st-mint: #8BD3B1; --st-mint-top: #94D9B8; --st-mint-ink: #113727; --st-mint-head: #0C2B1E;
+  --st-sky: #8EC9F3; --st-sky-top: #97CFF7; --st-sky-ink: #143246; --st-sky-head: #0E2736;
+  --st-lavender: #C6B5F3; --st-lavender-top: #CDBCF8; --st-lavender-ink: #322946; --st-lavender-head: #261F37;
+  --st-neutral: #C0C0C5; --st-neutral-top: #C7C7CB; --st-neutral-ink: #2F2F31; --st-neutral-head: #242425;
+  --r-isle: 10px; --r-tools: 12px; --r-ctl: 7px; --r-seg: 8px; --r-segi: 6px; --r-chip: 6px; --r-bub: 10px;
   --inv: 1;
 }
 html[data-theme="light"] {
@@ -43,23 +53,21 @@ html[data-theme="light"] {
   --raised: #FAFAFA; --raised-edge: rgba(17,17,17,.13);
   --line: rgba(17,17,17,.09); --line2: rgba(17,17,17,.15); --chip: rgba(17,17,17,.055); --well: rgba(17,17,17,.035);
   --text: #11181C; --dim: #3F3F46; --faint: #52525B;
-  --accent: #E04E78; --accent-fill: #C73A66; --accent-ink: #FAFAFA; --accent-soft: rgba(224,78,120,.12); --accent-text: #A82451;
+  --accent: #2E2E2E; --accent-fill: #2E2E2E; --accent-ink: #FAFAFA; --accent-soft: rgba(46,46,46,.1); --accent-text: #2E2E2E;
   --ok: #0E793C; --warn: #62420E; --danger: #B4232A;
   --sh: rgba(60,48,80,.24); --sh2: rgba(60,48,80,.12);
-  --frame-bg: rgba(17,17,17,.022); --frame-line: rgba(17,17,17,.09);
-  --stamp-ok: #0E793C; --stamp-fix: #B4232A; --stamp-ask: #7A4E0B; --stamp-info: #1F6FB0; --stamp-idea: #5B3FB5; --stamp-hold: #52525B;
-  --peer: #1F6FB0; --peer-ink: #FAFAFA; --host: #6D45B0; --host-ink: #FAFAFA; --me: #A82451; --me-ink: #FAFAFA;
+   --peer: #1F6FB0; --peer-ink: #FAFAFA; --host: #6D45B0; --host-ink: #FAFAFA; --me: #2E2E2E; --me-ink: #FAFAFA;
   --mark: #D8382F;
   --desk: radial-gradient(760px 300px at 16% 0%, rgba(150,170,246,.80), transparent 70%),
           radial-gradient(640px 300px at 68% 0%, rgba(140,214,212,.70), transparent 70%),
           radial-gradient(420px 760px at 0% 62%, rgba(196,170,240,.75), transparent 70%),
           radial-gradient(520px 620px at 100% 70%, rgba(244,170,204,.70), transparent 70%), #D9DCE6;
-  --st-amber: #F8E39B; --st-amber-top: #F3D983; --st-amber-ink: #3B2F0A;
-  --st-rose: #F9CFDB; --st-rose-top: #F4BFCE; --st-rose-ink: #4A1525;
-  --st-mint: #C5EBD6; --st-mint-top: #B3E2C8; --st-mint-ink: #0F3A26;
-  --st-sky: #C6E2F6; --st-sky-top: #B3D7F1; --st-sky-ink: #0F3350;
-  --st-lavender: #DDD3F7; --st-lavender-top: #CFC3F2; --st-lavender-ink: #2A1F52;
-  --st-neutral: #E4E4E7; --st-neutral-top: #D8D8DD; --st-neutral-ink: #27272A;
+  --cd-bg: #FAFAFB; --cd-line: rgba(24,24,27,.149); --cd-line-over: rgba(27,27,31,.33);
+  --cd-text: #1B1B1F; --cd-dim: #464652; --cd-faint: #646472;
+  --cd-chip: #E8E8E9; --cd-tag: #DBDBDC; --cd-track: #DFDFE1; --cd-box: #8A8A94; --cd-box-live: rgba(17,17,17,.25);
+  --cd-ok: #0E793C; --cd-warn: #9A5708; --cd-danger: #C62828;
+  --cd-shadow: rgba(8,8,16,.07); --cd-sheet1: rgba(20,20,24,.094); --cd-sheet2: rgba(20,20,24,.07); --cd-sheet3: rgba(20,20,24,.043);
+  --cd-frame: rgba(24,24,27,.039); --cd-frame-line: rgba(24,24,27,.125); --cd-link: rgba(88,88,104,.565);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -178,43 +186,125 @@ svg.layer { overflow: visible; width: 1px; height: 1px; pointer-events: none; }
 .stamppick button:hover { background: var(--chip); }
 .stamppick button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 
-/* frames and cards */
-.frame { position: absolute; border-radius: 14px; background: var(--frame-bg); box-shadow: inset 0 0 0 1px var(--frame-line); pointer-events: none; }
-.ftag { position: absolute; height: 18px; display: flex; align-items: center; gap: 7px; font-size: 12px; line-height: 18px; color: var(--dim); white-space: nowrap; pointer-events: none; }
-.ftag > i { width: 8px; height: 8px; border-radius: 3px; background: #F2B84B; flex: none; }
-.ftag span { color: var(--faint); }
-.card { position: absolute; background: var(--card); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line), 0 14px 30px -16px var(--sh), 0 3px 8px -3px var(--sh2); overflow: visible; }
+/* frames and cards: sizes in board units. --inv undoes the zoom, for the lines that stay as thin at any of them */
+.frame { position: absolute; border-radius: 12px; background: var(--cd-frame); box-shadow: inset 0 0 0 1px var(--cd-frame-line); pointer-events: none; }
+.frame.tinted { background: color-mix(in srgb, var(--tag) 8.6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tag) 44%, transparent); }
+.fstrip { position: absolute; left: 12px; bottom: 10px; height: 12px; border-radius: 6px; overflow: hidden; display: flex; }
+.fstrip i { flex: 1; }
+.ftag { position: absolute; height: 18px; display: flex; align-items: center; gap: 7px; font-size: 13.5px; line-height: 18px; color: var(--cd-dim); white-space: nowrap; pointer-events: none; }
+.ftag > i { width: 8px; height: 8px; margin-right: -1px; border-radius: 50%; flex: none; }
+.ftag b { font-weight: 600; }
+.ftag span { color: var(--cd-faint); }
+.card { --card: var(--cd-bg); --text: var(--cd-text); --dim: var(--cd-dim); --faint: var(--cd-faint); --chip: var(--cd-chip); --well: var(--cd-chip); --line: var(--cd-line); --ok: var(--cd-ok); --warn: var(--cd-warn); --danger: var(--cd-danger);
+  position: absolute; color: var(--text); background: var(--card); border-radius: var(--cd-r); box-shadow: 0 2px 0 1px var(--cd-shadow); overflow: visible; }
+.card:hover, .card.sel { box-shadow: 0 2px 0 1px var(--cd-shadow), 0 4px 0 4px var(--cd-shadow); }
+.card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; --edge: inset 0 0 0 calc(1px * var(--inv)) var(--line); box-shadow: var(--edge); }
+.card:hover { --line: var(--cd-line-over); }
+.card.sel::after { box-shadow: 0 0 0 calc(1.25px * var(--inv)) var(--accent), 0 0 0 calc(5.5px * var(--inv)) var(--accent-soft), var(--edge); }
+.card.drop::after { box-shadow: 0 0 0 2px var(--peer), 0 0 0 6px color-mix(in srgb, var(--peer) 22%, transparent), var(--edge); }
+.card.flash::after { animation: flash 1.4s ease-out 1; }
+@keyframes flash { 0%, 55% { box-shadow: 0 0 0 2px var(--accent), 0 0 0 9px color-mix(in srgb, var(--accent) 30%, transparent), var(--edge); } 100% { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 0 transparent, var(--edge); } }
 .card > .cin { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; display: flex; flex-direction: column; }
-.card.sel { box-shadow: 0 0 0 1.5px var(--accent), 0 14px 30px -16px var(--sh); }
-.card.drop { box-shadow: 0 0 0 2px var(--peer), 0 0 0 6px color-mix(in srgb, var(--peer) 22%, transparent), 0 14px 30px -16px var(--sh); }
-.card.flash { animation: flash 1.4s ease-out 1; }
-@keyframes flash { 0%, 55% { box-shadow: 0 0 0 2px var(--accent), 0 0 0 9px color-mix(in srgb, var(--accent) 30%, transparent), 0 14px 30px -16px var(--sh); } 100% { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 0 transparent, 0 14px 30px -16px var(--sh); } }
+.card.framed { border-radius: var(--cd-r-framed); }
 .hdl { position: absolute; width: 10px; height: 10px; border-radius: 3px; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--accent); right: -5px; bottom: -5px; cursor: nwse-resize; z-index: 2; }
-.art { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--well); }
-.art img, .art canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; -webkit-user-drag: none; user-select: none; }
-.art .ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: 11.5px; gap: 6px; text-align: center; padding: 8px; }
-.pal { display: flex; height: 26px; padding: 10px 12px 0; gap: 3px; flex: none; }
-.pal i { flex: 1; height: 14px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(24,24,27,.12); }
-.pal i:first-child { border-radius: 5px 2px 2px 5px; } .pal i:last-child { border-radius: 2px 5px 5px 2px; }
-.foot { height: 38px; padding: 0 10px 0 12px; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--dim); flex: none; white-space: nowrap; }
-.chipx { height: 22px; padding: 0 9px; border-radius: var(--r-chip); background: var(--chip); color: var(--dim); font-size: 11.5px; line-height: 16px; display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
-.chipx.line { background: transparent; box-shadow: inset 0 0 0 1px var(--line2); }
-.chipx.lease { background: color-mix(in srgb, var(--peer) 18%, transparent); color: var(--text); }
-.duo { display: flex; height: 22px; border-radius: var(--r-chip); background: var(--chip); font-size: 11.5px; line-height: 16px; color: var(--dim); flex: none; overflow: hidden; }
-.duo button { padding: 0 9px; display: grid; place-items: center; }
-.duo button + button { box-shadow: inset 1px 0 0 var(--line2); }
-.duo button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
-.sw { width: 26px; height: 14px; border-radius: 7px; background: var(--chip); box-shadow: inset 0 0 0 1px var(--line2); position: relative; flex: none; }
-.sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--faint); transition: transform .12s; }
-.sw[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
-.sw[aria-pressed="true"]::after { transform: translateX(12px); background: var(--accent); }
-.abchip { position: absolute; bottom: 8px; height: 20px; padding: 0 8px; border-radius: 10px; background: rgba(24,24,27,.78); color: #FAFAFA; font-size: 10.5px; line-height: 20px; font-weight: 600; letter-spacing: .2px; pointer-events: none; }
-.curtain { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #FAFAFA; box-shadow: 0 0 0 .5px rgba(24,24,27,.35), 0 0 10px rgba(24,24,27,.35); }
-.knob { position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #FAFAFA; color: #27272A; display: grid; place-items: center; box-shadow: 0 0 0 .5px rgba(24,24,27,.4), 0 4px 10px -2px rgba(24,24,27,.5); cursor: ew-resize; }
-.cpad { padding: 14px 16px 0; }
-.chead { display: flex; align-items: center; gap: 8px; height: 24px; flex: none; white-space: nowrap; }
+/* the title strip, and the same marks across the top edge of a card without one */
+.chead { position: relative; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px 0 36px; flex: none; white-space: nowrap; }
 .chead b { font-size: 13.5px; font-weight: 600; }
-.cdot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(24,24,27,.18); flex: none; }
+.cicon { position: absolute; left: 13.5px; top: 6px; width: 14px; height: 14px; display: flex; color: var(--dim); }
+.cpin { display: flex; flex: none; color: var(--dim); }
+.cpin svg { transform: rotate(45deg); }
+.cnote { flex: none; font-size: 12px; color: var(--faint); }
+.cnote.mono { color: var(--text); }
+.cedge { position: absolute; left: 12px; top: -16px; display: flex; gap: 4px; z-index: 1; pointer-events: none; } /* drawn only: a press there is on the board */
+.cedge .cpin { width: 22px; height: 20px; border-radius: 6px; align-items: center; justify-content: center; background: var(--cd-tag); color: var(--cd-text); }
+.cpill { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; background: var(--chip); color: var(--dim); font-size: 12px; line-height: 20px; flex: none; white-space: nowrap; }
+.cpill > i { width: 15px; flex: none; display: flex; }
+.cpill > .cpdot { width: 6px; height: 6px; margin: 0 8px 0 1px; border-radius: 50%; }
+.chead .cpill, .cedge .cpill { background: var(--cd-tag); color: var(--cd-text); }
+.chead .cpill.lease { background: var(--cd-peer); color: var(--cd-on-peer); }
+.cpill.over { background: var(--cd-plate); color: var(--cd-on-plate); }
+.cplate { position: absolute; display: flex; pointer-events: none; }
+.cempty { padding: 6px 14px; font-size: 13px; color: var(--faint); }
+/* pictures: always whole, never cropped */
+.art { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.art img, .art canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; -webkit-user-drag: none; user-select: none; }
+.art:has(> img[hidden]), .csides { background: var(--chip); }
+.art .ph { position: absolute; inset: 0; display: grid; place-items: center; background: var(--chip); color: var(--faint); font-size: 12px; gap: 6px; text-align: center; padding: 8px; }
+.cpal { display: flex; gap: 4px; padding: 5px 8px 6px; flex: none; }
+.cpal i { flex: 1; min-width: 0; border-radius: 4px; box-shadow: inset 0 0 0 calc(1px * var(--inv)) var(--line); }
+.csides > [data-role] { position: absolute; inset: 0; }
+.csides > [data-role="before"] { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.csides > [data-role="after"] { clip-path: inset(0 0 0 var(--split)); }
+.curtain { position: absolute; top: 0; bottom: 0; left: var(--split); width: calc(2px * var(--inv)); margin-left: calc(-1px * var(--inv)); background: #FAFAFA; box-shadow: 0 0 0 calc(1px * var(--inv)) rgba(20,20,24,.31); }
+.knob { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #FAFAFA; color: #141418; display: grid; place-items: center; box-shadow: 0 0 0 1px rgba(20,20,24,.38); cursor: ew-resize; transform: scale(var(--inv)); }
+/* colours: one band, its labels and a contrast pair */
+.cband { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 12px 12px; }
+.cband .strip { position: relative; flex: 1 1 0; min-height: 14px; }
+.cband .strip::after { content: ""; position: absolute; inset: 0; border-radius: 8px; box-shadow: inset 0 0 0 calc(1px * var(--inv)) var(--line); }
+.cband .step.seed::after { bottom: 8px; background: var(--on); opacity: 1; box-shadow: none; }
+.clabs { display: flex; height: 27px; padding-top: 4px; flex: none; }
+.clabs .steplab { font-size: 12px; line-height: 23px; color: var(--dim); white-space: nowrap; }
+.clabs .steplab.on { color: var(--text); }
+.cpair { display: flex; align-items: center; height: 24px; margin-top: 10px; flex: none; font-size: 12px; white-space: nowrap; }
+.cpair b { margin-right: 8px; font-weight: 600; white-space: pre; }
+.cpair > i { width: 16px; display: flex; flex: none; }
+.cpair > .num { color: var(--faint); }
+.csmp { width: 46px; height: 24px; margin-right: 8px; border-radius: 6px; display: grid; place-items: center; flex: none; font-size: 12.5px; font-weight: 700; box-shadow: inset 0 0 0 calc(1px * var(--inv)) var(--line); }
+.warnc { color: var(--warn); }
+/* a type specimen, a file */
+.spec { margin: 8px 12px 0; flex: none; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+.cfacts { margin-top: auto; padding: 0 12px 8px; display: flex; gap: 6px; }
+.pinrow { flex: 1; min-height: 0; display: flex; align-items: center; gap: 11px; padding: 0 12px; }
+.pinrow.tall { flex-direction: column; align-items: stretch; gap: 6px; padding-top: 4px; }
+.pthumb { position: relative; border-radius: 8px; flex: none; overflow: hidden; background: var(--chip); color: var(--faint); }
+.pthumb img { width: 100%; height: 100%; object-fit: contain; }
+.pthumb > i { position: absolute; left: 50%; top: 36%; display: flex; transform: translate(-50%, -50%); }
+.pthumb > b { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; font-size: 12px; line-height: 18px; font-weight: 600; text-align: center; background: var(--cd-plate); color: var(--cd-on-plate); }
+.pinfo { flex: 1; min-width: 0; height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.pinrow.tall .pinfo { flex: none; }
+.pinfo b { max-width: 100%; font-size: 13px; line-height: 20px; font-weight: 600; }
+/* a document: what is done of its list, then its words, set closer where they would not fit */
+.cdoc { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 14px 0; }
+.cdone { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 7px; height: 39px; flex: none; font-size: 13px; line-height: 20px; color: var(--dim); }
+.cdone > span.num { color: var(--faint); }
+.cdone > b { font-weight: 600; color: var(--text); }
+.cdone > .taskruler { flex: 0 0 100%; margin-top: 4px; }
+.taskruler svg { display: block; }
+.mdbody { flex: 1; min-height: 0; overflow: hidden; }
+.card .md { font-size: 13px; line-height: 18px; color: var(--dim); }
+.card .mdbody .md > * + * { margin-top: 5px; }
+.card .mdbody .md > :first-child:not(.tasks) { padding-top: 1px; }
+.card .mdbody .md > * + .tasks { margin-top: 2px; }
+.card .mdbody .md > .tasks + * { margin-top: 0; }
+.card .mdbody .md :is(h1, h2, h3) { font-size: 14px; line-height: 19px; letter-spacing: 0; color: var(--text); }
+.card .mdbody .md ul:not(.tasks) { list-style: none; padding-left: 0; }
+.card .mdbody .md ul:not(.tasks) li { position: relative; padding-left: 15px; }
+.card .mdbody .md ul:not(.tasks) li::before { content: ""; position: absolute; left: 3px; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.card .mdbody .md li + li { margin-top: 5px; }
+.card .mdbody .md .todo { min-height: 30px; margin: 0; gap: 10px; font-size: 14px; }
+.card .mdbody .md .todo > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .check { width: 18px; height: 18px; }
+.cdoc.close .mdbody .md .todo { min-height: 23px; font-size: 13px; }
+.cdoc.close .check { width: 15px; height: 15px; }
+.card .check, .oui .check { border-radius: 28%; box-shadow: inset 0 0 0 1.5px var(--cd-box); color: var(--accent-ink); }
+.card .check.done, .oui .check.done { background: var(--accent-fill); box-shadow: none; }
+.card .check svg, .oui .check svg { width: 68%; height: 68%; }
+.card .todo.done span, .ouichk[aria-checked="true"] span { color: var(--faint); text-decoration: line-through; }
+/* a note: a sheet of its colour, its shadow its own shape falling below it */
+.card.sticky { --line: transparent; background: linear-gradient(var(--s-top), var(--s-bg)); color: var(--s-ink); border-radius: 4px; box-shadow: 0 4.5px 0 -1.5px var(--cd-sheet1), 0 9px 0 -3px var(--cd-sheet2), 0 13.5px 0 -4.5px var(--cd-sheet3); }
+.card.sticky:hover, .card.sticky.sel { box-shadow: 0 6.3px 0 -1.5px var(--cd-sheet1), 0 12.6px 0 -3px var(--cd-sheet2), 0 18.9px 0 -4.5px var(--cd-sheet3); }
+.sticky > .cin { padding: 13px 14px; }
+.sticky b { margin-bottom: 6px; font-size: 15px; line-height: 21px; font-weight: 600; white-space: pre; color: var(--s-head); flex: none; }
+.sticky p { font-size: 14px; line-height: 21px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--rows); flex: none; }
+.sticky p.none { color: color-mix(in srgb, var(--s-ink) 80%, var(--s-bg)); }
+/* the AI's work: how it goes, what it said, what it made */
+.cai { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 14px 10px; }
+.cstate { display: flex; align-items: center; gap: 8px; height: 18px; margin-bottom: 8px; flex: none; }
+.cstate i { width: 14px; height: 14px; border-radius: 50%; flex: none; background: radial-gradient(circle, var(--dot) 3.7px, color-mix(in srgb, var(--dot) 22%, transparent) 4.3px); }
+.cstate b { font-size: 13px; font-weight: 600; }
+.csum { flex: 1; min-height: 0; overflow: hidden; font-size: 13px; line-height: 19px; color: var(--dim); word-break: keep-all; }
+/* what cards share with the page's panels */
+.chipx { height: 22px; padding: 0 9px; border-radius: var(--r-chip); background: var(--chip); color: var(--dim); font-size: 11.5px; line-height: 16px; display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
 .strip { display: flex; flex: none; }
 .step { flex: 1; position: relative; min-width: 0; }
 .step:first-child { border-radius: var(--sr, 8px) 0 0 var(--sr, 8px); } .step:last-child { border-radius: 0 var(--sr, 8px) var(--sr, 8px) 0; }
@@ -224,10 +314,6 @@ button.step { cursor: copy; }
 .steplab { flex: 1; text-align: center; font-size: 10.5px; line-height: 14px; color: var(--faint); min-width: 0; }
 .steplab.on { color: var(--text); font-weight: 600; }
 .smp { height: 28px; padding: 0 10px; border-radius: 7px; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; flex: none; box-shadow: inset 0 0 0 1px rgba(24,24,27,.12); }
-.spec { position: relative; overflow: hidden; flex: 1; min-height: 0; margin-top: 10px; word-break: keep-all; overflow-wrap: anywhere; }
-.pinrow { padding: 12px; display: flex; gap: 12px; align-items: center; height: 100%; }
-.pthumb { width: 42px; height: 42px; border-radius: 7px; flex: none; overflow: hidden; background: var(--chip); display: grid; place-items: center; color: var(--text); font-size: 9.5px; font-weight: 700; letter-spacing: .6px; position: relative; }
-.pthumb img { width: 100%; height: 100%; object-fit: cover; }
 .md { font-size: 12.5px; line-height: 20px; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
 .md > * + * { margin-top: 6px; }
 .md h1, .md h2, .md h3 { font-weight: 600; letter-spacing: -.1px; line-height: 22px; }
@@ -245,70 +331,62 @@ button.step { cursor: copy; }
 .check { width: 15px; height: 15px; border-radius: 4px; box-shadow: inset 0 0 0 1.4px var(--line2); display: grid; place-items: center; flex: none; color: var(--ok); }
 .check.done { background: color-mix(in srgb, var(--ok) 16%, transparent); box-shadow: inset 0 0 0 1.4px color-mix(in srgb, var(--ok) 55%, transparent); }
 button.check { cursor: pointer; }
-.mdbody { flex: 1; min-height: 0; overflow: hidden; margin-top: 6px; padding-bottom: 12px; }
-.sticky { position: absolute; border-radius: 3px 3px 12px 3px; font-size: 13.5px; line-height: 20px; font-weight: 600; box-shadow: 0 12px 22px -12px var(--sh), 0 2px 5px -2px var(--sh2);
-  background: linear-gradient(var(--s-top), var(--s-bg) 22px); color: var(--s-ink); }
-.sticky > .cin { padding: 12px 14px; display: block; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; border-radius: inherit; }
-.sticky.sel { box-shadow: 0 0 0 1.5px var(--accent), 0 12px 22px -12px var(--sh); }
-.sticky.drop { box-shadow: 0 0 0 2px var(--peer), 0 0 0 6px color-mix(in srgb, var(--peer) 22%, transparent); }
-[data-slot="Amber"] { --s-bg: var(--st-amber); --s-top: var(--st-amber-top); --s-ink: var(--st-amber-ink); }
-[data-slot="Rose"] { --s-bg: var(--st-rose); --s-top: var(--st-rose-top); --s-ink: var(--st-rose-ink); }
-[data-slot="Mint"] { --s-bg: var(--st-mint); --s-top: var(--st-mint-top); --s-ink: var(--st-mint-ink); }
-[data-slot="Sky"] { --s-bg: var(--st-sky); --s-top: var(--st-sky-top); --s-ink: var(--st-sky-ink); }
-[data-slot="Lavender"] { --s-bg: var(--st-lavender); --s-top: var(--st-lavender-top); --s-ink: var(--st-lavender-ink); }
-[data-slot="Neutral"] { --s-bg: var(--st-neutral); --s-top: var(--st-neutral-top); --s-ink: var(--st-neutral-ink); }
+[data-slot="Amber"] { --s-bg: var(--st-amber); --s-top: var(--st-amber-top); --s-ink: var(--st-amber-ink); --s-head: var(--st-amber-head); }
+[data-slot="Rose"] { --s-bg: var(--st-rose); --s-top: var(--st-rose-top); --s-ink: var(--st-rose-ink); --s-head: var(--st-rose-head); }
+[data-slot="Mint"] { --s-bg: var(--st-mint); --s-top: var(--st-mint-top); --s-ink: var(--st-mint-ink); --s-head: var(--st-mint-head); }
+[data-slot="Sky"] { --s-bg: var(--st-sky); --s-top: var(--st-sky-top); --s-ink: var(--st-sky-ink); --s-head: var(--st-sky-head); }
+[data-slot="Lavender"] { --s-bg: var(--st-lavender); --s-top: var(--st-lavender-top); --s-ink: var(--st-lavender-ink); --s-head: var(--st-lavender-head); }
+[data-slot="Neutral"] { --s-bg: var(--st-neutral); --s-top: var(--st-neutral-top); --s-ink: var(--st-neutral-ink); --s-head: var(--st-neutral-head); }
 .tile { width: 24px; height: 24px; border-radius: 7px; background: var(--chip); display: grid; place-items: center; color: var(--text); flex: none; }
-.bar { height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; flex: none; }
-.bar i { display: block; height: 100%; width: 52%; border-radius: 2px; background: var(--dim); }
-.bar.done i { width: 100%; background: var(--ok); }
-.bar.fail i { width: 100%; background: var(--danger); }
-.lockpin { position: absolute; right: 6px; top: 6px; width: 20px; height: 20px; border-radius: 6px; background: rgba(24,24,27,.6); color: #FAFAFA; display: grid; place-items: center; pointer-events: none; }
 
 /* live cards (64-livecard-dom.js): the height follows the content, nothing inside scrolls */
 .card.live > .cin { position: relative; inset: auto; }
-.lhead { height: 40px; padding: 0 12px 0 14px; box-shadow: inset 0 -1px 0 var(--line); }
-.lhead b { min-width: 0; }
-.chipx.live { height: 20px; padding: 0 8px; background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
-.oui { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px 14px; font-size: 12.5px; line-height: 18px; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
-.ouibox, .ouicard, .ouif, .ouiacc { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.ouibox.row { flex-direction: row; align-items: center; }
+.oui { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 11px 12px 12px; font-size: 12.5px; line-height: 18px; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.ouibox, .ouicard, .ouif, .ouiacc { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.ouibox.row { flex-direction: row; align-items: center; gap: 8px; }
 .ouibox.row > * { min-width: 0; }
 .ouibox.wrap { flex-wrap: wrap; }
 .ouif { gap: 5px; }
+.ouif.prog { gap: 6px; }
+.ouif.checks { gap: 2px; }
+.ouiform { gap: 12px; }
+.ouiform > .btns { margin-top: 2px; }
+.oui .md h1 { font-size: 17px; } .oui .md h2 { font-size: 15px; } .oui .md h3 { font-size: 13.5px; }
 .ouitxt .md { font-size: inherit; line-height: inherit; }
-.ouitxt[data-s="small"], .ouitxt[data-s="small-heavy"], .ouilab { font-size: 11.5px; line-height: 16px; color: var(--dim); }
+.ouitxt[data-s="small"], .ouitxt[data-s="small-heavy"] { font-size: 11px; line-height: 16px; color: var(--dim); }
+.ouilab { font-size: 11.5px; line-height: 16px; color: var(--faint); }
+.ouibox.row > .ouilab { color: var(--dim); }
 .ouitxt[data-s="large"], .ouitxt[data-s="large-heavy"] { font-size: 14.5px; line-height: 22px; }
 .ouitxt[data-s="small-heavy"], .ouitxt[data-s="large-heavy"] { font-weight: 600; }
-.ouinum { font-size: 11.5px; line-height: 16px; color: var(--dim); font-variant-numeric: tabular-nums; flex: none; }
-.ouihint { font-size: 11.5px; line-height: 16px; color: var(--dim); }
-.ouierr { font-size: 11.5px; line-height: 16px; color: var(--danger); }
+.ouinum { font-size: 11.5px; line-height: 16px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; flex: none; }
+.ouihint { font-size: 11px; line-height: 16px; color: var(--dim); }
+.ouierr { font-size: 11px; line-height: 16px; color: var(--danger); }
 .ouibad, .ouilock { font-size: 11.5px; line-height: 16px; color: var(--faint); }
-.ouicard { padding: 10px 12px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+.ouicard { padding: 9px 10px 10px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
 .ouicard.sunk { background: var(--chip); box-shadow: none; }
 .ouicard.clear { padding: 0; background: none; box-shadow: none; }
 .ouihr { height: 1px; align-self: stretch; background: var(--line2); flex: none; }
 .ouihr.v { width: 1px; height: auto; }
 .ouiimg { position: relative; overflow: hidden; height: 140px; border-radius: 7px; background: var(--well); align-self: stretch; flex: none; }
 .ouiimg img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
-.ouib { height: auto; min-height: 28px; padding: 5px 12px; white-space: normal; text-align: center; }
+.ouib { height: auto; min-height: 28px; padding: 5px 11px; border-radius: 7px; font-size: 12px; white-space: normal; text-align: center; }
 .btn.q { color: var(--dim); font-weight: 400; }
 .btn.q:hover { color: var(--text); background: var(--well); }
 .ouib:disabled { opacity: .5; filter: none; }
 .ouib.dng.ghost, .ouib.dng.q { color: var(--danger); }
 .btn.pri.dng { background: var(--danger); color: var(--accent-ink); }
-.ouiin { display: block; width: 100%; min-height: 30px; padding: 5px 10px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line2); line-height: 20px; color: var(--text); user-select: text; -webkit-user-select: text; }
+.ouiin { display: block; width: 100%; min-height: 30px; padding: 6px 12px; border-radius: 8px; background: var(--well); line-height: 18px; color: var(--text); user-select: text; -webkit-user-select: text; }
 textarea.ouiin { resize: none; overflow: hidden; field-sizing: content; }
 .ouiin:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .ouiin.bad { box-shadow: inset 0 0 0 1.5px var(--danger); }
 .ouiin::placeholder { color: var(--faint); }
-.ouichk { display: flex; align-items: center; gap: 9px; min-height: 26px; text-align: left; color: var(--text); }
-.ouichk[aria-checked="true"] span { color: var(--faint); }
+.ouichk { display: flex; align-items: center; gap: 7px; min-height: 25px; padding: 4px 0; line-height: 17px; text-align: left; color: var(--text); }
+.ouichk .check { width: 16px; height: 16px; }
+.ouichk .check:not(.done) { box-shadow: inset 0 0 0 1.5px var(--cd-box-live); }
 .ouichips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ouichip { height: 26px; padding: 0 10px; border-radius: 13px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line2); }
 .ouichip[aria-checked="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 .ouirange { appearance: auto; -webkit-appearance: auto; width: 100%; margin: 0; accent-color: var(--accent-fill); }
-.ouibar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
-.ouibar i { display: block; height: 100%; border-radius: 3px; background: var(--accent-fill); transition: width .18s ease-out; }
 .ouisw { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 8px; background: var(--well); text-align: left; cursor: copy; min-width: 0; }
 .ouisw i { width: 28px; height: 28px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line2); flex: none; }
 .ouisw span { display: flex; flex-direction: column; min-width: 0; }
@@ -527,19 +605,19 @@ body.dragging.nodrop, body.dragging.nodrop * { cursor: not-allowed !important; }
 /* series colours of the live cards' charts, from the accent table by build_viewer.mjs */
 :root {
   --s1: var(--accent);
-  --s2: #B49CFF;
-  --s3: #FF9B5E;
-  --s4: #72B6FF;
-  --s5: #5ED3AE;
-  --s6: #EDC94F;
+  --s2: #72B6FF;
+  --s3: #5ED3AE;
+  --s4: #EDC94F;
+  --s5: #FF7A9E;
+  --s6: #B49CFF;
 }
 html[data-theme="light"] {
   --s1: var(--accent);
-  --s2: #7B5BDB;
-  --s3: #D9652A;
-  --s4: #2F72D6;
-  --s5: #168F6C;
-  --s6: #A87C00;
+  --s2: #2F72D6;
+  --s3: #168F6C;
+  --s4: #A87C00;
+  --s5: #E04E78;
+  --s6: #7B5BDB;
 }
 </style>
 </head>
@@ -645,6 +723,20 @@ const ICON = dict({
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   text: '<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.4"/>',
+  swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  letters: '<path d="m8.5 21 6.5-16 6.5 16"/><path d="M10.9 15.5h8.2"/><path d="M2 11.5 5 3.5l2.5 6.5"/><path d="M3.1 8.9h3.7"/>',
+  clip: '<path d="m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l8.6-8.5a4 4 0 1 1 5.7 5.6l-8.6 8.6a2 2 0 0 1-2.8-2.8l8.5-8.5"/>',
+  sliders: '<path d="M2 7h11M19 7h3M2 17h3M11 17h11"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>',
+  sparkle: '<path d="M12 3c.9 5.2 3.8 8.1 9 9-5.2.9-8.1 3.8-9 9-.9-5.2-3.8-8.1-9-9 5.2-.9 8.1-3.8 9-9Z" fill="currentColor"/>',
+  layers: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/>',
+  pencil: '<path d="M16.5 3.5a2.83 2.83 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+  ask: '<path d="M8 8.5a4 4 0 1 1 5.8 3.6c-1.2.6-1.8 1.4-1.8 2.9"/><path d="M12 19.5h.01"/>',
+  thumb: '<path d="M7 11v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3l5-9a3.1 3.1 0 0 1 3 3.9Z"/>',
+  star: '<path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor"/>',
+  bulb: '<path d="M15 14.5c.2-1.2.7-2 1.5-2.9A6 6 0 1 0 6 8c0 1.4.5 2.6 1.5 3.6.8.9 1.3 1.7 1.5 2.9z"/><path d="M9.5 18h5M10.5 21.5h3"/>',
+  pause: '<rect x="4.5" y="4" width="5" height="16" rx="1"/><rect x="14.5" y="4" width="5" height="16" rx="1"/>',
+  flag: '<path d="M4 22V3"/><path d="M4 4h16l-4 5.5 4 5.5H4"/>',
   palette: '<circle cx="13.5" cy="6.5" r=".6"/><circle cx="17.5" cy="10.5" r=".6"/><circle cx="8.5" cy="7.5" r=".6"/><circle cx="6.5" cy="12.5" r=".6"/><path d="M12 2a10 10 0 1 0 0 20c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1a1.6 1.6 0 0 1 1.6-1.7H16a6 6 0 0 0 6-6c0-4.9-4.5-8.9-10-8.9Z"/>',
   trash: '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -1125,16 +1217,17 @@ function onError(reason, channel) {
 }
 
 async function onSealed(f) {
-  const channel = str(f.channel), from = str(f.from), data = str(f.data);
+  const ws = S.ws, channel = str(f.channel), from = str(f.from), data = str(f.data);
   if (!channel || !data || !S.key) return;
   let plain;
   try {
     const aad = channel === "snapshot" ? aadOf(S.boardId, "snapshot") : aadOf(S.boardId, channel, from);
     plain = utf8Strict.decode(await open(S.key, b64ToBytes(data), aad));
   } catch {
-    if (channel === "snapshot") { closeSocket(); setPhase("ended", "key"); }
+    if (ws === S.ws && channel === "snapshot") { closeSocket(); setPhase("ended", "key"); }
     return; // not sealed for this board, this channel and this sender: dropped
   }
+  if (ws !== S.ws) return; // left, rejected or reconnected while opening the frame
   let body;
   try { body = parseWire(plain); } catch { return; }
   const fromHost = from === "host";
@@ -1477,10 +1570,12 @@ function renderMarkdown(source, onToggle) {
       if (listKind !== "task") { list = h("ul.tasks"); root.appendChild(list); listKind = "task"; para = null; }
       const checked = m[1] !== " ", index = i;
       tasks++; if (checked) done++;
+      const label = mdInline(m[2], h("span"));
+      const mark = { role: "checkbox", "aria-checked": String(checked), "aria-label": label.textContent, html: checked ? ic("check", 10, 3.4) : "" };
       const box = onToggle
-        ? h("button.check" + (checked ? ".done" : ""), { type: "button", role: "checkbox", "aria-checked": String(checked), "aria-label": m[2], html: checked ? ic("check", 10, 3.4) : "", onclick: (e) => { e.stopPropagation(); onToggle(index, !checked); } })
-        : h("i.check" + (checked ? ".done" : ""), { html: checked ? ic("check", 10, 3.4) : "" });
-      list.appendChild(h("li.todo" + (checked ? ".done" : ""), box, mdInline(m[2], h("span"))));
+        ? h("button.check" + (checked ? ".done" : ""), { ...mark, type: "button", onclick: (e) => { e.stopPropagation(); onToggle(index, !checked); } })
+        : h("i.check" + (checked ? ".done" : ""), { ...mark, "aria-readonly": "true" });
+      list.appendChild(h("li.todo" + (checked ? ".done" : ""), box, label));
       continue;
     }
     if ((m = /^\s*[-*+]\s+(.*)$/.exec(line))) {
@@ -1505,6 +1600,186 @@ function toggleTask(text, lineIndex, checked) {
   return lines.join(nl);
 }
 
+/* ---- 58-cardlook.js ---- */
+// How cards, frames, links and stamps look on the board: the measures Bloom's own board paints with, in board units, and
+// the small parts made from them. The classes they come from are in Ui/Board: BoardCardHeader, BoardPaintKit,
+// BoardEdgeMarks, BoardImageStrip, BoardCardPainter, BoardPaper, BoardMarkupPainter and BoardStampLook. Colours, and the
+// sizes only the style sheet needs, are the --cd-* and --st-* variables at the top of styles.css.
+const CARD = Object.freeze({
+  strip: 26,                                    // the title strip
+  nameAt: 36, end: 10, gap: 8, nameSize: 13.5,  // in it: where the name starts, the room kept at the right end and between things there
+  leastName: 96,                                // a name with less room than this gets nothing more beside it
+  noteShare: 0.45, leastNote: 72,               // plain words beside a name: the share of the strip they may always have, and the least worth showing
+  tagMost: 90, linkMost: 128, linkShare: 0.4, leaseShare: 0.45, // the widest plates in the strip
+  small: 12, pillPad: 7, pillLead: 15,          // plates: their words, the room at each side, and an icon's or a dot's before the words
+  pad: 12,                                      // from a card's side to what is in it
+});
+const EDGE = Object.freeze({ inset: 12, pin: 22, gap: 4 }); // the marks across the top edge of a card without a title strip
+const PICTURE = Object.freeze({ strip: 24, leastBody: 56, most: 8, plateTall: 36, platesWide: 120, plateInset: 8 });
+const BAND = Object.freeze({ top: 4, foot: 12, labels: 27, pair: 34, labelGap: 3, withPair: 40, withLabels: 24, sample: 46 }); // a colour card
+const PAPER = Object.freeze({ padX: 14, padY: 13, line: 21, head: 15, headGap: 6, fold: 20 }); // a note
+const TASKS = Object.freeze({ top: 6, foot: 4, done: 39, row: 30, line: 23 }); // a checklist: its rows with room to spare, and any other line
+
+// Match the board's rounding at a half step, including the number printed above the strokes.
+const nearestEven = (n) => n % 1 === 0.5 ? 2 * Math.round((n - 0.5) / 2) : Math.round(n);
+
+/** BoardCardPainter.DrawRuler and RulerBar: one path per ink, and the last mark only when everything is done. */
+function taskRuler(label, share, width, height, count) {
+  const w = clamp(num(width, 240), 8, 8000), quarter = Math.max(1, nearestEven(w / 24)), last = quarter * 4;
+  const reached = share <= 0 ? -1 : share >= 1 ? last : Math.min(nearestEven(share * last), last - 1);
+  let lit = "", rest = "";
+  for (let i = 0; i <= last; i++) {
+    const inset = i % quarter ? (height === 8 ? 2 : 2.5) : 1;
+    const stroke = "M" + (1 + i * (w - 2) / last).toFixed(2) + " " + inset + "V" + (height - inset);
+    if (i <= reached) lit += stroke; else rest += stroke;
+  }
+  return h("div.taskruler", { role: "progressbar", "aria-label": label, "aria-valuemin": 0, "aria-valuemax": 100,
+    "aria-valuenow": nearestEven(share * 100), "aria-valuetext": count },
+    s("svg", { width: "100%", height, viewBox: `0 0 ${w} ${height}`, preserveAspectRatio: "none", "aria-hidden": "true", "stroke-width": 2, "stroke-linecap": "round" },
+      lit && s("path", { d: lit, stroke: "var(--accent-fill)" }), rest && s("path", { d: rest, stroke: "var(--cd-track)" })));
+}
+const LINK = Object.freeze({ width: 1.8, dash: "5.4 4.5", least: 24, most: 160, neck: 8, head: 10, half: 5, dot: 3.5 });
+const FRAME_STRIP = Object.freeze({ colours: 8, wide: 28, near: 0.05 }); // a frame's own colours at its foot
+const STAMP = Object.freeze({ side: 72, reach: 1.4, tilt: -7, tall: 30, lead: 11, icon: 13, gap: 7, word: 13.5, end: 13 });
+const CODE_FONT = 'Consolas, "Cascadia Mono", monospace', NARROW_FONT = '"Segoe UI", Roboto, sans-serif'; // a colour's HEX, and where that is too wide for its cell
+const CARD_ICON = dict({ Image: "camera", ColorToken: "palette", Compare: "swap", Typo: "letters", FilePin: "clip", Markdown: "file", Ui: "sliders", AiTask: "sparkle" });
+
+let cardRuler = null, cardFont = "";
+/** How wide one line of `text` is at `px` in the page's font, or in `font`. */
+function wide(text, px, weight = 400, font = "") {
+  if (!cardRuler) { cardRuler = document.createElement("canvas").getContext("2d"); cardFont = getComputedStyle(document.body).fontFamily; }
+  cardRuler.font = `${weight} ${px}px ${font || cardFont}`;
+  return cardRuler.measureText(text).width;
+}
+/** Words on a small plate of their own, with an icon or a dot before them when given. */
+function pill(words, { cls = "", glyph, dot, most } = {}) {
+  return h("span.cpill" + cls, { style: most ? { maxWidth: most + "px" } : null },
+    glyph ? h("i", { html: ic(glyph, 11, 2) }) : dot ? h("i.cpdot", { style: { background: dot } }) : null, h("span.cut", words));
+}
+const pillWidth = (words, lead, most = Infinity) => Math.min(most, Math.ceil(wide(words, CARD.small)) + CARD.pillPad * 2 + (lead ? CARD.pillLead : 0));
+/** The site a card came from, as its link mark names it (the host's Bloom keeps the address with the card); "" for none. */
+function sourceHost(it) {
+  const url = str(it.sourceUrl).trim();
+  if (!url) return "";
+  try { return new URL(url).hostname.replace(/^www\./i, "") || "출처"; } catch { return "출처"; }
+}
+/** No title strip: a note is written on from its top, and a picture in a frame takes its whole card. */
+const isFramedPicture = (it, v) => it.kind === "Image" && !!str(it.frameId) && v.frames.some((f) => f.id === it.frameId);
+
+/** A card's title strip: its kind's icon, its name, and at the right end what there is room for, the first of these
+    nearest the end: a pin, the site it came from, 라이브, who is writing on it, a colour's HEX, and a faint note. */
+function cardHead(it, name, { live, lease, hex, note, role } = {}) {
+  const right = [];
+  let room = it.w - CARD.nameAt - CARD.end; // what the name has left
+  const put = (el, w) => { right.unshift(el); room -= w + CARD.gap; };
+  const plate = (words, most, glyph, cls) => { if (room > CARD.leastName) put(pill(words, { cls, glyph, most }), pillWidth(words, !!glyph, most)); };
+  const plain = (words, cls, font, data) => {
+    if (!words || room <= CARD.leastName) return;
+    const most = Math.max(room * CARD.noteShare, room - wide(name, CARD.nameSize, 600) - CARD.gap), w = wide(words, CARD.small, 400, font);
+    if (most < CARD.leastNote && w > most) return; // only a stub of them would fit
+    put(h("span.cnote.cut" + cls, { data, style: { maxWidth: Math.ceil(most) + "px" } }, words), Math.min(w, most));
+  };
+  if (it.locked) put(h("i.cpin", { title: "고정됨", html: ic("pin", 13, 1.8) }), 13);
+  if (sourceHost(it)) plate(sourceHost(it), Math.min(CARD.linkMost, it.w * CARD.linkShare), "link");
+  if (live) plate("라이브", CARD.tagMost);
+  if (lease) plate(`${lease.nick} 편집 중`, it.w * CARD.leaseShare, "pen", ".lease");
+  plain(hex, ".mono", CODE_FONT);
+  plain(note, "", "", role ? { role } : null);
+  return h("div.chead" + (live ? ".lhead" : ""), h("i.cicon", { html: ic(CARD_ICON[it.kind] || "file", 14, 1.7) }), h("b.grow.cut", name), right);
+}
+/** The same marks on a card without a title strip: across its top edge at the left, clear of its words. */
+function edgeMarks(it) {
+  const host = sourceHost(it), at = it.locked ? EDGE.pin + EDGE.gap : 0;
+  if (!it.locked && !host) return null;
+  return h("div.cedge", it.locked ? h("i.cpin", { title: "고정됨", html: ic("pin", 12, 1.9) }) : null,
+    host ? pill(host, { glyph: "link", most: Math.min(CARD.linkMost, it.w - EDGE.inset * 2 - at) }) : null);
+}
+/** Off-white or near-black, whichever reads better on `rgb`. */
+const inkOn = (rgb) => (wcagRatio([250, 250, 250], rgb) >= wcagRatio([20, 20, 24], rgb) ? "#FAFAFA" : "#141418");
+
+/* ---- stamps: a capsule with an icon and a word, the same colours in either theme ---- */
+// The built-in stamp pack. `box` is how wide a stamp set with one click is stored, STAMP_BOX high.
+const STAMP_BOX = 32;
+const STAMPS = dict({
+  approve: { text: "승인", icon: "check", box: 92, color: "#4FC47F", ink: "#10281A" },
+  revise: { text: "수정", icon: "pencil", box: 62, color: "#EE8378", ink: "#351312" },
+  question: { text: "질문", icon: "ask", box: 84, color: "#DBAB4C", ink: "#2F2002" },
+  good: { text: "좋음", icon: "thumb", box: 92, color: "#4FC47F", ink: "#10281A" },
+  star: { text: "중요", icon: "star", box: 91, color: "#DBAB4C", ink: "#2F2002" },
+  check: { text: "확인", icon: "eye", box: 92, color: "#66B5EB", ink: "#0C2536" },
+  idea: { text: "아이디어", icon: "bulb", box: 98, color: "#B49CEF", ink: "#231B35" },
+  hold: { text: "보류", icon: "pause", box: 62, color: "#B4B4BA", ink: "#232324" },
+});
+const STAMP_ALIAS = dict({ ok: "approve", approved: "approve", fix: "revise", edit: "revise", ask: "question", checked: "check", like: "good" });
+const stampWords = new Map(); // how wide each word is, measured once: the eraser asks for every stamp as it moves
+/** A stamp's looks and the width of its capsule, which is STAMP.tall high. A kind from a newer Bloom shows its name. */
+function stampLook(kind) {
+  const name = str(kind).trim(), known = STAMPS[STAMPS[name] ? name : STAMP_ALIAS[name]];
+  const look = known || { text: Array.from(name || "표시").slice(0, 8).join(""), icon: "flag", color: STAMPS.hold.color, ink: STAMPS.hold.ink };
+  if (!stampWords.has(look.text)) stampWords.set(look.text, Math.ceil(wide(look.text, STAMP.word, 600)));
+  return { ...look, w: STAMP.lead + STAMP.icon + STAMP.gap + stampWords.get(look.text) + STAMP.end };
+}
+/** The capsule by itself, upright, `w` by STAMP.tall. */
+function stampSvg(kind) {
+  const { text, icon: name, color, ink, w } = stampLook(kind), T = STAMP.tall;
+  const plate = (x, y, across, fill, opacity) => s("rect", { x, y, width: across, height: T, rx: T / 2, fill, "fill-opacity": opacity });
+  const svg = s("svg", { viewBox: `0 0 ${w} ${T}`, width: "100%", height: "100%", preserveAspectRatio: "xMidYMid meet", "data-art": "" },
+    plate(2, 4, w - 4, "#141418", 0.125), plate(1, 2, w - 2, "#141418", 0.22), plate(0, 0, w, color)); // its shadow, the farther the fainter
+  const k = STAMP.icon / 24, g = s("g", { transform: `translate(${STAMP.lead} ${(T - STAMP.icon) / 2}) scale(${k})`, stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" });
+  g.innerHTML = ICON[name];
+  const t = s("text", { x: STAMP.lead + STAMP.icon + STAMP.gap, y: T / 2 + STAMP.word * 0.355, "font-size": STAMP.word, "font-weight": 600, fill: "currentColor" });
+  t.textContent = text;
+  svg.append(g, t);
+  svg.style.color = ink;
+  return { svg, w };
+}
+/** Where the capsule of the stamp `o` stands in its box: its width and scale, the middle it lies about, and its whole
+    turn. Bloom's board sets stamps in a square; a box clearly wider than tall is one set on a page like this, whose
+    height is the capsule's own. */
+function stampPlace(o) {
+  const { w } = stampLook(o.stampKind), side = o.w > o.h * 1.5 ? o.h * STAMP.side / STAMP_BOX : Math.min(o.w, o.h);
+  return { w, scale: Math.min(side / STAMP.side, o.w * STAMP.reach / w), x: o.x + o.w / 2, y: o.y + o.h / 2, turn: STAMP.tilt + num(o.rotation) };
+}
+/** Whether the board point `p` is on the stamp as it is drawn: on its capsule, or in the box of one with a picture of its own. */
+function hitsStamp(o, p) {
+  if (isSha256(o.customAssetHash)) return p.x >= o.x && p.y >= o.y && p.x <= o.x + o.w && p.y <= o.y + o.h;
+  const { w, scale, x, y, turn } = stampPlace(o), a = -turn * Math.PI / 180, dx = p.x - x, dy = p.y - y, R = STAMP.tall / 2;
+  const cx = (dx * Math.cos(a) - dy * Math.sin(a)) / scale, cy = (dx * Math.sin(a) + dy * Math.cos(a)) / scale; // on the upright capsule, from its middle
+  return Math.hypot(cx - clamp(cx, R - w / 2, w / 2 - R), cy) <= R;
+}
+
+/* ---- frames and links ---- */
+/** The colours that come up most among a frame's cards, a card's first colours counting most and near-equal ones
+    counted together. */
+function frameColours(cards) {
+  const found = [];
+  const lab = (c) => { const [L, C, H] = toOklch(c), a = H * Math.PI / 180; return [L, C * Math.cos(a), C * Math.sin(a)]; };
+  const count = (hex, weight) => {
+    const c = parseHex(hex);
+    if (!c) return;
+    const at = lab(c), near = found.find((f) => Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]) < FRAME_STRIP.near);
+    if (near) near.weight += weight; else if (found.length < 64) found.push({ hex: toHex(c), at, weight });
+  };
+  for (const it of cards) {
+    const own = it.image || it.colorToken;
+    if (it.colorToken && str(it.colorToken.seedHex)) count(it.colorToken.seedHex, 6);
+    if (own && Array.isArray(own.paletteHex)) own.paletteHex.forEach((hex, i) => count(hex, Math.max(1, 6 - i)));
+  }
+  return found.sort((a, b) => b.weight - a.weight).slice(0, FRAME_STRIP.colours).map((f) => f.hex);
+}
+/** A link between two boxes: out of the sides that face each other, whichever way has the wider gap. Returns its curve,
+    its arrowhead and where it starts. */
+function linkPath(a, b) {
+  const gapX = Math.max(b.x - a.x - a.w, a.x - b.x - b.w), gapY = Math.max(b.y - a.y - a.h, a.y - b.y - b.h);
+  const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 }, along = gapX >= gapY;
+  const way = (along ? cb.x >= ca.x : cb.y >= ca.y) ? 1 : -1, ux = along ? way : 0, uy = along ? 0 : way;
+  const from = { x: ca.x + ux * a.w / 2, y: ca.y + uy * a.h / 2 }, to = { x: cb.x - ux * b.w / 2, y: cb.y - uy * b.h / 2 };
+  // by the distance along the way it leaves, so two ends close together don't loop back on themselves
+  const reach = clamp(Math.abs((to.x - from.x) * ux + (to.y - from.y) * uy) / 2, LINK.least, LINK.most);
+  const at = (p, d, side = 0) => `${r2(p.x + ux * d - uy * side)} ${r2(p.y + uy * d + ux * side)}`;
+  return { from, line: `M${at(from, 0)}C${at(from, reach)} ${at(to, -reach)} ${at(to, -LINK.neck)}`, head: `M${at(to, 0)}L${at(to, -LINK.head, LINK.half)} ${at(to, -LINK.head, -LINK.half)}Z` };
+}
+
 /* ---- 60-board.js ---- */
 // The board: viewport (pan, zoom), frames, links, the nine kinds of card, and the markup drawn over them.
 const U = {
@@ -1518,35 +1793,6 @@ const D = {};          // the screen's fixed elements, made once in buildApp()
 const cache = { frames: new Map(), cards: new Map(), stamps: new Map(), pins: new Map(), cursors: new Map() };
 const blobUrl = new Map(); // sha256 → object URL, once loaded
 const r2 = (v) => Math.round(v * 100) / 100;
-
-// The built-in stamp pack: the eight Bloom draws, with the same words, tick and hue (BoardMarkupPainter.StampOf).
-// `name` is what the stamp is called where its words carry a sign.
-const STAMPS = dict({
-  approve: { text: "승인", tick: true, color: "var(--stamp-ok)" },
-  revise: { text: "수정", color: "var(--stamp-fix)" },
-  question: { text: "질문 ?", name: "질문", color: "var(--stamp-ask)" },
-  good: { text: "좋음", tick: true, color: "var(--stamp-info)" },
-  star: { text: "중요 ★", name: "중요", color: "var(--stamp-ask)" },
-  check: { text: "확인", tick: true, color: "var(--stamp-info)" },
-  idea: { text: "아이디어", color: "var(--stamp-idea)" },
-  hold: { text: "보류", color: "var(--stamp-hold)" },
-});
-const STAMP_ALIAS = dict({ ok: "approve", approved: "approve", fix: "revise", edit: "revise", ask: "question", checked: "check", like: "good" });
-function stampSvg(kind) {
-  const name = str(kind), key = STAMPS[name] ? name : STAMP_ALIAS[name];
-  const def = STAMPS[key] || { text: Array.from(name || "표시").slice(0, 8).join(""), color: "var(--stamp-hold)" }; // a kind from a newer Bloom shows its name
-  const wide = Array.from(def.text).reduce((n, ch) => n + (ch.charCodeAt(0) < 0x2000 ? 0.6 : 1), 0); // Latin letters, digits and signs take about half a Hangul letter
-  const w = def.tick ? 92 : Math.max(62, Math.round(26 + wide * 18));
-  const svg = s("svg", { viewBox: `0 0 ${w} 32`, width: "100%", height: "100%", preserveAspectRatio: "xMidYMid meet", "data-art": "" });
-  svg.style.color = def.color;
-  svg.appendChild(s("rect", { x: 1.6, y: 1.6, width: w - 3.2, height: 28.8, rx: 6, stroke: "currentColor", "stroke-width": 2.2 }));
-  svg.appendChild(s("rect", { x: 5, y: 5, width: w - 10, height: 22, rx: 3.5, stroke: "currentColor", "stroke-width": 0.9, opacity: 0.7 }));
-  const t = s("text", { x: def.tick ? 37 : w / 2 + 1, y: 21.2, "text-anchor": "middle", "font-size": 14, "font-weight": 700, "letter-spacing": 2.5, fill: "currentColor" });
-  t.textContent = def.text;
-  svg.appendChild(t);
-  if (def.tick) svg.appendChild(s("path", { d: "M63 16.5l5 5 10-11", stroke: "currentColor", "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
-  return { svg, w };
-}
 
 /* ---- viewport ---- */
 function plateRect() { return D.plate.getBoundingClientRect(); }
@@ -1638,7 +1884,7 @@ function renderBoard() {
   const v = view();
   if (!v) return;
   const now = Date.now();
-  sync(D.frames, cache.frames, v.frames, (f) => JSON.stringify(f) + "|" + v.items.filter((i) => i.frameId === f.id).length, (f) => buildFrame(f, v));
+  sync(D.frames, cache.frames, v.frames, (f) => { const cards = v.items.filter((i) => i.frameId === f.id); return JSON.stringify(f) + "|" + cards.length + "|" + (f.showPaletteStrip === true ? frameColours(cards) : ""); }, (f) => buildFrame(f, v));
   const order = v.items.slice().sort((a, b) => a.z - b.z || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
   const edit = canEdit();
   sync(D.cards, cache.cards, v.items, (it) => {
@@ -1669,29 +1915,24 @@ function renderSelection() {
 }
 
 /* ---- frames, links ---- */
+/** Its name stands on the board over its top left corner, how many cards it has behind it. */
 function buildFrame(f, v) {
-  const count = v.items.filter((i) => i.frameId === f.id).length;
-  const tag = h("div.ftag", { style: { left: f.x + 4 + "px", top: f.y - 26 + "px" } }, h("i", { style: { background: cssHex(f.colorTag) || null } }), str(f.title) || "이름 없는 프레임", count ? h("span", `카드 ${count}`) : null);
-  return h("div", { data: { id: f.id } }, tag, h("div.frame", { style: { left: f.x + "px", top: f.y + "px", width: f.w + "px", height: f.h + "px" } }));
-}
-function edgePoint(box, tx, ty) {
-  const cx = box.x + box.w / 2, cy = box.y + box.h / 2, dx = tx - cx, dy = ty - cy;
-  if (!dx && !dy) return { x: cx, y: cy };
-  const k = Math.min(dx ? (box.w / 2 + 6) / Math.abs(dx) : Infinity, dy ? (box.h / 2 + 6) / Math.abs(dy) : Infinity);
-  return { x: cx + dx * k, y: cy + dy * k };
+  const cards = v.items.filter((i) => i.frameId === f.id), colour = cssHex(f.colorTag), strip = f.showPaletteStrip === true ? frameColours(cards) : [];
+  const tag = h("div.ftag", { style: { left: f.x + 2 + "px", top: f.y - 23 + "px", maxWidth: Math.max(80, f.w - 2) + "px" } }, colour ? h("i", { style: { background: colour } }) : null, h("b.cut", str(f.title) || "이름 없는 프레임"), h("span", String(cards.length)));
+  return h("div", { data: { id: f.id } }, tag, h("div.frame" + (colour ? ".tinted" : ""), { style: { left: f.x + "px", top: f.y + "px", width: f.w + "px", height: f.h + "px", "--tag": colour } },
+    strip.length ? h("div.fstrip", { "data-art": "", style: { width: Math.min(FRAME_STRIP.wide * strip.length, f.w - 24) + "px" } }, strip.map((c) => h("i", { style: { background: c } }))) : null));
 }
 function renderLinks(v) {
   clear(D.links);
+  const boxOf = (id) => v.byId.get(id) || v.frames.find((f) => f.id === id);
   for (const l of v.links) {
-    const a = v.byId.get(l.fromId), b = v.byId.get(l.toId);
+    const a = boxOf(l.fromId), b = boxOf(l.toId);
     if (!a || !b) continue;
-    const p = edgePoint(a, b.x + b.w / 2, b.y + b.h / 2), q = edgePoint(b, a.x + a.w / 2, a.y + a.h / 2);
-    const dashed = l.style === "DashedAiSource";
-    const g = s("g", { "data-id": l.id, style: "color: var(--faint)", opacity: dashed ? 0.8 : 0.95 });
-    g.appendChild(s("path", { d: `M${p.x} ${p.y}L${q.x} ${q.y}`, stroke: "currentColor", "stroke-width": 1.4, "stroke-linecap": "round", "stroke-dasharray": dashed ? "3 5" : null }));
-    if (dashed) { g.appendChild(s("circle", { cx: p.x, cy: p.y, r: 3.2, fill: "var(--bg)", stroke: "currentColor", "stroke-width": 1.3 })); g.appendChild(s("circle", { cx: q.x, cy: q.y, r: 3.2, fill: "var(--card)", stroke: "currentColor", "stroke-width": 1.3 })); }
-    else { const an = Math.atan2(q.y - p.y, q.x - p.x), w = 7; g.appendChild(s("path", { d: `M${q.x} ${q.y}L${q.x - w * Math.cos(an - 0.45)} ${q.y - w * Math.sin(an - 0.45)}M${q.x} ${q.y}L${q.x - w * Math.cos(an + 0.45)} ${q.y - w * Math.sin(an + 0.45)}`, stroke: "currentColor", "stroke-width": 1.4, "stroke-linecap": "round" })); }
-    D.links.appendChild(g);
+    const p = linkPath(a, b);
+    D.links.appendChild(s("g", { "data-id": l.id },
+      s("path", { d: p.line, stroke: "var(--cd-link)", "stroke-width": LINK.width, "stroke-linecap": "round", "stroke-dasharray": l.style === "DashedAiSource" ? LINK.dash : null }),
+      s("path", { d: p.head, style: "fill: var(--cd-link)" }),
+      s("circle", { cx: p.from.x, cy: p.from.y, r: LINK.dot, style: "fill: var(--bg)", stroke: "var(--cd-link)", "stroke-width": 1.5 })));
   }
 }
 
@@ -1727,8 +1968,11 @@ function renderStrokes(v) {
 }
 function buildStamp(o) {
   const el = h("div.stampv", { data: { id: o.id }, style: { left: o.x + "px", top: o.y + "px", width: o.w + "px", height: o.h + "px", transform: `rotate(${num(o.rotation)}deg)` } });
-  if (isSha256(o.customAssetHash)) el.appendChild(assetImg(o.customAssetHash, o.customAssetExtension, "스탬프"));
-  else el.appendChild(stampSvg(str(o.stampKind)).svg);
+  if (isSha256(o.customAssetHash)) { el.appendChild(assetImg(o.customAssetHash, o.customAssetExtension, "스탬프")); return el; }
+  const { w, scale } = stampPlace(o), { svg } = stampSvg(o.stampKind), across = w * scale / o.w * 100, tall = STAMP.tall * scale / o.h * 100;
+  // in shares of its box, so the capsule grows with it while a drag sizes the stamp
+  Object.assign(svg.style, { position: "absolute", width: across + "%", height: tall + "%", left: (100 - across) / 2 + "%", top: (100 - tall) / 2 + "%", transform: `rotate(${STAMP.tilt}deg)` });
+  el.appendChild(svg);
   return el;
 }
 function buildPin(c, index) {
@@ -1812,14 +2056,14 @@ function applyFilter(img, f) {
 }
 function cardShell(it, cls, inner) {
   return h("div.card" + (cls || ""), { data: { id: it.id, kind: it.kind }, style: { left: it.x + "px", top: it.y + "px", width: it.w + "px", height: it.h + "px", transform: it.rotation ? `rotate(${it.rotation}deg)` : null } },
-    inner, it.locked ? h("i.lockpin", { title: "고정됨", html: ic("pin", 12, 2) }) : null);
+    inner);
 }
 function buildCard(it, v) {
   try {
     switch (it.kind) {
       case "Image": return cardImage(it, v);
       case "ColorToken": return cardColor(it);
-      case "Compare": return cardCompare(it, v);
+      case "Compare": return cardCompare(it);
       case "Typo": return cardTypo(it);
       case "FilePin": return cardFile(it);
       case "Markdown": return cardMarkdown(it);
@@ -1829,26 +2073,31 @@ function buildCard(it, v) {
     }
   } catch { return cardShell(it, "", h("div.cin", h("div.art", h("div.ph", "표시할 수 없는 카드입니다")))); }
 }
+/** The whole picture with its colours under it. A picture in a frame takes its whole card, and wears its caption. */
 function cardImage(it, v) {
-  const im = it.image || {}, f = filterOf(it);
+  const im = it.image || {}, f = filterOf(it), bare = isFramedPicture(it, v), caption = str(im.caption).trim(), P = PICTURE;
   const img = assetImg(im.assetHash, im.extension, cardTitle(it, v));
   applyFilter(img, f);
-  const pal = (Array.isArray(im.paletteHex) ? im.paletteHex : []).map(cssHex).filter(Boolean).slice(0, 8);
-  const cvd = ["Protan", "Deutan", "Tritan"];
-  const setF = (next) => { U.filter.set(it.id, next); dirty("board", "work"); };
-  return cardShell(it, "", h("div.cin",
-    h("div.art", { "data-art": "" }, img),
-    pal.length ? h("div.pal", pal.map((c) => h("i", { style: { background: c } }))) : null,
-    h("div.foot", h("span.grow.cut", cardTitle(it, v)), num(im.originalWidth) ? h("span.num", { style: { color: "var(--faint)" } }, `${im.originalWidth}×${im.originalHeight}`) : null,
-      h("div.duo",
-        h("button", { type: "button", "aria-pressed": String(f === "ValueL"), title: "명도만 보기", onclick: () => setF(f === "ValueL" ? "Normal" : "ValueL") }, "명도"),
-        h("button", { type: "button", "aria-pressed": String(cvd.includes(f)), title: "색각 이상 미리보기", onclick: () => setF(cvd[cvd.indexOf(f) + 1] || (cvd.includes(f) ? "Normal" : "Protan")) }, cvd.includes(f) ? FILTER_LABEL[f] : "CVD")))));
+  const ow = num(im.originalWidth), oh = num(im.originalHeight), body = it.h - (bare ? 0 : CARD.strip);
+  const colours = body > P.leastBody ? (Array.isArray(im.paletteHex) ? im.paletteHex : []).map(cssHex).filter(Boolean).slice(0, P.most) : [];
+  // without a title strip the colours may have its height too, where the picture leaves it
+  const strip = !colours.length ? 0 : bare && ow > 0 && oh > 0 ? clamp(body - it.w * oh / ow, P.strip, P.strip + CARD.strip) : P.strip;
+  // words lie on the picture itself, or from the card's sides where it is too small for them
+  const room = body - strip, k = ow > 0 && oh > 0 ? Math.min(it.w / ow, room / oh) : 0, on = ow * k >= P.platesWide && oh * k > P.plateTall;
+  const across = on ? ow * k : it.w, side = P.plateInset + (it.w - across) / 2 + "px", top = P.plateInset + (on ? (room - oh * k) / 2 : 0) + "px";
+  const plates = room > P.plateTall, filtered = f !== "Normal", most = across - P.plateInset * 2;
+  return cardShell(it, bare ? ".framed" : "", [bare ? edgeMarks(it) : null, h("div.cin",
+    bare ? null : cardHead(it, caption || KIND_LABEL.Image, { note: !caption && ow > 0 ? `${ow}×${oh}` : "" }),
+    h("div.art", { "data-art": "" }, img,
+      plates && filtered ? h("div.cplate", { style: { left: side, top } }, pill(FILTER_LABEL[f], { cls: ".over", most: across / 2 })) : null,
+      plates && bare && caption ? h("div.cplate", { style: { right: side, top } }, pill(caption, { cls: ".over", most: filtered ? most / 2 : most })) : null),
+    colours.length ? h("div.cpal", { style: { height: strip + "px" } }, colours.map((c) => h("i", { style: { background: c } }))) : null)]);
 }
 function scaleStrip(scale, height, radius, onPick) {
   return h("div.strip", { style: { height: height ? height + "px" : null, "--sr": radius + "px" } }, scale.colors.map((c, i) => {
-    const hex = toHex(c), cls = "step" + (i === scale.seedIndex ? ".seed" : "");
-    return onPick ? h("button." + cls, { type: "button", style: { background: hex }, title: `${scale.steps[i]} · ${hex}`, "aria-label": `${scale.steps[i]} ${hex} 복사`, onclick: () => onPick(scale.steps[i], hex) })
-      : h("div." + cls, { style: { background: hex } });
+    const hex = toHex(c), seed = i === scale.seedIndex, cls = "step" + (seed ? ".seed" : ""), style = { background: hex, "--on": seed ? inkOn(c) : null };
+    return onPick ? h("button." + cls, { type: "button", style, title: `${scale.steps[i]} · ${hex}`, "aria-label": `${scale.steps[i]} ${hex} 복사`, onclick: () => onPick(scale.steps[i], hex) })
+      : h("div." + cls, { style });
   }));
 }
 function pairInfo(token, scale) {
@@ -1856,41 +2105,60 @@ function pairInfo(token, scale) {
   if (!fg || !bg) return null;
   const stepOf = (c) => { const i = scale.colors.findIndex((x) => x.join() === c.join()); return i < 0 ? null : scale.steps[i]; };
   const fs = stepOf(fg), bs = stepOf(bg);
-  return { fg, bg, ...contrastOf(fg, bg), label: fs != null && bs != null ? `${fs} / ${bs}` : `${toHex(fg)} / ${toHex(bg)}` };
+  return { fg, bg, ...contrastOf(fg, bg), onScale: !scale.palette && fs != null && bs != null, label: fs != null && bs != null ? `${fs} / ${bs}` : `${toHex(fg)} / ${toHex(bg)}` };
 }
-const SOURCE_LABEL = dict({ Seed: "시드", Frame: "프레임 팔레트", Selection: "선택한 카드" });
+const SOURCE_LABEL = dict({ Seed: "시드 색", Frame: "프레임 팔레트", Selection: "선택한 카드" });
+/** The colours as one band, a label under each as far as they fit, and a contrast pair under them where the band stays
+    tall enough: a seed's steps, or the colours taken from a frame or a selection as they are. */
 function cardColor(it) {
-  const t = it.colorToken || {}, scale = tokenScale(t), seed = cssHex(t.seedHex), pair = pairInfo(t, scale);
-  const strip = scaleStrip(scale, 0, 8);
-  Object.assign(strip.style, { marginTop: "12px", flex: "1 1 20px", minHeight: "14px", maxHeight: "56px" });
+  const t = it.colorToken || {}, scale = tokenScale(t), own = scale.palette, n = scale.colors.length, seed = own ? null : cssHex(t.seedHex);
+  const head = cardHead(it, KIND_LABEL.ColorToken, { hex: seed, note: SOURCE_LABEL[t.sourceMode] || SOURCE_LABEL.Seed });
+  if (!n) return cardShell(it, "", h("div.cin", head, h("div.note.cempty", "시드 색이 아직 없습니다")));
+  const width = it.w - CARD.pad * 2, room = it.h - CARD.strip - BAND.top - BAND.foot;
+  const fits = (list, font) => Math.max(...list.map((l) => wide(l, CARD.small, 400, font))) + BAND.labelGap <= width / n;
+  let labels = own ? scale.colors.map(toHex) : scale.steps.map(String), font = own ? CODE_FONT : null;
+  if (own && !fits(labels, font)) { font = NARROW_FONT; labels = labels.map((l) => l.slice(1)); } // the narrower letters, without the sign
+  const labelled = fits(labels, font) && room - BAND.labels >= BAND.withLabels;
+  const paired = room - (labelled ? BAND.labels : 0) - BAND.pair >= BAND.withPair;
+  const strip = scaleStrip(own ? { ...scale, seedIndex: -1 } : scale, 0, 8);
   strip.dataset.art = "";
-  return cardShell(it, "", h("div.cin.cpad",
-    h("div.chead", h("i.cdot", { style: { background: seed || "var(--chip)" } }), h("b", "컬러 토큰"), h("span.chipx", { style: { height: "20px" } }, SOURCE_LABEL[t.sourceMode] || "시드"), h("span.grow"), h("span.mono", { style: { fontSize: "12px", color: "var(--dim)" } }, seed || "")),
-    scale.colors.length ? [strip,
-      h("div.steplabs", { style: { marginTop: "6px" } }, scale.steps.map((n, i) => h("span.steplab.num" + (i === scale.seedIndex ? ".on" : ""), String(n))))] : h("div.note", "시드 색이 아직 없습니다"),
-    pair ? h("div.row", { style: { margin: "12px 0 14px", gap: "9px", height: "30px", flex: "none", whiteSpace: "nowrap" } },
-      h("span.smp", { "data-art": "", style: { background: toHex(pair.bg), color: toHex(pair.fg) } }, "가Aa"),
-      h("span.row.sb", { style: { gap: "6px", fontSize: "12.5px" } }, pair.wc >= 4.5 ? h("span.okc", { html: ic("check", 12, 3.4) }) : h("i.dot.warn"), `Lc ${pair.lc} · ${pair.grade}`),
-      h("span.num", { style: { fontSize: "12px", color: "var(--faint)" } }, `WCAG ${pair.wc.toFixed(1)}:1`), h("span.grow"), h("span.chipx.num", pair.label)) : h("div", { style: { height: "14px", flex: "none" } })));
+  return cardShell(it, "", h("div.cin", head, h("div.cband", strip,
+    labelled ? h("div.clabs.num", { style: { fontFamily: font } }, labels.map((l, i) => h("span.steplab" + (!own && i === scale.seedIndex ? ".on" : ""), l))) : null,
+    paired ? pairRow(pairInfo(t, scale) || defaultPair(scale), width) : null)));
+}
+/** The pair shown until one is chosen: a scale's 100 on its 700, or the lightest colour on the darkest. */
+function defaultPair(scale) {
+  const at = (step) => scale.colors[scale.steps.indexOf(step)], byLight = scale.colors.slice().sort((a, b) => toOklch(a)[0] - toOklch(b)[0]);
+  const scaled = !scale.palette && !!at(100) && !!at(700), [fg, bg] = scaled ? [at(100), at(700)] : [byLight[byLight.length - 1], byLight[0]];
+  return { fg, bg, ...contrastOf(fg, bg), onScale: scaled, label: "100 / 700" };
+}
+/** Text on its ground, whether that passes, its two contrasts, and the pair's steps when both are on the scale. */
+function pairRow(pair, width) {
+  const main = `Lc ${pair.lc}  ${pair.grade}`, wcag = `WCAG ${(Math.floor(pair.wc * 10) / 10).toFixed(1)}:1`; // cut, not rounded, so a ratio never reads as a bound it does not reach
+  let room = width - BAND.sample - CARD.gap - 16 - wide(main, CARD.small, 600) - CARD.gap;
+  const steps = pair.onScale && room >= pillWidth(pair.label);
+  if (steps) room -= pillWidth(pair.label) + CARD.gap;
+  return h("div.cpair", h("span.csmp", { "data-art": "", style: { background: toHex(pair.bg), color: toHex(pair.fg) } }, "가Aa"),
+    h("i" + (pair.wc >= 4.5 ? ".okc" : ".warnc"), { html: pair.wc >= 4.5 ? ic("check", 12, 2.4) : ic("alert", 12, 1.9) }), h("b", main),
+    room >= wide(wcag, CARD.small) ? h("span.num", wcag) : null, h("span.grow"), steps ? pill(pair.label) : null);
 }
 function cmpState(it) { return U.cmp.get(it.id) || { ratio: clamp(num(it.compare && it.compare.splitRatio, 0.5), 0, 1), diff: str(it.compare && it.compare.mode) === "Diff" }; }
-function cardCompare(it, v) {
-  const c = it.compare || {}, st = cmpState(it), pct = Math.round(st.ratio * 100);
-  const a = assetImg(c.assetHashA, c.extensionA, "이전"), b = assetImg(c.assetHashB, c.extensionB, "이후");
-  const art = h("div.art", { "data-art": "" });
+/** Both pictures in the same place, the first one left of the split line and the second right of it. */
+function cardCompare(it) {
+  const c = it.compare || {}, st = cmpState(it), pct = Math.round(st.ratio * 100), side = PICTURE.plateInset + "px";
+  const art = h("div.art.csides", { "data-art": "", style: { "--split": pct + "%" } });
+  const plate = (words, at) => h("div.cplate", { style: at }, pill(words, { cls: ".over" }));
   if (st.diff) {
-    const cv = h("canvas", { "aria-label": "차이 보기" });
-    const note = h("span.abchip", { style: { left: "8px" } }, "차이 계산 중");
+    const cv = h("canvas", { "aria-label": "차이 보기" }), note = plate("차이 계산 중", { left: side, top: side });
     art.append(cv, note);
-    diffInto(cv, c).then((share) => { note.textContent = share == null ? "차이를 계산할 수 없습니다" : `달라진 영역 ${share.toFixed(1)}%`; });
+    diffInto(cv, c).then((share) => { $(".cut", note).textContent = share == null ? "차이를 계산할 수 없습니다" : `달라진 영역 ${share.toFixed(1)}%`; });
   } else {
-    art.append(a, h("div", { data: { role: "after" }, style: { position: "absolute", inset: "0", clipPath: `inset(0 0 0 ${pct}%)` } }, b),
-      h("span.abchip", { style: { left: "8px" } }, "Before"), h("span.abchip", { style: { right: "8px" } }, "After"),
-      h("div.curtain", { style: { left: pct + "%" } }, h("i.knob", { data: { act: "knob" }, role: "slider", "aria-label": "비교 위치", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), tabindex: "0", html: ic("split", 14, 2) })));
+    art.append(h("div", { data: { role: "before" } }, assetImg(c.assetHashA, c.extensionA, "이전")), h("div", { data: { role: "after" } }, assetImg(c.assetHashB, c.extensionB, "이후")));
+    if (it.h - CARD.strip >= 34) art.append(plate("Before", { left: side, bottom: side }), plate("After", { right: side, bottom: side }));
+    art.append(h("div.curtain", h("i.knob", { data: { act: "knob" }, role: "slider", "aria-label": "비교 위치", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), tabindex: "0",
+      html: '<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true"><path d="M-2.5-3.5-6 0l3.5 3.5M2.5-3.5 6 0 2.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' })));
   }
-  return cardShell(it, "", h("div.cin", art,
-    h("div.foot", h("span.grow.cut", cardTitle(it, v)), st.diff ? null : h("span.num", { data: { role: "pct" }, style: { color: "var(--faint)" } }, pct + "%"), h("span.vr", { style: { margin: "0 3px" } }), h("span", "디프"),
-      h("button.sw", { type: "button", role: "switch", "aria-pressed": String(st.diff), "aria-label": "차이 보기", onclick: () => { U.cmp.set(it.id, { ...st, diff: !st.diff }); dirty("board", "work"); } }))));
+  return cardShell(it, "", h("div.cin", cardHead(it, KIND_LABEL.Compare, st.diff ? {} : { note: pct + "%", role: "pct" }), art));
 }
 /** Draws where A and B differ into `canvas`: the unchanged parts as a dim grey of A, the changed ones in the accent. */
 async function diffInto(canvas, c) {
@@ -1939,47 +2207,68 @@ function dropFonts() {
 function typoSpec(t, scale) {
   return h("div", { "data-art": "", style: { fontFamily: typoFamily(t), fontSize: clamp(num(t.fontSize, 32), 6, 400) * (scale || 1) + "px", lineHeight: String(clamp(num(t.lineHeight, 1.4), 0.6, 4)), letterSpacing: clamp(num(t.letterSpacing), -20, 60) * (scale || 1) + "px", fontWeight: "600", whiteSpace: "pre-wrap" } }, str(t.sampleText) || "빛이 머무는 자리 Aa 123");
 }
+/** Its words at their size, or as large as the card is tall, over a row of plates with what they are set in. */
 function cardTypo(it) {
-  const t = it.typo || {};
-  return cardShell(it, "", h("div.cin.cpad",
-    h("div.chead", h("b.cut", str(t.fontFamily) || "글꼴 견본"), h("span.chipx.line", { style: { height: "20px" } }, isSha256(t.assetHash) ? "보드 글꼴 ." + (str(t.assetExtension) || "otf") : "설치 글꼴"), h("span.grow")),
-    h("div.spec", typoSpec(t)),
-    h("div.row", { style: { margin: "10px 0 14px", gap: "6px", height: "24px", flex: "none", whiteSpace: "nowrap" } }, h("span.chipx.num", `${num(t.fontSize, 32)}px / ${num(t.lineHeight, 1.4)}`), h("span.chipx.num", `자간 ${num(t.letterSpacing)}`))));
+  const t = it.typo || {}, body = it.h - CARD.strip, facts = body > 52, size = clamp(num(t.fontSize, 32), 6, 400), line = clamp(num(t.lineHeight, 1.4), 0.6, 4);
+  const room = Math.max(8, body - 14 - (facts ? 28 : 0)), fit = Math.max(6, Math.min(size, room / line)) / size;
+  let left = it.w - CARD.pad * 2;
+  const said = !facts ? [] : [`${size}px / ${num(t.lineHeight, 1.4)}`, `자간 ${num(t.letterSpacing)}px`, str(t.fontFamily).trim()].filter((words) => {
+    const need = pillWidth(words, false, 160);
+    if (!words || need > left) return false;
+    left -= need + 6;
+    return true;
+  });
+  return cardShell(it, "", h("div.cin", cardHead(it, str(t.fontFamily).trim() || KIND_LABEL.Typo),
+    h("div.spec", { style: { height: room + "px" } }, typoSpec(t, fit)), h("div.cfacts", said.map((words) => pill(words, { most: 160 })))));
 }
 function cardFile(it) {
-  const p = it.filePin || {}, embedded = str(p.storageMode, "Embedded") !== "LocalPath", ext = str(p.extension).toUpperCase().slice(0, 4);
-  return cardShell(it, "", h("div.cin", h("div.pinrow",
-    h("div.pthumb", { "data-art": "" }, isSha256(p.previewThumbHash) ? assetImg(p.previewThumbHash, "png", "") : ext ? ext : h("span", { html: ic("file", 18) })),
-    h("div.grow", h("div.sb.cut", { style: { fontSize: "13px", lineHeight: "18px" } }, str(p.fileName) || "이름 없는 파일"),
-      h("div.row", { style: { marginTop: "4px", gap: "6px", fontSize: "11.5px", lineHeight: "16px", color: "var(--dim)", whiteSpace: "nowrap" } },
-        embedded ? [h("i.led"), h("span.cut", `${bytesLabel(p.bytes)}, 보드에 내장`)] : h("span.chipx", { style: { height: "20px", padding: "0 8px 0 7px" }, html: ic("pc", 11) }, `${bytesLabel(p.bytes)}, 호스트 PC 전용`))))));
+  const p = it.filePin || {}, embedded = str(p.storageMode, "Embedded") !== "LocalPath", ext = str(p.extension).slice(0, 5).toUpperCase(), body = it.h - CARD.strip;
+  const shown = isSha256(p.previewThumbHash), tall = shown && body >= 140, side = clamp(Math.min(body - 14, it.w - CARD.pad * 2), 12, 56), high = tall ? body - 64 : side;
+  const place = embedded ? "보드에 내장" : "호스트 PC 전용", room = it.w - CARD.pad * 2 - (tall ? 0 : side + 11);
+  return cardShell(it, "", h("div.cin", cardHead(it, str(p.fileName).trim() || KIND_LABEL.FilePin), h("div.pinrow" + (tall ? ".tall" : ""),
+    h("div.pthumb", { "data-art": "", style: { width: tall ? null : side + "px", height: high + "px" } }, shown ? assetImg(p.previewThumbHash, "png", "") : h("i", { html: ic("file", Math.min(22, high / 2), 1.6) }), ext && high >= 32 ? h("b", ext) : null),
+    room < 24 ? null : h("div.pinfo", h("b.cut", bytesLabel(p.bytes)), pillWidth(place, true) > room ? null : pill(place, embedded ? { dot: "var(--ok)" } : { glyph: "pc" })))));
 }
 function cardMarkdown(it) {
   const m = it.markdown || {}, lease = S.leases.get(it.id), held = lease && lease.until > Date.now() && lease.actorId !== S.clientId;
   const onToggle = canEdit() && !held ? (line, checked) => commit("op", [makeOp("SetField", it.id, "markdown.text", toggleTask(str(m.text), line, checked))]) : null;
-  const r = renderMarkdown(str(m.text), onToggle);
-  return cardShell(it, "", h("div.cin", { style: { padding: "13px 14px 0 16px" } },
-    h("div.chead", { style: { height: "22px" } }, h("b.grow.cut", str(m.title) || "제목 없는 문서"), held ? h("span.chipx.lease", { style: { height: "20px" } }, `${lease.nick} 편집 중`) : null),
-    r.tasks ? h("div.row", { style: { height: "18px", gap: "5px", fontSize: "11.5px", color: "var(--faint)", margin: "2px 0 3px", flex: "none" } }, h("span", `${r.done} / ${r.tasks} 완료`)) : null,
-    h("div.mdbody", r.el)));
+  const r = renderMarkdown(str(m.text), onToggle), first = r.el.firstElementChild, heading = first && /^H[1-3]$/.test(first.tagName) ? first.textContent : "";
+  const name = str(m.title).trim() || heading || KIND_LABEL.Markdown, said = !!heading && heading === name;
+  if (said) first.remove(); // the heading that is already the card's name is not said again
+  const lines = str(m.text).split("\n").filter((l) => l.trim() && !/^\s*(```|~~~)/.test(l)).length - (said ? 1 : 0), share = r.tasks ? r.done / r.tasks : 0;
+  const count = `${r.done} / ${r.tasks}`, done = "완료한 일";
+  const roomy = CARD.strip + TASKS.top + (r.tasks ? TASKS.done : 0) + r.tasks * TASKS.row + (lines - r.tasks) * TASKS.line <= it.h - TASKS.foot;
+  return cardShell(it, "", h("div.cin", cardHead(it, name, { lease: held ? lease : null }),
+    h("div.cdoc" + (roomy ? "" : ".close"),
+      r.tasks ? h("div.cdone", h("span", done), h("span.num", count), h("span.grow"), h("b.num", nearestEven(share * 100) + "%"), taskRuler(done, share, it.w - 28, 8, count)) : null,
+      h("div.mdbody", r.el.firstChild ? r.el : h("div.cempty", "내용 없음")))));
 }
+/** A sheet of paper with its words from the top, the first line as their head when it has more under it and fits one row. */
 function cardSticky(it) {
   const st = it.sticky || {}, slot = ["Amber", "Rose", "Mint", "Sky", "Lavender", "Neutral"].includes(st.colorSlot) ? st.colorSlot : "Amber";
-  const el = cardShell(it, "", h("div.cin", str(st.text)));
-  el.className = "card sticky";
+  const text = str(st.text), cut = text.indexOf("\n"), line = cut > 0 ? text.slice(0, cut).trimEnd() : "", rest = text.slice(cut + 1);
+  const headed = !!line.trim() && !!rest.trim() && wide(line, PAPER.head, 600) <= it.w - PAPER.padX * 2;
+  const rows = Math.max(1, Math.floor((it.h - PAPER.padY * 2 - (headed ? PAPER.line + PAPER.headGap : 0) + 0.5) / PAPER.line)); // words past them are cut with an ellipsis
+  const el = cardShell(it, ".sticky", [edgeMarks(it), h("div.cin", headed ? h("b", line) : null,
+    h("p" + (text.trim() ? "" : ".none"), { style: { "--rows": String(rows) } }, headed ? rest : text.trim() ? text : "내용 없음"))]);
+  el.style.borderBottomRightRadius = Math.min(PAPER.fold, it.w / 2, it.h / 2) + "px";
   el.dataset.slot = slot;
   return el;
 }
-const AI_STATUS = dict({ Running: ["진행 중", ""], NeedsApproval: ["승인 대기", "warn"], Question: ["질문 대기", "warn"], Done: ["완료", ""], Failed: ["실패", "off"] });
+// what the work is doing, and the colour of the dot before it
+const AI_STATUS = dict({ Running: ["진행 중", "faint"], NeedsApproval: ["승인 대기", "warn"], Question: ["답변 대기", "warn"], Done: ["완료", "ok"], Failed: ["실패", "danger"] });
+function taskState(a) {
+  const [word, ink] = AI_STATUS[a.status] || AI_STATUS.Running;
+  return h("div.cstate", h("i", { style: { "--dot": `var(--${ink})` }, "aria-hidden": "true" }), h("b.cut", word));
+}
 const AI_SOURCE = dict({ Lab: "디자인 실험실", Chat: "AI 채팅", ExternalThread: "외부 스레드" });
 function cardAi(it, v) {
-  const a = it.aiTask || {}, st = AI_STATUS[a.status] || AI_STATUS.Running, src = AI_SOURCE[a.sourceKind] || AI_SOURCE.Chat;
+  const a = it.aiTask || {}, src = str(a.labKind).trim() || AI_SOURCE[a.sourceKind] || AI_SOURCE.Chat;
   const made = (Array.isArray(a.resultItemIds) ? a.resultItemIds : []).filter((id) => v.byId.has(id)).length;
-  return cardShell(it, "", h("div.cin", { style: { padding: "12px 12px 0" } },
-    h("div.chead", h("i.tile", { html: ic("spark", 14) }), h("b.grow.cut", { style: { fontSize: "13px" } }, str(a.labKind) || src), a.status === "Running" ? h("span.spin", { style: { width: "12px", height: "12px" } }) : h("i.led" + (st[1] ? "." + st[1] : "")), h("span", { style: { fontSize: "12px", color: "var(--dim)" } }, st[0])),
-    h("div", { style: { marginTop: "9px", fontSize: "12px", lineHeight: "18px", color: "var(--dim)", flex: "1", minHeight: "0", overflow: "hidden", wordBreak: "keep-all" } }, str(a.summary) || "요약이 아직 없습니다"),
-    h("div.bar" + (a.status === "Done" ? ".done" : a.status === "Failed" ? ".fail" : ""), { style: { marginTop: "7px" } }, h("i")),
-    h("div.row", { style: { margin: "8px 0 10px", height: "20px", gap: "6px", fontSize: "11.5px", color: "var(--faint)", flex: "none", whiteSpace: "nowrap" } }, h("span.grow.cut", src), made ? h("span", `만든 카드 ${made}`) : null)));
+  return cardShell(it, "", h("div.cin", cardHead(it, KIND_LABEL.AiTask, { note: src }), h("div.cai",
+    taskState(a),
+    h("div.csum", str(a.summary)),
+    made && it.h - CARD.strip >= 56 ? h("div", pill(`만든 카드 ${made}`, { glyph: "layers" })) : null)));
 }
 
 /* ---- making things ---- */
@@ -2005,7 +2294,7 @@ function createComment(x, y, text, targetItemId) {
 }
 /** A stamp of the usual size centred on (x, y), or with `box` ({ x, y, w, h }, a drag of the stamp tool) in that box. */
 function createStamp(x, y, kind, itemId, box) {
-  const { w } = stampSvg(kind), b = box || { x: x - w / 2, y: y - 16, w, h: 32 };
+  const w = STAMPS[kind].box, b = box || { x: x - w / 2, y: y - STAMP_BOX / 2, w, h: STAMP_BOX };
   const st = { id: newId(), stampKind: kind, x: r2(b.x), y: r2(b.y), w: r2(b.w), h: r2(b.h), rotation: [-8, -6, -4, 4, 6][Math.floor(Math.random() * 5)], createdAt: Date.now() };
   if (itemId) st.attachedToItemId = itemId;
   if (!commit("review", [makeOp("UpsertStamp", st.id, null, st)])) return null;
@@ -2015,8 +2304,8 @@ function createStamp(x, y, kind, itemId, box) {
 /** The box a drag of the stamp tool from `a` to `b` gives: the stamp's own proportions, from the press towards the
     pointer, half to twelve times its usual size (Bloom's own board: WpfBoardSurface.StampIn). */
 function stampBox(kind, a, b) {
-  const { w } = stampSvg(kind), k = clamp(Math.max(Math.abs(b.x - a.x) / w, Math.abs(b.y - a.y) / 32), 0.5, 12);
-  const bw = w * k, bh = 32 * k;
+  const w = STAMPS[kind].box, k = clamp(Math.max(Math.abs(b.x - a.x) / w, Math.abs(b.y - a.y) / STAMP_BOX), 0.5, 12);
+  const bw = w * k, bh = STAMP_BOX * k;
   return { x: b.x < a.x ? a.x - bw : a.x, y: b.y < a.y ? a.y - bh : a.y, w: bw, h: bh };
 }
 function thin(points, eps) { // Ramer–Douglas–Peucker
@@ -2073,7 +2362,7 @@ function eraseAt(d, p) {
   if (!v || !U.markup) return;
   const near = 7 / U.zoom;
   for (const st of v.stamps) {
-    if (d.gone.has(st.id) || !canErase(st.id) || p.x < st.x || p.y < st.y || p.x > st.x + Math.max(1, st.w) || p.y > st.y + Math.max(1, st.h)) continue;
+    if (d.gone.has(st.id) || !canErase(st.id) || !hitsStamp(st, p)) continue;
     d.gone.set(st.id, "Stamp");
     const el = cache.stamps.get(st.id); if (el && el.el) el.el.style.visibility = "hidden";
   }
@@ -2222,9 +2511,8 @@ function onPlateMove(e) {
     const art = drag.card.querySelector(".art"), r = art.getBoundingClientRect();
     const ratio = clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1), pct = Math.round(ratio * 100);
     drag.ratio = ratio;
-    const after = art.querySelector('[data-role="after"]'), curtain = art.querySelector(".curtain"), label = drag.card.querySelector('[data-role="pct"]');
-    if (after) after.style.clipPath = `inset(0 0 0 ${pct}%)`;
-    if (curtain) curtain.style.left = pct + "%";
+    const label = drag.card.querySelector('[data-role="pct"]');
+    art.style.setProperty("--split", pct + "%");
     if (label) label.textContent = pct + "%";
   } else if (drag.type === "pen") {
     const p = toBoard(e.clientX, e.clientY), last = drag.pts[drag.pts.length - 1];
@@ -6680,7 +6968,8 @@ const UI_ASSET = /^([0-9a-f]{64})\.([A-Za-z0-9]{1,8})$/; // ui.images: picture U
 const UI_HOST_ONLY = "호스트만 실행할 수 있습니다";
 const UI_BAD_PART = "표시할 수 없는 부분입니다";
 const UI_BAD_KEY = new Set(["__proto__", "constructor", "prototype"]);
-const UI_GAP = dict({ none: 0, xs: 4, s: 6, m: 8, l: 12, xl: 16, "2xl": 24 });
+const UI_GAP = dict({ none: 0, xs: 4, s: 6, m: 9, l: 14, xl: 20, "2xl": 28 }); // as Bloom's own live cards space them
+const UI_ROW_GAP = 8;               // between things in a row, and between buttons, unless the program names a gap
 const UI_FLEX = dict({ start: "flex-start", center: "center", end: "flex-end", stretch: "stretch", baseline: "baseline", between: "space-between", around: "space-around", evenly: "space-evenly" });
 const UI_BUTTON = dict({ primary: "pri", secondary: "ghost", tertiary: "q" });
 // What a rule says when a field fails it: the core's English messages, as the host's Bloom words them.
@@ -6714,9 +7003,6 @@ function cardUi(it, v) {
   const el = c.el;
   el.dataset.id = it.id; el.dataset.kind = it.kind;
   Object.assign(el.style, { left: it.x + "px", top: it.y + "px", width: it.w + "px", transform: it.rotation ? `rotate(${it.rotation}deg)` : "" });
-  const pin = el.querySelector(":scope > .lockpin");
-  if (it.locked && !pin) el.appendChild(h("i.lockpin", { title: "고정됨", html: ic("pin", 12, 2) }));
-  else if (!it.locked && pin) pin.remove();
   uiDraw(c);
   return el;
 }
@@ -6749,6 +7035,7 @@ function uiWrite(s, target, value) {
 }
 /** Where a field control's value lives (null for one with no name, or a name that must never be a key). */
 function uiTarget(n) {
+  if (n.type === "Input" && str(n.props.type).toLowerCase() === "password") return null;
   const name = str(n.props.name), bound = n.props.value;
   if (OpenUi.isBinding(bound)) return { binding: bound, key: (n.formName || "") + ":" + name };
   if (!name || UI_BAD_KEY.has(name) || (n.formName && UI_BAD_KEY.has(n.formName))) return null;
@@ -6771,7 +7058,7 @@ function uiDraw(c) {
   try {
     const b = uiBody(c, canEdit());
     clear(c.cin).append(
-      h("div.chead.lhead", h("b.grow.cut", c.v ? cardTitle(c.it, c.v) : str(c.it.ui && c.it.ui.title)), h("span.chipx.live", "라이브")),
+      cardHead(c.it, str(c.it.ui && c.it.ui.title).trim() || KIND_LABEL.Ui, { live: true }),
       h("div.oui", b.el, b.agent ? h("div.ouilock", "AI 버튼은 " + UI_HOST_ONLY) : null));
     if (focus) for (const el of c.cin.querySelectorAll("[data-k]")) {
       if (el.dataset.k !== focus.k) continue;
@@ -6889,7 +7176,7 @@ function uiPart(n, ctx, path, label) {
   switch (n.type) {
     case "Stack": {
       const row = p.direction === "row", el = h("div.ouibox." + (row ? "row" : "col") + (p.wrap === true ? ".wrap" : ""), uiKids(p.children, ctx, path));
-      el.style.gap = (own(UI_GAP, str(p.gap, "m")) ?? UI_GAP.m) + "px";
+      el.style.gap = (own(UI_GAP, str(p.gap)) ?? (row ? UI_ROW_GAP : UI_GAP.m)) + "px";
       if (UI_FLEX[p.justify]) el.style.justifyContent = UI_FLEX[p.justify];
       if (UI_FLEX[p.align]) el.style.alignItems = UI_FLEX[p.align];
       return el;
@@ -6908,9 +7195,9 @@ function uiPart(n, ctx, path, label) {
       return box;
     }
     case "Progress": {
-      const max = num(p.max, 100) > 0 ? num(p.max, 100) : 100, pct = clamp(num(p.value) / max * 100, 0, 100), lab = str(p.label);
-      return h("div.ouif", lab ? h("div.ouibox.row", h("span.ouilab.grow", lab), h("span.ouinum", Math.round(pct) + "%")) : null,
-        h("div.ouibar", { role: "progressbar", "aria-label": lab || null, "aria-valuenow": Math.round(pct), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: { width: pct + "%" } })));
+      const max = num(p.max, 100) > 0 ? num(p.max, 100) : 100, share = clamp(num(p.value) / max, 0, 1), lab = str(p.label);
+      return h("div.ouif.prog", h("div.ouibox.row", h("span.ouilab.grow", lab), h("span.ouinum", nearestEven(share * 100) + "%")),
+        taskRuler(lab || "진행", share, c.it.w - 28, 10));
     }
     case "ColorSwatch": {
       const hex = str(p.hex), name = str(p.name), css = cssHex(hex);
@@ -6935,7 +7222,7 @@ function uiPart(n, ctx, path, label) {
           open ? h("div.ouiaccc.ouibox.col", uiKids(t.props.content, ctx, key)) : null);
       }));
     }
-    case "Form": return h("div.ouibox.col", uiKids(p.fields, ctx, path + "/f"), uiNode(p.buttons, ctx, path + "/b"));
+    case "Form": return h("div.ouibox.col.ouiform", uiKids(p.fields, ctx, path + "/f"), uiNode(p.buttons, ctx, path + "/b"));
     case "FormControl": {
       const input = p.input, target = OpenUi.isNode(input) ? uiTarget(input) : null, lab = str(p.label);
       const err = target && c.errs.has(target.key) ? uiRuleText(c.errs.get(target.key)) : "";
@@ -6943,8 +7230,9 @@ function uiPart(n, ctx, path, label) {
     }
     case "Input": case "TextArea": {
       const target = uiTarget(n), locked = !ctx.edit || !target, long = n.type === "TextArea", type = str(p.type);
+      if (!long && type.toLowerCase() === "password") return h("div.ouilock", "비밀번호를 입력할 수 없습니다");
       const v = uiValue(ctx.s, n), text = typeof v === "string" || typeof v === "number" ? String(v) : "";
-      const input = h(long ? "textarea.ouiin" : "input.ouiin", uiCtl(path, { type: long ? null : type === "password" ? "password" : "text",
+      const input = h(long ? "textarea.ouiin" : "input.ouiin", uiCtl(path, { type: long ? null : "text",
         inputmode: type === "number" ? "decimal" : type === "email" ? "email" : type === "url" ? "url" : null, rows: long ? Math.max(2, num(p.rows, 3)) : null,
         placeholder: str(p.placeholder) || null, disabled: locked, "aria-label": label || str(p.placeholder) || null, spellcheck: "false" }));
       input.value = text;
@@ -6954,7 +7242,7 @@ function uiPart(n, ctx, path, label) {
     case "CheckBoxGroup": {
       const target = uiTarget(n), locked = !ctx.edit || !target, v = uiValue(ctx.s, n), map = v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
       const items = (Array.isArray(p.items) ? p.items : []).filter((t) => OpenUi.isNode(t));
-      return h("div.ouif", { role: "group", "aria-label": label || null }, items.map((t, i) => {
+      return h("div.ouif.checks", { role: "group", "aria-label": label || null }, items.map((t, i) => {
         const name = str(t.props.name), known = Object.hasOwn(map, name), on = known ? map[name] === true : t.props.defaultChecked === true;
         const off = locked || !name || UI_BAD_KEY.has(name);
         return h("button.ouichk", uiCtl(path + "/" + i, { type: "button", role: "checkbox", "aria-checked": String(on), disabled: off, title: str(t.props.description) || null,
@@ -6991,8 +7279,8 @@ function uiPart(n, ctx, path, label) {
       return input;
     }
     case "Buttons": {
-      const row = p.direction !== "column", el = h("div.ouibox." + (row ? "row" : "col") + (row ? ".wrap" : ""), uiKids(p.buttons, ctx, path));
-      el.style.gap = UI_GAP.s + "px";
+      const row = p.direction !== "column", el = h("div.ouibox.btns." + (row ? "row" : "col") + (row ? ".wrap" : ""), uiKids(p.buttons, ctx, path));
+      el.style.gap = UI_ROW_GAP + "px";
       return el;
     }
     case "Button": {
@@ -7463,10 +7751,10 @@ function inspect(it, v) {
     case "Sticky": out.push(...inspectSticky(it, hero)); break;
     case "Ui": out.push(hero(tileIcon("spark")), ...inspectUi(it)); break;
     default: {
-      const a = it.aiTask || {}, st = AI_STATUS[a.status] || AI_STATUS.Running;
+      const a = it.aiTask || {};
       const cards = (ids) => (Array.isArray(ids) ? ids : []).map((id) => v.byId.get(id)).filter(Boolean);
       const list = (label, items) => (items.length ? [section(label), h("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } }, items.map((c) => h("button.pick", { type: "button", style: { marginTop: "0", height: "28px", width: "100%" }, onclick: () => focusCard(c.id) }, h("span.cut", { style: { color: "var(--text)" } }, cardTitle(c, v)), h("span.grow"), h("span", KIND_LABEL[c.kind]))))] : []);
-      out.push(hero(tileIcon("spark")), section("상태"), kv("진행", st[0]), kv("출처", AI_SOURCE[a.sourceKind] || AI_SOURCE.Chat), a.labKind ? kv("작업", str(a.labKind)) : null,
+      out.push(hero(tileIcon("spark")), section("상태"), taskState(a), kv("출처", AI_SOURCE[a.sourceKind] || AI_SOURCE.Chat), a.labKind ? kv("작업", str(a.labKind)) : null,
         section("요약"), h("div.md", { style: { color: "var(--dim)" } }, str(a.summary) || "요약이 아직 없습니다"), ...list("읽은 카드", cards(a.sourceItemIds)), ...list("만든 카드", cards(a.resultItemIds)),
         h("div.note", "AI 작업은 호스트의 Bloom에서만 조작할 수 있습니다."));
     }
@@ -7935,7 +8223,7 @@ function docBlock(it, v) {
     case "ColorToken": { const sc = tokenScale(it.colorToken || {}); if (sc.colors.length) { const st = scaleStrip(sc, 28, 7); st.dataset.art = ""; blk.append(st, h("div.steplabs", { style: { marginTop: "5px" } }, sc.steps.map((n) => h("span.steplab.num", String(n))))); } break; }
     case "Typo": blk.appendChild(h("div", { style: { overflow: "hidden", wordBreak: "keep-all", overflowWrap: "anywhere" } }, typoSpec(it.typo || {}))); break;
     case "FilePin": { const p = it.filePin || {}; blk.appendChild(h("div.note", { style: { marginTop: "0" } }, `${bytesLabel(p.bytes)} · ${str(p.storageMode, "Embedded") !== "LocalPath" ? "보드에 내장" : "호스트 PC 전용"}`)); break; }
-    default: { const a = it.aiTask || {}; blk.appendChild(h("div.md", { style: { color: "var(--dim)" } }, `${(AI_STATUS[a.status] || AI_STATUS.Running)[0]} · ${str(a.summary) || "요약이 아직 없습니다"}`)); }
+    default: { const a = it.aiTask || {}; blk.append(taskState(a), h("div.md", { style: { color: "var(--dim)" } }, str(a.summary) || "요약이 아직 없습니다")); }
   }
   return blk;
 }

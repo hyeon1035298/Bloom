@@ -24,6 +24,8 @@ internal sealed class AddonValues
     private readonly object writeGate = new(); // Flush's, outside `gate`: Set never waits on a write
     private readonly Dictionary<string, AddonPrefs> files = new(StringComparer.OrdinalIgnoreCase);
     private JsonObject map = new();
+    private readonly HashSet<string> changed = new();
+    private bool unread;
     private Timer? pending, settle;
 
     public static readonly TimeSpan WriteEvery = TimeSpan.FromMilliseconds(100);
@@ -43,16 +45,40 @@ internal sealed class AddonValues
     /// Read again from the user's file.
     public void Reload()
     {
-        JsonObject read = new();
+        lock (writeGate)
+        {
+            var read = Read(userFile);
+            lock (gate)
+            {
+                unread = read is null;
+                if (read is not null) Merge(read);
+            }
+        }
+    }
+
+    // Missing is a fresh install; a locked or damaged file must not seed either file with defaults.
+    internal static JsonObject? Read(string file, bool retry = false)
+    {
         try
         {
-            if (File.Exists(userFile) && JsonNode.Parse(File.ReadAllText(userFile)) is JsonObject o) read = o;
+            return JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject
+                ?? throw new JsonException("not a JSON object");
         }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new(); }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            Log.Error("add-on values", e);
+            if (!retry) Log.Error("add-on values", e);
+            StoreIssue.Report(file);
+            return null;
         }
-        lock (gate) map = read;
+    }
+
+    private void Merge(JsonObject read)
+    {
+        foreach (string key in changed)
+            if (map[key] is { } value) read[key] = value.DeepClone();
+            else read.Remove(key);
+        map = read;
     }
 
     /// The value set, else the schema's default.
@@ -160,10 +186,49 @@ internal sealed class AddonValues
         {
             if (schema[key] is { } item && Same(item, value)) map.Remove(key);
             else map[key] = value;
-            pending ??= new Timer(_ => Write(user: false), null, WriteEvery, Timeout.InfiniteTimeSpan);
-            settle ??= new Timer(_ => Flush(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            settle.Change(SaveAfter, Timeout.InfiniteTimeSpan);
+            WriteSoon(key);
         }
+    }
+
+    /// Both files are written once the changes stop, values.json meanwhile too. Under `gate`.
+    private void WriteSoon(string key)
+    {
+        changed.Add(key);
+        pending ??= new Timer(_ => Write(user: false), null, WriteEvery, Timeout.InfiniteTimeSpan);
+        settle ??= new Timer(_ => Flush(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        settle.Change(SaveAfter, Timeout.InfiniteTimeSpan);
+    }
+
+    /// Each of `keys` as it is set now (null: not set, so its default), for Restore.
+    public IReadOnlyDictionary<string, JsonNode?> Save(IEnumerable<string> keys) => keys.Distinct().ToDictionary(k => k, Raw);
+
+    /// Puts saved values back; false when they all were as they are.
+    public bool Restore(IReadOnlyDictionary<string, JsonNode?> saved)
+    {
+        bool any = false;
+        foreach (var (key, value) in saved)
+        {
+            if (JsonNode.DeepEquals(Raw(key), value)) continue;
+            any = true;
+            if (InFile(key) is { } own)
+            {
+                Prefs(own).Set([own.Field!], value ?? own.Default);
+                continue;
+            }
+            lock (gate)
+            {
+                if (value is null) map.Remove(key);
+                else map[key] = value.DeepClone();
+                WriteSoon(key);
+            }
+        }
+        return any;
+    }
+
+    private JsonNode? Raw(string key)
+    {
+        if (InFile(key) is { } own) return Prefs(own).Get(own.Field!);
+        lock (gate) return map[key]?.DeepClone();
     }
 
     /// A value equal to the default (a switch's 0/1 against true/false too).
@@ -187,7 +252,13 @@ internal sealed class AddonValues
             AddonPrefs[] own;
             lock (gate) own = files.Values.ToArray();
             foreach (var p in own) p.Flush();
+            lock (gate)
+                if (changed.Count == 0 || !user && unread) return;
+            // Re-read at the end of the run, not at slider frequency. The file may have become readable or
+            // been changed elsewhere. Overlay only keys changed here, including resets to their default.
+            var read = user ? Read(userFile, retry: unread) : null;
             string text;
+            string[] saving = [];
             lock (gate)
             {
                 pending?.Dispose();
@@ -196,6 +267,15 @@ internal sealed class AddonValues
                 {
                     settle?.Dispose();
                     settle = null;
+                    unread = read is null;
+                    if (read is null)
+                    {
+                        Retry();
+                        return;
+                    }
+                    Merge(read);
+                    saving = changed.ToArray();
+                    changed.Clear();
                 }
                 text = AddonHub.ValuesText(map);
             }
@@ -215,7 +295,17 @@ internal sealed class AddonValues
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     Log.Error("add-on values " + Path.GetFileName(file), e);
+                    StoreIssue.Report(file, writing: true);
+                    if (user)
+                        lock (gate)
+                        {
+                            changed.UnionWith(saving);
+                            Retry();
+                        }
                 }
         }
     }
+
+    private void Retry() =>
+        settle ??= new Timer(_ => Flush(), null, TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan);
 }

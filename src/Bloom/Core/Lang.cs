@@ -24,7 +24,7 @@ internal static class Lang
     private static bool Translated => Code is "ja" or "zh";
 
     public static readonly (string value, string label)[] Choices =
-        { ("auto", "자동 · Auto"), ("ko", "한국어"), ("en", "English"), ("ja", "日本語"), ("zh", "简体中文") };
+        { ("auto", "자동 (Auto)"), ("ko", "한국어"), ("en", "English"), ("ja", "日本語"), ("zh", "简体中文") };
 
     private static bool fixedForRun;
     private static Dictionary<string, string>? table;

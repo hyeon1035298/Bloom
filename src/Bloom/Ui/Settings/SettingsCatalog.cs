@@ -16,8 +16,28 @@ internal static class SettingsCatalog
     internal sealed record Line(string Title, string Sub, string Group, string PageKey, string PageTitle)
     {
         /// Matched the way the settings window's filter does: the title first, the rest as aliases.
-        public MatchTarget Match { get; } = new(Title, new[] { Sub, Group, PageTitle });
+        public MatchTarget Match => match ??= FoundSettings.Target(Title, Sub, Group, PageTitle, Also);
+        private MatchTarget? match;
+
+        /// More words it is found by, which its tooltip has.
+        public string? Also { get; init; }
+
+        /// The switch to turn on before it does anything, in words, while its page does not show it; null: nothing.
+        public string? Needs { get; init; }
+
+        /// What it was set to when it was collected, in words (SettingsView.Values.cs); null: not one value to say.
+        public string? Value { get; init; }
+
+        /// Its page and, when it stands in one, its group: two lines of one name (메모, a home block and the data to clear)
+        /// are told apart by it.
+        public string Where => Group.Length > 0 && Group != PageTitle ? $"{PageTitle} › {Group}" : PageTitle;
     }
+
+    /// `line` as its page has it now. The kept lines do for a search, but not for what they are set to: an add-on's
+    /// settings change in a file of their own, which the cache does not follow. Its page alone is read: this runs for every
+    /// setting the selection rests on.
+    public static Line Now(Host host, Line line) =>
+        new SettingsView(host, collectOnly: true).Collect(line.PageKey).Find(l => l.PageKey == line.PageKey && l.Group == line.Group && l.Title == line.Title) ?? line;
 
     private static (int version, byte[] print, List<Line> lines)? cache;
 

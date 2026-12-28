@@ -38,14 +38,14 @@ internal sealed class KeysTool : ITool
         search = box;
         field.Margin = new Thickness(12, 10, 12, 2);
         view.Children.Add(field);
-        var note = Theme.T(Tr("지정된 단축키 · 클릭하여 실행", "Assigned shortcuts · Click to run"), 11.5, Theme.P.TextFaint);
+        var note = Theme.T(Tr("지정된 단축키, 클릭해서 실행", "Assigned shortcuts, click to run"), 11.5, Theme.P.TextFaint);
         note.Margin = new Thickness(16, 4, 16, 2);
         Grid.SetRow(note, 1);
         view.Children.Add(note);
         var scroll = ToolUi.Scroll(list);
         Grid.SetRow(scroll, 2);
         view.Children.Add(scroll);
-        var change = ToolUi.TextButton(Tr("단축키 바꾸기 · 지우기", "Change or remove shortcut"), () => host.OpenSettings("tools"));
+        var change = ToolUi.TextButton(Tr("단축키 바꾸기와 지우기", "Change or remove shortcut"), () => host.OpenSettings("shortcuts"));
         change.Margin = new Thickness(16, 2, 16, 12);
         Grid.SetRow(change, 3);
         view.Children.Add(change);
@@ -70,7 +70,7 @@ internal sealed class KeysTool : ITool
         list.Children.Clear();
         if (all.Count == 0)
         {
-            list.Children.Add(ToolUi.Empty(Tr("지정된 단축키 없음 · 런처에서 항목을 선택하고 Ctrl+K로 지정하세요", "No shortcuts assigned · Select an item in the launcher and press Ctrl+K to assign one")));
+            list.Children.Add(ToolUi.Empty(Tr("지정된 단축키가 없습니다. 런처에서 항목을 고르고 Ctrl+K로 지정하세요", "No shortcuts assigned. Select an item in Launcher and press Ctrl+K to assign one")));
             list.Children.Add(ToolUi.TextButton(Tr("런처에서 항목 선택", "Select item in launcher"), () => host.OpenView(Mode.Root)));
             return;
         }
@@ -116,7 +116,7 @@ internal sealed class KeysTool : ITool
         Grid.SetColumn(caps, 2);
         g.Children.Add(caps);
         var entry = k.Item;
-        return ToolUi.Row(g, () => host.RunItemKey(entry));
+        return ToolUi.Row(g, () => host.RunItemKey(entry), $"{k.Item.Title}, {k.Combo}");
     }
 
     public void FocusFirst() => search.Dispatcher.BeginInvoke(() =>

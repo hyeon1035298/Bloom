@@ -15,8 +15,7 @@ internal static partial class QuestionRail
     /// How far down the view the reading line sits: the entry whose message starts above it is the one being read.
     public const double ReadingLine = 0.3;
 
-    /// The user's messages as the rail lists them: where each is in the conversation and its first line, its spaces
-    /// folded (a message of files alone: the first file's name; a Bloom Lens picture alone: 화면).
+    /// The user's messages as the rail lists them: where each is in the conversation and its line.
     public static List<(int At, string Line)> Entries(IReadOnlyList<ChatMessage> messages)
     {
         var list = new List<(int, string)>();
@@ -29,7 +28,9 @@ internal static partial class QuestionRail
         return list;
     }
 
-    private static string Line(ChatMessage m)
+    /// A message in one line: its first one, its spaces folded (a message of files alone: the first file's name; a Bloom
+    /// Lens picture alone: 화면).
+    public static string Line(ChatMessage m)
     {
         foreach (string line in m.Text.Split('\n'))
         {

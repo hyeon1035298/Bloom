@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,19 +12,32 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// `--qa-set t3chat`: the AI chat window's T3 side with made-up threads and projects, nothing asked of T3
-/// (QuietT3 keeps the made-up thread list intact and refuses every send): the list by folder with a
-/// running thread open, a question in the orange box, an approval to give in T3, and a new chat's folder cards; dark
-/// and light.
+/// `--qa-set t3chat`: the AI chat window with made-up conversations, threads and projects (Captures.ChatData), nothing
+/// asked of T3 (QuietT3 keeps the made-up thread list intact and refuses every send): a new chat, a conversation, a turn
+/// that runs a command, a question, an approval to give in T3 and an answer that made files, dark and light.
+/// `t3chat-glass`: the same in 글래스. `t3chat-sizes`: longer pages, the smallest window, a large one, and the picker cards.
+/// `t3chat-sizes-glass`: those in 글래스. The open pickers are `--qa-set pickers` (Captures.Pickers).
 internal static partial class Captures
 {
+    private const double ChatWidth = 1240, ChatHeight = 796, ChatLargeWidth = 2560, ChatLargeHeight = 1400;
+
     /// A local catalog for the account and handoff pickers; all other reads stay busy or disconnected.
     private sealed class QuietT3 : IT3Link
     {
         public bool Present => true;
         public bool Offline { get; set; }
+
+        /// What a new chat's page finds said last in these threads: a question they wait on, or their last message.
+        public Dictionary<string, string> Said { get; init; } = [];
+        public Dictionary<string, string> Asked { get; init; } = [];
+
         public Task<T3Agent.Got> Look(string lane, string tool, JsonObject arguments, CancellationToken ct)
         {
+            if (!Offline && lane.StartsWith("said:", StringComparison.Ordinal) && Said.TryGetValue(lane["said:".Length..], out string? words))
+                return Task.FromResult(new T3Agent.Got(new JsonObject
+                {
+                    ["items"] = new JsonArray(new JsonObject { ["position"] = 0, ["itemId"] = "said", ["type"] = "assistant_message", ["status"] = "completed", ["text"] = words }),
+                }, ""));
             if (!Offline && tool == "orchestrator_capabilities")
                 return Task.FromResult(new T3Agent.Got(JsonNode.Parse("""
                     {"providers":[
@@ -36,72 +50,68 @@ internal static partial class Captures
         public Task<T3Agent.Sent> Say(string thread, string text, string clientRequestId, string? requestId, CancellationToken ct) => Task.FromResult(new T3Agent.Sent(false, "t3-off"));
         public Task<T3Agent.Sent> Answer(string thread, IReadOnlyDictionary<string, string> given, string requestId, CancellationToken ct) => Task.FromResult(new T3Agent.Sent(false, "t3-off"));
         public Task<T3Agent.Sent> Stop(string thread, CancellationToken ct) => Task.FromResult(new T3Agent.Sent(false, "t3-off"));
-        public Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> Pending(string thread, CancellationToken ct) => Task.FromResult<(string, List<(string, CardQuestion)>)?>(null);
+        public Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> Pending(string thread, CancellationToken ct) =>
+            Task.FromResult<(string, List<(string, CardQuestion)>)?>(Asked.TryGetValue(thread, out string? asked) ? ("said", [("said", new CardQuestion(asked, "", [], false))]) : null);
     }
 
-    private static async Task T3ChatScreens(Host host, Launcher w, string dir)
+    /// Every way a model of T3's can be set, for the model picker's cards.
+    private static T3Catalog ChatCatalog()
+    {
+        var gpt = new T3Option("reasoningEffort", ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"], "medium");
+        var speed = new T3Option("serviceTier", ["default", "priority"], "default");
+        var cyber = new T3Option("cyberAccessProgram", ["standard"], "standard");
+        var level = new T3Option("effort", ["low", "medium", "high", "xhigh", "max"], "medium");
+        var code = new T3Option("ultracode", ["false", "true"], null, true);
+        var fast = new T3Option("fastMode", ["false", "true"], null, true);
+        return new T3Catalog([
+            new("codex", "codex", "Codex", true, [
+                new("gpt-6.3-astra", null, [gpt, speed, cyber]),
+                new("gpt-6.2-sol", null, [gpt, speed with { Values = ["default", "priority", "ultrafast"] }, cyber]),
+                new("gpt-6.1-terra", "GPT-6.1 Terra", [gpt, speed, cyber]),
+                new("gpt-6-luna", null, [gpt, speed, cyber])]),
+            new("claudeAgent", "claudeAgent", "Claude", true, [
+                new("claude-opus-5-5", "Claude Opus 5.5", [level, code, fast]),
+                new("claude-sonnet-5-5", "Claude Sonnet 5.5", [level, code]),
+                new("claude-fable-5-2", "Claude Fable 5.2", [level, code]),
+                new("claude-haiku-5-5", "Claude Haiku 5.5", [level])]),
+            new("pi", "pi", "Pi", true, [new("pi", "Pi", [])]),
+            new("local", "acpRegistry", "Local", true, [new("local", "Local", [])]),
+        ]);
+    }
+
+    /// `looks`: the 스타일 whose pages are drawn in both themes; null: the other sizes, the longer pages and the pickers,
+    /// in the 스타일 `sizesIn`.
+    private static async Task T3ChatScreens(Host host, Launcher w, string dir, string? looks, string sizesIn = UiStyle.DefaultKey)
     {
         string l = Lang.Code;
         var t3 = host.Chats.T3;
-        var link = t3.Link;
         var s = Settings.Current;
-        var (pick, project, shared, via) = (s.T3Pick, s.T3Project, s.T3Link, s.AiViaT3);
+        var kept = (t3.Link, T3Usage.FolderOf, s.T3Pick, s.T3Project, s.T3Link, s.AiViaT3, s.UsageFromT3, s.UiStyle);
+        var past = host.Chats.Threads.ToList(); // the demo's own, away for the pictures
+        string usage = Path.Combine(dir, "usage");
+        Directory.CreateDirectory(usage);
+        foreach (var (id, driver, used, days) in new[] { ("claudeAgent", "claudeAgent", 47, 4), ("codex", "codex", 21, 2) })
+            await File.WriteAllTextAsync(Path.Combine(usage, id + ".json"), PickersUsage(id, driver, used, DateTime.UtcNow.AddDays(days).AddHours(1)));
         var quiet = new QuietT3();
-        t3.Link = quiet;
-        DateTime now = DateTime.UtcNow;
-        T3Row Row(string id, string? projectId, string ko, string en, string status, string model, double minutesAgo, bool settled = false, int pending = 0) =>
-            new(id, projectId, Tr(ko, en), status, "claudeAgent", model, now.AddMinutes(-minutesAgo), settled, pending);
-        var rows = new List<T3Row>
-        {
-            Row("qa-a1", "p1", "결제 화면 테스트 보강", "Shore up the checkout tests", "running", "claude-opus-5-5", 1),
-            Row("qa-a2", "p1", "로그인 범위 정하기", "Scope the login rework", "waiting", "claude-opus-5-5", 6, pending: 1),
-            Row("qa-a3", "p1", "의존성 올리기", "Bump the dependencies", "idle", "claude-sonnet-5-5", 95),
-            Row("qa-b1", "p2", "README 번역 점검", "Check the README translation", "waiting", "gpt-6", 30, pending: 1),
-            Row("qa-b2", "p2", "변경 기록 정리", "Tidy the changelog", "completed", "claude-sonnet-5-5", 26 * 60, settled: true),
-            Row("qa-s1", null, "정규식 하나 짜기", "Write one regex", "idle", "claude-haiku-5-5", 3 * 24 * 60),
-        };
-        for (int i = 0; i < 4; i++) rows.Insert(3 + i, Row("qa-a" + (4 + i), "p1", "작은 수정 " + (i + 1), "Small fix " + (i + 1), "idle", "claude-sonnet-5-5", 200 + 60 * i));
-        var projects = new List<T3Project>
-        {
-            new("p1", "shop-web", @"C:\work\shop-web", "claudeAgent", "claude-opus-5-5", null),
-            new("p2", "docs", @"C:\work\docs", null, null, null),
-            new("p3", "infra", @"C:\work\infra", null, null, null),
-        };
-        T3Item It(int position, string id, string type, string status, string ko, string en, string? title = null) => new(position, id, type, status, Tr(ko, en), title, false);
+        var rows = ChatRows();
+        T3Row Of(string id) => rows.Find(r => r.Id == id)!;
         ChatWindow? cw = null;
         try
         {
-            s.T3Link = true;
-            var gpt = new T3Option("reasoningEffort", ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"], "medium");
-            var speed = new T3Option("serviceTier", ["default", "priority"], "default");
-            var cyber = new T3Option("cyberAccessProgram", ["standard"], "standard");
-            var level = new T3Option("effort", ["low", "medium", "high", "xhigh", "max"], "medium");
-            var code = new T3Option("ultracode", ["false", "true"], null, true);
-            var fast = new T3Option("fastMode", ["false", "true"], null, true);
-            var catalog = new T3Catalog([
-                new("codex", "codex", "Codex", true, [
-                    new("gpt-6.3-astra", null, [gpt, speed, cyber]),
-                    new("gpt-6.2-sol", null, [gpt, speed with { Values = ["default", "priority", "ultrafast"] }, cyber]),
-                    new("gpt-6.1-terra", "GPT-6.1 Terra", [gpt, speed, cyber]),
-                    new("gpt-6-luna", null, [gpt, speed, cyber])]),
-                new("claudeAgent", "claudeAgent", "Claude", true, [
-                    new("claude-opus-5-5", "Claude Opus 5.5", [level, code, fast]),
-                    new("claude-sonnet-5-5", "Claude Sonnet 5.5", [level, code]),
-                    new("claude-fable-5-2", "Claude Fable 5.2", [level, code]),
-                    new("claude-haiku-5-5", "Claude Haiku 5.5", [level])]),
-                new("pi", "pi", "Pi", true, [new("pi", "Pi", [])]),
-                new("local", "acpRegistry", "Local", true, [new("local", "Local", [])]),
-            ]);
-            t3.SetForQa(rows, projects, catalog);
-            var running = t3.ChatForQa(rows[0], new[]
-            {
-                It(0, "u1", "user_message", "completed", "결제 화면 테스트를 보강해줘. 실패 경로 위주로.", "Shore up the checkout tests, mostly the failure paths."),
-                It(1, "w1", "assistant_message", "completed", "지금 테스트는 성공 경로만 봐요. 카드 거절·시간 초과·중복 결제 세 경우를 더할게요.", "The tests only cover the happy path now. I'll add a declined card, a timeout and a double charge."),
-                It(2, "t1", "dynamic_tool", "completed", "{}", "{}", Tr("checkout.test.ts 읽음", "Read checkout.test.ts")),
-                It(3, "t2", "dynamic_tool", "completed", "{}", "{}", Tr("payment.ts 읽음", "Read payment.ts")),
-                It(4, "t3", "command_execution", "inProgress", "{\"command\":\"pnpm test checkout\"}", "{\"command\":\"pnpm test checkout\"}"),
-            });
-            cw = new ChatWindow(host, running) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false };
+            t3.Link = quiet;
+            T3Usage.FolderOf = () => usage;
+            (s.T3Link, s.UsageFromT3, s.T3Pick, s.T3Project) = (true, true, null, "p1");
+            t3.SetForQa(rows, ChatProjects, ChatCatalog());
+            var talk = QuickTalk();
+            var made = ChatMade(Path.Combine(dir, "made"));
+            var files = ChatMadeFiles(Path.Combine(dir, "made"));
+            host.Chats.Threads.Clear();
+            host.Chats.Threads.Add(talk);
+            host.Chats.Threads.AddRange(QuickPast().Skip(1));
+            var running = t3.ChatForQa(Of("qa-a1"), ChatRunning());
+            var asking = t3.ChatForQa(Of("qa-a2"), ChatAsking(), ChatQuestion());
+            var approval = t3.ChatForQa(Of("qa-c1"), ChatApproving(), approval: true);
+            cw = new ChatWindow(host, talk) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false, Width = ChatWidth, Height = ChatHeight };
             cw.Show();
             var window = cw;
             async Task Cap(string name)
@@ -109,56 +119,44 @@ internal static partial class Captures
                 await Task.Delay(350);
                 await window.Dispatcher.InvokeAsync(() => window.Capture(Path.Combine(dir, $"{l}-{name}.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             }
-            foreach (string theme in new[] { "dark", "light" })
+            async Task Show(ChatThread t, string name)
+            {
+                window.Open(t);
+                await Cap(name);
+            }
+            SettingEffects.UiStyle(looks ?? sizesIn);
+            foreach (string theme in looks is null ? [] : new[] { "dark", "light" })
             {
                 Theme.Apply(theme);
-                cw.Open(running);
-                await Cap($"{theme}-t3-1-running");
+                string look = (looks == UiStyle.DefaultKey ? "" : looks + "-") + theme;
+                await Show(talk, $"{look}-1-talk");
+                await Show(host.Chats.New(), $"{look}-2-new");
+                await Show(asking, $"{look}-3-question");
+                await Show(running, $"{look}-4-running");
+                await Show(made, $"{look}-5-made");
+                await Show(approval, $"{look}-6-approval");
+                await Show(t3.Draft(), $"{look}-7-t3-new");
             }
-            var asking = t3.ChatForQa(rows[1], new[]
-            {
-                It(0, "u1", "user_message", "completed", "로그인 화면을 정리해줘", "Tidy up the login screen"),
-                It(1, "w1", "assistant_message", "completed", "로그인 화면과 세션 처리가 한 파일에 섞여 있어요. 바꾸기 전에 범위를 정해 주세요.", "The login screen and the session handling share one file. Tell me how far to go first."),
-            }, new T3Question("qa-req", new[]
-            {
-                new CardQuestion(Tr("어디까지 바꿀까요?", "How far should I go?"), Tr("범위", "Scope"), new[]
-                {
-                    new CardChoice(Tr("로그인 화면만", "Just the login screen"), Tr("세션 코드는 그대로 둬요", "The session code stays as it is")),
-                    new CardChoice(Tr("세션 처리까지", "The session handling too"), Tr("auth 폴더 전체를 나눠요", "Split up the whole auth folder")),
-                }, false),
-            }));
-            foreach (string theme in new[] { "dark", "light" })
-            {
-                Theme.Apply(theme);
-                cw.Open(asking);
-                await Cap($"{theme}-t3-2-question");
-            }
+            if (looks is not null) return;
             Theme.Apply("dark");
-            var approval = t3.ChatForQa(rows.Find(r => r.Id == "qa-b1")!, new[]
-            {
-                It(0, "u1", "user_message", "completed", "README 번역이 원문과 맞는지 봐줘", "Check the README translation against the original"),
-                It(1, "w1", "assistant_message", "completed", "두 파일을 비교하려면 docs 밖의 파일을 읽어야 해요.", "Comparing them needs a file outside docs."),
-            }, approval: true);
-            cw.Open(approval);
-            await Cap("dark-t3-3-approval");
-            s.T3Project = "p1";
-            s.T3Pick = null;
-            foreach (string theme in new[] { "dark", "light" })
-            {
-                Theme.Apply(theme);
-                cw.Open(t3.Draft());
-                await Cap($"{theme}-t3-4-new");
-            }
-            cw.Width = cw.MinWidth;
-            cw.Height = cw.MinHeight;
-            cw.Open(running);
-            await Cap("light-t3-5-small");
-            Theme.Apply("dark");
+            await Show(files, "dark-8-files");
+            await Show(t3.ChatForQa(Of("qa-a2"), ChatAsking(), ChatQuestions()), "dark-9-questions");
+            (cw.Width, cw.Height) = (cw.MinWidth, cw.MinHeight);
+            await Show(talk, "dark-small-1-talk");
+            await Show(host.Chats.New(), "dark-small-2-new");
+            await Show(asking, "dark-small-3-question");
+            await Show(running, "dark-small-4-running");
+            await Show(made, "dark-small-5-made");
+            (cw.Width, cw.Height) = (ChatLargeWidth, ChatLargeHeight);
+            await Show(talk, "dark-large-1-talk");
+            await Show(host.Chats.New(), "dark-large-2-new");
+            await Show(running, "dark-large-4-running");
+            (cw.Width, cw.Height) = (ChatWidth, ChatHeight);
+
             s.AiViaT3 = true;
             var draft = host.Chats.New();
             draft.T3ProjectKey = "p2";
-            cw.Open(draft);
-            await Cap("dark-t3-6-bloom");
+            await Show(draft, "dark-t3-6-bloom");
             void Menu(ChatThread t, bool quick, string name)
             {
                 // Render the actual menu card off-screen without opening a desktop popup.
@@ -173,8 +171,7 @@ internal static partial class Captures
             draft.Model = "t3:codex/gpt-6.3-astra";
             draft.T3Options = T3Wire.Options(JsonNode.Parse("""{"reasoningEffort":"persistent","serviceTier":"priority"}"""));
             Menu(draft, false, "dark-t3-8-codex");
-            cw.Open(draft);
-            await Cap("dark-t3-9-selected");
+            await Show(draft, "dark-t3-9-selected");
             draft.Model = "t3:claudeAgent/claude-opus-5-5";
             draft.T3Options = T3Wire.Options(JsonNode.Parse("""{"effort":"high","ultracode":true}"""));
             w.ShowChat(draft);
@@ -193,8 +190,9 @@ internal static partial class Captures
         finally
         {
             cw?.Close();
-            t3.Link = link;
-            (s.T3Pick, s.T3Project, s.T3Link, s.AiViaT3) = (pick, project, shared, via);
+            (t3.Link, T3Usage.FolderOf, s.T3Pick, s.T3Project, s.T3Link, s.AiViaT3, s.UsageFromT3, s.UiStyle) = kept;
+            host.Chats.Threads.Clear();
+            host.Chats.Threads.AddRange(past);
             t3.SetForQa(new List<T3Row>(), new List<T3Project>());
         }
     }

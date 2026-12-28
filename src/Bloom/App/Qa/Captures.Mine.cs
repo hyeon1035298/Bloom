@@ -60,11 +60,11 @@ internal static partial class Captures
         host.Quick.Action = host.Quick.Result = host.Quick.Error = null;
         await Shot(w, dir, $"{l}-dark-m9-quick-mine", Mode.Quick, "", 700);
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        NoticeLog.Add(false, Tr("AI 명령 · 실패", "AI Command · Failed"), daily.Name, Tr("Claude의 응답이 없습니다. 다시 시도하세요.", "No response from Claude. Please try again."), null, now - 26 * 3600 * 1000L);
-        NoticeLog.Add(true, Tr("AI 명령 · 완료", "AI Command · Completed"), daily.Name, Tr("**놓치다(miss)** — 버스를 놓쳤어요.\n1. 기차를 놓칠 뻔했어요.\n2. 그 기회는 놓치지 마세요.", "**I'm swamped** — I have too much to do.\n1. I'm swamped this week.\n2. Sorry, I was swamped yesterday."), "qa-none", now - 3600 * 1000L);
-        NoticeLog.Add(true, Tr("Codex · 작업 완료", "Codex · Task Completed"), Tr("로그인 화면 다듬기", "Polish the sign-in screen"), Tr("소요 시간 12분", "Elapsed: 12 min"), null, now - 20 * 60 * 1000L);
-        NoticeLog.Add(false, Tr("Claude · 한도 임박", "Claude · Limit Almost Reached"), Tr("주간 한도 18% 남음", "18% of weekly limit remaining"), Tr("2일 뒤 초기화", "Resets in 2 days"), null, now - 5 * 60 * 1000L);
-        NoticeLog.Wait("qa-wait", Tr("Claude Code · 승인 대기", "Claude Code · Waiting for Approval"), Tr("다운로드 폴더 정리", "Tidy the downloads folder"), Tr("승인 대기", "Awaiting approval"), null);
+        NoticeLog.Add(false, Tr("AI 명령 실패", "AI command failed"), daily.Name, Tr("Claude의 응답이 없습니다. 다시 시도하세요.", "No response from Claude. Please try again."), null, now - 26 * 3600 * 1000L);
+        NoticeLog.Add(true, Tr("AI 명령 완료", "AI command completed"), daily.Name, Tr("**놓치다(miss)** — 버스를 놓쳤어요.\n1. 기차를 놓칠 뻔했어요.\n2. 그 기회는 놓치지 마세요.", "**I'm swamped** — I have too much to do.\n1. I'm swamped this week.\n2. Sorry, I was swamped yesterday."), "qa-none", now - 3600 * 1000L);
+        NoticeLog.Add(true, Tr("Codex 작업 완료", "Codex task completed"), Tr("로그인 화면 다듬기", "Polish the sign-in screen"), Tr("소요 시간 12분", "Elapsed: 12 min"), null, now - 20 * 60 * 1000L);
+        NoticeLog.Add(false, Tr("Claude 한도 임박", "Claude limit almost reached"), Tr("주간 한도 18% 남음", "18% of weekly limit remaining"), Tr("2일 뒤 초기화", "Resets in 2 days"), null, now - 5 * 60 * 1000L);
+        NoticeLog.Wait("qa-wait", Tr("Claude Code 승인 대기", "Claude Code waiting for approval"), Tr("다운로드 폴더 정리", "Tidy the downloads folder"), Tr("move-old.ps1 실행", "Run move-old.ps1"), null);
         foreach (string theme in new[] { "dark", "light" })
         {
             Theme.Apply(theme);

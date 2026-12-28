@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Bloom.Core;
 
 namespace Bloom.Ui;
 
@@ -75,7 +76,7 @@ internal static class IconFile
     {
         Directory.CreateDirectory(dir);
         string file = Path.Combine(dir, $"{prefix}-{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))[..12]}.ico");
-        if (!File.Exists(file)) File.WriteAllBytes(file, bytes);
+        if (!File.Exists(file) || new FileInfo(file).Length != bytes.Length) AtomicFile.WriteBytes(file, bytes, durable: true);
         return file;
     }
 

@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Bloom.App;
 using Bloom.Core;
+using Bloom.Ocr;
 using Line = Bloom.Ui.NoticePlacement.Line;
 
 namespace Bloom.Ui;
@@ -50,7 +51,7 @@ internal sealed class NoticePlacer : Window
         room = new Rect(0, 0, work.Width, work.Height);
         if (islandBox is { } i) island = new Rect(i.X - work.Left, i.Y - work.Top, i.Width, i.Height);
 
-        canvas.Background = new SolidColorBrush(Color.FromArgb(0x66, 0, 0, 0));
+        canvas.Background = DrawTheme.Shade;
         canvas.Children.Add(Faint(room.Width / 2, 0, 1, room.Height));
         canvas.Children.Add(Faint(0, room.Height / 2, room.Width, 1));
         canvas.Children.Add(stuckX);
@@ -58,7 +59,7 @@ internal sealed class NoticePlacer : Window
         if (island is { } box) IslandMark(box);
         help = Help();
         canvas.Children.Add(help);
-        sheet = NoticeWindow.Sheet(new Notice("done", Tr("Bloom · 알림 위치", "Bloom · Notification Position"), Tr("여기에 알림이 표시됩니다", "Notifications will appear here"), Tr("끌어서 옮기세요", "Drag to reposition"), Sample: true));
+        sheet = NoticeWindow.Sheet(new Notice("done", Tr("Bloom 알림 위치", "Bloom notification position"), Tr("여기에 알림이 표시됩니다", "Notifications will appear here"), Tr("끌어서 옮기세요", "Drag to reposition"), Sample: true));
         sheet.Cursor = Cursors.SizeAll;
         sheet.ToolTip = null;
         canvas.Children.Add(sheet);
@@ -221,9 +222,9 @@ internal sealed class NoticePlacer : Window
             t.Margin = new Thickness(0, gap, 0, 0);
             text.Children.Add(t);
         }
-        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-        buttons.Children.Add(ActionButton.Make(Tr("완료", "Done"), true, () => Finish(true)));
-        buttons.Children.Add(ActionButton.Make(Tr("취소", "Cancel"), false, () => Finish(false)));
+        var buttons = ActionButton.Line(ActionButton.Make(Tr("취소", "Cancel"), false, () => Finish(false)),
+            ActionButton.Make(Tr("완료", "Done"), true, () => Finish(true)));
+        buttons.Margin = new Thickness(0, 16, 0, 0);
         text.Children.Add(buttons);
         var card = new SmoothBorder
         {
@@ -231,11 +232,11 @@ internal sealed class NoticePlacer : Window
             Background = Theme.P.Solid,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            Role = () => Radii.Window(14),
+            Role = () => Radii.Panel,
             Padding = new Thickness(22, 18, 22, 18),
             Child = text,
         };
-        card.Lift(24, 3, 0.35);
+        FloatCard.Follow(card);
         return card;
     }
 
@@ -248,10 +249,10 @@ internal sealed class NoticePlacer : Window
             Height = box.Height,
             RadiusX = box.Height / 2,
             RadiusY = box.Height / 2,
-            Stroke = Palette.OffWhiteBrush,
+            Stroke = DrawTheme.Bright,
             StrokeThickness = 1.5,
             StrokeDashArray = new DoubleCollection { 4, 3 },
-            Fill = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)),
+            Fill = DrawTheme.PlaneEdge,
         };
         Canvas.SetLeft(mark, box.Left);
         Canvas.SetTop(mark, box.Top);
@@ -261,9 +262,9 @@ internal sealed class NoticePlacer : Window
             Background = Theme.P.Solid,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            Role = () => Radii.Control(8),
+            Role = () => Radii.Control(24),
             Padding = new Thickness(8, 3, 8, 4),
-            Child = Theme.T(Tr("아일랜드", "Island"), 12, Theme.P.TextDim, Theme.Medium),
+            Child = Theme.T(Tr("아일랜드", "Island"), 12.5, Theme.P.TextDim, Theme.Regular),
         };
         name.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Canvas.SetLeft(name, box.Right + 8);
@@ -275,7 +276,7 @@ internal sealed class NoticePlacer : Window
 
     private static Rectangle Faint(double x, double y, double w, double h)
     {
-        var r = new Rectangle { Width = w, Height = h, Fill = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), IsHitTestVisible = false };
+        var r = new Rectangle { Width = w, Height = h, Fill = DrawTheme.Rule, IsHitTestVisible = false };
         Canvas.SetLeft(r, Math.Round(x));
         Canvas.SetTop(r, Math.Round(y));
         return r;

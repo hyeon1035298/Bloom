@@ -33,24 +33,23 @@ internal static partial class T3Threads
 
     private static bool kinFailed;
 
-    /// A session's thread and the thread that started it as a sub-session (null: none), found once: the session's
-    /// lookup is the one unindexed read, and neither ever changes for a session.
-    private static readonly ConcurrentDictionary<string, (string Thread, string? Parent)> threadOf = new(StringComparer.Ordinal);
+    /// The sessions found in no thread, with when each is looked for again and after how long that is: its `kin` is
+    /// asked every few seconds, and most of them are never T3's. A new session's thread may come a moment after it.
+    private static readonly ConcurrentDictionary<string, (long Again, int Wait)> threadless = new(StringComparer.Ordinal);
 
-    private const int MostRemembered = 512;
+    private const int FirstWaitMs = 1000, LongestWaitMs = 60_000;
 
-    /// `session`'s parent and sub-sessions at work, read from T3's state (read only, one open): None when T3 Code isn't
-    /// on this computer or has no thread with that session. Only the subs T3 itself runs for the thread are read
-    /// (app_owned); Claude Code's own subagents are in the session's transcript, which the Run Card reads itself.
+    /// `session`'s parent and sub-sessions at work, read from T3's state: None when T3 Code isn't on this computer or
+    /// has no thread with that session. Only the subs T3 itself runs for the thread are read (app_owned); Claude Code's
+    /// own subagents are in the session's transcript, which the Run Card reads itself.
     public static T3Family Kin(string session)
     {
         if (!SessionId().IsMatch(session)) return T3Family.None; // it goes into the query as it is
-        string db = Path.Combine(UserData, "statev2.sqlite");
+        if (threadless.TryGetValue(session, out var sought) && Environment.TickCount64 < sought.Again) return T3Family.None;
         try
         {
-            if (!File.Exists(db)) return T3Family.None;
             var family = T3Family.None;
-            Native.SystemSqlite.ReadOnly(db, h => family = ReadKin(h, session, DateTimeOffset.UtcNow));
+            state.Read(h => family = ReadKin(h, session, DateTimeOffset.UtcNow));
             return family;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or DllNotFoundException or EntryPointNotFoundException)
@@ -68,19 +67,15 @@ internal static partial class T3Threads
     {
         if (!threadOf.TryGetValue(session, out var known))
         {
-            string? found = null, payload = null;
-            Native.SystemSqlite.Query(h,
-                "select t.thread_id, t.payload_json from orchestration_v2_projection_provider_threads p " +
-                "join orchestration_v2_projection_threads t on t.thread_id = p.thread_id " +
-                $"where p.payload_json like '%\"nativeId\":\"{session}\"%' and t.deleted_at is null order by p.updated_at desc limit 1",
-                row =>
-                {
-                    found = Native.SystemSqlite.Text(row, 0);
-                    payload = Native.SystemSqlite.Text(row, 1);
-                });
-            if (found is not { Length: > 0 }) return T3Family.None; // not kept: T3 may start it later
-            if (threadOf.Count >= MostRemembered) threadOf.Clear();
-            known = threadOf[session] = (found, ParentThread(payload));
+            if (Place(h, session) is not { } found)
+            {
+                int wait = threadless.TryGetValue(session, out var sought) ? Math.Min(sought.Wait * 2, LongestWaitMs) : FirstWaitMs;
+                if (threadless.Count >= MostRemembered) threadless.Clear();
+                threadless[session] = (Environment.TickCount64 + wait, wait);
+                return T3Family.None;
+            }
+            threadless.TryRemove(session, out _);
+            known = found;
         }
         string thread = known.Thread;
 
@@ -98,7 +93,9 @@ internal static partial class T3Threads
             "(select count(*) from orchestration_v2_projection_runtime_requests q where q.thread_id = s.child_thread_id and q.status = 'pending'), " +
             "(select p.payload_json from orchestration_v2_projection_provider_threads p where p.thread_id = s.child_thread_id order by p.updated_at desc limit 1) " +
             "from orchestration_v2_projection_subagents s join orchestration_v2_projection_threads t on t.thread_id = s.child_thread_id " +
-            $"where s.thread_id = {Literal(thread)} and s.origin = 'app_owned' and t.deleted_at is null order by s.started_at",
+            $"where s.thread_id = {Literal(thread)} and s.origin = 'app_owned' and t.deleted_at is null and " +
+            "coalesce(nullif((select r.status from orchestration_v2_projection_runs r where r.thread_id = s.child_thread_id order by r.ordinal desc limit 1), ''), s.status, '') " +
+            $"not in ({OverWords}) order by s.started_at",
             row =>
             {
                 string? child = Native.SystemSqlite.Text(row, 0);
@@ -115,6 +112,10 @@ internal static partial class T3Threads
 
     // the `state` words of the Run Card's kin line
     internal const string KidRun = "run", KidAsk = "ask", KidDone = "done", KidFailed = "failed", KidStopped = "stopped";
+
+    /// T3's words for one that is over, as StateOf takes them: left out by the query already, as a long session's
+    /// thread has started hundreds of them.
+    private const string OverWords = "'completed', 'idle', 'failed', 'interrupted', 'cancelled', 'canceled', 'rolled_back'";
 
     /// A sub-session's state from T3's words for it: its latest run's status when it has one (the sub-agent row's
     /// can stay running after the run ended), else the row's own; a question it waits on makes one at work asking,

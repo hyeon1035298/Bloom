@@ -8,19 +8,24 @@ namespace Bloom.Ai;
 internal static class ClaudeStreamJson
 {
     /// The marker every partial-message line holds, checked before parsing (most lines are not one).
-    public const string Marker = "\"stream_event\"";
+    private const string Marker = "\"stream_event\"";
 
     /// The piece on `line`, or null for any other line (a whole message, a block kind it does not draw, bad JSON).
-    public static ClaudeStreamPiece? Read(string line)
+    public static ClaudeStreamPiece? Read(string line) => Read(line, out _);
+
+    /// The marker can also be the text of a complete reply. Only its type identifies a stream event.
+    internal static ClaudeStreamPiece? Read(string line, out bool stream)
     {
+        stream = false;
         if (string.IsNullOrEmpty(line) || !line.Contains(Marker, StringComparison.Ordinal)) return null;
         try
         {
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || Text(root, "type") != "stream_event"
-                || !root.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
-            int index = e.TryGetProperty("index", out var at) && at.ValueKind == JsonValueKind.Number && at.TryGetInt32(out int i) ? i : 0;
+            if (Text(root, "type") != "stream_event") return null;
+            stream = true;
+            if (!root.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+            int index = ApiJson.CallIndex(e, "index");
             switch (Text(e, "type"))
             {
                 case "content_block_start" when e.TryGetProperty("content_block", out var block) && block.ValueKind == JsonValueKind.Object
@@ -39,13 +44,25 @@ internal static class ClaudeStreamJson
                     return null;
             }
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException { InnerException: System.Text.EncoderFallbackException })
         {
             return null; // a line the CLI cut or a warning it printed
         }
     }
 
+    // Looking up a field can itself fail if a property name contains an incomplete surrogate.
+    internal static JsonElement Field(JsonElement element, string name)
+    {
+        try { return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : default; }
+        catch (InvalidOperationException) { return default; }
+    }
+
     /// The string property `name` of `element`; null when it is missing or not a string.
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    internal static string? Text(JsonElement element, string name)
+    {
+        var value = Field(element, name);
+        if (value.ValueKind != JsonValueKind.String) return null;
+        try { return value.GetString(); }
+        catch (InvalidOperationException) { return null; } // an escaped surrogate without its other half
+    }
 }

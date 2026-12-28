@@ -11,7 +11,7 @@ using Bloom.Core;
 
 namespace Bloom.App;
 
-/// Bloom's end of the Run Card add-on (explorer.exe), which shows a live card per running Claude Code session: Bloom
+/// Bloom's end of the Run Card add-on (explorer.exe), which shows a live card per running Claude Code, Codex or omp session: Bloom
 /// is the pipe server and the add-on connects, one at a time — a new connection (explorer started again) replaces the
 /// old. Bloom leaves only confirmed visible turn cards to it (Notices), and with 카드에서 승인·질문 on
 /// sends it the approval requests first (ClaudeApprovals). The lines: RunCardProtocol.
@@ -36,7 +36,7 @@ internal static class RunCardLink
 
     public static async Task<bool> Shows(AgentTask turn, string phase, bool recheck = false, string? requestId = null)
     {
-        if (turn.Headless || !turn.Key.StartsWith("claude:", StringComparison.Ordinal) || peer is not { } p || !CanConfirm) return false;
+        if (peer is not { } p || !CanConfirm || !p.Display.Supports(turn)) return false;
         // A fresh wait or completion may have reached Bloom just before the add-on's file watcher. Starts already
         // waited several seconds, and a check on an outstanding wait should return it to Bloom without delay.
         if (!recheck && phase != "start") await Task.Delay(CatchUp);
@@ -107,6 +107,7 @@ internal static class RunCardLink
         {
             case RunCardProtocol.Hello:
                 p.Approvals = m.Approvals;
+                p.Display.Advertise(m.Companies);
                 p.Visibility = m.Visibility;
                 p.Hello = true;
                 if (!m.Approvals) Withdraw(p);

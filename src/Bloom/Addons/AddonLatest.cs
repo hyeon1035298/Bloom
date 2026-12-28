@@ -30,6 +30,9 @@ internal static class AddonLatest
     /// A bloom-addon.json longer than this is refused unread.
     private const int MaxBytes = 64 * 1024;
 
+    /// The release gives the exact download size, but not the upper bound for this PC.
+    private const long MaxZipBytes = 128L << 20;
+
     public static Uri Address(AddonCatalog.Entry e) => new($"https://github.com/{e.Repo}/releases/latest/download/{FileName}");
 
     /// The latest release, read and checked. AddonDownloadException: Missing when the latest release has no
@@ -77,6 +80,7 @@ internal static class AddonLatest
         if (!IsZipName(zip)) throw Bad($"zip «{zip}» is not a plain .zip file name");
         if (!AddonManifest.IsSha256(sha)) throw Bad("sha256 is not 64 hex digits");
         if (o["size"] is not JsonValue sv || !sv.TryGetValue(out long size) || size <= 0) throw Bad("no size");
+        if (size > MaxZipBytes) throw Bad($"zip longer than {MaxZipBytes} bytes");
         if (!Version.TryParse(Text(o, "minBloom"), out var minBloom)) throw Bad("minBloom is not a version");
         string url = $"https://github.com/{e.Repo}/releases/download/v{Uri.EscapeDataString(version)}/{zip}";
         return new AddonRelease(id, version, url, sha, size, minBloom);

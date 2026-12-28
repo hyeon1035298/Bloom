@@ -13,8 +13,8 @@ namespace Bloom.Ai;
 /// (AntigravityLog), into an index of hourly sums (%LOCALAPPDATA%\Bloom\tokens); no message text is kept. Passes run
 /// on a background thread of low priority, only while a block wants them.
 ///
-/// A pass (TokenScan) loads the index, reads what the logs added since, saves and lets go of it: only the sums stay in
-/// memory (`buckets`), handed to the UI thread, where everything else here lives. Query sums them for a period without
+/// A pass (TokenScan) reads what the logs added since and commits just those changes. The counting thread
+/// keeps the summary and catalog offsets (TokenStore); only the sums go to the UI thread. Query sums them without
 /// touching the disk. The first count shows how far it got and saves as it goes, so a Bloom closed meanwhile goes on
 /// from there.
 internal static class TokenStats
@@ -40,6 +40,7 @@ internal static class TokenStats
     private static DateTime? ended; // UTC
     private static int percent = -1;
     private static TokenPrint? lastPrint; // the counting thread's: the listing of the last whole pass that read everything
+    private static TokenStore? previous; // closed; no handles or mapped pages survive a pass
 
     /// On the UI thread: a pass ended having changed the numbers; the first count moved on (at most every 2 s); Reset; SetForQa.
     public static event Action? Updated;
@@ -53,7 +54,7 @@ internal static class TokenStats
     /// The last pass found no Claude Code, Codex or Antigravity log folder.
     public static bool NoLogs { get; private set; }
 
-    private static string IndexPath => Paths.InLocal(Path.Combine("tokens", "index.bin"));
+    private static string IndexPath => Path.Combine(Paths.Local, "tokens", "index.bin");
 
     /// Host, once, outside QA and the recording mode: the UI dispatcher. Starts no pass; Look does.
     public static void Start(Dispatcher ui)
@@ -139,6 +140,7 @@ internal static class TokenStats
         Interlocked.Increment(ref generation);
         (ui, TokenStats.post, blocks, spawn, madeUp) = (null, post, wanted ?? BlocksWant, start ?? Spawn, null);
         running = again = forget = resume = shown = false;
+        previous = null;
         (Indexing, Counted, ended, percent, NoLogs, lastPrint) = (null, null, null, -1, false, null);
         Use([]);
     }
@@ -193,11 +195,16 @@ internal static class TokenStats
 
     /// Each account's folder: its own, or the CLI's default (~\.claude, ~\.codex), hidden ones too (Hidden only takes
     /// the usage card off the home).
-    private static List<(string Kind, string Home)> Homes() =>
-        AiAccounts.All
-            .Where(a => a.Kind is "claude" or "chatgpt")
-            .Select(a => (a.Kind, a.Home ?? (a.Kind == "chatgpt" ? CodexAuth.DefaultHome() : ClaudeWatch.Home)))
-            .ToList();
+    private static List<(string Kind, string Home)> Homes()
+    {
+        // The counting thread waits on this UI-thread snapshot during a first opening.
+        var accounts = AiAccounts.All;
+        var homes = new List<(string Kind, string Home)>(accounts.Count);
+        foreach (var a in accounts)
+            if (a.Kind is "claude" or "chatgpt")
+                homes.Add((a.Kind, a.Home ?? (a.Kind == "chatgpt" ? CodexAuth.DefaultHome() : ClaudeWatch.Home)));
+        return homes;
+    }
 
     /// One pass. Whatever breaks it off is logged and still sends the end notice (the
     /// blocks no longer show a count going on); one asked for meanwhile still follows.
@@ -206,7 +213,13 @@ internal static class TokenStats
         try
         {
             string path = IndexPath;
-            if (job.Forget) Delete(path);
+            if (job.Forget)
+            {
+                previous = null;
+                lastPrint = null;
+                TokenScan.ForgetNames();
+                TokenStore.Clear(path);
+            }
             if (!job.Wanted) return;
             bool prices = TokenPrices.Reload();
             // Bloom's accounts first, then the Claude Code and Codex homes T3 counts (the same folder counted once, by its
@@ -220,7 +233,10 @@ internal static class TokenStats
                 return;
             }
             lastPrint = null;
-            var index = job.Forget ? new TokenIndex() : TokenIndex.Load(path);
+            using var store = TokenStore.Open(path, previous);
+            bool loaded = previous?.Index != store.Index;
+            previous = null;
+            var index = store.Index;
             index.Now = DateTime.UtcNow;
             bool first = !index.Complete;
             double? left = first ? 0 : null; // the first count's share read
@@ -228,7 +244,7 @@ internal static class TokenStats
             {
                 shown = true; // the sums kept, shown before anything is read
                 var kept = index.Snapshot();
-                Log.Write($"token count: started, {kept.Length} sums and {index.Files.Count} files known{(first ? ", first count" : "")}");
+                Log.Write($"token count: started, {kept.Length} sums and {index.FileCount} files known{(first ? ", first count" : "")}");
                 Publish(job, kept, left, null, changed: true, done: false);
             }
             var scan = new TokenScan(index, roots)
@@ -241,37 +257,50 @@ internal static class TokenStats
                 },
                 Checkpoint = () =>
                 {
-                    if (Current(job)) Save(index, path);
+                    if (Current(job)) Save(store, path);
                 },
             };
             scan.Run();
             if (!Current(job)) return;
-            if (scan.Dirty) Save(index, path);
+            bool saved = !scan.NeedsSave || Save(store, path);
+            if (!scan.NeedsSave && scan.Dirty) index.DeferredBytes += scan.BytesRead;
             if (first) Log.Write($"token count: {scan.FilesRead} files, {scan.BytesRead >> 20} MB read, {(index.Complete ? "the first count is done" : "stopped (no block wants it)")}");
             bool changed = scan.Changed || prices || first;
             Publish(job, changed ? index.Snapshot() : [], index.Complete ? null : left, scan.NoLogs, changed, done: true, stopped: scan.Stopped);
-            if (index.Complete && !scan.Stopped && !scan.Missed) lastPrint = scan.Print;
-            // A first count can finish while the launcher is in use. Don't evict its prewarmed pages.
-            MemoryTrim.AfterBigWork("token count");
+            if (saved && index.Complete && !scan.Stopped && !scan.Missed)
+            {
+                if (store.CanReuse) previous = store;
+                lastPrint = scan.Print;
+            }
+            // An ordinary tail and the new sums don't need a timer watching for a chance to collect.
+            if (loaded || first || scan.BytesRead > LogLines.First) MemoryTrim.AfterBigWork("token count");
         }
         catch (Exception e)
         {
+            previous = null;
+            lastPrint = null;
+            TokenScan.ForgetNames();
+            if (e is IOException or UnauthorizedAccessException or InvalidDataException) StoreIssue.Report(TokenStore.BasePath(IndexPath));
             Log.Error("token count", e);
             Publish(job, [], null, null, changed: false, done: true, failed: true);
         }
     }
 
     /// Saves the index; a save that fails (the file held by a scanner, say) is logged and the count goes on: the next
-    /// save writes everything.
-    private static void Save(TokenIndex index, string path)
+    /// save includes these pending changes too.
+    private static bool Save(TokenStore store, string path)
     {
         try
         {
-            index.Save(path);
+            store.Save();
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error("token count: index not saved", e);
+            TokenScan.ForgetNames();
+            StoreIssue.Report(TokenStore.JournalPath(path), writing: true);
+            return false;
         }
     }
 
@@ -315,18 +344,6 @@ internal static class TokenStats
             else tell |= changed && p < 0;
             if (tell) Updated?.Invoke();
         });
-    }
-
-    private static void Delete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Error("token count: index not deleted", e);
-        }
     }
 
     /// Runs `f` on the UI thread and waits for it; default when Bloom is closing.

@@ -4,7 +4,7 @@ Apply the request and keep everything else word for word: the form (comma-separa
 
 Reply with one JSON object and nothing else (no code fence, no notes):
 
-{"reply": "...", "oneLine": "...", "layers": [{"id": "L0", "name": "...", "prompt": "..."}, ... nine entries, L0 to L8]}
+{"reply": "...", "oneLine": "...", "layers": [{"id": "L0", "name": "...", "prompt": "...", "box": [0, 0, 10, 10]}, ... nine entries, L0 to L8]}
 
 - `reply`: one or two short sentences, in the language the user text names, saying what changed (or why nothing could).
-- `oneLine` and `layers`: the complete revised set, not only the changed parts. Keep each layer's `name` unless the request changes what the layer is.
+- `oneLine` and `layers`: the complete revised set, not only the changed parts. Keep each layer's `name` unless the request changes what the layer is. `box` is about where a layer lies (left edge, top edge, width and height in tenths of the picture's sides, `null` when unknown): keep it unless the request moves or resizes the layer, and never write its numbers into a prompt.

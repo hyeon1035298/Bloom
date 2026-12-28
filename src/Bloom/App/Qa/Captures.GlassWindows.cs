@@ -18,14 +18,14 @@ namespace Bloom.App;
 /// `--qa-glass <png>` with BLOOM_QA_GLASS_WINDOWS=1: the real glass windows over the busy backdrop on the given
 /// monitor, never activated (each is made unactivatable first), in each style and theme: the launcher, 설정, AI 채팅,
 /// a document window and a notice, screen-grabbed with room for the glass's shadow (each window's rectangle written
-/// down), and what a click at their gap, corners and shadow reaches (WindowFromPoint). Then the document, settings and
-/// AI chat windows maximized in the default style; in 이슬: the glass's window following moves and sizes (its rectangle against the one
-/// expected, at once), held inside the work area when the window fills the left half, square without a reach when
-/// maximized; the style switched while the windows are open and back (the default style's grab before and after);
-/// and the launcher at 크기 125 % and 150 %. Everything goes to <png>-windows.txt beside the grabs.
+/// down), and what a click at their corner, shadow and middle reaches (WindowFromPoint). Then the document, settings and
+/// AI chat windows maximized in the default style; in 글래스: the glass's window following moves and sizes (its rectangle
+/// against the one expected, at once), held inside the work area when the window fills the left half, square without a
+/// reach when maximized; the style switched while the windows are open and back (the default style's grab before and
+/// after); and the launcher at 크기 125 % and 150 %. Everything goes to <png>-windows.txt beside the grabs.
 internal static partial class Captures
 {
-    private const int GrabRoom = 140; // px round a window in its grab: 이슬's shadow reaches about 105 px down
+    private const int GrabRoom = 140; // px round a window in its grab, further than a shadow reaches
 
     private static async Task GlassWindows(Host host, string file, int display, Window backdrop, Win32.RECT monitor, Win32.RECT work)
     {
@@ -41,7 +41,7 @@ internal static partial class Captures
         string Out(string name) => file.Replace(".png", $"-{name}.png");
         try
         {
-            foreach (string style in new[] { UiStyle.DefaultKey, UiStyle.DewKey })
+            foreach (string style in DrawnStyles)
                 foreach (string theme in new[] { "dark", "light" })
                 {
                     SettingEffects.UiStyle(style);
@@ -56,7 +56,7 @@ internal static partial class Captures
                     await Task.Delay(900);
                     Grab(w.Handle, Out($"launcher-{p}"), monitor);
                     Placed(log, $"{p} launcher", w.Handle);
-                    Probe(log, p, "launcher", w.Handle, back, style == UiStyle.DewKey ? w.DewProbesForQa() : WindowProbes(w.Handle));
+                    Probe(log, p, "launcher", w.Handle, back, WindowProbes(w.Handle));
                     w.Hide();
                     // 설정, AI 채팅
                     foreach (var (name, make) in new (string, Func<Window>)[] { ("settings", () => new SettingsWindow(host)), ("chat", () => new ChatWindow(host, t)) })
@@ -161,11 +161,11 @@ internal static partial class Captures
         if (Win32.GetWindowRect(h, out var r)) log.AppendLine($"{what} at {r.Left},{r.Top},{r.Right},{r.Bottom}");
     }
 
-    /// 이슬: the glass's window against the rectangle it should have, right after each move and size, then snapped to
+    /// 글래스: the glass's window against the rectangle it should have, right after each move and size, then snapped to
     /// the left half and maximized.
     private static async Task Follows(Host host, StringBuilder log, Window backdrop, Win32.RECT monitor, Win32.RECT work)
     {
-        SettingEffects.UiStyle(UiStyle.DewKey);
+        SettingEffects.UiStyle(UiStyle.GlassKey);
         Theme.Apply("dark");
         var win = await Open(() => new SettingsWindow(host), backdrop, monitor);
         IntPtr h = new WindowInteropHelper(win).Handle;
@@ -185,11 +185,11 @@ internal static partial class Captures
         // the left half, as snapping leaves it: nothing past the work area
         Win32.SetWindowPos(h, IntPtr.Zero, work.Left, work.Top, (work.Right - work.Left) / 2, work.Bottom - work.Top, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         await Task.Delay(400);
-        var u = Under(log, "dew dark settings left-half", h);
+        var u = Under(log, "glass dark settings left-half", h);
         log.AppendLine($"left half: glass's window inside the work area {u is { } a && a.Left >= work.Left && a.Top >= work.Top && a.Bottom <= work.Bottom}");
         win.WindowState = WindowState.Maximized; // as DefaultMaximized does
         await Task.Delay(600);
-        u = Under(log, "dew dark settings maximized", h);
+        u = Under(log, "glass dark settings maximized", h);
         Win32.GetWindowRect(h, out var mr);
         bool cut = GetWindowRgnBox(h, out var box) != 0 && box.Left + mr.Left == work.Left && box.Top + mr.Top == work.Top && box.Right + mr.Left == work.Right && box.Bottom + mr.Top == work.Bottom;
         log.AppendLine($"maximized: glass's window = work area {u is { } m && m.Left == work.Left && m.Top == work.Top && m.Right == work.Right && m.Bottom == work.Bottom}, region = work area {cut}");
@@ -219,30 +219,30 @@ internal static partial class Captures
         var before = Grabs("before");
         Probe(log, "switch default settings", sw.ChromeForQa, h);
         Probe(log, "switch default chat", cw.ChromeForQa, c);
-        SettingEffects.UiStyle(UiStyle.DewKey);
+        SettingEffects.UiStyle(UiStyle.GlassKey);
         await Task.Delay(900);
-        Grabs("dew");
+        Grabs("glass");
         int unders = UnderWindows();
-        var dewRegion = (GetWindowRgnBox(h, out _) != 0, GetWindowRgnBox(c, out _) != 0);
-        Probe(log, "switch dew settings", sw.ChromeForQa, h);
-        Probe(log, "switch dew chat", cw.ChromeForQa, c);
+        var glassRegion = (GetWindowRgnBox(h, out _) != 0, GetWindowRgnBox(c, out _) != 0);
+        Probe(log, "switch glass settings", sw.ChromeForQa, h);
+        Probe(log, "switch glass chat", cw.ChromeForQa, c);
         SettingEffects.UiStyle(UiStyle.DefaultKey);
         await Task.Delay(900);
         var after = Grabs("after");
         Probe(log, "switch default again settings", sw.ChromeForQa, h);
         Probe(log, "switch default again chat", cw.ChromeForQa, c);
         string Diff(byte[]? a, byte[]? b) => $"{Differ(a, b)} px ({Differ(a, b, Faint)} by more than {Faint} levels)";
-        log.AppendLine($"switch: in 이슬 {unders} glass windows of Bloom's, settings cut {dewRegion.Item1}, chat cut {dewRegion.Item2}; back in the default style the settings grab differs in {Diff(before.Settings, after.Settings)}, the chat's in {Diff(before.Chat, after.Chat)}, the launcher's in {Diff(before.Launcher, after.Launcher)}; cut after: settings {GetWindowRgnBox(h, out _) != 0}, chat {GetWindowRgnBox(c, out _) != 0}");
+        log.AppendLine($"switch: in 글래스 {unders} glass windows of Bloom's, settings cut {glassRegion.Item1}, chat cut {glassRegion.Item2}; back in the default style the settings grab differs in {Diff(before.Settings, after.Settings)}, the chat's in {Diff(before.Chat, after.Chat)}, the launcher's in {Diff(before.Launcher, after.Launcher)}; cut after: settings {GetWindowRgnBox(h, out _) != 0}, chat {GetWindowRgnBox(c, out _) != 0}");
         l.Hide();
         cw.Close();
         sw.Close();
     }
 
-    /// The launcher in 이슬 at 크기 125 % and 150 %: grabs and the click test at its gap and corners. With 설정 open in
+    /// The launcher in 글래스 at 크기 125 % and 150 %: grabs and the click test at its corner and shadow. With 설정 open in
     /// the work area's bottom-right corner first: grown with the scale, still inside the work area.
     private static async Task Scales(Host host, StringBuilder log, IntPtr back, Win32.RECT monitor, Win32.RECT work, int display, Func<string, string> named)
     {
-        SettingEffects.UiStyle(UiStyle.DewKey);
+        SettingEffects.UiStyle(UiStyle.GlassKey);
         Theme.Apply("dark");
         var l = host.Window;
         double was = Theme.Scale;
@@ -254,7 +254,7 @@ internal static partial class Captures
             l.Show();
             await Task.Delay(900);
             Grab(l.Handle, named($"launcher-scale{scale * 100:0}"), monitor);
-            Probe(log, $"scale {scale * 100:0}%", "launcher", l.Handle, back, l.DewProbesForQa());
+            Probe(log, $"scale {scale * 100:0}%", "launcher", l.Handle, back, WindowProbes(l.Handle));
             l.Hide();
         }
         Theme.SetScale(was);
@@ -296,18 +296,28 @@ internal static partial class Captures
     /// The window's grab with room round it (inside the monitor), saved as `file` when given; its pixels.
     private static byte[]? Grab(IntPtr h, string? file, Win32.RECT monitor)
     {
+        if (RoomRound(h, monitor) is not { } rect) return null;
+        _ = Win32.DwmFlush();
+        if (ScreenGrab.Grab(rect) is not { } px) return null;
+        if (file is not null) SaveGrab(rect, px, file);
+        return px;
+    }
+
+    /// The window's rectangle on the screen with GrabRoom round it, inside the monitor.
+    private static ScreenRect? RoomRound(IntPtr h, Win32.RECT monitor)
+    {
         if (!Win32.GetWindowRect(h, out var r)) return null;
         int l = Math.Max(monitor.Left, r.Left - GrabRoom), t = Math.Max(monitor.Top, r.Top - GrabRoom);
         int rr = Math.Min(monitor.Right, r.Right + GrabRoom), b = Math.Min(monitor.Bottom, r.Bottom + GrabRoom);
-        var rect = new ScreenRect(l, t, rr - l, b - t);
-        _ = Win32.DwmFlush();
-        if (ScreenGrab.Grab(rect) is not { } px) return null;
-        if (file is null) return px;
+        return new ScreenRect(l, t, rr - l, b - t);
+    }
+
+    private static void SaveGrab(ScreenRect rect, byte[] px, string file)
+    {
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(BitmapSource.Create(rect.Width, rect.Height, 96, 96, PixelFormats.Bgra32, null, px, rect.Width * 4)));
         using var fs = File.Create(file);
         enc.Save(fs);
-        return px;
     }
 
     /// The levels a channel may move by and still count as the same pixel in the switch's before and after: text
@@ -324,7 +334,7 @@ internal static partial class Captures
         return n;
     }
 
-    /// A one-piece window's probes: 2 px inside its top-left corner, 30 px under it (its shadow), its middle.
+    /// A window's probes: 2 px inside its top-left corner, 30 px under it (its shadow), its middle.
     private static (string, int, int)[] WindowProbes(IntPtr h)
     {
         if (!Win32.GetWindowRect(h, out var r)) return [];
@@ -357,13 +367,13 @@ internal static partial class Captures
         return u;
     }
 
-    /// The glass's window is where 이슬 puts it for the window `h` now (DewReach.Around its rectangle).
+    /// The glass's window is where 글래스 puts it for the window `h` now (ShadowReach.Around its rectangle).
     private static bool Matches(IntPtr h, Win32.RECT work)
     {
         Win32.GetWindowRect(h, out var r);
         IntPtr below = Win32.GetWindow(h, 2 /* GW_HWNDNEXT */);
         if (!Win32.GetWindowRect(below, out var u)) return false;
-        var want = DewReach.Around(r, DewReach.Of(DewGlass.Scale(h)), work);
+        var want = ShadowReach.Around(r, ShadowReach.Of(WindowGlass.Scale(h)), work);
         return u.Left == want.Left && u.Top == want.Top && u.Right == want.Right && u.Bottom == want.Bottom;
     }
 

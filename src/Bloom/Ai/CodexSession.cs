@@ -93,11 +93,13 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
         this.conversation = conversation;
     }
 
+    private AiAccount Account => AiAccounts.Of("chatgpt", AccountHome);
+
     /// The Codex model: the one picked, else Codex's own default.
-    private string? Slug => AiModels.GptSlug(Model) ?? GptCatalog.DefaultSlug();
+    private string? Slug => AiModels.GptSlug(Model) ?? GptCatalog.DefaultSlug(Account);
 
     /// A reasoning level this model takes (an older thread's "fast" becomes its lowest).
-    private string Reasoning => AiModels.Fit(Model, Effort);
+    private string Reasoning => AiModels.Fit(Model, Effort, Account);
 
     public static string? FindCli(string? custom)
     {
@@ -184,7 +186,8 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
             asks = pending;
             plan = new(exe, cwd, slug, reasoning, instructions, tools, relay, reader, SessionId, images.ToArray(), ++turn, pending);
         }
-        return Task.Run(() => SendPrepared(text, plan, cancellation), cancellation);
+        // Even an already cancelled send must reach SendPrepared's cleanup and release this turn.
+        return Task.Run(() => SendPrepared(text, plan, cancellation));
     }
 
     private bool SendPrepared(string text, TurnPlan plan, CancellationToken cancellation)
@@ -339,7 +342,7 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
         try
         {
             string? line;
-            while ((line = p.StandardOutput.ReadLine()) is not null)
+            while (!ended && (line = p.StandardOutput.ReadLine()) is not null)
             {
                 if (line.Length == 0 || line[0] != '{') continue;
                 try
@@ -354,12 +357,14 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
                     Log.Error("codex line", e);
                 }
             }
-            p.WaitForExit(3000);
         }
         catch (Exception e)
         {
             Log.Error("codex read", e);
         }
+        // exec serves a single turn. A late duplicate or an open pipe must not keep it around for the next one.
+        try { if (!p.WaitForExit(3000)) p.Kill(true); }
+        catch (Exception e) { Log.Error("codex exit", e); }
         lock (gate)
         {
             if (ReferenceEquals(proc, p)) proc = null;
@@ -414,7 +419,7 @@ internal sealed class CodexSession : IChatSession, IAsksInChat
         + "When the user asks for a file, put its whole content in a fenced code block whose info string is file:<name> "
         + "(for example ```file:summary.md), one block per file; Bloom saves each as a file the user can open or save. ";
 
-    private static void TryDeleteInstructions(string file)
+    internal static void TryDeleteInstructions(string file)
     {
         try { File.Delete(file); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("codex instructions cleanup", e); }

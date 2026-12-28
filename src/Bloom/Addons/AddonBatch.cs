@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -62,7 +63,7 @@ internal static class AddonBatch
         List<(Addon Addon, AddonStatus Status)> Now() => [.. addons.Select(a => (a, StatusOf(a)))];
         var now = Now();
         if (addons.Count == 0) return now;
-        var until = DateTime.UtcNow + limit;
+        var elapsed = Stopwatch.StartNew();
         // AddonHub.Changed comes on a worker thread: it only ends the current wait, the status is read back here
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnChanged() => changed.TrySetResult();
@@ -71,7 +72,7 @@ internal static class AddonBatch
         {
             while (now.Any(s => s.Status.State == AddonState.Starting))
             {
-                var left = until - DateTime.UtcNow;
+                var left = limit - elapsed.Elapsed;
                 if (left <= TimeSpan.Zero) break;
                 var wait = left < TimeSpan.FromSeconds(2) ? left : TimeSpan.FromSeconds(2);
                 await Task.WhenAny(changed.Task, Task.Delay(wait));

@@ -79,6 +79,19 @@ internal sealed record FramesSettings
         };
     }
 
+    /// These settings, an answer of the AI, with what was changed by hand while it worked: `asked` is what they were when it
+    /// was asked, `now` what they are.
+    public FramesSettings ByHand(FramesSettings asked, FramesSettings now) => this with
+    {
+        Device = now.Device != asked.Device ? now.Device : Device,
+        Landscape = now.Landscape != asked.Landscape ? now.Landscape : Landscape,
+        Background = now.Background != asked.Background ? now.Background : Background,
+        Padding = now.Padding != asked.Padding ? now.Padding : Padding,
+        Fit = now.Fit != asked.Fit ? now.Fit : Fit,
+        Shadow = now.Shadow != asked.Shadow ? now.Shadow : Shadow,
+        Scale = now.Scale != asked.Scale ? now.Scale : Scale,
+    };
+
     /// The settings as the AI's answer has them (the keys of Assets\Lab\frames.md), for a follow-up's context.
     public string ToAnswerJson() =>
         $"{{\"device\":\"{Device}\",\"landscape\":{Bool(Turned)},\"background\":\"{Background}\",\"padding\":{Padding.ToString(CultureInfo.InvariantCulture)},\"fit\":\"{FitName(Fit)}\",\"shadow\":{Bool(Shadow)}}}";

@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Bloom.Board.Core;
 using Bloom.Board.OpenUi;
 using Bloom.Core;
 
@@ -19,7 +20,7 @@ namespace Bloom.Ui.Board;
 internal sealed partial class LiveCardControls
 {
     /// A button's height and its words' size.
-    private const double ButtonHeight = 28, ButtonTextSize = 12;
+    private const double ButtonHeight = ActionButton.SmallHeight, ButtonTextSize = 13;
 
     /// Space between buttons, between a form's fields, and above a form's buttons.
     private const double ButtonGap = 8, FieldGap = 12, FormButtonsGap = 14;
@@ -73,7 +74,9 @@ internal sealed partial class LiveCardControls
 
     // ── text boxes ──────────────────────────────────────────────────────────────────────────────
 
-    private StackPanel Input(OpenUiNode node) => TextBox(node, multi: false, rows: 1);
+    private FrameworkElement Input(OpenUiNode node) => BoardPasswords.IsPassword(Str(node, "type"))
+        ? BoardPanelKit.Wrapped(Tr("비밀번호를 입력할 수 없습니다", "Password entry is unavailable"), CaptionSize, Theme.P.TextFaint, keepWords: true)
+        : TextBox(node, multi: false, rows: 1);
 
     private StackPanel TextArea(OpenUiNode node) => TextBox(node, multi: true, rows: Num(node, "rows") is { } r && r >= 1 ? (int)Math.Min(r, 20) : TextAreaRows);
 
@@ -82,44 +85,16 @@ internal sealed partial class LiveCardControls
         var current = node;
         var problem = Problem();
         var hint = Hint(Words(node, "placeholder"));
-        Control box;
-        Func<string> read;
-        Action<string> put;
-        Action<Action> onChange;
-        if (!multi && Str(node, "type") == "password")
-        {
-            var secret = new PasswordBox
-            {
-                FontFamily = Theme.Sans,
-                FontSize = BodySize,
-                Foreground = Theme.P.Text,
-                CaretBrush = Theme.P.Accent,
-                SelectionBrush = Theme.P.Selection,
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(0),
-                Template = BarePasswordBox(),
-                Password = TextOf(FieldValue(node)),
-                MaxLength = OpenUiLimits.MaxStringLength,
-            };
-            (box, read, put) = (secret, () => secret.Password, t => secret.Password = t);
-            onChange = changed => secret.PasswordChanged += (_, _) => changed();
-        }
-        else
-        {
-            var text = BoardPanelKit.TextInput(TextOf(FieldValue(node)), multi);
-            text.FontSize = BodySize;
-            text.MaxLength = OpenUiLimits.MaxStringLength;
-            if (multi) text.MinHeight = rows * BodySize * 1.35; // the lines asked for to start with; it grows with the text
-            (box, read, put) = (text, () => text.Text, t => text.Text = t);
-            onChange = changed => text.TextChanged += (_, _) => changed();
-        }
-        var entry = new LiveCardTextEntry(FieldKey(node), NamesOf(node), box, read, put)
+        var box = BoardPanelKit.TextInput(TextOf(FieldValue(node)), multi);
+        box.FontSize = BodySize;
+        box.MaxLength = OpenUiLimits.MaxStringLength;
+        if (multi) box.MinHeight = rows * BodySize * 1.35; // the lines asked for to start with; it grows with the text
+        var entry = new LiveCardTextEntry(FieldKey(node), NamesOf(node), box, () => box.Text, t => box.Text = t)
         {
             ShowProblem = p => SetProblem(problem, p ?? ProblemOf(current)),
             Write = HasPlace(node) ? t => Store(current, OpenUiValue.Str(t)) : null,
         };
-        Wire(entry, hint, multi, onChange);
+        Wire(entry, hint, multi, changed => box.TextChanged += (_, _) => changed());
         SetProblem(problem, ProblemOf(node));
         OnUpdate(node, n =>
         {
@@ -292,6 +267,8 @@ internal sealed partial class LiveCardControls
         var problem = Problem();
         var slider = new LevelSlider(Position(First(FieldValue(node))), 0, steps, i => OpenUiCoercion.NumberToString(Math.Round(At(i), 4))) { HorizontalAlignment = HorizontalAlignment.Left };
         slider.IsEnabled = HasPlace(node);
+        slider.TakeKeyboard();
+        AutomationProperties.SetName(slider, Words(node, "label"));
         int written = slider.Value;
         slider.Picked += i =>
         {
@@ -304,6 +281,7 @@ internal sealed partial class LiveCardControls
         {
             current = n;
             SetCaption(caption, Words(n, "label"));
+            AutomationProperties.SetName(slider, Words(n, "label"));
             SetProblem(problem, ProblemOf(n));
             if (slider.IsMouseCaptureWithin) return; // being dragged: the hand wins until it lets go
             int at = Position(First(FieldValue(n)));
@@ -330,8 +308,8 @@ internal sealed partial class LiveCardControls
         var current = node;
         string variant = Str(node, "variant") ?? "primary";
         bool primary = variant == "primary", bare = variant == "tertiary", danger = Str(node, "type") == "destructive";
-        Brush ink = primary ? Theme.P.AccentInk : danger ? Theme.P.Danger : bare ? Theme.P.TextDim : Theme.P.Text;
-        var words = Theme.T("", ButtonTextSize, ink, primary ? Theme.Semi : Theme.Medium, false);
+        Brush ink = primary ? danger ? Theme.P.DangerInk : Theme.P.MainInk : danger ? Theme.P.Danger : bare ? Theme.P.TextDim : Theme.P.Text;
+        var words = Theme.T("", ButtonTextSize, ink, primary ? Theme.Semi : Theme.Regular, false);
         words.TextWrapping = TextWrapping.Wrap;
         words.TextAlignment = TextAlignment.Center;
         words.HorizontalAlignment = HorizontalAlignment.Center;
@@ -339,28 +317,16 @@ internal sealed partial class LiveCardControls
         var face = new InvokeBorder(() => view.Press(() => current))
         {
             MinHeight = ButtonHeight,
-            Padding = new Thickness(11, 3, 11, 3),
-            Role = () => Radii.Control(7, ButtonHeight),
-            Cursor = Cursors.Hand,
+            Padding = new Thickness(13, 4, 13, 4),
+            Role = () => Radii.Control(ButtonHeight),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             Child = words,
         };
-        if (primary)
-        {
-            face.Background = danger ? Theme.P.Danger : Theme.P.Accent;
-        }
-        else if (bare)
-        {
-            face.Background = Brushes.Transparent;
-            face.MouseEnter += (_, _) => face.Background = Theme.P.Hover;
-            face.MouseLeave += (_, _) => face.Background = Brushes.Transparent;
-        }
-        else
-        {
-            ButtonLook.Apply(face);
-        }
-        Pressable(face, () => view.Press(() => current));
+        if (primary) ButtonLook.Primary(face, Theme.P, danger);
+        else if (!bare) ButtonLook.Apply(face);
+        face.TakePointer(plane: bare);
+        face.TakeKeyboard();
         var button = new ButtonState(face);
         buttons.Add(button);
         void Show(OpenUiNode n)
@@ -495,45 +461,13 @@ internal sealed partial class LiveCardControls
         return hint;
     }
 
-    /// The sunken field round a box (as the board's panels draw theirs), its rim in the accent while the box has the
-    /// focus; a press on the rim puts the caret in the box.
+    /// The board's sunken field round a box and its hint.
     private static SmoothBorder Field(Control box, bool multi, TextBlock hint)
     {
+        if (!multi) box.VerticalAlignment = hint.VerticalAlignment = VerticalAlignment.Center;
         var holder = new Grid();
         holder.Children.Add(hint);
         holder.Children.Add(box);
-        var field = new SmoothBorder
-        {
-            Background = Theme.P.Well,
-            BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(1),
-            Role = () => multi ? Radii.Card(8) : Radii.Control(8),
-            Padding = new Thickness(9, 5, 9, 6),
-            Cursor = Cursors.IBeam,
-            Child = holder,
-        };
-        field.MouseLeftButtonDown += (_, e) =>
-        {
-            if (!box.IsKeyboardFocusWithin)
-            {
-                box.Focus();
-                Keyboard.Focus(box);
-            }
-            e.Handled = true;
-        };
-        box.GotKeyboardFocus += (_, _) => field.BorderBrush = Theme.P.Accent;
-        box.LostKeyboardFocus += (_, _) => field.BorderBrush = Brushes.Transparent;
-        return field;
-    }
-
-    private static ControlTemplate BarePasswordBox()
-    {
-        var template = new ControlTemplate(typeof(PasswordBox));
-        var host = new FrameworkElementFactory(typeof(ScrollViewer)) { Name = "PART_ContentHost" };
-        host.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
-        host.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
-        host.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
-        template.VisualTree = host;
-        return template;
+        return BoardPanelKit.Well(box, multi, holder);
     }
 }

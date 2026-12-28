@@ -43,10 +43,12 @@ function renderMarkdown(source, onToggle) {
       if (listKind !== "task") { list = h("ul.tasks"); root.appendChild(list); listKind = "task"; para = null; }
       const checked = m[1] !== " ", index = i;
       tasks++; if (checked) done++;
+      const label = mdInline(m[2], h("span"));
+      const mark = { role: "checkbox", "aria-checked": String(checked), "aria-label": label.textContent, html: checked ? ic("check", 10, 3.4) : "" };
       const box = onToggle
-        ? h("button.check" + (checked ? ".done" : ""), { type: "button", role: "checkbox", "aria-checked": String(checked), "aria-label": m[2], html: checked ? ic("check", 10, 3.4) : "", onclick: (e) => { e.stopPropagation(); onToggle(index, !checked); } })
-        : h("i.check" + (checked ? ".done" : ""), { html: checked ? ic("check", 10, 3.4) : "" });
-      list.appendChild(h("li.todo" + (checked ? ".done" : ""), box, mdInline(m[2], h("span"))));
+        ? h("button.check" + (checked ? ".done" : ""), { ...mark, type: "button", onclick: (e) => { e.stopPropagation(); onToggle(index, !checked); } })
+        : h("i.check" + (checked ? ".done" : ""), { ...mark, "aria-readonly": "true" });
+      list.appendChild(h("li.todo" + (checked ? ".done" : ""), box, label));
       continue;
     }
     if ((m = /^\s*[-*+]\s+(.*)$/.exec(line))) {

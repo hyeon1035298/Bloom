@@ -33,6 +33,7 @@ internal sealed class DocFile : IDisposable
 
     private readonly object gate = new(); // the hash and what writing keeps: a save against a watcher's look
     private byte[] hash = [];
+    private bool truncated;
     private Encoding encoding = Utf8;
     private bool crlf;
     private FileSystemWatcher? watcher;
@@ -82,7 +83,7 @@ internal sealed class DocFile : IDisposable
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                t = new DocText("", Utf8, false, Tr("파일을 열지 못함", "Could not open file") + " · " + e.Message, false, []);
+                t = new DocText("", Utf8, false, Tr("파일을 열지 못함", "Could not open file") + ", " + e.Message, false, []);
             }
             Adopt(t);
             return t;
@@ -108,7 +109,7 @@ internal sealed class DocFile : IDisposable
             {
                 return (DocState.Busy, null); // held by another program, or being deleted
             }
-            if (SHA256.HashData(bytes).AsSpan().SequenceEqual(hash)) return (DocState.Same, null);
+            if (large == truncated && SHA256.HashData(bytes).AsSpan().SequenceEqual(hash)) return (DocState.Same, null);
             return (DocState.Changed, Decode(bytes, large, Writable()));
         }
     }
@@ -119,6 +120,7 @@ internal sealed class DocFile : IDisposable
         lock (gate)
         {
             hash = t.Hash;
+            truncated = t.Large;
             encoding = t.Encoding;
             crlf = t.Crlf;
         }
@@ -145,12 +147,14 @@ internal sealed class DocFile : IDisposable
                 if (!force)
                 {
                     if (!File.Exists(Path)) return (DocSaved.Gone, null);
-                    byte[] disk = SHA256.HashData(ReadBytes(out _));
+                    byte[] disk = SHA256.HashData(ReadBytes(out bool large));
+                    if (large || truncated) return (DocSaved.Conflict, null); // a matching prefix is not a whole document
                     if (!disk.AsSpan().SequenceEqual(hash)) return (DocSaved.Conflict, null);
                     if (disk.AsSpan().SequenceEqual(next)) return (DocSaved.Saved, null); // the same bytes: nothing to write
                 }
                 Write(bytes);
                 hash = next;
+                truncated = false;
                 return (DocSaved.Saved, null);
             }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
@@ -253,26 +257,18 @@ internal sealed class DocFile : IDisposable
     }
 
     /// The new bytes in place of the file's: a temporary file beside it, then File.Replace (File.Move over it where the
-    /// drive can't replace; the file itself rewritten where the folder takes no new files). Gone: made again.
+    /// drive can't replace). If the folder takes no new files, leave the original intact for rescue rather than
+    /// truncating the only copy before the write can finish. Gone: made again.
     private void Write(byte[] bytes)
     {
         string dir = System.IO.Path.GetDirectoryName(Path)!;
         string temp = System.IO.Path.Combine(dir, "." + System.IO.Path.GetFileName(Path) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
         try
         {
-            try
+            using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                using var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 fs.Write(bytes);
                 fs.Flush(true);
-            }
-            catch (UnauthorizedAccessException) when (File.Exists(Path))
-            {
-                using var fs = new FileStream(Path, FileMode.Open, FileAccess.Write, FileShare.Read);
-                fs.SetLength(0);
-                fs.Write(bytes);
-                fs.Flush(true);
-                return;
             }
             if (!File.Exists(Path)) File.Move(temp, Path);
             else
@@ -340,7 +336,7 @@ internal sealed class DocFile : IDisposable
                 reason = skip == 0 ? Tr("UTF-8이 아니라 편집할 수 없음", "Cannot edit non-UTF-8 file") : Tr("읽을 수 없는 글자가 있어 편집할 수 없음", "Cannot edit file with unreadable characters");
             }
         }
-        if (large) reason = Tr("10 MB 초과 · 앞부분만 텍스트로 표시", "Over 10 MB · Showing first part as text");
+        if (large) reason = Tr("10 MB를 넘어 앞부분만 텍스트로 표시합니다", "Over 10 MB, showing only the first part as text");
         reason ??= notWritable;
         return new DocText(Lf(raw), enc, MostlyCrlf(raw), reason, large, SHA256.HashData(bytes));
     }

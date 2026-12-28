@@ -11,12 +11,12 @@ internal record struct TokenPrint(int Entries, long Bytes, long Newest, ulong Ha
     private const ulong Prime = 0x100000001B3; // FNV-1a's
 
     /// One more entry (`size` -1: a name file that is not there).
-    public void Add(string path, long size, long mtime)
+    public void Add(ReadOnlySpan<char> path, long size, long mtime)
     {
         Entries++;
         if (size > 0) Bytes += size;
         Newest = Math.Max(Newest, mtime);
-        Hash = (Hash ^ (uint)path.GetHashCode(StringComparison.OrdinalIgnoreCase)) * Prime;
+        Hash = (Hash ^ (uint)string.GetHashCode(path, StringComparison.OrdinalIgnoreCase)) * Prime;
         Hash = (Hash ^ (ulong)size) * Prime;
         Hash = (Hash ^ (ulong)mtime) * Prime;
     }

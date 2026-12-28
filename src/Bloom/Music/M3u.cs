@@ -86,7 +86,7 @@ internal static class M3u
         int comma = s.IndexOf(',');
         string head = comma >= 0 ? s[..comma] : s, name = comma >= 0 ? s[(comma + 1)..].Trim() : "";
         int space = head.IndexOf(' ');
-        double seconds = double.TryParse(space >= 0 ? head[..space] : head, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && d > 0 ? d : 0;
+        double seconds = double.TryParse(space >= 0 ? head[..space] : head, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && Track.ValidDuration(d) ? d : 0;
         int dash = name.IndexOf(" - ", StringComparison.Ordinal);
         return dash > 0 ? (seconds, name[..dash].Trim(), name[(dash + 3)..].Trim()) : (seconds, "", name);
     }

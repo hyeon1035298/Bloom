@@ -6,14 +6,14 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// 디자인 실험실's home blocks (Ui\Lab\LabHomeBlocks.cs): "lab" with a start card per experiment over the latest experiments
+/// 디자인 실험실's home blocks (Ui\Lab\LabHomeBlocks.cs): "lab" with a start button per experiment over the latest experiments
 /// of every kind; one per kind with its drop row (Ui\Launcher\Launcher.HomeLab.cs takes what is dropped or pasted on it)
 /// over that kind's latest experiments. The experiments' names stay English in every language (LabKindText.Name).
 internal sealed partial class Engine
 {
     private Section LabBlock(HomeWidget w, bool preparing)
     {
-        int count = Home.Count(w);
+        const int count = 5;
         if (LabHomeBlocks.KindOf(w.Key) is { } kind)
         {
             var one = new Section(LabKindText.Name(kind));
@@ -22,20 +22,23 @@ internal sealed partial class Engine
                 Id = "lab:drop:" + kind.Key(),
                 Kind = ItemKind.Command,
                 Title = LabKindText.Inputs(kind),
-                Subtitle = Tr("끌어 놓거나 이 줄을 선택하고 Ctrl+V", "Drop here, or select this row and press Ctrl+V"),
+                Subtitle = Tr("끌어다 놓거나 붙여넣기", "Drop or paste"),
+                Tip = Tr("끌어 놓거나 이 줄을 선택하고 Ctrl+V", "Drop here, or select this row and press Ctrl+V"),
                 Icon = IconSpec.Of(LabKindText.Glyph(kind)),
-                PrimaryLabel = Tr("새 실험", "New experiment"),
+                PrimaryLabel = Tr("새 작업", "New job"),
                 StayOpen = true, // the chat window takes the launcher's place (Host.SendToLab)
                 Data = new LabHomeBlocks.Drop(kind),
                 Run = () => host.SendToLab(kind),
             });
             // Reading sessions can also repair an interrupted run on disk. Only do that on an actual opening.
             if (!preparing)
-                foreach (var s in LabHomeBlocks.Recent(kind, count)) one.Items.Add(FromExperiment(s));
+                foreach (var s in LabHomeBlocks.Recent(kind, count, read: !glancing)) one.Items.Add(FromExperiment(s));
+            LabRow.Bind(one, 1);
             return one;
         }
+        var kinds = Enum.GetValues<LabKind>();
         var lab = new Section(Tr("디자인 실험실", "Design Lab"));
-        foreach (var k in Enum.GetValues<LabKind>())
+        foreach (var k in kinds)
         {
             var start = k;
             lab.Items.Add(new ResultItem
@@ -43,16 +46,17 @@ internal sealed partial class Engine
                 Id = "lab:new:" + k.Key(),
                 Kind = ItemKind.Command,
                 Title = LabKindText.Name(k),
-                Subtitle = LabKindText.About(k),
+                Tip = LabKindText.About(k),
                 Icon = IconSpec.Of(LabKindText.Glyph(k)),
-                PrimaryLabel = Tr("새 실험", "New experiment"),
+                PrimaryLabel = Tr("새 작업", "New job"),
                 StayOpen = true,
                 Data = new LabHomeBlocks.Start(k),
                 Run = () => host.SendToLab(start),
             });
         }
         if (!preparing)
-            foreach (var s in LabHomeBlocks.Recent(null, count)) lab.Items.Add(FromExperiment(s));
+            foreach (var s in LabHomeBlocks.Recent(null, count, read: !glancing)) lab.Items.Add(FromExperiment(s));
+        LabRow.Bind(lab, kinds.Length);
         return lab;
     }
 

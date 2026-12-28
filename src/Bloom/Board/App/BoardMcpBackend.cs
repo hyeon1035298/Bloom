@@ -257,12 +257,12 @@ internal sealed partial class BoardMcpBackend : IBoardMcpBackend
     private bool Listed(string boardId) => BoardStore.IsValidId(boardId) && manager.Store.Find(boardId) is not null;
 
     /// One MCP batch; a board that went away meanwhile is the agent's "no such board".
-    private void Apply(string boardId, string batchId, Func<BoardSession, IReadOnlyList<BoardOp>> build)
+    private void Apply(string boardId, string batchId, Func<BoardSession, IReadOnlyList<BoardOp>> build, BoardSession? expected = null)
     {
         if (!Listed(boardId)) throw new BoardMcpException("No such board: " + boardId);
         try
         {
-            manager.ApplyAiBatch(boardId, batchId, build);
+            manager.ApplyAiBatch(boardId, batchId, build, expected);
         }
         catch (KeyNotFoundException)
         {

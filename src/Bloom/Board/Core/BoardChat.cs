@@ -28,7 +28,7 @@ internal static class BoardChatLog
     {
         ArgumentException.ThrowIfNullOrEmpty(boardDir);
         lock (Gate)
-            return ReadAllUnsafe(Path.Combine(boardDir, FileName));
+            return ReadAllUnsafe(Path.Combine(boardDir, FileName), out _);
     }
 
     /// Appends `msg` to chat.jsonl if its Id is new, bounding all fields and trimming with hysteresis past TrimHighWater.
@@ -43,11 +43,12 @@ internal static class BoardChatLog
         lock (Gate)
         {
             Directory.CreateDirectory(boardDir);
-            var existing = ReadAllUnsafe(file);
+            var existing = ReadAllUnsafe(file, out bool broken);
             if (existing.Exists(m => string.Equals(m.Id, cleaned.Id, StringComparison.Ordinal))) return false;
 
             if (existing.Count >= TrimHighWater)
             {
+                if (broken && !StoreIssue.KeepBroken(file)) throw new IOException("cannot keep the damaged board chat");
                 int skip = existing.Count - (MaxMessages - 1);
                 var kept = existing.GetRange(skip, MaxMessages - 1);
                 kept.Add(cleaned);
@@ -57,15 +58,11 @@ internal static class BoardChatLog
                     sb.Append(JsonSerializer.Serialize(item, BoardJson.Line));
                     sb.Append('\n');
                 }
-                AtomicFile.WriteBytes(file, Utf8.GetBytes(sb.ToString()), durable: false);
+                AtomicFile.WriteBytes(file, Utf8.GetBytes(sb.ToString()), durable: true);
                 return true;
             }
 
-            bool needsLeadingNewline = FileEndsWithoutNewline(file);
-            string line = (needsLeadingNewline ? "\n" : "") + JsonSerializer.Serialize(cleaned, BoardJson.Line) + "\n";
-            using var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read);
-            byte[] bytes = Utf8.GetBytes(line);
-            stream.Write(bytes, 0, bytes.Length);
+            Json.AppendLine(file, JsonSerializer.Serialize(cleaned, BoardJson.Line));
             return true;
         }
     }
@@ -132,8 +129,9 @@ internal static class BoardChatLog
         return s[..len];
     }
 
-    private static List<BoardChatMessage> ReadAllUnsafe(string file)
+    private static List<BoardChatMessage> ReadAllUnsafe(string file, out bool broken)
     {
+        broken = false;
         var messages = new List<BoardChatMessage>();
         if (!File.Exists(file)) return messages;
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -145,25 +143,20 @@ internal static class BoardChatLog
             try
             {
                 var parsed = JsonSerializer.Deserialize<BoardChatMessage>(line, BoardJson.Line);
-                if (parsed is null || string.IsNullOrWhiteSpace(parsed.Id)) continue;
+                if (parsed is null || string.IsNullOrWhiteSpace(parsed.Id))
+                {
+                    broken = true;
+                    continue;
+                }
                 var cleaned = Clean(parsed);
                 if (cleaned.Id.Length == 0 || !seen.Add(cleaned.Id)) continue;
                 messages.Add(cleaned);
             }
             catch (JsonException)
             {
-                // skip a truncated trailing line or malformed entry
+                broken = true;
             }
         }
         return messages;
-    }
-
-    private static bool FileEndsWithoutNewline(string file)
-    {
-        if (!File.Exists(file)) return false;
-        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        if (stream.Length == 0) return false;
-        stream.Seek(-1, SeekOrigin.End);
-        return stream.ReadByte() != '\n';
     }
 }

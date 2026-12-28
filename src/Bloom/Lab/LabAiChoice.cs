@@ -14,7 +14,7 @@ internal sealed record LabAiChoice(string Provider, string Model, string? Effort
     public static LabAiChoice Default()
     {
         var s = Settings.Current;
-        return Resolve(s.LabProvider, s.LabModel, s.LabEffort, s.AiProvider, AiModels.DefaultModel, AiModels.DefaultEffort, AiModels.Fit);
+        return Resolve(s.LabProvider, s.LabModel, s.LabEffort, s.AiProvider, AiModels.DefaultModel, m => AiModels.DefaultEffort(m), (m, level) => AiModels.Fit(m, level));
     }
 
     /// The choice for the settings given: `defaultModel` is the model a side's new chats use, `chatEffort` the chat's level

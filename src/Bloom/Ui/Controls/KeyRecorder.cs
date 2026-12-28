@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Bloom.App;
 
 namespace Bloom.Ui;
@@ -46,7 +47,7 @@ internal sealed class KeyRecorder : SmoothBorder
     public KeyRecorder(string value)
     {
         this.value = value;
-        CornerRadius = Radii.Control(8);
+        CornerRadius = Radii.Control(28);
         BorderThickness = new Thickness(1);
         Padding = new Thickness(10, 4, 10, 5);
         MinWidth = 96;
@@ -76,17 +77,19 @@ internal sealed class KeyRecorder : SmoothBorder
             else Show(error is null ? Hotkeys.Held(Keyboard.Modifiers) : "");
         }), true);
         LostKeyboardFocus += (_, _) => Stop();
+        Unloaded += (_, _) => Stop();
         Show(null);
     }
 
     public void Start()
     {
         if (IsListening) return;
+        Focus();
+        Keyboard.Focus(this); // another recorder lets go before this one starts
+        if (!IsKeyboardFocused) return;
         IsListening = true;
         error = null;
         Listening?.Invoke(true);
-        Focus();
-        Keyboard.Focus(this);
         Show("");
     }
 
@@ -121,7 +124,7 @@ internal sealed class KeyRecorder : SmoothBorder
             Finish(combo);
             return;
         }
-        error = none ? Tr("Ctrl · Alt · Shift · Win과 함께", "Combine with Ctrl · Alt · Shift · Win") : Tr("다른 키 조합을 누르세요", "Press a different key combination");
+        error = none ? Tr("Ctrl, Alt, Shift, Win과 함께", "Combine with Ctrl, Alt, Shift, or Win") : Tr("다른 키 조합을 누르세요", "Press a different key combination");
         Show("");
     }
 
@@ -138,7 +141,7 @@ internal sealed class KeyRecorder : SmoothBorder
         Done?.Invoke();
     }
 
-    private void Stop()
+    internal void Stop()
     {
         if (!IsListening) return;
         IsListening = false;
@@ -152,9 +155,9 @@ internal sealed class KeyRecorder : SmoothBorder
     private void Show(string? held)
     {
         bool on = held is not null;
-        Background = on ? Theme.P.AccentSoft : Theme.P.Well;
-        BorderBrush = on ? Theme.P.Accent : Theme.P.Line;
-        text.Foreground = on ? Theme.P.AccentText : value == "off" ? Theme.P.TextFaint : Theme.P.Text;
+        Background = on ? Theme.P.AccentSoft : Theme.P.Tile;
+        BorderBrush = on ? Theme.P.Accent : Brushes.Transparent;
+        text.Foreground = !on && value == "off" ? Theme.P.TextFaint : Theme.P.Text;
         text.Text = !on ? value == "off" ? Tr("지정", "Set") : Hotkeys.Label(value)
             : error ?? (held!.Length > 0 ? held + "…" : Tr("키를 누르세요", "Press keys"));
         if (!on && caps && value != "off")
@@ -169,6 +172,6 @@ internal sealed class KeyRecorder : SmoothBorder
             Child = row;
         }
         else Child = text;
-        ToolTip = on ? Tr("Esc 취소 · Backspace 끄기", "Esc to cancel · Backspace to clear") : Tr("눌러서 바꾸기", "Click to change");
+        ToolTip = on ? Tr("Esc 취소, Backspace 끄기", "Esc to cancel, Backspace to clear") : Tr("눌러서 바꾸기", "Click to change");
     }
 }

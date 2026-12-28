@@ -16,6 +16,14 @@ internal sealed record UsageAccount(string Name, string? Plan, List<UsageLimit> 
     /// The limits the home, the notices and the tooltip show: a model's own week (Model set) is only in the usage file.
     public IEnumerable<UsageLimit> Shown => Limits.Where(l => l.Model is null);
 
+    /// A display name can itself include the sign-in address. Keep it out of shared labels too.
+    internal static string? SharedLabel(string? label, string? email)
+    {
+        if (string.IsNullOrEmpty(label) || (email?.Trim() is { Length: > 0 } address && label.Contains(address, StringComparison.OrdinalIgnoreCase))) return null;
+        // An alias can outlive a sign-in, and some providers report no address.
+        return label.Contains('@') && App.ProblemReport.Mask(label, profile: "", user: "", machine: "") != label ? null : label;
+    }
+
     /// ChatGPT's plan as Codex's app-server and wham name it, in the card's words: the three Pro tiers by their monthly
     /// price, from Codex's own names (prolite, pro, promax; OpenAI publishes no table), the
     /// rest with a capital (plus → Plus).
@@ -37,7 +45,18 @@ internal sealed record UsageLimit(string Title, double Percent, DateTime? Resets
     public const int SessionMins = 300, WeekMins = 10080;
 
     /// The window length as the providers report it, or null for none (0 or less).
-    public static int? Mins(double mins) => mins > 0 ? (int)mins : null;
+    public static int? Mins(double mins) => mins is >= 1 and <= int.MaxValue ? (int)mins : null;
+
+    /// Neither a changed field name nor a missing reading means that the whole allowance is left.
+    internal static UsageLimit? ChatGpt(double? percent, double? minutes, double? epoch, DateTime now, double? after = null)
+    {
+        if (percent is not { } used || !double.IsFinite(used)) return null;
+        int? mins = Mins(minutes ?? 0);
+        DateTime? resets = epoch is > 0 && epoch <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+            ? DateTimeOffset.FromUnixTimeSeconds((long)epoch.Value).LocalDateTime
+            : after is >= 0 && after < (DateTime.MaxValue - now).TotalSeconds ? now.AddSeconds(after.Value) : null;
+        return new UsageLimit(Window(mins ?? 0), Math.Clamp(used, 0, 100), resets, mins);
+    }
 
     /// Names a limit window from its length in minutes, as Codex's app-server and wham report it (Claude's /usage names
     /// its own): 300 → "5시간", 10080 → "주간".

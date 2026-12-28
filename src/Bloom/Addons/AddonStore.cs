@@ -30,7 +30,9 @@ internal sealed class AddonStore
     /// The user's own: add-ons they put in <Paths.Local>\user-addons\<id> themselves, none of them Bloom's. Read from
     /// there the way shipped ones are read from the install folder; their run copies and data sit beside the shipped
     /// ones in <Paths.Local>\addons.
-    public static AddonStore User => new(Path.Combine(Paths.Local, "user-addons"), Path.Combine(Paths.Local, "addons"));
+    public static AddonStore User => new(UserDir, Path.Combine(Paths.Local, "addons"));
+
+    public static string UserDir => Path.Combine(Paths.Local, "user-addons");
 
     /// Where downloaded add-ons go (<root>\<id>\<version>); null for a store that takes no downloads (the user's).
     public string? DownloadRoot { get; }

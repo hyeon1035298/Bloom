@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Bloom.Core;
 
 namespace Bloom.Board.OpenUi;
 
@@ -29,16 +29,12 @@ internal static class BloomBoardLibrary
         new("CountChecked", args => OpenUiValue.Num(CountChecked(args.TryGetValue("value", out var v) ? v : OpenUiValue.Null))),
     ]);
 
-    /// The LibrarySpec JSON as built in, a fresh copy on each call. It goes in gzipped; a build without that step puts it
-    /// in as it is, so the first two bytes decide (1F 8B is gzip).
+    /// The LibrarySpec JSON as built in, a fresh copy on each call.
     public static JsonObject Spec()
     {
-        using var stream = typeof(BloomBoardLibrary).Assembly.GetManifestResourceStream(ResourceName)
+        using var stream = EmbeddedFile.Open(ResourceName)
             ?? throw new FileNotFoundException("The build has no embedded " + ResourceName + ".");
-        int a = stream.ReadByte(), b = stream.ReadByte();
-        stream.Position = 0;
-        using Stream body = a == 0x1F && b == 0x8B ? new GZipStream(stream, CompressionMode.Decompress) : stream;
-        return JsonNode.Parse(body)!.AsObject();
+        return JsonNode.Parse(stream)!.AsObject();
     }
 
     /// How many entries of a CheckBoxGroup value (an object of item → boolean) are true. Anything else counts 0: the

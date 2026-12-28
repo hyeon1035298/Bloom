@@ -7,8 +7,8 @@ using Bloom.Core;
 
 namespace Bloom.Ai;
 
-/// What the token count keeps between passes, in one file (%LOCALAPPDATA%\Bloom\tokens\index.bin) so that the sums, the
-/// files' offsets and the keys counted are always of the same moment: hourly sums per model, variant (its effort too)
+/// What the token count keeps between passes (TokenStore commits the sums, offsets and keys together):
+/// hourly sums per model, variant (its effort too)
 /// and session (TokenBucket), the sessions met (TokenSessionInfo), each log file's TokenFile, the keys counted (seen)
 /// with their hour, and the recent keys' counted values (open). No message text and no whole folder path is kept: the
 /// logs' paths on this PC, model names, the sessions' ids, titles (none for Bloom's own chats) and last folder names,
@@ -26,9 +26,9 @@ namespace Bloom.Ai;
 /// Once the first count is over, a call older than SeenDays whose key is not kept is such a copy too (its key was
 /// forgotten): a log first met after that with calls only of then is not counted (one that could not be read during
 /// the first count, or an account added later with older logs; 설정's 토큰 집계 지우기 counts them all again).
-internal sealed class TokenIndex
+internal sealed partial class TokenIndex
 {
-    /// The file's layout; another one is not read (the count starts again). 3: a session's folder from its own log.
+    /// The single-file layout read on migration. 3: a session's folder from its own log.
     public const int Version = 3;
 
     /// Hourly sums older than this become one sum per UTC day, put at its noon so that a local day or month takes the
@@ -57,8 +57,9 @@ internal sealed class TokenIndex
     private readonly Dictionary<ulong, int> seen = new(); // key → its hour (since 0001-01-01)
     private readonly Dictionary<ulong, Applied> open = new();
     private readonly Dictionary<ulong, Applied> inFile = new();
+    private readonly List<TokenKeyRun> saved = [];
 
-    /// The log files known, by TokenScan.Id.
+    /// Files made or opened since the base was written, by TokenScan.Id. The rest stay in the mapped catalog.
     public Dictionary<string, TokenFile> Files { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// Every log file found has been read through once (the first count is over).
@@ -67,7 +68,10 @@ internal sealed class TokenIndex
     /// What "recent" is measured from (OpenHours, Roll); UTC.
     public DateTime Now { get; set; } = DateTime.UtcNow;
 
-    public int SeenCount => seen.Count;
+    private int AddedCount => seen.Count + saved.Sum(run => TokenCatalog.CountKeys(run.Keys, forgottenBefore));
+
+    public int SeenCount => AddedCount + (Catalog?.CountKeys(forgottenBefore) ?? 0);
+    public int FileCount => Files.Count + (Catalog?.Count ?? 0);
     public int OpenCount => open.Count;
 
     /// The sessions met, as the table holds them now (the counting thread; the tests).
@@ -83,30 +87,41 @@ internal sealed class TokenIndex
     public bool Add(TokenCall call)
     {
         bool folder = call.Own && OwnFolder(call);
-        if (inFile.TryGetValue(call.Key, out var applied) || open.TryGetValue(call.Key, out applied))
+        bool local = inFile.TryGetValue(call.Key, out var applied);
+        if (local || open.TryGetValue(call.Key, out applied))
         {
             var most = Most(applied.Most, call.Counts);
             if (most == applied.Most) return folder;
             Put(applied.Cell, Less(most, applied.Most));
             applied = applied with { Most = most };
-            inFile[call.Key] = applied;
-            if (open.ContainsKey(call.Key)) open[call.Key] = applied;
+            if (local) inFile[call.Key] = applied;
+            else KeepOpen(call.Key, applied);
             return true;
         }
-        if (seen.ContainsKey(call.Key) || (Complete && Hours(call.Time) < Forgotten)) return folder;
+        if ((Complete && Hours(call.Time) < Forgotten) || seen.ContainsKey(call.Key) || Catalog?.Seen(call.Key, forgottenBefore) == true) return folder;
+        foreach (var run in saved)
+            if (run.Seen(call.Key, forgottenBefore)) return folder;
         var counts = call.Counts with { Calls = 1 };
         int session = string.IsNullOrEmpty(call.Session) ? -1 : SessionOf(call.Provider, call.Session, call.Folder, call.Own, Hours(call.Time));
         var cell = new Cell(Floor(call.Time).Ticks, ModelId(call.Provider, call.Model), call.Variant, session);
         Put(cell, counts);
         seen[call.Key] = Hours(call.Time);
+        changes?.Keys.Add(call.Key);
         applied = new Applied(cell, counts);
-        inFile[call.Key] = applied;
-        if (call.Time >= Now.AddHours(-OpenHours)) open[call.Key] = applied;
+        // Roll closes old keys between files. Until then the open table already holds
+        // the growing response, so only older calls need a per-file copy.
+        if (call.Time >= Now.AddHours(-OpenHours)) KeepOpen(call.Key, applied);
+        else inFile[call.Key] = applied;
         return true;
     }
 
     /// The file whose lines were being added is done: its keys are now only seen (or open).
-    public void EndFile() => inFile.Clear();
+    public void EndFile()
+    {
+        bool large = inFile.Count > 4096;
+        inFile.Clear();
+        if (large) inFile.TrimExcess(); // a long rollout needn't keep its scratch table between passes
+    }
 
     /// Tidies by Now: hourly sums older than HourDays fold into UTC days (at noon; a day folded at its midnight before
     /// moves there too) with no session, sessions not seen for HourDays leave the table (the others numbered again),
@@ -122,12 +137,14 @@ internal sealed class TokenIndex
             foreach (var (cell, counts) in folded)
             {
                 cells.Remove(cell);
+                changes?.Cells.Add(cell);
                 Put(cell with { Hour = cell.Hour - cell.Hour % TimeSpan.TicksPerDay + noon, Session = -1 }, counts);
             }
         DropSessions(Hours(Now.AddDays(-HourDays)));
         if (Complete)
         {
             int old = Forgotten;
+            forgottenBefore = Math.Max(forgottenBefore, old);
             List<ulong>? forgotten = null;
             foreach (var (key, hour) in seen)
                 if (hour < old) (forgotten ??= []).Add(key);
@@ -139,7 +156,11 @@ internal sealed class TokenIndex
         foreach (var (key, applied) in open)
             if (applied.Cell.Hour < recent) (closed ??= []).Add(key);
         if (closed is not null)
-            foreach (var key in closed) open.Remove(key);
+            foreach (var key in closed)
+            {
+                open.Remove(key);
+                changes?.Open.Add(key);
+            }
     }
 
     /// The sessions last seen before `hour` leave the table; the rest are numbered again, in the sums and the open keys
@@ -147,6 +168,7 @@ internal sealed class TokenIndex
     private void DropSessions(int hour)
     {
         if (!sessions.Exists(s => s.Seen < hour)) return;
+        if (changes is not null) changes.Renumbered = true;
         var map = new int[sessions.Count];
         var kept = new List<TokenSessionInfo>(sessions.Count);
         for (int i = 0; i < sessions.Count; i++)
@@ -201,8 +223,8 @@ internal sealed class TokenIndex
         if (sessionIds.TryGetValue((provider, id), out int i))
         {
             var had = sessions[i];
-            var now = WithFolder(had with { Seen = Math.Max(had.Seen, hour) }, cwd, own);
-            if (now != had) sessions[i] = now;
+            var now = WithFolder(hour > had.Seen ? had with { Seen = hour } : had, cwd, own);
+            if (now != had) UpdateSession(i, now);
             return i;
         }
         return AddSession(WithFolder(new TokenSessionInfo(provider, id, null, null, TokenSessionInfo.Named.None, null, false, hour), cwd, own));
@@ -215,7 +237,7 @@ internal sealed class TokenIndex
         var had = sessions[i];
         var now = WithFolder(had, call.Folder, own: true);
         if (now == had) return false;
-        sessions[i] = now;
+        UpdateSession(i, now);
         return true;
     }
 
@@ -231,6 +253,7 @@ internal sealed class TokenIndex
 
     private int AddSession(TokenSessionInfo s)
     {
+        changes?.Sessions.Add(sessions.Count);
         sessions.Add(s);
         return sessionIds[(s.Provider, s.Id)] = sessions.Count - 1;
     }
@@ -254,11 +277,11 @@ internal sealed class TokenIndex
         var had = sessions[i];
         if (bloom && !had.Bloom)
         {
-            sessions[i] = had with { Bloom = true, Title = null, Kind = TokenSessionInfo.Named.None };
+            UpdateSession(i, had with { Bloom = true, Title = null, Kind = TokenSessionInfo.Named.None });
             return true;
         }
         if (had.Bloom || (had.Kind == TokenSessionInfo.Named.Custom && !custom) || (had.Title == clean && had.Kind == kind)) return false;
-        sessions[i] = had with { Title = clean, Kind = kind };
+        UpdateSession(i, had with { Title = clean, Kind = kind });
         return true;
     }
 
@@ -277,11 +300,27 @@ internal sealed class TokenIndex
         };
         if (now.Bloom) now = now with { Title = null, Kind = TokenSessionInfo.Named.None };
         if (now == had) return false;
-        sessions[i] = now;
+        UpdateSession(i, now);
         return true;
     }
 
-    private void Put(Cell cell, TokenCounts counts) => cells[cell] = cells.TryGetValue(cell, out var had) ? had + counts : counts;
+    private void UpdateSession(int i, TokenSessionInfo value)
+    {
+        sessions[i] = value;
+        changes?.Sessions.Add(i);
+    }
+
+    private void KeepOpen(ulong key, Applied value)
+    {
+        open[key] = value;
+        changes?.Open.Add(key);
+    }
+
+    private void Put(Cell cell, TokenCounts counts)
+    {
+        cells[cell] = cells.TryGetValue(cell, out var had) ? had + counts : counts;
+        changes?.Cells.Add(cell);
+    }
 
     private int ModelId(string provider, string model)
     {
@@ -305,25 +344,24 @@ internal sealed class TokenIndex
     private static TokenCounts Less(TokenCounts a, TokenCounts b) =>
         new(0, a.Input - b.Input, a.Output - b.Output, a.CacheRead - b.CacheRead, a.CacheWrite - b.CacheWrite, a.CacheWriteLong - b.CacheWriteLong);
 
-    /// The index kept at `path`; an empty one when there is none, it is of another Version, or it can't be read, cut
-    /// short or broken (logged).
-    public static TokenIndex Load(string path)
+    /// Recount a missing or damaged index, not a locked one: the old logs may no longer exist to count again.
+    public static TokenIndex Load(string path, bool migrating = false)
     {
-        if (!File.Exists(path)) return new TokenIndex();
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+            using var stream = Json.ReadRetrying(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16));
             using var r = new BinaryReader(stream, Encoding.UTF8);
             Span<byte> magic = stackalloc byte[4];
             r.BaseStream.ReadExactly(magic);
             int version = r.ReadInt32();
             if (!magic.SequenceEqual(Magic) || version != Version)
             {
-                Log.Write($"token count: index of another layout ({version}), counting again");
-                return new TokenIndex();
+                throw new FormatException($"token index layout {version}");
             }
             var index = new TokenIndex { Complete = r.ReadBoolean() };
-            for (int i = r.ReadInt32(); i > 0; i--) index.ModelId(r.ReadString(), r.ReadString());
+            int modelCount = r.ReadInt32();
+            if (modelCount < 0) throw new FormatException("negative model count");
+            for (int i = modelCount; i > 0; i--) index.ModelId(r.ReadString(), r.ReadString());
             int count = r.ReadInt32();
             if (count < 0 || count > (stream.Length - stream.Position) / 8) throw new FormatException("more sessions than the file holds");
             index.sessions.EnsureCapacity(count);
@@ -335,6 +373,7 @@ internal sealed class TokenIndex
                 index.AddSession(s);
             }
             int cellCount = r.ReadInt32();
+            if (cellCount < 0) throw new FormatException("negative cell count");
             if (cellCount > 0 && cellCount <= (stream.Length - stream.Position) / 65) index.cells.EnsureCapacity(cellCount); // the counts below say if it lied
             for (int i = cellCount; i > 0; i--)
             {
@@ -342,27 +381,19 @@ internal sealed class TokenIndex
                 index.cells[cell] = ReadCounts(r);
             }
             int fileCount = r.ReadInt32();
+            if (fileCount < 0) throw new FormatException("negative file count");
             if (fileCount > 0 && fileCount <= (stream.Length - stream.Position) / 27) index.Files.EnsureCapacity(fileCount);
             for (int i = fileCount; i > 0; i--)
             {
                 string id = r.ReadString();
-                var f = new TokenFile { Path = r.ReadString(), Size = r.ReadInt64(), Mtime = r.ReadInt64(), Offset = r.ReadInt64() };
-                if (r.ReadBoolean())
-                {
-                    f.Thread = r.ReadString();
-                    f.Model = r.ReadBoolean() ? string.Intern(r.ReadString()) : null;
-                    byte effort = r.ReadByte();
-                    f.Effort = effort <= (byte)TokenEffort.Max ? (TokenEffort)effort : TokenEffort.Unknown;
-                    f.Records = r.ReadBoolean();
-                    f.LastTotal = r.ReadUInt64();
-                }
-                index.Files[id] = f;
+                index.Files[id] = ReadFile(r, r.ReadString());
             }
             int keys = r.ReadInt32();
             if (keys < 0 || keys > (stream.Length - stream.Position) / 12) throw new FormatException("more keys than the file holds");
             index.seen.EnsureCapacity(keys);
             for (int i = 0; i < keys; i++) index.seen[r.ReadUInt64()] = r.ReadInt32();
             int openCount = r.ReadInt32();
+            if (openCount < 0) throw new FormatException("negative open count");
             if (openCount > 0 && openCount <= (stream.Length - stream.Position) / 73) index.open.EnsureCapacity(openCount);
             for (int i = openCount; i > 0; i--)
             {
@@ -371,10 +402,17 @@ internal sealed class TokenIndex
             }
             return index;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or FormatException or InvalidOperationException or OutOfMemoryException)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new TokenIndex(); }
+        catch (Exception e) when (e is EndOfStreamException or ArgumentException or FormatException or InvalidOperationException)
         {
+            if (!StoreIssue.KeepBroken(path) || migrating) throw;
             Log.Error("token count: index not read, counting again", e);
             return new TokenIndex();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            StoreIssue.Report(path);
+            throw;
         }
     }
 
@@ -404,20 +442,10 @@ internal sealed class TokenIndex
         {
             w.Write(id);
             w.Write(f.Path);
-            w.Write(f.Size);
-            w.Write(f.Mtime);
-            w.Write(f.Offset);
-            w.Write(f.IsCodex);
-            if (!f.IsCodex) continue;
-            w.Write(f.Thread!);
-            w.Write(f.Model is not null);
-            if (f.Model is not null) w.Write(f.Model);
-            w.Write((byte)f.Effort);
-            w.Write(f.Records);
-            w.Write(f.LastTotal);
+            WriteFile(w, f);
         }
-        w.Write(seen.Count);
-        foreach (var (key, hour) in seen) // in no order: Load needs none
+        w.Write(AddedCount);
+        foreach (var (key, hour) in Additions()) // in no order: Load needs none
         {
             w.Write(key);
             w.Write(hour);
@@ -430,6 +458,34 @@ internal sealed class TokenIndex
             WriteCounts(w, applied.Most);
         }
     });
+
+    private static TokenFile ReadFile(BinaryReader r, string path)
+    {
+        var f = new TokenFile { Path = path, Size = r.ReadInt64(), Mtime = r.ReadInt64(), Offset = r.ReadInt64() };
+        if (!r.ReadBoolean()) return f;
+        f.Thread = r.ReadString();
+        f.Model = r.ReadBoolean() ? string.Intern(r.ReadString()) : null;
+        byte effort = r.ReadByte();
+        f.Effort = effort <= (byte)TokenEffort.Max ? (TokenEffort)effort : TokenEffort.Unknown;
+        f.Records = r.ReadBoolean();
+        f.LastTotal = r.ReadUInt64();
+        return f;
+    }
+
+    private static void WriteFile(BinaryWriter w, TokenFile f)
+    {
+        w.Write(f.Size);
+        w.Write(f.Mtime);
+        w.Write(f.Offset);
+        w.Write(f.IsCodex);
+        if (!f.IsCodex) return;
+        w.Write(f.Thread!);
+        w.Write(f.Model is not null);
+        if (f.Model is not null) w.Write(f.Model);
+        w.Write((byte)f.Effort);
+        w.Write(f.Records);
+        w.Write(f.LastTotal);
+    }
 
     private Cell ReadCell(BinaryReader r)
     {

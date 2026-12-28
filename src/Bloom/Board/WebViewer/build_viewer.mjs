@@ -27,21 +27,20 @@ const lean = (v) => (Array.isArray(v) ? v.map(lean) : v && typeof v === "object"
   ? Object.fromEntries(Object.entries(v).filter(([k, x]) => !(PROSE.has(k) && typeof x === "string")).map(([k, x]) => [k, lean(x)])) : v);
 
 // The series colours of the live cards' charts (--s1 to --s6), one block of styles written from the accent table of
-// Ui/Theme/Palette.cs so that no colour value lives twice. Series 1 is the page's accent; the others follow the ring
-// rose, lavender, tangerine, sky, mint, lemon from the accent on. The page's accent is rose, so the ring goes
-// lavender, tangerine, sky, mint, lemon after it; the build stops when styles.css names another accent.
+// Ui/Theme/Palette.cs so that no colour value lives twice. Series 1 is the page's accent, gray; the others follow it from
+// sky, as in LiveCardChartPalette.cs. The build stops when styles.css names another accent.
 const palette = join(here, "..", "..", "Ui", "Theme", "Palette.cs");
-const SERIES_RING = ["rose", "lavender", "tangerine", "sky", "mint", "lemon"];
+const SERIES_AFTER = ["sky", "mint", "lemon", "rose", "lavender"];
 function seriesColours(css) {
   const found = new Map();
   for (const m of read(palette).matchAll(/new\("(\w+)",\s*Tr\([^)]*\),\s*0x[0-9A-F]{2}([0-9A-F]{6}),\s*0x[0-9A-F]{2}([0-9A-F]{6})/gi)) found.set(m[1], { dark: "#" + m[2].toUpperCase(), light: "#" + m[3].toUpperCase() });
-  const missing = SERIES_RING.filter((k) => !found.has(k));
+  const missing = SERIES_AFTER.filter((k) => !found.has(k));
   if (missing.length) throw new Error("build_viewer: the accent table has no " + missing.join(", "));
   const accent = (scope) => new RegExp(`${scope}\\s*\\{[^}]*?--accent:\\s*(#[0-9A-Fa-f]{6})`).exec(css)?.[1]?.toUpperCase();
-  if (accent(":root") !== found.get("rose").dark || accent('html\\[data-theme="light"\\]') !== found.get("rose").light) {
-    throw new Error("build_viewer: the page's accent is no longer the rose of the accent table, so the series ring would start in the wrong place");
+  if (accent(":root") !== found.get("gray")?.dark || accent('html\\[data-theme="light"\\]') !== found.get("gray")?.light) {
+    throw new Error("build_viewer: the page's accent is no longer the gray of the accent table, so the series ring would start in the wrong place");
   }
-  const set = (theme) => ["  --s1: var(--accent);", ...SERIES_RING.slice(1).map((k, i) => `  --s${i + 2}: ${found.get(k)[theme]};`)].join("\n");
+  const set = (theme) => ["  --s1: var(--accent);", ...SERIES_AFTER.map((k, i) => `  --s${i + 2}: ${found.get(k)[theme]};`)].join("\n");
   return `/* series colours of the live cards' charts, from the accent table by build_viewer.mjs */\n:root {\n${set("dark")}\n}\nhtml[data-theme="light"] {\n${set("light")}\n}`;
 }
 export function build() {

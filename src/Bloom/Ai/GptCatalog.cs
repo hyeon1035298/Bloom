@@ -38,10 +38,10 @@ internal static class GptCatalog
         }
     }
 
-    // Account/settings access belongs to the caller; worker closures contain paths only.
-    private static BackgroundSnapshot<CatalogReader.Snapshot> Cache()
+    // Account/settings access belongs to the caller; worker closures contain paths only. No account: the one new chats use.
+    private static BackgroundSnapshot<CatalogReader.Snapshot> Cache(AiAccount? account = null)
     {
-        var source = new Source(AiAccounts.ChatHome("chatgpt"), Home);
+        var source = new Source((account ?? AiAccounts.Chat("chatgpt")).Home, Home);
         lock (gate)
         {
             if (caches.TryGetValue(source, out var cache)) return cache;
@@ -53,15 +53,19 @@ internal static class GptCatalog
         }
     }
 
-    private static CatalogReader.Snapshot Read() => Demo.On ? CatalogReader.Snapshot.Empty : Cache().Read();
+    private static CatalogReader.Snapshot Read(AiAccount? account = null) => Demo.On ? CatalogReader.Snapshot.Empty : Cache(account).Read();
     public static bool Ready => Read().Loaded;
     public static IReadOnlyList<Model> All => Read().Models;
 
+    /// The models of one account (the one new chats use when none is given).
+    public static IReadOnlyList<Model> Of(AiAccount? account) => Read(account).Models;
+
     /// Call on the owning UI thread before resolving a send's model/effort. Waiting never blocks its Dispatcher.
-    public static Task<bool> RefreshAsync(CancellationToken cancellation = default)
+    /// `account`: the one the send goes to, asked again after the read (null: the one new chats use).
+    public static Task<bool> RefreshAsync(Func<AiAccount>? account = null, CancellationToken cancellation = default)
     {
         cancellation.ThrowIfCancellationRequested();
-        return Demo.On ? Task.FromResult(true) : RefreshCurrentAsync(Cache, cancellation);
+        return Demo.On ? Task.FromResult(true) : RefreshCurrentAsync(() => Cache(account?.Invoke()), cancellation);
     }
 
     internal static async Task<bool> RefreshCurrentAsync(Func<BackgroundSnapshot<CatalogReader.Snapshot>> capture,
@@ -72,7 +76,7 @@ internal static class GptCatalog
     public static Task<T> ResolveAsync<T>(Func<T> resolve, CancellationToken cancellation = default)
     {
         cancellation.ThrowIfCancellationRequested();
-        return Demo.On ? Task.FromResult(resolve()) : ResolveCurrentAsync(Cache, _ => resolve(), cancellation);
+        return Demo.On ? Task.FromResult(resolve()) : ResolveCurrentAsync(() => Cache(), _ => resolve(), cancellation);
     }
 
     internal static async Task<T> ResolveCurrentAsync<T>(Func<BackgroundSnapshot<CatalogReader.Snapshot>> capture,
@@ -94,18 +98,18 @@ internal static class GptCatalog
         }
     }
 
-    public static Model? Find(string? slug) => slug is null ? null : All.FirstOrDefault(model => model.Slug == slug);
+    public static Model? Find(string? slug, AiAccount? account = null) => slug is null ? null : Of(account).FirstOrDefault(model => model.Slug == slug);
 
-    public static string? DefaultSlug()
+    public static string? DefaultSlug(AiAccount? account = null)
     {
-        var snapshot = Read();
+        var snapshot = Read(account);
         string? configured = snapshot.ConfigModel;
         if (configured is not null && (snapshot.Models.Count == 0 || snapshot.Models.Any(model => model.Slug == configured))) return configured;
         return snapshot.Models.Count > 0 ? snapshot.Models[0].Slug : configured;
     }
 
-    public static string Name(string? slug) => (slug ?? DefaultSlug()) is { } value ? Find(value)?.Name ?? value : "ChatGPT";
-    public static string[] Levels(string? slug) => Find(slug ?? DefaultSlug())?.Levels ?? FallbackLevels;
+    public static string Name(string? slug, AiAccount? account = null) => (slug ?? DefaultSlug(account)) is { } value ? Find(value, account)?.Name ?? value : "ChatGPT";
+    public static string[] Levels(string? slug, AiAccount? account = null) => Find(slug ?? DefaultSlug(account), account)?.Levels ?? FallbackLevels;
     public static string? ConfigModel() => Read().ConfigModel;
 
     /// A short Korean line for the menus (Codex's own words for a kind not known here).

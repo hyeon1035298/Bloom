@@ -17,8 +17,8 @@ You receive the reference picture, a copy of it with a 10 % grid (marks 10 to 90
 
 Reply with one JSON object and nothing else (no code fence, no notes):
 
-{"title": "...", "oneLine": "...", "layers": [{"id": "L0", "name": "...", "prompt": "..."}, ... nine entries, L0 to L8]}
+{"title": "...", "oneLine": "...", "layers": [{"id": "L0", "name": "...", "prompt": "...", "box": [0, 0, 10, 10]}, ... nine entries, L0 to L8]}
 
 - `title`: a short name for this picture, at most 20 characters, in the language the user text names.
 - `oneLine`: the whole picture as one prompt in the default form, in English.
-- `layers`: exactly nine entries L0 to L8 in order. `name` is a one-to-three word label in the language the user text names, also for an empty slot (what the slot would hold, never "empty"); `prompt` is in English, one paragraph, no tag.
+- `layers`: exactly nine entries L0 to L8 in order. `name` is a one-to-three word label in the language the user text names, also for an empty slot (what the slot would hold, never "empty"); `prompt` is in English, one paragraph, no tag. `box` is about where the layer lies, read off the grid: its left edge, top edge, width and height in tenths of the picture's sides with one decimal (`[1.2, 3.8, 4.9, 6.2]`), `[0, 0, 10, 10]` for one that covers everything, `null` for an empty slot. It only places a frame on screen: its numbers never go into a prompt.

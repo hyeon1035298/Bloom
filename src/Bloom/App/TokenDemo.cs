@@ -108,6 +108,7 @@ internal static class TokenDemo
         for (var t = start; t <= hour; t = Next(t, unit)) starts.Add(t);
         var bars = new TokenCounts[starts.Count];
         var barCost = new double[starts.Count];
+        var barSplit = new TokenSplit[starts.Count];
         var perModel = new TokenCounts[Kinds.Length];
         var modelEfforts = Kinds.Select(_ => new Dictionary<TokenEffort, long>()).ToArray();
         var sessions = new Dictionary<string, Sum>();
@@ -123,6 +124,7 @@ internal static class TokenDemo
                 double? cost = Cost(kind, c);
                 bars[bar] += c;
                 barCost[bar] += cost ?? 0;
+                barSplit[bar] = barSplit[bar].With(kind.Provider, kind.Model, c.Total);
                 perModel[k] += c;
                 var rng = new Random(Seed(h) * 7 + k * 101 + 13);
                 var effort = Pick(kind.Efforts, rng);
@@ -157,7 +159,7 @@ internal static class TokenDemo
                 s.Models.OrderByDescending(m => m.Value).Select(m => (m.Key, m.Value)).ToList(), Ordered(s.Efforts)))
             .OrderByDescending(s => s.Counts.Total).ThenBy(s => s.Id, StringComparer.Ordinal).ToList();
         return new TokenView(period, from, DateTime.Now, sum, models.Sum(m => m.Cost ?? 0), unpriced.Count, unpriced.Sum(m => m.Counts.Total),
-            models, unit, starts.Select((s, i) => new TokenBar(s, bars[i], barCost[i])).ToList())
+            models, unit, starts.Select((s, i) => new TokenBar(s, bars[i], barCost[i]) { ByAi = barSplit[i] }).ToList())
         { Sessions = made, NoSession = noSession };
     }
 

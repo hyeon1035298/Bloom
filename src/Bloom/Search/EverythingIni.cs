@@ -20,9 +20,23 @@ internal static class EverythingIni
 
     public static Plan Folders(string instance, string home) => new(instance, false, [], [home], [Path.Combine(home, "AppData")]);
 
+    /// Folders nobody looks for a file in by its name, which hold half of what a disk with developer tools has: recycle
+    /// bins, temporary files, Windows' component store and the stores of package managers, Git and Unity, a great many of
+    /// them named by a checksum. One of them deleted at once is also what keeps Everything from answering for minutes.
+    /// The launcher's own file rows never came from most of them (NoiseFolders).
+    public static IEnumerable<string> Work(IEnumerable<string> volumes, string windows, string local) =>
+    [
+        .. volumes.Select(v => v + @"\$Recycle.Bin"),
+        Path.Combine(windows, "WinSxS"), Path.Combine(windows, "Temp"), Path.Combine(local, "Temp"),
+        "node_modules", ".pnpm-store", @"*\.git\objects",
+        @"*\Library\PackageCache", @"*\Library\Artifacts", @"*\Library\ShaderCache", @"*\Library\Bee",
+    ];
+
     /// `profiles`: the folders beside `home` in the profiles folder (C:\Users\*); Public stays in.
-    public static Plan Service(string instance, IReadOnlyList<(string Guid, string Path)> volumes, string home, IEnumerable<string> profiles)
+    public static Plan Service(string instance, IReadOnlyList<(string Guid, string Path)> volumes, string home, IReadOnlyList<string> profiles)
     {
+        // Even a single account has a profile. No list means the other accounts cannot be excluded.
+        if (profiles.Count == 0) return Folders(instance, home);
         var excludes = profiles
             .Where(p => !string.Equals(Path.TrimEndingDirectorySeparator(p), Path.TrimEndingDirectorySeparator(home), StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(p)), "Public", StringComparison.OrdinalIgnoreCase))
@@ -80,6 +94,14 @@ internal static class EverythingIni
             ("exclude_hidden_files_and_folders", "0"),
             ("exclude_system_files_and_folders", "0"),
             ("exclude_folders", Strings(p.Excludes)),
+            // Bloom sorts by name and by the time of the last change only. An order kept ready for size and path too, and the
+            // list of recent changes, are memory for every file and work at every change; its own window still sorts by them.
+            ("fast_size_sort", "0"),
+            ("fast_path_sort", "0"),
+            ("index_recent_changes", "0"),
+            // below normal, not idle: with every core busy at a low priority (a build), an idle thread never gets its turn
+            // while it holds the index, and no search is answered until the build is over
+            ("db_update_thread_priority", "-1"),
             // Bloom's service's pipe exactly as it names it, unquoted: any other spelling reaches no service and C: stays
             // empty; none (the user folder) lists no NTFS volume to ask a service for
             ("service_pipe_name", p.Service ? EverythingSetup.ServicePipe : ""),

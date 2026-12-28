@@ -25,8 +25,7 @@ internal sealed partial class Engine
                 Id = "note:new",
                 Kind = ItemKind.Command,
                 Title = Tr($"메모로 남기기: {body}", $"Save as note: {body}"),
-                Subtitle = Tr("Enter로 메모 저장", "Press Enter to save note"),
-                Icon = IconSpec.Of(G.Document, true),
+                Icon = IconSpec.Of(G.Document),
                 PrimaryLabel = Tr("저장", "Save"),
                 Run = () =>
                 {
@@ -36,7 +35,7 @@ internal sealed partial class Engine
             });
         }
         foreach (var (n, _) in Notes.Ordered.Select(n => (n, sc: Matcher.Score(q, n.Match))).Where(x => x.sc > 0).OrderByDescending(x => x.sc).Take(3))
-            s.Items.Add(NoteItem(n, Tr($"메모 · {Ui.ToolUi.Ago(n.UpdatedAt)}", $"Note · {Ui.ToolUi.Ago(n.UpdatedAt)}")));
+            s.Items.Add(NoteItem(n, Ui.ToolUi.Ago(n.UpdatedAt)));
         return s.Items.Count > 0 ? s : null;
     }
 
@@ -51,10 +50,14 @@ internal sealed partial class Engine
             Kind = ItemKind.Command,
             Title = n.Title,
             Subtitle = subtitle,
-            Icon = IconSpec.Of(G.Document, true),
+            Icon = IconSpec.Of(G.Document),
+            Data = n,
             PrimaryLabel = Tr("열기", "Open"),
             StayOpen = true,
-            Run = () => host.Tools.Open("notes", id),
+            Run = () =>
+            {
+                if (Notes.Find(id) is not null) host.Tools.Open("notes", id);
+            },
         };
     }
 }

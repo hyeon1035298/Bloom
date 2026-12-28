@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Bloom.Lab;
 
-/// One entry of an experiment's 실험 채팅 (LabChat), one line of its chat.jsonl: a mark between steps (반복 회차, 다시
+/// One entry of a job's 작업 기록 (LabChat), one line of its chat.jsonl: a mark between steps (반복 회차, 다시
 /// 하기), a step of the run (an AI's answer with what it thought and wrote, or work done here such as 측정), the words
 /// the user sent from the composer, or the screen's short reply to them.
 internal sealed class LabChatEntry

@@ -12,7 +12,7 @@ namespace Bloom.Ui;
 /// What Bloom says before an add-on is turned on, in Settings and in the tutorial.
 internal static class AddonConsent
 {
-    internal sealed record Facts(string Id, string Name, string License, bool Symbols, int SymbolsMb, string? Source);
+    internal sealed record Facts(string Id, string Name, string License, bool Symbols, int SymbolsMb, string? Source, bool Service = false);
 
     /// Its name, licence, symbol download and source page. The catalog stands in for the add-on's addon.json until that
     /// is downloaded, so the first question already names the licence and its 소스 보기 opens something.
@@ -22,7 +22,7 @@ internal static class AddonConsent
         string name = a.Id == AddonProtocol.Id ? Tr("작업표시줄", "Taskbar") : c?.Title(Lang.Code) ?? a.Manifest?.Title(Lang.Code) ?? a.Id;
         string license = a.Manifest is { License: { Length: > 0 } own } ? own : c?.License ?? "";
         string? source = a.Manifest is { } m && Web(m.Source) is not null ? m.Source : c?.Page;
-        return new Facts(a.Id, name, license, c?.Symbols ?? false, c?.SymbolsMb ?? 0, source);
+        return new Facts(a.Id, name, license, c?.Symbols ?? false, c?.SymbolsMb ?? 0, source, a.Manifest?.IsService ?? c?.Service ?? false);
     }
 
     /// An http(s) address, or null: an add-on's source is opened only as a web page, never as whatever else it names.
@@ -71,9 +71,14 @@ internal static class AddonConsent
             return (Tr($"{name} 켜기", $"Turn On {name}"),
                 Tr("직접 넣은 애드온은 Bloom이 만들거나 확인한 것이 아닌 별도 프로그램입니다. 켜면 Bloom이 그 프로그램을 실행하고, 그 프로그램은 탐색기에 코드를 넣을 수 있습니다. 믿을 수 있는 애드온만 켜세요.",
                     "Custom add-ons are separate programs neither created nor verified by Bloom. Turning one on lets Bloom run that program, which may inject code into Explorer. Only turn on add-ons you trust."), false);
+        string license = f.License;
+        if (f.Service)
+            // a service add-on runs apart from Bloom and injects nothing into Explorer
+            return (Tr($"{name} 켜기", $"Turn On {name}"),
+                Tr($"이 애드온은 Bloom과 별도로 실행되며 Windows 탐색기에 코드를 넣지 않습니다. 라이선스는 {license}입니다.",
+                    $"This add-on runs separately from Bloom and doesn't add code to Explorer. Licensed under {license}."), true);
         // one of the catalog's: a program apart from Bloom with its own source, which loads code into Explorer, under its
         // licence, and downloads symbol files only where the catalog says it does
-        string license = f.License;
         string body = f.Symbols
             ? Tr($"이 애드온은 Bloom과 별도인 프로그램으로, 탐색기에 코드를 넣어 동작합니다. 라이선스는 {license}입니다. 처음 켤 때 Microsoft 기호 서버에서 필요한 기호 파일을 받습니다.",
                 $"This add-on is a separate program from Bloom and works by injecting code into Explorer. Its license is {license}. When turned on for the first time, it downloads required symbol files from the Microsoft symbol server.")
@@ -147,7 +152,7 @@ internal static class AddonConsent
         return sp;
     }
 
-    /// One add-on: the glyph it wears in Settings, its name, its lines, and 소스 보기, which leaves the window open.
+    /// One add-on: the mark it wears in Settings, its name, its lines, and 소스 보기, which leaves the window open.
     private static SmoothBorder Row(Addon a)
     {
         var f = Describe(a);
@@ -155,25 +160,25 @@ internal static class AddonConsent
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.Children.Add(Icons.Tile(a.Id == AddonProtocol.Id ? G.Screen : G.Plug, false, 26));
+        g.Children.Add(new Viewbox { Width = 26, Height = 26, Child = AddonPictures.Seat(a.Id, G.Plug, on: true) });
 
         var text = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(TutorialParts.Lines(Theme.T(f.Name, 13, Theme.P.Text, Theme.Medium), 18));
+        text.Children.Add(TutorialParts.Lines(Theme.T(f.Name, 14, Theme.P.Text), 19));
         foreach (string line in Lines(f))
-            text.Children.Add(new TutorialParts.EvenLines(Theme.T(Hangul.KeepAll(line), 11.5, Theme.P.TextFaint), 16, 3) { Margin = new Thickness(0, 1, 0, 0) });
+            text.Children.Add(new TutorialParts.EvenLines(Theme.T(Hangul.KeepAll(line), 12.5, Theme.P.TextFaint), 18, 3) { Margin = new Thickness(0, 1, 0, 0) });
         Grid.SetColumn(text, 1);
         g.Children.Add(text);
 
         if (f.Source is not null)
         {
-            var link = TutorialParts.Link(Tr("소스 보기", "View Source"), () => OpenSource(a), 12);
+            var link = TutorialParts.Link(Tr("소스 보기", "View Source"), () => OpenSource(a), 12.5);
             link.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(link, 2);
             g.Children.Add(link);
         }
         return new SmoothBorder
         {
-            CornerRadius = Radii.Card(9),
+            Role = () => Radii.Raised,
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
@@ -198,13 +203,13 @@ internal static class AddonConsent
         if (Web(Describe(a).Source) is { } u) Launch.Open(u.AbsoluteUri);
     }
 
-    /// The line Settings shows for the add-on's state now (its status line, or its download line after a failed
-    /// download), word for word. The finish flow's failure card uses it.
+    /// What Settings says about the add-on's state now, in one line: why its download failed, else how it is and what to do
+    /// about that. The finish flow's failure card uses it.
     public static string StatusText(Addon a)
     {
         if (a.Fetch.Failed is { } why) return SettingsView.FailureText(why);
-        var st = a.Status();
-        return a.Id == AddonProtocol.Id ? SettingsView.TaskbarStatusText(st) : SettingsView.AddonStatusText(st);
+        var (state, next) = SettingsView.AddonStatusText(a.Status());
+        return next is null ? state : $"{state}. {next}";
     }
 
     /// QA: the AskMany window, not shown, to be captured.

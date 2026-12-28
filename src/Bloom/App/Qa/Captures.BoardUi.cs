@@ -30,7 +30,7 @@ namespace Bloom.App;
 /// pressed the same way, each with the Progress value and the stored ui.state read back from the board; a change from
 /// the agent arriving while the memo is typed in; a pen stroke across the card (board-ui-2-pen); 50%, 200% and 30%
 /// where the card is its picture (board-ui-3..5); a gallery card with every component (board-ui-6-gallery) and its
-/// local actions through a recorder (no browser, no clipboard); the first scene in 기본 and 이슬, dark and light
+/// local actions through a recorder (no browser, no clipboard); the first scene in 기본 and 글래스, dark and light
 /// (board-ui-7-*); the PNG export (board-ui-8-export); then the AI chat's live card and an external agent's card on a
 /// second board (Captures.BoardUiChat.cs, board-ui-9..12). A control the renderer does not draw yet is logged as
 /// missing and its step skipped. What each step found is in board-ui.txt.
@@ -208,9 +208,9 @@ internal static partial class Captures
             // the checklist as a draft still being written, then whole: a preview, every button drawn locked
             PreviewShot(cards.Kit, Checklist().Program, Path.Combine(dir, "board-ui-14-preview.png"), log);
 
-            // the first scene in 기본 and 이슬, dark and light
+            // the first scene in each style, dark and light
             state.SetSelection([checklistId], checklistId);
-            foreach (string look in new[] { UiStyle.DefaultKey, UiStyle.DewKey })
+            foreach (string look in UiStyle.Keys)
             {
                 settings.UiStyle = look;
                 UiStyle.RaiseChanged();

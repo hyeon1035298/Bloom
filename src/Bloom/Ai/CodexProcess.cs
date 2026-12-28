@@ -16,8 +16,8 @@ internal static class CodexProcess
     // a process start and a file's creation time are read from different clocks' granularity: this much later still counts
     private static readonly TimeSpan Slack = TimeSpan.FromSeconds(2);
 
-    /// The running Codex process behind the log made at `logCreated` (UTC), or null when it can't be told.
-    public static int? Find(DateTime logCreated)
+    /// One snapshot for all the logs being matched in this pass.
+    public static List<(int id, DateTime started)> Running()
     {
         var running = new List<(int id, DateTime started)>();
         foreach (var p in Process.GetProcessesByName("codex"))
@@ -32,7 +32,7 @@ internal static class CodexProcess
                     /* ended meanwhile, or not ours to look into */
                 }
             }
-        return Pick(running, logCreated);
+        return running;
     }
 
     /// The only one that was already running when the log was made, else the only one that started just before it. A

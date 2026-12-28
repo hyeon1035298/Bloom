@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Bloom.Board.App;
+using Bloom.Board.Core;
 
 namespace Bloom.Ui.Board;
 
@@ -18,14 +19,11 @@ namespace Bloom.Ui.Board;
 /// whenever the surface moves the layer; pressing it raises GoTo. BoardUiDraftCards decides what it holds.
 internal sealed class BoardDraftLayer : Panel
 {
-    /// The same corner radius as a live card (BoardCardPainter), and the room a body has before anything is drawn in it.
-    private const double Radius = 10, EmptyBody = 30;
+    /// The room a body has before anything is drawn in it.
+    private const double EmptyBody = 30;
 
     /// The accent edge's width in surface pixels at any zoom.
     private const double EdgeWidth = 1.5;
-
-    /// The glyph BoardCardPainter puts before a live card's title.
-    private const char KindGlyph = '';
 
     /// How far an edge mark keeps from the sight's edges, and from another mark on the same edge (surface pixels).
     private const double MarkInset = 10, MarkGap = 6;
@@ -221,7 +219,7 @@ internal sealed class BoardDraftLayer : Panel
             }
             mark.Title = slot.Title;
             mark.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var (at, toward) = BoardDraftEdgeMarker.Spot(sight, card, mark.DesiredSize, MarkInset, BoardToolPill.BottomReserve);
+            var (at, toward) = BoardDraftEdgeMarker.Spot(sight, card, mark.DesiredSize, MarkInset, BoardToolRow.BottomReserve);
             shown.Add((mark, at, toward));
         }
         foreach (var edge in shown.GroupBy(s => s.Toward))
@@ -289,9 +287,7 @@ internal sealed class BoardDraftLayer : Panel
         protected override Size ArrangeOverride(Size arrangeSize)
         {
             Child?.Arrange(new Rect(0, BoardPlacement.CardHeader, arrangeSize.Width, Math.Max(Body, Child.DesiredSize.Height)));
-            var shape = new RectangleGeometry(new Rect(arrangeSize), Radius, Radius);
-            shape.Freeze();
-            Clip = shape;
+            Clip = BoardCardFace.Shape(new Rect(arrangeSize), new CornerRadius(BoardCardFace.Radius));
             return arrangeSize;
         }
 
@@ -299,24 +295,16 @@ internal sealed class BoardDraftLayer : Panel
         {
             var c = BoardCanvasColors.FromTheme();
             var card = new Rect(RenderSize);
-            double header = BoardPlacement.CardHeader, mid = header / 2;
-            dc.DrawRoundedRectangle(BoardPaintKit.Fill(c.CardBg), null, card, Radius, Radius);
-            dc.DrawRectangle(BoardPaintKit.Fill(c.CardHeaderBg), null, new Rect(0, 0, card.Width, header));
-            dc.DrawLine(BoardPaintKit.Line(c.CardBorder, px, dashed: true), new Point(0, header - (px / 2)), new Point(card.Width, header - (px / 2)));
-            // the live card's header: its kind glyph, its title, and 작성 중 where a live card says 라이브
-            BoardPaintKit.Glyph(dc, KindGlyph, 12, c.TextDim, new Point(15, mid));
-            double left = 27, right = card.Width - 8;
-            string state = Tr("작성 중", "Writing");
-            if (right - left > 96)
-            {
-                double width = BoardPaintKit.PillWidth(state, 80, true);
-                BoardPaintKit.Pill(dc, right - width, mid - (BoardPaintKit.PillHeight / 2), state, c.AccentSoft, c.AccentChipText, 80, dot: c.Accent);
-                right -= width + 6;
-            }
-            if (right - left > 12 && Title.Length > 0)
-                BoardPaintKit.DrawMid(dc, BoardPaintKit.Text(Title, BoardPaintKit.Semi, 11.5, c.Text, right - left), left, mid);
+            var corners = new CornerRadius(BoardCardFace.Radius);
+            BoardCardFace.Draw(dc, BoardPaintKit.Fill(c.CardBg), null, card, corners);
+            // a live card's title strip, 작성 중 where a live card says 라이브
+            BoardCardHeader.Icon(dc, card, BoardItemKind.Ui, c.TextDim);
+            double right = BoardCardHeader.Start(card);
+            if (BoardCardHeader.HasRoom(card, right))
+                right = BoardCardHeader.Tag(dc, card, right, Tr("작성 중", "Writing"), BoardCardHeader.TagGround(c), c.Text, dot: c.Accent);
+            BoardCardHeader.Name(dc, card, right, Title, c.Text);
             double edge = EdgeWidth * px;
-            dc.DrawRoundedRectangle(null, BoardPaintKit.Line(c.Accent, edge, dashed: true), Rect.Inflate(card, -edge / 2, -edge / 2), Radius, Radius);
+            BoardCardFace.Draw(dc, null, BoardPaintKit.Line(c.Accent, edge, dashed: true), card, corners, -edge / 2);
         }
     }
 

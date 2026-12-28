@@ -5,15 +5,22 @@ using Bloom.Core;
 namespace Bloom.Ai;
 
 /// The AI failures Bloom words itself, one text each (used where they happen), and Friendly: a CLI's own error text
-/// turned into what happened and what to do next. The raw text goes to the log; when it matches nothing known, a chat
-/// shows it under the message for the bug report.
+/// turned into what happened and what to do next. A CLI can echo the input on failure: never write its raw answer
+/// to the log. A chat can show a short diagnostic under the message.
 internal static class AiErrors
 {
     public static string Stopped => Tr("답변 중지됨", "Response stopped");
-    public static string SessionEnded => Tr("세션 종료 · 답변 중지됨", "Session ended · Response stopped");
-    public static string ClaudeMissing => Tr("Claude Code를 찾을 수 없습니다. 설치 후 로그인하세요.", "Claude Code not found. Please install it and sign in.");
-    public static string CodexMissing => Tr("Codex를 찾을 수 없습니다. 설치 후 로그인하세요.", "Codex not found. Please install it and sign in.");
-    public static string OmpMissing => Tr("omp를 찾을 수 없습니다. PATH에 omp가 있는지 확인하거나 설정에서 경로를 지정하세요.", "omp not found. Make sure omp is in your PATH or set its path in Settings.");
+    public static string SessionEnded => Tr("세션 종료, 답변 중지됨", "Session ended, response stopped");
+    public static string ClaudeMissing => Tr("Claude Code가 이 PC에 없습니다. 설정 > AI 계정에서 설치하세요.", "Claude Code is not on this PC. Install it in Settings > AI Accounts.");
+    public static string CodexMissing => Tr("ChatGPT에 필요한 Codex가 이 PC에 없습니다. 설정 > AI 계정에서 설치하세요.", "Codex, which ChatGPT needs, is not on this PC. Install it in Settings > AI Accounts.");
+    public static string OmpMissing => Tr("omp가 이 PC에 없습니다. 설정 > AI 계정에서 설치하거나 AI 채팅에서 경로를 지정하세요.", "omp is not on this PC. Install it in Settings > AI Accounts or set its path in AI Chat.");
+
+    /// The tool an error says is missing (AiSetup's kind), or null for any other error.
+    public static string? ToolOf(string? error) => error is null ? null
+        : error == ClaudeMissing ? "claude"
+        : error == CodexMissing ? "chatgpt"
+        : error == OmpMissing ? "omp" : null;
+
     public static string OmpStartFailed => Tr("omp를 시작하지 못했습니다. 설치 상태를 확인하고 다시 보내세요.", "Failed to start omp. Check your installation and send again.");
     public static string OmpNoAnswer => Tr("omp가 응답 없이 종료되었습니다. 다시 보내세요.", "omp exited without a response. Please send again.");
     public static string Missing(bool chatgpt) => chatgpt ? CodexMissing : ClaudeMissing;
@@ -21,8 +28,8 @@ internal static class AiErrors
     public static string StartFailed => Tr("AI를 시작하지 못했습니다. 설치 상태를 확인하고 다시 시도하세요.", "Failed to start AI. Check your installation and try again.");
     public static string ClaudeNoAnswer => Tr("Claude의 응답이 없습니다. 다시 보내세요.", "No response from Claude. Please send again.");
     public static string CodexNoAnswer => Tr("Codex의 응답이 없습니다. 다시 보내세요.", "No response from Codex. Please send again.");
-    public static string Failed => Tr("답변 실패 · 다시 보내세요", "Response failed · Please send again");
-    public static string TimedOut => Tr("90초 동안 응답 없음 · 다시 시도하세요", "No response for 90 seconds · Please try again");
+    public static string Failed => Tr("답변하지 못했습니다. 다시 보내세요", "Response failed. Please send again");
+    public static string TimedOut => Tr("90초 동안 응답이 없습니다. 다시 시도하세요", "No response for 90 seconds. Try again");
     public static string SignInChanged => Tr("ChatGPT 로그인 정보가 변경되어 답변을 중단했습니다. 다시 보내세요.", "Response stopped because your ChatGPT sign-in changed. Please send again.");
 
     // ── API providers: each failure worded where it happens (ApiClient), naming the provider ──
@@ -64,15 +71,18 @@ internal static class AiErrors
     private static string Details(string message) => message.Length > 0 ? "\n\n" + Tr($"오류 내용: {message}", $"Error details: {message}") : "";
 
     /// Bloom's own texts pass through Friendly unchanged.
-    private static bool Own(string e) => new[] { Stopped, SessionEnded, ClaudeMissing, CodexMissing, OmpMissing, OmpStartFailed, OmpNoAnswer, ClaudeStartFailed, StartFailed, ClaudeNoAnswer, CodexNoAnswer, Failed, TimedOut, SignInChanged }.Contains(e);
+    private static bool Own(string e) => new[] { Stopped, SessionEnded, ClaudeMissing, CodexMissing, OmpMissing, OmpStartFailed, OmpNoAnswer, ClaudeStartFailed, StartFailed, ClaudeNoAnswer, CodexNoAnswer, Failed, TimedOut, SignInChanged, AiAccounts.SignInSettings }.Contains(e);
 
     /// An omp error in words: it signs in with `omp login`, a usage limit is its provider's; anything else as Friendly.
     public static string Omp(string e, bool details = false)
     {
         if (Own(e)) return e;
         string l = e.ToLowerInvariant();
-        if (l.Contains("login") || l.Contains("log in") || l.Contains("oauth") || l.Contains("authenticat") || l.Contains("401") || l.Contains("unauthorized"))
+        if (NeedsLogin(l))
+        {
+            if (App.SetupPaths.UsesPortable("omp")) return AiAccounts.SignInSettings;
             return Tr("omp 로그인이 필요합니다. 터미널에서 omp login을 한 번 실행하세요.", "omp sign-in required. Run omp login once in your terminal.") + (details ? "\n\n" + Last(e) : "");
+        }
         // omp's default model can be one the signed-in account doesn't offer ("model_not_found", "model is not supported")
         if (l.Contains("model_not_found") || (l.Contains("model") && (l.Contains("not supported") || l.Contains("does not exist"))))
             return Tr("이 계정에서는 선택한 모델을 사용할 수 없습니다. 다른 모델을 선택해 다시 보내세요.", "The selected model is not available for this account. Choose a different model and send again.") + (details ? "\n\n" + Last(e) : "");
@@ -89,17 +99,24 @@ internal static class AiErrors
     /// The last `n` characters of `s`: a CLI's stderr ends with what went wrong.
     public static string Tail(string s, int n) => s.Length > n ? s[^n..] : s;
 
-    private static string Last(string e) => Head(e.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0) ?? "", 200);
+    private static string Last(string e) => Head(App.ReportMask.Diagnostic(e.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0) ?? ""), 200);
+
+    private static bool NeedsLogin(string lower) => lower.Contains("login") || lower.Contains("log in") || lower.Contains("oauth")
+        || lower.Contains("authenticat") || lower.Contains("401") || UsageLookup.Failed(lower).SignedOut;
 
     /// `details`: an unknown error keeps its last line under the message (a chat answer; toasts stay one line).
     public static string Friendly(string e, bool chatgpt, bool details = false)
     {
         if (Own(e)) return e;
-        if (e.Length > 0) Log.Write("ai error: " + e);
+        if (e.Length > 0) Log.Write($"ai error: {e.Length} chars");
         string l = e.ToLowerInvariant();
-        if (l.Contains("login") || l.Contains("log in") || l.Contains("oauth") || l.Contains("authenticat") || l.Contains("401") || l.Contains("unauthorized"))
+        if (NeedsLogin(l))
+        {
+            if (App.SetupPaths.UsesPortable(chatgpt ? "chatgpt" : "claude")) return AiAccounts.SignInSettings;
             return chatgpt ? Tr("ChatGPT 로그인이 필요합니다. 터미널에서 codex login을 실행하세요.", "ChatGPT sign-in required. Run codex login in your terminal.") : Tr("Claude 로그인이 필요합니다. 터미널에서 claude를 실행하고 로그인하세요.", "Claude sign-in required. Run claude in your terminal and sign in.");
-        if (l.Contains("rate limit") || l.Contains("usage limit") || l.Contains("limit reached") || l.Contains("quota") || l.Contains("429"))
+        }
+        if (l.Contains("rate limit") || l.Contains("usage limit") || l.Contains("weekly limit") || l.Contains("session limit")
+            || l.Contains("limit reached") || l.Contains("quota") || l.Contains("429"))
             return Tr("AI 사용 한도에 도달했습니다. 한도가 초기화된 후 다시 보내세요.", "AI usage limit reached. Please send again after the limit resets.");
         if ((l.Contains("claude") || l.Contains("codex")) && l.Contains("not found"))
             return Missing(chatgpt);
@@ -112,9 +129,7 @@ internal static class AiErrors
         if (l.Contains("model") && (l.Contains("unsupported") || l.Contains("not available") || l.Contains("does not exist")))
             return Tr("선택한 AI 모델을 사용할 수 없습니다. 다른 모델을 선택하고 다시 보내세요.", "The selected AI model is unavailable. Choose a different model and send again.");
         string generic = Tr("AI 답변을 받지 못했습니다. 다시 보내세요. 문제가 반복되면 로그인 상태와 인터넷 연결을 확인하세요.", "Did not receive an AI response. Please send again. If this persists, check your sign-in and internet connection.");
-        string? last = e.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0);
-        if (!details || last is null) return generic;
-        string shown = Head(last, 200);
+        if (!details || Last(e) is not { Length: > 0 } shown) return generic;
         return generic + "\n\n" + Tr($"오류 내용: {shown}", $"Error details: {shown}");
     }
 }

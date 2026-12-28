@@ -13,18 +13,38 @@ namespace Bloom.App;
 internal sealed partial class Engine
 {
     // ── root ────────────────────────────────────────────────────────────────────────────────────
+    // A broad first letter can match thousands of apps. Keep one cleared buffer for the next line,
+    // but not a large-object-heap array. A saved line looked up inside another search gets its own.
+    private const int MaxKeptCandidates = 4096;
+    private List<RootCandidate>? spareCandidates;
+
+    /// A tool or a hidden launcher no longer needs the last typed line's answer.
+    public void LeaveRoot()
+    {
+        CancelProvider();
+        pathLookup.Clear();
+    }
+
     /// What the launcher lists for a typed line. `ordered: false` keeps the default 검색 결과 순서: what runs a saved line
     /// (a chain's step, the AI's run_line) must not change when the user moves a section in 설정. `lookup`: what runs
     /// a saved line looks it up without touching what the launcher shows (its provider's question, its typed path).
-    public List<Section> Root(string text, bool ordered = true, bool lookup = false)
+    public List<Section> Root(string text, bool ordered = true, bool lookup = false, bool secret = false)
     {
         var sections = new List<Section>();
+        // Opening the home has no query, path or provider keyword. Still cancel the old
+        // lookups when the user clears the search line, but never for a saved-line lookup.
+        if (text.Length == 0)
+        {
+            if (!lookup) LeaveRoot();
+            return RootEmpty(sections);
+        }
         var q = new Query(text);
         // an external provider's keyword ("ff 보고서") wins over everything, quicklinks like "g" included: it answers alone
         // (a lookup asks it nothing, so a provider's line has nothing to run)
         if (!q.IsEmpty && lookup && Providers.Match(text) is not null) return sections;
-        if (!q.IsEmpty && !lookup && RootProvider(text) is { } provided)
+        if (!lookup && RootProvider(text) is { } provided)
         {
+            pathLookup.Clear();
             sections.Add(provided);
             return sections;
         }
@@ -53,22 +73,22 @@ internal sealed partial class Engine
         if (Features.On("winget") && RootWinget(text) is { } install) sections.Add(install);
         if (Features.On("timers") && TimeParse.Read(text) is { } ask)
         {
-            var ts = new Section(Tr("타이머 · 알림", "Timers · Reminders"));
+            var ts = new Section(Tr("타이머와 알림", "Timers and reminders"));
             ts.Items.Add(StartTimerItem(ask, false));
             sections.Add(ts);
         }
         if (Features.On("color") && (TypedColor(text) ?? TypedContrast(text)) is { } color) sections.Add(color);
         if (Features.On("emoji") && RootSymbols(text) is { } symbols) sections.Add(symbols);
-        if (Features.On("system") && RootVolume(text) is { } volume) sections.Add(volume);
+        if (Features.On("system") && RootLevel(text) is { } level) sections.Add(level);
 
         if (Features.On("calc") && Calculator.Evaluate(text) is { } calc)
-            sections.Add(new Section(Tr("계산기", "Calculator")) { Items = { CalcItem("calc", calc) } });
+            sections.Add(new Section(Tr("계산기", "Calculator")) { Items = { CalcItem("calc", calc, lookup, secret) } });
         else if (Features.On("dates") && (DateCalc.Evaluate(text) ?? WorldClock.Evaluate(text)) is { } date)
-            sections.Add(new Section(Tr("날짜 · 시간", "Date · Time")) { Items = { CalcItem("date", date) } });
+            sections.Add(new Section(Tr("날짜와 시간", "Date and time")) { Items = { CalcItem(DateId, date, lookup, secret) } });
 
         var results = new Section(Tr("결과", "Results")) { OrderKey = ResultOrder.Results };
         if (Web.AsUrl(text) is { } url) results.Items.Add(FromUrl(url, text.Trim(), Tr("브라우저에서 열기", "Open in browser"), ItemKind.Url, Tr("링크", "Link")));
-        var scored = new List<RootCandidate>();
+        var scored = System.Threading.Interlocked.Exchange(ref spareCandidates, null) ?? [];
         var learned = QueryMemory.Boosts(text); // what was picked for this line before
         int Learned(string id) => learned.TryGetValue(id, out int b) ? b : 0;
         foreach (var a in Apps.Apps)
@@ -83,6 +103,10 @@ internal sealed partial class Engine
             if (sc <= 0 || !Features.Shows(e.Id)) continue;
             scored.Add(new(e, sc + Usage.Boost(e.Id) + Learned(e.Id) + (e.Kind == "cmd" ? 6 : e.Kind == "setting" ? -12 : -6)));
         }
+        foreach (var (e, sc) in WindowsSettings.Find(q))
+            if (!scored.Exists(c => c.Source is SysEntry own && own.Target == e.Target && own.Args == e.Args && (c.Score >= sc || HasSwitchState(e.Target)))) // not the same page twice
+                scored.Add(new(e, sc + Usage.Boost(e.Id) + Learned(e.Id)));
+        if (WindowsPrograms.Typed(text, scored.Select(c => c.Source)) is { } program) scored.Add(new(program, Matcher.AtStart + Usage.Boost(program.Id) + Learned(program.Id)));
         foreach (var l in Features.On("quicklinks") ? Quicklinks.Current.Items : new())
         {
             int sc = Matcher.Score(q, l.Match);
@@ -115,24 +139,41 @@ internal sealed partial class Engine
             scored.Add(new(item, item.Score));
         }
         RootRanking.AppendTop(scored, results.Items, MaterializeRoot);
+        if (scored.Capacity <= MaxKeptCandidates)
+        {
+            scored.Clear();
+            spareCandidates = scored;
+        }
+        if (!lookup) GiveWindows(results.Items); // a saved line opens the app
+        if (!lookup && host.Window is { ResultsBeside: true }) LeaveToPreview(results.Items);
         if (results.Items.Count > 0) sections.Add(results);
+        if (!lookup && q.Lower is ("계산" or "계산기" or "calc" or "calculator") && Features.On("calc") && CalcHistory.Lines.Count > 0)
+        {
+            var history = new Section(Tr("기록", "History"))
+            {
+                Choice = () => Ui.Section2.Link(Tr("기록 지우기", "Clear history"), Tr("기록 지우기", "Clear history"), CalcHistory.Clear),
+            };
+            foreach (var line in CalcHistory.Lines)
+                history.Items.Add(CalcItem("calc:history:" + history.Items.Count, line));
+            sections.Add(history);
+        }
         int below = sections.Count; // what the line typed out above stays (a quicklink's "yt 고양이"); the lists below lose their hidden rows
         if (notes is not null && !sections.Contains(notes))
         {
             notes.OrderKey = ResultOrder.Notes; // "메모 …" answers the line and stays on top
             sections.Add(notes);
         }
-        if (Features.On("windows") && RootWindows(q) is { } windows) sections.Add(windows);
+        if (Features.On("windows") && RootWindows(q, lookup) is { } windows) sections.Add(windows);
         if (Features.On("bookmarks") && RootBookmarks(q) is { } marks) sections.Add(marks);
         if (RootRecent(q) is { } recent) sections.Add(recent);
-        if (RootSettings(q) is { } settings) sections.Add(settings);
+        if (RootSettings(q, sections) is { } settings) sections.Add(settings);
         if (Features.On("color") && RootColorWords(text) is { } colorWords) sections.Add(colorWords); // below the others (ResultOrder.Loose)
         HiddenResults.Strip(sections, below); // the results passed over theirs already (RootRanking)
         ResultOrder.Arrange(sections, ordered ? ResultOrder.Current() : ResultOrder.Default); // 검색 결과 순서, below what answers the typed line
         // anything answered the line: the fallbacks go last; a colour word alone (ResultOrder.Loose) leaves them first
         bool strong = sections.Any(s => s.OrderKey != ResultOrder.Loose);
 
-        var fall = new Section(strong ? Tr("다른 곳에서 찾기", "Search elsewhere") : Tr("결과 없음 · 다른 곳에서 찾기", "No results · Search elsewhere")) { Fallback = true };
+        var fall = new Section(Tr("다른 곳에서 찾기", "Search elsewhere"), strong ? null : Tr("결과 없음", "No results")) { Fallback = true };
         if (Features.On("chat"))
         {
             var continued = host.TabThread;
@@ -156,26 +197,32 @@ internal sealed partial class Engine
         _ => throw new InvalidOperationException("Unknown root search candidate."),
     };
 
+    private const string DateId = "date"; // a date's or a clock's answer among the sums'
+
     /// An answer on the calculator card (sums, units, dates, other cities' clocks): Enter copies it.
-    private static ResultItem CalcItem(string id, CalcAnswer calc) => new()
+    private static ResultItem CalcItem(string id, CalcAnswer calc, bool lookup = false, bool secret = false) => new()
     {
         Id = id,
         Kind = ItemKind.Calc,
         Title = calc.Value,
+        Subtitle = calc.Expr,
+        Icon = IconSpec.Of(id == DateId ? G.Calendar : G.Calculator),
         CalcExpr = calc.Expr,
         CalcValue = calc.Value,
         CalcDetail = calc.Detail,
         CalcCaption = calc.Caption,
         PrimaryLabel = calc.Copy.Length > 0 ? Tr("결과 복사", "Copy result") : "",
-        Run = calc.Copy.Length > 0 ? () => Launch.Copy(calc.Copy) : null,
-        MoreActions = calc.Copy.Length > 0 ? () => new List<ActionItem>
+        PrimaryGlyph = G.Copy,
+        // Saved lines (including a chain fed from a private clipboard) are not interactive copies.
+        Run = calc.Copy.Length == 0 ? null : lookup ? () => Launch.Copy(calc.Copy, secret) : () => CalcHistory.Copy(calc),
+        MoreActions = !lookup && calc.Copy.Length > 0 ? () => new List<ActionItem>
         {
-            new() { Title = Tr("서식 포함 복사", "Copy with formatting"), Glyph = G.Copy, Run = () => Launch.Copy(calc.Value) },
-            new() { Title = Tr("식과 함께 복사", "Copy with expression"), Glyph = G.Copy, Run = () => Launch.Copy($"{calc.Expr} = {calc.Value}") },
+            new() { Title = Tr("서식 포함 복사", "Copy with formatting"), Glyph = G.Copy, Run = () => CalcHistory.Copy(calc, calc.Value) },
+            new() { Title = Tr("식과 함께 복사", "Copy with expression"), Glyph = G.Copy, Run = () => CalcHistory.Copy(calc, $"{calc.Expr} = {calc.Value}") },
         } : null,
     };
 
-    private static string Join(params string?[] parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrEmpty(p)));
+    private static string Join(params string?[] parts) => string.Join(", ", parts.Where(p => !string.IsNullOrEmpty(p)));
 
     private static IEnumerable<T> Score<T>(IEnumerable<T> items, Func<T, MatchTarget> target, Query q, Func<T, double>? boost = null)
     {
@@ -190,25 +237,61 @@ internal sealed partial class Engine
     }
 
     /// The top files for the root list (Everything), re-ranked by how well the name matches.
-    public async Task<Section?> RootFiles(string text)
+    public async Task<Section?> RootFiles(string text, Func<bool> current)
     {
         if (!Settings.Current.FilesInRoot || text.Trim().Length < 2 || PathInput.Looks(text) || Calculator.Evaluate(text) is not null || Providers.Match(text) is not null) return null;
-        var list = await host.Everything.Query(text.Trim() + RootNoise, 60, EverythingClient.SortDateModifiedDesc);
-        if (list is null || list.Count == 0) return null;
+        const uint newest = EverythingClient.SortDateModifiedDesc;
+        var words = new FileWords(text);
+        var list = await host.Everything.Query(words.Names + NoiseFolders.Without, MostRanked, newest);
+        if (list is null || list.Count == 0 || !current()) return null;
+        // one named exactly so may be older than all of these
+        if (list.Count == MostRanked && words.Itself is { } itself && !list.Exists(words.Is))
+            list.InsertRange(0, await host.Everything.Query(itself + NoiseFolders.Without, MostNamed, newest) ?? []);
+        return current() ? RankFiles(text, list) : null;
+    }
+
+    /// How many of the newest files the root list's are chosen from.
+    private const int MostRanked = 60;
+
+    internal Section? RankFiles(string text, List<EvItem> list)
+    {
         var q = new Query(text);
         var learned = QueryMemory.Boosts(text);
-        var ranked = list
-            .Select(f => (f, key: (f.IsFolder ? "folder:" : "file:") + f.FullPath.ToLowerInvariant())) // the key made once per file
-            .Where(x => !HiddenResults.Has(x.key))
-            .Select((x, i) => (x.f, score: Matcher.Score(q, new MatchTarget(Path.GetFileNameWithoutExtension(x.f.Name))) - i * 2 + (x.f.IsFolder ? 4 : 0)
-                + learned.GetValueOrDefault(x.key)))
-            .Where(x => x.score > 0)
-            .OrderByDescending(x => x.score)
-            .Take(5)
-            .ToList();
+        bool withExtension = q.Lower.Contains('.');
+        var words = q.Lower.Contains(' ') ? Array.ConvertAll(q.Lower.Split(' ', StringSplitOptions.RemoveEmptyEntries), w => new Query(w)) : [];
+        var ranked = new List<(EvItem file, int score)>(list.Count);
+        int position = 0;
+        foreach (var f in list)
+        {
+            int boost = 0;
+            if (HiddenResults.Any || learned.Count > 0)
+            {
+                string key = (f.IsFolder ? "folder:" : "file:") + f.FullPath.ToLowerInvariant();
+                if (HiddenResults.Has(key)) continue;
+                boost = learned.GetValueOrDefault(key);
+            }
+            // A bare word looks for the stem. A typed dot can be part of the extension, and folders have none.
+            var name = f.Name.AsSpan();
+            if (!withExtension && !f.IsFolder) name = Path.GetFileNameWithoutExtension(name);
+            int fit = Matcher.ScoreName(q, name);
+            if (fit == 0 && words.Length > 1) fit = InAnyOrder(words, name);
+            int score = fit - position++ * 2 + (f.IsFolder ? 4 : 0) + boost;
+            if (score > 0 && fit + boost > 0) ranked.Add((f, score));
+        }
         if (ranked.Count == 0) return null;
         var s = new Section(Tr("파일", "File"), "Everything") { OrderKey = ResultOrder.Files };
-        foreach (var (f, _) in ranked) s.Items.Add(FromFile(f, false, text));
+        foreach (var (f, _) in ranked.OrderByDescending(x => x.score).Take(5)) s.Items.Add(FromFile(f, false, text));
         return s;
     }
+
+    /// How well a name fits that has every word of the line, but not as they were typed: as the word that fits it least,
+    /// and after a name with that word alone.
+    private static int InAnyOrder(Query[] words, ReadOnlySpan<char> name)
+    {
+        int least = int.MaxValue;
+        foreach (var w in words) least = Math.Min(least, Matcher.ScoreName(w, name));
+        return Math.Max(0, least - Apart);
+    }
+
+    private const int Apart = 60;
 }

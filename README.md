@@ -254,7 +254,7 @@ For board sharing, choose between Cloudflare Quick Tunnel (random URL with no ac
 
 #### The pc tool
 
-Bloom offers one tool, `pc`, through an MCP server that only this Windows user can open on this PC (`Bloom.exe --mcp`, a named pipe). Its five groups are switched on or off in Settings › PC actions · MCP.
+Bloom offers one tool, `pc`, through an MCP server that only this Windows user can open on this PC (`Bloom.exe --mcp`, a named pipe). Its five groups are switched on or off in Settings › PC actions and MCP.
 
 - Look up apps, files (Everything), recent files, windows, timers and events, notes and custom commands. Look-ups run without asking.
 - Open apps, files and sites, run a search line such as `volume 30`, and run custom commands.
@@ -262,7 +262,7 @@ Bloom offers one tool, `pc`, through an MCP server that only this Windows user c
 - Rename, move, copy and send files to the Recycle Bin.
 - Read and write the clipboard.
 
-Everything except look-ups follows Settings › PC actions · MCP › Permissions. The default, Auto, asks on a card in the chat only when running a newly downloaded or created file or reading the clipboard; when set to Ask each time, every action is decided with the Allow, Always allow in this chat, or Decline buttons. The result stays under the answer as ✓ or ✕. When Claude chat tools are set to Auto, Claude Code runs in its auto mode (`--permission-mode auto`), so only what Claude Code asks for appears in the chat through `--permission-prompt-tool stdio`. Bloom's PC tool is always decided by Bloom. Codex and omp can't ask by themselves, so Bloom's MCP server shows the same card right before acting.
+Everything except look-ups follows Settings › PC actions and MCP › Permissions. The default, Auto, asks on a card in the chat only when running a newly downloaded or created file or reading the clipboard; when set to Ask each time, every action is decided with the Allow, Always allow in this chat, or Decline buttons. The result stays under the answer as ✓ or ✕. When Claude chat tools are set to Auto, Claude Code runs in its auto mode (`--permission-mode auto`), so only what Claude Code asks for appears in the chat through `--permission-prompt-tool stdio`. Bloom's PC tool is always decided by Bloom. Codex and omp can't ask by themselves, so Bloom's MCP server shows the same card right before acting.
 
 The tool definition adds about 250 to 500 input tokens per request, and switching groups off lowers that. Codex gets the server per chat run through `-c mcp_servers.bloom…` only. omp gets it in the chat's own `.omp/mcp.json` under `%LOCALAPPDATA%\Bloom\ai\omp-work`, and nothing is written to omp's own settings.
 

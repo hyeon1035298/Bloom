@@ -31,8 +31,10 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
     private readonly InputDeliveryWatchdog interruptWatch = new();
     private int counter;
     private long turn;
+    private long stopTurn = -1;
     private long endTicket; // an error end waiting to see whether omp retries; anything newer cancels it
-    private bool ending, disposed;
+    private bool ending, disposed, wroteText;
+    private string? promptId;
 
     public string Model { get; }
     public string Effort { get; }
@@ -57,7 +59,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
 
     private bool compactTurn; // the turn is a "/compact" typed in the chat: the end of the tidy-up ends it
     private bool announced; // SessionStarted raised for this process
-    private bool tidyWaiting; // a tidy-up is over and waits for the numbers after it to close its line
+    private string? tidyWaiting; // the get_state after a successful tidy-up
     private long tidiedFrom = -1; // its tokens before (-1 = unknown)
     private string tidiedAction = "";
     private readonly StringBuilder local = new(); // what a slash command printed this turn
@@ -140,17 +142,17 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
             error = AiErrors.OmpMissing;
             return false;
         }
-        // this conversation's MCP tools: its own working folder holds the .omp/mcp.json that names it (OmpMcp)
-        string? mcp = OmpMcp.Config(conversation, plan.PcServer, plan.ReadMcp?.Invoke() ?? new(), plan.Relay);
-        string work = OmpMcp.Prepare(conversation, mcp);
-        var psi = OmpCli.Psi(exe, work);
-        bool keep = plan.Resume is { Length: > 0 } && OmpCli.HasSession(plan.Resume);
-        foreach (string a in OmpCli.ChatArgs(plan.Slug, Effort, plan.Prompt, OmpCli.SessionDir(), keep ? plan.Resume : null, plan.Search))
-            psi.ArgumentList.Add(a);
         CliProcess? published = null;
         bool refused = false;
         try
         {
+            // An unavailable working or session folder is a failed start too: a waiting compact needs the result.
+            string? mcp = OmpMcp.Config(conversation, plan.PcServer, plan.ReadMcp?.Invoke() ?? new(), plan.Relay);
+            string work = OmpMcp.Prepare(conversation, mcp);
+            var psi = OmpCli.Psi(exe, work);
+            bool keep = plan.Resume is { Length: > 0 } && OmpCli.HasSession(plan.Resume);
+            foreach (string a in OmpCli.ChatArgs(plan.Slug, Effort, plan.Prompt, OmpCli.SessionDir(), keep ? plan.Resume : null, plan.Search))
+                psi.ArgumentList.Add(a);
             cancellation.ThrowIfCancellationRequested();
             var started = CliProcess.Start(psi, "omp", p =>
             {
@@ -162,7 +164,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
                     SessionId = keep ? plan.Resume : null;
                     return true;
                 }
-            }, line => Handle(OmpEvent.Parse(line)), Ended);
+            }, line => Handle(OmpEvent.Parse(line, needAnswer: !wroteText)), Ended);
             if (started is null)
             {
                 error = refused ? AiErrors.Stopped : AiErrors.OmpStartFailed;
@@ -201,6 +203,10 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
             lock (gate)
             {
                 if (cli is null || !Alive || Busy || Compacting) return false;
+                FinishCount();
+                interruptWatch.Cancel();
+                turn++;
+                promptId = null;
                 Busy = true;
                 compactTurn = true;
                 LastUsed = DateTime.UtcNow;
@@ -215,13 +221,15 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         lock (gate)
         {
             if (cli is null || !Alive || Busy) return false;
+            FinishCount();
             interruptWatch.Cancel();
             turn++;
             asks?.Dispose();
             asks = new PendingToolAsks(id => ToolAskWithdrawn?.Invoke(id));
             Busy = true;
             LastUsed = DateTime.UtcNow;
-            string id = "p" + Interlocked.Increment(ref counter);
+            wroteText = false;
+            string id = promptId = "p" + Interlocked.Increment(ref counter);
             if (cli.Input.Enqueue(token =>
             {
                 var list = new List<object>();
@@ -243,6 +251,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         lock (gate)
         {
             if (cli is null || !Alive || Busy || Compacting) return false;
+            FinishCount();
         }
         return BeginCompact(instructions);
     }
@@ -263,12 +272,38 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
 
     public void RefreshUsage() => Write(new { id = "usage", type = "get_state" });
 
+    /// The operation has already succeeded. The optional after-count must not hold the turn open.
+    private async Task CountAfterTidy(OmpEvent e)
+    {
+        string id = "tidy-" + Interlocked.Increment(ref counter);
+        lock (gate)
+        {
+            Compacting = false;
+            tidyWaiting = id;
+            tidiedFrom = e.Before;
+            tidiedAction = e.Text;
+            if (Usage is { } prior) Usage = new OmpUsage(null, prior.Window);
+        }
+        if (Write(new { id, type = "get_state" })) await Task.Delay(2000).ConfigureAwait(false);
+        lock (gate)
+        {
+            if (tidyWaiting == id && !disposed) FinishCount();
+        }
+    }
+
+    // A later prompt or compact has its own count. Close the earlier note without waiting for the old one.
+    private void FinishCount()
+    {
+        if (tidyWaiting is not null) TidyDone(OmpEvent.CompactEndText(tidiedAction, tidiedFrom, -1, false, false));
+    }
+
     /// A tidy-up (automatic or asked for) is over and the numbers after it are in: the finished line.
     private void TidyDone(string text)
     {
-        tidyWaiting = false;
+        tidyWaiting = null;
         if (compactTurn)
         {
+            interruptWatch.Cancel();
             compactTurn = false;
             Busy = false;
             LastUsed = DateTime.UtcNow;
@@ -283,15 +318,15 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
         lock (gate)
         {
             asks?.Dispose();
-            if (cli is not { } process || !Alive || !Busy) return;
-            long version = turn;
+            if (cli is not { } process || !Alive || !Busy || stopTurn == turn) return;
+            long version = stopTurn = turn;
             var delivered = process.Input.EnqueueTracked(_ => JsonSerializer.Serialize(new { id = "stop", type = "abort" }));
             _ = interruptWatch.Watch(delivered, () =>
             {
                 lock (gate)
                 {
                     if (!Busy || turn != version || !ReferenceEquals(cli, process)) return;
-                    // a stop that could not be delivered: retire this process before releasing the gate, so no new turn starts on it
+                    // Retire this process before releasing the gate, so no new turn starts on it.
                     ending = true;
                     process.Input.Dispose();
                 }
@@ -305,7 +340,11 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
     private void Ended(CliProcess p)
     {
         interruptWatch.Cancel();
-        lock (gate) asks?.Dispose(); // the process is gone: nothing it asked can still be answered
+        lock (gate)
+        {
+            tidyWaiting = null;
+            asks?.Dispose(); // the process is gone: nothing it asked can still be answered
+        }
         string err = p.Errors.Text().Trim();
         Compacting = false;
         if (Busy)
@@ -313,16 +352,19 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
             Busy = false;
             compactTurn = false;
             string last = err.Length > 0 ? err.Split('\n')[^1].Trim() : "";
-            TurnEnded?.Invoke(false, last.Length > 0 ? AiErrors.Tail(err, AiErrors.ShownChars) : AiErrors.OmpNoAnswer);
+            TurnEnded?.Invoke(false, stopTurn == turn ? AiErrors.Stopped : last.Length > 0 ? AiErrors.Tail(err, AiErrors.ShownChars) : AiErrors.OmpNoAnswer);
         }
         Exited?.Invoke(err);
     }
 
     private void Handle(OmpEvent e)
     {
+        if (e.PromptId is { Length: > 0 } id && id != promptId) return;
         switch (e.Kind)
         {
             case OmpKind.Delta:
+                if (!Busy) break;
+                wroteText = true;
                 TextDelta?.Invoke(e.Text);
                 break;
             case OmpKind.Status:
@@ -332,16 +374,21 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
                 Status?.Invoke(null);
                 break;
             case OmpKind.SessionId:
-                if (!announced || e.Text != SessionId)
-                {
-                    announced = true;
-                    SessionId = e.Text;
-                    SessionStarted?.Invoke(e.Text);
-                }
-                goto case OmpKind.Usage;
             case OmpKind.Usage:
-                if (e.Usage is { } u) Usage = u;
-                if (tidyWaiting) TidyDone(OmpEvent.CompactEndText(tidiedAction, tidiedFrom, e.Usage?.Tokens ?? -1, false, false));
+                lock (gate)
+                {
+                    // A delayed snapshot carries an old session id as well as an old count.
+                    if (e.StateId?.StartsWith("tidy-", StringComparison.Ordinal) == true && e.StateId != tidyWaiting) break;
+                    if (e.Kind == OmpKind.SessionId && (!announced || e.Text != SessionId))
+                    {
+                        announced = true;
+                        SessionId = e.Text;
+                        SessionStarted?.Invoke(e.Text);
+                    }
+                    if (tidyWaiting is not null && e.StateId != tidyWaiting) break;
+                    if (e.Usage is { } u) Usage = u;
+                    if (tidyWaiting is not null) TidyDone(OmpEvent.CompactEndText(tidiedAction, tidiedFrom, e.Usage?.Tokens ?? -1, false, false));
+                }
                 UsageChanged?.Invoke();
                 break;
             case OmpKind.Retry:
@@ -355,28 +402,21 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
                 UsageChanged?.Invoke();
                 break;
             case OmpKind.CompactEnd:
-                Compacting = false;
-                if (e.Detail == "done")
-                {
-                    tidyWaiting = true;
-                    tidiedFrom = e.Before;
-                    tidiedAction = e.Text;
-                    RefreshUsage(); // the numbers after it close the line
-                }
-                else CompactNote?.Invoke(OmpEvent.CompactEndText(e.Text, -1, -1, e.Detail == "aborted", e.Detail == "skipped", e.Detail == "failed"), false);
-                UsageChanged?.Invoke();
-                break;
             case OmpKind.Compacted:
-                Compacting = false;
-                tidyWaiting = true;
-                tidiedFrom = e.Before;
-                tidiedAction = "";
-                RefreshUsage();
+                if (e.Kind == OmpKind.Compacted || e.Detail == "done") _ = CountAfterTidy(e);
+                else
+                {
+                    Compacting = false;
+                    CompactNote?.Invoke(OmpEvent.CompactEndText(e.Text, -1, -1, e.Detail == "aborted", e.Detail == "skipped", e.Detail == "failed"), false);
+                }
                 UsageChanged?.Invoke();
                 break;
             case OmpKind.CompactFailed:
                 Compacting = false;
-                TidyDone(OmpEvent.CompactFailText(e.Text));
+                // A refusal can quote the instructions sent with /compact.
+                string reason = OmpEvent.CompactFailText(e.Text);
+                Log.Write("omp compact: " + reason);
+                lock (gate) TidyDone(reason);
                 UsageChanged?.Invoke();
                 break;
             case OmpKind.CommandOutput:
@@ -395,19 +435,23 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
                 if (!Busy) break; // an older omp's prompt_result after its agent_end
                 long ticket = Interlocked.Increment(ref endTicket);
                 if (!e.Ok && e.Detail == "agent_end") // omp says right after it whether it retries or tidies up first
-                    _ = Task.Delay(400).ContinueWith(_ => { if (Interlocked.Read(ref endTicket) == ticket) EndTurn(e); });
-                else EndTurn(e);
+                    _ = Task.Delay(400).ContinueWith(_ => EndTurn(e, ticket));
+                else EndTurn(e, ticket);
                 break;
         }
     }
 
-    private void EndTurn(OmpEvent e)
+    private void EndTurn(OmpEvent e, long ticket)
     {
-        if (!Busy) return;
-        interruptWatch.Cancel();
-        lock (gate) asks?.Dispose();
-        Busy = false;
-        LastUsed = DateTime.UtcNow;
+        lock (gate)
+        {
+            if (!Busy || Interlocked.Read(ref endTicket) != ticket) return;
+            interruptWatch.Cancel();
+            asks?.Dispose();
+            Busy = false;
+            LastUsed = DateTime.UtcNow;
+        }
+        if (e.Ok && e.Text.Length > 0) TextDelta?.Invoke(e.Text);
         TurnEnded?.Invoke(e.Ok, e.Ok ? null : AiErrors.Head(e.Text, AiErrors.ShownChars));
         RefreshUsage();
     }
@@ -425,6 +469,7 @@ internal sealed class OmpSession : IChatSession, IAsksInChat, IContextGauge
                 said = local.ToString().Trim();
                 local.Clear();
             }
+            interruptWatch.Cancel();
             Busy = false;
             LastUsed = DateTime.UtcNow;
         }

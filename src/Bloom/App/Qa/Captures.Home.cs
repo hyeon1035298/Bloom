@@ -10,18 +10,14 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// `--qa-set home`: the home at the launcher's size (settings.json's width and height): as it comes, in 홈 편집, a
-/// block held over another place (lifted, the gap open) and let go, "+ 블록 추가" opened and a hidden block's card held
-/// over the columns and let go, rows · folds · columns changed, the keyboard's way through it, then sized across the
-/// two columns' width while edited, then about 1000 and 1300 wide with the columns' split dragged, then every block on
-/// with each column in turn at its least; then the columns picked (HomeColumns): 1, 2 and 3, dark and light, in and out
-/// of 홈 편집 with the picker, the launcher widened by a pick, narrowed by hand until 3 fold into fewer, and 디자인
-/// 실험실's blocks over a few made-up experiments. The arrangement after each change, the rows the keys went to, the
-/// columns' widths and the launcher's widths in home.txt.
+/// `--qa-set home`: a block lifted and dropped, a drawer tile, the keyboard's way through the rows, older homes
+/// with their column splits converted in the chosen window, and a narrow view of the same page.
 internal static partial class Captures
 {
     private static async Task HomeScreens(Host host, Launcher w, string dir)
     {
+        PcSwitches.Now = HomePc(); // every block on is the 시스템 block too
+        Settings.Current.HomeRoom = 0;
         Settings.Current.Home = null;
         Settings.Current.HomeColumnCount = 0;
         Theme.Apply("dark");
@@ -38,24 +34,23 @@ internal static partial class Captures
         w.ToggleHomeEdit();
         await Task.Delay(500);
         await Snap(w, dir, "dark-h02-edit");
-        w.HoldForQa("week", false, 0.55, 0.02); // over the right column's top (one column: the top)
+        w.HoldByForQa("week", "usage");
         await Snap(w, dir, "dark-h03-held");
         w.DropForQa();
         Note("week dropped");
         await Task.Delay(400);
         await Snap(w, dir, "dark-h04-dropped");
-        // "+ 블록 추가": its cards, then one dragged up to the left column's top (the list scrolled there) and let go
-        w.ToggleAddForQa();
-        await Task.Delay(400);
-        await Snap(w, dir, "dark-h04b-picker");
+        // Drag a drawer tile to the block just placed.
+        w.FoldDrawerForQa(false);
         w.ScrollForQa(0);
         await Task.Delay(300);
-        w.HoldForQa("threads", true, 0.25, 0.08);
-        await Snap(w, dir, "dark-h04c-card-held");
+        w.HoldByForQa("threads", "week", card: true);
+        await Snap(w, dir, "dark-h04b-tile-held");
         w.DropForQa();
-        Note("threads' card dropped");
+        Note("threads' tile dropped");
         await Task.Delay(400);
-        await Snap(w, dir, "dark-h04d-card-dropped");
+        await Snap(w, dir, "dark-h04c-tile-dropped");
+        w.FoldDrawerForQa(true);
         w.ScrollForQa(0);
         Home.SetCount("recent", 8);
         Home.SetCount("clipboard", 99); // bounded to Home.CountMax
@@ -83,32 +78,28 @@ internal static partial class Captures
         w.ToggleHomeEdit();
         await Task.Delay(400);
         await Snap(w, dir, "light-h09-edit");
-        // sized across the two columns' width while it is edited: the tools follow the new layout
+        // The tools follow the grid when the window is resized.
         double was = w.Width;
-        w.Width = was < HomeColumns.TwoColumnWidth ? 1100 : 760;
+        w.Width = was <= Settings.DefaultWidth ? 1100 : 760;
         await Task.Delay(500);
         w.ScrollForQa(0);
         await Snap(w, dir, "light-h10-edit-resized");
         w.ToggleHomeEdit();
-        // the columns' split as dragged: about 1000 wide pulled left to its least, about 1300 wide at 60 % with the
-        // handle lit as the mouse shows it
+        // Convert two saved column splits and record the tracks each block gets.
         Theme.Apply("dark");
-        var splitter = w.HomeForQa.SplitterForQa();
-        string Widths() => string.Join(" / ", Enumerable.Range(0, w.HomeForQa.Count).Select(c => w.HomeForQa.ColumnWidthForQa(c).ToString("0", System.Globalization.CultureInfo.InvariantCulture)));
+        string Widths() => string.Join(" / ", w.HomeForQa.Sheet!.Shown.Places.Select(p => $"{p.Key} {p.X}+{p.W}"));
         foreach (var (width, share, name) in new[] { (1000.0, 0.2, "dark-h11-split-1000"), (1300.0, 0.6, "dark-h12-split-1300") })
         {
             w.Width = width;
+            Settings.Current.HomeRoom = 0;
             Settings.Current.HomeSplit = share;
             w.Refresh(true);
-            splitter.LitForQa = share > 0.5;
             await Task.Delay(500);
             w.ScrollForQa(0);
             await Snap(w, dir, name);
             log.AppendLine($"split {share} at {width}: columns {Widths()} of {w.HomeForQa.ActualWidth:0}");
         }
-        splitter.LitForQa = false;
-        // every block on (the token ones with made-up numbers), the split at its least each way: each block once in a
-        // column ColumnMin wide (BLOOM_DESIGN_CHECK reports a text cut there)
+        // Import with the narrow side on the left and on the right, with sample token totals.
         double tall = w.Height;
         foreach (var k in Home.Kinds.Where(k => !LabHomeBlocks.Is(k.key)))
         {
@@ -120,6 +111,7 @@ internal static partial class Captures
         w.Height = 1500;
         foreach (var (share, name) in new[] { (0.2, "dark-h13-least-left"), (0.8, "dark-h14-least-right") })
         {
+            Settings.Current.HomeRoom = 0;
             Settings.Current.HomeSplit = share;
             w.Refresh(true);
             await Task.Delay(700);
@@ -134,16 +126,16 @@ internal static partial class Captures
         w.Width = was;
         await ColumnScreens(w, dir, log, Widths);
         File.WriteAllText(Path.Combine(dir, "home.txt"), log.ToString());
+        Settings.Current.HomeRoom = 0;
         Settings.Current.Home = null;
         Settings.Current.HomeColumnCount = 0;
         Settings.Current.HomeSplit3 = null;
     }
 
-    /// The columns picked: the defaults spread over three, then 1, 2 and 3 in each theme in and out of 홈 편집; a pick on
-    /// the default launcher widening it; the launcher narrowed until three fold into two and one; the lab's blocks over a
-    /// few made-up experiments (in this run's own data folder).
+    /// Conversion of each number of legacy columns, folding without changing them and a page of experiments.
     private static async Task ColumnScreens(Launcher w, string dir, StringBuilder log, Func<string> widths)
     {
+        Settings.Current.HomeRoom = 0;
         Settings.Current.Home = null;
         Home.Set("clipboard", true);
         Home.Set("threads", true);
@@ -155,6 +147,7 @@ internal static partial class Captures
             Theme.Apply(theme);
             for (int n = 1; n <= Home.MaxColumns; n++)
             {
+                Settings.Current.HomeRoom = 0;
                 Settings.Current.HomeColumnCount = n;
                 w.Width = 1240;
                 w.Refresh(true);
@@ -166,24 +159,11 @@ internal static partial class Captures
                 w.ScrollForQa(0);
                 await Snap(w, dir, $"{theme}-c{n}-edit");
                 w.ToggleHomeEdit();
-                log.AppendLine($"{theme}, {n} picked at 1240: {w.HomeForQa.Count} laid out, columns {widths()}");
+                log.AppendLine($"{theme}, {n} picked at 1240: legacy layout converted to tracks {widths()}");
             }
         }
-        // the default launcher, one column picked, then 3 picked in 홈 편집: widened to hold them
+        // A narrow launcher folds the tracks, without changing settings or the width of the window.
         Theme.Apply("dark");
-        Settings.Current.HomeColumnCount = 1;
-        (Settings.Current.Width, w.Width) = (Settings.DefaultWidth, Settings.DefaultWidth * Theme.Scale);
-        w.Refresh(true);
-        w.ToggleHomeEdit();
-        await Task.Delay(500);
-        await Snap(w, dir, "dark-c-pick-before");
-        w.PickColumns(3);
-        await Task.Delay(700);
-        w.ScrollForQa(0);
-        await Snap(w, dir, "dark-c-pick-widened");
-        log.AppendLine($"picked 3 on the default launcher: kept width {Settings.Current.Width}, window {w.ActualWidth:0} at x {w.Left:0} (off every screen as it was), {w.HomeForQa.Count} laid out, columns {widths()}");
-        w.ToggleHomeEdit();
-        // narrowed by hand: three fold into two, then one; the pick stays
         foreach (var (width, name) in new[] { (900.0, "dark-c-fold-2"), (640.0, "dark-c-fold-1") })
         {
             w.Width = width;
@@ -196,10 +176,11 @@ internal static partial class Captures
             w.ScrollForQa(0);
             await Snap(w, dir, name + "-edit");
             w.ToggleHomeEdit();
-            log.AppendLine($"narrowed to {width}: {Home.Picked()} picked, {w.HomeForQa.Count} laid out, columns {widths()}; {Home.Arrangement()}");
+            log.AppendLine($"narrowed to {width}: {Home.Picked()} kept, legacy layout converted to tracks {widths()}; {Home.Arrangement()}");
         }
         // 디자인 실험실's blocks over made-up experiments, three columns
         MadeUpExperiments();
+        Settings.Current.HomeRoom = 0;
         Settings.Current.Home = null;
         foreach (var k in Home.Kinds) Home.Set(k.key, LabHomeBlocks.Is(k.key) || k.key == "favorites");
         Home.Drop(LabHomeBlocks.Lab, null, null, 0, 3);

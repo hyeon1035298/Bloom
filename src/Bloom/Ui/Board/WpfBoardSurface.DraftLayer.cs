@@ -1,7 +1,7 @@
 namespace Bloom.Ui.Board;
 
 /// The draft card layer (BoardDraftLayer) inside the surface: measured, arranged and moved like the live card layer, and
-/// the edge markers of drafts out of sight, whose press moves the view to the draft as 카드로 가기 moves it to a card.
+/// the edge markers of drafts out of sight, whose press moves the view to the draft as 카드로 이동 moves it to a card.
 internal sealed partial class WpfBoardSurface
 {
     private readonly BoardDraftLayer draftLayer = new();

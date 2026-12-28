@@ -27,9 +27,13 @@ internal sealed class ChatMessage
     public ApiTokens? Tokens { get; set; } // assistant, API chats: the tokens the provider counted for the answer (all its calls), shown under it
     [System.Text.Json.Serialization.JsonIgnore] public bool Streaming;
     [System.Text.Json.Serialization.JsonIgnore] public string? Status;
+    [System.Text.Json.Serialization.JsonIgnore] public string? Model; // assistant, sent in this run: the model that writes it (the chat's own may change meanwhile)
+    [System.Text.Json.Serialization.JsonIgnore] public string? Account; // and the AiAccount it was sent on, for Claude and ChatGPT (the one new chats use may change meanwhile)
     [System.Text.Json.Serialization.JsonIgnore] public readonly List<ToolAsk> Asks = new(); // waiting for the user
     [System.Text.Json.Serialization.JsonIgnore] public T3Question? Question; // a T3 chat's: the question its thread waits on (the orange box)
     [System.Text.Json.Serialization.JsonIgnore] public bool ApprovalWait; // a T3 chat's: its thread waits on an approval, given in T3
+    [System.Text.Json.Serialization.JsonIgnore] public AnswerWork? Work; // a T3 chat's: what was read, run and changed for the answer
+    [System.Text.Json.Serialization.JsonIgnore] public List<string>? Tools; // a chat T3 runs for Bloom: Work's tools one by one (a T3 chat has them in Done; here Done is saved with the chat)
 
     public void Fail(string reason)
     {
@@ -38,7 +42,7 @@ internal sealed class ChatMessage
     }
 }
 
-internal sealed class ChatThread
+internal sealed class ChatThread : System.Text.Json.Serialization.IJsonOnDeserialized, System.Text.Json.Serialization.IJsonOnSerializing
 {
     public string Id { get; set; } = "";
     public string Title { get; set; } = Tr("새 대화", "New chat");
@@ -47,7 +51,7 @@ internal sealed class ChatThread
     [System.Text.Json.Serialization.JsonIgnore] public LocalFastMode? FastMode { get; set; } // never a saved chat or account default
     public string? SessionId { get; set; }
     public string? SessionProvider { get; set; } // whose session SessionId is (null: claude, older files)
-    public string? SessionAccount { get; set; } // the AiAccount it lives in (null: the default one, older files)
+    public string? SessionAccount { get; set; } // the AiAccount it lives in (null: the default one, older files), where the chat goes on (ChatSides.AccountOf)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool T3ModelPicked { get; set; } // an explicit choice for an existing thread, not a cached model to send back on resume
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -63,9 +67,62 @@ internal sealed class ChatThread
     public long Created { get; set; }
     public long Updated { get; set; }
     public string? Group { get; set; } // ChatGroup.Id; null = not in a group
-    public List<ChatMessage> Messages { get; set; } = new();
+    private List<ChatMessage> messages = [];
+    private bool readFailed;
+    internal ChatArchive? Archive { get; set; }
+    internal int MessageCount => Archive?.Count ?? messages.Count;
+    internal string Preview => Archive?.Preview ?? Search.ChatSearch.Preview(messages.LastOrDefault(m => m.Role == "assistant")?.Text);
 
-    [System.Text.Json.Serialization.JsonIgnore] public bool Busy => Messages.Count > 0 && Messages[^1].Streaming;
+    public List<ChatMessage> Messages
+    {
+        get
+        {
+            if (Archive is not null && !readFailed) TryLoad();
+            return messages;
+        }
+        set
+        {
+            messages = value;
+            Archive = null;
+            readFailed = false;
+        }
+    }
+
+    /// Opening or sending can retry a failed read. Painting the same view must not retry once per property.
+    internal bool TryLoad()
+    {
+        if (Archive is null) return true;
+        if (Archive.Open(Id) is { } saved)
+        {
+            Messages = saved;
+            return true;
+        }
+        readFailed = true;
+        return false;
+    }
+
+    /// Moving an entire group shouldn't keep every conversation in memory. The store serializes this copy at once.
+    internal ChatThread ForSave() => Archive is null ? this : (ChatThread)MemberwiseClone();
+
+    void System.Text.Json.Serialization.IJsonOnSerializing.OnSerializing()
+    {
+        if (!TryLoad()) throw new IOException("The saved conversation could not be read.");
+    }
+
+    // The home and the chat list both turn this into a local date as soon as they open.
+    void System.Text.Json.Serialization.IJsonOnDeserialized.OnDeserialized() => Json.CheckTime(Updated);
+
+    [System.Text.Json.Serialization.JsonIgnore] public bool Busy => messages.Count > 0 && messages[^1].Streaming;
+
+    /// The session is no longer one to resume: the next message starts another, in the account this one lives in.
+    public void ForgetSession()
+    {
+        if (SessionId is null) return;
+        SessionProvider ??= "claude";
+        SessionAccount ??= AiAccounts.DefaultId(SessionProvider);
+        SessionId = null;
+    }
+
     [System.Text.Json.Serialization.JsonIgnore] public readonly HashSet<string> AlwaysAllowed = new(); // 이 대화에서 항상 허용
     [System.Text.Json.Serialization.JsonIgnore] public T3Ref? T3 { get; set; } // a chat of the window's T3 side (T3Chats): never saved, never in Chats.Threads
     public ChatHandoff? Handoff { get; set; } // T3에서 이어 하기: the T3 thread this conversation went on in
@@ -112,21 +169,32 @@ internal sealed partial class Chats
 {
     private readonly Dispatcher ui;
     private readonly Dictionary<string, IChatSession> sessions = new();
+    private readonly Dictionary<string, string> runsOn = new(); // the account each of `sessions` was started on (RunsOn)
     private readonly DispatcherTimer idle;
+    private bool watchingIdle;
     private readonly string dir;
     private readonly ChatStore store;
     private bool shutdown;
     private readonly Func<ChatThread, string, IChatSession>? sessionFactory;
     private readonly string filesRoot;
     private readonly Func<string, IReadOnlyList<string>, Func<List<string>, string>, CancellationToken, Task<PreparedAttachments>> prepareAttachments;
-    private sealed class Preparing(ChatMessage answer, LocalFastMode? speed, Action<string>? note)
+    /// A message on its way to its session. It goes where the chat stood when it was sent, not to a pick made while its
+    /// files were read.
+    private sealed class Preparing(ChatMessage answer, Sent sent, LocalFastMode? speed, Action<string>? note)
     {
         public readonly ChatMessage Answer = answer;
+        public readonly Sent Sent = sent;
         public readonly LocalFastMode? Speed = speed;
         public readonly Action<string>? Note = note;
         public readonly CancellationTokenSource Cancellation = new();
         public readonly TaskCompletionSource Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Sending;
+    }
+    /// What a chat was set to when a message was sent: its model and level, and for a chat T3 runs whether the model is a
+    /// pick its thread has not got yet, with the options picked.
+    private sealed record Sent(string Model, string? Effort, bool Picked, JsonArray? Options)
+    {
+        public static Sent Of(ChatThread t) => new(t.Model, t.Effort, t.T3ModelPicked, t.T3Options);
     }
     private readonly Dictionary<string, Preparing> preparing = new();
     private readonly Dictionary<string, Task> deletingFiles = new();
@@ -153,7 +221,7 @@ internal sealed partial class Chats
     /// UI thread; the thread whose messages changed (streaming text, status, end of turn).
     public event Action<ChatThread>? Updated;
 
-    /// UI thread; a CLI session started or ended (the chat window's live marks).
+    /// UI thread; a CLI session started or ended (the chat window's live marks), or the accounts changed (AccountsChanged).
     public event Action? SessionsChanged;
 
     /// Every open CLI session ends (a switch that changes how sessions start); the conversations stay.
@@ -163,6 +231,18 @@ internal sealed partial class Chats
         foreach (string id in warm.Keys.ToList()) DropWarm(id);
         foreach (var t in Threads.Where(t => IsLive(t) || preparing.ContainsKey(t.Id) || finishing.ContainsKey(t.Id)).ToList()) EndSession(t);
     }
+
+    /// The account signs out and its folder goes: the sessions that run on it end, whichever account new chats use.
+    public void EndOn(string account)
+    {
+        foreach (string id in warm.Keys.Where(id => runsOn.GetValueOrDefault(id) == account).ToList()) DropWarm(id);
+        foreach (var t in Threads.Where(t => sessions.ContainsKey(t.Id) && runsOn.GetValueOrDefault(t.Id) == account).ToList()) EndSession(t);
+    }
+
+    /// The accounts in 설정 changed (another one for new chats, one signed out): what shows a chat's account looks again.
+    /// Nothing ends here: a conversation goes on with its own account (ChatSides.AccountOf), and a process started ahead
+    /// on another one is replaced (PrintOf).
+    public void AccountsChanged() => SessionsChanged?.Invoke();
 
     /// The conversation has a running CLI session (it answers at once; 세션 종료 gives its memory back). A pre-started
     /// process nobody has sent to isn't one yet.
@@ -211,13 +291,17 @@ internal sealed partial class Chats
         Directory.CreateDirectory(dir);
         foreach (string f in Directory.GetFiles(dir, "*.json"))
         {
-            var t = Json.Load<ChatThread>(f);
-            if (t.Id.Length > 0) Threads.Add(t);
+            var t = ChatArchive.Read(f);
+            // The id also names the file written or deleted later. A mismatched id must not target another chat.
+            if (t.Id.Length > 0 && string.Equals(t.Id, Path.GetFileNameWithoutExtension(f), StringComparison.OrdinalIgnoreCase)
+                && t.Id.TrimEnd(' ', '.').Length == t.Id.Length) Threads.Add(t);
+            else StoreIssue.Report(f);
         }
         Threads.Sort((a, b) => b.Updated.CompareTo(a.Updated));
         LoadGroups();
         idle = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMinutes(1) };
         idle.Tick += (_, _) => ReapIdle();
+        SessionsChanged += WatchIdle;
     }
 
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -234,7 +318,9 @@ internal sealed partial class Chats
     }
 
     /// The thread's level, one its model takes.
-    public static string EffortOf(ChatThread t) => t.Effort is { } e ? AiModels.Fit(t.Model, e) : AiModels.DefaultEffort(t.Model);
+    public static string EffortOf(ChatThread t) => EffortOf(t.Model, t.Effort, ChatSides.AccountFor(t, t.Model));
+
+    private static string EffortOf(string model, string? effort, AiAccount account) => effort is not null ? AiModels.Fit(model, effort, account) : AiModels.DefaultEffort(model, account);
 
     /// The conversation goes on with this model from its next message; it also becomes the default for new ones. The
     /// other side (Claude ↔ ChatGPT ↔ omp ↔ API) keeps its own level; the same side keeps the thread's, fitted to the model.
@@ -266,11 +352,12 @@ internal sealed partial class Chats
         {
             t.T3ModelPicked = false;
             t.T3Options = t.T3Observed = null;
-            if (t.Model != model || t.FastMode is { } speed && speed != LocalFastMode.Available(model)) t.FastMode = null;
+            var account = ChatSides.AccountFor(t, model);
+            if (t.Model != model || t.FastMode is { } speed && speed != LocalFastMode.Available(model, t)) t.FastMode = null;
             // a model on the user's own omp list may carry the level a chat starts at with it
             bool ownLevel = t.Model != model && AiModels.OmpSlug(model) is { } own && OmpModelList.EffortOf(own) is not null;
             t.Model = model;
-            t.Effort = sideChanged || t.Effort is null || ownLevel ? AiModels.DefaultEffort(model) : AiModels.Fit(model, t.Effort);
+            t.Effort = sideChanged || t.Effort is null || ownLevel ? AiModels.DefaultEffort(model, account) : AiModels.Fit(model, t.Effort, account);
         }
         Settings.Save();
     }
@@ -282,7 +369,7 @@ internal sealed partial class Chats
         if (model != AiModels.Normalize(t?.Model ?? AiModels.DefaultModel())) SetModel(t, model);
         if (effort is not null) SetEffort(t, effort);
         if (t is null) return;
-        t.FastMode = speed is not null && speed == LocalFastMode.Available(model) ? speed : null;
+        t.FastMode = speed is not null && speed == LocalFastMode.Available(model, t) ? speed : null;
         // A pre-catalog chat may still say only "chatgpt". Bind a paid choice to the selected slug.
         if (t.FastMode is not null && t.Model == "chatgpt") t.Model = model;
     }
@@ -309,7 +396,7 @@ internal sealed partial class Chats
             if (!shutdown) T3.Send(t, text);
             return;
         }
-        if (shutdown || t.Busy) return;
+        if (shutdown || t.Busy || !t.TryLoad()) return;
         Task deletion = Task.WhenAll(WhenDeleted(t), WhenFinished(t));
         if (t.Messages.Count == 0) t.Title = TitleOf(text, pageTitle ?? (files is { Count: > 0 } ? Path.GetFileName(files[0]) : null));
         // an omp chat's slash command goes to omp as it is (omp reads one only at the very start of the message) when it is
@@ -321,7 +408,16 @@ internal sealed partial class Chats
         // kept with the message so an API session started later sends it again as it went now (ApiSession.Past)
         var user = new ChatMessage { Role = "user", Text = text, At = Now, Page = pageTitle, Image = image, Sent = prompt };
         t.Messages.Add(user);
-        var answer = new ChatMessage { Role = "assistant", At = Now, Streaming = true, Status = Tr("생각하는 중…", "Thinking…") };
+        string side = AiModels.Provider(t.Model);
+        var answer = new ChatMessage
+        {
+            Role = "assistant",
+            At = Now,
+            Streaming = true,
+            Status = Tr("생각하는 중…", "Thinking…"),
+            Model = t.Model,
+            Account = side is "claude" or "chatgpt" ? ChatSides.AccountOf(t, side).Id : null,
+        };
         t.Messages.Add(answer);
         T3.OwnerChanged(t);
         if (command is not null && OmpLocalAnswer(command) is { } said)
@@ -332,7 +428,7 @@ internal sealed partial class Chats
             Finish(t, answer, true, null);
             return;
         }
-        var pending = new Preparing(answer, LocalFastMode.Current(t), note);
+        var pending = new Preparing(answer, Sent.Of(t), LocalFastMode.Current(t), note);
         preparing[t.Id] = pending;
         Touch(t);
         Updated?.Invoke(t);
@@ -349,11 +445,11 @@ internal sealed partial class Chats
     {
         if (command == "resume")
             // each Bloom conversation keeps its own omp session: an older one is picked from the list, not swapped in here
-            return Tr("Bloom에서는 대화마다 개별 omp 세션이 있습니다 — 지난 대화는 **왼쪽 목록**(또는 `Ctrl+F` 대화 찾기)에서 선택하면 해당 세션으로 이어집니다. 터미널 omp의 세션은 omp에서 `/resume`으로 여세요.",
-                "Each chat in Bloom has its own omp session — select a past chat from the **left sidebar** (or press `Ctrl+F` to search chats) to resume it. To open a terminal omp session, run `/resume` in omp.");
+            return Tr("Bloom에서는 대화마다 omp 세션이 따로 있습니다. 지난 대화는 **왼쪽 목록**(또는 `Ctrl+F` 대화 찾기)에서 선택하면 이어집니다. 터미널의 omp 세션은 omp에서 `/resume`으로 여세요.",
+                "Each chat in Bloom has its own omp session. Select a past chat from the **left sidebar** (or press `Ctrl+F` to search chats) to resume it. To open a terminal omp session, run `/resume` in omp.");
         if (!OmpCli.SlashRefused.Contains(command)) return null;
-        return Tr($"`/{command}` 명령은 Bloom 채팅에서 쓰지 않습니다 — omp 설정은 다른 omp 세션과 함께 쓰이므로, 설정을 바꾸는 명령은 omp 터미널에서 실행하세요. 여기서 쓸 수 있는 명령: ",
-            $"The `/{command}` command is not used in Bloom chat — since omp settings are shared across omp sessions, run configuration commands in the omp terminal. Commands available here: ")
+        return Tr($"`/{command}` 명령은 Bloom 채팅에서 쓰지 않습니다. omp 설정은 다른 세션과 함께 쓰므로 설정 명령은 omp 터미널에서 실행하세요. 여기서 쓸 수 있는 명령은 다음과 같습니다. ",
+            $"The `/{command}` command is not used in Bloom chat. Since omp settings are shared across sessions, run configuration commands in the omp terminal. You can use ")
             + string.Join(" ", OmpCli.SlashAllowed.Select(c => "`/" + c + "`"));
     }
 
@@ -387,7 +483,7 @@ internal sealed partial class Chats
                 ? T3Chats.Rejects(sources).FirstOrDefault().Why ?? "unreadable" : null;
             var images = new List<string>();
             if (image is not null) images.Add(image);
-            await OnUi(() => Current() && !viaT3 && AiModels.IsChatGpt(t.Model) ? GptCatalog.RefreshAsync(token) : Task.FromResult(true)).ConfigureAwait(false);
+            await OnUi(() => Current() && !viaT3 && AiModels.IsChatGpt(pending.Sent.Model) ? GptCatalog.RefreshAsync(() => ChatSides.AccountOf(t, "chatgpt"), token) : Task.FromResult(true)).ConfigureAwait(false);
             bool ready = await OnUi(() => Current() && viaT3 && rejected is null && AiModels.IsT3(t.Model) ? PrepareT3(t) : Task.FromResult(true)).ConfigureAwait(false);
             var started = await OnUi(() =>
             {
@@ -406,14 +502,15 @@ internal sealed partial class Chats
                     else
                     {
                         images.AddRange(attached.Files.Where(f => ImageType(f) is not null));
-                        prompt += inline ? attached.Inline : "\n\n<attachments>\n" + string.Join("\n", attached.Files.Select(f => "- " + FilesRel(t) + "/" + Path.GetRelativePath(folder, f).Replace('\\', '/'))) + "\n</attachments>";
+                        prompt += inline ? attached.Inline : "\n\n<attachments>\n" + string.Join("\n", attached.Files.Select(f => "- " + FilesRel(t, pending.Sent.Model) + "/" + Path.GetRelativePath(folder, f).Replace('\\', '/'))) + "\n</attachments>";
                     }
                     Save(t);
                     Updated?.Invoke(t);
                 }
                 if (!Current()) return Task.FromResult(new SessionStart(false));
                 // Turning Fast on while an attachment is being prepared applies only to the next message.
-                session = SessionFor(t, out string? resume, out bool fresh, out bool start, speed: pending.Speed);
+                // A chat sent with no T3 model yet has one only now, from T3's list or the user (PrepareT3).
+                session = SessionFor(t, out string? resume, out bool fresh, out bool start, speed: pending.Speed, sent: pending.Sent.Model == AiModels.T3Unset ? null : pending.Sent);
                 if (session is T3Session onT3)
                 {
                     onT3.ArchiveWhenDone = quick;
@@ -455,7 +552,6 @@ internal sealed partial class Chats
                 if (!sent) Finish(t, pending.Answer, false, started.Error ?? Tr("메시지를 보내지 못했습니다. 다시 보내세요.", "Failed to send message. Please send again."), pending.Sending);
                 else
                 {
-                    idle.Start();
                     // Neither exec nor an older app-server can change speed for just this turn. Only reset the submitted choice;
                     // a different choice made while this message was being prepared belongs to the next one.
                     if (pending.Speed is not null && ReferenceEquals(t.FastMode, pending.Speed)
@@ -551,17 +647,22 @@ internal sealed partial class Chats
     {
         if (!leads.TryGetValue(t.Id, out var lead)) return piece;
         string shown = lead.Take(piece, out string? field, out string? task);
-        if (task is not null) t.Title = ChatTitles.Compose(t.Model, field ?? "", task);
+        if (task is not null)
+        {
+            string model = t.Messages[^1].Model ?? t.Model;
+            t.Title = ChatTitles.Compose(model, field ?? "", task, ChatSides.AccountFor(t, model));
+        }
         return shown;
     }
 
     /// The thread's folder as the sessions see it (relative to Local\ai; "." for a Claude CLI run in it) and on disk.
-    public static string FilesRel(ChatThread t) => ClaudeInFolder(t) ? "." : "files/" + t.Id;
+    /// `model`: the one the session runs, when that is not the chat's own any more.
+    public static string FilesRel(ChatThread t, string? model = null) => ClaudeInFolder(t, model) ? "." : "files/" + t.Id;
 
     /// A Claude chat runs its CLI in its own folder, where nothing of the other chats can be read without a card. A
     /// session made in ai\ itself before is resumed there: Claude Code finds a session by the folder it began in.
-    public static bool ClaudeInFolder(ChatThread t) =>
-        AiModels.Provider(t.Model) == "claude" && (t.SessionInFolder || ResumeFor(t, "claude", AiAccounts.Chat("claude").Id) is null);
+    public static bool ClaudeInFolder(ChatThread t, string? model = null) =>
+        AiModels.Provider(model ?? t.Model) == "claude" && (t.SessionInFolder || ResumeFor(t, "claude", ChatSides.AccountOf(t, "claude").Id) is null);
 
     public static string FilesDir(ChatThread t) => Path.Combine(Paths.Local, "ai", "files", t.Id);
 
@@ -627,29 +728,35 @@ internal sealed partial class Chats
     internal bool CodexAppServer = true;
 
     /// A ChatGPT conversation's session: a long-lived `codex app-server`, on `codex exec` when that won't start.
-    private IChatSession ChatGptSession(ChatThread t, string effort, string? home, bool fastMode)
+    private IChatSession ChatGptSession(ChatThread t, string model, string effort, string? home, bool fastMode)
     {
         // A delayed fallback must keep the submitted choice, not one picked for the next message.
-        string model = t.Model, files = FilesRel(t), id = t.Id;
+        string files = FilesRel(t, model), id = t.Id;
         CodexSession Exec() => new(model, effort, files, id) { AccountHome = home };
         return CodexAppServer ? new CodexAppSession(model, effort, id, Exec) { AccountHome = home, FastMode = fastMode } : Exec();
     }
 
+    /// The account a session on `provider` runs on, as `runsOn` keeps it: "" for a side whose accounts are not Bloom's.
+    private static string RunsOn(string provider, AiAccount account) => provider is "claude" or "chatgpt" ? account.Id : "";
+
     /// `warming`: the pre-start (Chats.PreStart) makes the conversation's process ahead of its message; it is listed as
-    /// warm and not as a live session until the message takes it over.
-    private IChatSession SessionFor(ChatThread t, out string? resume, out bool fresh, out bool start, LocalFastMode? speed, bool warming = false)
+    /// warm and not as a live session until the message takes it over. `sent`: what the message was sent with, where the
+    /// chat may stand on something else by now.
+    private IChatSession SessionFor(ChatThread t, out string? resume, out bool fresh, out bool start, LocalFastMode? speed, Sent? sent = null, bool warming = false)
     {
         resume = null;
         fresh = false;
         start = false;
-        string effort = EffortOf(t), provider = AiModels.Provider(t.Model);
-        var account = AiAccounts.Chat(provider);
+        sent ??= Sent.Of(t);
+        string model = sent.Model, provider = AiModels.Provider(model);
+        var account = ChatSides.AccountOf(t, provider);
+        string effort = EffortOf(model, sent.Effort, account);
         bool fastMode = speed is not null && speed == LocalFastMode.Current(t);
         sessions.TryGetValue(t.Id, out var s);
-        bool matches = s is not null && s.Model == t.Model && s.Effort == effort && s.FastMode == fastMode;
+        bool matches = s is not null && s.Model == model && s.Effort == effort && s.FastMode == fastMode;
         if (s is not null && warm.TryGetValue(t.Id, out var preStarted) && ReferenceEquals(preStarted.Session, s))
         {
-            if (matches && Usable(preStarted) && preStarted.Print == PrintOf(t))
+            if (matches && Usable(preStarted) && preStarted.Print == PrintOf(t, model, effort))
             {
                 resume = preStarted.Resume; // started with it already; the earlier conversation is still owed when it had no session to resume
                 fresh = resume is null && t.Messages.Count > 2;
@@ -658,24 +765,25 @@ internal sealed partial class Chats
             DropWarm(t.Id); // it has died, or was launched for other inputs than this send's: a new one starts
             s = null;
         }
-        if (matches && s is { Alive: true } && !t.T3ModelPicked) return s; // 설정's account change ends them (EndAll)
+        // one on an account that signed out or left meanwhile is not gone on with
+        if (matches && s is { Alive: true } && !sent.Picked && runsOn.GetValueOrDefault(t.Id) == RunsOn(provider, account)) return s;
         if (s is not null)
         {
             if (!DropWarm(t.Id)) s.Dispose();
             sessions.Remove(t.Id);
         }
         s = sessionFactory is not null ? sessionFactory(t, effort)
-            : Demo.On ? new DemoSession(t.Model, effort)
-            : provider == "api" ? new ApiSession(t.Model, effort, t.Id, ApiSession.Past(t.Messages), UnavailableNote(), ThreadFiles(t))
-            : provider == "omp" ? new OmpSession(t.Model, effort, t.Id)
-            : provider == "t3" ? new T3Session(t.Model, effort, T3.Link, () => t.Title, () => T3.BloomChatProject(t.T3ProjectKey))
+            : Demo.On ? new DemoSession(model, effort)
+            : provider == "api" ? new ApiSession(model, effort, t.Id, ApiSession.Past(t.Messages), UnavailableNote(), ThreadFiles(t))
+            : provider == "omp" ? new OmpSession(model, effort, t.Id)
+            : provider == "t3" ? new T3Session(model, effort, T3.Link, () => t.Title, () => T3.BloomChatProject(t.T3ProjectKey))
             {
-                ModelPicked = t.T3ModelPicked,
-                Choices = t.T3Options,
+                ModelPicked = sent.Picked,
+                Choices = sent.Options,
                 FirstSend = t.Launch ??= new T3Launch(),
             }
-            : provider == "chatgpt" ? ChatGptSession(t, effort, account.Home, fastMode)
-            : new ClaudeSession(t.Model, effort, FilesRel(t), "Bloom · " + (t.Messages.Count > 0 ? (t.Title.Length > 40 ? t.Title[..40] + "…" : t.Title) : Tr("새 대화", "New chat"))) { AccountHome = account.Home, FastMode = fastMode, Folder = ClaudeInFolder(t) ? ThreadFiles(t) : null };
+            : provider == "chatgpt" ? ChatGptSession(t, model, effort, account.Home, fastMode)
+            : new ClaudeSession(model, effort, FilesRel(t, model), "Bloom · " + (t.Messages.Count > 0 ? (t.Title.Length > 40 ? t.Title[..40] + "…" : t.Title) : Tr("새 대화", "New chat"))) { AccountHome = account.Home, FastMode = fastMode, Folder = ClaudeInFolder(t, model) ? ThreadFiles(t) : null };
         // a session lives in its account's folder: under another account it starts fresh, with the chat so far given to it;
         // an API session always starts from the saved chat itself (ApiSession.Past), so it is neither resumed nor told it
         bool api = provider == "api";
@@ -683,8 +791,9 @@ internal sealed partial class Chats
         fresh = !api && resume is null && t.Messages.Count > 2;
         Wire(t, s, provider, account);
         start = true;
-        if (warming) warm[t.Id] = new WarmSession(s, resume, provider, account.Id, PrintOf(t));
+        if (warming) warm[t.Id] = new WarmSession(s, resume, provider, account.Id, PrintOf(t, model, effort));
         sessions[t.Id] = s;
+        runsOn[t.Id] = RunsOn(provider, account);
         if (!warming) SessionsChanged?.Invoke();
         return s;
     }
@@ -695,17 +804,18 @@ internal sealed partial class Chats
         m.Status = null;
         m.Asks.Clear();
         if (leads.Remove(t.Id, out var lead)) m.Text += lead.Flush();
+        string model = m.Model ?? t.Model;
         // an API answer with nothing in it (a title line only, once stripped) and no tool call is no answer
-        if (ok && AiModels.IsApi(t.Model) && m.Text.Trim().Length == 0 && m.Steps is not { Count: > 0 })
+        if (ok && AiModels.IsApi(model) && m.Text.Trim().Length == 0 && m.Steps is not { Count: > 0 })
         {
             ok = false;
-            error = AiErrors.ApiNoAnswer(AiModels.ApiProviderOf(t.Model)?.Name ?? "API");
+            error = AiErrors.ApiNoAnswer(AiModels.ApiProviderOf(model)?.Name ?? "API");
         }
         DateTime? since = turnStarted.Remove(t.Id, out var started) ? started : null;
         // ```file: blocks are saved only for an answer that finished, and as 파일 쓰기 (the 권한) says: 사용 안 함 saves none,
         // 매번 묻기 asks first (below) — replacing a file included — and 항상 허용 saves
         string write = ToolPermissions.Of(ToolPermissions.Write);
-        bool fenced = ok && write != ToolPermissions.Off && AiModels.Inline(t.Model) && m.Text.Contains("```file:", StringComparison.Ordinal);
+        bool fenced = ok && write != ToolPermissions.Off && AiModels.Inline(model) && m.Text.Contains("```file:", StringComparison.Ordinal);
         if (!collectFiles || (since is null && !fenced))
         {
             Complete(t, m, ok, error);
@@ -717,7 +827,7 @@ internal sealed partial class Chats
         outputWork[t.Id] = pending.Completion.Task;
         if (immediate) Complete(t, m, ok, error);
         string nameSlot = "{0}";
-        string saved = Tr($"**{nameSlot}** — 파일 저장 완료", $"**{nameSlot}** — File saved");
+        string saved = Tr($"**{nameSlot}** 파일을 저장했습니다", $"**{nameSlot}** saved");
         var snapshot = new ChatOutputRequest(m.Text, Path.Combine(ThreadFiles(t), "out"), since, fenced, saved);
         if (fenced && write == ToolPermissions.Ask && !t.AlwaysAllowed.Contains(ToolPermissions.Write))
         {
@@ -742,7 +852,7 @@ internal sealed partial class Chats
             foreach (var (name, content) in files)
             {
                 bool replaces = File.Exists(Path.Combine(request.Directory, name));
-                detail.Append(detail.Length > 0 ? "\n" : "").Append(ToolText.Block(replaces ? Tr($"{name} · 이미 있는 파일을 덮어씁니다", $"{name} · Overwrites existing file") : Tr($"{name} · 새 파일", $"{name} · New file"), content));
+                detail.Append(detail.Length > 0 ? "\n" : "").Append(ToolText.Block(replaces ? Tr($"{name}, 이미 있는 파일을 덮어씁니다", $"{name}, overwrites existing file") : Tr($"{name}, 새 파일", $"{name}, new file"), content));
             }
         if (!fits || detail.Length > ToolText.MaxPayload * 2)
         {
@@ -834,10 +944,12 @@ internal sealed partial class Chats
         m.Streaming = false;
         m.Status = null;
         m.Asks.Clear();
+        if (m.Work is { Running: not null } work) m.Work = work with { Running = null }; // stopped, or T3 lost sight of: nothing runs for it here
         if (!ok)
         {
             // an API session's errors are already worded (ApiClient) and name their provider
-            string e = error is null ? AiErrors.Failed : AiModels.IsApi(t.Model) || AiModels.IsT3(t.Model) ? error : AiModels.IsOmp(t.Model) ? AiErrors.Omp(error, details: true) : AiErrors.Friendly(error, AiModels.IsChatGpt(t.Model), details: true);
+            string model = m.Model ?? t.Model;
+            string e = error is null ? AiErrors.Failed : AiModels.IsApi(model) || AiModels.IsT3(model) ? error : AiModels.IsOmp(model) ? AiErrors.Omp(error, details: true) : AiErrors.Friendly(error, AiModels.IsChatGpt(model), details: true);
             m.Fail(e);
         }
         Touch(t);
@@ -919,11 +1031,11 @@ internal sealed partial class Chats
 
     /// A question and its answer that ran without a session (a scheduled 내 AI 명령), added to the conversation `id`, or to
     /// a new one (`title`, `model`) when that is gone or busy. Its session is forgotten, so the next message starts a fresh
-    /// one that is given the conversation so far, this answer included.
+    /// one that is given the conversation so far, this answer included, on the account it was held on.
     public ChatThread Record(string? id, string title, string model, string asked, string answer, bool error)
     {
         var t = id is null ? null : Threads.Find(x => x.Id == id);
-        if (t is null || t.Busy || preparing.ContainsKey(t.Id) || finishing.ContainsKey(t.Id))
+        if (t is null || t.Busy || preparing.ContainsKey(t.Id) || finishing.ContainsKey(t.Id) || !t.TryLoad())
         {
             t = New();
             t.Model = model;
@@ -931,7 +1043,7 @@ internal sealed partial class Chats
             t.Title = title;
         }
         else if (sessions.ContainsKey(t.Id)) EndSession(t);
-        t.SessionId = t.SessionProvider = t.SessionAccount = null;
+        t.ForgetSession();
         t.T3LastReply = t.T3ProjectKey = null;
         t.T3ModelPicked = false;
         t.T3Options = t.T3Observed = null;
@@ -954,14 +1066,26 @@ internal sealed partial class Chats
         Task preparation = retiredPreparations.Remove(t.Id, out var retired) ? Task.WhenAll(retired) : Task.CompletedTask;
         var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         string folder = ThreadFiles(t);
+        CancelPreStart(t);
+        bool removed = sessions.Remove(t.Id, out var s);
+        bool omp = t.SessionProvider == "omp" || s is OmpSession;
+        string? ompSession = t.SessionProvider == "omp" ? t.SessionId : null;
         foreach (string id in deletingFiles.Where(pair => pair.Value.IsCompleted).Select(pair => pair.Key).ToList()) deletingFiles.Remove(id);
         deletingFiles[t.Id] = Task.Run(async () =>
         {
             await previousDelete.ConfigureAwait(false);
             await preparation.ConfigureAwait(false);
             await output.ConfigureAwait(false);
-            await jsonDeleted.ConfigureAwait(false);
             await released.Task.ConfigureAwait(false);
+            // A failed deletion leaves the conversation on disk. It still needs its session and attachments.
+            if (!await jsonDeleted.ConfigureAwait(false)) return;
+            if (omp)
+            {
+                // The process holds its working folder until it exits.
+                if (s is not null) await s.Closed.ConfigureAwait(false);
+                if (ompSession is not null) OmpCli.DeleteSession(ompSession);
+                OmpMcp.Forget(t.Id);
+            }
             // a Claude CLI runs in the folder: until its process has ended (Dispose gives it 3 s) the folder can't go
             for (int tries = 1; ; tries++)
             {
@@ -981,23 +1105,12 @@ internal sealed partial class Chats
                 }
             }
         });
-        CancelPreStart(t);
-        bool removed = sessions.Remove(t.Id, out var s);
         Threads.Remove(t);
-        if (t.SessionProvider == "omp" || s is OmpSession)
-        {
-            // its omp session and working folder (.omp/mcp.json) go once the process that holds them has ended
-            string? ompSession = t.SessionProvider == "omp" ? t.SessionId : null;
-            _ = (s?.Closed ?? Task.CompletedTask).ContinueWith(_ =>
-            {
-                if (ompSession is not null) OmpCli.DeleteSession(ompSession);
-                OmpMcp.Forget(t.Id);
-            }, TaskScheduler.Default);
-        }
         leads.Remove(t.Id);
         turnStarted.Remove(t.Id);
         usages.Remove(t.Id);
         compacting.Remove(t.Id);
+        runsOn.Remove(t.Id);
         try { s?.Dispose(); }
         finally { released.TrySetResult(); }
         if (removed) SessionsChanged?.Invoke();
@@ -1027,12 +1140,35 @@ internal sealed partial class Chats
 
     private void Save(ChatThread t)
     {
-        if (t.Messages.Count == 0) return;
-        store.Save(Path.Combine(dir, t.Id + ".json"), t);
+        // A T3 mirror is never a local chat. Ignoring its T3 reference in JSON would still save the messages.
+        if (t.T3 is not null || t.MessageCount == 0) return;
+        store.Save(Path.Combine(dir, t.Id + ".json"), t.ForSave());
     }
 
     public Task<bool> FlushAsync() => store.FlushAsync();
     public void Flush() => store.FlushAsync().GetAwaiter().GetResult();
+    internal bool RetryWrites() => store.FlushAsync(retryWrites: true).GetAwaiter().GetResult();
+
+    /// A pre-start has its own deadline. A session set to stay open needs no clock until the setting changes.
+    private void WatchIdle()
+    {
+        bool needed = !shutdown && sessions.Count > warm.Count;
+        if (watchingIdle == needed) return;
+        watchingIdle = needed;
+        if (needed) Settings.Saved += FollowIdle;
+        else Settings.Saved -= FollowIdle;
+        FollowIdle();
+    }
+
+    private void FollowIdle()
+    {
+        if (!ui.CheckAccess())
+        {
+            ui.BeginInvoke(FollowIdle);
+            return;
+        }
+        idle.IsEnabled = watchingIdle && Settings.Current.AiIdleMinutes > 0;
+    }
 
     private void ReapIdle()
     {
@@ -1044,15 +1180,14 @@ internal sealed partial class Chats
                 sessions.Remove(id);
             }
         if (sessions.Count != before) SessionsChanged?.Invoke();
-        if (sessions.Count == 0) idle.Stop();
     }
 
     public void Shutdown(bool save = true)
     {
         if (shutdown) return;
         shutdown = true;
+        WatchIdle();
         T3.Shutdown();
-        idle.Stop();
         StopPreStart();
         foreach (var pending in preparing.Values) _ = pending.Cancellation.CancelAsync();
         preparing.Clear();
@@ -1069,6 +1204,6 @@ internal sealed partial class Chats
                     Complete(t, t.Messages[^1], false, AiErrors.Stopped);
                 }
         }
-        store.CloseAsync().GetAwaiter().GetResult(); // explicit shutdown durability; the store worker never calls the UI
+        store.CloseAsync(retryWrites: save).GetAwaiter().GetResult(); // explicit shutdown durability; the store worker never calls the UI
     }
 }

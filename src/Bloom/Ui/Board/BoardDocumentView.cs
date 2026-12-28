@@ -11,32 +11,36 @@ using Bloom.Board.App;
 using Bloom.Board.Core;
 using Bloom.Core;
 using Bloom.Search;
+using Ellipse = System.Windows.Shapes.Ellipse;
 
 namespace Bloom.Ui.Board;
 
-/// Hybrid [보드 | 문서] 3-column document view:
-/// Left (210px): board outline tree (Overview + Markdown cards grouped by Frame + [+ 새 마크다운 카드]).
-/// Center (*): Bloom's MdPane editing OverviewMarkdown or the selected Markdown card, with safe DocFile disk sync.
-/// Right (200px): compact "보드에서의 위치" minimap highlighting the active card; clicking jumps back to Board view.
+/// The document view beside the window's outline: Bloom's MdPane on the overview document or a Markdown card, kept in
+/// step with a linked .md file (DocFile), and at the right a small map of the board that marks the open card and leads
+/// back to it. In a narrow view the map goes.
 internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
 {
-    private const double TreeWidth = 210;
-    private const double MinimapWidth = 200;
+    private const double MapWidth = 214, MapNeeds = 680;
+    private const double TextWidth = 680, TextLead = 26, HeadHeight = BoardHeaderBar.BarHeight, NoteSize = 12.5;
+    private const string ViewKey = "view", EditKey = "edit";
+
+    private static readonly Thickness MapRoom = new(8, 0, 16, 0);
 
     private readonly BoardUiState state;
-    private readonly StackPanel treeList = new() { Margin = new Thickness(6, 6, 6, 8) };
-    private readonly SmoothBorder newCardButton;
-    private readonly TextBlock newCardLabel;
 
-    private readonly Grid editorColumn = new();
+    private readonly Grid editorColumn = new() { Margin = new Thickness(TextLead, 0, 0, 0) };
+    private readonly StackPanel map = new() { Margin = MapRoom };
+    private readonly Segmented modeSwitch;
+    private readonly ColumnDefinition mapColumn = new();
+
+    // 편집 or 보기 as last chosen: a text is drawn first, an empty one is there to be written
+    private bool reading = true;
     private readonly TextBlock overviewTitleLabel;
     private readonly SmoothBorder cardTitleWrap;
     private readonly TextBox cardTitleBox;
-    private readonly SmoothBorder leaseChip;
+    private readonly StackPanel leaseChip;
     private readonly TextBlock leaseChipText;
-    private readonly Border modeSlot = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly SmoothBorder jumpToBoardButton;
-    private readonly TextBlock jumpToBoardLabel;
 
     private readonly SmoothBorder syncBar;
     private readonly TextBlock syncStatusText;
@@ -47,7 +51,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
     private readonly TextBlock leaseWarningText;
 
     private readonly Border paneHost = new();
-    private readonly BoardMinimapCanvas minimap;
+    private readonly BoardMinimap minimap;
     private readonly Saver saver;
     private readonly BoardHostLease hostLease;
 
@@ -63,116 +67,52 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
     private bool dirty;
     private bool disposed;
 
-    public BoardDocumentView(BoardUiState state)
+    public BoardDocumentView(BoardUiState state, IBoardImageProvider pictures)
     {
         ArgumentNullException.ThrowIfNull(state);
         this.state = state;
         hostLease = new BoardHostLease(state);
 
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(TreeWidth) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MinimapWidth) });
+        // the text takes the room up to a comfortable line, what is left beside it stays free
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = TextWidth });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.001, GridUnitType.Star) });
+        ColumnDefinitions.Add(mapColumn);
+        SizeChanged += (_, e) => ShareRoom(e.NewSize.Width);
+        ShareRoom(MapNeeds);
 
-        // Left column: Outline tree + [+ 새 마크다운 카드]
-        var leftGrid = new Grid();
-        leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        leftGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        leftGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var leftHead = Theme.T(Tr("문서 목차", "Document outline"), 12, Theme.P.TextFaint, Theme.Semi, false);
-        leftHead.Margin = new Thickness(12, 12, 12, 6);
-        leftGrid.Children.Add(leftHead);
-
-        var treeScroll = ToolUi.Scroll(treeList);
-        SetRow(treeScroll, 1);
-        leftGrid.Children.Add(treeScroll);
-
-        newCardLabel = Theme.Label(Tr("+ 새 마크다운 카드", "+ New markdown card"), 12, Theme.P.Text, Theme.Medium, inBorder: true);
-        newCardButton = ButtonLook.Apply(new SmoothBorder
-        {
-            Role = () => Radii.Control(8, 30),
-            Height = 30,
-            Margin = new Thickness(8, 6, 8, 10),
-            Padding = new Thickness(10, 0, 10, 0),
-            Cursor = Cursors.Hand,
-            Child = newCardLabel,
-        });
-        newCardButton.MouseLeftButtonUp += (_, e) =>
-        {
-            CreateNewMarkdownCard();
-            e.Handled = true;
-        };
-        SetRow(newCardButton, 2);
-        leftGrid.Children.Add(newCardButton);
-        Children.Add(leftGrid);
-
-        var leftLine = new SmoothBorder { Background = Theme.P.Line };
-        SetColumn(leftLine, 1);
-        Children.Add(leftLine);
-
-        // Center column: Title/toolbar bar, optional guest-editing warning and external .md sync bar, MdPane
-        editorColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(42) });
-        editorColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
+        // The head, a warning while a guest edits, the state of a linked .md file, the text
+        editorColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeadHeight) });
         editorColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         editorColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var topBar = new DockPanel { Margin = new Thickness(14, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        var topBar = new DockPanel { Margin = new Thickness(14, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
 
         var rightTools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        leaseChipText = Theme.Label("", 11, Theme.P.Text, Theme.Medium, inBorder: true);
-        leaseChip = new SmoothBorder
-        {
-            Role = () => Radii.Control(6, 22),
-            Height = 22,
-            Padding = new Thickness(8, 0, 8, 0),
-            Margin = new Thickness(0, 0, 8, 0),
-            Background = Theme.P.AccentSoft,
-            Visibility = Visibility.Collapsed,
-            Child = leaseChipText,
-        };
+        leaseChipText = Theme.T("", 12.5, Theme.P.TextDim);
+        leaseChip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 0), Visibility = Visibility.Collapsed };
+        leaseChip.Children.Add(WarnDot());
+        leaseChip.Children.Add(leaseChipText);
         rightTools.Children.Add(leaseChip);
 
-        modeSlot.Margin = new Thickness(0, 0, 6, 0);
-        rightTools.Children.Add(modeSlot);
-
-        jumpToBoardLabel = Theme.Label(Tr("보드에서 보기", "Show on board"), 11.5, Theme.P.TextDim, Theme.Medium, inBorder: true);
-        jumpToBoardButton = new SmoothBorder
-        {
-            Role = () => Radii.Control(6, 26),
-            Height = 26,
-            Padding = new Thickness(9, 0, 9, 0),
-            Background = Brushes.Transparent,
-            BorderBrush = Theme.P.CardLine,
-            BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-            Child = jumpToBoardLabel,
-        };
-        jumpToBoardButton.MouseEnter += (_, _) =>
-        {
-            jumpToBoardButton.Background = Theme.P.Hover;
-            jumpToBoardLabel.Foreground = Theme.P.Text;
-        };
-        jumpToBoardButton.MouseLeave += (_, _) =>
-        {
-            jumpToBoardButton.Background = Brushes.Transparent;
-            jumpToBoardLabel.Foreground = Theme.P.TextDim;
-        };
-        jumpToBoardButton.MouseLeftButtonUp += (_, e) =>
-        {
-            JumpToBoard(activeItemId);
-            e.Handled = true;
-        };
+        jumpToBoardButton = BoardPanelKit.TextButton(Tr("보드에서 보기", "Show on board"), () => JumpToBoard(activeItemId));
+        jumpToBoardButton.Margin = new Thickness(0, 0, 8, 0);
+        jumpToBoardButton.Visibility = Visibility.Collapsed;
         rightTools.Children.Add(jumpToBoardButton);
+
+        modeSwitch = new Segmented([(ViewKey, Tr("보기", "View")), (EditKey, Tr("편집", "Edit"))], ViewKey);
+        modeSwitch.TakeKeyboard(arrows: true);
+        modeSwitch.Picked += mode => SwitchMode(mode == ViewKey);
+        rightTools.Children.Add(modeSwitch);
 
         DockPanel.SetDock(rightTools, Dock.Right);
         topBar.Children.Add(rightTools);
 
+        var headGlyph = Theme.Glyph(G.Document, 14, Theme.P.TextDim);
+        headGlyph.Margin = new Thickness(0, 0, 9, 0);
+        DockPanel.SetDock(headGlyph, Dock.Left);
+        topBar.Children.Add(headGlyph);
+
         overviewTitleLabel = Theme.T(Tr("개요 문서", "Overview document"), 14, Theme.P.Text, Theme.Semi);
-        overviewTitleLabel.VerticalAlignment = VerticalAlignment.Center;
 
         cardTitleBox = new TextBox
         {
@@ -199,7 +139,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
 
         cardTitleWrap = new SmoothBorder
         {
-            Role = () => Radii.Control(6, 28),
+            Role = () => Radii.Control(28),
             Height = 28,
             Padding = new Thickness(6, 0, 8, 0),
             Background = Brushes.Transparent,
@@ -218,21 +158,17 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
 
         editorColumn.Children.Add(topBar);
 
-        var topLine = new SmoothBorder { Background = Theme.P.Line };
-        SetRow(topLine, 1);
-        editorColumn.Children.Add(topLine);
-
         // External .md disk sync bar
-        syncStatusText = Theme.T("", 12, Theme.P.TextDim, Theme.Medium);
-        syncReloadBtn = ToolUi.TextButton(Tr("다시 읽기", "Reload"), ReloadFromLinkedFile);
-        syncReloadBtn.Margin = new Thickness(8, 0, 0, 0);
+        syncStatusText = Theme.T("", NoteSize, Theme.P.TextDim);
+        syncReloadBtn = BoardPanelKit.TextButton(Tr("다시 읽기", "Reload"), ReloadFromLinkedFile);
+        syncReloadBtn.Margin = new Thickness(ActionButton.Gap, 0, 0, 0);
         syncReloadBtn.Visibility = Visibility.Collapsed;
-        syncForceSaveBtn = ToolUi.TextButton(Tr("디스크 덮어쓰기", "Overwrite disk"), () => SaveToLinkedFile(force: true));
-        syncForceSaveBtn.Margin = new Thickness(6, 0, 0, 0);
+        syncForceSaveBtn = BoardPanelKit.TextButton(Tr("고친 내용 저장", "Save my edits"), () => SaveToLinkedFile(force: true));
+        syncForceSaveBtn.Margin = new Thickness(ActionButton.Gap, 0, 0, 0);
         syncForceSaveBtn.Visibility = Visibility.Collapsed;
 
         var syncRow = new DockPanel();
-        var syncIcon = Theme.Glyph(G.Link, 12, Theme.P.Accent);
+        var syncIcon = Theme.Glyph(G.Link, 13, Theme.P.TextDim);
         syncIcon.Margin = new Thickness(0, 0, 8, 0);
         syncIcon.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(syncIcon, Dock.Left);
@@ -247,7 +183,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
 
         syncBar = new SmoothBorder
         {
-            Role = () => Radii.Card(8),
+            Role = () => Radii.Raised,
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
@@ -258,24 +194,16 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         };
 
         // a guest holds this card: said above the editor, which stays usable
-        leaseWarningText = Theme.T("", 12, Theme.P.Text, Theme.Medium, false);
+        leaseWarningText = Theme.T("", NoteSize, Theme.P.Text, ellipsis: false);
         leaseWarningText.TextWrapping = TextWrapping.Wrap;
-        var warnDot = new SmoothBorder
-        {
-            Width = 8,
-            Height = 8,
-            CornerRadius = new CornerRadius(4),
-            Background = Theme.P.Warn,
-            Margin = new Thickness(0, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        var warnDot = WarnDot();
         var warnRow = new DockPanel();
         DockPanel.SetDock(warnDot, Dock.Left);
         warnRow.Children.Add(warnDot);
         warnRow.Children.Add(leaseWarningText);
         leaseWarning = new SmoothBorder
         {
-            Role = () => Radii.Card(8),
+            Role = () => Radii.Raised,
             Background = Theme.P.Card,
             BorderBrush = Theme.P.Warn,
             BorderThickness = new Thickness(1),
@@ -288,55 +216,27 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         var notices = new StackPanel();
         notices.Children.Add(leaseWarning);
         notices.Children.Add(syncBar);
-        SetRow(notices, 2);
+        SetRow(notices, 1);
         editorColumn.Children.Add(notices);
 
-        SetRow(paneHost, 3);
+        SetRow(paneHost, 2);
         editorColumn.Children.Add(paneHost);
-
-        SetColumn(editorColumn, 2);
         Children.Add(editorColumn);
 
-        var rightLine = new SmoothBorder { Background = Theme.P.Line };
-        SetColumn(rightLine, 3);
-        Children.Add(rightLine);
-
-        // Right column: Compact "보드에서의 위치" minimap
-        var rightGrid = new Grid();
-        rightGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        rightGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        rightGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var mapHead = Theme.T(Tr("보드에서의 위치", "Position on board"), 12, Theme.P.TextFaint, Theme.Semi, false);
-        mapHead.Margin = new Thickness(12, 12, 12, 8);
-        rightGrid.Children.Add(mapHead);
-
-        minimap = new BoardMinimapCanvas(state, JumpToBoard)
-        {
-            Margin = new Thickness(10, 0, 10, 8),
-        };
-        SetRow(minimap, 1);
-        rightGrid.Children.Add(minimap);
-
-        var mapHint = Theme.T(Tr("클릭하면 보드 위치로 이동합니다.", "Click to jump to board position."), 11, Theme.P.TextFaint, Theme.Regular, false);
-        mapHint.TextWrapping = TextWrapping.Wrap;
-        mapHint.Margin = new Thickness(12, 4, 12, 12);
-        SetRow(mapHint, 2);
-        rightGrid.Children.Add(mapHint);
-
-        SetColumn(rightGrid, 4);
-        Children.Add(rightGrid);
+        var mapHead = Theme.T(Tr("보드에서의 위치", "Position on board"), 14, Theme.P.Text, Theme.Semi);
+        map.Children.Add(new Border { Height = HeadHeight, Child = mapHead });
+        minimap = new BoardMinimap(state, pictures, JumpToBoard);
+        map.Children.Add(minimap);
+        map.Children.Add(minimap.Caption);
+        SetColumn(map, 2);
+        Children.Add(map);
 
         saver = Saver.ForUi(CaptureCommit, 350);
         pane = BuildPane(state.Doc.Meta.OverviewMarkdown ?? "", state.BoardDir);
         MountPane(pane);
 
         state.SnapshotChanged += OnSnapshotChanged;
-        state.SelectionChanged += OnSelectionChanged;
-
-        RebuildTree();
         SyncHeaderAndLease();
-        minimap.SetActive(null);
     }
 
     public void FocusMarkdownItem(string itemId)
@@ -361,12 +261,20 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         LoadTarget(null);
     }
 
+    /// The text and the map in a view `width` wide.
+    private void ShareRoom(double width)
+    {
+        map.Visibility = width < MapNeeds ? Visibility.Collapsed : Visibility.Visible;
+        mapColumn.Width = new GridLength(width < MapNeeds ? 0 : MapWidth);
+    }
+
     public void Restyle()
     {
-        newCardButton.Restyle();
-        RebuildTree();
+        if (ActualWidth > 0) ShareRoom(ActualWidth);
         minimap.InvalidateVisual();
     }
+
+    private static Ellipse WarnDot() => new() { Width = 7, Height = 7, Fill = Theme.P.Warn, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
 
     /// Writes what was typed and not saved yet (the view is left, the window closes).
     public void CommitPending()
@@ -391,17 +299,31 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         saver.Dispose();
         DetachLinkedFile();
         state.SnapshotChanged -= OnSnapshotChanged;
-        state.SelectionChanged -= OnSelectionChanged;
     }
 
     private MdPane BuildPane(string text, string? baseDir)
     {
-        var p = new MdPane(text, startInView: false, baseDir, readOnly: false, document: true)
+        var p = new MdPane(text, startInView: reading && !string.IsNullOrWhiteSpace(text), baseDir, readOnly: false, document: true)
         {
             OpenLink = url => FollowDocumentLink(url, baseDir),
         };
         p.Edited += OnPaneEdited;
+        p.ModeChanged += SyncMode;
         return p;
+    }
+
+    /// 보기 or 편집.
+    private void SwitchMode(bool view)
+    {
+        if (view == pane.InView) return;
+        reading = view;
+        pane.InView = view;
+        if (!view) pane.KeyTarget.Focus();
+    }
+
+    private void SyncMode()
+    {
+        if (!disposed) modeSwitch.Set(pane.InView ? ViewKey : EditKey);
     }
 
     private void FollowDocumentLink(string url, string? baseDir)
@@ -445,10 +367,14 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
 
     private void MountPane(MdPane next)
     {
-        if (pane is not null && !ReferenceEquals(pane, next)) pane.Edited -= OnPaneEdited;
+        if (pane is not null && !ReferenceEquals(pane, next))
+        {
+            pane.Edited -= OnPaneEdited;
+            pane.ModeChanged -= SyncMode;
+        }
         pane = next;
         paneHost.Child = next;
-        modeSlot.Child = next.ToggleButton;
+        SyncMode();
     }
 
     private void LoadTarget(string? itemId)
@@ -484,15 +410,12 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
                 text = state.Doc.Meta.OverviewMarkdown ?? "";
             }
 
-            bool wasView = pane.InView;
-            MdPane next = BuildPane(text, baseDir);
-            next.InView = wasView;
-            MountPane(next);
+            MountPane(BuildPane(text, baseDir));
 
             AttachLinkedFile(diskPath);
             SyncHeaderAndLease();
-            RebuildTree();
             minimap.SetActive(activeItemId);
+            state.SetDocItem(activeItemId);
         }
         finally
         {
@@ -538,7 +461,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         return () =>
         {
             var (result, reason) = fileToWrite.Save(text, force: false);
-            _ = Dispatcher.BeginInvoke(() => HandleDiskSaveResult(result, reason));
+            _ = Dispatcher.BeginInvoke(() => HandleDiskSaveResult(fileToWrite, result, reason));
         };
     }
 
@@ -551,7 +474,6 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         if (state.FindLiveItem(id) is not { Kind: BoardItemKind.Markdown, Markdown: { } md }) return;
         if (string.Equals(next, md.Title ?? "", StringComparison.Ordinal)) return;
         state.ApplyOps([state.Session.Ops.SetField(id, "markdown.title", next)]);
-        RebuildTree();
     }
 
     private void OnSnapshotChanged()
@@ -561,6 +483,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         if (activeItemId is not null && state.FindLiveItem(activeItemId) is null)
         {
             LoadTarget(null);
+            minimap.Refresh();
             return;
         }
 
@@ -584,14 +507,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         }
 
         SyncHeaderAndLease();
-        RebuildTree();
-        minimap.InvalidateVisual();
-    }
-
-    private void OnSelectionChanged()
-    {
-        if (disposed) return;
-        minimap.InvalidateVisual();
+        minimap.Refresh();
     }
 
     private void SyncHeaderAndLease()
@@ -653,7 +569,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         string fileName = Path.GetFileName(path);
         if (DocLink.IsNetwork(path))
         {
-            syncStatusText.Text = Tr($"{fileName}, 네트워크 경로는 자동 동기화 제외", $"{fileName} · Network path excluded from auto-sync");
+            syncStatusText.Text = Tr($"{fileName}, 네트워크 폴더의 파일이라 자동으로 맞추지 않습니다", $"{fileName}, in a network folder, not synced automatically");
             syncReloadBtn.Visibility = Visibility.Collapsed;
             syncForceSaveBtn.Visibility = Visibility.Collapsed;
             syncBar.Visibility = Visibility.Visible;
@@ -662,7 +578,7 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
 
         if (!File.Exists(path))
         {
-            syncStatusText.Text = Tr($"{fileName}, 연결된 파일 없음", $"{fileName} · Linked file not found");
+            syncStatusText.Text = Tr($"{fileName}, 연결된 파일 없음", $"{fileName}, linked file not found");
             syncReloadBtn.Visibility = Visibility.Collapsed;
             syncForceSaveBtn.Visibility = Visibility.Visible;
             syncBar.Visibility = Visibility.Visible;
@@ -678,9 +594,12 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         syncReloadBtn.Visibility = Visibility.Collapsed;
         syncForceSaveBtn.Visibility = Visibility.Collapsed;
         syncStatusText.Text = disk.ReadOnly is not null
-            ? Tr($"{fileName}, 읽기 전용 ({disk.ReadOnly})", $"{fileName} · Read-only ({disk.ReadOnly})")
-            : Tr($"{fileName}, 디스크 파일과 연결됨", $"{fileName} · Linked to disk file");
+            ? Tr($"{fileName}, 읽기 전용 ({disk.ReadOnly})", $"{fileName}, read-only ({disk.ReadOnly})")
+            : Tr($"{fileName}, 파일과 연결됨", $"{fileName}, linked to the file");
         syncBar.Visibility = Visibility.Visible;
+        // Reading the file establishes its hash, not that the card was based on these bytes.
+        diskConflict = disk.ReadOnly is not null || disk.Text != DocFile.Lf(pane.Text);
+        if (diskConflict && disk.ReadOnly is null) ShowDiskConflict(ChangedOutside, canReload: true);
     }
 
     private void DetachLinkedFile()
@@ -707,7 +626,13 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
                 if (disposed || !ReferenceEquals(linkedFile, current)) return;
                 if (diskState == DocState.Changed && now is not null)
                 {
-                    if (!dirty && !diskConflict)
+                    if (now.ReadOnly is not null)
+                    {
+                        diskConflict = true;
+                        syncStatusText.Text = Tr($"{Path.GetFileName(current.Path)}, 읽기 전용 ({now.ReadOnly})", $"{Path.GetFileName(current.Path)}, read-only ({now.ReadOnly})");
+                        syncReloadBtn.Visibility = syncForceSaveBtn.Visibility = Visibility.Collapsed;
+                    }
+                    else if (!dirty && !diskConflict)
                     {
                         current.Adopt(now);
                         ApplyExternalDiskText(now.Text);
@@ -715,13 +640,13 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
                     else
                     {
                         diskConflict = true;
-                        ShowDiskConflict(Tr("외부 프로그램이 연결된 .md 파일을 수정했습니다.", "External program modified the linked .md file."), canReload: true);
+                        ShowDiskConflict(ChangedOutside, canReload: true);
                     }
                 }
                 else if (diskState == DocState.Gone)
                 {
                     diskConflict = true;
-                    ShowDiskConflict(Tr("연결된 .md 파일이 이동되었거나 삭제되었습니다.", "Linked .md file was moved or deleted."), canReload: false);
+                    ShowDiskConflict(GoneOutside, canReload: false);
                 }
             });
         });
@@ -746,13 +671,13 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
     {
         if (linkedFile is null) return;
         DocText read = linkedFile.Read();
-        if (read.Hash.Length == 0) return;
+        if (read.Hash.Length == 0 || read.ReadOnly is not null) return;
         diskConflict = false;
         dirty = false;
         ApplyExternalDiskText(read.Text);
         syncReloadBtn.Visibility = Visibility.Collapsed;
         syncForceSaveBtn.Visibility = Visibility.Collapsed;
-        syncStatusText.Text = Tr($"{Path.GetFileName(linkedPath ?? "")}, 디스크에서 다시 읽음", $"{Path.GetFileName(linkedPath ?? "")} · Reloaded from disk");
+        syncStatusText.Text = Tr($"{Path.GetFileName(linkedPath ?? "")}, 파일에서 다시 읽음", $"{Path.GetFileName(linkedPath ?? "")}, reloaded from the file");
     }
 
     private void SaveToLinkedFile(bool force)
@@ -764,13 +689,13 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         _ = Task.Run(() =>
         {
             var (result, reason) = file.Save(text, force);
-            _ = Dispatcher.BeginInvoke(() => HandleDiskSaveResult(result, reason));
+            _ = Dispatcher.BeginInvoke(() => HandleDiskSaveResult(file, result, reason));
         });
     }
 
-    private void HandleDiskSaveResult(DocSaved result, string? reason)
+    private void HandleDiskSaveResult(DocFile file, DocSaved result, string? reason)
     {
-        if (disposed || linkedPath is null) return;
+        if (disposed || linkedPath is null || linkedFile != file) return;
         string name = Path.GetFileName(linkedPath);
         switch (result)
         {
@@ -778,24 +703,29 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
                 diskConflict = false;
                 syncReloadBtn.Visibility = Visibility.Collapsed;
                 syncForceSaveBtn.Visibility = Visibility.Collapsed;
-                syncStatusText.Text = Tr($"{name}, 디스크 동기화됨", $"{name} · Synced to disk");
+                syncStatusText.Text = Tr($"{name}, 파일에 저장됨", $"{name}, saved to the file");
                 break;
             case DocSaved.Conflict:
                 diskConflict = true;
-                ShowDiskConflict(Tr($"{name}, 외부 변경 충돌", $"{name} · External change conflict"), canReload: true);
+                ShowDiskConflict(ChangedOutside, canReload: true);
                 break;
             case DocSaved.Gone:
                 diskConflict = true;
-                ShowDiskConflict(Tr($"{name}, 파일 없음", $"{name} · File missing"), canReload: false);
+                ShowDiskConflict(GoneOutside, canReload: false);
                 break;
             case DocSaved.Busy:
-                syncStatusText.Text = Tr($"{name}, 다른 프로그램이 사용 중", $"{name} · In use by another program");
+                syncStatusText.Text = Tr($"{name}, 다른 프로그램이 사용 중", $"{name}, in use by another program");
                 break;
             default:
-                syncStatusText.Text = Tr($"{name}, 동기화 실패", $"{name} · Sync failed") + (string.IsNullOrEmpty(reason) ? "" : " " + reason);
+                syncStatusText.Text = Tr($"{name}, 동기화 실패", $"{name}, sync failed") + (string.IsNullOrEmpty(reason) ? "" : " " + reason);
                 break;
         }
     }
+
+    /// The document window's words for the same (DocWindow).
+    private static string ChangedOutside => Tr("다른 앱이 이 파일을 바꿨습니다", "Another app changed this file");
+
+    private static string GoneOutside => Tr("파일이 삭제되었거나 이동되었습니다. 글은 여기에 그대로 있습니다", "File was deleted or moved. Your text is still here");
 
     private void ShowDiskConflict(string message, bool canReload)
     {
@@ -805,113 +735,8 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         syncBar.Visibility = Visibility.Visible;
     }
 
-    private void RebuildTree()
-    {
-        treeList.Children.Clear();
-        BoardDoc doc = state.Doc;
-
-        // Overview entry
-        treeList.Children.Add(MakeTreeRow(
-            G.Document,
-            Tr("개요 문서", "Overview document"),
-            indent: 0,
-            selected: activeItemId is null,
-            () => FocusMarkdownItem("")));
-
-        List<BoardItem> mdCards = doc.Items
-            .Where(i => i.DeletedAt is null && i.Kind == BoardItemKind.Markdown)
-            .ToList();
-
-        var frameIds = new HashSet<string>(doc.Frames.Select(f => f.Id), StringComparer.Ordinal);
-        foreach (var frame in doc.Frames)
-        {
-            List<BoardItem> inFrame = mdCards.Where(i => string.Equals(i.FrameId, frame.Id, StringComparison.Ordinal)).ToList();
-            if (inFrame.Count == 0) continue;
-
-            string frameName = string.IsNullOrWhiteSpace(frame.Title) ? Tr("이름 없는 프레임", "Untitled frame") : frame.Title;
-            var groupLabel = Theme.T(frameName, 11, Theme.P.TextFaint, Theme.Semi);
-            groupLabel.Margin = new Thickness(8, 10, 8, 3);
-            treeList.Children.Add(groupLabel);
-
-            foreach (var card in inFrame)
-            {
-                string id = card.Id;
-                treeList.Children.Add(MakeTreeRow(
-                    G.Page,
-                    BoardOutlinePopover.CardLabel(card),
-                    indent: 8,
-                    selected: string.Equals(activeItemId, id, StringComparison.Ordinal),
-                    () => FocusMarkdownItem(id)));
-            }
-        }
-
-        List<BoardItem> unassigned = mdCards
-            .Where(i => string.IsNullOrEmpty(i.FrameId) || !frameIds.Contains(i.FrameId))
-            .ToList();
-        if (unassigned.Count > 0)
-        {
-            var header = Theme.T(Tr("마크다운 카드", "Markdown cards"), 11, Theme.P.TextFaint, Theme.Semi);
-            header.Margin = new Thickness(8, 10, 8, 3);
-            treeList.Children.Add(header);
-            foreach (var card in unassigned)
-            {
-                string id = card.Id;
-                treeList.Children.Add(MakeTreeRow(
-                    G.Page,
-                    BoardOutlinePopover.CardLabel(card),
-                    indent: 0,
-                    selected: string.Equals(activeItemId, id, StringComparison.Ordinal),
-                    () => FocusMarkdownItem(id)));
-            }
-        }
-    }
-
-    private static SmoothBorder MakeTreeRow(char glyph, string label, double indent, bool selected, Action click)
-    {
-        var rowGrid = new Grid();
-        rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        bool dewSelected = selected && UiStyle.Dew;
-        Brush ink = dewSelected ? Palette.OffWhiteBrush : Theme.P.Text;
-        Brush iconInk = dewSelected ? Palette.OffWhiteBrush : (selected ? Theme.P.Accent : Theme.P.TextFaint);
-
-        var icon = Theme.Glyph(glyph, 11.5, iconInk);
-        icon.Margin = new Thickness(0, 0, 7, 0);
-        rowGrid.Children.Add(icon);
-
-        var text = Theme.T(label, 12.5, ink, selected ? Theme.Semi : Theme.Medium);
-        SetColumn(text, 1);
-        rowGrid.Children.Add(text);
-
-        var row = new SmoothBorder
-        {
-            Role = () => Radii.Row(7),
-            Padding = new Thickness(8 + indent, 6, 8, 6),
-            Margin = new Thickness(0, 1, 0, 1),
-            Cursor = Cursors.Hand,
-            Child = rowGrid,
-        };
-        if (dewSelected) DewTones.Select(row, true);
-        else row.Background = selected ? Theme.P.Selected : Brushes.Transparent;
-
-        row.MouseEnter += (_, _) =>
-        {
-            if (!selected) row.Background = Theme.P.Hover;
-        };
-        row.MouseLeave += (_, _) =>
-        {
-            if (!selected) row.Background = Brushes.Transparent;
-        };
-        row.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        return row;
-    }
-
-    private void CreateNewMarkdownCard()
+    /// A new empty Markdown card, opened here with its title ready to be typed over.
+    public void CreateNewMarkdownCard()
     {
         CommitCardTitle();
         FlushPending();
@@ -942,109 +767,6 @@ internal sealed class BoardDocumentView : Grid, IStyled, IDisposable
         {
             if (state.FindLiveItem(targetId) is not null) state.SetSelection([targetId], targetId);
             state.RequestFocusItem(targetId);
-        }
-    }
-
-    /// Compact minimap drawing frames and cards in simplified rectangles; clicking jumps back to Board view.
-    private sealed class BoardMinimapCanvas : FrameworkElement
-    {
-        private readonly BoardUiState state;
-        private readonly Action<string?> onJump;
-        private readonly List<(string Id, Rect ScreenRect)> hitBoxes = [];
-        private string? activeId;
-
-        public BoardMinimapCanvas(BoardUiState state, Action<string?> onJump)
-        {
-            this.state = state;
-            this.onJump = onJump;
-            Cursor = Cursors.Hand;
-            ToolTip = Tr("보드에서 해당 위치로 이동", "Jump to this position on the board");
-        }
-
-        public void SetActive(string? id)
-        {
-            activeId = id;
-            InvalidateVisual();
-        }
-
-        protected override void OnRender(DrawingContext dc)
-        {
-            base.OnRender(dc);
-            hitBoxes.Clear();
-
-            double w = ActualWidth;
-            double h = ActualHeight;
-            if (w <= 8 || h <= 8) return;
-
-            BoardCanvasColors colors = BoardCanvasColors.FromTheme();
-            var bgBrush = new SolidColorBrush(colors.Ground);
-            bgBrush.Freeze();
-            var borderPen = new Pen(new SolidColorBrush(colors.CardBorder), 1);
-            borderPen.Freeze();
-            dc.DrawRoundedRectangle(bgBrush, borderPen, new Rect(0.5, 0.5, w - 1, h - 1), 8, 8);
-
-            BoardDoc doc = state.Doc;
-            Rect bounds = BoardUiState.ComputeContentBounds(doc);
-            if (bounds.IsEmpty) return;
-
-            const double pad = 14;
-            double availW = Math.Max(1, w - (pad * 2));
-            double availH = Math.Max(1, h - (pad * 2));
-            double scale = Math.Min(availW / Math.Max(1, bounds.Width), availH / Math.Max(1, bounds.Height));
-            double offsetX = pad + ((availW - (bounds.Width * scale)) * 0.5) - (bounds.X * scale);
-            double offsetY = pad + ((availH - (bounds.Height * scale)) * 0.5) - (bounds.Y * scale);
-
-            Rect Map(double rx, double ry, double rw, double rh) => new(
-                (rx * scale) + offsetX,
-                (ry * scale) + offsetY,
-                Math.Max(4, rw * scale),
-                Math.Max(3, rh * scale));
-
-            var frameFill = new SolidColorBrush(colors.FrameBg);
-            frameFill.Freeze();
-            var framePen = new Pen(new SolidColorBrush(colors.FrameBorder), 1);
-            framePen.Freeze();
-            foreach (var frame in doc.Frames)
-            {
-                Rect r = Map(frame.X, frame.Y, Math.Max(80, frame.W), Math.Max(80, frame.H));
-                dc.DrawRoundedRectangle(frameFill, framePen, r, 3, 3);
-                hitBoxes.Add((frame.Id, r));
-            }
-
-            var cardFill = new SolidColorBrush(colors.CardBg);
-            cardFill.Freeze();
-            var cardPen = new Pen(new SolidColorBrush(colors.CardBorder), 0.9);
-            cardPen.Freeze();
-            var activeFill = new SolidColorBrush(colors.AccentSoft);
-            activeFill.Freeze();
-            var activePen = new Pen(new SolidColorBrush(colors.Accent), 1.8);
-            activePen.Freeze();
-
-            foreach (var item in doc.Items.Where(i => i.DeletedAt is null).OrderBy(i => i.Z))
-            {
-                Rect r = Map(item.X, item.Y, Math.Max(40, item.W), Math.Max(40, item.H));
-                bool isActive = string.Equals(item.Id, activeId, StringComparison.Ordinal);
-                dc.DrawRoundedRectangle(isActive ? activeFill : cardFill, isActive ? activePen : cardPen, r, 2, 2);
-                hitBoxes.Add((item.Id, r));
-            }
-        }
-
-        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
-        {
-            base.OnMouseLeftButtonUp(e);
-            Point pt = e.GetPosition(this);
-            for (int i = hitBoxes.Count - 1; i >= 0; i--)
-            {
-                if (hitBoxes[i].ScreenRect.Contains(pt))
-                {
-                    onJump(hitBoxes[i].Id);
-                    e.Handled = true;
-                    return;
-                }
-            }
-
-            onJump(activeId);
-            e.Handled = true;
         }
     }
 }

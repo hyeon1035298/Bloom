@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,6 +21,7 @@ internal sealed class ToolWindow : Window
     private readonly ToolDock dock;
     private readonly SmoothBorder frame;
     private readonly SmoothBorder attachButton, topButton;
+    private PopupMenu? noteMenu;
 
     /// right | left | bottom while laid out along that edge of the launcher, free while attached where it was put
     /// (Spot); null floating.
@@ -27,6 +29,9 @@ internal sealed class ToolWindow : Window
 
     /// Attached where it was put: its place and size in dip at 100 % from the launcher's top-left.
     public ToolPlace? Spot { get; set; }
+
+    /// The size it opens at, in dip at 100 %.
+    public Size Opens => (Tool as IWholeTool)?.Opens ?? new(300, 360);
 
     /// Floating: above other windows.
     public bool OnTop { get; private set; } = true;
@@ -42,10 +47,9 @@ internal sealed class ToolWindow : Window
         Tool = tool;
         OnTop = onTop;
         Title = "Bloom " + tool.Name;
-        Width = 300;
-        Height = 360;
-        MinWidth = 160;
-        MinHeight = 120;
+        (Width, Height) = (Opens.Width, Opens.Height);
+        var least = (tool as IWholeTool)?.Least ?? new(160, 120);
+        (MinWidth, MinHeight) = (least.Width, least.Height);
         ShowInTaskbar = false;
         ShowActivated = false;
         Topmost = true;
@@ -56,25 +60,42 @@ internal sealed class ToolWindow : Window
 
         // head: the tool's glyph and name (the handle to drag it by), its own buttons, attach, on top, close
         var buttons = new StackPanel();
+        var whole = tool as IWholeTool;
+        SmoothBorder WindowKey(char glyph, string tip, Action click) => whole is null ? GlassFrame.HeadButton(glyph, tip, click) : GlassFrame.WholeButton(glyph, tip, click, whole.Look);
         if (tool.Head is { } own)
         {
             WindowChrome.SetIsHitTestVisibleInChrome(own, true);
             buttons.Children.Add(own);
         }
-        attachButton = GlassFrame.HeadButton(Undock, Tr("런처에서 떼기", "Detach from launcher"), () => dock.ToggleAttach(this));
-        topButton = GlassFrame.HeadButton('', Tr("항상 위", "Always on top"), () => SetOnTop(!OnTop));
+        attachButton = WindowKey(Undock, Tr("런처에서 떼기", "Detach from launcher"), () => dock.ToggleAttach(this));
+        topButton = WindowKey('', Tr("항상 위", "Always on top"), () => SetOnTop(!OnTop));
         buttons.Children.Add(attachButton);
         buttons.Children.Add(topButton);
-        buttons.Children.Add(GlassFrame.HeadButton(G.Close, Tr("닫기", "Close"), () => dock.Close(this)));
-        var head = GlassFrame.Head(tool.Glyph, tool.Name, buttons, out _);
-
-        frame = GlassFrame.Frame(head, tool.View);
+        buttons.Children.Add(WindowKey(G.Close, Tr("닫기", "Close"), () => dock.Close(this)));
+        if (whole is not null)
+        {
+            buttons.Orientation = Orientation.Horizontal;
+            whole.WindowButtons = buttons;
+            whole.Grow = by => dock.Grow(this, by);
+            frame = new SmoothBorder { Child = tool.View };
+        }
+        else
+        {
+            var head = GlassFrame.Head(tool.Glyph, tool.Name, buttons, out var name);
+            if (tool is NotesTool notes) NoteHead(notes, head, (TextBlock)name, buttons);
+            frame = GlassFrame.Frame(head, tool.View);
+        }
         Content = frame;
         frame.LayoutTransform = Theme.Zoom; // its size follows the scale through ToolDock (attached ones from the launcher)
         SetEdge(edge);
 
         PreviewKeyDown += (_, e) =>
         {
+            if (noteMenu?.HandleKey(e.Key) == true || whole?.TakesKey(e.Key) == true)
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key != Key.Escape) return;
             e.Handled = dock.Escape(this);
         };
@@ -91,9 +112,65 @@ internal sealed class ToolWindow : Window
         Closed += (_, _) =>
         {
             Theme.Changed -= Paint;
+            noteMenu?.Close();
             Tool.Closed();
             dock.Closed(this);
         };
+    }
+
+    /// The note's title takes the space of its list and window actions. They still follow
+    /// this window's attachment, including a drag while the note stays open.
+    private void NoteHead(NotesTool notes, Grid head, TextBlock name, StackPanel buttons)
+    {
+        var back = ToolUi.Button(G.Back, Tr("메모 목록", "Notes list"), notes.Back);
+        WindowChrome.SetIsHitTestVisibleInChrome(back, true);
+        back.Margin = new Thickness(-6, 0, 6, 0);
+        head.Children.Remove(name);
+        var caption = new DockPanel { Children = { back, name } };
+        head.Children.Add(caption);
+        SmoothBorder? more = null;
+        more = ToolUi.Button('\uE712', Tr("더보기", "More"), OpenMenu);
+        WindowChrome.SetIsHitTestVisibleInChrome(more, true);
+        more.Margin = new Thickness(4, 0, 0, 0);
+        buttons.Children.Insert(buttons.Children.Count - 1, more);
+        notes.CaptionChanged += Update;
+        Update();
+
+        void Update()
+        {
+            string? title = notes.Caption;
+            string captionText = title ?? notes.Name;
+            if (name.Text != captionText)
+            {
+                name.Text = captionText;
+                Title = "Bloom " + captionText;
+            }
+            back.Visibility = more.Visibility = title is null ? Visibility.Collapsed : Visibility.Visible;
+            WindowKeys();
+        }
+
+        void OpenMenu() => (noteMenu ??= new PopupMenu()).Open(NoteActions(notes), more);
+    }
+
+    private List<ActionItem> NoteActions(NotesTool notes)
+    {
+        var actions = new List<ActionItem>
+        {
+            new() { Glyph = G.Add, Title = Tr("새 메모", "New note"), Run = notes.New },
+            new() { Glyph = Edge is null ? DockOn : Undock, Title = (string)attachButton.ToolTip, Run = () => dock.ToggleAttach(this) },
+        };
+        if (Edge is null)
+            actions.Add(new() { Glyph = '', Title = (string)topButton.ToolTip, Note = OnTop ? Tr("켜짐", "On") : Tr("꺼짐", "Off"), Run = () => SetOnTop(!OnTop) });
+        actions.Add(new() { Title = "" });
+        actions.Add(new() { Glyph = G.Delete, Title = Tr("지우기", "Delete"), Note = Tr("휴지통으로", "To Recycle Bin"), Danger = true, Run = notes.DeleteOpen });
+        return actions;
+    }
+
+    private void WindowKeys()
+    {
+        bool inMenu = Tool is NotesTool { State: not null };
+        attachButton.Visibility = inMenu ? Visibility.Collapsed : Visibility.Visible;
+        topButton.Visibility = !inMenu && Edge is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private Win32.POINT grab; // where the mouse holds the window, from its top-left corner, while it is dragged
@@ -148,7 +225,7 @@ internal sealed class ToolWindow : Window
         if (edge != "free") Spot = null;
         ((TextBlock)attachButton.Child).Text = (edge is null ? DockOn : Undock).ToString();
         attachButton.ToolTip = edge is null ? Tr("런처에 붙이기", "Attach to launcher") : Tr("런처에서 떼기", "Detach from launcher");
-        topButton.Visibility = edge is null ? Visibility.Visible : Visibility.Collapsed;
+        WindowKeys();
         Paint();
     }
 
@@ -162,8 +239,10 @@ internal sealed class ToolWindow : Window
 
     private void Paint()
     {
-        GlassFrame.Paint(this, frame);
-        ((TextBlock)topButton.Child).Foreground = OnTop ? Theme.P.Accent : Theme.P.TextDim;
+        if (Tool is IWholeTool whole) GlassFrame.PaintWhole(this, whole.Look);
+        else GlassFrame.Paint(this, frame);
+        if (topButton is GlyphKey key) key.Lit = OnTop;
+        else ((TextBlock)topButton.Child).Foreground = OnTop ? Theme.P.Accent : Theme.P.TextDim;
     }
 
     /// The window's place on the screen, in physical pixels.

@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -21,12 +20,17 @@ using Bloom.Search;
 namespace Bloom.Ui.Board;
 
 /// The work card (작업 카드) beside the selection (BoardWorkCardFloat holds it): with one card, what every card has
-/// (압정, 복제, 순서, 삭제) and the controls of its kind; with several, only what they share. Every change goes out as
+/// (고정, 복제, 순서, 삭제) and the controls of its kind; with several, only what they share. Every change goes out as
 /// ops through BoardUiState, a drag or a run of typing as one undo step. The colour token's controls are in
 /// BoardWorkCardView.Color.cs.
 internal sealed partial class BoardWorkCardView : Border, IDisposable
 {
-    private const double LabelWidth = 62;
+    /// What a row's slider (LevelSlider) leaves of the card's width.
+    private const double LabelWidth = 76;
+
+    /// The words of rows and notes.
+    private const double WordSize = 12.5;
+
     private const int TextCommitMs = 350;
     private const int FlashMs = 2600;
     private const int MaxFontRows = 60;
@@ -35,6 +39,8 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
     private static IReadOnlyList<string>? fontFamilies;
 
     private readonly BoardUiState state;
+    private readonly IBoardImageProvider pictures;
+    private readonly PickerMenu fontMenu = new(BoardPanelKit.ContentWidth);
     private readonly StackPanel body = new() { Margin = new Thickness(BoardPanelKit.Inset, 14, BoardPanelKit.Inset, 20) };
     private readonly ScrollViewer scroll;
     private readonly TextBlock flash;
@@ -42,14 +48,16 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
     private readonly List<Action> flushers = new();
     private BoardCanvasColors colors = BoardCanvasColors.FromTheme();
     private Action? refreshLive;
-    private Popup? fontPopup;
+    private Action? nameHead; // the card's name at the head, as it is now
+    private SmoothBorder? deleteButton;
     private string? shownId;
     private bool active, stale = true, applying, converting, disposed;
 
-    public BoardWorkCardView(BoardUiState state)
+    public BoardWorkCardView(BoardUiState state, IBoardImageProvider pictures)
     {
         ArgumentNullException.ThrowIfNull(state);
         this.state = state;
+        this.pictures = pictures;
         scroll = new ScrollViewer
         {
             Content = body,
@@ -58,7 +66,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             Template = Launcher.ThinScroll(),
             Focusable = false,
         };
-        flash = BoardPanelKit.Wrapped("", 12, Theme.P.TextDim);
+        flash = BoardPanelKit.Wrapped("", WordSize, Theme.P.TextDim);
         flash.Margin = new Thickness(BoardPanelKit.Inset, 8, BoardPanelKit.Inset, 10);
         flash.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(flash, AutomationLiveSetting.Polite);
@@ -109,9 +117,16 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         LostMouseCapture -= OnCaptureLeft;
         flashTimer.Stop();
         flashTimer.Tick -= OnFlashTick;
-        if (fontPopup is not null) fontPopup.IsOpen = false;
+        fontMenu.Close();
         flushers.Clear();
-        refreshLive = null;
+        refreshLive = nameHead = null;
+    }
+
+    /// ↑↓ Enter Esc go to the list of fonts while it is open.
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (fontMenu.IsOpen && e.Key is Key.Up or Key.Down or Key.Enter or Key.Escape or Key.Tab) e.Handled = fontMenu.HandleKey(e.Key);
     }
 
     // ── following the board ─────────────────────────────────────────────────────────────────────
@@ -139,9 +154,10 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             stale = true;
             return;
         }
-        if (shownId is not null && state.FindLiveItem(shownId) is not null && (IsKeyboardFocusWithin || IsMouseCaptureWithin))
+        if (shownId is not null && state.FindLiveItem(shownId) is { } live && (IsKeyboardFocusWithin || IsMouseCaptureWithin))
         {
             stale = true;
+            if (deleteButton is not null) BoardPanelKit.SetEnabled(deleteButton, !live.Locked);
             refreshLive?.Invoke();
             return;
         }
@@ -173,7 +189,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
     {
         if (disposed) return;
         flash.Text = Hangul.KeepAll(text);
-        flash.Foreground = problem ? Theme.P.Danger : Theme.P.TextDim;
+        flash.Foreground = problem ? Theme.P.Text : Theme.P.TextDim;
         flash.Visibility = Visibility.Visible;
         flashTimer.Stop();
         flashTimer.Start();
@@ -184,7 +200,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
     // ── changing the board ──────────────────────────────────────────────────────────────────────
 
     /// Typing not yet sent (each text box waits TextCommitMs after the last key) goes out now.
-    private void Flush()
+    internal void Flush()
     {
         if (flushers.Count == 0) return;
         foreach (var flush in flushers.ToArray()) flush();
@@ -204,7 +220,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         catch (Exception e) when (e is ObjectDisposedException or KeyNotFoundException or IOException or UnauthorizedAccessException)
         {
             Log.Error("board work card", e);
-            Flash(Tr("변경 내용을 저장하지 못했습니다. 다시 시도가 필요합니다.", "Could not save the change. Please try again."), true);
+            Flash(Tr("변경 내용을 저장하지 못했습니다. 다시 시도하세요.", "Could not save the change. Please try again."), true);
             return false;
         }
         finally
@@ -224,8 +240,9 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
     /// parts that show values follow.
     private void ApplyLive(string itemId, IReadOnlyList<BoardOp> ops)
     {
-        if (state.FindLiveItem(itemId) is null) return;
-        if (Commit(ops)) refreshLive?.Invoke();
+        if (state.FindLiveItem(itemId) is null || !Commit(ops)) return;
+        nameHead?.Invoke();
+        refreshLive?.Invoke();
     }
 
     private BoardOpFactory Ops => state.Session.Ops;
@@ -238,11 +255,16 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
     {
         if (disposed) return;
         Flush();
+        KeptFocus.Through(body, Build);
+    }
+
+    private void Build()
+    {
         flushers.Clear();
         stale = false;
-        refreshLive = null;
-        if (fontPopup is not null) fontPopup.IsOpen = false;
-        fontPopup = null;
+        refreshLive = nameHead = null;
+        deleteButton = null;
+        fontMenu.Close();
         body.Children.Clear();
 
         var selected = new List<BoardItem>();
@@ -308,14 +330,14 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
 
     private void Header(BoardItem item)
     {
-        var tile = new SmoothBorder { Width = 36, Height = 36, CornerRadius = Radii.Row(9), VerticalAlignment = VerticalAlignment.Top };
+        var tile = new SmoothBorder { Width = 36, Height = 36, CornerRadius = Radii.Row, VerticalAlignment = VerticalAlignment.Top };
         switch (item.Kind)
         {
             case BoardItemKind.ColorToken:
                 tile.Background = BoardPanelKit.Frozen(SeedOf(item.ColorToken ?? new BoardColorToken()));
                 break;
             case BoardItemKind.Sticky:
-                tile.Background = BoardPanelKit.Frozen(StickyTint(item.Sticky?.ColorSlot ?? StickyColor.Amber));
+                tile.Background = BoardPanelKit.Frozen(BoardInks.Tint(item.Sticky?.ColorSlot ?? StickyColor.Amber));
                 break;
             case BoardItemKind.AiTask:
                 tile.Background = Theme.P.Tile;
@@ -323,19 +345,27 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
                 break;
             default:
                 tile.Background = Theme.P.Tile;
-                tile.Child = Theme.Glyph(KindGlyph(item.Kind), 15, Theme.P.TileFg);
+                tile.Child = Theme.Glyph(BoardCardGlyph.Of(item.Kind), 15, Theme.P.TileFg);
                 break;
         }
 
-        string kind = BoardPanelKit.KindLabel(item.Kind);
-        string? frame = item.FrameId is { } frameId ? state.Doc.Frames.FirstOrDefault(f => f.Id == frameId)?.Title : null;
-        string sub = string.IsNullOrWhiteSpace(frame) ? kind : kind + " · " + frame.Trim();
-        var title = Theme.T(BoardPanelKit.CardLabel(item), 14, Theme.P.Text, Theme.Semi);
-        var under = Theme.T(sub, 11.5, Theme.P.TextDim, Theme.Regular);
+        var title = Theme.T("", 14, Theme.P.Text, Theme.Semi);
+        var under = Theme.T("", WordSize, Theme.P.TextDim, Theme.Regular);
         under.Margin = new Thickness(0, 2, 0, 0);
         var words = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(title);
         words.Children.Add(under);
+        nameHead = () =>
+        {
+            if (state.FindLiveItem(item.Id) is not { } now) return;
+            // a card with no words of its own is called by its kind already
+            string kind = BoardPanelKit.KindLabel(now.Kind), name = BoardOutlineLine.Card(now).Title;
+            string? frame = now.FrameId is { } frameId ? state.Doc.Frames.Find(f => f.Id == frameId)?.Title : null;
+            title.Text = name;
+            under.Text = string.Join(", ", new[] { name == kind ? null : kind, frame?.Trim() }.Where(w => !string.IsNullOrEmpty(w)));
+            under.Visibility = under.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        nameHead();
 
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -346,22 +376,12 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         Add(row);
     }
 
-    private static char KindGlyph(BoardItemKind kind) => kind switch
-    {
-        BoardItemKind.Image => G.Camera,
-        BoardItemKind.Compare => G.Tab,
-        BoardItemKind.Typo => G.Keyboard,
-        BoardItemKind.FilePin => G.Attach,
-        BoardItemKind.Ui => G.Sliders,
-        _ => G.Document,
-    };
-
-    /// What every card has: 압정, 복제, the order, 삭제. For several cards at once too.
+    /// What every card has: 고정, 복제, the order, 삭제. For several cards at once too.
     private void CommonRow(IReadOnlyList<BoardItem> targets)
     {
         bool locked = targets.All(t => t.Locked);
-        var pin = BoardPanelKit.ToggleChip(Tr("압정", "Pin"), locked, () => SetLocked(targets, !locked), G.Pin);
-        pin.ToolTip = locked ? Tr("압정 빼기", "Unpin") : Tr("압정으로 고정", "Pin in place");
+        var pin = BoardPanelKit.ToggleChip(Tr("고정", "Pin"), locked, () => SetLocked(targets, !locked), G.Pin);
+        if (locked) pin.ToolTip = Tr("고정 해제", "Unpin");
         pin.HorizontalAlignment = HorizontalAlignment.Left;
 
         var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -370,7 +390,9 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             tools.Children.Add(BoardPanelKit.IconButton(G.Copy, Tr("복제", "Duplicate"), () => Duplicate(targets)));
         tools.Children.Add(BoardPanelKit.IconButton(G.Up, Tr("맨 앞으로", "Bring to front"), () => Reorder(targets, front: true)));
         tools.Children.Add(BoardPanelKit.IconButton(G.Down, Tr("맨 뒤로", "Send to back"), () => Reorder(targets, front: false)));
-        tools.Children.Add(BoardPanelKit.IconButton(G.Delete, Tr("삭제", "Delete"), () => Delete(targets), ink: Theme.P.Danger));
+        deleteButton = BoardPanelKit.IconButton(G.Delete, Tr("삭제", "Delete"), () => Delete(targets), ink: Theme.P.Danger);
+        BoardPanelKit.SetEnabled(deleteButton, !locked);
+        tools.Children.Add(deleteButton);
 
         var both = new Grid { Margin = new Thickness(0, 12, 0, 0) };
         both.Children.Add(pin);
@@ -419,10 +441,9 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
 
     private void Delete(IReadOnlyList<BoardItem> targets)
     {
-        string batch = BoardOpFactory.NewBatchId();
-        var ops = targets.Select(t => Ops.DeleteItem(t.Id, batch)).ToList();
-        ops.AddRange(BoardDeletes.EmptiedFrames(state.Doc, Ops, targets.Select(t => t.Id).ToHashSet(StringComparer.Ordinal), batch));
-        Apply(ops);
+        Flush();
+        var ops = BoardDeletes.Cards(state.Doc, Ops, targets.Select(t => t.Id), BoardOpFactory.NewBatchId());
+        if (Commit(ops)) state.ClearSelection();
     }
 
     // ── several selected ────────────────────────────────────────────────────────────────────────
@@ -431,11 +452,17 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
     {
         Add(Theme.T(Tr($"카드 {selected.Count}개 선택", $"{selected.Count} cards selected"), 14, Theme.P.Text, Theme.Semi));
         var kinds = selected.GroupBy(i => i.Kind).Select(g => BoardPanelKit.KindLabel(g.Key) + " " + g.Count().ToString(CultureInfo.CurrentCulture));
-        var under = BoardPanelKit.Wrapped(string.Join(" · ", kinds), 11.5, Theme.P.TextDim);
+        var under = BoardPanelKit.Wrapped(string.Join(", ", kinds), WordSize, Theme.P.TextDim);
         under.Margin = new Thickness(0, 3, 0, 0);
         Add(under);
         CommonRow(selected);
-        var hint = BoardPanelKit.Wrapped(Tr("카드 하나를 선택하면 종류에 맞는 설정이 표시됩니다.", "Select a single card to see the settings of its kind."), 12, Theme.P.TextDim, keepWords: true);
+        if (BoardCompares.Chosen(state) is (var a, var b))
+        {
+            var combine = BoardPanelKit.TextButton(Tr("비교 카드로 합치기", "Combine into a compare card"), () => BoardCompares.Combine(state, a, b), BoardCardGlyph.Of(BoardItemKind.Compare));
+            combine.Margin = new Thickness(0, 14, 0, 0);
+            Add(combine);
+        }
+        var hint = BoardPanelKit.Wrapped(Tr("카드 하나를 선택하면 종류에 맞는 설정이 표시됩니다.", "Select a single card to see the settings of its kind."), WordSize, Theme.P.TextDim, keepWords: true);
         hint.Margin = new Thickness(0, 14, 0, 0);
         Add(hint);
     }
@@ -447,7 +474,9 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(Theme.T(label, 12, Theme.P.TextDim, Theme.Regular));
+        row.Children.Add(Theme.T(label, WordSize, Theme.P.TextDim, Theme.Regular));
+        AutomationProperties.SetName(control, label);
+        if (control is LevelSlider slider) slider.TakeKeyboard();
         control.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(control, 1);
         row.Children.Add(control);
@@ -459,8 +488,8 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(Theme.T(key, 12, Theme.P.TextDim, Theme.Regular));
-        var words = Theme.T(value, 12, Theme.P.Text, Theme.Regular);
+        row.Children.Add(Theme.T(key, WordSize, Theme.P.TextDim, Theme.Regular));
+        var words = Theme.T(value, WordSize, Theme.P.Text, Theme.Regular);
         if (mono) words.FontFamily = Theme.Mono;
         words.HorizontalAlignment = HorizontalAlignment.Right;
         words.Margin = new Thickness(12, 0, 0, 0);
@@ -540,6 +569,11 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         var image = item.Image ?? new BoardImage();
         string id = item.Id;
 
+        Add(BoardPanelKit.Section(Tr("이름", "Name")));
+        var name = BoundText(id, image.Caption ?? "", false, 200, (text, batch) => Ops.SetField(id, "image.caption", text.Trim().Length == 0 ? null : text.Trim(), batch));
+        AutomationProperties.SetName(name, Tr("이름", "Name"));
+        Add(BoardPanelKit.Well(name));
+
         Add(BoardPanelKit.Section(Tr("원본", "Original")));
         Add(KeyValue(Tr("크기", "Size"), image.OriginalWidth > 0 && image.OriginalHeight > 0
             ? $"{image.OriginalWidth} × {image.OriginalHeight} px"
@@ -549,19 +583,11 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
 
         Add(BoardPanelKit.Section(Tr("보기 필터", "View filter"), Tr("원본은 그대로", "The original is kept")));
         var filters = new WrapPanel();
-        foreach (var (filter, label) in new[]
-        {
-            (ImageFilter.Normal, Tr("원본", "Original")),
-            (ImageFilter.ValueL, Tr("명도(L*)", "Value (L*)")),
-            (ImageFilter.FlipH, Tr("좌우 반전", "Flip horizontal")),
-            (ImageFilter.FlipV, Tr("상하 반전", "Flip vertical")),
-            (ImageFilter.Protan, Tr("적록(Protan)", "Red-green (Protan)")),
-            (ImageFilter.Deutan, Tr("녹적(Deutan)", "Green-red (Deutan)")),
-            (ImageFilter.Tritan, Tr("청황(Tritan)", "Blue-yellow (Tritan)")),
-        })
+        foreach (var (filter, label, tip) in BoardImageFilters.All())
         {
             var picked = filter;
             var chip = BoardPanelKit.ToggleChip(label, image.Filter == filter, () => Apply([Ops.SetField(id, "image.filter", picked, BoardOpFactory.NewBatchId())]));
+            if (tip != label) chip.ToolTip = tip;
             chip.Margin = new Thickness(0, 0, 6, 6);
             filters.Children.Add(chip);
         }
@@ -571,15 +597,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         if (palette.Count > 0)
         {
             Add(BoardPanelKit.Section(Tr("추출 팔레트", "Extracted palette"), Tr("눌러서 HEX 복사", "Click to copy HEX")));
-            var swatches = new WrapPanel();
-            foreach (Color color in palette)
-            {
-                string hex = ColorBook.Hex(color);
-                var swatch = SwatchButton(color, hex, () => CopyText(hex, Tr($"{hex} 복사 완료", $"{hex} copied")));
-                swatch.Margin = new Thickness(0, 0, 6, 6);
-                swatches.Children.Add(swatch);
-            }
-            Add(swatches);
+            Add(Swatches(palette));
             var make = BoardPanelKit.TextButton(Tr("컬러 토큰 카드 만들기", "Make a color token card"), () => TokenFromPalette(item, palette), G.Palette);
             make.Margin = new Thickness(0, 4, 0, 0);
             Add(make);
@@ -592,62 +610,49 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         }
     }
 
+    /// Colours with their codes; pressing one copies its code.
+    private WrapPanel Swatches(IEnumerable<Color> colours)
+    {
+        const double Gap = 6;
+        var wrap = new WrapPanel { Margin = new Thickness(0, 0, -Gap, 0) }; // the last one's gap is not the row's: three fit
+        foreach (Color color in colours)
+        {
+            string hex = ColorBook.Hex(color);
+            var swatch = SwatchButton(color, hex, () => CopyText(hex, Tr($"{hex} 복사 완료", $"{hex} copied")));
+            swatch.Margin = new Thickness(0, 0, Gap, Gap);
+            wrap.Children.Add(swatch);
+        }
+        return wrap;
+    }
+
     /// A colour and its code, as a button.
     private static SmoothBorder SwatchButton(Color color, string hex, Action click)
     {
         var dot = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Background = BoardPanelKit.Frozen(color), Margin = new Thickness(0, 0, 6, 0) };
-        var code = Theme.T(hex, 11, Theme.P.Text, Theme.Regular, false);
+        var code = Theme.T(hex, 12, Theme.P.Text, Theme.Regular, false);
         code.FontFamily = Theme.Mono;
         var both = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         both.Children.Add(dot);
         both.Children.Add(code);
-        var b = new SmoothBorder
-        {
-            Child = both,
-            Height = 26,
-            Padding = new Thickness(7, 0, 9, 0),
-            CornerRadius = Radii.Control(7, 26),
-            Background = Theme.P.Well,
-            Cursor = Cursors.Hand,
-            ToolTip = Tr($"{hex} 복사", $"Copy {hex}"),
-        };
+        var b = BoardPanelKit.Chip(both, click);
+        b.Padding = new Thickness(7, 0, 9, 0);
+        b.ToolTip = Tr($"{hex} 복사", $"Copy {hex}");
         AutomationProperties.SetName(b, Tr($"{hex} 복사", $"Copy {hex}"));
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
         return b;
     }
 
     /// A source link as a chip: the site's name, the whole address in its tooltip; a click opens it in the browser.
     private static SmoothBorder LinkChip(Uri link)
     {
-        var icon = Theme.Glyph(G.Link, 11, Theme.P.AccentText);
+        var icon = Theme.Glyph(G.Link, 12, Theme.P.TextDim);
         icon.Margin = new Thickness(0, 0, 6, 0);
-        var host = Theme.T(link.Host, 11.5, Theme.P.AccentText, Theme.Medium);
-        host.TextDecorations = TextDecorations.Underline;
         var both = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         both.Children.Add(icon);
-        both.Children.Add(host);
-        var chip = new SmoothBorder
-        {
-            Child = both,
-            Height = 26,
-            MaxWidth = BoardPanelKit.ContentWidth,
-            Padding = new Thickness(9, 0, 10, 0),
-            CornerRadius = Radii.Control(7, 26),
-            Background = Theme.P.AccentSoft,
-            Cursor = Cursors.Hand,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            ToolTip = link.AbsoluteUri,
-        };
+        both.Children.Add(Theme.T(link.Host, WordSize, Theme.P.Text, Theme.Regular));
+        var chip = BoardPanelKit.Chip(both, () => BoardPanelKit.OpenLink(link));
+        chip.MaxWidth = BoardPanelKit.ContentWidth;
+        chip.ToolTip = link.AbsoluteUri;
         AutomationProperties.SetName(chip, Tr($"출처 열기 ({link.Host})", $"Open source: {link.Host}"));
-        chip.MouseLeftButtonUp += (_, e) =>
-        {
-            BoardPanelKit.OpenLink(link);
-            e.Handled = true;
-        };
         return chip;
     }
 
@@ -676,31 +681,62 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         const string SplitKey = "split", DiffKey = "diff";
         var compare = item.Compare ?? new BoardCompare();
         string id = item.Id;
+        BoardCompare Now() => state.FindLiveItem(id)?.Compare ?? compare;
+
+        Add(BoardPanelKit.Section(Tr("이미지", "Image")));
+        var first = PicturePlace(id, 'A', () => (Now().AssetHashA, Now().ExtensionA));
+        var second = PicturePlace(id, 'B', () => (Now().AssetHashB, Now().ExtensionB));
+        var swap = BoardPanelKit.IconButton(G.Sync, Tr("A와 B 바꾸기", "Swap A and B"), () =>
+        {
+            string batch = BoardOpFactory.NewBatchId();
+            var now = Now();
+            Apply(
+            [
+                Ops.SetField(id, "compare.assetHashA", now.AssetHashB, batch),
+                Ops.SetField(id, "compare.extensionA", now.ExtensionB, batch),
+                Ops.SetField(id, "compare.assetHashB", now.AssetHashA, batch),
+                Ops.SetField(id, "compare.extensionB", now.ExtensionA, batch),
+            ]);
+        });
+        swap.Margin = new Thickness(6, 0, 6, 0);
+        var places = new StackPanel { Orientation = Orientation.Horizontal };
+        places.Children.Add(first);
+        places.Children.Add(swap);
+        places.Children.Add(second);
+        Add(places);
+        refreshLive = () =>
+        {
+            first.Refresh();
+            second.Refresh();
+        };
 
         Add(BoardPanelKit.Section(Tr("보기 방식", "View")));
-        var mode = new Segmented(new (string value, string label)[] { (SplitKey, Tr("스플릿", "Split")), (DiffKey, Tr("디프", "Diff")) }, compare.Mode == CompareMode.Diff ? DiffKey : SplitKey);
+        var mode = new Segmented(new (string value, string label)[] { (SplitKey, Tr("나란히", "Side by side")), (DiffKey, Tr("차이", "Difference")) }, compare.Mode == CompareMode.Diff ? DiffKey : SplitKey);
         mode.Fill();
         mode.Picked += key => Apply([Ops.SetField(id, "compare.mode", key == DiffKey ? CompareMode.Diff : CompareMode.Split, BoardOpFactory.NewBatchId())]);
         Add(mode);
 
+        if (compare.Mode == CompareMode.Diff) return; // there is no line to move
         Add(BoardPanelKit.Section(Tr("분할 위치", "Split position")));
         int percent = (int)Math.Round(Math.Clamp(compare.SplitRatio, 0, 1) * 100);
         var ratio = BoundSlider(id, percent, 0, 100, v => v.ToString(CultureInfo.CurrentCulture) + "%", (v, batch) => Ops.SetField(id, "compare.splitRatio", v / 100.0, batch));
         Add(Labeled(Tr("A 쪽", "A side"), ratio));
+    }
 
-        var swap = BoardPanelKit.TextButton(Tr("A와 B 바꾸기", "Swap A and B"), () =>
+    /// One of a 비교 card's two places; `now` tells which picture is in it.
+    private BoardPicturePlace PicturePlace(string id, char side, Func<(string Hash, string Extension)> now)
+    {
+        void Put(BoardPaste.Content content) => BoardCompares.Put(state, id, side, content);
+        void Pick()
         {
-            string batch = BoardOpFactory.NewBatchId();
-            Apply(
-            [
-                Ops.SetField(id, "compare.assetHashA", compare.AssetHashB, batch),
-                Ops.SetField(id, "compare.extensionA", compare.ExtensionB, batch),
-                Ops.SetField(id, "compare.assetHashB", compare.AssetHashA, batch),
-                Ops.SetField(id, "compare.extensionB", compare.ExtensionA, batch),
-            ]);
-        }, G.Sync);
-        swap.Margin = new Thickness(0, 8, 0, 0);
-        Add(swap);
+            if (BoardCardMaker.AskPictures(several: false) is { Count: > 0 } files) Put(new BoardPaste.Content(null, files, null));
+        }
+        ImageSource? Find(int width, Action decoded)
+        {
+            var (hash, extension) = now();
+            return hash.Length > 0 ? pictures.GetImage(state.BoardDir, hash, extension, width, decoded) : null;
+        }
+        return new BoardPicturePlace(side, Pick, Put, Find);
     }
 
     // ── 글꼴 견본 ───────────────────────────────────────────────────────────────────────────────
@@ -737,11 +773,11 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             (v, batch) => Ops.SetField(id, "typo.fontSize", (double)v, batch))));
         Add(Labeled(Tr("줄 높이", "Line height"), BoundSlider(id, (int)Math.Round(typo.LineHeight * 100), 60, 300, v => (v / 100.0).ToString("0.00", CultureInfo.CurrentCulture),
             (v, batch) => Ops.SetField(id, "typo.lineHeight", v / 100.0, batch))));
-        Add(Labeled(Tr("자간", "Letter spacing"), BoundSlider(id, (int)Math.Round(typo.LetterSpacing), -20, 60, v => v.ToString(CultureInfo.CurrentCulture) + "px",
+        Add(Labeled(Tr("자간", "Tracking"), BoundSlider(id, (int)Math.Round(typo.LetterSpacing), -20, 60, v => v.ToString(CultureInfo.CurrentCulture) + "px",
             (v, batch) => Ops.SetField(id, "typo.letterSpacing", (double)v, batch))));
 
         Add(BoardPanelKit.Section(Tr("빠진 글자 검사", "Missing glyphs")));
-        var note = BoardPanelKit.Wrapped("", 12, Theme.P.TextDim);
+        var note = BoardPanelKit.Wrapped("", WordSize, Theme.P.TextDim);
         Add(note);
         void Check()
         {
@@ -754,12 +790,13 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         Check();
     }
 
-    /// The installed fonts under the family field, narrowed to what is typed in it.
+    /// The installed fonts under the family field, narrowed to what is typed in it. The field has the keyboard meanwhile,
+    /// and the list takes its arrows and Enter from it.
     private void OpenFontList(TextBox family, FrameworkElement under)
     {
-        if (fontPopup is { IsOpen: true })
+        if (fontMenu.IsOpen)
         {
-            fontPopup.IsOpen = false;
+            fontMenu.Close();
             return;
         }
         fontFamilies ??= TypoInspect.ListSystemFontFamilies();
@@ -767,52 +804,12 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         var matches = fontFamilies.Where(f => typed.Length == 0 || f.Contains(typed, StringComparison.OrdinalIgnoreCase)).Take(MaxFontRows).ToList();
         // a whole name typed in matches itself alone: the list then shows every font
         if (matches.Count <= 1) matches = fontFamilies.Take(MaxFontRows).ToList();
-
-        var list = new StackPanel { Margin = new Thickness(4) };
-        var popup = new Popup { PlacementTarget = under, Placement = PlacementMode.Bottom, VerticalOffset = 4, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.None };
-        foreach (string name in matches)
+        Keyboard.Focus(family);
+        fontMenu.Open([.. matches.Select(name => new PickerItem(name, Checked: string.Equals(name, typed, StringComparison.OrdinalIgnoreCase), Run: () =>
         {
-            string picked = name;
-            var row = new SmoothBorder
-            {
-                Child = Theme.T(name, 12.5, Theme.P.Text, Theme.Regular),
-                Padding = new Thickness(9, 5, 9, 6),
-                CornerRadius = Radii.Row(6),
-                Background = Brushes.Transparent,
-                Cursor = Cursors.Hand,
-            };
-            AutomationProperties.SetName(row, name);
-            row.MouseEnter += (_, _) => row.Background = Theme.P.Hover;
-            row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
-            row.MouseLeftButtonUp += (_, e) =>
-            {
-                popup.IsOpen = false;
-                family.Text = picked;
-                Flush();
-                e.Handled = true;
-            };
-            list.Children.Add(row);
-        }
-        var listScroll = new ScrollViewer
-        {
-            Content = list,
-            MaxHeight = 260,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Template = Launcher.ThinScroll(),
-            Focusable = false,
-        };
-        popup.Child = new SmoothBorder
-        {
-            Child = listScroll,
-            Width = Math.Max(180, under.ActualWidth),
-            Background = UiStyle.Dew ? Theme.P.Dew.Menu : BoardPanelKit.Frozen(ColorPair.Over(Theme.P.Popup.Color, Theme.P.Solid.Color)),
-            BorderBrush = Theme.P.PopupLine,
-            BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Menu(8),
-        };
-        fontPopup = popup;
-        popup.IsOpen = true;
+            family.Text = name;
+            Flush();
+        }))], under, above: false);
     }
 
     /// Which characters of the sample the card's font cannot draw, as a line and its colour.
@@ -831,7 +828,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
                 return (Tr("이 PC에 설치되지 않은 글꼴입니다. 다른 글꼴로 대신 표시됩니다.", "This font is not installed on this PC. Another font is shown in its place."), warn);
         }
         if (LoadFace(typo, boardFont, family) is not { } face)
-            return (Tr("글꼴을 읽지 못했습니다. 글꼴 파일 확인이 필요합니다.", "Could not read the font. Please check the font file."), warn);
+            return (Tr("글꼴을 읽지 못했습니다. 글꼴 파일을 확인하세요.", "Could not read the font. Please check the font file."), warn);
         var missing = TypoInspect.MissingCharacters(face, sample);
         if (missing.Count == 0) return (Tr("빠진 글자 없음", "No missing glyphs"), ok);
         string shown = string.Join(" ", missing.Take(MaxMissingShown).Select(r => r.ToString())) + (missing.Count > MaxMissingShown ? " …" : "");
@@ -885,13 +882,13 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
 
         Add(BoardPanelKit.Section(Tr("보관", "Storage")));
         var badge = embedded
-            ? BoardPanelKit.Pill(Tr("보드에 내장", "Kept in the board"), Theme.P.AccentText, Theme.P.AccentSoft)
-            : BoardPanelKit.Pill(Tr("로컬 전용", "This PC only"), Theme.P.TextDim, Theme.P.Well);
+            ? BoardPanelKit.Pill(Tr("보드에 내장", "Kept in the board"), Theme.P.Text, Theme.P.Btn)
+            : BoardPanelKit.Pill(Tr("로컬 전용", "This PC only"), Theme.P.TextDim, Theme.P.Btn);
         Add(badge);
         var about = BoardPanelKit.Wrapped(embedded
             ? Tr("파일이 보드 안에 복사되어 있어 공유한 사람도 내려받을 수 있습니다.", "The file is copied into the board, so people it is shared with can download it.")
-            : Tr("파일은 이 PC의 원래 위치에만 있고 보드에는 위치만 기록됩니다.", "The file stays where it is on this PC; the board only keeps its location."),
-            12, Theme.P.TextDim, keepWords: true);
+            : Tr("파일은 이 PC의 원래 위치에 남고 보드에는 위치만 기록됩니다.", "The file stays where it is on this PC, and the board only keeps its location."),
+            WordSize, Theme.P.TextDim, keepWords: true);
         about.Margin = new Thickness(0, 8, 0, 0);
         Add(about);
 
@@ -937,12 +934,12 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         }
         catch (FileNotFoundException)
         {
-            Flash(Tr("원본 파일을 찾을 수 없습니다. 파일 위치 확인이 필요합니다.", "The original file was not found. Please check where it is."), true);
+            Flash(Tr("원본 파일을 찾을 수 없습니다. 파일 위치를 확인하세요.", "The original file was not found. Please check where it is."), true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             Log.Error("board file pin", e);
-            Flash(Tr("파일 보관 방식을 바꾸지 못했습니다. 다시 시도가 필요합니다.", "Could not change how the file is kept. Please try again."), true);
+            Flash(Tr("파일 보관 방식을 바꾸지 못했습니다. 다시 시도하세요.", "Could not change how the file is kept. Please try again."), true);
         }
         finally
         {
@@ -964,7 +961,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (state.ActiveLeases.TryGetValue(id, out var lease) && lease.IsHeld(nowMs) && lease.ActorId != state.Manager.ActorId)
         {
-            var busy = BoardPanelKit.Pill(Tr($"{lease.Nickname} 님이 편집 중", $"{lease.Nickname} is editing"), BoardPanelKit.Frozen(colors.Warn), Theme.P.Well);
+            var busy = BoardPanelKit.Pill(Tr($"{lease.Nickname} 님이 편집 중", $"{lease.Nickname} is editing"), BoardPanelKit.Frozen(colors.Warn), Theme.P.Btn);
             busy.Margin = new Thickness(0, 8, 0, 0);
             Add(busy);
         }
@@ -980,14 +977,14 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         Add(BoardPanelKit.Section(Tr("연결된 .md 파일", "Linked .md file")));
         if (markdown.LinkedMdPath is not { Length: > 0 } path)
         {
-            Add(BoardPanelKit.Wrapped(Tr("연결된 파일 없음. 내용은 보드에만 저장됩니다.", "No linked file. The text is kept in the board only."), 12, Theme.P.TextDim, keepWords: true));
+            Add(BoardPanelKit.Wrapped(Tr("연결된 파일 없음. 내용은 보드에만 저장됩니다.", "No linked file. The text is kept in the board only."), WordSize, Theme.P.TextDim, keepWords: true));
             return;
         }
         bool there = File.Exists(path);
         Add(KeyValue(Tr("파일", "File"), System.IO.Path.GetFileName(path)));
         var status = there
-            ? BoardPanelKit.Pill(Tr("연결됨", "Linked"), BoardPanelKit.Frozen(colors.Ok), Theme.P.Well)
-            : BoardPanelKit.Pill(Tr("파일을 찾을 수 없음", "File not found"), BoardPanelKit.Frozen(colors.Warn), Theme.P.Well);
+            ? BoardPanelKit.Pill(Tr("연결됨", "Linked"), BoardPanelKit.Frozen(colors.Ok), Theme.P.Btn)
+            : BoardPanelKit.Pill(Tr("파일을 찾을 수 없음", "File not found"), BoardPanelKit.Frozen(colors.Warn), Theme.P.Btn);
         Add(status);
         if (there)
         {
@@ -1001,46 +998,35 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
 
     private void BuildSticky(BoardItem item)
     {
+        const double SlotSide = 32;
         var sticky = item.Sticky ?? new BoardSticky();
         string id = item.Id;
 
         Add(BoardPanelKit.Section(Tr("색", "Color")));
         var slots = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (slot, name) in new[]
-        {
-            (StickyColor.Amber, Tr("앰버", "Amber")),
-            (StickyColor.Rose, Tr("로즈", "Rose")),
-            (StickyColor.Mint, Tr("민트", "Mint")),
-            (StickyColor.Sky, Tr("스카이", "Sky")),
-            (StickyColor.Lavender, Tr("라벤더", "Lavender")),
-            (StickyColor.Neutral, Tr("뉴트럴", "Neutral")),
-        })
+        foreach (var (slot, name) in BoardInks.Stickies())
         {
             var picked = slot;
             bool on = sticky.ColorSlot == slot;
-            var dot = new Ellipse { Width = 20, Height = 20, Fill = BoardPanelKit.Frozen(StickyTint(slot)) };
-            var ring = new Border
-            {
-                Width = 30,
-                Height = 30,
-                CornerRadius = new CornerRadius(15),
-                BorderThickness = new Thickness(2),
-                BorderBrush = on ? Theme.P.Accent : Brushes.Transparent,
-                Background = Brushes.Transparent,
-                Margin = new Thickness(0, 0, 6, 0),
-                Cursor = Cursors.Hand,
-                Child = dot,
-                ToolTip = name,
-            };
-            AutomationProperties.SetName(ring, name);
-            AutomationProperties.SetItemStatus(ring, on ? Tr("선택됨", "Selected") : "");
-            ring.MouseLeftButtonUp += (_, e) =>
+            var cell = new InvokeBorder(() =>
             {
                 state.ActiveStickyColor = picked;
                 Apply([Ops.SetField(id, "sticky.colorSlot", picked, BoardOpFactory.NewBatchId())]);
-                e.Handled = true;
+            })
+            {
+                Width = SlotSide,
+                Height = SlotSide,
+                Role = () => Radii.Row,
+                Margin = new Thickness(0, 0, 4, 0),
+                Child = BoardColourDot.Of(BoardPanelKit.Frozen(BoardInks.Tint(slot)), on),
+                ToolTip = name,
+                IsOn = () => on,
             };
-            slots.Children.Add(ring);
+            AutomationProperties.SetName(cell, name);
+            AutomationProperties.SetItemStatus(cell, on ? Tr("선택됨", "Selected") : "");
+            cell.TakePointer(plane: true);
+            cell.TakeKeyboard();
+            slots.Children.Add(cell);
         }
         Add(slots);
 
@@ -1052,38 +1038,11 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         Add(BoardPanelKit.Well(text, multiline: true));
     }
 
-    /// The six sticky slots as swatches: the colours the tool pill's sticky picker shows for them (BoardToolPill), so
-    /// one slot looks the same in both places. The note itself is drawn in the theme's tones (BoardPaintKit.StickyTones).
-    private static Color StickyTint(StickyColor slot) => slot switch
-    {
-        StickyColor.Amber => Color.FromRgb(0xE8, 0xB9, 0x49),
-        StickyColor.Rose => Color.FromRgb(0xE8, 0x7A, 0x96),
-        StickyColor.Mint => Color.FromRgb(0x49, 0xC5, 0x96),
-        StickyColor.Sky => Color.FromRgb(0x5C, 0xA4, 0xE8),
-        StickyColor.Lavender => Color.FromRgb(0xA7, 0x8B, 0xFA),
-        _ => Color.FromRgb(0x8E, 0x8E, 0x98),
-    };
-
     // ── AI 작업 ─────────────────────────────────────────────────────────────────────────────────
 
     private void BuildAiTask(BoardItem item)
     {
         var task = item.AiTask ?? new BoardAiTask();
-        string label = task.Status switch
-        {
-            AiTaskStatus.Running => Tr("진행 중", "Running"),
-            AiTaskStatus.NeedsApproval => Tr("승인 대기", "Needs approval"),
-            AiTaskStatus.Question => Tr("질문 대기", "Has a question"),
-            AiTaskStatus.Done => Tr("완료", "Done"),
-            _ => Tr("실패", "Failed"),
-        };
-        Brush tone = task.Status switch
-        {
-            AiTaskStatus.Running => Theme.P.AccentText,
-            AiTaskStatus.NeedsApproval or AiTaskStatus.Question => BoardPanelKit.Frozen(colors.Warn),
-            AiTaskStatus.Done => BoardPanelKit.Frozen(colors.Ok),
-            _ => BoardPanelKit.Frozen(colors.Danger),
-        };
         string source = task.SourceKind switch
         {
             AiTaskSource.Lab => Tr("디자인 실험실", "Design lab"),
@@ -1093,11 +1052,10 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
 
         Add(BoardPanelKit.Section(Tr("상태", "Status"), source));
         var statusRow = new StackPanel { Orientation = Orientation.Horizontal };
-        var dot = new Ellipse { Width = 7, Height = 7, Fill = tone, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        var dot = new Ellipse { Width = 6, Height = 6, Fill = BoardPanelKit.Frozen(BoardTaskState.Tint(task.Status, colors)), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
         statusRow.Children.Add(dot);
-        statusRow.Children.Add(Theme.T(label, 12.5, Theme.P.Text, Theme.Medium));
-        var pill = new SmoothBorder { Child = statusRow, Background = Theme.P.Well, CornerRadius = Radii.Control(7), Padding = new Thickness(10, 4, 11, 5), HorizontalAlignment = HorizontalAlignment.Left };
-        Add(pill);
+        statusRow.Children.Add(Theme.T(BoardTaskState.Word(task.Status), 14, Theme.P.Text, Theme.Regular));
+        Add(statusRow);
 
         if (task.Status == AiTaskStatus.Running && state.Manager.Ai.ActiveOn(state.BoardId) is { } run && run.TaskItemId == item.Id)
         {
@@ -1113,7 +1071,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         if (task.SourceKind == AiTaskSource.Lab && task.LabSessionId is { Length: > 0 } sessionId) LabButtons(task, sessionId);
 
         Add(BoardPanelKit.Section(Tr("요약", "Summary")));
-        Add(BoardPanelKit.Wrapped(string.IsNullOrWhiteSpace(task.Summary) ? Tr("요약이 아직 없습니다.", "No summary yet.") : task.Summary, 12.5, Theme.P.TextDim));
+        Add(BoardPanelKit.Wrapped(string.IsNullOrWhiteSpace(task.Summary) ? Tr("요약이 아직 없습니다.", "No summary yet.") : task.Summary, WordSize, Theme.P.TextDim));
 
         CardChips(Tr("만든 카드", "Cards it made"), task.ResultItemIds);
         CardChips(Tr("읽은 카드", "Cards it read"), task.SourceItemIds);
@@ -1127,7 +1085,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         if (lab.CanOpen)
         {
-            var open = BoardPanelKit.TextButton(Tr("실험 열기", "Open experiment"), () => lab.OpenSession(sessionId), G.NewWindow);
+            var open = BoardPanelKit.TextButton(Tr("작업 열기", "Open job"), () => lab.OpenSession(sessionId), G.NewWindow);
             open.Margin = new Thickness(0, 0, 6, 6);
             buttons.Children.Add(open);
         }
@@ -1136,7 +1094,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             var stop = BoardPanelKit.TextButton(Tr("중지", "Stop"), () =>
             {
                 lab.StopSession(sessionId);
-                Flash(Tr("실험을 멈추는 중입니다.", "Stopping the experiment."));
+                Flash(Tr("작업을 멈추는 중입니다.", "Stopping the job."));
             }, G.Stop);
             stop.Margin = new Thickness(0, 0, 6, 6);
             buttons.Children.Add(stop);
@@ -1154,25 +1112,13 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
         foreach (var card in cards)
         {
             string cardId = card.Id;
-            string label = BoardPanelKit.CardLabel(card);
-            var chip = new SmoothBorder
-            {
-                Child = Theme.T(label, 11.5, Theme.P.Text, Theme.Medium),
-                Height = 26,
-                MaxWidth = BoardPanelKit.ContentWidth,
-                Padding = new Thickness(9, 0, 9, 0),
-                CornerRadius = Radii.Control(7, 26),
-                Margin = new Thickness(0, 0, 6, 6),
-                Cursor = Cursors.Hand,
-                ToolTip = BoardPanelKit.KindLabel(card.Kind),
-            };
-            ButtonLook.Apply(chip);
+            string label = BoardOutlineLine.Card(card).Title;
+            var chip = BoardPanelKit.Chip(Theme.Label(label, WordSize, Theme.P.Text, ellipsis: true, inBorder: true), () => state.RequestFocusItem(cardId));
+            chip.MaxWidth = BoardPanelKit.ContentWidth;
+            chip.Padding = new Thickness(10, 0, 10, 0);
+            chip.Margin = new Thickness(0, 0, 6, 6);
+            chip.ToolTip = BoardPanelKit.KindLabel(card.Kind);
             AutomationProperties.SetName(chip, Tr($"{label} 카드로 이동", $"Go to the card {label}"));
-            chip.MouseLeftButtonUp += (_, e) =>
-            {
-                state.RequestFocusItem(cardId);
-                e.Handled = true;
-            };
             wrap.Children.Add(chip);
         }
         Add(wrap);

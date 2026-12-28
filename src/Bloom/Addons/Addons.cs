@@ -31,13 +31,17 @@ internal enum AddonState
     Restart, // 15: explorer must restart before the add-on can load again
     PdbMissing, // 14 with reason pdbMissing: Microsoft hasn't published the PDB, and porting couldn't cover it
     PortCrashed, // 14 with reason portCrashed: explorer crashed while it ran on ported symbols, which are now set aside
+    Standalone, // 16, a service add-on: the same program, installed separately, already runs and holds the devices
     Stopped, // ended some other way, or could not be started
+    Checking, // the settings page is waiting for the host's files
 }
 
 /// The state, while the symbol files download how far along (0-100; -1 when unknown), and a running add-on's note.
 /// Running stays Running with a note, so what waits for a running add-on (the taskbar chat, folders) still works.
 /// PortingHost, with Download only: the host tells a 404 apart, so Download is not Microsoft's missing symbol files.
-internal readonly record struct AddonStatus(AddonState State, int Percent = -1, RunningNote Note = RunningNote.None, bool PortingHost = false);
+/// HostMessage, with Standalone or Stopped of a service add-on only: the host's own line about why it refused or failed.
+internal readonly record struct AddonStatus(AddonState State, int Percent = -1, RunningNote Note = RunningNote.None, bool PortingHost = false,
+    string? HostMessage = null);
 
 /// host-state.json and runtime-state.json as far as Bloom reads them (protocol §1).
 internal sealed class HostState
@@ -46,6 +50,10 @@ internal sealed class HostState
     public string? Version { get; set; }
     public string? Phase { get; set; }
     public string? Reason { get; set; }
+
+    /// A service host: where it listens (http://127.0.0.1:<port>), and a line about why it refused or failed.
+    public string? Address { get; set; }
+    public string? Message { get; set; }
     public HostProgress? Progress { get; set; }
     public bool SafeMode { get; set; }
     public HostLoaded? Loaded { get; set; }
@@ -292,6 +300,8 @@ internal sealed class Addon
     /// The user's values for the schema's settings (null without a schema).
     public AddonValues? Values => values ??= Schema is { } s ? new AddonValues(AddonHub.UserValuesFile(Id), Path.Combine(DataDir, AddonProtocol.ValuesFile), s) : null;
 
+    internal void FlushValues() => values?.Flush();
+
     /// Folder commands to the mod in this add-on's data folder.
     public TaskbarCommands Commands => commands ??= new TaskbarCommands(DataDir);
 
@@ -382,6 +392,18 @@ internal sealed class Addon
         }
     }
 
+    /// The switch's worker may run after a later switch back on. Check under Start's lock so the
+    /// later start either follows this stop or makes it unnecessary. False for a superseded stop.
+    internal bool StopIfOff()
+    {
+        lock (gate)
+        {
+            if (On) return false;
+            Stop();
+            return true;
+        }
+    }
+
     /// Stops the host and waits for it (up to AddonRunner.StopWait: a worker thread). Also one this Bloom didn't start.
     public void Stop()
     {
@@ -415,22 +437,60 @@ internal sealed class Addon
         }
     }
 
-    public AddonStatus Status()
+    public AddonStatus Status() => ReadStatus(AddonHub.Offered, On, Manifest);
+
+    /// Settings takes the switch and manifest on its own thread before asking the host on a worker.
+    internal AddonStatus ReadStatus(bool offered, bool on, AddonManifest? manifest)
     {
         if (QaStatus is { } qa) return qa;
         var r = runner;
         HostState? host = null;
         RuntimeState? runtime = null;
         bool alive = false;
-        if (AddonHub.Offered && Manifest is not null && !Broken && On)
+        if (offered && manifest is not null && !Broken && on)
         {
             host = hostState.Read(Path.Combine(DataDir, AddonProtocol.HostStateFile));
-            runtime = runtimeState.Read(Path.Combine(DataDir, AddonProtocol.RuntimeStateFile));
+            // a service host writes no runtime-state.json
+            if (!manifest.IsService) runtime = runtimeState.Read(Path.Combine(DataDir, AddonProtocol.RuntimeStateFile));
             alive = r?.Running == true || (host is { Pid: > 0 } && IsHost(host.Pid));
+            // a service host's file counts while the process it names is the host, or when that host ended on its own
+            // since this run started and the file says why: a file left by an earlier run says nothing
+            if (manifest.IsService && host is { } h && !IsHost(h.Pid) && !(r is not null && EndedSince(h, r.StartedUtc))) host = null;
         }
-        return AddonHub.Decide(new AddonHub.Facts(AddonHub.Offered, Manifest is not null, Broken, On, AddonHub.SkippedByShift, r is not null,
+        return AddonHub.Decide(new AddonHub.Facts(offered, manifest is not null, Broken, on, AddonHub.SkippedByShift, r is not null,
             alive, r?.Waiting == true, r?.LastExit, r?.GaveUp == true || problem, host, runtime,
-            Manifest?.Files.ContainsKey(AddonProtocol.PortSources) == true));
+            manifest?.Files.ContainsKey(AddonProtocol.PortSources) == true, manifest?.IsService == true));
+    }
+
+    /// A service add-on's host-state.json while its host runs: phase, address, reason and message; null for any other
+    /// add-on, or when no live host wrote it. It reads this copy's own data folder and does not need the add-on to be on
+    /// or Offered, so a dev or QA copy can connect to a host started by hand with --bloom-local. Without a manifest (a
+    /// copy that has not downloaded the add-on) any live process with the written id counts.
+    public (string Phase, string? Address, string? Reason, string? Message)? ServiceState()
+    {
+        if (!(Manifest?.IsService ?? Catalog?.Service ?? false)) return null;
+        if (hostState.Read(Path.Combine(DataDir, AddonProtocol.HostStateFile)) is not { Pid: > 0 } h) return null;
+        if (!(Manifest is not null ? IsHost(h.Pid) : IsLive(h.Pid))) return null;
+        return (h.Phase ?? AddonProtocol.PhaseStarting, h.Address, h.Reason, h.Message);
+    }
+
+    /// A service host's last word: it refused, or stopped on an error, and wrote so after `since` (the runner's start).
+    /// A plain stop (the user turned it off, Bloom let it go) gives no reason and is not one.
+    private bool EndedSince(HostState h, DateTime since) =>
+        (h.Phase == AddonProtocol.PhaseRefused || (h.Phase == AddonProtocol.PhaseStopped && h.Reason == AddonProtocol.ReasonError))
+        && File.GetLastWriteTimeUtc(Path.Combine(DataDir, AddonProtocol.HostStateFile)) >= since;
+
+    private static bool IsLive(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return !p.HasExited;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
     }
 
     /// The process id in host-state.json while that process is this add-on's host.
@@ -448,8 +508,8 @@ internal sealed class Addon
     /// whether it has exited.
     private bool IsHost(int pid)
     {
-        if (Manifest is null) return false;
-        string name = Path.GetFileNameWithoutExtension(Manifest.HostExe);
+        if (Manifest is not { } manifest) return false;
+        string name = Path.GetFileNameWithoutExtension(manifest.HostExe);
         lock (hostGate)
         {
             try
@@ -705,7 +765,7 @@ internal static class AddonHub
         Settings.Save();
         LogonTask.SyncLater();
         Notify();
-        return on ? Task.Run(() => Bring(a, fresh: true)) : Task.Run(a.Stop);
+        return on ? Task.Run(() => Bring(a, fresh: true)) : Task.Run(a.StopIfOff);
     }
 
     /// Starts the add-on. Just switched on (`fresh`) or with nothing to run yet, its latest release is read (and
@@ -759,6 +819,12 @@ internal static class AddonHub
         foreach (var a in all) a.Detach();
     }
 
+    public static void FlushValues()
+    {
+        if (all is null) return;
+        foreach (var a in all) a.FlushValues();
+    }
+
     /// Before the data is deleted (reset, uninstall): every host stopped and waited for, so explorer lets go of the
     /// run copy and the host of its files. Blocks; never on the UI thread.
     public static void StopAll()
@@ -777,16 +843,8 @@ internal static class AddonHub
     /// the mod's defaults). Written only when it differs; the runtime reads it again on each change.
     public static void WriteValues(Addon a)
     {
-        string text = "{}";
-        string user = UserValuesFile(a.Id);
-        try
-        {
-            if (File.Exists(user) && JsonNode.Parse(File.ReadAllText(user)) is JsonObject o) text = ValuesText(o);
-        }
-        catch (Exception e) when (e is JsonException or IOException)
-        {
-            Log.Error("add-on values", e);
-        }
+        if (AddonValues.Read(UserValuesFile(a.Id)) is not { } read) return;
+        string text = ValuesText(read);
         Directory.CreateDirectory(a.DataDir);
         string values = Path.Combine(a.DataDir, AddonProtocol.ValuesFile);
         if (File.Exists(values) && File.ReadAllText(values) == text) return;
@@ -821,7 +879,40 @@ internal static class AddonHub
 
     /// What the status is decided from: the switch, the runner, and the host's and runtime's state files.
     internal readonly record struct Facts(bool Offered, bool Shipped, bool Broken, bool On, bool Skipped, bool Started,
-        bool HostAlive, bool Waiting, int? LastExit, bool Failed, HostState? Host, RuntimeState? Runtime, bool PortingHost = false);
+        bool HostAlive, bool Waiting, int? LastExit, bool Failed, HostState? Host, RuntimeState? Runtime, bool PortingHost = false,
+        bool Service = false);
+
+    /// A service add-on's running state, including the address of its live host:
+    /// (phase, address, reason, message) of its live host, null when it is not a service add-on or has no live host.
+    public static (string Phase, string? Address, string? Reason, string? Message)? ServiceState(string id) =>
+        All.FirstOrDefault(a => a.Id == id)?.ServiceState();
+
+    /// A service add-on has no explorer to wait for: it is Running when its host says so, Starting before that, and
+    /// Standalone when the same program already runs apart from Bloom (exit 16 or the host's own refusal). A Standalone or
+    /// Stopped carries the line the host wrote about why, when its file is one that says so.
+    private static AddonStatus DecideService(in Facts f)
+    {
+        var s = DecideServiceState(f);
+        return s.State is AddonState.Standalone or AddonState.Stopped
+            && f.Host is { Phase: AddonProtocol.PhaseRefused or AddonProtocol.PhaseStopped, Message: { Length: > 0 } message }
+            ? s with { HostMessage = message }
+            : s;
+    }
+
+    private static AddonStatus DecideServiceState(in Facts f)
+    {
+        if (f.LastExit == AddonProtocol.ExitStandalone && !f.HostAlive) return new(AddonState.Standalone);
+        if (f.HostAlive && f.Host is { } h)
+            switch (h.Phase)
+            {
+                case AddonProtocol.PhaseRunning:
+                    return new(AddonState.Running);
+                case AddonProtocol.PhaseRefused:
+                    return new(h.Reason == AddonProtocol.ReasonStandalone ? AddonState.Standalone : AddonState.Stopped);
+            }
+        if (f.HostAlive || f.Waiting) return new(AddonState.Starting);
+        return new(f.Failed || f.Started ? AddonState.Stopped : AddonState.Starting);
+    }
 
     internal static AddonStatus Decide(in Facts f)
     {
@@ -836,6 +927,7 @@ internal static class AddonHub
         if (f.Broken) return new(AddonState.Broken);
         if (!f.On) return new(AddonState.Off);
         if (f.Skipped && !f.Started) return new(AddonState.Skipped);
+        if (f.Service) return DecideService(f);
         // also while a try again waits: after 14 (AddonRunner.DownloadRetry) the page keeps saying why
         if (f.LastExit is { } code && AddonProtocol.IsFinal(code) && !f.HostAlive) return new(FromCode(code, f.Host?.Reason));
         if (f.HostAlive && f.Host is { } h)
@@ -846,6 +938,8 @@ internal static class AddonHub
                 case "symbols":
                     return new(AddonState.Starting, h.Progress is { Total: > 0 } p ? (int)Math.Clamp(p.Done * 100 / p.Total, 0, 100) : -1);
                 case "running":
+                    // its own taskbar is up: nothing is in explorer, so there is no runtime to ask
+                    if (h.Reason == "standIn") return new(AddonState.Running, -1, RunningNote.StandIn);
                     // the runtime's file speaks for the explorer the host loaded into, not for one that came before it
                     return f.Runtime is { State: "running" } r && r.Pid == h.Loaded?.Pid ? new(AddonState.Running, -1, NoteOf(h)) : new(AddonState.Starting);
                 case "failed":

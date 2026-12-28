@@ -21,6 +21,7 @@ internal static class TokenQuery
         now = DateTime.SpecifyKind(now, DateTimeKind.Utc);
         var local = TimeZoneInfo.ConvertTimeFromUtc(now, zone);
         var today = local.Date;
+        var hour = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerHour, DateTimeKind.Utc);
         TokenUnit unit;
         DateTime from; // UTC: what counts starts here
         var starts = new List<DateTime>(); // the bars' starts, UTC
@@ -28,7 +29,6 @@ internal static class TokenQuery
         {
             case TokenPeriod.Day:
                 unit = TokenUnit.Hour;
-                var hour = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerHour, DateTimeKind.Utc);
                 for (int i = 23; i >= 0; i--) starts.Add(hour.AddHours(-i));
                 from = starts[0];
                 break;
@@ -60,11 +60,12 @@ internal static class TokenQuery
                 from = ToUtc(start, zone);
                 break;
         }
-        // UTC: what counts ends here, with the last bar (a time ahead of the clock is left out)
-        var end = period == TokenPeriod.Day ? starts[^1].AddHours(1) : ToUtc(today.AddDays(1), zone);
+        // The index is hourly. No period includes hours ahead of the clock, even within today.
+        var end = hour.AddHours(1);
 
         var bars = new TokenCounts[starts.Count];
         var barCost = new double[starts.Count];
+        var barSplit = new TokenSplit[starts.Count];
         var prices = new Dictionary<(string Provider, string Model), TokenPrice?>();
         var names = new Dictionary<string, string>(StringComparer.Ordinal); // a model's name without its date tail
         var models = new Dictionary<(string Provider, string Model), ModelSum>();
@@ -83,6 +84,7 @@ internal static class TokenQuery
             int effort = (int)b.Variant.Effort();
             bars[i] += b.Counts;
             barCost[i] += c;
+            barSplit[i] = barSplit[i].With(b.Provider, b.Model, b.Counts.Total);
             sum += b.Counts;
             cost += c;
             if (!models.TryGetValue((b.Provider, name), out var m)) models[(b.Provider, name)] = m = new ModelSum();
@@ -123,7 +125,7 @@ internal static class TokenQuery
         lines.Sort((a, b) => b.Counts.Total != a.Counts.Total ? b.Counts.Total.CompareTo(a.Counts.Total) : string.CompareOrdinal(a.Model, b.Model));
         var barList = new TokenBar[starts.Count];
         for (int i = 0; i < starts.Count; i++)
-            barList[i] = new TokenBar(TimeZoneInfo.ConvertTimeFromUtc(starts[i], zone), bars[i], barCost[i]);
+            barList[i] = new TokenBar(TimeZoneInfo.ConvertTimeFromUtc(starts[i], zone), bars[i], barCost[i]) { ByAi = barSplit[i] };
         var view = new TokenView(period, TimeZoneInfo.ConvertTimeFromUtc(from, zone), local, sum, cost, unpriced, unpricedTokens, lines, unit, barList) { NoSession = none };
         if (sessions is not { Count: > 0 }) return view;
 
@@ -162,12 +164,16 @@ internal static class TokenQuery
 
     private static double Share(TokenCounts part, TokenCounts sum) => sum.Total == 0 ? 0 : (double)part.Total / sum.Total;
 
+    // Storage order is fixed by the index. Display order follows the model picker.
+    private static readonly TokenEffort[] EffortOrder = [TokenEffort.Persistent, TokenEffort.Ultra, TokenEffort.Max, TokenEffort.XHigh,
+        TokenEffort.High, TokenEffort.Medium, TokenEffort.Low, TokenEffort.Minimal, TokenEffort.None, TokenEffort.Unknown];
+
     /// Tokens by effort (indexed by TokenEffort) as a list: the highest effort first, Unknown last, none of 0 tokens.
     private static (TokenEffort Effort, long Tokens)[] Efforts(long[] tokens)
     {
         var list = new List<(TokenEffort, long)>();
-        for (int e = tokens.Length - 1; e >= 0; e--)
-            if (tokens[e] > 0) list.Add(((TokenEffort)e, tokens[e]));
+        foreach (var effort in EffortOrder)
+            if (tokens[(int)effort] > 0) list.Add((effort, tokens[(int)effort]));
         return [.. list];
     }
 

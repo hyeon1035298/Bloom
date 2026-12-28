@@ -18,9 +18,9 @@ internal sealed partial class Chats
         string? resumed = provider == "claude" ? ResumeFor(t, provider, account.Id) : null;
         bool begun = false;
         var events = new ChatEventPump(ui);
+        string last = s.Model; // T3's word on the model may move it on; the chat may stand on a later pick already
         if (s is T3Session t3)
         {
-            string last = t.Model;
             t3.BeforeSend += page => events.Post(() =>
             {
                 if (Current() is not null && T3History.Append(t, page, t.Messages.Count - 2)) Updated?.Invoke(t);
@@ -31,6 +31,21 @@ internal sealed partial class Chats
                 if (leads.ContainsKey(t.Id)) leads[t.Id] = new ChatTitles.Lead();
                 m.Text = Shown(t, text);
                 m.Status = null;
+                Updated?.Invoke(t);
+            });
+            ChatMessage? worked = null;
+            t3.Worked += reply => events.Post(() =>
+            {
+                if (Current() is not { } m) return;
+                worked = m;
+                m.Work = reply.Work;
+                m.Tools = reply.Done;
+                Updated?.Invoke(t);
+            });
+            t3.Changed += files => events.Post(() =>
+            {
+                if (!IsCurrent() || worked?.Work is not { } work) return;
+                worked.Work = work with { Changed = files };
                 Updated?.Invoke(t);
             });
             t3.ModelConfirmed += model => events.Post(() =>
@@ -54,10 +69,15 @@ internal sealed partial class Chats
             }
             if (provider != "t3" || t.SessionId != id) t.T3LastReply = null;
             if (provider != "t3") t.T3ProjectKey = null;
-            else if (s is T3Session launched && t.SessionId is null && ReferenceEquals(t.T3Options, launched.Choices))
+            else if (s is T3Session launched && t.SessionId is null)
             {
-                t.T3Observed = launched.Applied;
-                t.T3Options = null;
+                // a model or options picked while the thread was being made are its next message's
+                if (t.Model != last || !ReferenceEquals(t.T3Options, launched.Choices)) t.T3ModelPicked = true;
+                else
+                {
+                    t.T3Observed = launched.Applied;
+                    t.T3Options = null;
+                }
             }
             t.SessionId = id;
             t.SessionProvider = provider;
@@ -107,8 +127,10 @@ internal sealed partial class Chats
         // omp's numbers (how full the model's memory is) and its tidying of it, as a line under the answer, kept with it
         if (s is IContextGauge gauge)
         {
+            ChatMessage? tidying = null;
             gauge.UsageChanged += () => events.Post(() =>
             {
+                if (!IsCurrent()) return;
                 if (gauge.Usage is { } u) usages[t.Id] = u;
                 if (gauge.Compacting) compacting.Add(t.Id);
                 else compacting.Remove(t.Id);
@@ -116,9 +138,17 @@ internal sealed partial class Chats
             });
             gauge.CompactNote += (text, running) => events.Post(() =>
             {
-                var m = Current() ?? (running ? null : t.Messages.LastOrDefault(x => x.Role == "assistant"));
+                // A queued note must not save the conversation again after it has been deleted.
+                if (!IsCurrent()) return;
+                // The final count can arrive with another answer already in progress.
+                var m = (running ? null : tidying) ?? Current() ?? t.Messages.LastOrDefault(x => x.Role == "assistant");
+                tidying = running ? m : null;
                 if (m is null) return;
-                if (running) m.Status = text; // the line under the answer being written
+                if (running)
+                {
+                    if (!m.Streaming) return;
+                    m.Status = text;
+                }
                 else
                 {
                     if (m.Streaming) m.Status = null;
@@ -162,7 +192,7 @@ internal sealed partial class Chats
             // the conversation so far, rather than the same failing resume (a pre-started one too)
             if (resumed is not null && !begun && IsCurrent() && t.SessionId == resumed)
             {
-                t.SessionId = t.SessionProvider = t.SessionAccount = null;
+                t.ForgetSession();
                 Save(t);
             }
             // a pre-started process that ended on its own (its sign-in changed) is dropped as any: it counts until it is gone

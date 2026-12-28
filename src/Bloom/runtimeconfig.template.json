@@ -2,7 +2,8 @@
   "configProperties": {
     "System.GC.Concurrent": false,
     "System.GC.ConserveMemory": 5,
-    "System.GC.Gen0MaxBudget": 4194304,
+    "System.GC.Gen0MaxBudget": 1048576,
+    "System.GC.RegionSize": 1048576,
     "System.GC.RetainVM": false
   }
 }

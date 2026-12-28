@@ -6,7 +6,6 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using Bloom.Core;
 using Bloom.Native;
 using Bloom.Ocr;
@@ -14,17 +13,19 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// `--qa-summon <n>`: n rounds of a cold opening (right after an idle trim) and a warm one (a moment after the last),
-/// asked from another thread with the key marked, as the Win key's hook does, and timed by SummonTrace. summon.txt in
-/// the data folder gets every opening and the medians, then Bloom quits. The launcher opens without taking the focus,
-/// so the user's own work goes on (put it on --display=N).
+/// `--qa-summon <n>`: n rounds of a cold opening (right after an idle trim), a warm one (a moment after the last) and one
+/// after a search (the launcher was hidden with its results), asked from another thread with the key marked, as the Win
+/// key's hook does, and timed by SummonTrace. summon.txt in the data folder gets every opening and the medians, then
+/// Bloom quits. The launcher opens without taking the focus, so the user's own work goes on (put it on --display=N).
 /// Each opening's first composed look is grabbed off the screen and set against its look half a second later: the
 /// share of pixels that changed ("changed") stays near 0 unless it came on screen before WPF had drawn it (a flash).
 internal static class SummonBench
 {
-    private sealed record Opening(bool Cold, SummonTrace.Result Trace, double Changed);
+    private sealed record Opening(string Kind, SummonTrace.Result Trace, double Changed);
 
-    public static async Task Run(Host host, Dispatcher ui, int rounds)
+    private const string Cold = "cold", Warm = "warm", Searched = "searched";
+
+    public static async Task Run(Host host, int rounds)
     {
         host.Window.ShowActivated = false;
         await Task.Delay(8000); // start-up settles: the app index, the first usage look
@@ -33,17 +34,19 @@ internal static class SummonBench
         {
             MemoryTrim.Now(); // explicit cold-memory probe; routine hidden-window cleanup no longer forces GC
             await Task.Delay(2000);
-            if (await Open(host, ui, true) is { } cold) all.Add(cold);
+            if (await Open(host, Cold) is { } cold) all.Add(cold);
             await Task.Delay(1500);
-            if (await Open(host, ui, false) is { } warm) all.Add(warm);
+            if (await Open(host, Warm, "settings") is { } warm) all.Add(warm);
+            await Task.Delay(1500);
+            if (await Open(host, Searched) is { } searched) all.Add(searched);
         }
         var text = new StringBuilder();
-        foreach (var o in all) text.AppendLine((o.Cold ? "cold " : "warm ") + SummonTrace.Line(o.Trace) + $" · changed {o.Changed:0.00}%");
-        foreach (bool cold in new[] { true, false })
+        foreach (var o in all) text.AppendLine(o.Kind + " " + SummonTrace.Line(o.Trace) + $" · changed {o.Changed:0.00}%");
+        foreach (string kind in new[] { Cold, Warm, Searched })
         {
-            var some = all.Where(o => o.Cold == cold).ToList();
+            var some = all.Where(o => o.Kind == kind).ToList();
             if (some.Count == 0) continue;
-            text.AppendLine($"{(cold ? "cold" : "warm")}: median {Median(some.Select(o => o.Trace.Total))} ms · p90 {P90(some.Select(o => o.Trace.Total))} ms · faults {Median(some.Select(o => (double)o.Trace.Faults))} · changed max {some.Max(o => o.Changed):0.00}%");
+            text.AppendLine($"{kind}: median {Median(some.Select(o => o.Trace.Total))} ms · p90 {P90(some.Select(o => o.Trace.Total))} ms · faults {Median(some.Select(o => (double)o.Trace.Faults))} · changed max {some.Max(o => o.Changed):0.00}%");
             // each step over the openings that had it (a guarded one has no "flush"), with how many did
             foreach (string step in some.SelectMany(o => o.Trace.Steps.Select(s => s.Step)).Distinct())
             {
@@ -55,8 +58,9 @@ internal static class SummonBench
         host.Quit();
     }
 
-    /// One opening from another thread, as the hook asks for it, then hidden again; null if it never came on screen.
-    private static async Task<Opening?> Open(Host host, Dispatcher ui, bool cold)
+    /// One opening from another thread, as the hook asks for it, then hidden again, from the results of `typed` where that is
+    /// given; null if it never came on screen.
+    private static async Task<Opening?> Open(Host host, string kind, string? typed = null)
     {
         var done = new TaskCompletionSource<SummonTrace.Result>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<byte[]?> shown = Task.FromResult<byte[]?>(null);
@@ -77,11 +81,7 @@ internal static class SummonBench
             done.TrySetResult(r);
         }
         SummonTrace.Finished += Finished;
-        await Task.Run(() =>
-        {
-            SummonTrace.Key();
-            ui.BeginInvoke(host.Summon);
-        });
+        await Task.Run(host.SummonByKey);
         var first = await Task.WhenAny(done.Task, Task.Delay(3000));
         SummonTrace.Finished -= Finished;
         await Task.Delay(500);
@@ -93,8 +93,13 @@ internal static class SummonBench
             Save(b, rect, "summon-last.png"); // the last opening as it settled (the kept home, drawn right?)
         }
         await Task.Delay(200);
+        if (typed is not null)
+        {
+            host.Window.SetTextForQa(typed);
+            await Task.Delay(700);
+        }
         host.Window.Dismiss();
-        return first == done.Task ? new Opening(cold, done.Task.Result, changed) : null;
+        return first == done.Task ? new Opening(kind, done.Task.Result, changed) : null;
     }
 
     private static int kept;

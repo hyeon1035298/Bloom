@@ -148,7 +148,7 @@ internal static class BoardAssets
 
     /// Copies a file into assets under its SHA-256 in one read (hashed while copied) and returns the hash. When that
     /// asset is there already the copy is dropped. Over `maxBytes` throws BoardFileTooLargeException and leaves nothing.
-    public static string CopyIn(string boardDir, string sourcePath, string extension, out long bytes, long maxBytes = EmbedHardMaxBytes)
+    public static string CopyIn(string boardDir, string sourcePath, string extension, out long bytes, long maxBytes = EmbedHardMaxBytes, BoardSession? owner = null)
     {
         string dir = AssetsDir(boardDir);
         Directory.CreateDirectory(dir);
@@ -167,7 +167,8 @@ internal static class BoardAssets
             {
                 try
                 {
-                    File.Move(staging, final);
+                    if (owner is null) File.Move(staging, final);
+                    else owner.PublishAsset(() => File.Move(staging, final));
                 }
                 catch (IOException) when (File.Exists(final))
                 {
@@ -248,9 +249,9 @@ internal static class BoardAssets
 
     /// A copy of the board fit to leave this PC: no path on this disk anywhere (file pins keep StorageMode, so a
     /// linked pin shows as host-only, but lose LocalPath; linked .md paths and DefaultFilePath go too, also from the
-    /// values kept for hidden targets). A live card goes whole: its components, data and picture table name no place
-    /// on this PC, and guests draw the card from them. `doc` is left as it is.
-    public static BoardDoc StripForShare(BoardDoc doc)
+    /// values kept for hidden targets). A live card keeps its program and ordinary state, never password input.
+    /// `doc` is left as it is.
+    public static BoardDoc StripForShare(BoardDoc doc, bool keepDeleted = false)
     {
         ArgumentNullException.ThrowIfNull(doc);
         BoardDoc copy = BoardJson.Clone(doc);
@@ -258,6 +259,7 @@ internal static class BoardAssets
         copy.Meta.ShareConfig = null;
         foreach (var item in copy.Items)
         {
+            if (item.Ui is { } ui && BoardPasswords.TryStrip(ui.Program, ui.State, out var state)) ui.State = state;
             if (item.FilePin is { } pin) pin.LocalPath = null;
             if (item.Markdown is { } markdown) markdown.LinkedMdPath = null;
             if (item.AiTask is { } aiTask)
@@ -268,15 +270,41 @@ internal static class BoardAssets
         }
         foreach (var clock in copy.Clocks.Values)
         {
+            if (!keepDeleted && clock?.Hidden?.TryGetValue("$deleted", out var deleted) == true && deleted.ValueKind == JsonValueKind.True)
+            {
+                KeepDeletion(clock);
+                continue;
+            }
             ScrubClockMap(clock?.Hidden);
             ScrubClockMap(clock?.Extra);
         }
+        // A new reader needs the deletion stamp, not the old words, pictures or attachments.
+        if (!keepDeleted)
+            copy.Items.RemoveAll(item =>
+            {
+                if (item.DeletedAt is null) return false;
+                if (copy.Clocks.TryGetValue(item.Id, out var clock)) KeepDeletion(clock);
+                return true;
+            });
         return copy;
+    }
+
+    private static void KeepDeletion(BoardClock clock)
+    {
+        clock.Hidden = new() { ["$deleted"] = BoardJson.True };
+        clock.Extra = null;
     }
 
     private static void ScrubClockMap(Dictionary<string, JsonElement>? map)
     {
         if (map is null) return;
+        if (map.TryGetValue(BoardUiOps.StateField, out var state))
+        {
+            // Without its program a hidden state cannot be classified for sharing.
+            if (!map.TryGetValue(BoardUiOps.ProgramField, out var program) || program.ValueKind != JsonValueKind.String)
+                map.Remove(BoardUiOps.StateField);
+            else if (BoardPasswords.TryStrip(program.GetString(), state, out var clean)) map[BoardUiOps.StateField] = clean;
+        }
         foreach (string key in new List<string>(map.Keys))
             if (IsHostOnlyField(key)) map.Remove(key);
         var cleaned = new List<(string Name, JsonElement Value)>();
@@ -290,13 +318,18 @@ internal static class BoardAssets
     {
         ArgumentNullException.ThrowIfNull(op);
         if (op.Kind == OpKind.SetField && IsHostOnlyField(op.Field)) return null;
-        return StripOpForShare(op);
+        return StripHostFields(op); // the reducer checks password bindings against the receiving board
     }
 
     /// The op fit to leave this PC: host-only fields emptied out of what it writes.
     public static BoardOp StripOpForShare(BoardOp op)
     {
         ArgumentNullException.ThrowIfNull(op);
+        return StripHostFields(BoardPasswords.Strip(op, null));
+    }
+
+    private static BoardOp StripHostFields(BoardOp op)
+    {
         if (op.Kind == OpKind.SetField && op.Field is { } field)
         {
             if (IsHostOnlyField(field)) return op with { Value = BoardJson.Null };

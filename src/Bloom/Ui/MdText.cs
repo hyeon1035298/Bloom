@@ -208,7 +208,7 @@ internal sealed class MdText
     }
 
     /// The text of `spans` in a block's look: `size`, `weight` and `brush` for plain text; code in Mono at the metrics'
-    /// code size with padding each side; links in the accent; pictures (MdPictures) or, for one on the web, a link with
+    /// code size with padding each side; links in the same ink with a line under them; pictures (MdPictures) or, for one on the web, a link with
     /// its alt text, and for one that can't be shown its alt text, faint.
     public static MdText Of(List<MdSpan> spans, MdEnv env, double size, FontWeight weight, Brush brush, string? baseDir)
     {
@@ -250,7 +250,7 @@ internal sealed class MdText
                 if (src.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || src.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
                     // a picture on the web: a link with its alt text (nothing is fetched just by showing the text)
-                    Look(env.Props(Theme.Sans, w, st, size, Theme.P.AccentText, strike));
+                    Look(env.Props(Theme.Sans, w, st, size, brush, strike));
                     sb.Append(shown);
                     links.Add((at, sb.Length, new MdLink(src)));
                 }
@@ -276,8 +276,8 @@ internal sealed class MdText
             }
             bool isCode = (s.Style & MdStyle.Code) != 0;
             var look = isCode
-                ? env.Props(Theme.Mono, w, st, env.M.CodeSize, s.Link is null ? brush : Theme.P.AccentText, strike)
-                : env.Props(Theme.Sans, w, st, size, s.Link is null ? brush : Theme.P.AccentText, strike);
+                ? env.Props(Theme.Mono, w, st, env.M.CodeSize, brush, strike)
+                : env.Props(Theme.Sans, w, st, size, brush, strike);
             Look(look);
             if (isCode) sb.Append(Hangul.CodePad);
             sb.Append(s.Text);

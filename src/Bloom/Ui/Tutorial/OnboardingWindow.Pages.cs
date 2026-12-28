@@ -4,15 +4,14 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using Bloom.App;
 using Bloom.Core;
 using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The tutorial's pages that set Bloom up as they are answered: how it opens, how it looks, the browser, the home's
-/// features and the AIs found. Each fills the page's column under its header.
+/// The tutorial's pages that set Bloom up as they are answered: how it opens, how it looks and the home's features. Each
+/// fills the page's column under its header.
 internal sealed partial class OnboardingWindow
 {
     // ── pieces ──────────────────────────────────────────────────────────────────────────────────
@@ -36,7 +35,7 @@ internal sealed partial class OnboardingWindow
         var grid = Under(new TileGrid(3, 9, 9), 18);
         PictureTile Tile(TutorialScene picture, string name, string about, bool on, Action<bool> set)
         {
-            var t = new PictureTile(TutorialArt.For(picture, 178, scene), scene, name, about, TileMark.Switch, on);
+            var t = new PictureTile(TutorialArt.For(picture, 178, scene), scene, name, about, TileMark.Switch, on, nameLines: 2);
             t.Toggled += v =>
             {
                 set(v);
@@ -45,13 +44,18 @@ internal sealed partial class OnboardingWindow
             grid.Add(t);
             return t;
         }
-        Tile(TutorialScene.OpenWin, Tr("Win 키", "Win key"), Tr("눌렀다 떼면 열림", "Press and release to open"), s.WinKey, v =>
+        var win = Tile(TutorialScene.OpenWin, Tr("Win 키", "Win key"), Tr("눌렀다 떼면 열림", "Press and release to open"), s.WinKey, v =>
         {
             SettingEffects.WinKey(host, v);
             if (adminRow is not null) adminRow.Off = !v; // nothing to open over an admin window with
         });
-        Tile(TutorialScene.OpenAltSpace, "Alt + Space", Tr("어디서나 열림", "Opens from anywhere"), s.AltSpace, v => SettingEffects.AltSpace(host, v));
-        Tile(TutorialScene.OpenAutostart, Tr("Windows와 함께", "With Windows"), Tr("로그인하면 바로 대기", "Ready right after sign-in"), s.Autostart, SettingEffects.Autostart);
+        string AltHint() => !env.Still && !Demo.On && host.AltSpaceStatus == "taken"
+            ? Tr("다른 앱에서 사용 중", "In use by another app") : Tr("어디서나 열림", "Opens from anywhere");
+        var alt = Tile(TutorialScene.OpenAltSpace, "Alt + Space", AltHint(), s.AltSpace, v => SettingEffects.AltSpace(host, v));
+        // Either switch asks Windows to register the shortcuts again.
+        win.Toggled += _ => alt.About = AltHint();
+        alt.Toggled += _ => alt.About = AltHint();
+        Tile(TutorialScene.OpenAutostart, Tr("Windows와 함께", "With Windows"), Tr("로그인 시 트레이에서 실행", "Runs in the system tray at sign-in"), s.Autostart, SettingEffects.Autostart);
         page.Children.Add(grid);
         if (admin)
         {
@@ -82,12 +86,12 @@ internal sealed partial class OnboardingWindow
         var styles = new (string value, TutorialScene picture, string name)[]
         {
             (UiStyle.DefaultKey, TutorialScene.StyleDefault, Tr("기본", "Default")),
-            (UiStyle.DewKey, TutorialScene.StyleDew, Tr("이슬", "Dew")),
+            (UiStyle.GlassKey, TutorialScene.StyleGlass, Tr("글래스", "Glass")),
         };
         string style = UiStyle.Normalize(s.UiStyle);
-        var styleGrid = Under(new TileGrid(2, 10, 0), 18);
+        var styleGrid = Under(new TileGrid(styles.Length, 9, 0), 18);
         foreach (var (value, picture, name) in styles)
-            styleGrid.Add(new PictureTile(TutorialArt.For(picture, 271, StyleScene), StyleScene, name, null, TileMark.Pick, value == style));
+            styleGrid.Add(new PictureTile(TutorialArt.For(picture, double.NaN, StyleScene), StyleScene, name, null, TileMark.Pick, value == style));
         styleGrid.PickOne(i => SettingEffects.UiStyle(styles[i].value)); // every window repaints and this page is built again
         page.Children.Add(styleGrid);
 
@@ -109,56 +113,6 @@ internal sealed partial class OnboardingWindow
         page.Children.Add(Under(accentRow, 12));
         page.Children.Add(Under(ThumbRow.Switched(TutorialArt.For(TutorialScene.ThumbGlass, 64, 38), Tr("유리 효과", "Glass Effect"),
             Tr("창 뒤가 살짝 비칩니다", "Slightly shows what's behind the window"), s.Transparency != "off", SettingEffects.Glass), 6));
-    }
-
-    // ── the browser ─────────────────────────────────────────────────────────────────────────────
-    private void BrowserPick(StackPanel page)
-    {
-        var s = Settings.Current;
-        page.Children.Add(TutorialParts.Header(Tr("브라우저", "Browser"), Tr("Bloom에서 여는 웹 검색과 링크에만 씁니다.", "Used only for web searches and links opened from Bloom.")));
-        // Windows' own choice first, then what was found
-        var found = new List<(string value, string name, string? exe)> { ("default", Tr("Windows 기본", "Windows default"), env.DefaultBrowserExe) };
-        found.AddRange(env.Browsers.Select(b => (b.Key, b.Name, (string?)b.Exe)));
-        int n = found.Count;
-        bool many = n > 8; // three rows and more: lower pictures, so they fit the page
-        double scene = many ? 64 : 108, icon = many ? 36 : 44;
-        // one tile alone keeps a tile's width: the second column stays empty
-        var grid = Under(new TileGrid(n == 1 ? 2 : Math.Min(n, 4), 8, 8), 18);
-        // the one the settings name, as Bloom reads them (a browser saved under an older key counts), if it is among these
-        string saved = Browser.Web.Picked?.Key ?? s.WebBrowser;
-        string now = env.Browsers.Any(b => b.Key == saved) ? saved : "default";
-        foreach (var (value, name, exe) in found)
-            grid.Add(new PictureTile(BrowserScene(exe, icon, badge: value == "default"), scene, name, null, TileMark.Pick, value == now));
-        grid.PickOne(i =>
-        {
-            s.WebBrowser = found[i].value;
-            Settings.Save();
-        });
-        page.Children.Add(grid);
-        var engine = Choice(new Segmented(Browser.Web.Engines.Select(e => (e.key, e.name)), s.SearchEngine), v =>
-        {
-            s.SearchEngine = v;
-            Settings.Save();
-        });
-        page.Children.Add(Under(new ThumbRow(null, Tr("검색 엔진", "Search Engine"), null, engine), 12));
-    }
-
-    /// A browser's own icon in the middle of its tile; Windows' choice wears the Windows mark on its corner.
-    private static FrameworkElement BrowserScene(string? exe, double size, bool badge)
-    {
-        var box = new Canvas { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        box.Children.Add(exe is null ? Icons.Tile(G.Globe, false, size) : Icons.Build(IconSpec.Shell(exe), size));
-        if (badge)
-        {
-            // over the icon's lower right corner, a little past it
-            var mark = TutorialArt.For(TutorialScene.BadgeWindows, 18, 18);
-            Canvas.SetLeft(mark, size - 12);
-            Canvas.SetTop(mark, size - 13);
-            box.Children.Add(mark);
-        }
-        var scene = new Grid();
-        scene.Children.Add(box);
-        return scene;
     }
 
     // ── the home's features ─────────────────────────────────────────────────────────────────────
@@ -236,6 +190,7 @@ internal sealed partial class OnboardingWindow
             {
                 if (v) picked.Add(id);
                 else picked.Remove(id);
+                if (id == AskAi) askAiMoved = true;
                 Strip(); // the row under the tiles is the home as it will be
             };
             grid.Add(tile);
@@ -255,7 +210,7 @@ internal sealed partial class OnboardingWindow
         Strip();
         page.Children.Add(Under(new SmoothBorder
         {
-            CornerRadius = Radii.Card(11),
+            CornerRadius = Radii.Raised,
             Background = Theme.P.Card,
             BorderBrush = Theme.P.CardLine,
             BorderThickness = new Thickness(1),
@@ -271,80 +226,18 @@ internal sealed partial class OnboardingWindow
         page.Children.Add(Under(TutorialParts.Note(Tr("나중에 런처에서 Ctrl+K로 빼거나 끌어서 순서를 바꿀 수 있습니다.", "Later in the launcher, press Ctrl+K to remove items or drag to reorder.")), 8));
     }
 
-    /// A feature's icon as the home's row shows it; the first wears the row's selection line under it.
+    /// A feature's icon as the home's row shows it; the first is the chosen one, on the row's lighter plane.
     private static FrameworkElement HomeIcon(char glyph, bool first, double gap)
     {
-        var g = new Grid { Width = 26, Height = 26, Margin = new Thickness(gap, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        g.Children.Add(Icons.Tile(glyph, false, 26));
+        const double size = 26, past = 3; // from the icon to the plane's edge
+        var g = new Grid { Width = size, Height = size, Margin = new Thickness(gap, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var icon = Icons.Tile(glyph, false, size);
         if (first)
-            g.Children.Add(new Rectangle
-            {
-                Width = 14,
-                Height = 2,
-                RadiusX = 1,
-                RadiusY = 1,
-                Fill = Theme.P.Accent,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 0, -5), // 3 px under the icon, outside its box
-                SnapsToDevicePixels = true,
-            });
+        {
+            g.Children.Add(new SmoothBorder { Background = Theme.P.Selected, CornerRadius = new CornerRadius(9), Margin = new Thickness(-past) });
+            SelectedTone.Set(icon, true);
+        }
+        g.Children.Add(icon);
         return g;
     }
-
-    // ── the AIs ─────────────────────────────────────────────────────────────────────────────────
-    private void Ais(StackPanel page)
-    {
-        var s = Settings.Current;
-        var providers = env.Providers;
-        bool many = providers.Count >= 2;
-        // a choice that names an AI this PC does not have goes to the first one found
-        if (providers.Count > 0 && (!providers.Contains(s.AiProvider) || !providers.Contains(s.TranslateProvider)))
-        {
-            if (!providers.Contains(s.AiProvider)) s.AiProvider = providers[0];
-            if (!providers.Contains(s.TranslateProvider)) s.TranslateProvider = providers[0];
-            Settings.Save();
-        }
-        page.Children.Add(TutorialParts.Header(Tr("AI 프로그램", "AI Apps"), Tr("찾은 AI로 채팅하고 번역합니다.", "Chat and translate using the AI apps found on this PC.")));
-        double scene = many ? 104 : 150; // with nothing to choose under them the pictures take the room
-        var grid = Under(new TileGrid(4, 8, 8), 18);
-        foreach (var (picture, name, here, guide) in new (TutorialScene, string, bool, string?)[]
-        {
-            (TutorialScene.AiClaude, "Claude Code", env.Claude, "https://docs.anthropic.com/en/docs/claude-code"),
-            (TutorialScene.AiCodex, "Codex", env.Codex, "https://github.com/openai/codex"),
-            (TutorialScene.AiT3, "T3 Code", env.T3, null), // no page of its own to send a user to yet
-            (TutorialScene.AiOmp, "omp", env.Omp, "https://github.com/can1357/oh-my-pi"),
-        })
-        {
-            var tile = new PictureTile(TutorialArt.For(picture, 132, scene), scene, name);
-            if (here)
-            {
-                tile.About = "✓ " + Tr("설치됨", "Installed");
-                tile.AboutAccent = true;
-            }
-            else
-            {
-                tile.Dim = true;
-                if (guide is null) tile.About = Tr("설치되지 않음", "Not installed");
-                else tile.Link = (Tr("설치 안내 ↗", "Install guide ↗"), () => Launch.Open(guide));
-            }
-            grid.Add(tile);
-        }
-        page.Children.Add(grid);
-        if (many)
-        {
-            Segmented Pick(string value, Action<string> set) => Choice(new Segmented(providers.Select(p => (p, ProviderName(p), (FrameworkElement?)TutorialArt.Logo(p, 14))), value), v =>
-            {
-                set(v);
-                Settings.Save();
-            });
-            page.Children.Add(Under(new ThumbRow(TutorialArt.For(TutorialScene.ThumbChat, 64, 38), Tr("AI 채팅", "AI Chat"), null, Pick(s.AiProvider, v => s.AiProvider = v)), 12));
-            page.Children.Add(Under(new ThumbRow(TutorialArt.For(TutorialScene.ThumbTranslate, 64, 38), Tr("번역과 AI 빠른 동작", "Translation & quick AI actions"), null,
-                Pick(s.TranslateProvider, v => s.TranslateProvider = v)), 6));
-        }
-        page.Children.Add(Under(TutorialParts.Note(Tr("로그인은 각 프로그램에서 본인 계정으로 합니다.", "Sign in with your own account in each app.")), many ? 14 : 16));
-    }
-
-    /// A chat provider by the name of its program.
-    private static string ProviderName(string provider) => provider switch { "chatgpt" => "Codex", "omp" => "omp", _ => "Claude Code" };
 }

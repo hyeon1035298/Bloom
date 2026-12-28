@@ -151,7 +151,7 @@ internal sealed partial class BoardAiCoordinator : IDisposable
         lock (gate) active.TryGetValue(boardId, out run);
         if (run is null) return;
         if (result is { Errors.Count: 0, Change: BoardMcpUiResult.ChangeCreated, Where: BoardMcpUiCall.TargetBoard, ItemId: { } itemId }) run.Placed(result.BatchId, itemId);
-        if (run.Drafts.Close(call, result)) BoardManager.Raise(DraftChanged, boardId);
+        if (run.Drafts?.Close(call, result) == true) BoardManager.Raise(DraftChanged, boardId);
     }
 
     /// Ends when the run does (at once for an unknown id).
@@ -160,24 +160,25 @@ internal sealed partial class BoardAiCoordinator : IDisposable
         lock (gate) return runs.TryGetValue(runId, out var run) ? run.Done.Task! : Task.FromResult<BoardAiRunInfo?>(null);
     }
 
-    /// Starts a turn on the board (opened when it is not), with `sourceItemIds` as the cards it is about: the AI task
-    /// card appears beside them, Running, and a board MCP of the turn's own starts listening on RunPipeName, its policy
-    /// scoped to this board (BoardMcpPolicy.ScopedTo: the user's other boards are out of its reach) and stopped when
-    /// the turn ends. `shown` is what the chat and the task card show as the user's words when the prompt itself is not
-    /// (a live card's action: its userMessage, the prompt being the action's material). Throws InvalidOperationException
-    /// while another turn runs on this board.
+    /// Starts a turn on an open board, with `sourceItemIds` as the cards it is about: the AI task card appears beside
+    /// them, Running, and a board MCP of the turn's own starts listening on RunPipeName, its policy scoped to this board
+    /// (BoardMcpPolicy.ScopedTo: the user's other boards are out of its reach) and stopped when the turn ends. `shown` is
+    /// what the chat and the task card show as the user's words when the prompt itself is not (a live card's action: its
+    /// userMessage, the prompt being the action's material). Throws InvalidOperationException while another turn runs on
+    /// this board, and KeyNotFoundException for a board that is not open: its window closed as the turn was asked for, and
+    /// a turn never opens it again.
     public BoardAiRunInfo Start(string boardId, string prompt, IReadOnlyList<string>? sourceItemIds = null, string? shown = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
         prompt = (prompt ?? "").Trim();
         if (prompt.Length == 0) throw new ArgumentException("A prompt is needed.", nameof(prompt));
         string said = string.IsNullOrWhiteSpace(shown) ? prompt : shown.Trim();
-        var doc = manager.Snapshot(boardId);
+        var doc = Now();
         var sources = (sourceItemIds ?? []).Where(id => doc.Items.Exists(i => i.Id == id && i.DeletedAt is null)).Distinct(StringComparer.Ordinal).ToList();
         string runId = BoardOpFactory.NewId();
         string batchHint = "run-" + runId;
         var card = TaskCard(doc, said, sources);
-        var run = new Run(runId, boardId, "mcp-" + batchHint, card.Id, new BoardAiDrafts(boardId, () => manager.Snapshot(boardId)));
+        var run = new Run(runId, boardId, "mcp-" + batchHint, card.Id, new BoardAiDrafts(boardId, Now));
         lock (gate)
         {
             if (active.ContainsKey(boardId)) throw new InvalidOperationException("An AI turn is running on this board already.");
@@ -187,7 +188,7 @@ internal sealed partial class BoardAiCoordinator : IDisposable
         string runPipe = RunPipeName(runId);
         try
         {
-            manager.ApplySystem(boardId, manager.Read(boardId, s => new[] { s.Ops.UpsertItem(card) }));
+            manager.ApplySystem(boardId, manager.ReadOpen(boardId, s => new[] { s.Ops.UpsertItem(card) }));
             run.Mcp = new BoardMcpHost(new BoardMcpHandler(manager.McpPolicy.ScopedTo(boardId)), runPipe);
             run.Mcp.Start();
         }
@@ -207,6 +208,29 @@ internal sealed partial class BoardAiCoordinator : IDisposable
         BoardManager.Raise(RunChanged, run.Info());
         _ = Task.Run(() => RunAsync(run, launch));
         return run.Info();
+
+        BoardDoc Now() => manager.ReadOpen(boardId, s => s.Snapshot());
+    }
+
+    /// The board was just opened, and nothing else has it yet: a task card left Running by a turn that ended while the
+    /// board was closed says how it ended; one no turn of this Bloom is behind was stopped with the Bloom that ran it. A
+    /// turn that has not ended yet brings its card up to date itself (Finish), and a lab job's card follows its session
+    /// (BoardLabBridge). Only the open board is changed, so one whose files cannot be written opens all the same; it is
+    /// written with the board's next save.
+    internal void SettleCards(BoardSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        foreach (var card in session.Snapshot().Items)
+        {
+            if (card is not { DeletedAt: null, AiTask: { Status: AiTaskStatus.Running, LabSessionId: not { Length: > 0 } } }) continue;
+            Run? run;
+            lock (gate)
+            {
+                run = runs.Values.FirstOrDefault(r => r.TaskItemId == card.Id);
+                if (run is { State: BoardAiRunState.Running }) continue;
+            }
+            session.Reducer.ApplyAll(EndOps(session.Ops, card.Id, run));
+        }
     }
 
     /// [중지]: the run ends (its runner is canceled); its card says it was stopped. False when it is not running.

@@ -16,7 +16,7 @@ internal static class FramesAi
     public static string Instructions() => LabPrompts.Get("frames").Replace(DevicesMark, DeviceList());
 
     /// The first draft for `picture` (its size in pixels is told to the AI): (settings, reason, null), (null, null, why not), or all null when stopped.
-    /// `step`: the 실험 채팅 step the call shows in.
+    /// `step`: the 작업 기록 step the call shows in.
     public static Task<(FramesSettings? settings, string? reason, string? error)> Draft(string picture, int width, int height, FramesSettings current, LabAiChoice ai, CancellationToken ct, LabStep? step = null) =>
         Ask(picture, $"The picture is {width} x {height} px. Choose the frame. {ReasonLanguage()}", current, ai, step, ct);
 

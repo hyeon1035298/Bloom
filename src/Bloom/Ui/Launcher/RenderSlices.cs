@@ -11,14 +11,14 @@ internal static class RenderSlices
     private const double BudgetMilliseconds = 4;
 
     // The first call already runs at Background priority (or after the opening's reveal).
-    public static void Run(Dispatcher dispatcher, int first, int count, Action<int> step, Func<bool> current, Action? completed = null)
+    public static void Run(Dispatcher dispatcher, int first, int count, Action<int> step, Func<bool> current, Action? completed = null, int maxSteps = MaxSteps)
     {
         int next = first;
         void Slice()
         {
             long started = Stopwatch.GetTimestamp();
             int built = 0;
-            while (next < count && built < MaxSteps)
+            while (next < count && built < maxSteps)
             {
                 if (!current()) return;
                 step(next++);

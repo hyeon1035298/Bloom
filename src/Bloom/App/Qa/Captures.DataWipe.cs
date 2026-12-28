@@ -70,7 +70,7 @@ internal static partial class Captures
             ("names", null, () => $"앱 이름 {AppNames.Count}개"),
             ("recovered", null, () => $"복구 폴더 {(Directory.Exists(DataParts.Recovered) && Directory.EnumerateFileSystemEntries(DataParts.Recovered).Any() ? "남음" : "비었음")}"),
             ("prices", null, () => $"prices.json {(File.Exists(DataParts.Prices) ? "남음" : "없음")}"),
-            ("backups", null, () => $"backups {(Directory.Exists(Paths.In("backups")) ? "남음" : "없음")}, qa.broken {(File.Exists(Paths.In("qa.broken")) ? "남음" : "없음")}"),
+            ("backups", null, () => $"backups {(Directory.Exists(Path.Combine(Paths.In("backups"), "qa")) ? "남음" : "없음")}, qa.broken {(File.Exists(Paths.In("qa.broken")) ? "남음" : "없음")}"),
             ("cache", "cache", Linked),
             ("tokens", null, null),
             ("logs", null, null),

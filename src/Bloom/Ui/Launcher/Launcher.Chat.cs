@@ -21,6 +21,9 @@ internal sealed partial class Launcher
 
     private string? quickTypedFor;
 
+    /// As much of a text that comes with a question goes along with it.
+    private const int PageMost = 15000;
+
     public void SendChat()
     {
         if (thread is null) return;
@@ -49,7 +52,7 @@ internal sealed partial class Launcher
         quickTypedFor = null;
         suppressText = false;
         var owner = thread;
-        host.Chats.Send(owner, text, page?.text is { } t ? ClipText(t, 15000) : null, page?.title, image, files, quick: true, note: message =>
+        host.Chats.Send(owner, text, page?.text is { } t ? ClipText(t, PageMost) : null, page?.title, image, files, quick: true, note: message =>
         {
             if (!IsShowing || Mode != App.Mode.Chat || !ReferenceEquals(thread, owner)) return;
             UpdateChrome();
@@ -83,7 +86,7 @@ internal sealed partial class Launcher
             if (!IsShowing || !IsActive)
             {
                 bool ok = t.Messages.LastOrDefault()?.Error != true;
-                Notices.Result(ok, Tr("Bloom · 빠른 AI", "Bloom · Quick AI"), ok ? Tr("답변 완료", "Reply ready") : Tr("응답 없음 · 다시 보내세요", "No response. Send again."),
+                Notices.Result(ok, Tr("Bloom 빠른 AI", "Bloom Quick AI"), ok ? Tr("답변 완료", "Reply ready") : Tr("응답이 없습니다. 다시 보내세요", "No response. Send again"),
                     ClipText(t.Title, 40), Tr("AI 채팅 열기", "Open AI Chat"), () => host.OpenChat(t));
             }
         }
@@ -98,28 +101,45 @@ internal sealed partial class Launcher
     public void OpenInWindow()
     {
         var files = attachedFiles.ToList();
+        // the window's composer holds files only: the screen's picture and a text that came with the question go as one each
+        if (attachment is { } page)
+        {
+            if (ChatAttach.FromText(page.title, ClipText(page.text, PageMost)) is not { } saved)
+            {
+                ShowToast(Tr("파일을 저장하지 못했습니다", "Could not save the file"));
+                return;
+            }
+            files.Insert(0, saved);
+        }
+        bool pictured = attachedImage is not null;
+        if (attachedImage is { } image) files.Insert(0, image);
         string draft = FoldedLines.Unfold(box.Text);
+        attachment = null;
+        attachedImage = null;
         attachedFiles.Clear();
         chat.ShowPending(attachedFiles, Unattach);
         suppressText = true;
         box.Clear();
+        quickTypedFor = null;
         suppressText = false;
+        if (pictured && thread is not null) chat.Show(thread); // a new chat's page shows the picture
+        UpdateChrome();
         host.OpenChatWindow(thread ?? host.Chats.New(), draft, files);
     }
 
     /// A conversation was deleted (here or in the chat window): it isn't shown any longer.
     public void Forget(ChatThread t)
     {
+        PastDeleted();
         if (!ReferenceEquals(t, thread)) return;
         if (Mode == App.Mode.Chat) ShowChat(host.Chats.New());
         else thread = null;
     }
 
-    /// Ctrl+L: the conversations as a list in the launcher.
-    public void ShowThreads() => Go(App.Mode.Threads);
+    /// Ctrl+L: the earlier conversations, in the panel at the window's edge (Launcher.PastChats.cs).
+    public void ShowThreads() => OpenPast();
 
     private string CurrentModel => Ai.AiModels.Normalize(thread?.Model ?? Ai.AiModels.DefaultModel());
-    private T3ModelMenu? t3Menu;
 
     /// Both sources use the same popup; browsing Bloom's models never opens a T3 connection.
     public void PickModel()
@@ -129,30 +149,19 @@ internal sealed partial class Launcher
         string cur = CurrentModel;
         var owner = thread;
         if (owner is null && AiModels.IsT3(cur)) return;
+        if (AiModels.IsT3(cur) && (T3Session.OffReason ?? (host.Chats.T3.Present ? null : T3Session.UnreachedNote)) is { } why)
+        {
+            ShowToast(why);
+            return;
+        }
         var t = owner ?? new ChatThread { Model = cur };
         actions.Close();
-        bool Current() => IsShowing && Mode == App.Mode.Chat && ReferenceEquals(owner, thread);
-        if (AiModels.IsT3(cur))
-        {
-            t3Menu = new T3ModelMenu(host.Chats.T3, t, quick: true, () => Current() && T3Session.On,
-                ShowToast, UpdateChrome, FocusBox);
-        }
-        else
-        {
-            t3Menu = new T3ModelMenu(host.Chats.T3, t, quick: true, () => Current() && CurrentModel == cur,
-                ShowToast, UpdateChrome, FocusBox)
-            {
-                ApplyLocal = (model, level, speed) =>
-                {
-                    Chats.ChooseLocal(owner, model, level, speed);
-                    if (owner is not null) host.Chats.PreStart(owner);
-                    string effort = Ai.AiModels.HasEffort(model) ? " · " + T3ModelMenu.LevelName(owner is null ? Ai.AiModels.DefaultEffort(model) : Chats.EffortOf(owner)) : "";
-                    ShowToast(Ai.AiModels.Who(model) + T3ModelMenu.SpeedLabel(owner) + effort);
-                },
-            };
-        }
+        folderMenu?.Close();
+        t3Menu = ModelMenu(owner, t, cur);
+        t3Menu.Hidden += PickersChanged;
         t3Menu.Ended += menu => { if (ReferenceEquals(t3Menu, menu)) t3Menu = null; };
-        _ = t3Menu.Open(hint);
+        _ = t3Menu.Open(UnderItsChip(PickerKind.Model));
+        PickersChanged();
     }
 
     /// Ctrl+Shift+M: Claude → ChatGPT → omp (when it is on this PC), each side with the model last used there.
@@ -166,10 +175,17 @@ internal sealed partial class Launcher
     public void SetModel(string model)
     {
         Chats.SetModel(thread, model);
-        if (thread is not null && Mode == App.Mode.Chat) host.Chats.PreStart(thread);
-        string level = Ai.AiModels.HasEffort(model) ? " · " + T3ModelMenu.LevelName(thread is null ? Ai.AiModels.DefaultEffort(model) : Chats.EffortOf(thread)) : "";
-        ShowToast(Ai.AiModels.Who(model) + T3ModelMenu.SpeedLabel(thread) + level);
+        SayChosen(thread, model);
         UpdateChrome();
+    }
+
+    /// `model` was chosen for the conversation (null: for the next new one): it starts ahead on it, and the choice is said.
+    private void SayChosen(ChatThread? of, string model)
+    {
+        if (of is not null && Mode == App.Mode.Chat) host.Chats.Chosen(of);
+        var account = Ai.ChatSides.AccountFor(of, model);
+        string? level = Ai.AiModels.HasEffort(model, account) ? of is null ? Ai.AiModels.DefaultEffort(model) : Chats.EffortOf(of) : null;
+        ShowToast(Ai.AiModels.WithLevel(Ai.AiModels.Who(model, account) + T3ModelMenu.SpeedLabel(of), level, T3ModelMenu.LevelName));
     }
 
     /// Ctrl+E: the model's levels in turn (Claude 끔 = thinking off … 최대; ChatGPT 낮음 … 울트라).
@@ -177,19 +193,20 @@ internal sealed partial class Launcher
     {
         string model = CurrentModel;
         if (Ai.AiModels.IsT3(model)) { PickModel(); return; }
-        if (!Ai.AiModels.HasEffort(model))
+        var account = Ai.ChatSides.AccountFor(thread, model);
+        if (!Ai.AiModels.HasEffort(model, account))
         {
             ShowToast(Tr("이 모델은 생각 수준을 지원하지 않습니다.", "This model does not support thinking levels."));
             return;
         }
         string now = thread is null ? Ai.AiModels.DefaultEffort(model) : Chats.EffortOf(thread);
-        SetEffort(Ai.AiModels.Next(Ai.AiModels.Efforts(model), now));
+        SetEffort(Ai.AiModels.Next(Ai.AiModels.Efforts(model, account), now));
     }
 
     private void SetEffort(string level)
     {
         Chats.SetEffort(thread, level);
-        if (thread is not null && Mode == App.Mode.Chat) host.Chats.PreStart(thread);
+        if (thread is not null && Mode == App.Mode.Chat) host.Chats.Chosen(thread);
         ShowToast(Tr($"생각 수준: {T3ModelMenu.LevelName(level)}", $"Thinking effort: {T3ModelMenu.LevelName(level)}"));
         UpdateChrome();
     }
