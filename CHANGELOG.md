@@ -2,7 +2,7 @@
 
 Each release on GitHub shows its section from this file (the workflow looks for `## <version>`).
 
-## 2.0.0
+## 2.0.1
 
 [![Dragging between blocks to resize them, moving a block, and adding a new block from the side panel in Edit Home](https://raw.githubusercontent.com/hyeon1035298/Bloom/main/docs/media/whatsnew/2.0.0/home-en.webp)](bloom://settings/launcher)
 

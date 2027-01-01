@@ -202,7 +202,7 @@ When you use multiple monitors, pressing Alt+Tab opens the window switcher on th
 - Bloom installs the downloaded file only if it matches the SHA-256 value listed in its GitHub release.
 - Newly downloaded add-ons start turned off, and turning one on first explains what the program does.
 - Bloom checks for updates to your add-ons when you turn them on and whenever Bloom starts.
-- On the Windows taskbar, the Memory Clean, Monitor Brightness, and Coffee icons appear in the notification area. If they are inside hidden icons, drag them next to the clock.
+- On the Windows taskbar, the icons for Memory Clean, Monitor Brightness, and Coffee appear beside the clock on their own. If you move them into hidden icons, they stay hidden even after an update.
 - If an add-on ever causes an issue, hold Shift while starting Bloom to skip all add-ons for that session.
 
 ### Your own add-ons
