@@ -83,6 +83,31 @@ foreach ($f in $ocrFiles) {
 }
 $ocrMb = (@(Get-ChildItem -LiteralPath (Join-Path $out 'Ocr') -File) + @(Get-Item -LiteralPath (Join-Path $out 'onnxruntime.dll')) | Measure-Object Length -Sum).Sum / 1MB
 'Ocr\: {0} files and onnxruntime.dll, {1:0.0} MB' -f $ocrFiles.Count, $ocrMb
+# the Visual C++ runtime for a PC whose own is too old for ONNX Runtime (Ocr\OcrRuntime.cs names the files): Microsoft's,
+# unchanged, from the folder Visual Studio keeps for handing them on with a program, and no older than what built
+# onnxruntime.dll (its linker's version)
+$vcNames = @([regex]::Matches((Get-Content -LiteralPath (Join-Path $root 'src\Bloom\Ocr\OcrRuntime.cs') -Raw), '"(\w+\.dll)"') | ForEach-Object { $_.Groups[1].Value })
+if (-not $vcNames) { throw 'OcrRuntime.Files not found' }
+function VersionOf([string]$path) {
+    $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+    [version]::new($v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart)
+}
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$vcFrom = & $vswhere -products * -find "VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\$($vcNames[0])" | Sort-Object { VersionOf $_ } | Select-Object -Last 1
+if (-not $vcFrom) { throw "Visual Studio's redistributable C++ files were not found (component Microsoft.VisualStudio.Component.VC.Redist.14.Latest)" }
+$onnx = [IO.File]::ReadAllBytes((Join-Path $out 'onnxruntime.dll'))
+$pe = [BitConverter]::ToInt32($onnx, 0x3c)
+$built = [version]::new($onnx[$pe + 26], $onnx[$pe + 27])
+$vcTo = Join-Path $out 'Ocr\Runtime'
+New-Item -ItemType Directory -Path $vcTo | Out-Null
+foreach ($name in $vcNames) {
+    $to = Join-Path $vcTo $name
+    Copy-Item -LiteralPath (Join-Path (Split-Path $vcFrom) $name) -Destination $to
+    $sig = Get-AuthenticodeSignature -LiteralPath $to
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "Ocr\Runtime\$name signature: $($sig.Status)" }
+    if ((VersionOf $to) -lt $built) { throw "Ocr\Runtime\$name $(VersionOf $to) is older than what built onnxruntime.dll ($built)" }
+}
+'Ocr\Runtime\: {0} files, {1}, onnxruntime.dll built with {2}' -f $vcNames.Count, (VersionOf $to), $built
 # no debug leftovers
 $pdb = @(Get-ChildItem -LiteralPath $out -Filter *.pdb)
 foreach ($f in $pdb) { Remove-Item -LiteralPath $f.FullName }

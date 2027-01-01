@@ -28,6 +28,7 @@ internal static class OcrReader
             return 2;
         }
         WatchParent(parent);
+        OcrRuntime.Load();
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
         try

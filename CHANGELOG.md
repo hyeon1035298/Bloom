@@ -37,6 +37,7 @@ Each release on GitHub shows its section from this file (the workflow looks for 
 - Add-ons: In Settings, clicking an add-on icon opens quick settings, and clicking its name opens all settings.
 - Fixed: Reduced brief block misplacement when opening Home.
 - Fixed: The window switcher no longer stops responding to the mouse, and its close button always shows.
+- Fixed: Bloom Lens no longer fails with an error when reading text on some PCs.
 
 ### 한국어
 
@@ -73,6 +74,7 @@ Each release on GitHub shows its section from this file (the workflow looks for 
 - 애드온: 설정에서 애드온 아이콘을 클릭하면 빠른 설정이 열리고, 이름을 클릭하면 전체 설정이 열립니다.
 - 고침: 홈을 열 때 블록이 잠깐 잘못된 위치에 보이던 현상을 줄였습니다.
 - 고침: 창 전환기가 마우스에 반응하지 않고 닫기 버튼도 나오지 않던 문제를 고쳤습니다.
+- 고침: 일부 PC에서 Bloom Lens가 글자를 읽지 못하고 오류를 표시하던 문제를 고쳤습니다.
 
 ## 1.19.0
 
