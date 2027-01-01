@@ -92,12 +92,13 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 ### 主页
 
-<img src="docs/media/zh/home.webp" alt="分为两栏的宽主页，有 3 个 Claude 账户和 1 个 ChatGPT 账户的用量卡片、Token 费用和图表、播放器、收藏和本周">
+<img src="docs/media/zh/home.webp" alt="一屏显示四个 AI 账户的用量、计时器、播放器、一个月的 Token 图表和本周日程的主页">
 
 - 当搜索栏为空时，下方会展开主页，集中显示收藏、AI 用量、本周日程、计时器、笔记和媒体播放器。
-- AI 用量块会按账户显示 Claude 和 ChatGPT 的 5 小时额度和每周额度还剩多少，支持添加多个账户同屏查看。
+- AI 用量区块会显示每个 Claude、ChatGPT 和 Gemini 账户还剩多少额度。也可以添加多个账户一起查看。
 - Token 块会统计这台电脑上 Claude Code、Codex 和 Antigravity 的本地使用记录，并按官方 API 价格折算出相当于多少费用。该区块默认关闭，需要时可以随时开启。
 - 按 Ctrl+E 打开编辑主页。从启动器旁的面板拖入区块，拖动区块之间即可调整大小，也可以从 6 套现成的主页中选一套开始。
+- 点击搜索栏左侧的侧边栏按钮，就能在启动器里直接打开快速 AI、画板、日历、笔记等工具。侧边栏里放哪些项目、按什么顺序排列，都可以自己定。
 - 把文件拖放或粘贴到设计实验室区块，就会立即开始实验。
 
 ### Bloom Lens 和取色器
@@ -130,7 +131,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 ### 设置
 
-<img src="docs/media/zh/settings.webp" alt="选择主题和强调色的常规设置，以及按大小列出 Bloom 所存内容的数据页面">
+<img src="docs/media/zh/settings.webp" alt="用来选择样式和强调色的主题页面，以及显示 Bloom 保存内容和占用大小的数据页面">
 
 <img src="docs/media/zh/look.webp" alt="启动器依次切换默认、玻璃、液态玻璃风格，同时强调色和窗口透明度随之变化的画面">
 
@@ -145,7 +146,7 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 ## 插件
 
-<img src="docs/media/zh/addons.webp" alt="设置 › 插件 中的任务栏文件夹编辑器和胶囊任务栏预览">
+<img src="docs/media/zh/addons.webp" alt="开启了 6 个官方插件的设置 › 插件界面，以及下方的胶囊形任务栏">
 
 插件是可以在 Bloom 内下载、校验并运行的独立程序。插件的代码不包含在 Bloom 本体中，目前提供的 6 个官方插件均采用 GPL-3.0 许可证，在各自的独立仓库中开源。
 
@@ -192,8 +193,8 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 <img src="docs/media/zh/addon-runcard.webp" alt="任务卡片展开显示批准请求，点击“允许”后无需切回终端即可直接回复 Claude Code">
 
-- Claude Code 会话运行期间，每个会话都会在屏幕一侧浮起一个小胶囊，显示正在做的事和已用时间。鼠标悬停后会展开成卡片，显示当前是第几步以及最近的步骤。
-- 收到批准请求或 Claude 的提问时，卡片会自动展开，不用切回终端，直接在卡片里就能批准或选择回答。
+- Claude Code、Codex 或 omp 工作时，每个会话都会在屏幕一侧浮起一个小胶囊，显示当前在做的事和已用时间。把鼠标移上去就会展开成卡片，看到现在进行到第几步和最近的步骤。
+- Claude Code 发来批准请求或提问时，卡片会自动展开。不用切回终端，直接在卡片里就能允许或选择回答。
 
 ### 插件的安装方式
 

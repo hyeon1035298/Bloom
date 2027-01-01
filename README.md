@@ -92,12 +92,13 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 ### The home
 
-<img src="docs/media/en/home.webp" alt="A wide home in two columns with usage cards for three Claude accounts and one ChatGPT account, token cost and its chart, the player, favorites and this week">
+<img src="docs/media/en/home.webp" alt="Home showing usage for four AI accounts, a timer, a player, a monthly token graph, and this week's schedule on one screen">
 
 - When the search line is empty, the home view appears below it with your favorites, AI usage, this week's schedule, timers, notes, and media player.
-- The AI usage block shows how much of your 5-hour and weekly quota is left for each Claude and ChatGPT account. You can add multiple accounts and monitor them side by side.
+- The AI usage block shows how much limit is left for each Claude, ChatGPT, and Gemini account. You can add several accounts and view them together.
 - The token block counts your local Claude Code, Codex, and Antigravity usage logs on this PC and estimates what those tokens would cost at standard API rates. It is off by default and can be turned on whenever you need it.
 - Press Ctrl+E to open Edit Home. Drag blocks from the panel beside the launcher, drag between blocks to resize them, or start from one of 6 ready-made Home layouts.
+- Click the sidebar button on the left of the search line to open tools like Quick AI, Board, Calendar, and Notes right inside the launcher. You choose which items appear in the sidebar and in what order.
 - Drop or paste a file onto the Design Lab block to start an experiment right away.
 
 ### Bloom Lens and the color picker
@@ -130,7 +131,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 ### Settings
 
-<img src="docs/media/en/settings.webp" alt="General settings with the theme and accent color, and the Data page listing what Bloom keeps by size">
+<img src="docs/media/en/settings.webp" alt="The Theme page for picking a style and accent color, and the Data page showing what Bloom stores along with its size">
 
 <img src="docs/media/en/look.webp" alt="Launcher switching through Default, Glass, and Liquid Glass as accent color and window transparency change">
 
@@ -145,7 +146,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 ## Add-ons
 
-<img src="docs/media/en/addons.webp" alt="Settings › Add-ons with the taskbar folders editor and a preview of the pill taskbar">
+<img src="docs/media/en/addons.webp" alt="The Settings › Add-ons screen with 6 official add-ons turned on, and the pill taskbar below it">
 
 Add-ons are separate programs that you can download, verify, and run from within Bloom. Their code is not built into Bloom itself, and the six official add-ons currently available are released under GPL-3.0 in their own source repositories.
 
@@ -192,8 +193,8 @@ When you use multiple monitors, pressing Alt+Tab opens the window switcher on th
 
 <img src="docs/media/en/addon-runcard.webp" alt="Task Cards expanding with an approval prompt, where clicking 'Allow' answers Claude Code directly without switching to the terminal">
 
-- While Claude Code sessions are working, a small pill floats at the side of your screen for each one, showing what it's doing and how long it's been running. Hover over it to expand a card showing which step it's on and the recent steps.
-- When an approval request or a question from Claude comes in, the card expands on its own so you can approve it or pick an answer right there without switching to the terminal.
+- While Claude Code, Codex, or omp is working, a small pill floats on the side of the screen for each session, showing what it is doing and how long it has been running. Hover over it to expand the card and see which step it is on along with recent steps.
+- When Claude Code asks for approval or has a question, the card opens on its own. You can allow it or pick an answer right on the card without going back to the terminal.
 
 ### How add-ons are installed
 
