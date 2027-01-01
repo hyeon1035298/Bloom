@@ -4227,7 +4227,6 @@ Memory usage unavailable	メモリ使用量を確認できません
 {0} MB of private RAM in use, {1} MB of private memory allocated	専用 RAM の使用量 {0} MB、専用メモリの割り当て量 {1} MB
 Launcher	ランチャー
 Sidebar	サイドバー
-Show shortcuts in the sidebar when there is room.	スペースに余裕があるとき、サイドバーにショートカットを表示します。
 Search Results	検索結果
 Include Files in Search	ファイルも一緒に検索
 Launch Everything	Everything を起動

@@ -65,10 +65,12 @@ internal sealed class InkText : TextBlock
         {
             Watch();
             if (watching) Moved(null, EventArgs.Empty); // what it missed while it was off screen
+            if (boxless && IsVisible) Place();
         };
     }
 
     private bool loaded, watching;
+    private bool boxless; // placed last while its box was collapsed, which has no size then
 
     /// LayoutUpdated is raised for every label that listens, on every layout pass of any window. A label listens only
     /// while a move can change what it draws: loaded, on screen (not in a hidden window or a collapsed panel) and under
@@ -109,6 +111,7 @@ internal sealed class InkText : TextBlock
         double dy = 0;
         placedTop = Top();
         var (y, h) = InBorder && BorderBox() is { } box ? box : (0, RenderSize.Height - Padding.Top - Padding.Bottom);
+        boxless = h <= 0;
         if (Text.Length > 0 && h > 0)
         {
             double ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip, scale = LayoutScale(this), k = ppd * scale;

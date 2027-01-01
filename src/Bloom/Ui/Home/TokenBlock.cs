@@ -145,8 +145,9 @@ internal static class TokenBlock
         var items = facts.Select(f => Fact(f, FactSize, Row.HomeRest)).ToArray();
         foreach (var item in items)
         {
-            // Match the alignment inherited from the panel once the items are attached.
+            // Match what is inherited from the panel and the window once the items are attached.
             Typography.SetNumeralAlignment(item, FontNumeralAlignment.Tabular);
+            TextOptions.SetTextFormattingMode(item, TextFormattingMode.Display);
             item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         }
         double used = items.Sum(t => Math.Ceiling(t.DesiredSize.Width));

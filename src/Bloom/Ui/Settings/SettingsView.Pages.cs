@@ -83,7 +83,7 @@ internal sealed partial class SettingsView
     {
         if (!Page("launcher", Tr("런처", "Launcher"), G.Search, filter)) return;
         Header(Tr("홈", "Home"));
-        SwitchRow(Tr("사이드바", "Sidebar"), Hover(Tr("공간이 충분할 때 사이드바에 바로 가기를 표시합니다.", "Show shortcuts in the sidebar when there is room.")), !s.HomeSidebarHidden, on =>
+        SwitchRow(Tr("사이드바", "Sidebar"), null, !s.HomeSidebarHidden, on =>
         {
             s.HomeSidebarHidden = !on;
             host.Window?.RefreshHomeSidebar();

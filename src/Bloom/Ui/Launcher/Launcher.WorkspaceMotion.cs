@@ -13,6 +13,7 @@ internal sealed partial class Launcher
     private readonly MatrixTransform pageFit = new();
     private readonly RectangleGeometry railClip = new(), homeClip = new();
     private double? railVisible;
+    private bool makingRoom; // the window is being widened for the rail, which comes out once it is
     private Thickness barAtRest, footAtRest, layoutAtRest, headAtRest;
     private bool slidingHome;
     private readonly List<Action<double>> railMoves = [];
@@ -26,7 +27,9 @@ internal sealed partial class Launcher
     {
         bool open = !Settings.Current.HomeSidebarHidden;
         bool change = workspaceKey is { Can: true } key && (key.Rail > 0) != open && IsShowing;
-        bool slide = change && Motion.Moves && !showInsights && !Held && !actions.IsOpen;
+        // Back at a width with no room for the rail there is nothing it could slide out of.
+        bool sized = change && MakeRoomForRail(open);
+        bool slide = change && (open || !sized) && Motion.Moves && !showInsights && !Held && !actions.IsOpen;
         var before = slide && AtHome ? RailBoxes() : null;
         var offsets = slide && railOffsets.Count > 0 ? new Dictionary<FrameworkElement, MatrixTransform>(railOffsets) : null;
         var paper = slide ? SeenInWorkspace(workspacePage) : default;
@@ -108,6 +111,25 @@ internal sealed partial class Launcher
             }
             railClip.Rect = new Rect(0, 0, railEdge, workspace.ActualHeight);
         }, FinishRail);
+    }
+
+    /// A window too narrow for the open rail is widened for it, and has the width it was kept at again once the rail is hidden. Its left edge
+    /// stays, with the button under the pointer, unless the screen ends first. Whether the window was sized.
+    private bool MakeRoomForRail(bool open)
+    {
+        int now = HandSize().w, to = open ? Math.Max(now, SidebarFrom) : now > SidebarFrom ? now : Math.Min(now, Settings.Current.Width);
+        if (to == now)
+        {
+            if (ScreenOf(OwnMonitor()) is var (work, scale)) HoldLeast(work, scale);
+            return false;
+        }
+        makingRoom = open;
+        SizeAcross(to, fromLeft: true);
+        UpdateLayout();
+        makingRoom = false;
+        KeepRoom();
+        host.Tools.Layout();
+        return true;
     }
 
     private void SlideBands(double delta, double field, double heading)

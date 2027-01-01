@@ -45,7 +45,7 @@ internal static class SystemItems
         Cmd("cmd:notes", Tr("메모", "Notes"), Tr("적는 대로 저장", "Saved as you type"), G.Document, "notes memo notepad sticky jot 메모 메모장 노트 적기 포스트잇");
         Cmd("cmd:player", Tr("미니 플레이어", "Mini Player"), Tr("재생 중인 곡을 런처 옆 작은 창으로", "The current song in a small window beside the launcher"), '\uE8D6', "mini player music song audio play pause next queue jriver foobar foobar2000 musicbee 미니 플레이어 음악 노래 재생 일시정지 다음 곡 대기열 뮤직 플레이어");
         Cmd("cmd:board", Tr("보드", "Board"), Tr("레퍼런스와 메모를 한 창에 모으기", "References and notes in one window"), G.Board, "board moodboard reference whiteboard design board share 보드 무드보드 레퍼런스 화이트보드 디자인 보드 공유");
-        Cmd("cmd:tools", Tr("도구 붙이기", "Dock Tools"), Tr("메모, 타이머, 계산기를 런처 옆에 (Ctrl+J)", "Dock Notes, Timer, Calculator, and Clipboard beside the launcher (Ctrl+J)"), Ui.ToolHead.Dock, "tools panel side dock widget attach 도구 패널 붙이기 위젯 옆");
+        Cmd("cmd:tools", Tr("도구 붙이기", "Dock Tools"), Tr("메모, 타이머, 계산기를 런처 옆에 (Ctrl+J)", "Dock Notes, Timer, Calculator, and Clipboard beside the launcher (Ctrl+J)"), G.Tools, "tools panel side dock widget attach 도구 패널 붙이기 위젯 옆");
         Cmd("cmd:windows", Tr("창 전환", "Window Switcher"), Tr("열린 창을 찾아서 앞으로", "Find and bring open windows to front"), G.Windows, "switch windows window alt tab 창 전환 윈도우 열린 창 작업 전환");
         Cmd("cmd:layout", Tr("창 배치", "Window Layout"), Tr("앞의 창을 화면에 맞춰 놓기", "Snap active window to half, thirds, quarters, center, or next display"), G.Layout, "window layout snap arrange tile resize move half third quarter maximize center next screen monitor 창 배치 정렬 분할 절반 반 화면 나누기 최대화 가운데 다음 화면 모니터 스냅");
         Cmd("cmd:winget", Tr("앱 설치 (winget)", "Install Apps (winget)"), Tr("winget과 Microsoft Store에서 찾아 설치", "Search and install from winget and Microsoft Store"), G.Download, "install apps winget package manager store download setup 앱 설치 프로그램 설치 다운로드 패키지 윈겟 스토어 깔기");
@@ -206,6 +206,7 @@ internal static class G
     public const char Windows = '\uE7C4'; // TaskView: 창 전환
     public const char Layout = '\uE80A'; // 창 배치
     public const char Taskbar = '\uE90E'; // DockBottom: 작업표시줄 꾸미기
+    public const char Tools = '\uE74C'; // 도구 붙이기: the small tools beside the launcher (a docked pane would look like the sidebar's button)
     public const char Pie = '\uEB05'; // PieSingle: the shares of a whole
     public const char Sort = '', ChevronDown = ''; // 컬러 팔레트: an order not chosen, and the order control's ▾
 

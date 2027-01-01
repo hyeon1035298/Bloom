@@ -173,7 +173,7 @@ internal sealed partial class Launcher : Window, IChatHost
         bar.Children.Add(hint);
         // the bar's right end (CornerButtons): 도구 붙이기 outside the quick AI (Ctrl+J's menu), in it 📎 and the way to the
         // AI chat window, ⚙ 설정, and 📌 only while the launcher is pinned (Ctrl+P), a click lets it go
-        toolsButton = BarButton(ToolHead.Dock, Tr("도구 붙이기 (Ctrl+J)", "Dock Tool (Ctrl+J)"), () => OpenToolsAt(toolsButton));
+        toolsButton = BarButton(G.Tools, Tr("도구 붙이기 (Ctrl+J)", "Dock Tool (Ctrl+J)"), () => OpenToolsAt(toolsButton));
         corner.Children.Add(toolsButton);
         attachButton = BarButton(G.Attach, Tr("파일과 사진 첨부 (Ctrl+O, 붙여넣기나 끌어 놓기도 됩니다)", "Attach files or images (Ctrl+O, paste, or drag and drop)"), PickFiles);
         attachButton.Visibility = Visibility.Collapsed;
@@ -713,7 +713,7 @@ internal sealed partial class Launcher : Window, IChatHost
     private InvokeBorder DockToolsButton()
     {
         InvokeBorder? button = null;
-        button = WorkspaceButton(ToolHead.Dock, Tr("도구 붙이기", "Dock Tools"), () => OpenToolsAt(button));
+        button = WorkspaceButton(G.Tools, Tr("도구 붙이기", "Dock Tools"), () => OpenToolsAt(button));
         return button;
     }
 
@@ -809,22 +809,9 @@ internal sealed partial class Launcher : Window, IChatHost
         if (ScreenOf(mon) is not var (work, scale) || work.Right <= work.Left || work.Bottom <= work.Top) return;
         Win32.POINT? spot = remember && movedTo is { } at
             && Win32.MonitorFromPoint(new Win32.POINT { X = at.X + 40, Y = at.Y + 20 }, 0 /* MONITOR_DEFAULTTONULL */) == mon ? at : null;
-        var (x, y, w, h) = LauncherSize.Place(Settings.Current.Width, Settings.Current.Height, scale, work, spot);
-        double dpi = scale / Theme.Scale;
-        var hwnd = Handle;
-        if (hwnd == IntPtr.Zero) hwnd = new WindowInteropHelper(this).EnsureHandle();
-        placing = new(x, y, w, h);
-        try
-        {
-            // A smaller remote desktop may not have room for the usual minimum. Restore it on a larger one.
-            MinWidth = Math.Min(LauncherSize.MinWidth * Theme.Scale, Math.Floor((work.Right - work.Left) / dpi));
-            MinHeight = Math.Min(LauncherSize.MinHeight * Theme.Scale, Math.Floor((work.Bottom - work.Top) / dpi));
-            Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, x, y, w, h, Win32.SWP_NOACTIVATE | (summon ? 0 : Win32.SWP_NOZORDER));
-        }
-        finally
-        {
-            placing = null;
-        }
+        var (x, y, w, h) = LauncherSize.Place(Math.Max(Settings.Current.Width, LeastWidth(work, scale)), Settings.Current.Height, scale, work, spot);
+        new WindowInteropHelper(this).EnsureHandle();
+        PutAt(new(x, y, w, h), work, scale, summon ? 0 : Win32.SWP_NOZORDER);
         KeepRoom();
     }
 

@@ -4227,7 +4227,6 @@ Memory usage unavailable	无法获取内存使用量
 {0} MB of private RAM in use, {1} MB of private memory allocated	专用 RAM 占用 {0} MB，已分配专用内存 {1} MB
 Launcher	启动器
 Sidebar	侧边栏
-Show shortcuts in the sidebar when there is room.	空间足够时在侧边栏显示快捷入口。
 Search Results	搜索结果
 Include Files in Search	同时搜索文件
 Launch Everything	启动 Everything

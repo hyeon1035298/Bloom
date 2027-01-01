@@ -246,6 +246,9 @@ internal sealed partial class Launcher
         box.SelectAll();
     }
 
+    /// What the sides of the rail and of its card, the chevron and the gap before the figure take beside the card's name and figure.
+    private const double RailCardSides = 70;
+
     private void UpdateRailAccount()
     {
         // Respect hidden accounts and disabled blocks. Never wake a provider to paint the rail.
@@ -261,9 +264,12 @@ internal sealed partial class Launcher
             return;
         }
         railAccount.Visibility = Visibility.Visible;
-        string counted = page.Main.Percent + "%  " + page.Counted;
+        string percent = page.Main.Percent + "%  ", counted = percent + page.Counted;
         string detailText = string.Join("   ", page.Others.Take(2).Select(l => l.Short + " " + l.Percent + "%"));
-        var reading = (first.Key, first.Title, counted, detailText, first.Tip, page.Main.Share, page.Main.Level, Theme.Changes);
+        // Where the rail is too narrow for both, the figure only says which limit it is of, as those under it do, and the name stays whole.
+        bool whole = TextWidth.Of(first.Title, TextSize.Note, Theme.Medium) + TextWidth.Of(counted, TextSize.Small, Theme.Medium) <= railHost.Width - RailCardSides;
+        string figureText = whole ? counted : percent + page.Main.Short;
+        var reading = (first.Key, first.Title, figureText, detailText, first.Tip, page.Main.Share, page.Main.Level, Theme.Changes);
         if (railReading == reading) return;
         railReading = reading;
         var p = Theme.P;
@@ -275,15 +281,15 @@ internal sealed partial class Launcher
         heading.Children.Add(chevron);
         if (detailText.Length > 0)
         {
-            var figure = Theme.Label(counted, 12, p.TextDim, Theme.Medium, ellipsis: true);
+            var figure = Theme.Label(figureText, TextSize.Small, p.TextDim, Theme.Medium, ellipsis: true);
             figure.MaxWidth = 130;
             figure.Margin = new Thickness(6, 0, 0, 0);
             DockPanel.SetDock(figure, Dock.Right);
             heading.Children.Add(figure);
         }
-        heading.Children.Add(Theme.Label(first.Title, 13, p.Text, Theme.Medium, ellipsis: true));
+        heading.Children.Add(Theme.Label(first.Title, TextSize.Note, p.Text, Theme.Medium, ellipsis: true));
         block.Children.Add(heading);
-        var detail = Theme.Label(detailText.Length > 0 ? detailText : counted, 12, p.TextDim, Theme.Medium, ellipsis: true);
+        var detail = Theme.Label(detailText.Length > 0 ? detailText : counted, TextSize.Small, p.TextDim, Theme.Medium, ellipsis: true);
         detail.Margin = new Thickness(0, 6, 0, 12);
         block.Children.Add(detail);
         block.Children.Add(GaugeBar.Compact(page.Main.Share, page.Main.Level));

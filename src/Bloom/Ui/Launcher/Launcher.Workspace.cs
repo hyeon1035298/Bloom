@@ -13,13 +13,24 @@ namespace Bloom.Ui;
 /// editing overlays and drop targets consequently stay in the same coordinate system.
 internal sealed partial class Launcher
 {
-    private const double WideThreshold = 898, RailWide = 272, RailNarrow = 212;
-    // Reserve three 260-DIP blocks plus gaps, frame, scroll edge and a rounding allowance.
-    // A display that fits the tools but not the rail keeps the full-width home.
+    private const double WideThreshold = 898;
+    private const int RailWide = 272, RailNarrow = 212;
+
+    /// The least width of a launcher with the sidebar open (dip at 100 %): the page beside it is as wide as the least launcher's.
+    internal const int SidebarFrom = LauncherSize.MinWidth + RailNarrow;
+
+    /// What the window's frame and the rounding to whole pixels take of that.
+    private const double FrameRoom = 4;
+
+    /// Three 260-DIP blocks plus gaps, frame, scroll edge and a rounding allowance. The rail gives way for them as far as it can.
     private const double PageForThree = 864;
-    internal static double SidebarWidth(double width, double height) =>
-        height < 440 || width < PageForThree + RailNarrow ? 0 :
-            Math.Min(width - PageForThree, Math.Clamp(Math.Round(width * .23), RailNarrow, RailWide));
+
+    /// How wide the sidebar is in a launcher of `width` inside its frame; 0: there is no room for the least page beside it.
+    internal static double SidebarWidth(double width) => width < SidebarFrom - FrameRoom ? 0
+        : Math.Clamp(Math.Min(width - PageForThree, Math.Round(width * .23)), RailNarrow, RailWide);
+
+    /// How wide the work area is that the launcher was last put on (dip at 100 %).
+    private double across = double.PositiveInfinity;
     private static double PageInset => UiStyle.Liquid ? 8 : 0;
     private readonly Grid workspace = new();
     private readonly SmoothBorder workspaceBack = new() { IsHitTestVisible = false };
@@ -88,6 +99,7 @@ internal sealed partial class Launcher
         };
         workspace.SizeChanged += (_, _) =>
         {
+            if (makingRoom) return;
             if (revealRail.Running) FinishRail();
             bool editing = EditShelf;
             SyncWorkspace();
@@ -126,21 +138,23 @@ internal sealed partial class Launcher
         double width = workspace.ActualWidth > 0 ? workspace.ActualWidth : Width / Theme.Scale;
         double height = workspace.ActualHeight > 0 ? workspace.ActualHeight : Height / Theme.Scale;
         if (!double.IsFinite(width) || !double.IsFinite(height)) return;
-        bool can = width >= WideThreshold && height >= 440;
-        double room = SidebarWidth(width, height);
+        bool wide = width >= WideThreshold && height >= 440;
+        double room = SidebarWidth(width);
+        // In a window too narrow for the rail its button widens that (MakeRoomForRail), on any screen wide enough.
+        bool can = room > 0 || across >= SidebarFrom;
         double rail = Settings.Current.HomeSidebarHidden ? 0 : room;
         // Keep an identical viewport when edit mode starts. Otherwise the cards move as soon
         // as a handle is pressed and a saved width no longer matches the preview.
-        bool shelf = can && Mode == Mode.Root && (nextLine ?? box.Text).Length == 0 && height >= 520;
+        bool shelf = wide && Mode == Mode.Root && (nextLine ?? box.Text).Length == 0 && height >= 520;
         if ((!shelf || HomeEditing) && showInsights) SetInsights(false);
         bool pages = shelf && HomeBook.Count > 1;
         bool hasChat = Features.On("chat");
-        Mode? tool = can && height >= 540 && Mode is not (Mode.Root or Mode.Chat or Mode.Form or Mode.Board) ? Mode : null;
+        Mode? tool = wide && height >= 540 && Mode is not (Mode.Root or Mode.Chat or Mode.Form or Mode.Board) ? Mode : null;
         bool board = Mode == Mode.Board;
-        // The home and quick AI share a baseline even on windows too small for the rail.
-        bool sheet = room > 0 || tool is not null || can && height >= 520 && Mode is (Mode.Root or Mode.Chat or Mode.Board);
+        // The home and quick AI share a baseline even on screens too small for the rail.
+        bool sheet = can || tool is not null || wide && height >= 520 && Mode is (Mode.Root or Mode.Chat or Mode.Board);
         bool back = Mode != Mode.Root && (Mode != Mode.Chat || InComposer);
-        var next = (Rail: rail, Can: room > 0, Shelf: shelf, Sheet: sheet, Pages: pages, Pinned, Chat: hasChat, Edit: HomeEditing && panel is null, Tool: tool, Back: back, Board: board, Theme: Theme.Changes, Lang: Lang.Code);
+        var next = (Rail: rail, Can: can, Shelf: shelf, Sheet: sheet, Pages: pages, Pinned, Chat: hasChat, Edit: HomeEditing && panel is null, Tool: tool, Back: back, Board: board, Theme: Theme.Changes, Lang: Lang.Code);
         if (revealRail.Running && (force || workspaceKey != next || slidingHome != AtHome || showInsights)) FinishRail();
         if (!force && workspaceKey == next) return;
         var previous = workspaceKey;

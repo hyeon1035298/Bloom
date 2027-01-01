@@ -12,7 +12,7 @@ namespace Bloom.App;
 internal static partial class Captures
 {
     /// `--qa-set sidebar`: the launcher's sidebar with the usual entries, its tick list open, three entries taken off and
-    /// two put on, and the chat view its quick AI entry opens.
+    /// two put on, the chat view its quick AI entry opens, and the least launcher it stays open in.
     private static async Task SidebarScreens(Host host, Launcher w, string dir)
     {
         if (!host.Opt.Demo) throw new InvalidOperationException("Use --demo for the sidebar scenes.");
@@ -38,6 +38,10 @@ internal static partial class Captures
             await Task.Delay(400);
             if (w.Mode != Mode.Chat) throw new InvalidOperationException("The sidebar's quick AI did not open the launcher's chat.");
             await Snap(w, dir, "sidebar-4-chat");
+            (w.Width, w.Height) = (Launcher.SidebarFrom, 700);
+            await Shot(w, dir, "sidebar-5-narrow", Mode.Root, "");
+            w.Height = LauncherSize.MinHeight;
+            await Shot(w, dir, "sidebar-6-least", Mode.Calendar, "");
         }
         finally
         {
