@@ -19,7 +19,10 @@ internal static class SummonTrace
 
     /// One opening: the total and each step in ms (since the step before), page faults and GC pause during it, and
     /// whether the idle trim ran before it.
-    public sealed record Result(double Total, IReadOnlyList<(string Step, double Ms)> Steps, uint Faults, double GcMs, bool Cold);
+    public sealed record Result(double Total, IReadOnlyList<(string Step, double Ms)> Steps, uint Faults, double GcMs, bool Cold)
+    {
+        public (string Name, double Ms)? SlowestBlock { get; init; }
+    }
 
     /// Every finished opening, on the UI thread.
     public static event Action<Result>? Finished;
@@ -31,6 +34,7 @@ internal static class SummonTrace
     private static uint faults;
     private static TimeSpan paused;
     private static bool on, cold;
+    private static (string Name, double Ms)? slowestBlock;
     private static int trimsSeen;
 
     /// A key asked for an opening (the Win key's hook thread, a hotkey): its hop to the UI thread counts too.
@@ -44,6 +48,7 @@ internal static class SummonTrace
         lock (Gate)
         {
             steps.Clear();
+            slowestBlock = null;
             start = fromKey ? key : now;
             if (fromKey) steps.Add(("hop", now));
             faults = Win32.PageFaults();
@@ -53,6 +58,27 @@ internal static class SummonTrace
             trimsSeen = trims;
             on = true;
         }
+    }
+
+    internal static void Cancel()
+    {
+        lock (Gate)
+        {
+            on = false;
+            slowestBlock = null;
+        }
+    }
+
+    // RootEmpty runs on the UI thread. Only measure while opening, and never log a device id after a block's name.
+    internal static long StartBlock() => on ? Stopwatch.GetTimestamp() : 0;
+
+    internal static void EndBlock(string key, long since)
+    {
+        if (since == 0 || !on) return;
+        double ms = Stopwatch.GetElapsedTime(since).TotalMilliseconds;
+        if (slowestBlock is { } best && best.Ms >= ms) return;
+        int part = key.IndexOf(':');
+        slowestBlock = (part < 0 ? key : key[..part], ms);
     }
 
     /// A step done (any thread: DWM's flush is waited for on the pool).
@@ -78,7 +104,8 @@ internal static class SummonTrace
                 list.Add((step, Stopwatch.GetElapsedTime(before, at).TotalMilliseconds));
                 before = at;
             }
-            r = new Result(Stopwatch.GetElapsedTime(start).TotalMilliseconds, list, Win32.PageFaults() - faults, (GC.GetTotalPauseDuration() - paused).TotalMilliseconds, cold);
+            r = new Result(Stopwatch.GetElapsedTime(start).TotalMilliseconds, list, Win32.PageFaults() - faults, (GC.GetTotalPauseDuration() - paused).TotalMilliseconds, cold) { SlowestBlock = slowestBlock };
+            slowestBlock = null;
         }
         if (r.Total >= SlowMs) Log.Write("slow open: " + Line(r) + " · " + Held());
         Finished?.Invoke(r);
@@ -97,5 +124,6 @@ internal static class SummonTrace
 
     /// "182 ms (cold) · hop 2 · go 41 · … · faults 8123 · gc 0 ms".
     public static string Line(Result r) =>
-        string.Join(" · ", r.Steps.Select(s => $"{s.Step} {s.Ms:0}").Prepend($"{r.Total:0} ms{(r.Cold ? " (cold)" : "")}").Append($"faults {r.Faults}").Append($"gc {r.GcMs:0} ms"));
+        string.Join(" · ", r.Steps.Select(s => $"{s.Step} {s.Ms:0}").Prepend($"{r.Total:0} ms{(r.Cold ? " (cold)" : "")}").Append($"faults {r.Faults}").Append($"gc {r.GcMs:0} ms"))
+        + (r.SlowestBlock is { } block ? $" · home {block.Name} {block.Ms:0.0} ms" : "");
 }

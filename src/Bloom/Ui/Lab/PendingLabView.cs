@@ -14,7 +14,7 @@ internal sealed class PendingLabView : LabView
     {
         Children.Add(new TextBlock
         {
-            Text = Tr("이 실험 화면은 아직 없습니다", "This experiment has no screen yet"),
+            Text = Tr("이 작업의 화면이 아직 없습니다", "This job has no screen yet"),
             Foreground = Theme.P.TextDim,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,

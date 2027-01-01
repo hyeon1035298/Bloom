@@ -32,7 +32,7 @@ internal static class AiUsage
     /// A look started or ended, or one account answered (the numbers may have changed).
     public static event Action? Updated;
 
-    public static bool Busy => busy == 1;
+    public static bool Busy => Volatile.Read(ref busy) == 1;
 
     /// QA pictures and the recording mode: the numbers are made up (SetForQa).
     public static bool IsMadeUp => madeUp is not null;
@@ -43,7 +43,10 @@ internal static class AiUsage
     /// shows only then. The CLIs are looked up once, again on each refresh (the lookups scan folders, and the home asks on every draw).
     public static bool Available => (available ??= Find() is not (null, null, null)) || (madeUp is null && ApiBalances.Wanted);
 
-    /// The last look at this account gave nothing (signed out, or the CLI failed); its card keeps the old numbers.
+    /// A CLI was installed: whether there is one is looked up again.
+    public static void Installed() => available = null;
+
+    /// A sign-in is needed. A missed reading alone changes neither this nor the last card's age.
     public static bool Failed(string id) => failed.Contains(id);
 
     /// What is known so far, in the accounts' order; a limit whose reset time has passed starts again from 0.
@@ -53,10 +56,13 @@ internal static class AiUsage
         AiAccounts.Find(a.Id)?.Alias is { Length: > 0 } alias ? alias
         : all.Count(o => o.Name == a.Name) > 1 && a.Who is { Length: > 0 } mail ? mail : null;
 
-    /// The line under a card's name when the cards beside it have one (HomeViews): its e-mail, or for Gemini, whose
-    /// Antigravity CLI tells no e-mail, the app its account is signed in to; null = none.
-    public static string? Line(UsageAccount a) =>
-        a.Who is { Length: > 0 } mail ? mail : a.Id == AiAccounts.DefaultGemini ? "Antigravity" : null;
+    /// The user's own words for an account, shown in place of its e-mail (null or empty: the e-mail again).
+    public static void Rename(AiAccount a, string? alias)
+    {
+        a.Alias = alias is { Length: > 0 } ? alias : null;
+        Settings.Save();
+        UsageExport.Changed();
+    }
 
     /// Filters a card's limits for display and zeroes out any whose reset time has already passed.
     internal static List<UsageLimit> VisibleLimits(UsageAccount a, bool geminiThirdParty, DateTime now)
@@ -190,7 +196,7 @@ internal static class AiUsage
         }
         finally
         {
-            busy = 0;
+            Volatile.Write(ref busy, 0);
             Updated?.Invoke();
         }
     }
@@ -214,14 +220,13 @@ internal static class AiUsage
         linked = instances.Where(i => i.Linked is not null).ToList();
         foreach (var a in shown)
             if (fromT3.TryGetValue(a.Id, out var card))
-                // T3 names no plan for some sign-ins: the one Bloom saw last stays on the card
-                Done(a, card.Plan is null && known.TryGetValue(a.Id, out var old) ? card with { Plan = old.Plan } : card);
+                Done(a, new UsageLookup(card));
         var due = ToAsk(shown, fromT3.Keys.ToHashSet(), all, now, id => asked.GetValueOrDefault(id));
         foreach (var a in due) asked[a.Id] = now;
-        Func<AiAccount, Task<UsageAccount?>>? claude = claudeCli is null ? null : a => ClaudeUsage.Ask(claudeCli, a);
+        Func<AiAccount, Task<UsageLookup>>? claude = claudeCli is null ? null : a => ClaudeUsage.Ask(claudeCli, a);
         bool light = Settings.Current.ChatGptUsage == "light";
-        Func<AiAccount, Task<UsageAccount?>>? chatgpt = !light && codexCli is null ? null : a => AskChatGpt(a, codexCli, light, revision);
-        Func<AiAccount, Task<UsageAccount?>>? gemini = agyCli is null ? null : a => AntigravityUsage.Ask(agyCli, a);
+        Func<AiAccount, Task<UsageLookup>>? chatgpt = !light && codexCli is null ? null : a => AskChatGpt(a, codexCli, light, revision);
+        Func<AiAccount, Task<UsageLookup>>? gemini = agyCli is null ? null : a => AntigravityUsage.Ask(agyCli, a);
         var c = Task.Run(() => Each(due.Where(a => a.Kind == "claude").ToList(), claude, revision));
         var g = Task.Run(() => Each(due.Where(a => a.Kind == "chatgpt").ToList(), chatgpt, revision));
         var m = Task.Run(() => Each(due.Where(a => a.Kind == "gemini").ToList(), gemini, revision));
@@ -260,15 +265,16 @@ internal static class AiUsage
     /// If picked, the light way first; when it gives nothing (a token Bloom may not refresh ran out, the endpoint changed) Codex's
     /// own app-server, which refreshes its sign-in itself — not while tokens the light way refreshed still wait to be
     /// saved (CodexAuth.Unsaved), since Codex would send the spent refresh token.
-    private static async Task<UsageAccount?> AskChatGpt(AiAccount a, string? codexCli, bool light, int revision)
+    private static async Task<UsageLookup> AskChatGpt(AiAccount a, string? codexCli, bool light, int revision)
     {
-        if (light && await ChatGptLight.Ask(a) is { } answer) return answer;
-        return revision != Volatile.Read(ref sourceRevision) || codexCli is null || CodexAuth.Unsaved(a.Home) ? null : await CodexUsage.Ask(codexCli, a);
+        var answer = light ? await ChatGptLight.Ask(a) : default;
+        return answer.Card is not null || revision != Volatile.Read(ref sourceRevision) || codexCli is null || CodexAuth.Unsaved(a.Home)
+            ? answer : await CodexUsage.Ask(codexCli, a);
     }
 
     /// One account after another (a second CLI never runs beside the first); true when any answered. No CLI for the
     /// kind (`ask` null): nothing is asked and no account is called signed out.
-    private static async Task<bool> Each(List<AiAccount> accounts, Func<AiAccount, Task<UsageAccount?>>? ask, int revision)
+    private static async Task<bool> Each(List<AiAccount> accounts, Func<AiAccount, Task<UsageLookup>>? ask, int revision)
     {
         if (ask is null) return false;
         bool any = false;
@@ -278,7 +284,7 @@ internal static class AiUsage
             // account is not called signed out (AiUsage.SignedIn asks it once the file is written, its terminal open or not)
             if (revision != Volatile.Read(ref sourceRevision)) return false;
             if (UsageLogin.SigningIn(a)) continue;
-            UsageAccount? r = null;
+            UsageLookup r = default;
             if (AiAccounts.SignedIn(a))
             {
                 try
@@ -290,28 +296,29 @@ internal static class AiUsage
                     Log.Error("ai usage " + a.Kind, e); // one account's failure leaves the others asked
                 }
             }
-            // queued, not waited for, so the pool thread goes on; it still runs before the pass's end (queued after it)
+            else r = UsageLookup.NeedsLogin;
+            // A new sign-in or removal drops the entry in asked. The previous sign-in's answer cannot put it back.
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
             {
-                if (revision == sourceRevision) Done(a, r);
+                if (revision == sourceRevision && asked.ContainsKey(a.Id)) Done(a, r);
             });
-            any |= r is not null;
+            any |= r.Card is not null;
         }
         return any;
     }
 
     /// An account's answer, on the UI thread: its card, or its sign-in marked as needed.
-    private static void Done(AiAccount a, UsageAccount? r)
+    internal static void Done(AiAccount a, UsageLookup answer)
     {
-        if (r is null)
+        if (answer.Card is not { } r)
         {
-            failed.Add(a.Id);
-            Updated?.Invoke();
+            if (answer.SignedOut && failed.Add(a.Id)) Updated?.Invoke();
             return;
         }
         failed.Remove(a.Id);
         // a look that could not read the plan or the e-mail (the account file being written meanwhile) keeps the last ones
-        if (known.TryGetValue(a.Id, out var last)) r = r with { Plan = r.Plan ?? last.Plan, Who = r.Who ?? last.Who };
+        if (known.TryGetValue(a.Id, out var last) && (r.Who is null || string.Equals(r.Who, last.Who, StringComparison.OrdinalIgnoreCase)))
+            r = r with { Plan = r.Plan ?? last.Plan, Who = r.Who ?? last.Who };
         known[a.Id] = r with { Id = a.Id };
         if (r.Who is { Length: > 0 } who && who != a.Email)
         {
@@ -325,6 +332,13 @@ internal static class AiUsage
     /// wait for their own time.
     public static void SignedIn(string id)
     {
+        // The same folder can now belong to another sign-in. Match T3 only after this CLI identifies it.
+        if (AiAccounts.Find(id) is { IsDefault: false, Email: not null } account)
+        {
+            account.Email = null;
+            Settings.Save();
+        }
+        known.Remove(id);
         asked.Remove(id);
         failed.Remove(id);
         _ = Refresh(all: false);
@@ -339,11 +353,12 @@ internal static class AiUsage
         Updated?.Invoke();
     }
 
-    /// QA pictures and the recording mode: made-up numbers instead of the PC's own; nothing is asked from then on.
+    /// QA pictures and the recording mode: made-up numbers instead of the PC's own (none: a PC without an AI); nothing is
+    /// asked from then on.
     public static void SetForQa(params UsageAccount[] accounts)
     {
         madeUp = accounts.Select((a, i) => a.Id.Length > 0 ? a : a with { Id = "qa" + i }).ToList();
-        available = true;
+        available = accounts.Length > 0;
         tried = true;
         Fetched = DateTime.Now;
     }

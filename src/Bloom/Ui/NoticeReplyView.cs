@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -35,19 +36,28 @@ internal sealed class NoticeReplyView : Border
         this.reply = reply;
         Background = Brushes.Transparent;
         Cursor = Cursors.Arrow;
-        box = new TextBox { FontFamily = Theme.Sans, FontSize = 12.5, Foreground = Theme.P.Text, CaretBrush = Theme.P.Accent, SelectionBrush = Theme.P.Selection, SelectionOpacity = 1, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0, 1, 0, 2), Template = Launcher.BareTextBox(), VerticalAlignment = VerticalAlignment.Center, MaxLength = RunCardProtocol.MaxSay };
-        hint = Theme.T(Tr("이어서 보낼 말", "Type a follow-up message"), 12.5, Theme.P.TextFaint, Theme.Regular);
+        box = new TextBox { FontFamily = Theme.Sans, FontSize = TextSize.Aside, Foreground = Theme.P.Text, CaretBrush = Theme.P.Accent, SelectionBrush = Theme.P.Selection, SelectionOpacity = 1, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0, 1, 0, 2), Template = Launcher.BareTextBox(), VerticalAlignment = VerticalAlignment.Center, MaxLength = RunCardProtocol.MaxSay };
+        hint = Theme.T(Tr("이어서 보낼 말", "Type a follow-up message"), TextSize.Aside, Theme.P.TextFaint, Theme.Regular);
         hint.IsHitTestVisible = false;
+        AutomationProperties.SetName(box, hint.Text);
         var field = new Grid { VerticalAlignment = VerticalAlignment.Center };
         field.Children.Add(hint);
         field.Children.Add(box);
-        well = new SmoothBorder { Background = Theme.P.Well, Role = () => Radii.Control(7), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.Transparent, Padding = new Thickness(8, 4, 8, 4), MinHeight = 30, Child = field, Cursor = Cursors.IBeam };
-        send = new SmoothBorder { Width = 30, Height = 30, Role = () => Radii.Control(7, 30), Background = Theme.P.Accent, Cursor = Cursors.Hand, Margin = new Thickness(6, 0, 0, 0), ToolTip = Tr("보내기 (Enter)", "Send (Enter)"), Child = Theme.Glyph(G.Send, 12, Theme.P.AccentInk) };
-        send.MouseLeftButtonUp += (_, e) =>
+        well = new SmoothBorder { Background = Theme.P.Well, Role = () => Radii.Control(ActionButton.SmallHeight), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Padding = new Thickness(10, 0, 10, 0), Height = ActionButton.SmallHeight, Child = field, Cursor = Cursors.IBeam };
+        var key = new InvokeBorder(() => _ = Send())
         {
-            e.Handled = true;
-            _ = Send();
+            Width = ActionButton.SmallHeight,
+            Height = ActionButton.SmallHeight,
+            Role = () => Radii.Control(ActionButton.SmallHeight),
+            Background = Theme.P.Main,
+            Margin = new Thickness(ActionButton.Gap, 0, 0, 0),
+            ToolTip = Tr("보내기 (Enter)", "Send (Enter)"),
+            Child = Theme.Glyph('\uE74A', 14, Theme.P.MainInk),
         };
+        ButtonLook.Primary(key, Theme.P);
+        key.TakePointer();
+        key.TakeKeyboard();
+        send = key;
         var line = new Grid();
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -55,17 +65,13 @@ internal sealed class NoticeReplyView : Border
         Grid.SetColumn(send, 1);
         line.Children.Add(send);
 
-        var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        foreach (var (label, run) in buttons ?? [])
-        {
-            var b = ToolUi.TextButton(label, run);
-            b.Margin = new Thickness(0, 0, 6, 0);
-            row.Children.Add(b);
-        }
+        var row = NoticeWindow.Choices(buttons);
+        row.Margin = new Thickness(0, 10, 0, 0);
         open = new StackPanel { Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
         open.Children.Add(line);
         if (row.Children.Count > 0) open.Children.Add(row);
-        note = Theme.T("", 11.5, Theme.P.Accent, Theme.Medium);
+        note = Theme.T("", TextSize.Aside, Theme.P.TextFaint, Theme.Regular, false);
+        note.TextWrapping = TextWrapping.Wrap;
         note.Margin = new Thickness(0, 8, 0, 0);
         note.HorizontalAlignment = HorizontalAlignment.Right;
         note.Visibility = Visibility.Collapsed;
@@ -86,7 +92,7 @@ internal sealed class NoticeReplyView : Border
             if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                _ = Send();
+                if (!e.IsRepeat) _ = Send(); // a quick failure keeps the words, not permission to retry
             }
             else if (e.Key == Key.Escape)
             {
@@ -129,8 +135,9 @@ internal sealed class NoticeReplyView : Border
     {
         bool shown = card?.IsMouseOver == true || box.IsKeyboardFocusWithin || box.Text.Length > 0 || sending;
         open.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        well.BorderBrush = box.IsKeyboardFocusWithin ? Theme.P.Accent : Brushes.Transparent;
-        send.Opacity = !sending && !string.IsNullOrWhiteSpace(box.Text) ? 1 : 0.45;
+        well.BorderBrush = box.IsKeyboardFocusWithin ? Theme.P.EdgeStrong : Brushes.Transparent;
+        send.IsEnabled = !sending && !string.IsNullOrWhiteSpace(box.Text);
+        send.Opacity = send.IsEnabled ? 1 : 0.45;
     }
 
     /// Out of the line: the focus goes back to where it was, and the line folds when the card isn't pointed at.
@@ -157,13 +164,13 @@ internal sealed class NoticeReplyView : Border
         catch (Exception e)
         {
             Core.Log.Error("notice reply", e);
-            went = (false, Tr("보내지 못했어요", "Failed to send"));
+            went = (false, Tr("메시지를 보내지 못했습니다. 다시 보내세요.", "Failed to send message. Please send again."));
         }
         sending = false;
         failed = !went.Ok;
         box.IsReadOnly = false;
         note.Text = went.Note;
-        note.Foreground = went.Ok ? Theme.P.Accent : Theme.P.Danger;
+        note.Foreground = went.Ok ? Theme.P.TextFaint : Theme.P.Warn;
         note.Visibility = Visibility.Visible;
         if (went.Ok)
         {

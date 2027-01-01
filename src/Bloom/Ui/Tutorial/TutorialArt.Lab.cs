@@ -90,20 +90,29 @@ internal sealed partial class TutorialArt
         Bar(screen.X + 4, screen.Y + 45, 16, 3, tone.Stroke);
     }
 
-    /// The AI chat window with its 실험실 tab lit, and the experiments' cards under it.
+    /// The AI chat window: 실험실 chosen in the list at its left, and the experiments' cards beside it.
     private void LabChat()
     {
+        const double side = 58, line = 16;
         var r = new Rect(6, 3, w - 12, h - 6);
         Inside(r, 8, () =>
         {
-            double x = Chip(Tr("채팅", "Chat"), r.X + 8, r.Y + 7, false);
-            double from = x + 4, to = Chip(Tr("실험실", "Lab"), from, r.Y + 7, true);
-            Bar(from + 3, r.Y + 25, to - from - 6, 2, tone.Accent);
+            dc.DrawRectangle(B(tone.Line), null, new Rect(r.X + side, r.Y, 1, r.Height));
             for (int i = 0; i < 3; i++)
             {
-                var card = new Rect(r.X + 8 + i * 47, r.Y + 32, 42, 17);
+                var row = new Rect(r.X, r.Y + 2 + i * line, side, line);
+                bool lab = i == 2;
+                Row(row, lab);
+                double cy = row.Y + line / 2;
+                Icon(i switch { 0 => G.Pen, 1 => G.Search, _ => G.Palette }, 8.5, lab ? tone.Text : tone.Faint, row.X + 12, cy);
+                if (lab) Put(Say(Tr("실험실", "Lab"), 9.5, FontWeights.Normal, tone.Text, side - 20 - 6), row.X + 20, cy);
+                else Bar(row.X + 20, cy - 1.5, i == 0 ? 20 : 26, 3, tone.Stroke);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                var card = new Rect(r.X + side + 7 + i % 2 * 40, r.Y + 7 + i / 2 * 21, 36, 17);
                 Tile(card, 4, tone.Wash);
-                Bar(card.X + 6, card.Y + 7, i == 0 ? 22 : 18, 3, i == 0 ? tone.Accent : tone.Stroke);
+                Bar(card.X + 6, card.Y + 7, i % 3 == 0 ? 20 : 15, 3, tone.Stroke);
             }
         });
     }
@@ -118,21 +127,21 @@ internal sealed partial class TutorialArt
             Query(new Rect(r.X, r.Y, r.Width, 24), name, caret: true);
             var row = new Rect(r.X, r.Y + 24, r.Width, 26);
             Row(row, true);
-            IconTile(row.X + 11, row.Y + 13, G.Palette, tone.Accent);
+            IconTile(row.X + 11, row.Y + 13, G.Palette, tone.Accent, chosen: true);
             Put(Say(name, 10, FontWeights.Normal, tone.Text, row.Right - 10 - (row.X + 32)), row.X + 32, row.Y + 13);
         });
     }
 
-    /// Lines of a page, a part of them picked, and Lens' button that sends it to the lab.
+    /// Lines of a page, a part of them picked, and the line of Lens' list that sends it to the lab, chosen.
     private void LabLens()
     {
         double[] text = [64, 96, 82, 58];
         for (int i = 0; i < text.Length; i++) Bar(14, 8 + i * 11, text[i], 4, tone.Stroke);
-        Dashed(new Rect(8, 13, 92, 24));
-        var t = Say(Tr("실험실로 보내기", "Send to Design Lab"), 9.5, FontWeights.SemiBold, tone.AccentInk, w - 60);
-        var button = new Rect(w - 16 - Math.Ceiling(t.Width) - 16, 32, Math.Ceiling(t.Width) + 16, 20);
-        Lift(button, 10, tone.Shade);
-        Tile(button, 10, tone.Accent);
-        PutMid(t, button.X + button.Width / 2, button.Y + 10);
+        Picked(new Rect(8, 13, 92, 24));
+        var t = Say(Tr("실험실로 보내기", "Send to Design Lab"), 9.5, FontWeights.SemiBold, tone.Text, w - 60);
+        double wide = Math.Ceiling(t.Width) + 24;
+        var list = new Rect(w - 14 - wide, 29, wide, 24);
+        Inside(list, 7, () => Row(Rect.Inflate(list, 0, -1), true));
+        PutMid(t, list.X + list.Width / 2, list.Y + list.Height / 2);
     }
 }

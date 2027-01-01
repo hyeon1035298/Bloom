@@ -13,18 +13,26 @@ namespace Bloom.Ui;
 internal sealed partial class Launcher
 {
     private bool paintingHome, restoreActivation;
-    private (string? Key, int Column, bool Folded, int Rows)[]? preparedLayout;
+    private (string? Key, int Column, int Span, double? Height, bool Folded, int Rows)[]? preparedLayout;
 
     // An equal HWND size does not mean the off-screen frame was the same home. In particular, the
     // calendar, recents and commands can arrive only on the first real opening.
-    internal static (string? Key, int Column, bool Folded, int Rows)[] HomeLayout(IEnumerable<Section> blocks) =>
-        blocks.Select(s => (s.HomeKey, s.HomeColumn, s.Collapsed, s.Items.Count)).ToArray();
+    internal static (string? Key, int Column, int Span, double? Height, bool Folded, int Rows)[] HomeLayout(IEnumerable<Section> blocks) =>
+        blocks.Select(s => (s.HomeKey, s.HomeColumn, s.HomeSpan, s.HomeHeight, s.Collapsed, s.Items.Count)).ToArray();
 
     private void CheckFirstLayout()
     {
         if (preparedLayout is not { } prepared) return;
         preparedLayout = null;
-        if (Mode != Mode.Root || !prepared.SequenceEqual(HomeLayout(sections))) Glass.ForgetFrame(Handle);
+        if (Mode != Mode.Root || box.Text.Length != 0 || !prepared.SequenceEqual(HomeLayout(sections)))
+            Glass.ForgetFrame(Handle);
+    }
+
+    private void ForgetHiddenFrame()
+    {
+        preparedLayout = null;
+        hiddenHome = null;
+        if (Handle != IntPtr.Zero) Glass.ForgetFrame(Handle);
     }
 
     /// WPF briefly needs a visible window to draw off-screen. It is not open for shortcuts, tools or live updates.
@@ -44,7 +52,7 @@ internal sealed partial class Launcher
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             if (!Ready()) return;
             sections = first;
-            Render(sections, null);
+            Render(sections, null, preparing: true);
             int version = renderVersion;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             if (!Ready() || version != renderVersion) return;
@@ -52,12 +60,8 @@ internal sealed partial class Launcher
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             if (!Ready() || version != renderVersion || Handle == IntPtr.Zero
                 || Win32.MonitorFromWindow(Handle, 0 /* no fallback */) != IntPtr.Zero) return;
-            restoreActivation = ShowActivated;
             preparedLayout = HomeLayout(first);
-            paintingHome = true;
-            ShowActivated = false;
-            Glass.Cloak(Handle, true);
-            Show();
+            ShowHiddenFrame();
             if (paintingHome) Glass.PaintHidden(Handle, FinishHomeFrame);
         }
         catch (Exception e)
@@ -67,8 +71,20 @@ internal sealed partial class Launcher
         }
     }
 
+    private void ShowHiddenFrame()
+    {
+        restoreActivation = ShowActivated;
+        paintingHome = true;
+        ShowActivated = false;
+        Glass.Cloak(Handle, true);
+        Show();
+    }
+
     private void FinishHomeFrame()
     {
+        if (!paintingHome) return;
+        // A page with gaps is never the finished frame, even if a live block still has no rows to show.
+        if (!homeGrid.Whole || homeGrid.Sheet is { Reserved: true }) Glass.ForgetFrame(Handle);
         if (IsVisible) Hide();
         ShowActivated = restoreActivation;
         paintingHome = false;
@@ -77,8 +93,7 @@ internal sealed partial class Launcher
     private void CancelHomeFrame()
     {
         if (!paintingHome) return;
-        preparedLayout = null;
-        Glass.ForgetFrame(Handle);
+        ForgetHiddenFrame();
         FinishHomeFrame();
         Glass.Cloak(Handle, false);
     }

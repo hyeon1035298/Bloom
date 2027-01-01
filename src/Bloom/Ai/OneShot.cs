@@ -19,7 +19,7 @@ internal static class OneShot
     /// A web search can take a while: a call with it waits this long, one without it 90 s.
     private static readonly TimeSpan WebTimeout = TimeSpan.FromSeconds(180), PlainTimeout = TimeSpan.FromSeconds(90);
 
-    /// → (answer, null) or (null, error); (null, null) when cancelled. `name` names the Codex instructions file. `web`: the
+    /// → (answer, null) or (null, error); (null, null) when cancelled. `name` picks the demo answer. `web`: the
     /// model may search and read the web (read-only, nothing asks; 내 AI 명령) — the API models have no tools either way.
     public static async Task<(string? text, string? error)> Ask(string system, string text, string provider, string model, string? effort, string name, CancellationToken ct, bool web = false)
     {
@@ -30,7 +30,7 @@ internal static class OneShot
         if (provider == "api") return await ApiClient.AskAsync(model, effort, system, text, ct);
         if (provider == "omp") return await Omp(system, text, model, effort, web, ct);
         string? accountHome = AiAccounts.ChatHome(provider);
-        return provider == "chatgpt" ? await Codex(system, text, model, effort, name, accountHome, web, ct) : await Claude(system, text, model, effort, accountHome, web, ct);
+        return provider == "chatgpt" ? await Codex(system, text, model, effort, accountHome, web, ct) : await Claude(system, text, model, effort, accountHome, web, ct);
     }
 
     private static async Task<(string? text, string? error)> Claude(string system, string text, string model, string? effort, string? accountHome, bool web, CancellationToken ct)
@@ -53,7 +53,7 @@ internal static class OneShot
     public static List<string> ClaudeArgs(string? cliModel, string? effort, string system, bool web, bool streamJson = false)
     {
         bool fast = effort is null or "fast";
-        var args = new List<string> { "-p" };
+        var args = new List<string> { "-p", "--no-session-persistence" };
         if (cliModel is not null) args.AddRange(new[] { "--model", cliModel });
         args.AddRange(new[] { "--output-format", streamJson ? "stream-json" : "text" });
         if (streamJson) args.AddRange(new[] { "--input-format", "stream-json", "--verbose" });
@@ -99,30 +99,41 @@ internal static class OneShot
         return e.Length > 0 ? AiErrors.Omp(e) : output.Trim().Length > 0 ? AiErrors.Omp(output.Trim()) : AiErrors.OmpNoAnswer;
     }
 
-    private static async Task<(string? text, string? error)> Codex(string system, string text, string model, string? effort, string name, string? accountHome, bool web, CancellationToken ct)
+    private static async Task<(string? text, string? error)> Codex(string system, string text, string model, string? effort, string? accountHome, bool web, CancellationToken ct)
     {
         string? exe = CodexSession.FindCli(Settings.Current.CodexPath);
         if (exe is null) return (null, AiErrors.CodexMissing);
         string cwd = WorkDir();
-        string instructions = Path.Combine(cwd, name + ".md");
-        await File.WriteAllTextAsync(instructions, system, ct);
-        var psi = Psi(exe);
-        AiAccounts.UseHome(psi, "chatgpt", accountHome);
-        _ = CodexAuth.Unsaved(accountHome); // tokens the light way refreshed go in first
-        foreach (string a in CodexArgs(cwd, instructions, model, effort, web)) psi.ArgumentList.Add(a);
-        var (code, output, error) = await RunCli(psi, text, ct, web ? WebTimeout : PlainTimeout);
+        // A custom action's instructions can contain private text. Only this run may read them, even
+        // when another action starts before it finishes.
+        string instructions = Path.Combine(cwd, "once-" + Guid.NewGuid().ToString("N") + ".md");
+        (int code, string output, string error) result;
+        try
+        {
+            await File.WriteAllTextAsync(instructions, system, ct);
+            var psi = Psi(exe);
+            AiAccounts.UseHome(psi, "chatgpt", accountHome);
+            _ = CodexAuth.Unsaved(accountHome); // tokens the light way refreshed go in first
+            foreach (string a in CodexArgs(cwd, instructions, model, effort, web)) psi.ArgumentList.Add(a);
+            result = await RunCli(psi, text, ct, web ? WebTimeout : PlainTimeout);
+        }
+        finally
+        {
+            CodexSession.TryDeleteInstructions(instructions);
+        }
+        var (code, output, error) = result;
         if (ct.IsCancellationRequested) return (null, null);
         var (answer, failure) = CodexResult(output);
         if (answer is { Length: > 0 }) return (answer.Trim(), null);
         if (failure is not null) return (null, AiErrors.Friendly(failure, true));
-        return (null, Tail(error, "", code == 0 ? Tr("ChatGPT의 응답이 없습니다. 다시 시도하세요.", "No response from ChatGPT. Please try again.") : Tr("Codex 응답 실패 · 다시 시도하세요", "Codex response failed · Please try again"), true));
+        return (null, Tail(error, "", code == 0 ? Tr("ChatGPT의 응답이 없습니다. 다시 시도하세요.", "No response from ChatGPT. Please try again.") : Tr("Codex가 응답하지 못했습니다. 다시 시도하세요", "Codex failed to respond. Try again"), true));
     }
 
     /// `codex exec`'s arguments for one answer: read-only, no shell tool, no user config (so no MCP servers start), the
     /// instructions file as the model's own, the prompt on stdin ("-"), `images` attached.
     public static List<string> CodexArgs(string cwd, string instructions, string model, string? effort, bool web, IEnumerable<string>? images = null)
     {
-        var args = new List<string> { "exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--sandbox", "read-only", "--cd", cwd, "--color", "never" };
+        var args = new List<string> { "exec", "--ephemeral", "--json", "--skip-git-repo-check", "--ignore-user-config", "--sandbox", "read-only", "--cd", cwd, "--color", "never" };
         args.AddRange(Cli.CodexNoShell);
         if (AiModels.GptSlug(model) is { } slug)
         {
@@ -212,28 +223,33 @@ internal static class OneShot
         {
             p = ChildProcess.Spawn(psi);
             if (p is null) return (-1, "", AiErrors.StartFailed);
-            var outTask = line is null ? p.StandardOutput.ReadToEndAsync(ct) : ReadLines(p.StandardOutput, line, ct);
-            var errTask = p.StandardError.ReadToEndAsync(ct);
             // the limit and a cancel cover the input too: a CLI that stops before reading it all would hold the write up
             // for good. The token stops a write that heeds it; ending the CLI then stops one that doesn't.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(limit ?? PlainTimeout);
+            var outTask = line is null ? p.StandardOutput.ReadToEndAsync(timeout.Token) : ReadLines(p.StandardOutput, line, timeout.Token);
+            var errTask = p.StandardError.ReadToEndAsync(timeout.Token);
             try
             {
                 using (timeout.Token.Register(static cli => Kill((Process)cli!), p))
+                {
                     await p.StandardInput.WriteAsync(input.AsMemory(), timeout.Token);
-                p.StandardInput.Close();
+                    p.StandardInput.Close(); // flushing the last buffered characters can block too
+                }
                 await p.WaitForExitAsync(timeout.Token);
+                // A launcher can exit before a helper closes its copies of stdout and stderr.
+                var output = await Task.WhenAll(outTask, errTask).WaitAsync(timeout.Token);
+                return (p.ExitCode, output[0], output[1]);
             }
             catch (Exception e) when (e is OperationCanceledException || (e is IOException && timeout.IsCancellationRequested))
             {
                 Kill(p);
                 return (-1, "", ct.IsCancellationRequested ? "" : timedOut ?? AiErrors.TimedOut);
             }
-            return (p.ExitCode, await outTask, await errTask);
         }
         catch (Exception e)
         {
+            if (p is not null) Kill(p);
             Log.Error("one-shot", e);
             return (-1, "", e.Message);
         }
@@ -274,11 +290,12 @@ internal static class OneShot
                     pending.Append(buffer[i]);
                     continue;
                 }
+                ct.ThrowIfCancellationRequested();
                 line(pending.ToString().TrimEnd('\r'));
                 pending.Clear();
             }
         }
-        if (pending.Length > 0) line(pending.ToString().TrimEnd('\r'));
+        if (pending.Length > 0 && !ct.IsCancellationRequested) line(pending.ToString().TrimEnd('\r'));
         return all.ToString();
     }
 

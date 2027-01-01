@@ -23,7 +23,7 @@ namespace Bloom.Ocr;
 /// The translation of screen text in a small Bloom panel. Once: the picked text, translated once.
 /// Live: the same screen area is read again every LiveSeconds (Windows OCR, local) and only text
 /// that changed and then held still for one more reading is sent for translation — each send is one
-/// Claude / ChatGPT call, counted in the footer. The panel is left out of screen captures, so it can
+/// Claude / ChatGPT call, counted in the model's tooltip. The panel is left out of screen captures, so it can
 /// sit over the text it translates. With an area, the translation also lies over the original text
 /// (제자리 번역, TranslateWindow.Covers.cs), and live translation draws a line round the area.
 internal sealed partial class TranslateWindow : Window
@@ -31,11 +31,11 @@ internal sealed partial class TranslateWindow : Window
     private readonly Host host;
     private readonly ScreenRect area;
     private readonly bool live;
+    private readonly bool covered;
     private readonly SmoothBorder frame;
     private readonly TextBox output;
-    private readonly TextBlock source, status;
-    private readonly StackPanel chips = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel actionsBar = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly TextBlock source;
+    private readonly PartsText status;
     private readonly WorkLine work = new();
     private readonly DispatcherTimer tick = new();
     private readonly LanguageMenu menu = new();
@@ -47,71 +47,44 @@ internal sealed partial class TranslateWindow : Window
     private string? readIn; // the language the last reading was read in (OcrOutput.Language)
     private int calls;
     private bool paused, reading;
-    private int readGen; // live: counts the times the area is to be read afresh (another reading language, way or target)
+    private int readGen; // a pause or a fresh reading invalidates even an OCR or grab already in flight
     private bool settleNow; // the reading language changed: the next reading is translated without waiting for a second
     private bool placing; // the first Place is moving the panel: a change of scale on the way is its own
     private ScreenRect placed; // where Place put the panel (physical pixels)
 
     /// `text` translated by the AI (with `first`, the OCR's reading it came from), or `picture`, the area's pixels, read
     /// and translated whichever way is set (Google 렌즈 needs no reading first); live reads the area itself.
-    public TranslateWindow(Host host, ScreenRect area, string? text, bool live, OcrReading? first = null, byte[]? picture = null)
+    public TranslateWindow(Host host, ScreenRect area, string? text, bool live, OcrReading? first = null, byte[]? picture = null, bool covered = false)
     {
         this.host = host;
         this.area = area;
         this.live = live;
+        this.covered = covered;
+        // Keep the covered pixels even if the very first reading fails, before Have runs.
+        if (covered) readPixels = first?.Pixels ?? picture;
         Title = live ? Tr("Bloom 실시간 번역", "Bloom Live Translation") : Tr("Bloom 번역", "Bloom Translation");
         // live is its head alone: the translation lies over the text, and the panel only says how it goes
-        Width = live ? LiveWidth : 440;
-        Height = live ? LiveHeight : 260;
+        Width = live ? LiveWidth : OnceWidth;
+        Height = live ? LiveHeight : 284;
         MinWidth = live ? LiveMinWidth : 300;
-        MinHeight = live ? LiveHeight : 150;
+        MinHeight = live ? LiveHeight : 220;
         if (live) MaxHeight = LiveHeight;
         Topmost = true;
         ShowInTaskbar = false;
         ShowActivated = !live;
-        WindowStyle = WindowStyle.SingleBorderWindow;
-        Background = Brushes.Transparent;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        UseLayoutRounding = true;
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-        WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 40, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
+        GlassFrame.Prepare(this);
 
         var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeadHeight) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
-        if (!live)
-        {
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
-        }
-
-        // head: what it is, the way and the engine, the languages, close (live: the status between, pause among the chips)
-        var head = new Grid { Margin = new Thickness(14, 0, 8, 0) };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var mark = Launcher.MarkImage(14);
-        mark.Margin = new Thickness(0, 0, 8, 0);
-        name.Children.Add(mark);
-        name.Children.Add(Theme.T(live ? Tr("실시간 번역", "Live Translation") : Tr("번역", "Translation"), 13, Theme.P.Text, Theme.Semi, false));
-        head.Children.Add(name);
-        Grid.SetColumn(chips, 2);
-        head.Children.Add(chips);
-        var close = new SmoothBorder { Width = 26, Height = 26, CornerRadius = Radii.Control(6, 26), Background = Brushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(6, 0, 0, 0), Child = Theme.Glyph(G.Close, 11, Theme.P.TextDim) };
-        close.MouseEnter += (_, _) => close.Background = Theme.P.Hover;
-        close.MouseLeave += (_, _) => close.Background = Brushes.Transparent;
-        close.MouseLeftButtonUp += (_, _) => Close();
-        WindowChrome.SetIsHitTestVisibleInChrome(close, true);
-        WindowChrome.SetIsHitTestVisibleInChrome(chips, true);
-        Grid.SetColumn(close, 3);
-        head.Children.Add(close);
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(GlassFrame.HeadHeight) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(PartLine.Thick) });
+        var buttons = new StackPanel();
+        var head = GlassFrame.Head(G.Page, live ? Tr("실시간 번역", "Live Translation") : Tr("번역", "Translation"), buttons, out var name);
+        buttons.Children.Add(GlassFrame.HeadButton(G.Close, Tr("닫기", "Close") + " (Esc)", Close));
         grid.Children.Add(head);
 
         var line = new Grid();
-        line.Children.Add(new SmoothBorder { Background = Theme.P.Line });
+        line.Children.Add(new PartLine());
         line.Children.Add(work);
         Grid.SetRow(line, 1);
         grid.Children.Add(line);
@@ -130,40 +103,47 @@ internal sealed partial class TranslateWindow : Window
             BorderThickness = new Thickness(0),
             Template = Launcher.BareTextBox(),
         };
-        source = Theme.T("", 12, Theme.P.TextFaint, Theme.Regular, false);
+        source = Theme.T("", TextSize.Aside, Theme.P.TextFaint, Theme.Regular, false);
         source.TextWrapping = TextWrapping.Wrap;
         source.Margin = new Thickness(0, 10, 0, 0);
-        var body = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
-        body.Children.Add(output);
-        body.Children.Add(source);
-        status = Theme.T("", 11.5, Theme.P.TextFaint);
-        status.TextTrimming = TextTrimming.CharacterEllipsis;
+        status = new PartsText(Theme.T("", TextSize.Aside, Theme.P.TextOnFrame), StatusLine);
         if (live)
         {
-            // one row: the status cut short between the name and the chips, on the name's baseline (its smaller letters
-            // centred on their own sit StatusDrop px above it)
+            // Live is a single draggable line. Short names yield before an action disappears.
+            var lineUp = new DockPanel();
+            head.Children.Remove(name);
+            lineUp.Children.Add(name);
+            DockPanel.SetDock(actionsBar, Dock.Right);
+            lineUp.Children.Add(actionsBar);
+            WindowChrome.SetIsHitTestVisibleInChrome(actionsBar, true);
+            WindowChrome.SetIsHitTestVisibleInChrome(chips, true);
+            chips.Margin = new Thickness(ActionButton.Gap, 0, 0, 0);
+            DockPanel.SetDock(chips, Dock.Right);
+            lineUp.Children.Add(chips);
             status.VerticalAlignment = VerticalAlignment.Center;
-            status.Margin = new Thickness(10, 2 * StatusDrop, 8, 0);
-            Grid.SetColumn(status, 1);
-            head.Children.Add(status);
+            status.Margin = new Thickness(10, 2 * StatusDrop, 0, 0);
+            WindowChrome.SetIsHitTestVisibleInChrome(status, true);
+            status.MouseLeftButtonDown += (_, _) => DragMove();
+            lineUp.Children.Add(status);
+            head.Children.Add(lineUp);
         }
         else
         {
+            grid.RowDefinitions.Add(new RowDefinition());
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var body = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
+            body.Children.Add(output);
+            body.Children.Add(source);
+            body.Children.Add(failure);
             var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Template = Launcher.ThinScroll(), Focusable = false };
-            Grid.SetRow(scroll, 2);
-            grid.Children.Add(scroll);
-
-            var footLine = new SmoothBorder { Background = Theme.P.Line };
-            Grid.SetRow(footLine, 3);
-            grid.Children.Add(footLine);
-            // the status cut short before the buttons in a narrow panel, never under them
-            var foot = new Grid { Margin = new Thickness(14, 0, 10, 0) };
-            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            foot.Children.Add(status);
-            Grid.SetColumn(actionsBar, 1);
-            foot.Children.Add(actionsBar);
-            Grid.SetRow(foot, 4);
+            var card = new ContentCard(new Thickness(GlassFrame.CardEdge, 0, GlassFrame.CardEdge, 0)) { Child = scroll };
+            Grid.SetRow(card, 2);
+            grid.Children.Add(card);
+            toast = new ToastCard { Margin = new Thickness(0, 0, 0, GlassFrame.CardEdge) };
+            Grid.SetRow(toast, 2);
+            grid.Children.Add(toast);
+            var foot = Foot(body);
+            Grid.SetRow(foot, 3);
             grid.Children.Add(foot);
         }
 
@@ -173,7 +153,12 @@ internal sealed partial class TranslateWindow : Window
         tick.Interval = TimeSpan.FromSeconds(Math.Clamp(Settings.Current.LiveSeconds, 0.8, 10));
         tick.Tick += async (_, _) => await Read();
         PreviewKeyDown += OnKey;
+        CloseKey.On(this);
         menu.Closed += MenuClosed;
+        models.Closed += () =>
+        {
+            if (modelChip is not null) modelChip.Held = false;
+        };
         SourceInitialized += (_, _) =>
         {
             IntPtr h = new WindowInteropHelper(this).Handle;
@@ -205,8 +190,10 @@ internal sealed partial class TranslateWindow : Window
             closed = true;
             Theme.Changed -= Paint;
             tick.Stop();
+            WatchCovers();
             running?.Cancel();
             menu.Close();
+            models.Close();
             overlay?.Close();
         };
         if (first is not null) Take(first);
@@ -215,11 +202,11 @@ internal sealed partial class TranslateWindow : Window
         else if (picture is not null && !area.IsEmpty) OnceForQa = Once(picture);
         if (live)
         {
-            status.Text = Tr("화면을 읽는 중…", "Reading screen…");
+            Status(Tr("화면을 읽는 중…", "Reading screen…"));
             Loaded += async (_, _) =>
             {
                 await Read();
-                if (!closed) tick.Start(); // closed during the first reading: nothing reads the screen after it
+                if (!closed && !paused) tick.Start();
             };
         }
     }
@@ -246,7 +233,7 @@ internal sealed partial class TranslateWindow : Window
             Win32.SetWindowPos(h, Win32.HWND_TOPMOST, placed.X, placed.Y, cw, ch, 0);
             return;
         }
-        int w = (int)Math.Round((live ? Width : Math.Clamp(area.Width / s, 340, 620)) * s);
+        int w = (int)Math.Round((live ? Width : Math.Clamp(area.Width / s, OnceWidth, OnceMostWidth)) * s);
         int hgt = (int)Math.Round(Height * s);
         int gap = (int)(8 * s);
         int x = Math.Clamp(area.X, wa.Left, Math.Max(wa.Left, wa.Right - w));
@@ -257,98 +244,140 @@ internal sealed partial class TranslateWindow : Window
         Win32.SetWindowPos(h, Win32.HWND_TOPMOST, x, y, w, hgt, live ? Win32.SWP_NOACTIVATE : 0);
     }
 
-    // ── head chips and foot buttons ─────────────────────────────────────────────────────────────
+    private readonly ToastCard? toast;
+    private readonly ChipLine chips = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel actionsBar = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly StackPanel failure = new() { Visibility = Visibility.Collapsed };
+
+    /// At the minimum width keep both sets of keys, on two lines rather than under one another.
+    private Grid Foot(FrameworkElement body)
+    {
+        var foot = new Grid();
+        foot.ColumnDefinitions.Add(new ColumnDefinition());
+        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        foot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        foot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        foot.Children.Add(chips);
+        foot.Children.Add(actionsBar);
+        void Fit(double width, double height)
+        {
+            bool narrow = width < 460;
+            // Even at the minimum size a short failure and both recovery actions fit together.
+            bool tight = narrow && height < 260;
+            double edge = tight ? 8 : 16;
+            foot.Margin = new Thickness(GlassFrame.CardEdge, edge, GlassFrame.CardEdge, edge);
+            double inset = tight ? 6 : 14;
+            body.Margin = new Thickness(18, inset, 18, inset);
+            Grid.SetRow(actionsBar, narrow ? 1 : 0);
+            Grid.SetColumn(actionsBar, narrow ? 0 : 1);
+            actionsBar.Margin = narrow ? new Thickness(0, ActionButton.Gap, 0, 0) : default;
+        }
+        Fit(Width, Height);
+        SizeChanged += (_, e) => Fit(e.NewSize.Width, e.NewSize.Height);
+        return foot;
+    }
+
     private void Chrome()
     {
         chips.Children.Clear();
-        // the way first (only with an area: Google Lens reads a picture); the AI's engine and thinking level in 한 번 번역
-        // while the AI translates (live keeps its row to the way, the languages and 멈춤; the status names the engine)
-        if (!area.IsEmpty)
-            chips.Children.Add(Chip(WayName(UseLens), Tr("번역 방식 바꾸기 (AI 또는 Google 렌즈, 설정에도 저장됩니다)", "Switch translation method (AI or Google Lens, also saved in Settings)"), ToggleWay));
-        string provider = Translator.Provider();
-        if (!live && !UseLens)
-        {
-            var engineChip = Chip(Translator.Label(provider), Tr("번역 엔진 바꾸기 (설정에도 저장됩니다)", "Change translation engine (also saved to Settings)"), () =>
-            {
-                Settings.Current.TranslateProvider = AiModels.Next(Translator.Providers(), provider);
-                Settings.Save();
-                Chrome();
-                Again();
-            });
-            if (chips.Children.Count > 0) engineChip.Margin = new Thickness(6, 0, 0, 0);
-            chips.Children.Add(engineChip);
-            var levels = Translator.Levels(provider);
-            if (levels.Length > 0 && Translator.Effort(provider) is { } effort)
-            {
-                var levelChip = Chip(Tr($"생각 {AiModels.EffortName(effort)}", $"Thinking: {AiModels.EffortName(effort)}"), Tr("생각 수준 (높을수록 느리고 사용량이 많습니다 · 설정에도 저장됩니다)", "Thinking level (higher levels are slower and use more quota · also saved to Settings)"), () =>
-                {
-                    Translator.SetEffort(provider, AiModels.Next(levels, effort));
-                    Chrome();
-                    Again();
-                });
-                levelChip.Margin = new Thickness(6, 0, 0, 0);
-                chips.Children.Add(levelChip);
-            }
-        }
         LanguageChips();
-
-        actionsBar.Children.Clear();
-        if (live)
-        {
-            var pause = Button(paused ? Tr("다시 읽기", "Resume") : Tr("멈춤", "Pause"), "Space", TogglePause);
-            WindowChrome.SetIsHitTestVisibleInChrome(pause, true);
-            chips.Children.Add(pause);
-        }
-        else
-        {
-            if (!area.IsEmpty) actionsBar.Children.Add(CoverButton());
-            actionsBar.Children.Add(Button(Tr("복사", "Copy"), "Ctrl+C", Copy));
-            actionsBar.Children.Add(Button(Tr("다시 번역", "Retranslate"), "Ctrl+R", Again));
-        }
+        chips.Children.Add(ModelChip());
+        Actions();
         Status();
     }
 
-    private static Border Chip(string label, string tip, Action click)
+    private void Actions()
     {
-        var b = new SmoothBorder
+        actionsBar.Children.Clear();
+        if (live)
         {
-            Child = Theme.T(label, 11.5, Theme.P.TextDim, Theme.Medium, false),
-            Background = Theme.P.Tile,
-            CornerRadius = Radii.Control(6),
-            Padding = new Thickness(8, 2, 8, 3),
-            Cursor = Cursors.Hand,
-            ToolTip = tip,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        b.MouseLeftButtonUp += (_, e) =>
+            string name = paused ? Tr("다시 읽기", "Resume") : Tr("일시 정지", "Pause");
+            var pause = ActionButton.Make(name, false, TogglePause);
+            pause.ToolTip = name + " (Space)";
+            ((InvokeBorder)pause).TakeKeyboard();
+            actionsBar.Children.Add(pause);
+            return;
+        }
+        bool failed = failure.Visibility == Visibility.Visible;
+        if (!failed)
         {
-            click();
-            e.Handled = true;
-        };
-        return b;
+            var retry = GlassFrame.HeadButton(G.Refresh, Tr("다시 번역", "Retranslate") + " (Ctrl+R)", Again);
+            ((InvokeBorder)retry).TakeKeyboard();
+            actionsBar.Children.Add(retry);
+        }
+        if (!area.IsEmpty) actionsBar.Children.Add(CoverButton());
+        if (failed) return;
+        var copy = ActionButton.Make(Tr("복사", "Copy"), true, Copy);
+        copy.ToolTip = Tr("복사", "Copy") + " (Ctrl+C)";
+        ((InvokeBorder)copy).TakeKeyboard();
+        actionsBar.Children.Add(copy);
     }
 
-    private static FrameworkElement Button(string label, string keys, Action click)
+    /// An error is not a translation: neither the Copy button nor Ctrl+C should copy it.
+    private void Failed(string reason)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
-        var t = Theme.T(label, 11.5, Theme.P.TextDim, Theme.Medium, false);
-        t.Margin = new Thickness(0, 0, 4, 0);
-        sp.Children.Add(t);
-        sp.Children.Add(Keys.Caps(keys));
-        sp.MouseLeftButtonUp += (_, _) => click();
-        return sp;
+        if (live) return;
+        output.Text = "";
+        output.Visibility = source.Visibility = Visibility.Collapsed;
+        failure.Children.Clear();
+        failure.Children.Add(Theme.T(Tr("번역하지 못했습니다.", "Could not translate."), TextSize.Row, Theme.P.Text, Theme.Semi));
+        var why = Theme.T(Hangul.KeepAll(reason), TextSize.Aside, Theme.P.TextFaint, ellipsis: false);
+        why.TextWrapping = TextWrapping.Wrap;
+        why.Margin = new Thickness(0, 4, 0, ActionButton.Gap);
+        failure.Children.Add(why);
+        var steps = new StepRows(right: true) { HorizontalAlignment = HorizontalAlignment.Left };
+        if (text.Length > 0)
+        {
+            var original = ActionButton.Make(Tr("원문 복사", "Copy Original"), false, () => CopyText(text));
+            original.Margin = default;
+            ((InvokeBorder)original).TakeKeyboard();
+            steps.Children.Add(original);
+        }
+        var retry = ActionButton.Make(Tr("다시 번역", "Retranslate"), true, Again);
+        retry.ToolTip = Tr("다시 번역", "Retranslate") + " (Ctrl+R)";
+        retry.Margin = default;
+        ((InvokeBorder)retry).TakeKeyboard();
+        steps.Children.Add(retry);
+        failure.Children.Add(steps);
+        failure.Visibility = Visibility.Visible;
+        Actions();
+    }
+
+    private void ClearFailure()
+    {
+        if (failure.Visibility != Visibility.Visible) return;
+        failure.Visibility = Visibility.Collapsed;
+        failure.Children.Clear();
+        output.Visibility = source.Visibility = Visibility.Visible;
+        Actions();
     }
 
     private void Status(string? note = null)
     {
-        // the language read before how often (it changes; the line is cut at its end in a narrow panel, whole in its tip)
-        string read = OcrLanguages.Find(readIn) is { } l ? " · " + Tr($"{l.Name}로 읽음", $"Read in {l.Name}") : "";
-        status.Text = note ?? WhoAndCalls() + read + (live ? paused ? Tr(" · 멈춤", " · Paused") : Tr($" · {tick.Interval.TotalSeconds:0.#}초마다 읽기", $" · Reading every {tick.Interval.TotalSeconds:0.#}s") : "");
-        status.ToolTip = status.Text;
+        // the language read before how often: it changes. What the line has no room for stands in its tip
+        if (note is not null) status.Say(note);
+        else
+        {
+            var parts = WhoAndCalls();
+            if (OcrLanguages.Find(readIn) is { } l) parts.Add(", " + Tr($"{l.Name}로 읽음", $"Read in {l.Name}"));
+            if (live) parts.Add(paused ? Tr(", 일시 정지", ", paused") : Tr($", {tick.Interval.TotalSeconds:0.#}초마다 읽기", $", reading every {tick.Interval.TotalSeconds:0.#}s"));
+            status.Say(parts);
+        }
+        status.ToolTip = status.Whole;
+        if (modelChip is not null)
+            modelChip.ToolTip = status.Whole + "\n" + (live || UseLens
+                ? Tr("번역 방식 바꾸기 (AI 또는 Google 렌즈, 설정에도 저장됩니다)", "Switch translation method (AI or Google Lens, also saved in Settings)")
+                : Tr("번역 엔진 바꾸기 (설정에도 저장됩니다)", "Change translation engine (also saved to Settings)"));
     }
 
-    /// The live panel's size: its head and the line under it, wide enough for the chips and some of the status.
-    private const double HeadHeight = 40, LiveHeight = HeadHeight + 1, LiveWidth = 620, LiveMinWidth = 480;
+    /// The live panel's size: its head and the line under it, wide enough for the chips and what translates how often.
+    private const double LiveHeight = GlassFrame.HeadHeight + 1, LiveWidth = 700, LiveMinWidth = 480;
+
+    /// 한 번 번역's panel is as wide as the area it lies under, no less than its foot needs for the three pickers beside the buttons.
+    private const double OnceWidth = 520, OnceMostWidth = 620;
+
+    /// The height of a line of the status where it takes two.
+    private const double StatusLine = 18;
 
     /// How far the live row's status is moved down onto the name's baseline (DIPs; its top margin is twice this, as it is
     /// centred).
@@ -358,11 +387,12 @@ internal sealed partial class TranslateWindow : Window
     /// `blocks`: the reading's blocks, sent as numbered pieces in the same one call so each comes back for its cover.
     private async Task Translate(string what, IReadOnlyList<CoverBlock>? blocks)
     {
-        if (closed) return; // a reading that ended after the window closed: nothing is sent
+        if (closed || paused) return;
         running?.Cancel();
-        var cts = running = new CancellationTokenSource();
+        using var cts = running = new CancellationTokenSource();
         try
         {
+            ClearFailure();
             text = what;
             textBlocks = blocks;
             bool numbered = blocks is { Count: > 0 };
@@ -401,7 +431,6 @@ internal sealed partial class TranslateWindow : Window
             else Unask(blocks ?? []);
             if (result is null && error is { Length: > 0 })
             {
-                output.Text = Hangul.KeepAll(error);
                 if (live)
                 {
                     // no panel for it: its first line on the status line, the whole in the line's tip
@@ -409,6 +438,7 @@ internal sealed partial class TranslateWindow : Window
                     status.ToolTip = error;
                     return;
                 }
+                Failed(error);
             }
             Status();
         }
@@ -422,15 +452,42 @@ internal sealed partial class TranslateWindow : Window
             Log.Error("translate", e);
             if (!ReferenceEquals(running, cts)) return;
             work.Working = false;
+            Unask(blocks ?? []);
+            Failed(e.Message);
             Status();
         }
+        finally
+        {
+            if (ReferenceEquals(running, cts)) running = null;
+        }
+    }
+
+    // A reading from before a pause must not send anything, even if reading has already resumed.
+    private bool Stale(int gen) => closed || paused || gen != readGen;
+
+    private void CancelReading()
+    {
+        readGen++;
+        // A cancelled request did not give an answer. Its blocks can be sent on resume
+        // without losing translations already on the screen or spending a retry.
+        if (running is not null && textBlocks is not null)
+            foreach (var b in textBlocks)
+                if (Normalize(b.Source) is var key && !known.ContainsKey(key)) asked.Remove(key);
+        running?.Cancel();
+        work.Working = false;
     }
 
     /// 다시 번역, or another target, engine or thinking level: what is shown translated, translated afresh (live, every
     /// block of the last reading).
     private void Again()
     {
-        if (UseLens)
+        if (paused)
+        {
+            Forget();
+            settleNow = true;
+            return;
+        }
+        if (UseLens || (!live && text.Length == 0 && !area.IsEmpty))
         {
             Afresh(); // Lens reads and translates in one call: the picture goes again
             return;
@@ -446,6 +503,7 @@ internal sealed partial class TranslateWindow : Window
     {
         if (closed || paused || reading || QaTranslate is not null) return;
         reading = true;
+        int gen = readGen;
         try
         {
             // the grab, its hash and the upscale off the UI thread: a large area costs tens of ms every tick; `reading`
@@ -456,11 +514,11 @@ internal sealed partial class TranslateWindow : Window
             bool forOcr = !UseLens; // Google Lens is sent the pixels as they are
             var grab = await Task.Run(() => Sample(rect, before, forOcr, ref pixels));
             grabbed = pixels;
-            if (closed || grab is null || pixels is null) return; // closed meanwhile: nothing more is read or sent
+            if (Stale(gen) || grab is null || pixels is null) return;
             var (sig, ocr) = grab.Value;
             if (UseLens)
             {
-                await LiveLens(sig, pixels, rect);
+                await LiveLens(sig, pixels, rect, gen);
                 return;
             }
             IReadOnlyList<CoverBlock>? steady;
@@ -469,17 +527,13 @@ internal sealed partial class TranslateWindow : Window
                 // something moved: the covers over it come off at once, the others stay; then it is read
                 lastPixels = sig;
                 await TakeOffChanged(pixels, rect);
+                if (Stale(gen)) return;
                 // not made ready yet when a resume cleared lastPixels while this grab was out, or when it was made for
                 // Google Lens and the way changed meanwhile
                 var (big, w, h, _) = ocr ?? await Task.Run(() => ForOcr(pixels, rect));
-                if (closed) return;
-                int gen = readGen;
+                if (Stale(gen)) return;
                 var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
-                if (gen != readGen)
-                {
-                    lastPixels = null; // read in the language before: the next reading is the one to settle on
-                    return;
-                }
+                if (Stale(gen)) return;
                 if (r is null)
                 {
                     lastPixels = null; // read again next time: the covers it took off come back only with a reading
@@ -488,6 +542,7 @@ internal sealed partial class TranslateWindow : Window
                 // the lines of the picture the OCR read (maybe twice the area's size), the colours of the area's own pixels
                 double scale = (double)w / rect.Width;
                 var blocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, pixels, rect.Width, rect.Height));
+                if (Stale(gen)) return;
                 var last = readBlocks;
                 Have(blocks, pixels); // the covers of the blocks still there, where they are now
                 if (readIn != r.Language)
@@ -545,9 +600,11 @@ internal sealed partial class TranslateWindow : Window
     private void TogglePause()
     {
         paused = !paused;
+        WatchCovers();
         if (paused)
         {
             tick.Stop();
+            CancelReading();
             Covers(); // nothing reads the screen now: what the covers lie on may change unseen
         }
         else
@@ -561,12 +618,23 @@ internal sealed partial class TranslateWindow : Window
 
     private void Copy()
     {
-        Launch.Copy((output.SelectionLength > 0 ? output.SelectedText : output.Text).Replace("\u2060", "")); // without the keep-all joiners
-        Status(Tr("복사 완료", "Copied"));
+        if (output.Text.Length == 0 || failure.Visibility == Visibility.Visible) return;
+        CopyText((output.SelectionLength > 0 ? output.SelectedText : output.Text).Replace("\u2060", "")); // without the keep-all joiners
+    }
+
+    private void CopyText(string value)
+    {
+        bool copied = Launch.Copy(value);
+        toast?.Say(Launch.Copied(copied, Tr("복사 완료", "Copied")));
     }
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        if (models.HandleKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
         if (menu.IsOpen) return; // its search line has the keys (Esc closes the list, not the window)
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         switch (e.Key)
@@ -580,7 +648,7 @@ internal sealed partial class TranslateWindow : Window
             case Key.R when ctrl && !live:
                 Again();
                 break;
-            case Key.Space when live:
+            case Key.Space when live && Keyboard.FocusedElement is not PickChip && !TutorialParts.TakesEnter(Keyboard.FocusedElement):
                 TogglePause();
                 break;
             case Key.D when !live && !area.IsEmpty && Keyboard.Modifiers == ModifierKeys.None:

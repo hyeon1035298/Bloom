@@ -60,6 +60,8 @@ internal sealed partial class WpfBoardSurface
             if (item.DeletedAt is null && bounds.IntersectsWith(ItemCullBounds(item))) items.Add(item);
         items.Sort(CompareByZ);
 
+        // not the colours the window shows: a picture has no glass behind it. Read here, on the UI thread that owns the theme
+        var plain = BoardCanvasColors.FromTheme();
         // the pictures first, decoded off the UI thread at the size they are drawn at
         string boardDir = request.BoardDir;
         var pictures = PicturesOf(items, doc, bounds, scale);
@@ -76,7 +78,7 @@ internal sealed partial class WpfBoardSurface
 
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
-            DrawExport(dc, doc, boardDir, bounds, scale, items, frame);
+            DrawExport(dc, doc, boardDir, bounds, scale, items, frame, plain);
         var bitmap = new RenderTargetBitmap(pixelWidth, pixelHeight, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
@@ -111,7 +113,7 @@ internal sealed partial class WpfBoardSurface
         string target = dialog.FileName;
         try
         {
-            if (original is not null) await Task.Run(() => File.Copy(original, target, overwrite: true));
+            if (original is not null) await Task.Run(() => AtomicFile.Copy(original, target));
             else await ExportFrameAsync(new BoardFrameExport(state.BoardId, null, OnlyCards(doc, chosen), boardDir, target), CancellationToken.None);
             state.PostNotice(new BoardNotice("save", G.Download, Tr("이미지로 저장했습니다", "Saved as image"), Path.GetFileName(target), [], SavedNoticeStay));
         }
@@ -148,18 +150,18 @@ internal sealed partial class WpfBoardSurface
 
     /// Everything inside `bounds`, in board units moved to the origin: ground, frames (only `frame` when one is asked
     /// for), cards by Z, links, markup. Nothing selected or hovered.
-    private void DrawExport(DrawingContext dc, BoardDoc doc, string boardDir, Rect bounds, double scale, List<BoardItem> items, BoardFrame? frame)
+    private void DrawExport(DrawingContext dc, BoardDoc doc, string boardDir, Rect bounds, double scale, List<BoardItem> items, BoardFrame? frame, BoardCanvasColors plain)
     {
-        var images = new ExportImages(lodCache);
+        var images = new BoardPicturesNow(lodCache); // most are decoded already (ExportOnUiAsync)
         dc.PushTransform(new TranslateTransform(-bounds.X, -bounds.Y));
         dc.PushClip(new RectangleGeometry(bounds));
-        dc.DrawRectangle(ink.Ground, null, bounds);
+        dc.DrawRectangle(BoardPaintKit.Fill(plain.Ground), null, bounds);
         foreach (var f in doc.Frames)
         {
             if (frame is not null ? f.Id != frame.Id : !bounds.IntersectsWith(FrameCullBounds(f))) continue;
             try
             {
-                markupPainter.DrawFrame(dc, f, doc, false, colors);
+                markupPainter.DrawFrame(dc, f, doc, false, plain);
             }
             catch (Exception e)
             {
@@ -170,7 +172,7 @@ internal sealed partial class WpfBoardSurface
         {
             try
             {
-                cardPainter.DrawCard(dc, item, doc, boardDir, images, scale, false, false, false, colors, static () => { });
+                cardPainter.DrawCard(dc, item, doc, boardDir, images, scale, false, false, false, plain, static () => { });
                 DrawUiPicture(dc, item, scale, 1 / scale, always: true); // a live card exports as its picture
             }
             catch (Exception e)
@@ -189,14 +191,14 @@ internal sealed partial class WpfBoardSurface
             if (!bounds.IntersectsWith(span)) continue;
             try
             {
-                markupPainter.DrawLink(dc, link, doc, colors);
+                markupPainter.DrawLink(dc, link, doc, plain);
             }
             catch (Exception e)
             {
                 PaintFailed(link.Id, e);
             }
         }
-        DrawMarkup(dc, doc, boardDir, bounds, images, live: false);
+        DrawMarkup(dc, doc, boardDir, bounds, images, plain, live: false);
         dc.Pop();
         dc.Pop();
     }
@@ -249,12 +251,5 @@ internal sealed partial class WpfBoardSurface
             }
             throw;
         }
-    }
-
-    /// The export cannot wait for a redraw: pictures come decoded now (most already are, from the warm-up above).
-    private sealed class ExportImages(BoardLodCache cache) : IBoardImageProvider
-    {
-        public ImageSource? GetImage(string boardDir, string assetHash, string extension, int desiredPixelWidth, Action onDecoded) =>
-            cache.GetImageNow(boardDir, assetHash, extension, desiredPixelWidth);
     }
 }

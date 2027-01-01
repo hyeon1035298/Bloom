@@ -70,6 +70,7 @@ internal static partial class Calculator
         if (DateLike().IsMatch(text) || PhoneLike().IsMatch(text)) return null; // dates, phone numbers
         try
         {
+            if (text.Contains(':')) return ClockSum(text, input.Trim());
             string left = text, right = "";
             var conv = Conversion().Match(text);
             if (conv.Success)
@@ -81,6 +82,13 @@ internal static partial class Calculator
             if (!p.Parse(out double value, out string? unit, out bool interesting)) return null;
             string expr = Pretty(input.Trim());
 
+            if (p.PriceDetail is { } detail)
+            {
+                if (right.Length > 0) return null;
+                var price = Plain(value, expr);
+                price.Detail = detail;
+                return price;
+            }
             if (right.Length > 0) return Convert(value, unit, right, expr, p.IntegerLiteral);
             if (unit is not null && Units.Currency(unit) is { } cur)
             {
@@ -95,6 +103,25 @@ internal static partial class Calculator
         {
             return null;
         }
+    }
+
+    private static CalcAnswer? ClockSum(string text, string expr)
+    {
+        int sign = text.AsSpan().IndexOfAny('+', '-');
+        if (sign <= 0) return null;
+        string start = text[..sign].TrimEnd();
+        if (ClockWords.In(start, asked: false) is not { Index: 0 } clock || clock.Length != start.Length
+            || ClockWords.IntoDay(clock, "", false) is not { } at
+            || new Parser(text[(sign + 1)..]).ClockLength() is not { } span) return null;
+        var time = TimeOnly.MinValue.Add(text[sign] == '+' ? at + span : at - span, out int days);
+        string value = time.ToString(time.Second == 0 ? "HH:mm" : "HH:mm:ss", Inv);
+        return new CalcAnswer
+        {
+            Expr = expr,
+            Value = value,
+            Copy = value,
+            Detail = days == 0 ? null : (days > 0 ? "+" : "") + Tr($"{days}일", $"{days} days"),
+        };
     }
 
     private static string Normalize(string s)
@@ -207,7 +234,7 @@ internal static partial class Calculator
             Expr = expr,
             Value = $"{Format(result)} {b1.Label}",
             Copy = Format(result, false),
-            Detail = $"{Units.DimName(a1.Dim)} · {a1.Label} → {b1.Label}",
+            Detail = $"{Units.DimName(a1.Dim)}, {a1.Label} → {b1.Label}",
         };
     }
 
@@ -218,7 +245,7 @@ internal static partial class Calculator
         string digits = System.Convert.ToString(n, radix).ToUpperInvariant();
         string prefix = radix switch { 16 => "0x", 2 => "0b", 8 => "0o", _ => "" };
         string label = radix switch { 16 => "16진수", 2 => "2진수", 8 => "8진수", _ => "" };
-        return new CalcAnswer { Expr = expr, Value = prefix + digits, Copy = prefix + digits, Detail = Tr($"{label} · 10진수 {n:#,0}", $"{label} · Decimal {n:#,0}") };
+        return new CalcAnswer { Expr = expr, Value = prefix + digits, Copy = prefix + digits, Detail = Tr($"{label}, 10진수 {n:#,0}", $"{label}, decimal {n:#,0}") };
     }
 
     private static CalcAnswer Money(double amount, string from, string to, string expr)
@@ -241,7 +268,7 @@ internal static partial class Calculator
             Expr = expr,
             Value = sym.Length > 0 ? $"{sym}{Format(rounded)}" : $"{Format(rounded)} {to}",
             Copy = Format(rounded, false),
-            Detail = $"1 {from} = {Format(Math.Round(one, one < 1 ? 6 : 2))} {to} · {age} · Rates By Exchange Rate API",
+            Detail = $"1 {from} = {Format(Math.Round(one, one < 1 ? 6 : 2))} {to}, {age}, Rates By Exchange Rate API",
         };
     }
 }

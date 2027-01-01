@@ -7,7 +7,10 @@ namespace Bloom.Music;
 internal sealed record Track(string Path, string Title, string Artist = "", double Duration = 0, string Album = "")
 {
     /// "Artist — Title", or just the title.
-    public string Line => Artist.Length > 0 ? Artist + " — " + Title : Title;
+    public string Line => Artist.Length > 0 ? Artist + ", " + Title : Title;
+
+    /// The direct player opens with the length from the playlist or tags until the file tells it better.
+    public static bool ValidDuration(double seconds) => seconds > 0 && seconds < TimeSpan.MaxValue.TotalSeconds;
 
     public static Track Of(string path) => new(path, System.IO.Path.GetFileNameWithoutExtension(path));
 }
@@ -59,8 +62,8 @@ internal static class AudioFiles
     public static string? Reject(string path, bool direct, Func<string, bool> exists)
     {
         if (Resolve(path) is not { } full) return Tr("오디오 파일이 아닙니다", "Not an audio file");
-        if (direct && !CanPlayDirect(full)) return Tr($"{Path.GetExtension(full)} 형식은 Bloom에서 직접 재생할 수 없습니다 — 설정 > 도구 > 미니 플레이어에서 다른 플레이어를 선택하세요", $"Bloom cannot play {Path.GetExtension(full)} files directly — choose another player in Settings > Tools > Mini Player");
-        if (!exists(full)) return Tr("파일을 찾을 수 없습니다", "File not found");
+        if (direct && !CanPlayDirect(full)) return Tr($"{Path.GetExtension(full)} 형식은 Bloom에서 직접 재생할 수 없습니다. 설정 > 도구 > 미니 플레이어에서 다른 플레이어를 선택하세요", $"Bloom cannot play {Path.GetExtension(full)} files directly. Choose another player in Settings > Tools > Mini Player");
+        if (!exists(full)) return Tr("파일이 없습니다. 경로를 확인하세요.", "File not found. Check the path.");
         return null;
     }
 }

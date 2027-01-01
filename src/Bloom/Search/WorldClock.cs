@@ -87,7 +87,7 @@ internal static class WorldClock
         {
             var there0 = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, z0);
             var here0 = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, local);
-            return new CalcAnswer { Caption = Tr("세계 시간", "World Clock"), Expr = Tr($"{City(m)} 지금", $"{City(m)} now"), Value = Time(there0), Copy = Time(there0), Detail = Day(there0, here0) + " · " + Gap(z0, nowUtc) };
+            return new CalcAnswer { Caption = Tr("세계 시간", "World Clock"), Expr = Tr($"{City(m)} 지금", $"{City(m)} now"), Value = Time(there0), Copy = Time(there0), Detail = Day(there0, here0) + ", " + Gap(z0, nowUtc) };
         }
         if ((m = there!.Match(t)).Success && Zone(m) is { } z1 && ClockOf(m) is { } c1)
         {
@@ -153,8 +153,8 @@ internal static class WorldClock
 
     private static string Day(DateTime there, DateTime here) => there.ToString(Tr("M월 d일 (ddd)", "MMM d (ddd)"), Lang.Culture) + ((there.Date - here.Date).Days switch
     {
-        1 => Tr(" · 여기보다 하루 앞", " · 1 day ahead"),
-        -1 => Tr(" · 여기보다 하루 뒤", " · 1 day behind"),
+        1 => Tr(", 여기보다 하루 앞", ", 1 day ahead"),
+        -1 => Tr(", 여기보다 하루 뒤", ", 1 day behind"),
         _ => "",
     });
 

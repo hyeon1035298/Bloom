@@ -11,35 +11,6 @@ const cache = { frames: new Map(), cards: new Map(), stamps: new Map(), pins: ne
 const blobUrl = new Map(); // sha256 → object URL, once loaded
 const r2 = (v) => Math.round(v * 100) / 100;
 
-// The built-in stamp pack: the eight Bloom draws, with the same words, tick and hue (BoardMarkupPainter.StampOf).
-// `name` is what the stamp is called where its words carry a sign.
-const STAMPS = dict({
-  approve: { text: "승인", tick: true, color: "var(--stamp-ok)" },
-  revise: { text: "수정", color: "var(--stamp-fix)" },
-  question: { text: "질문 ?", name: "질문", color: "var(--stamp-ask)" },
-  good: { text: "좋음", tick: true, color: "var(--stamp-info)" },
-  star: { text: "중요 ★", name: "중요", color: "var(--stamp-ask)" },
-  check: { text: "확인", tick: true, color: "var(--stamp-info)" },
-  idea: { text: "아이디어", color: "var(--stamp-idea)" },
-  hold: { text: "보류", color: "var(--stamp-hold)" },
-});
-const STAMP_ALIAS = dict({ ok: "approve", approved: "approve", fix: "revise", edit: "revise", ask: "question", checked: "check", like: "good" });
-function stampSvg(kind) {
-  const name = str(kind), key = STAMPS[name] ? name : STAMP_ALIAS[name];
-  const def = STAMPS[key] || { text: Array.from(name || "표시").slice(0, 8).join(""), color: "var(--stamp-hold)" }; // a kind from a newer Bloom shows its name
-  const wide = Array.from(def.text).reduce((n, ch) => n + (ch.charCodeAt(0) < 0x2000 ? 0.6 : 1), 0); // Latin letters, digits and signs take about half a Hangul letter
-  const w = def.tick ? 92 : Math.max(62, Math.round(26 + wide * 18));
-  const svg = s("svg", { viewBox: `0 0 ${w} 32`, width: "100%", height: "100%", preserveAspectRatio: "xMidYMid meet", "data-art": "" });
-  svg.style.color = def.color;
-  svg.appendChild(s("rect", { x: 1.6, y: 1.6, width: w - 3.2, height: 28.8, rx: 6, stroke: "currentColor", "stroke-width": 2.2 }));
-  svg.appendChild(s("rect", { x: 5, y: 5, width: w - 10, height: 22, rx: 3.5, stroke: "currentColor", "stroke-width": 0.9, opacity: 0.7 }));
-  const t = s("text", { x: def.tick ? 37 : w / 2 + 1, y: 21.2, "text-anchor": "middle", "font-size": 14, "font-weight": 700, "letter-spacing": 2.5, fill: "currentColor" });
-  t.textContent = def.text;
-  svg.appendChild(t);
-  if (def.tick) svg.appendChild(s("path", { d: "M63 16.5l5 5 10-11", stroke: "currentColor", "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
-  return { svg, w };
-}
-
 /* ---- viewport ---- */
 function plateRect() { return D.plate.getBoundingClientRect(); }
 function toBoard(clientX, clientY) { const r = plateRect(); return { x: (clientX - r.left - U.pan.x) / U.zoom, y: (clientY - r.top - U.pan.y) / U.zoom }; }
@@ -130,7 +101,7 @@ function renderBoard() {
   const v = view();
   if (!v) return;
   const now = Date.now();
-  sync(D.frames, cache.frames, v.frames, (f) => JSON.stringify(f) + "|" + v.items.filter((i) => i.frameId === f.id).length, (f) => buildFrame(f, v));
+  sync(D.frames, cache.frames, v.frames, (f) => { const cards = v.items.filter((i) => i.frameId === f.id); return JSON.stringify(f) + "|" + cards.length + "|" + (f.showPaletteStrip === true ? frameColours(cards) : ""); }, (f) => buildFrame(f, v));
   const order = v.items.slice().sort((a, b) => a.z - b.z || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
   const edit = canEdit();
   sync(D.cards, cache.cards, v.items, (it) => {
@@ -161,29 +132,24 @@ function renderSelection() {
 }
 
 /* ---- frames, links ---- */
+/** Its name stands on the board over its top left corner, how many cards it has behind it. */
 function buildFrame(f, v) {
-  const count = v.items.filter((i) => i.frameId === f.id).length;
-  const tag = h("div.ftag", { style: { left: f.x + 4 + "px", top: f.y - 26 + "px" } }, h("i", { style: { background: cssHex(f.colorTag) || null } }), str(f.title) || "이름 없는 프레임", count ? h("span", `카드 ${count}`) : null);
-  return h("div", { data: { id: f.id } }, tag, h("div.frame", { style: { left: f.x + "px", top: f.y + "px", width: f.w + "px", height: f.h + "px" } }));
-}
-function edgePoint(box, tx, ty) {
-  const cx = box.x + box.w / 2, cy = box.y + box.h / 2, dx = tx - cx, dy = ty - cy;
-  if (!dx && !dy) return { x: cx, y: cy };
-  const k = Math.min(dx ? (box.w / 2 + 6) / Math.abs(dx) : Infinity, dy ? (box.h / 2 + 6) / Math.abs(dy) : Infinity);
-  return { x: cx + dx * k, y: cy + dy * k };
+  const cards = v.items.filter((i) => i.frameId === f.id), colour = cssHex(f.colorTag), strip = f.showPaletteStrip === true ? frameColours(cards) : [];
+  const tag = h("div.ftag", { style: { left: f.x + 2 + "px", top: f.y - 23 + "px", maxWidth: Math.max(80, f.w - 2) + "px" } }, colour ? h("i", { style: { background: colour } }) : null, h("b.cut", str(f.title) || "이름 없는 프레임"), h("span", String(cards.length)));
+  return h("div", { data: { id: f.id } }, tag, h("div.frame" + (colour ? ".tinted" : ""), { style: { left: f.x + "px", top: f.y + "px", width: f.w + "px", height: f.h + "px", "--tag": colour } },
+    strip.length ? h("div.fstrip", { "data-art": "", style: { width: Math.min(FRAME_STRIP.wide * strip.length, f.w - 24) + "px" } }, strip.map((c) => h("i", { style: { background: c } }))) : null));
 }
 function renderLinks(v) {
   clear(D.links);
+  const boxOf = (id) => v.byId.get(id) || v.frames.find((f) => f.id === id);
   for (const l of v.links) {
-    const a = v.byId.get(l.fromId), b = v.byId.get(l.toId);
+    const a = boxOf(l.fromId), b = boxOf(l.toId);
     if (!a || !b) continue;
-    const p = edgePoint(a, b.x + b.w / 2, b.y + b.h / 2), q = edgePoint(b, a.x + a.w / 2, a.y + a.h / 2);
-    const dashed = l.style === "DashedAiSource";
-    const g = s("g", { "data-id": l.id, style: "color: var(--faint)", opacity: dashed ? 0.8 : 0.95 });
-    g.appendChild(s("path", { d: `M${p.x} ${p.y}L${q.x} ${q.y}`, stroke: "currentColor", "stroke-width": 1.4, "stroke-linecap": "round", "stroke-dasharray": dashed ? "3 5" : null }));
-    if (dashed) { g.appendChild(s("circle", { cx: p.x, cy: p.y, r: 3.2, fill: "var(--bg)", stroke: "currentColor", "stroke-width": 1.3 })); g.appendChild(s("circle", { cx: q.x, cy: q.y, r: 3.2, fill: "var(--card)", stroke: "currentColor", "stroke-width": 1.3 })); }
-    else { const an = Math.atan2(q.y - p.y, q.x - p.x), w = 7; g.appendChild(s("path", { d: `M${q.x} ${q.y}L${q.x - w * Math.cos(an - 0.45)} ${q.y - w * Math.sin(an - 0.45)}M${q.x} ${q.y}L${q.x - w * Math.cos(an + 0.45)} ${q.y - w * Math.sin(an + 0.45)}`, stroke: "currentColor", "stroke-width": 1.4, "stroke-linecap": "round" })); }
-    D.links.appendChild(g);
+    const p = linkPath(a, b);
+    D.links.appendChild(s("g", { "data-id": l.id },
+      s("path", { d: p.line, stroke: "var(--cd-link)", "stroke-width": LINK.width, "stroke-linecap": "round", "stroke-dasharray": l.style === "DashedAiSource" ? LINK.dash : null }),
+      s("path", { d: p.head, style: "fill: var(--cd-link)" }),
+      s("circle", { cx: p.from.x, cy: p.from.y, r: LINK.dot, style: "fill: var(--bg)", stroke: "var(--cd-link)", "stroke-width": 1.5 })));
   }
 }
 
@@ -219,8 +185,11 @@ function renderStrokes(v) {
 }
 function buildStamp(o) {
   const el = h("div.stampv", { data: { id: o.id }, style: { left: o.x + "px", top: o.y + "px", width: o.w + "px", height: o.h + "px", transform: `rotate(${num(o.rotation)}deg)` } });
-  if (isSha256(o.customAssetHash)) el.appendChild(assetImg(o.customAssetHash, o.customAssetExtension, "스탬프"));
-  else el.appendChild(stampSvg(str(o.stampKind)).svg);
+  if (isSha256(o.customAssetHash)) { el.appendChild(assetImg(o.customAssetHash, o.customAssetExtension, "스탬프")); return el; }
+  const { w, scale } = stampPlace(o), { svg } = stampSvg(o.stampKind), across = w * scale / o.w * 100, tall = STAMP.tall * scale / o.h * 100;
+  // in shares of its box, so the capsule grows with it while a drag sizes the stamp
+  Object.assign(svg.style, { position: "absolute", width: across + "%", height: tall + "%", left: (100 - across) / 2 + "%", top: (100 - tall) / 2 + "%", transform: `rotate(${STAMP.tilt}deg)` });
+  el.appendChild(svg);
   return el;
 }
 function buildPin(c, index) {
@@ -304,14 +273,14 @@ function applyFilter(img, f) {
 }
 function cardShell(it, cls, inner) {
   return h("div.card" + (cls || ""), { data: { id: it.id, kind: it.kind }, style: { left: it.x + "px", top: it.y + "px", width: it.w + "px", height: it.h + "px", transform: it.rotation ? `rotate(${it.rotation}deg)` : null } },
-    inner, it.locked ? h("i.lockpin", { title: "고정됨", html: ic("pin", 12, 2) }) : null);
+    inner);
 }
 function buildCard(it, v) {
   try {
     switch (it.kind) {
       case "Image": return cardImage(it, v);
       case "ColorToken": return cardColor(it);
-      case "Compare": return cardCompare(it, v);
+      case "Compare": return cardCompare(it);
       case "Typo": return cardTypo(it);
       case "FilePin": return cardFile(it);
       case "Markdown": return cardMarkdown(it);
@@ -321,26 +290,31 @@ function buildCard(it, v) {
     }
   } catch { return cardShell(it, "", h("div.cin", h("div.art", h("div.ph", "표시할 수 없는 카드입니다")))); }
 }
+/** The whole picture with its colours under it. A picture in a frame takes its whole card, and wears its caption. */
 function cardImage(it, v) {
-  const im = it.image || {}, f = filterOf(it);
+  const im = it.image || {}, f = filterOf(it), bare = isFramedPicture(it, v), caption = str(im.caption).trim(), P = PICTURE;
   const img = assetImg(im.assetHash, im.extension, cardTitle(it, v));
   applyFilter(img, f);
-  const pal = (Array.isArray(im.paletteHex) ? im.paletteHex : []).map(cssHex).filter(Boolean).slice(0, 8);
-  const cvd = ["Protan", "Deutan", "Tritan"];
-  const setF = (next) => { U.filter.set(it.id, next); dirty("board", "work"); };
-  return cardShell(it, "", h("div.cin",
-    h("div.art", { "data-art": "" }, img),
-    pal.length ? h("div.pal", pal.map((c) => h("i", { style: { background: c } }))) : null,
-    h("div.foot", h("span.grow.cut", cardTitle(it, v)), num(im.originalWidth) ? h("span.num", { style: { color: "var(--faint)" } }, `${im.originalWidth}×${im.originalHeight}`) : null,
-      h("div.duo",
-        h("button", { type: "button", "aria-pressed": String(f === "ValueL"), title: "명도만 보기", onclick: () => setF(f === "ValueL" ? "Normal" : "ValueL") }, "명도"),
-        h("button", { type: "button", "aria-pressed": String(cvd.includes(f)), title: "색각 이상 미리보기", onclick: () => setF(cvd[cvd.indexOf(f) + 1] || (cvd.includes(f) ? "Normal" : "Protan")) }, cvd.includes(f) ? FILTER_LABEL[f] : "CVD")))));
+  const ow = num(im.originalWidth), oh = num(im.originalHeight), body = it.h - (bare ? 0 : CARD.strip);
+  const colours = body > P.leastBody ? (Array.isArray(im.paletteHex) ? im.paletteHex : []).map(cssHex).filter(Boolean).slice(0, P.most) : [];
+  // without a title strip the colours may have its height too, where the picture leaves it
+  const strip = !colours.length ? 0 : bare && ow > 0 && oh > 0 ? clamp(body - it.w * oh / ow, P.strip, P.strip + CARD.strip) : P.strip;
+  // words lie on the picture itself, or from the card's sides where it is too small for them
+  const room = body - strip, k = ow > 0 && oh > 0 ? Math.min(it.w / ow, room / oh) : 0, on = ow * k >= P.platesWide && oh * k > P.plateTall;
+  const across = on ? ow * k : it.w, side = P.plateInset + (it.w - across) / 2 + "px", top = P.plateInset + (on ? (room - oh * k) / 2 : 0) + "px";
+  const plates = room > P.plateTall, filtered = f !== "Normal", most = across - P.plateInset * 2;
+  return cardShell(it, bare ? ".framed" : "", [bare ? edgeMarks(it) : null, h("div.cin",
+    bare ? null : cardHead(it, caption || KIND_LABEL.Image, { note: !caption && ow > 0 ? `${ow}×${oh}` : "" }),
+    h("div.art", { "data-art": "" }, img,
+      plates && filtered ? h("div.cplate", { style: { left: side, top } }, pill(FILTER_LABEL[f], { cls: ".over", most: across / 2 })) : null,
+      plates && bare && caption ? h("div.cplate", { style: { right: side, top } }, pill(caption, { cls: ".over", most: filtered ? most / 2 : most })) : null),
+    colours.length ? h("div.cpal", { style: { height: strip + "px" } }, colours.map((c) => h("i", { style: { background: c } }))) : null)]);
 }
 function scaleStrip(scale, height, radius, onPick) {
   return h("div.strip", { style: { height: height ? height + "px" : null, "--sr": radius + "px" } }, scale.colors.map((c, i) => {
-    const hex = toHex(c), cls = "step" + (i === scale.seedIndex ? ".seed" : "");
-    return onPick ? h("button." + cls, { type: "button", style: { background: hex }, title: `${scale.steps[i]} · ${hex}`, "aria-label": `${scale.steps[i]} ${hex} 복사`, onclick: () => onPick(scale.steps[i], hex) })
-      : h("div." + cls, { style: { background: hex } });
+    const hex = toHex(c), seed = i === scale.seedIndex, cls = "step" + (seed ? ".seed" : ""), style = { background: hex, "--on": seed ? inkOn(c) : null };
+    return onPick ? h("button." + cls, { type: "button", style, title: `${scale.steps[i]} · ${hex}`, "aria-label": `${scale.steps[i]} ${hex} 복사`, onclick: () => onPick(scale.steps[i], hex) })
+      : h("div." + cls, { style });
   }));
 }
 function pairInfo(token, scale) {
@@ -348,41 +322,60 @@ function pairInfo(token, scale) {
   if (!fg || !bg) return null;
   const stepOf = (c) => { const i = scale.colors.findIndex((x) => x.join() === c.join()); return i < 0 ? null : scale.steps[i]; };
   const fs = stepOf(fg), bs = stepOf(bg);
-  return { fg, bg, ...contrastOf(fg, bg), label: fs != null && bs != null ? `${fs} / ${bs}` : `${toHex(fg)} / ${toHex(bg)}` };
+  return { fg, bg, ...contrastOf(fg, bg), onScale: !scale.palette && fs != null && bs != null, label: fs != null && bs != null ? `${fs} / ${bs}` : `${toHex(fg)} / ${toHex(bg)}` };
 }
-const SOURCE_LABEL = dict({ Seed: "시드", Frame: "프레임 팔레트", Selection: "선택한 카드" });
+const SOURCE_LABEL = dict({ Seed: "시드 색", Frame: "프레임 팔레트", Selection: "선택한 카드" });
+/** The colours as one band, a label under each as far as they fit, and a contrast pair under them where the band stays
+    tall enough: a seed's steps, or the colours taken from a frame or a selection as they are. */
 function cardColor(it) {
-  const t = it.colorToken || {}, scale = tokenScale(t), seed = cssHex(t.seedHex), pair = pairInfo(t, scale);
-  const strip = scaleStrip(scale, 0, 8);
-  Object.assign(strip.style, { marginTop: "12px", flex: "1 1 20px", minHeight: "14px", maxHeight: "56px" });
+  const t = it.colorToken || {}, scale = tokenScale(t), own = scale.palette, n = scale.colors.length, seed = own ? null : cssHex(t.seedHex);
+  const head = cardHead(it, KIND_LABEL.ColorToken, { hex: seed, note: SOURCE_LABEL[t.sourceMode] || SOURCE_LABEL.Seed });
+  if (!n) return cardShell(it, "", h("div.cin", head, h("div.note.cempty", "시드 색이 아직 없습니다")));
+  const width = it.w - CARD.pad * 2, room = it.h - CARD.strip - BAND.top - BAND.foot;
+  const fits = (list, font) => Math.max(...list.map((l) => wide(l, CARD.small, 400, font))) + BAND.labelGap <= width / n;
+  let labels = own ? scale.colors.map(toHex) : scale.steps.map(String), font = own ? CODE_FONT : null;
+  if (own && !fits(labels, font)) { font = NARROW_FONT; labels = labels.map((l) => l.slice(1)); } // the narrower letters, without the sign
+  const labelled = fits(labels, font) && room - BAND.labels >= BAND.withLabels;
+  const paired = room - (labelled ? BAND.labels : 0) - BAND.pair >= BAND.withPair;
+  const strip = scaleStrip(own ? { ...scale, seedIndex: -1 } : scale, 0, 8);
   strip.dataset.art = "";
-  return cardShell(it, "", h("div.cin.cpad",
-    h("div.chead", h("i.cdot", { style: { background: seed || "var(--chip)" } }), h("b", "컬러 토큰"), h("span.chipx", { style: { height: "20px" } }, SOURCE_LABEL[t.sourceMode] || "시드"), h("span.grow"), h("span.mono", { style: { fontSize: "12px", color: "var(--dim)" } }, seed || "")),
-    scale.colors.length ? [strip,
-      h("div.steplabs", { style: { marginTop: "6px" } }, scale.steps.map((n, i) => h("span.steplab.num" + (i === scale.seedIndex ? ".on" : ""), String(n))))] : h("div.note", "시드 색이 아직 없습니다"),
-    pair ? h("div.row", { style: { margin: "12px 0 14px", gap: "9px", height: "30px", flex: "none", whiteSpace: "nowrap" } },
-      h("span.smp", { "data-art": "", style: { background: toHex(pair.bg), color: toHex(pair.fg) } }, "가Aa"),
-      h("span.row.sb", { style: { gap: "6px", fontSize: "12.5px" } }, pair.wc >= 4.5 ? h("span.okc", { html: ic("check", 12, 3.4) }) : h("i.dot.warn"), `Lc ${pair.lc} · ${pair.grade}`),
-      h("span.num", { style: { fontSize: "12px", color: "var(--faint)" } }, `WCAG ${pair.wc.toFixed(1)}:1`), h("span.grow"), h("span.chipx.num", pair.label)) : h("div", { style: { height: "14px", flex: "none" } })));
+  return cardShell(it, "", h("div.cin", head, h("div.cband", strip,
+    labelled ? h("div.clabs.num", { style: { fontFamily: font } }, labels.map((l, i) => h("span.steplab" + (!own && i === scale.seedIndex ? ".on" : ""), l))) : null,
+    paired ? pairRow(pairInfo(t, scale) || defaultPair(scale), width) : null)));
+}
+/** The pair shown until one is chosen: a scale's 100 on its 700, or the lightest colour on the darkest. */
+function defaultPair(scale) {
+  const at = (step) => scale.colors[scale.steps.indexOf(step)], byLight = scale.colors.slice().sort((a, b) => toOklch(a)[0] - toOklch(b)[0]);
+  const scaled = !scale.palette && !!at(100) && !!at(700), [fg, bg] = scaled ? [at(100), at(700)] : [byLight[byLight.length - 1], byLight[0]];
+  return { fg, bg, ...contrastOf(fg, bg), onScale: scaled, label: "100 / 700" };
+}
+/** Text on its ground, whether that passes, its two contrasts, and the pair's steps when both are on the scale. */
+function pairRow(pair, width) {
+  const main = `Lc ${pair.lc}  ${pair.grade}`, wcag = `WCAG ${(Math.floor(pair.wc * 10) / 10).toFixed(1)}:1`; // cut, not rounded, so a ratio never reads as a bound it does not reach
+  let room = width - BAND.sample - CARD.gap - 16 - wide(main, CARD.small, 600) - CARD.gap;
+  const steps = pair.onScale && room >= pillWidth(pair.label);
+  if (steps) room -= pillWidth(pair.label) + CARD.gap;
+  return h("div.cpair", h("span.csmp", { "data-art": "", style: { background: toHex(pair.bg), color: toHex(pair.fg) } }, "가Aa"),
+    h("i" + (pair.wc >= 4.5 ? ".okc" : ".warnc"), { html: pair.wc >= 4.5 ? ic("check", 12, 2.4) : ic("alert", 12, 1.9) }), h("b", main),
+    room >= wide(wcag, CARD.small) ? h("span.num", wcag) : null, h("span.grow"), steps ? pill(pair.label) : null);
 }
 function cmpState(it) { return U.cmp.get(it.id) || { ratio: clamp(num(it.compare && it.compare.splitRatio, 0.5), 0, 1), diff: str(it.compare && it.compare.mode) === "Diff" }; }
-function cardCompare(it, v) {
-  const c = it.compare || {}, st = cmpState(it), pct = Math.round(st.ratio * 100);
-  const a = assetImg(c.assetHashA, c.extensionA, "이전"), b = assetImg(c.assetHashB, c.extensionB, "이후");
-  const art = h("div.art", { "data-art": "" });
+/** Both pictures in the same place, the first one left of the split line and the second right of it. */
+function cardCompare(it) {
+  const c = it.compare || {}, st = cmpState(it), pct = Math.round(st.ratio * 100), side = PICTURE.plateInset + "px";
+  const art = h("div.art.csides", { "data-art": "", style: { "--split": pct + "%" } });
+  const plate = (words, at) => h("div.cplate", { style: at }, pill(words, { cls: ".over" }));
   if (st.diff) {
-    const cv = h("canvas", { "aria-label": "차이 보기" });
-    const note = h("span.abchip", { style: { left: "8px" } }, "차이 계산 중");
+    const cv = h("canvas", { "aria-label": "차이 보기" }), note = plate("차이 계산 중", { left: side, top: side });
     art.append(cv, note);
-    diffInto(cv, c).then((share) => { note.textContent = share == null ? "차이를 계산할 수 없습니다" : `달라진 영역 ${share.toFixed(1)}%`; });
+    diffInto(cv, c).then((share) => { $(".cut", note).textContent = share == null ? "차이를 계산할 수 없습니다" : `달라진 영역 ${share.toFixed(1)}%`; });
   } else {
-    art.append(a, h("div", { data: { role: "after" }, style: { position: "absolute", inset: "0", clipPath: `inset(0 0 0 ${pct}%)` } }, b),
-      h("span.abchip", { style: { left: "8px" } }, "Before"), h("span.abchip", { style: { right: "8px" } }, "After"),
-      h("div.curtain", { style: { left: pct + "%" } }, h("i.knob", { data: { act: "knob" }, role: "slider", "aria-label": "비교 위치", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), tabindex: "0", html: ic("split", 14, 2) })));
+    art.append(h("div", { data: { role: "before" } }, assetImg(c.assetHashA, c.extensionA, "이전")), h("div", { data: { role: "after" } }, assetImg(c.assetHashB, c.extensionB, "이후")));
+    if (it.h - CARD.strip >= 34) art.append(plate("Before", { left: side, bottom: side }), plate("After", { right: side, bottom: side }));
+    art.append(h("div.curtain", h("i.knob", { data: { act: "knob" }, role: "slider", "aria-label": "비교 위치", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), tabindex: "0",
+      html: '<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true"><path d="M-2.5-3.5-6 0l3.5 3.5M2.5-3.5 6 0 2.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' })));
   }
-  return cardShell(it, "", h("div.cin", art,
-    h("div.foot", h("span.grow.cut", cardTitle(it, v)), st.diff ? null : h("span.num", { data: { role: "pct" }, style: { color: "var(--faint)" } }, pct + "%"), h("span.vr", { style: { margin: "0 3px" } }), h("span", "디프"),
-      h("button.sw", { type: "button", role: "switch", "aria-pressed": String(st.diff), "aria-label": "차이 보기", onclick: () => { U.cmp.set(it.id, { ...st, diff: !st.diff }); dirty("board", "work"); } }))));
+  return cardShell(it, "", h("div.cin", cardHead(it, KIND_LABEL.Compare, st.diff ? {} : { note: pct + "%", role: "pct" }), art));
 }
 /** Draws where A and B differ into `canvas`: the unchanged parts as a dim grey of A, the changed ones in the accent. */
 async function diffInto(canvas, c) {
@@ -431,47 +424,68 @@ function dropFonts() {
 function typoSpec(t, scale) {
   return h("div", { "data-art": "", style: { fontFamily: typoFamily(t), fontSize: clamp(num(t.fontSize, 32), 6, 400) * (scale || 1) + "px", lineHeight: String(clamp(num(t.lineHeight, 1.4), 0.6, 4)), letterSpacing: clamp(num(t.letterSpacing), -20, 60) * (scale || 1) + "px", fontWeight: "600", whiteSpace: "pre-wrap" } }, str(t.sampleText) || "빛이 머무는 자리 Aa 123");
 }
+/** Its words at their size, or as large as the card is tall, over a row of plates with what they are set in. */
 function cardTypo(it) {
-  const t = it.typo || {};
-  return cardShell(it, "", h("div.cin.cpad",
-    h("div.chead", h("b.cut", str(t.fontFamily) || "글꼴 견본"), h("span.chipx.line", { style: { height: "20px" } }, isSha256(t.assetHash) ? "보드 글꼴 ." + (str(t.assetExtension) || "otf") : "설치 글꼴"), h("span.grow")),
-    h("div.spec", typoSpec(t)),
-    h("div.row", { style: { margin: "10px 0 14px", gap: "6px", height: "24px", flex: "none", whiteSpace: "nowrap" } }, h("span.chipx.num", `${num(t.fontSize, 32)}px / ${num(t.lineHeight, 1.4)}`), h("span.chipx.num", `자간 ${num(t.letterSpacing)}`))));
+  const t = it.typo || {}, body = it.h - CARD.strip, facts = body > 52, size = clamp(num(t.fontSize, 32), 6, 400), line = clamp(num(t.lineHeight, 1.4), 0.6, 4);
+  const room = Math.max(8, body - 14 - (facts ? 28 : 0)), fit = Math.max(6, Math.min(size, room / line)) / size;
+  let left = it.w - CARD.pad * 2;
+  const said = !facts ? [] : [`${size}px / ${num(t.lineHeight, 1.4)}`, `자간 ${num(t.letterSpacing)}px`, str(t.fontFamily).trim()].filter((words) => {
+    const need = pillWidth(words, false, 160);
+    if (!words || need > left) return false;
+    left -= need + 6;
+    return true;
+  });
+  return cardShell(it, "", h("div.cin", cardHead(it, str(t.fontFamily).trim() || KIND_LABEL.Typo),
+    h("div.spec", { style: { height: room + "px" } }, typoSpec(t, fit)), h("div.cfacts", said.map((words) => pill(words, { most: 160 })))));
 }
 function cardFile(it) {
-  const p = it.filePin || {}, embedded = str(p.storageMode, "Embedded") !== "LocalPath", ext = str(p.extension).toUpperCase().slice(0, 4);
-  return cardShell(it, "", h("div.cin", h("div.pinrow",
-    h("div.pthumb", { "data-art": "" }, isSha256(p.previewThumbHash) ? assetImg(p.previewThumbHash, "png", "") : ext ? ext : h("span", { html: ic("file", 18) })),
-    h("div.grow", h("div.sb.cut", { style: { fontSize: "13px", lineHeight: "18px" } }, str(p.fileName) || "이름 없는 파일"),
-      h("div.row", { style: { marginTop: "4px", gap: "6px", fontSize: "11.5px", lineHeight: "16px", color: "var(--dim)", whiteSpace: "nowrap" } },
-        embedded ? [h("i.led"), h("span.cut", `${bytesLabel(p.bytes)}, 보드에 내장`)] : h("span.chipx", { style: { height: "20px", padding: "0 8px 0 7px" }, html: ic("pc", 11) }, `${bytesLabel(p.bytes)}, 호스트 PC 전용`))))));
+  const p = it.filePin || {}, embedded = str(p.storageMode, "Embedded") !== "LocalPath", ext = str(p.extension).slice(0, 5).toUpperCase(), body = it.h - CARD.strip;
+  const shown = isSha256(p.previewThumbHash), tall = shown && body >= 140, side = clamp(Math.min(body - 14, it.w - CARD.pad * 2), 12, 56), high = tall ? body - 64 : side;
+  const place = embedded ? "보드에 내장" : "호스트 PC 전용", room = it.w - CARD.pad * 2 - (tall ? 0 : side + 11);
+  return cardShell(it, "", h("div.cin", cardHead(it, str(p.fileName).trim() || KIND_LABEL.FilePin), h("div.pinrow" + (tall ? ".tall" : ""),
+    h("div.pthumb", { "data-art": "", style: { width: tall ? null : side + "px", height: high + "px" } }, shown ? assetImg(p.previewThumbHash, "png", "") : h("i", { html: ic("file", Math.min(22, high / 2), 1.6) }), ext && high >= 32 ? h("b", ext) : null),
+    room < 24 ? null : h("div.pinfo", h("b.cut", bytesLabel(p.bytes)), pillWidth(place, true) > room ? null : pill(place, embedded ? { dot: "var(--ok)" } : { glyph: "pc" })))));
 }
 function cardMarkdown(it) {
   const m = it.markdown || {}, lease = S.leases.get(it.id), held = lease && lease.until > Date.now() && lease.actorId !== S.clientId;
   const onToggle = canEdit() && !held ? (line, checked) => commit("op", [makeOp("SetField", it.id, "markdown.text", toggleTask(str(m.text), line, checked))]) : null;
-  const r = renderMarkdown(str(m.text), onToggle);
-  return cardShell(it, "", h("div.cin", { style: { padding: "13px 14px 0 16px" } },
-    h("div.chead", { style: { height: "22px" } }, h("b.grow.cut", str(m.title) || "제목 없는 문서"), held ? h("span.chipx.lease", { style: { height: "20px" } }, `${lease.nick} 편집 중`) : null),
-    r.tasks ? h("div.row", { style: { height: "18px", gap: "5px", fontSize: "11.5px", color: "var(--faint)", margin: "2px 0 3px", flex: "none" } }, h("span", `${r.done} / ${r.tasks} 완료`)) : null,
-    h("div.mdbody", r.el)));
+  const r = renderMarkdown(str(m.text), onToggle), first = r.el.firstElementChild, heading = first && /^H[1-3]$/.test(first.tagName) ? first.textContent : "";
+  const name = str(m.title).trim() || heading || KIND_LABEL.Markdown, said = !!heading && heading === name;
+  if (said) first.remove(); // the heading that is already the card's name is not said again
+  const lines = str(m.text).split("\n").filter((l) => l.trim() && !/^\s*(```|~~~)/.test(l)).length - (said ? 1 : 0), share = r.tasks ? r.done / r.tasks : 0;
+  const count = `${r.done} / ${r.tasks}`, done = "완료한 일";
+  const roomy = CARD.strip + TASKS.top + (r.tasks ? TASKS.done : 0) + r.tasks * TASKS.row + (lines - r.tasks) * TASKS.line <= it.h - TASKS.foot;
+  return cardShell(it, "", h("div.cin", cardHead(it, name, { lease: held ? lease : null }),
+    h("div.cdoc" + (roomy ? "" : ".close"),
+      r.tasks ? h("div.cdone", h("span", done), h("span.num", count), h("span.grow"), h("b.num", nearestEven(share * 100) + "%"), taskRuler(done, share, it.w - 28, 8, count)) : null,
+      h("div.mdbody", r.el.firstChild ? r.el : h("div.cempty", "내용 없음")))));
 }
+/** A sheet of paper with its words from the top, the first line as their head when it has more under it and fits one row. */
 function cardSticky(it) {
   const st = it.sticky || {}, slot = ["Amber", "Rose", "Mint", "Sky", "Lavender", "Neutral"].includes(st.colorSlot) ? st.colorSlot : "Amber";
-  const el = cardShell(it, "", h("div.cin", str(st.text)));
-  el.className = "card sticky";
+  const text = str(st.text), cut = text.indexOf("\n"), line = cut > 0 ? text.slice(0, cut).trimEnd() : "", rest = text.slice(cut + 1);
+  const headed = !!line.trim() && !!rest.trim() && wide(line, PAPER.head, 600) <= it.w - PAPER.padX * 2;
+  const rows = Math.max(1, Math.floor((it.h - PAPER.padY * 2 - (headed ? PAPER.line + PAPER.headGap : 0) + 0.5) / PAPER.line)); // words past them are cut with an ellipsis
+  const el = cardShell(it, ".sticky", [edgeMarks(it), h("div.cin", headed ? h("b", line) : null,
+    h("p" + (text.trim() ? "" : ".none"), { style: { "--rows": String(rows) } }, headed ? rest : text.trim() ? text : "내용 없음"))]);
+  el.style.borderBottomRightRadius = Math.min(PAPER.fold, it.w / 2, it.h / 2) + "px";
   el.dataset.slot = slot;
   return el;
 }
-const AI_STATUS = dict({ Running: ["진행 중", ""], NeedsApproval: ["승인 대기", "warn"], Question: ["질문 대기", "warn"], Done: ["완료", ""], Failed: ["실패", "off"] });
+// what the work is doing, and the colour of the dot before it
+const AI_STATUS = dict({ Running: ["진행 중", "faint"], NeedsApproval: ["승인 대기", "warn"], Question: ["답변 대기", "warn"], Done: ["완료", "ok"], Failed: ["실패", "danger"] });
+function taskState(a) {
+  const [word, ink] = AI_STATUS[a.status] || AI_STATUS.Running;
+  return h("div.cstate", h("i", { style: { "--dot": `var(--${ink})` }, "aria-hidden": "true" }), h("b.cut", word));
+}
 const AI_SOURCE = dict({ Lab: "디자인 실험실", Chat: "AI 채팅", ExternalThread: "외부 스레드" });
 function cardAi(it, v) {
-  const a = it.aiTask || {}, st = AI_STATUS[a.status] || AI_STATUS.Running, src = AI_SOURCE[a.sourceKind] || AI_SOURCE.Chat;
+  const a = it.aiTask || {}, src = str(a.labKind).trim() || AI_SOURCE[a.sourceKind] || AI_SOURCE.Chat;
   const made = (Array.isArray(a.resultItemIds) ? a.resultItemIds : []).filter((id) => v.byId.has(id)).length;
-  return cardShell(it, "", h("div.cin", { style: { padding: "12px 12px 0" } },
-    h("div.chead", h("i.tile", { html: ic("spark", 14) }), h("b.grow.cut", { style: { fontSize: "13px" } }, str(a.labKind) || src), a.status === "Running" ? h("span.spin", { style: { width: "12px", height: "12px" } }) : h("i.led" + (st[1] ? "." + st[1] : "")), h("span", { style: { fontSize: "12px", color: "var(--dim)" } }, st[0])),
-    h("div", { style: { marginTop: "9px", fontSize: "12px", lineHeight: "18px", color: "var(--dim)", flex: "1", minHeight: "0", overflow: "hidden", wordBreak: "keep-all" } }, str(a.summary) || "요약이 아직 없습니다"),
-    h("div.bar" + (a.status === "Done" ? ".done" : a.status === "Failed" ? ".fail" : ""), { style: { marginTop: "7px" } }, h("i")),
-    h("div.row", { style: { margin: "8px 0 10px", height: "20px", gap: "6px", fontSize: "11.5px", color: "var(--faint)", flex: "none", whiteSpace: "nowrap" } }, h("span.grow.cut", src), made ? h("span", `만든 카드 ${made}`) : null)));
+  return cardShell(it, "", h("div.cin", cardHead(it, KIND_LABEL.AiTask, { note: src }), h("div.cai",
+    taskState(a),
+    h("div.csum", str(a.summary)),
+    made && it.h - CARD.strip >= 56 ? h("div", pill(`만든 카드 ${made}`, { glyph: "layers" })) : null)));
 }
 
 /* ---- making things ---- */
@@ -497,7 +511,7 @@ function createComment(x, y, text, targetItemId) {
 }
 /** A stamp of the usual size centred on (x, y), or with `box` ({ x, y, w, h }, a drag of the stamp tool) in that box. */
 function createStamp(x, y, kind, itemId, box) {
-  const { w } = stampSvg(kind), b = box || { x: x - w / 2, y: y - 16, w, h: 32 };
+  const w = STAMPS[kind].box, b = box || { x: x - w / 2, y: y - STAMP_BOX / 2, w, h: STAMP_BOX };
   const st = { id: newId(), stampKind: kind, x: r2(b.x), y: r2(b.y), w: r2(b.w), h: r2(b.h), rotation: [-8, -6, -4, 4, 6][Math.floor(Math.random() * 5)], createdAt: Date.now() };
   if (itemId) st.attachedToItemId = itemId;
   if (!commit("review", [makeOp("UpsertStamp", st.id, null, st)])) return null;
@@ -507,8 +521,8 @@ function createStamp(x, y, kind, itemId, box) {
 /** The box a drag of the stamp tool from `a` to `b` gives: the stamp's own proportions, from the press towards the
     pointer, half to twelve times its usual size (Bloom's own board: WpfBoardSurface.StampIn). */
 function stampBox(kind, a, b) {
-  const { w } = stampSvg(kind), k = clamp(Math.max(Math.abs(b.x - a.x) / w, Math.abs(b.y - a.y) / 32), 0.5, 12);
-  const bw = w * k, bh = 32 * k;
+  const w = STAMPS[kind].box, k = clamp(Math.max(Math.abs(b.x - a.x) / w, Math.abs(b.y - a.y) / STAMP_BOX), 0.5, 12);
+  const bw = w * k, bh = STAMP_BOX * k;
   return { x: b.x < a.x ? a.x - bw : a.x, y: b.y < a.y ? a.y - bh : a.y, w: bw, h: bh };
 }
 function thin(points, eps) { // Ramer–Douglas–Peucker
@@ -565,7 +579,7 @@ function eraseAt(d, p) {
   if (!v || !U.markup) return;
   const near = 7 / U.zoom;
   for (const st of v.stamps) {
-    if (d.gone.has(st.id) || !canErase(st.id) || p.x < st.x || p.y < st.y || p.x > st.x + Math.max(1, st.w) || p.y > st.y + Math.max(1, st.h)) continue;
+    if (d.gone.has(st.id) || !canErase(st.id) || !hitsStamp(st, p)) continue;
     d.gone.set(st.id, "Stamp");
     const el = cache.stamps.get(st.id); if (el && el.el) el.el.style.visibility = "hidden";
   }
@@ -714,9 +728,8 @@ function onPlateMove(e) {
     const art = drag.card.querySelector(".art"), r = art.getBoundingClientRect();
     const ratio = clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1), pct = Math.round(ratio * 100);
     drag.ratio = ratio;
-    const after = art.querySelector('[data-role="after"]'), curtain = art.querySelector(".curtain"), label = drag.card.querySelector('[data-role="pct"]');
-    if (after) after.style.clipPath = `inset(0 0 0 ${pct}%)`;
-    if (curtain) curtain.style.left = pct + "%";
+    const label = drag.card.querySelector('[data-role="pct"]');
+    art.style.setProperty("--split", pct + "%");
     if (label) label.textContent = pct + "%";
   } else if (drag.type === "pen") {
     const p = toBoard(e.clientX, e.clientY), last = drag.pts[drag.pts.length - 1];

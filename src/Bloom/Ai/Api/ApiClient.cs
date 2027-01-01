@@ -154,7 +154,15 @@ internal static class ApiClient
                 string? line = await reader.ReadLineAsync(idle.Token).ConfigureAwait(false);
                 if ((line is null ? sse.End() : sse.Line(line)) is { } e)
                 {
-                    var chunk = wire.Read(e);
+                    ApiChunk chunk;
+                    try { chunk = wire.Read(e); }
+                    catch (InvalidOperationException)
+                    {
+                        // A known event with fields of the wrong shape: keep what we got, but never run a partial call.
+                        Log.Write($"api {request.Provider.Id}: unexpected stream event shape");
+                        return new ApiReply(false, text.ToString(), AiErrors.ApiCutOff(name)) { Tokens = tokens };
+                    }
+                    if (chunk.Tokens is { } counted) tokens = tokens is { } before ? counted.Over(before) : counted;
                     if (chunk.Text is { Length: > 0 } piece)
                     {
                         if (text.Length + piece.Length > ApiLimits.MaxAnswerText) throw new ResponseTooLargeException();
@@ -164,7 +172,7 @@ internal static class ApiClient
                     if (chunk.Error is { } failure)
                     {
                         Log.Write($"api {request.Provider.Id}: stream error");
-                        return new ApiReply(false, text.ToString(), AiErrors.ApiFailed(name, Redact(failure, request.Key)));
+                        return new ApiReply(false, text.ToString(), AiErrors.ApiFailed(name, Redact(failure, request.Key))) { Tokens = tokens };
                     }
                     foreach (var part in chunk.Calls ?? []) calls.Add(part);
                     if (reasoning is not null && reasoning.Length + (chunk.Reasoning?.Length ?? 0) > ApiLimits.MaxReasoning) throw new ResponseTooLargeException();
@@ -177,7 +185,6 @@ internal static class ApiClient
                         if (thoughtSize > ApiLimits.MaxReasoning || thoughts.Count >= ApiLimits.MaxServerTools) throw new ResponseTooLargeException();
                         thoughts.Add(new ApiThought(item, (text.Length > 0 ? 1 : 0) + calls.Count));
                     }
-                    if (chunk.Tokens is { } counted) tokens = tokens is { } before ? counted.Over(before) : counted;
                     complete |= chunk.End == ApiEnd.Complete;
                     cut |= chunk.End == ApiEnd.Cut;
                     if (chunk.Done) break;
@@ -195,11 +202,11 @@ internal static class ApiClient
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            return new ApiReply(false, text.ToString(), AiErrors.Stopped);
+            return new ApiReply(false, text.ToString(), AiErrors.Stopped) { Tokens = tokens };
         }
         catch (Exception e) when (e is OperationCanceledException or TimeoutException)
         {
-            if (clock.Elapsed < ApiLimits.MaxResponseTime) return new ApiReply(false, text.ToString(), AiErrors.TimedOut);
+            if (clock.Elapsed < ApiLimits.MaxResponseTime) return new ApiReply(false, text.ToString(), AiErrors.TimedOut) { Tokens = tokens };
             Log.Write($"api {request.Provider.Id}: the response ran past its time limit");
             return new ApiReply(false, text.ToString(), AiErrors.ApiTooLong(name)) { Tokens = tokens };
         }
@@ -211,7 +218,7 @@ internal static class ApiClient
         catch (Exception e) when (e is HttpRequestException or IOException)
         {
             Log.Write($"api {request.Provider.Id}: {e.GetType().Name}");
-            return new ApiReply(false, text.ToString(), AiErrors.ApiNetwork(name));
+            return new ApiReply(false, text.ToString(), AiErrors.ApiNetwork(name)) { Tokens = tokens };
         }
     }
 

@@ -17,9 +17,9 @@ internal static partial class Captures
     {
         var log = new System.Text.StringBuilder();
         var shop = Notes.New(Tr("장보기\n- 우유\n- 계란\n- 식빵", "Groceries\n- milk\n- eggs\n- bread"));
-        var meet = Notes.New(Tr("금요일 회의\n견적서 다시 보내기 · 일정 확정", "Friday meeting\nresend the quote · fix the date"));
+        var meet = Notes.New(Tr("금요일 회의\n견적서 다시 보내기, 일정 확정", "Friday meeting\nResend the quote, fix the date"));
         Notes.SetPinned(meet, true);
-        Notes.New(Tr("여행 아이디어\n제주 3박 · 렌터카", "Trip ideas\nJeju 3 nights · rent a car"));
+        Notes.New(Tr("여행 아이디어\n제주 3박, 렌터카", "Trip ideas\nJeju 3 nights, rent a car"));
         Timers.Add("timer", Tr("집중", "Focus"), DateTime.Now.AddMinutes(25));
         Timers.Add("reminder", Tr("회의", "Meeting"), DateTime.Today.AddHours(15).AddMinutes(DateTime.Now.Hour >= 15 ? 24 * 60 : 0));
         // a capture run can't hold the foreground, so the group would let go as its windows take turns: pinned throughout
@@ -40,7 +40,7 @@ internal static partial class Captures
             Win32.GetWindowRect(w.Handle, out var lr);
             var cr = calc.Rect;
             Win32.SetWindowPos(calc.Handle, Win32.HWND_TOPMOST, lr.Left, lr.Bottom + 10, cr.Right - cr.Left, cr.Bottom - cr.Top, Win32.SWP_NOACTIVATE);
-            host.Tools.Moved(calc);
+            host.Tools.Moved(calc, cr);
             await Group(host, w, dir, $"{theme}-t3-stacked-and-bottom");
             log.AppendLine("edges: " + string.Join(", ", host.Tools.WindowsForQa.Select(t => $"{t.Tool.Key}={t.Edge ?? "floating"}")));
         }

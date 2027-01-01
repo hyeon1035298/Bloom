@@ -167,7 +167,11 @@ internal sealed class BoardLabBridge : IDisposable
             }
             foreach (var card in cards)
             {
-                if (!sessions.TryGetValue(card.AiTask!.LabSessionId!, out var session)) continue;
+                if (!sessions.TryGetValue(card.AiTask!.LabSessionId!, out var session))
+                {
+                    if (card.AiTask.Status != AiTaskStatus.Running) continue;
+                    session = new LabSession { Id = card.AiTask.LabSessionId!, Status = LabStatus.Stopped }; // deleted in the lab: no run is behind the card
+                }
                 try
                 {
                     Follow(boardId, card, session);
@@ -341,7 +345,7 @@ internal sealed class BoardLabBridge : IDisposable
         var status = StatusOf(session.Status);
         string summary = session.Status switch
         {
-            LabStatus.Stopped => Tr("실험이 멈췄습니다.", "Experiment stopped."),
+            LabStatus.Stopped => Tr("작업이 멈췄습니다.", "The job stopped."),
             LabStatus.Failed when session.Error is { Length: > 0 } error => BoardAiCoordinator.Clip(error, BoardAiCoordinator.MaxCardSummary),
             _ => task.Summary,
         };

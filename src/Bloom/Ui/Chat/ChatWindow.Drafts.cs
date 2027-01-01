@@ -60,12 +60,23 @@ internal sealed partial class ChatWindow
         foreach (var (t, d) in drafts)
         {
             if (t.T3?.ThreadId is not null || host.Chats.Threads.Contains(t)) continue;
-            string name = T3ProjectName(t);
+            string name = FolderMenu.NameOf(T3, t);
             if (name.Length == 0) name = NameOf(t);
-            var button = GhostButton(G.Document, Tr("작성 중", "Writing") + " · " + name, () => Open(t), maxText: 142);
-            button.Margin = new Thickness(6, 0, 6, 2);
-            button.ToolTip = name + (d.Text.Length > 0 ? "\n" + d.Text[..Math.Min(d.Text.Length, 80)] : "");
-            list.Children.Add(button);
+            string words = d.Text.Trim(), first = words.Split('\n')[0].Trim();
+            var row = new SideRow(Theme.Glyph(NewGlyph, PinSize, Theme.P.TextDim), SideRow.Title(first.Length > 0 ? first : name), SideRow.End(Tr("작성 중", "Writing")))
+            {
+                ToolTip = name + (words.Length > 0 ? "\n" + words[..Math.Min(words.Length, DraftTip)] : ""),
+            };
+            row.TakeKeyboard(() => Open(t), t);
+            row.MouseLeftButtonUp += (_, e) =>
+            {
+                Open(t);
+                e.Handled = true;
+            };
+            list.Children.Add(row);
         }
     }
+
+    /// How much of a draft its tooltip shows.
+    private const int DraftTip = 80;
 }

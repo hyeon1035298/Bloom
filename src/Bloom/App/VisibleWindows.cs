@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -23,6 +24,12 @@ internal static class VisibleWindows
     public static bool Any
     {
         get { lock (gate) return shown.Count > 0; }
+    }
+
+    /// The kinds of window that show, for the log ("Launcher, ChatWindow"). Any thread.
+    public static string Names
+    {
+        get { lock (gate) return string.Join(", ", shown.Select(w => w.GetType().Name).Distinct()); }
     }
 
     /// Once, before the first window is made.

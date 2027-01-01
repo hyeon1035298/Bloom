@@ -1,23 +1,23 @@
 using System;
+using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace Bloom.Ui;
 
-/// A span along a thin track (a monitor's brightness range): LevelSlider's track and knobs, two of them, the track
-/// filled between them, the span written beside it. A press moves the nearer knob there and dragging moves it, never
-/// past the other (`gap` apart at least); letting go keeps it (Picked).
-internal sealed class RangeSlider : StackPanel
+/// A span on a line of settings (a monitor's brightness range): LevelSlider's line with two handles, filled between them,
+/// the span written before it. A press moves the nearer handle there and dragging moves it, never past the other (`gap`
+/// apart at least); letting go keeps it (Picked).
+internal sealed class RangeSlider : StackPanel, IStyled
 {
-    private const double TrackWidth = 150, KnobSize = 16;
     private readonly int min, max, gap;
     private readonly Func<int, int, string> label;
     private readonly TextBlock text;
-    private readonly Border fill;
-    private readonly Grid low, high, track;
+    private readonly Line line;
     private bool dragging, movingHigh;
     public int Low { get; private set; }
     public int High { get; private set; }
@@ -31,67 +31,153 @@ internal sealed class RangeSlider : StackPanel
         this.label = label;
         Orientation = Orientation.Horizontal;
         VerticalAlignment = VerticalAlignment.Center;
-        text = Theme.T("", 12, Theme.P.TextDim, Theme.Medium, false);
-        text.MinWidth = 38;
-        text.TextAlignment = TextAlignment.Right;
-        text.Margin = new Thickness(0, 0, 10, 0);
+        text = LevelSlider.Words(TextAlignment.Right);
+        text.MinWidth = LevelSlider.WordsWide;
         Children.Add(text);
-        track = new Grid { Width = TrackWidth, Height = 22, Background = Brushes.Transparent, Cursor = Cursors.Hand };
-        track.Children.Add(new Border { Height = 4, CornerRadius = Radii.Control(2, 4), Background = Theme.P.Track, VerticalAlignment = VerticalAlignment.Center });
-        fill = new Border { Height = 4, CornerRadius = Radii.Control(2, 4), Background = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-        track.Children.Add(fill);
-        this.low = Knob();
-        this.high = Knob();
-        track.Children.Add(this.low);
-        track.Children.Add(this.high);
-        Children.Add(track);
-        track.MouseLeftButtonDown += (_, e) =>
+        line = new Line(this);
+        Children.Add(line);
+        line.MouseLeftButtonDown += (_, e) =>
         {
-            double x = e.GetPosition(track).X;
-            movingHigh = Math.Abs(x - Center(High)) < Math.Abs(x - Center(Low)) || (Low == High && x > Center(High));
-            dragging = track.CaptureMouse();
+            double x = e.GetPosition(line).X;
+            movingHigh = Math.Abs(x - At(High)) < Math.Abs(x - At(Low)) || (Low == High && x > At(High));
+            dragging = line.CaptureMouse();
             Follow(e);
             if (!dragging) Picked?.Invoke(Low, High);
             e.Handled = true;
         };
-        track.MouseMove += (_, e) =>
+        line.MouseMove += (_, e) =>
         {
             if (dragging && e.LeftButton == MouseButtonState.Pressed) Follow(e);
         };
-        track.MouseLeftButtonUp += (_, e) =>
+        line.MouseLeftButtonUp += (_, e) =>
         {
-            track.ReleaseMouseCapture();
+            line.ReleaseMouseCapture();
             e.Handled = true;
         };
-        track.LostMouseCapture += (_, _) =>
+        line.LostMouseCapture += (_, _) =>
         {
             if (!dragging) return;
             dragging = false;
             Picked?.Invoke(Low, High);
         };
-        int lo = Math.Clamp(low, min, max - gap); // the high knob is kept gap above the low one as placed, not as given (a low saved at max)
+        int lo = Math.Clamp(low, min, max - gap); // the high handle is kept gap above the low one as placed, not as given (a low saved at max)
         Show(lo, Math.Clamp(high, lo + gap, max));
     }
 
-    /// LevelSlider's knob: a raised disc with the accent in its middle.
-    private static Grid Knob()
+    private static SliderSize Form => StyleForm.Now.Slider;
+
+    public void Restyle() => line.Place();
+
+    /// What each handle sets, for a screen reader.
+    public void Call(string lowest, string highest)
     {
-        var knob = new Grid { Width = KnobSize, Height = KnobSize, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        knob.Children.Add(new Ellipse { Fill = Theme.P.Raised, Stroke = Theme.P.Line, StrokeThickness = 1 });
-        knob.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Theme.P.Accent });
-        return knob;
+        AutomationProperties.SetName(line.Low, lowest);
+        AutomationProperties.SetName(line.High, highest);
     }
 
-    private double X(int v) => (TrackWidth - KnobSize) * (v - min) / Math.Max(1, max - min);
+    /// One of the two handles where the line draws it: a slider of its own to screen readers.
+    private sealed class Handle : FrameworkElement
+    {
+        private readonly RangeSlider range;
+        private readonly bool highOne;
 
-    private double Center(int v) => X(v) + KnobSize / 2;
+        public Handle(RangeSlider range, bool highOne)
+        {
+            this.range = range;
+            this.highOne = highOne;
+            HorizontalAlignment = HorizontalAlignment.Left;
+            VerticalAlignment = VerticalAlignment.Center;
+            TutorialParts.TabStop(this, Radii.Control(Form.Across));
+            Tag = (Func<Key, bool>)Step;
+        }
+
+        private int Value => highOne ? range.High : range.Low;
+
+        /// Its middle at `at` on the line.
+        public void Stand(double at)
+        {
+            (Width, Height) = (Form.Along, Form.Across);
+            Margin = new Thickness(at - Form.Along / 2, 0, 0, 0);
+        }
+
+        private (int low, int high) Limits() => highOne ? (range.Low + range.gap, range.max) : (range.min, range.High - range.gap);
+
+        private bool Step(Key key)
+        {
+            if (Keyboard.Modifiers != ModifierKeys.None) return false;
+            var (low, high) = Limits();
+            int? next = key switch
+            {
+                Key.Left or Key.Down => Value - 1,
+                Key.Right or Key.Up => Value + 1,
+                Key.Home => low,
+                Key.End => high,
+                _ => null,
+            };
+            if (next is null) return false;
+            Pick(Math.Clamp(next.Value, low, high));
+            return true;
+        }
+
+        private void Pick(int to)
+        {
+            if (to == Value) return;
+            range.Put(to, highOne);
+            range.Picked?.Invoke(range.Low, range.High);
+        }
+
+        protected override AutomationPeer OnCreateAutomationPeer() =>
+            new SliderPeer(this, range.min, range.max, () => Value, () => Value.ToString(CultureInfo.InvariantCulture), Pick, Limits);
+    }
+
+    /// The line and its handles, drawn as one (SliderLine).
+    private sealed class Line : Grid
+    {
+        private readonly RangeSlider range;
+
+        public readonly Handle Low, High;
+
+        public Line(RangeSlider range)
+        {
+            this.range = range;
+            Width = LevelSlider.LineWide;
+            Height = LevelSlider.LineTall;
+            Background = Brushes.Transparent;
+            Cursor = Cursors.Hand;
+            Low = new Handle(range, false);
+            High = new Handle(range, true);
+            Children.Add(Low);
+            Children.Add(High);
+        }
+
+        public void Place()
+        {
+            Low.Stand(range.At(range.Low));
+            High.Stand(range.At(range.High));
+            InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            var p = Theme.P;
+            SliderLine.Between(dc, new Rect(RenderSize), range.ShareOf(range.Low), range.ShareOf(range.High), Form, p.Mark, p.Track, p.Text);
+        }
+    }
+
+    private double ShareOf(int v) => (v - min) / (double)Math.Max(1, max - min);
+
+    private double At(int v) => SliderLine.At(ShareOf(v), LevelSlider.LineWide, Form);
 
     private void Follow(MouseEventArgs e)
     {
-        if (PresentationSource.FromVisual(track) is null) return;
-        double share = Math.Clamp((e.GetPosition(track).X - KnobSize / 2) / (TrackWidth - KnobSize), 0, 1);
-        int v = min + (int)Math.Round(share * (max - min));
-        if (movingHigh) Show(Low, Math.Clamp(v, Low + gap, max));
+        if (PresentationSource.FromVisual(line) is null) return;
+        Put(min + (int)Math.Round(SliderLine.Share(e.GetPosition(line).X, LevelSlider.LineWide, Form) * (max - min)), movingHigh);
+    }
+
+    private void Put(int v, bool highOne)
+    {
+        if (highOne) Show(Low, Math.Clamp(v, Low + gap, max));
         else Show(Math.Clamp(v, min, High - gap), High);
     }
 
@@ -99,10 +185,9 @@ internal sealed class RangeSlider : StackPanel
     {
         Low = lo;
         High = hi;
-        low.Margin = new Thickness(X(lo), 0, 0, 0);
-        high.Margin = new Thickness(X(hi), 0, 0, 0);
-        fill.Margin = new Thickness(Center(lo), 0, 0, 0);
-        fill.Width = Math.Max(0, Center(hi) - Center(lo));
+        line.Place();
         text.Text = label(lo, hi);
+        SliderPeer.Changed(line.Low);
+        SliderPeer.Changed(line.High);
     }
 }

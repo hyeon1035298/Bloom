@@ -5,7 +5,7 @@ namespace Bloom.Lab;
 
 /// A step of an experiment's run while it goes on (LabChat.Begin): the AI's thinking and text as their pieces come (from
 /// any thread), a status line where no text comes (ChatGPT, omp, work done here), and its end, which keeps it in the
-/// chat's file. The pieces stay in memory until the end; 실험 채팅 reads them with Read and shows them live.
+/// chat's file. The pieces stay in memory until the end; 작업 기록 reads them with Read and shows them live.
 internal sealed class LabStep
 {
     /// Text past this many characters is not kept (an API answer stops at ApiLimits.MaxAnswerText too).

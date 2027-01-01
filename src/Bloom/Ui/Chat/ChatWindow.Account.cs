@@ -3,121 +3,91 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Shapes;
 using Bloom.Ai;
 using Bloom.Core;
-using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The account chip at the foot of the list: the account or provider the open chat runs on (its logo, its name, its
-/// plan), a dot while CLI sessions are open, and under it what is left of the limit its taskbar shows with when it
-/// starts again. A click (or Ctrl+Shift+M) lists every account and provider (ChatSides); picking one makes it the side
-/// new chats use — an empty chat changes over, a chat with messages stays on its own and a new one opens on the pick.
-/// Its last line counts the open sessions with 모두 종료. A T3 thread runs on what T3 chose: the chip only names it.
+/// The account at the foot of the list (AccountFoot): the account or provider the open chat runs on, its plan, a dot
+/// while CLI sessions are open, and what is left of the limit its taskbar shows. A click (or Ctrl+Shift+M) lists every
+/// account and provider (ChatSides); picking one makes it the side new chats use: an empty chat changes over, a chat
+/// with messages stays on its own and a new one opens on the pick. Its last line counts the open sessions with 모두 종료.
+/// A T3 thread runs on what T3 chose: the foot names it, with what T3's own instance has left.
 internal sealed partial class ChatWindow
 {
-    private readonly ContentControl accountHost = new();
+    private readonly ContentControl accountHost = new() { Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly PickerMenu accounts = new(312);
-    private SmoothBorder? accountChip;
+    private AccountFoot? accountChip;
+    private string? accountShown; // what the foot says now, to tell when it is to be made again
     private int accountOpening;
+
+    private Dictionary<string, SideUsage> t3Usage = [];
+    private DateTime t3UsageRead;
+    private static readonly TimeSpan T3UsageAge = TimeSpan.FromMinutes(1);
 
     private FrameworkElement AccountArea()
     {
-        var sp = new StackPanel();
-        sp.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Line });
-        sp.Children.Add(accountHost);
         accounts.Closed += () =>
         {
             accountOpening++;
-            if (accountChip is not null) accountChip.Background = Brushes.Transparent;
+            if (accountChip is not null) accountChip.Held = false;
         };
-        return sp;
+        return accountHost;
     }
 
     private void PaintAccount()
     {
-        var chip = new SmoothBorder { Padding = new Thickness(12, 10, 12, 12), Background = Brushes.Transparent, Cursor = Cursors.Hand };
-        var col = new StackPanel();
-        var top = new Grid();
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        string name, sub;
-        FrameworkElement mark;
-        (double Left, DateTime? Resets, string? Plan)? usage = null;
+        string name, tip;
+        string? logo = null, kind = AiMark.KindOf(thread.Model);
+        var badges = new List<string>();
+        SideUsage? usage;
         if (IsT3Chat)
         {
-            name = AiModels.T3Parts(thread.Model) is { } t3p ? "T3   " + (T3.Catalog?.Instance(t3p.Instance)?.Name ?? t3p.Instance) : "T3";
-            sub = Tr("T3가 정한 계정", "Account chosen in T3");
-            chip.ToolTip = name + "\n" + T3.ModelLabel(thread.Model) + "\n" + sub;
-            mark = PickerMenu.Mark(AiModels.T3Parts(thread.Model) is { } p ? T3Logo(p.Model) : null, "T3");
+            string? instance = AiModels.T3Parts(thread.Model)?.Instance;
+            ReadT3Usage();
+            usage = instance is null ? null : t3Usage.GetValueOrDefault(instance);
+            name = instance is null ? "T3" : T3.Catalog?.Instance(instance)?.Name ?? instance;
+            if (instance is not null) badges.Add("T3");
+            tip = name + "\n" + T3.ModelLabel(thread.Model) + "\n" + Tr("T3가 정한 계정", "Account chosen in T3");
         }
         else
         {
-            string key = ChatSides.KeyOf(thread);
-            var side = ChatSides.Find(key);
-            name = side?.Title ?? ChatSides.KindName(AiModels.Provider(thread.Model));
+            var side = ChatSides.Find(ChatSides.KeyOf(thread));
             usage = ChatSides.Usage(side?.AccountId);
-            sub = usage?.Plan is { Length: > 0 } plan ? ChatSides.KindName(side!.Kind) + " " + plan : ChatSides.KindName(side?.Kind ?? AiModels.Provider(thread.Model));
-            mark = PickerMenu.Mark(side?.Logo, side?.Kind is "omp" ? "omp" : side?.Title ?? "?");
+            logo = side?.Logo;
+            name = side?.Title ?? ChatSides.KindName(AiModels.Provider(thread.Model));
+            tip = string.Join(" ", new[] { ChatSides.KindName(side?.Kind ?? AiModels.Provider(thread.Model)), usage?.Plan }.Where(x => x is { Length: > 0 }));
         }
-        top.Children.Add(mark);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 8, 0) };
-        words.Children.Add(Theme.T(name, 13, thread.T3 is null ? Theme.P.Text : Theme.P.TextDim, Theme.Regular));
-        if (!IsT3Chat) words.Children.Add(Theme.T(sub, 11, Theme.P.TextFaint));
-        Grid.SetColumn(words, 1);
-        top.Children.Add(words);
+        if (usage?.Plan is { Length: > 0 } plan) badges.Add(plan);
         int live = host.Chats.Threads.Count(host.Chats.IsLive);
-        if (live > 0)
-        {
-            var dot = new Ellipse { Width = 7, Height = 7, Fill = Theme.P.Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), ToolTip = Tr($"열린 세션 {live}", $"{live} open sessions") };
-            Grid.SetColumn(dot, 2);
-            top.Children.Add(dot);
-        }
-        var swap = Theme.Glyph('', 12, Theme.P.TextFaint); // Segoe Fluent "Sort": two arrows, up and down
-        swap.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(swap, 3);
-        top.Children.Add(swap);
-        col.Children.Add(top);
-        if (usage is { } u)
-        {
-            bool showLeft = Settings.Current.UsageLeft;
-            double shown = showLeft ? u.Left : 100 - u.Left;
-            var track = new Grid { Height = 4, Margin = new Thickness(0, 10, 0, 0) };
-            track.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(2), Background = Theme.P.Track });
-            track.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(2), Background = u.Left <= 10 ? Theme.P.Danger : Theme.P.Accent, HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, (layout.Side - 24) * shown / 100) });
-            col.Children.Add(track);
-            var legend = new Grid { Margin = new Thickness(0, 5, 0, 0) };
-            legend.Children.Add(Theme.T(showLeft ? Tr($"{u.Left:0}% 남음", $"{u.Left:0}% left") : Tr($"{100 - u.Left:0}% 사용", $"{100 - u.Left:0}% used"), 11, Theme.P.TextFaint, Theme.Regular, false));
-            if (u.Resets is { } r)
-            {
-                var when = Theme.T(ChatSides.ResetText(r), 11, Theme.P.TextFaint, Theme.Regular, false);
-                when.HorizontalAlignment = HorizontalAlignment.Right;
-                legend.Children.Add(when);
-            }
-            col.Children.Add(legend);
-        }
-        chip.Child = col;
-        chip.ToolTip ??= Tr("계정 바꾸기 (Ctrl+Shift+M)", "Switch account (Ctrl+Shift+M)");
-        chip.MouseEnter += (_, _) => chip.Background = Theme.P.Hover;
-        chip.MouseLeave += (_, _) =>
-        {
-            if (!accounts.IsOpen) chip.Background = Brushes.Transparent;
-        };
-        chip.MouseLeftButtonUp += (_, e) =>
-        {
-            OpenAccounts();
-            e.Handled = true;
-        };
-        accountChip = chip;
-        accountHost.Content = chip;
+        string shown = string.Join("\n", name, tip, logo, kind, string.Join(" ", badges), usage?.Words, usage?.Level, usage?.Other?.Title, usage?.Other?.Percent, usage?.Other?.Resets, usage?.Resets is { } at ? TimerWords.Away(at - DateTime.Now) : "", live, UiStyle.Key, Theme.P.Dark);
+        detail.Account(name, kind, usage, IsT3Chat);
+        if (shown == accountShown) return;
+        accountShown = shown;
+        accountChip = new AccountFoot(kind, logo, name, badges, usage, live, OpenAccounts) { ToolTip = tip + "\n" + Tr("계정 바꾸기 (Ctrl+Shift+M)", "Switch account (Ctrl+Shift+M)") };
+        accountHost.Content = accountChip;
     }
 
-    /// The account list over the chip (Ctrl+Shift+M); currently available T3 accounts come last.
+    /// What T3's own instances have left, for a chat T3 runs: read once a minute at most, as such chats are looked at.
+    private async void ReadT3Usage()
+    {
+        if (DateTime.UtcNow - t3UsageRead < T3UsageAge) return;
+        t3UsageRead = DateTime.UtcNow;
+        t3Usage = await PickerUsage.T3Sides();
+        if (!Dispatcher.HasShutdownStarted) UsageRead();
+    }
+
+    /// Numbers came: the foot, the new page's cards, and the foot of the lab's 모두 보기.
+    private void UsageRead()
+    {
+        PaintAccount();
+        if (!IsT3Chat) detail.RefreshUsage(true);
+        PaintNewPage();
+        studio?.PaintUsage();
+    }
+
+    /// The account list over the foot (Ctrl+Shift+M); currently available T3 accounts come last.
     private async void OpenAccounts()
     {
         if (accountChip is not { } chip) return;
@@ -140,26 +110,25 @@ internal sealed partial class ChatWindow
         catch (OperationCanceledException) { } // closing the chat
     }
 
-    private void ShowAccounts(SmoothBorder chip, bool includeT3)
+    private void ShowAccounts(AccountFoot chip, bool includeT3)
     {
         string now = IsT3Chat ? "" : ChatSides.KeyOf(thread);
         var items = new List<PickerItem>();
-        string? section = null;
-        foreach (var side in ChatSides.All())
+        foreach (var group in ChatSides.All().GroupBy(side => side.Kind is "omp" or "api" ? Tr("omp와 API 키", "omp and API keys") : ChatSides.KindName(side.Kind)))
         {
-            string head = side.Kind is "omp" or "api" ? Tr("omp · API 키", "omp · API keys") : ChatSides.KindName(side.Kind);
-            if (head != section) items.Add(PickerItem.Section(section = head));
-            var u = ChatSides.Usage(side.AccountId);
-            string? pct = u is { } x ? (Settings.Current.UsageLeft ? x.Left : 100 - x.Left).ToString("0") + "%" : null;
-            var s = side;
-            items.Add(new PickerItem(s.Title, s.Sub,
-                Lead: () => PickerMenu.Mark(s.Logo, s.Kind == "omp" ? "omp" : s.Title),
-                Tail: pct is null ? null : () => PickerMenu.Number(pct),
-                Checked: s.Key == now, Dim: !s.Usable,
-                Run: () => PickSide(s)));
+            if (group.Count() > 1) items.Add(PickerItem.Section(group.Key));
+            foreach (var s in group)
+            {
+                string? pct = ChatSides.Usage(s.AccountId) is { } u ? $"{u.Shown:0}%" : null;
+                items.Add(new PickerItem(s.Title, s.Sub,
+                    Lead: () => PickerMenu.Mark(s.Logo, s.Kind == "omp" ? "omp" : s.Title),
+                    Tail: pct is null ? null : () => PickerMenu.Number(pct),
+                    Checked: s.Key == now, Dim: !s.Usable,
+                    Run: () => PickSide(s)));
+            }
         }
         if (includeT3) AddT3Sides(items);
-        chip.Background = Theme.P.Hover;
+        chip.Held = true;
         accounts.Open(items, chip, above: true, SessionsLine());
     }
 
@@ -176,7 +145,7 @@ internal sealed partial class ChatWindow
         if (empty)
         {
             Chats.SetModel(thread, model);
-            host.Chats.PreStart(thread);
+            host.Chats.Chosen(thread);
             Header();
         }
         else Open(host.Chats.New());
@@ -188,14 +157,14 @@ internal sealed partial class ChatWindow
     {
         var sides = T3.Catalog?.Providers.Where(p => p.Selectable && p.Models.Count > 0).ToList();
         if (sides is null || sides.Count == 0) return;
-        items.Add(PickerItem.Section("T3"));
+        if (sides.Count > 1) items.Add(PickerItem.Section("T3"));
         string? now = IsT3Chat && AiModels.T3Parts(thread.Model) is { } p ? p.Instance : null;
         foreach (var side in sides)
         {
             var first = side.Models[0];
             string model = AiModels.T3(side.Instance, first.Id);
             items.Add(new PickerItem(side.Name, first.Name,
-                Lead: () => PickerMenu.Mark(T3Logo(first.Id), side.Name),
+                Lead: () => PickerMenu.Mark(ProviderLogo(model), side.Name),
                 Checked: side.Instance == now,
                 Run: () => PickT3Side(side.Name, model)));
         }
@@ -225,7 +194,7 @@ internal sealed partial class ChatWindow
         g.Children.Add(t);
         if (live.Count > 0)
         {
-            var all = GhostButton(null, Tr("모두 종료", "End all"), () =>
+            var all = GhostButton(Tr("모두 종료", "End all"), () =>
             {
                 accounts.Close();
                 foreach (var x in live) host.Chats.EndSession(x);

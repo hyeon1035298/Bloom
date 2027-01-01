@@ -57,7 +57,7 @@ internal static class McpCatalog
     public static string Label(string source) =>
         source == "codex" ? "Codex"
         : Array.Find(Known, k => k.id == source) is { id: not null } k ? k.label
-        : Path.GetFileName(Path.GetDirectoryName(source) ?? source) + " · .mcp.json";
+        : Path.GetFileName(Path.GetDirectoryName(source) ?? source) + ", .mcp.json";
 
     /// The .mcp.json at the root of each project Claude Code has opened (`root`: its ~/.claude.json, whose "projects" list
     /// them). A project not on a local drive is passed over, told from its path's text alone (RealPath.Kind): looking for

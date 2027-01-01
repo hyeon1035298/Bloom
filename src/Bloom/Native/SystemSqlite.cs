@@ -23,23 +23,33 @@ internal static partial class SystemSqlite
     /// database another program holds locked while it runs (a browser's), where a plain open reads nothing.
     public static bool ReadOnly(string file, Action<IntPtr> read, bool immutable = false, int busyMs = 500)
     {
-        int flags = immutable ? OpenReadOnly | OpenUri : OpenReadOnly;
-        if (sqlite3_open_v2(immutable ? ImmutableUri(file) : file, out IntPtr db, flags, IntPtr.Zero) != 0)
-        {
-            _ = sqlite3_close(db);
-            return false;
-        }
+        IntPtr db = Open(file, immutable, busyMs);
+        if (db == IntPtr.Zero) return false;
         try
         {
-            _ = sqlite3_busy_timeout(db, busyMs);
             read(db);
             return true;
         }
         finally
         {
-            _ = sqlite3_close(db);
+            Close(db);
         }
     }
+
+    /// A connection as ReadOnly opens it, for one that keeps it (SqliteReader); zero when the database can't be opened.
+    public static IntPtr Open(string file, bool immutable = false, int busyMs = 500)
+    {
+        int flags = immutable ? OpenReadOnly | OpenUri : OpenReadOnly;
+        if (sqlite3_open_v2(immutable ? ImmutableUri(file) : file, out IntPtr db, flags, IntPtr.Zero) != 0)
+        {
+            _ = sqlite3_close(db);
+            return IntPtr.Zero;
+        }
+        _ = sqlite3_busy_timeout(db, busyMs);
+        return db;
+    }
+
+    public static void Close(IntPtr db) => _ = sqlite3_close(db);
 
     /// `file:///C:/…?immutable=1` (a share's `\\server\share\…` as `file:////server/share/…`, the one form SQLite opens),
     /// with the characters a URI gives a meaning to escaped (SQLite decodes %HH).

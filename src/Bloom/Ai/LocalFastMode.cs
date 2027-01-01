@@ -6,15 +6,16 @@ namespace Bloom.Ai;
 /// model behind an alias: a change of "default" must not spend more on a different model.
 internal sealed record LocalFastMode(string Account, string Model, string Resolved)
 {
-    public static LocalFastMode? Available(string model)
+    /// What Fast would be for `model` in `thread`, on the account it goes on with (none: the one new chats use).
+    public static LocalFastMode? Available(string model, ChatThread? thread = null)
     {
         model = AiModels.Normalize(model);
+        var account = ChatSides.AccountFor(thread, model);
         if (AiModels.GptSlug(model) is { } slug)
-            return GptCatalog.Find(slug) is { SupportsFast: true } && GptCatalog.CanSetTurnSpeed()
-                ? new(AiAccounts.Chat("chatgpt").Id, model, slug) : null;
+            return GptCatalog.Find(slug, account) is { SupportsFast: true } && GptCatalog.CanSetTurnSpeed()
+                ? new(account.Id, model, slug) : null;
 
         if (AiModels.Provider(model) != "claude") return null;
-        var account = AiAccounts.Chat("claude");
         // Find also returns the recommended model for a missing entry. Never grant it a missing entry's opt-in.
         if (ClaudeCatalog.Find(model, account) is not { SupportsFast: true, Resolved.Length: > 0 } row ||
             row.Value != model && (row.IsDefault || row.Family != model)) return null;
@@ -25,7 +26,7 @@ internal sealed record LocalFastMode(string Account, string Model, string Resolv
     public static LocalFastMode? Current(ChatThread? thread)
     {
         if (thread?.FastMode is not { } choice) return null;
-        if (thread.T3 is null && choice == Available(thread.Model)) return choice;
+        if (thread.T3 is null && choice == Available(thread.Model, thread)) return choice;
         return thread.FastMode = null;
     }
 }

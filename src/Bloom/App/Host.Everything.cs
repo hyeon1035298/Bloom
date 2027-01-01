@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,11 +23,13 @@ internal sealed partial class Host
     private EmbeddedEverything embedded = null!;
     private EmbeddedEverything.Force everythingForce;
     private bool everythingLive; // an ordinary run: QA pictures and the recording mode start no Everything
-    private (bool Files, bool On) everythingWanted;
+    private (bool Files, bool On, bool Work) everythingWanted;
     private Task everythingTail = Task.CompletedTask; // the start and stop steps, one after another off the UI thread
     private int everythingStarts; // start steps asked for and not done yet
+    private bool everythingStopping; // recheck the switches when the pending stop returns
     private DispatcherTimer? everythingWatch;
-    private bool everythingIndexed; // the running embedded one finds its probe file
+    private int indexedStart = -1; // the start (EmbeddedEverything.Starts) whose index was built, -1: none
+    private bool EverythingIndexed => indexedStart == embedded.Starts; // the running embedded one finds its probe file
     private int? everythingFiles; // the files the answering Everything holds, as last counted for 설정 › 런처
     private DateTime everythingCounted;
     private DispatcherTimer? everythingGuard; // while it is wanted: the user's Everything came up, or it ended unasked
@@ -56,15 +59,25 @@ internal sealed partial class Host
         if (everythingLive || Opt.Demo) return;
         everythingLive = true;
         var s = Settings.Current;
-        everythingWanted = (s.FilesInRoot, s.EmbeddedEverything);
+        everythingWanted = (s.FilesInRoot, s.EmbeddedEverything, s.EverythingWork);
+        embedded.Work = s.EverythingWork;
         Settings.Saved += () =>
         {
             var now = Settings.Current;
-            if ((now.FilesInRoot, now.EmbeddedEverything) == everythingWanted) return;
-            everythingWanted = (now.FilesInRoot, now.EmbeddedEverything);
+            var (before, wanted) = (everythingWanted, (now.FilesInRoot, now.EmbeddedEverything, now.EverythingWork));
+            if (wanted == before) return;
+            everythingWanted = wanted;
             ui.BeginInvoke(() =>
             {
+                if (!everythingLive || Quitting) return;
+                embedded.Work = now.EverythingWork;
                 SyncEverything();
+                // what it indexes changed under a running one: started again with the new settings
+                if (!everythingStopping && everythingWanted.Work != before.Work && everythingGuard is not null && embedded.Running)
+                {
+                    StoppedEverything();
+                    _ = StartStep(() => embedded.Restart(everythingForce), WatchIndex);
+                }
                 EmbeddedEverything.RaiseChanged(); // the line's words follow the switches also when nothing starts or stops
             });
         };
@@ -110,6 +123,7 @@ internal sealed partial class Host
         // a start asked for counts as running: switched off before it shows, it is stopped after it
         bool running = embedded.Running || embedded.Starting || everythingStarts > 0;
         GuardEverything(want);
+        if (everythingStopping) return;
         if (want && !running)
         {
             if (DateTime.UtcNow < everythingNotBefore) return; // a sign-in start: FirstSyncEverything looks again
@@ -117,11 +131,32 @@ internal sealed partial class Host
             _ = StartStep(() => embedded.Start(everythingForce), WatchIndex);
         }
         else if (want && everythingStarts == 0) WatchIndex(); // running already (left by the Bloom before this one): its index is looked at once
-        else if (!want && running) _ = EverythingStep(() => embedded.Stop(EverythingStopWait), StoppedEverything);
+        else if (!want && running)
+        {
+            everythingStopping = true;
+            everythingWatch?.Stop();
+            everythingWatch = null;
+            _ = EverythingStep(() => embedded.Stop(EverythingStopWait), () => FinishStop(true), () => FinishStop(false));
+        }
+    }
+
+    private void FinishStop(bool stopped)
+    {
+        everythingStopping = false;
+        if (stopped) StoppedEverything();
+        else
+        {
+            EmbeddedEverything.RaiseChanged();
+            Window.FileIndexChanged(ready: false);
+        }
+        // Switched back on while saving the index: the old process was still there then.
+        // Start its replacement now, not after the next guard tick.
+        if (everythingGuard is not null) SyncEverything();
     }
 
     /// While the embedded one is wanted, a look every EverythingGuardEvery: stopped once the user's own Everything runs,
-    /// started again when it ended without being asked (not after a start that failed: the next summon tries that).
+    /// started again when it ended without being asked (not after a start that failed: the next summon tries that) or
+    /// stopped answering (EmbeddedEverything.RestartIfStuck).
     private void GuardEverything(bool wanted)
     {
         if (!wanted)
@@ -136,13 +171,18 @@ internal sealed partial class Host
         {
             bool running = embedded.Running;
             if (running ? Everything.UserRunning : !everythingFailed && DateTime.UtcNow >= everythingNotBefore) SyncEverything();
-            // the user folder though a service is there now (it came up after the embedded one): the NTFS volumes instead
-            else if (running && !embedded.ServiceMode) _ = EverythingStep(() => embedded.FollowService(everythingForce), ServiceFollowed, static () => { });
+            // stuck (its window answers nothing: no file search, no window), or the user folder though a service is there
+            // now (it came up after the embedded one): started again
+            else if (running)
+            {
+                bool indexed = EverythingIndexed;
+                _ = EverythingStep(() => embedded.RestartIfStuck(everythingForce, indexed) || !embedded.ServiceMode && embedded.FollowService(everythingForce), StartedAgain, static () => { });
+            }
         };
         everythingGuard.Start();
     }
 
-    private void ServiceFollowed()
+    private void StartedAgain()
     {
         StoppedEverything();
         WatchIndex();
@@ -161,6 +201,7 @@ internal sealed partial class Host
     {
         everythingFailed = true;
         EmbeddedEverything.RaiseChanged();
+        Window.FileIndexChanged(ready: false);
     }
 
     /// `step` after the ones before it, off the UI thread; `then` on the UI thread when it succeeded, else `failed`.
@@ -189,6 +230,7 @@ internal sealed partial class Host
     private Task StartStep(Func<bool> start, Action then)
     {
         everythingStarts++;
+        Window.FileIndexChanged(ready: false);
         return EverythingStep(start, () =>
         {
             everythingStarts--;
@@ -204,8 +246,9 @@ internal sealed partial class Host
     {
         everythingWatch?.Stop();
         everythingWatch = null;
-        everythingIndexed = false;
+        indexedStart = -1;
         EmbeddedEverything.RaiseChanged();
+        Window.FileIndexChanged(ready: false);
     }
 
     /// Until the running embedded one finds a file it indexes (EmbeddedEverything.Probe), looked at now (one left
@@ -214,9 +257,10 @@ internal sealed partial class Host
     /// NTFS volumes through the service then starts again on the user folder (FoldersOnly).
     private void WatchIndex()
     {
-        if (everythingIndexed || everythingWatch is not null) return; // nothing moved
+        if (!everythingLive || Quitting || everythingStopping) return;
+        if (EverythingIndexed || everythingWatch is not null) return; // nothing moved
         EmbeddedEverything.RaiseChanged();
-        var since = DateTime.UtcNow;
+        var elapsed = Stopwatch.StartNew();
         string probe = EmbeddedEverything.Probe(embedded.ServiceMode, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.Windows));
         bool asking = false;
         var watch = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(2) };
@@ -226,28 +270,34 @@ internal sealed partial class Host
             asking = true;
             try
             {
-                var waited = DateTime.UtcNow - since;
-                bool ended = !embedded.Running && waited > TimeSpan.FromSeconds(30);
+                var waited = elapsed.Elapsed;
+                // not started by this Bloom: the one before left it running, and it may still have been saving its index to end
+                bool left = embedded.Starts == 0;
+                bool ended = !embedded.Running && (left || waited > TimeSpan.FromSeconds(30));
                 if (ended || waited > TimeSpan.FromMinutes(15))
                 {
                     watch.Stop();
                     if (everythingWatch != watch) return;
                     everythingWatch = null;
-                    if (ended) FailedEverything();
+                    if (ended && left) SyncEverything(); // no failed start: one of its own now, not at the next summon
+                    else if (ended) FailedEverything();
                     else if (embedded.ServiceMode && !embedded.FoldersOnly)
                     {
                         Log.Write("everything: the service index found nothing in 15 minutes, the user folder instead");
                         embedded.FoldersOnly = true;
                         _ = StartStep(() => embedded.Restart(everythingForce), WatchIndex);
                     }
+                    else Window.FileIndexChanged(ready: false);
                     return;
                 }
-                if (await Everything.Count(probe, own: true) is not > 0 || everythingWatch != watch) return;
+                int start = embedded.Starts;
+                if (await Everything.Count(probe, own: true) is not > 0 || everythingWatch != watch || start != embedded.Starts) return;
                 watch.Stop();
                 everythingWatch = null;
-                everythingIndexed = true;
+                indexedStart = start;
                 Log.Write($"everything: indexed after {waited.TotalSeconds:0} s");
                 EmbeddedEverything.RaiseChanged();
+                Window.FileIndexChanged(ready: true);
                 ShowEverythingCard();
             }
             finally
@@ -258,6 +308,7 @@ internal sealed partial class Host
         watch.Tick += look;
         everythingWatch = watch;
         watch.Start();
+        Window.FileIndexChanged(ready: false);
         look(watch, EventArgs.Empty);
     }
 
@@ -343,7 +394,8 @@ internal sealed partial class Host
         if (!user && everythingLive && embedded.Available && (embedded.Running || EmbeddedEverything.ShouldRun(s.FilesInRoot, s.EmbeddedEverything, false, everythingForce)))
         {
             StartingEverything();
-            _ = StartStep(() => embedded.Open(query, everythingForce), () =>
+            bool indexed = EverythingIndexed;
+            _ = StartStep(() => embedded.Open(query, everythingForce, indexed), () =>
             {
                 PlaceEverythingWindow(screen);
                 WatchIndex();
@@ -360,19 +412,18 @@ internal sealed partial class Host
         });
     }
 
-    /// The files view's 'Everything 실행 안 됨' row: what it says under the title and what Enter does. The embedded one
+    /// The files view's 'Everything 실행 안 됨' message: what it says under the title and what Enter does. The embedded one
     /// on and wanted: why it doesn't answer yet (EverythingLine), Enter tries again. Else the user's installed Everything
     /// started, or the embedded one switched on, or 설정 › 런처 with the reason.
-    internal (string Hint, Action Run) EverythingNotRunning()
+    internal (string? Hint, Action Run) EverythingNotRunning()
     {
         var s = Settings.Current;
-        string launch = Tr("Enter로 Everything 실행", "Press Enter to launch Everything");
         bool embeddedHere = everythingLive && embedded.Available;
-        if (embeddedHere && s.EmbeddedEverything && s.FilesInRoot) return (EverythingLine(), SyncEverythingNow);
-        if (EverythingClient.ExePath() is { } exe) return (launch, () => Launch.Open(exe, "-startup"));
-        if (embeddedHere && s.FilesInRoot) return (launch, () => SetEmbeddedEverything(true));
-        if (!everythingLive) return (launch, static () => { });
-        return (EverythingLine(), () => OpenSettings("launcher"));
+        if (embeddedHere && s.EmbeddedEverything && s.FilesInRoot) return (EverythingLine() + ".", SyncEverythingNow);
+        if (EverythingClient.ExePath() is { } exe) return (null, () => Launch.Open(exe, "-startup"));
+        if (embeddedHere && s.FilesInRoot) return (null, () => SetEmbeddedEverything(true));
+        if (!everythingLive) return (null, static () => { });
+        return (EverythingLine() + ".", () => OpenSettings("launcher"));
     }
 
     /// Asked for by hand: the sign-in wait for the user's own Everything (FirstSyncEverything) is over.
@@ -385,14 +436,14 @@ internal sealed partial class Host
     /// The embedded one's search window, once it shows (up to 3 s), moved onto `screen` when it opened on another one.
     private void PlaceEverythingWindow(IntPtr screen)
     {
-        var since = DateTime.UtcNow;
+        var elapsed = Stopwatch.StartNew();
         var look = new DispatcherTimer(DispatcherPriority.Normal, ui) { Interval = TimeSpan.FromMilliseconds(100) };
         look.Tick += (_, _) =>
         {
             IntPtr w = Win32.FindWindow(EmbeddedEverything.SearchClass(embedded.Instance), null);
             if (w == IntPtr.Zero || !Win32.IsWindowVisible(w) || Win32.IsIconic(w)) // minimized: its place is not known until it is restored
             {
-                if (DateTime.UtcNow - since > TimeSpan.FromSeconds(3)) look.Stop();
+                if (elapsed.Elapsed > TimeSpan.FromSeconds(3)) look.Stop();
                 return;
             }
             look.Stop();
@@ -418,7 +469,7 @@ internal sealed partial class Host
         if (!s.EmbeddedEverything) return s.FilesInRoot ? Tr("꺼짐, 최근 파일에서 찾음", "Off, searches recent files") : Tr("꺼짐", "Off");
         if (!s.FilesInRoot) return Tr("파일도 함께 찾기가 꺼져 있어 쉬는 중", "Paused while Include Files in Search is off");
         if (!own) return everythingFailed ? Tr("내장 Everything을 시작하지 못함", "Built-in Everything could not start") : Tr("내장 Everything 시작 중", "Built-in Everything starting");
-        if (!everythingIndexed) return Tr("내장 Everything 색인 중", "Built-in Everything indexing");
+        if (!EverythingIndexed) return Tr("내장 Everything 색인 중", "Built-in Everything indexing");
         return Tr("내장 Everything 실행 중", "Built-in Everything running") + files + (embedded.ServiceMode ? "" : Tr(", 사용자 폴더만", ", user folder only"));
     }
 
@@ -429,7 +480,7 @@ internal sealed partial class Host
         if (!everythingLive || DateTime.UtcNow - everythingCounted < TimeSpan.FromSeconds(10)) return;
         everythingCounted = DateTime.UtcNow;
         int? n = await Everything.Count("file:");
-        if (n == everythingFiles) return;
+        if (!everythingLive || Quitting || n == everythingFiles) return;
         everythingFiles = n;
         EmbeddedEverything.RaiseChanged();
     }
@@ -437,11 +488,14 @@ internal sealed partial class Host
     /// QA (`--qa-set everything`): the embedded one as in an ordinary run (a picture run starts none), its state read.
     internal void StartEverythingForQa() => StartEverything();
 
-    internal bool EverythingIndexedForQa => everythingIndexed;
+    internal bool EverythingIndexedForQa => EverythingIndexed;
 
     /// File rows come from an Everything now: one answers, and the embedded one, when it is the one asked, has built its
     /// index (until then the root shows recent files).
-    public bool EverythingReady => Everything.Running && (everythingIndexed || !Everything.OwnAnswers);
+    public bool EverythingReady => Everything.Running && (EverythingIndexed || !Everything.OwnAnswers);
+
+    /// Only while a start or an index check is still due to answer. A failed or timed-out start must not leave a spinner.
+    internal string? FileIndexProgress => (everythingStarts > 0 || everythingWatch is not null) && !EverythingReady ? EverythingLine() : null;
 
     internal EmbeddedEverything EmbeddedForQa => embedded;
 
@@ -449,8 +503,11 @@ internal sealed partial class Host
     private void StopEverything()
     {
         everythingWatch?.Stop();
+        everythingWatch = null;
         everythingGuard?.Stop();
+        everythingGuard = null;
         if (!everythingLive) return;
+        everythingLive = false;
         if (!embedded.Stop(EverythingStopWait, forGood: true)) Log.Write("everything: still running at quit"); // also one still starting
     }
 }

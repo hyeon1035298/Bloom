@@ -1,9 +1,8 @@
 using System;
-using System.IO;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
@@ -12,6 +11,9 @@ namespace Bloom.Core;
 
 internal sealed class Settings
 {
+    // Keep settings added by a newer Bloom across a save by this one.
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+
     public string Theme { get; set; } = "system"; // system | light | dark
     public string Language { get; set; } = "auto"; // auto (Windows' display language) | ko | en | ja | zh — read once per run (Core\Lang.cs)
     public bool? Onboarded { get; set; } // the first-run screens were seen (null: a settings file from before they existed)
@@ -20,16 +22,19 @@ internal sealed class Settings
     public List<string>? TutorialSeen { get; set; }
 
     public string IconStyle { get; set; } = "tile"; // favorites' picture icons: soft (rose tint) | tile (Bloom's neutral tile) | card (raised card) | black
-    public string Accent { get; set; } = "rose"; // Ui.Accents key: rose | lavender | sky | mint | tangerine | lemon | gray | custom
+    public string Accent { get; set; } = "gray"; // Ui.Accents key: gray | rose | lavender | sky | mint | tangerine | lemon | custom
     public string? AccentCustom { get; set; } // "#RRGGBB" for Accent = "custom"
-    public string UiStyle { get; set; } = Ui.UiStyle.DefaultKey; // Ui.UiStyle key: default | dew (이슬); any other value reads as default
+    public string UiStyle { get; set; } = Ui.UiStyle.DefaultKey; // UiStyle.Normalize also accepts older style names.
     public bool WinKey { get; set; } = true;
     public bool WinKeyAdmin { get; set; } // the Win key over apps run as administrator: the elevated helper (App\ElevatedWinKey.cs)
     public bool AltSpace { get; set; } = true;
+    public string OpenHotkey { get; set; } = "off"; // one more key that opens Bloom, of the user's own (off at first: no keys taken from other apps unasked)
     public bool Autostart { get; set; } = true;
     public bool UpdateCheck { get; set; } = true; // one look at GitHub Releases a little after each start (App\Updates.cs)
+    public bool AutoBackup { get; set; } = true; // 자동 백업: a copy of the settings, notes and chats once a day, on this PC (Core\AutoBackup.cs)
     public bool FilesInRoot { get; set; } = true;
     public bool EmbeddedEverything { get; set; } = true; // 내장 Everything: Bloom's own when the user's isn't running (Search\EmbeddedEverything.cs)
+    public bool EverythingWork { get; set; } // 내장 Everything: recycle bins, temporary files, node_modules, .git and Unity's caches indexed too (Search\EverythingIni.Work)
     public bool EverythingCardShown { get; set; } // its one card after the first index has shown
     public bool WindowsInRoot { get; set; } = true; // open windows whose title matches show among the search results
     public List<string>? ResultOrder { get; set; } // 검색 결과 순서: the typed search's sections by key (Core\ResultOrder.cs); null = the default order
@@ -39,7 +44,8 @@ internal sealed class Settings
     public string QuickHotkey { get; set; } = "ctrl+alt+a"; // AI 빠른 동작 on the selected text
     public string ChatHotkey { get; set; } = "ctrl+alt+c"; // the AI 채팅 window: open / bring forward / tuck away
     public string BoardHotkey { get; set; } = "off"; // 보드: the board in front, else the latest, else a new one (off at first: no keys taken from other apps unasked)
-    public double BoardChatWidth { get; set; } = 360; // the board window's chat as last dragged wide, in dip (Ui\Board\BoardChatBubble.cs keeps it in its range)
+    public double BoardChatWidth { get; set; } = 340; // the board window's chat column as last dragged wide, in dip (Ui\Board\BoardChatColumn.cs keeps it in its range)
+    public bool BoardSideFolded { get; set; } // the board window's left side (the board list and the outline) folded to its tab
     public List<ItemKey> ItemKeys { get; set; } = new(); // shortcuts given to single items (Core\ItemKeys.cs)
     public string WebBrowser { get; set; } = "default"; // default | a Browser.Web.Installed key — where searches and links open
     public string SearchEngine { get; set; } = "google"; // Browser.Web.Engines key
@@ -62,6 +68,7 @@ internal sealed class Settings
     public string? LabModel { get; set; } // an AiModels id; null = Opus on Claude, else the side's default model
     public string? LabEffort { get; set; } // a level the model takes; null = high
     public bool TabContinuesLastThread { get; set; } = true;
+    public bool QuickAiComposer { get; set; } // Quick AI: a multiline editor below the conversation instead of the search line
     public string? SeenVersion { get; set; } // the version whose 바뀐 점 has opened (a first run: the one it started as): a newer one shows them once (ReleaseNotes)
     public bool GpuDrawing { get; set; } // WPF draws with the GPU; off = software drawing, ~30 MB less, read at start. Off by default: GPU drawing froze the whole screen for seconds on one PC, software drawing kept the same fps there
     public int AiIdleMinutes { get; set; } = 10; // a chat's CLI closes after this long unused (its memory back); 0 = stays open
@@ -84,17 +91,29 @@ internal sealed class Settings
     public List<string> FeaturesOff { get; set; } = new(); // Core\Features.cs keys switched off in 설정 > 기능
     public List<string> AddonsOn { get; set; } = new(); // add-ons whose host Bloom starts (Addons\Addons.cs); empty after an install = all off
     public List<string> AddonsConfirmed { get; set; } = new(); // add-ons whose first-switch-on notice (a separate program, its license) was accepted
+
     public string? ClaudePath { get; set; }
     public string? CodexPath { get; set; }
     public string? OmpPath { get; set; } // omp.exe; null = the PATH
     public string? AgyPath { get; set; } // agy.exe; null = %LOCALAPPDATA%\agy\bin or PATH
     public List<HomeWidget>? Home { get; set; } // the empty view's blocks, in order (Core\Home.cs)
+    public PreviousHome? PreviousHome { get; set; } // 쓰던 홈 in 홈 편집's drawer; null = no home has been left for a finished one
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, bool>? HomeCommands { get; set; } // the 명령 block's picks over its defaults: command id → listed (Core\HomeCommands.cs); null = untouched
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? SidebarCommands { get; set; } // the launcher's sidebar entries, in order (Core\SidebarCommands.cs); null = untouched, empty = none
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? SystemParts { get; set; } // the system window's parts, in order, by key (App\Pc\PcPart.cs); null = the usual ones; keys of a newer Bloom stay in it
     public int UsageMinutes { get; set; } = 10; // the home's AI usage: asked of Claude Code / Codex every 5 or 10 minutes (App\AiUsage.cs)
     public bool UsageLeft { get; set; } // the usage cards count what's left ("68% 남음", the bar shrinking) instead of what's used
     public string UsageTag { get; set; } = "none"; // 이름표 beside the taskbar's usage: none | name | plan (the usage file's "tag")
     public string UsageLogo { get; set; } = "brand"; // 아이콘 색 of the picked logos, home cards and taskbar alike: brand | mono
+    // A missing key predates the shared gauge. Keep it distinct from an explicit thin line until Load.
+    private string? gaugeShape;
+    public string GaugeShape { get => gaugeShape ?? "line"; set => gaugeShape = value ?? "line"; } // line | ruler (GaugeShapes)
+    public string UsageShape { get; set; } = "gauge"; // how the home draws the usage, whatever its style: gauge (as GaugeShape has it) | number | edge (Ui\Home\UsageShapes.cs); the taskbar has its own
+    public string UsageLayout { get; set; } = "auto"; // how several accounts stand there: auto (as the block has the room) | lines (one under another) | beside (Ui\Home\UsageLayouts.cs)
+    public bool UsageEveryLimit { get; set; } = true; // with the gauge each of an account's limits has one there; off: the main one alone, the others in small words where there is room
     public bool ExportUsage { get; set; } // the usage also goes to a file other programs may read (Ai\UsageExport.cs); the lookups then run even with the home block off
     public bool GeminiThirdPartyUsage { get; set; } // also show Antigravity's Claude & GPT pool limits on the Gemini card (2 lines per page)
     public List<AiAccount> AiAccounts { get; set; } = new(); // whose usage the home shows (Core\AiAccounts.cs); the two defaults are added on read
@@ -106,6 +125,7 @@ internal sealed class Settings
     public int ClipKeepMinutes { get; set; } = 30 * 24 * 60; // how long unpinned entries stay; 0 = for good (pinned ones always stay)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ClipKeepDays { get; set; } // a settings file from before minutes: read once into ClipKeepMinutes
+    public List<string> ClipSkipApps { get; set; } = new(); // apps whose copies are not kept, by the name the history gives them (ClipEntry.Source)
     public string ClipHotkey { get; set; } = "ctrl+alt+v"; // off | ctrl+alt+v | ctrl+shift+v
     public string SnippetHotkey { get; set; } = "off"; // the clipboard view's 상용구 tab straight from anywhere (off at first: no keys taken from other apps unasked)
     public bool TimerSound { get; set; } = true; // a due timer / reminder rings (Windows Alarm01) besides the card
@@ -131,11 +151,12 @@ internal sealed class Settings
     public string OcrLanguage { get; set; } = "auto"; // auto (Ocr.Automatic) | an OcrLanguages tag; older recognizer tags ("en-US") still read (OcrLanguages.Find)
     public string OcrEngine { get; set; } = "rapid"; // rapid (built-in RapidOCR, Windows OCR when it can't) | windows (Windows OCR only)
     public bool OcrCopy { get; set; } = true; // recognized text goes to the clipboard at once
-    public string DrawTool { get; set; } = "pen"; // 화면 캡처's drawing: pen | mark (the highlighter) | line | rect in hand last
+    public string DrawTool { get; set; } = "pen"; // last drawing tool in hand (DrawLayer.InHand), never the eraser
     public int DrawPenColor { get; set; } // 0 red · 1 yellow · 2 blue · 3 green
     public int DrawMarkColor { get; set; } = 1;
     public int DrawPenSize { get; set; } = 1; // 0 thin · 1 medium · 2 thick
     public int DrawMarkSize { get; set; } = 1;
+    public bool DrawToolsOpen { get; set; } // its tools, colours and sizes show from the start: as 그리기 was last left
     public string TranslateProvider { get; set; } = "claude"; // claude (Haiku) | chatgpt | api
     public string? TranslateApiModel { get; set; } // an AiModels.Api id; null = the first API model listed
     public string TranslateApiEffort { get; set; } = "auto"; // auto (none sent) or a level the provider takes
@@ -163,13 +184,17 @@ internal sealed class Settings
     public bool NoticeLimit { get; set; } = true; // 한도 임박 · 소진 (20 % left, used up)
     public bool NoticeRecover { get; set; } = true; // 한도 복구 (a low limit back after its reset)
     public bool NoticeWindows { get; set; } // Windows 알림: other apps' banners as cards (App\WindowsToasts, with PillTaskbar)
+    public bool QuietHours { get; set; } // 조용한 시간: only approvals show a card from QuietFrom to QuietTo (Core\QuietHours.cs)
+    public int QuietFrom { get; set; } = 23 * 60; // minutes of the day
+    public int QuietTo { get; set; } = 8 * 60;
     public string NoticeClick { get; set; } = "app"; // 카드를 누르면: app (the session's window) | taskbar (its chat in PillTaskbar, Addons\TaskbarChat)
-    // 성능 (Ui\Theme\Motion.cs)
+    // 애니메이션 (Ui\Theme\Motion.cs)
     public string Animation { get; set; } = "system"; // system (Windows' animation effects) | on | reduced (fades only) | off
     public int AnimationFps { get; set; } // 0 = the screen's own rate | 30 | 60
     public string Transparency { get; set; } = "system"; // system (Windows' transparency effects) | off (solid, lighter on the GPU)
-    public int GlassTransparency { get; set; } = 30; // 설정 > 성능 > 유리 투명도: % of the screen behind that shows through the glass (15 … 75; Native\GlassEffect.cs Amount)
-    public double Scale { get; set; } = 1; // 설정 > 일반 > 크기: 0.8 … 1.5 (Ui\Theme\Theme.cs Zoom)
+    public int GlassTransparency { get; set; } = 30; // 설정 > 테마 > 창 투명도: how much of the screen behind the glass lets through (15 … 100; Ui\Theme\GlassLook.cs)
+    public int? CardTransparency { get; set; } // 홈 편집 > 홈 전체 > 카드 투명도, percent; null = as the style and the glass have it (Ui\Theme\Palette.Cards.cs)
+    public double Scale { get; set; } = 1; // 설정 > 테마 > 글자와 창 크기: 0.8 … 2.25 (Ui\Theme\Theme.cs Zoom)
     public int MdTextSize { get; set; } = MdTextDefault; // 메모 and 문서's text, Markdown or being written: Ctrl+wheel, Ctrl+0 back to the default (Ui\MdPane.cs)
     public const int MdTextMin = 10, MdTextMax = 28, MdTextDefault = 14;
     public bool ChatMaximized { get; set; } = true; // the AI chat window opens maximized; unmaximized, it opens at ChatBounds (Ui\Chat\ChatWindow.Place.cs)
@@ -185,29 +210,52 @@ internal sealed class Settings
     public string JriverUser { get; set; } = "";
     public string FoobarPath { get; set; } = ""; // foobar2000.exe; empty: found by itself (PlayerExe)
     public string MusicBeePath { get; set; } = ""; // MusicBee.exe; empty: found by itself
+    public int MusicLeastMb { get; set; } // file search's 음악 leaves out files smaller than this many MB; 0 = none (Search\SmallMusic.cs)
     public int Width { get; set; } = DefaultWidth; // the launcher as last sized by hand: dip at 100 % (Scale multiplies it)
     public int Height { get; set; } = DefaultHeight;
-    public const int DefaultWidth = 760, DefaultHeight = 476; // 설정 > 일반 > 런처 창 크기 puts it back to these
+    // 설정 > 테마 > 런처 창 크기 puts it back to these. A settings file always holds the size (every number is written), so a
+    // launcher in use keeps its own when these change. The width leaves room for a search's preview (Launcher.ResultsSplitFrom),
+    // the height for the home a first start shows, its favourites whole
+    public const int DefaultWidth = 1184, DefaultHeight = 700;
+    public bool HomeSidebarHidden { get; set; } = true;
+    public string ToolTitleSize { get; set; } = "small"; // none | small | large
     public double HomeSplit { get; set; } = 0.5; // the home's left column's share when it has two, dragged between them (Ui\Controls\HomeColumns.cs)
     public double[]? HomeSplit3 { get; set; } // where the home's three columns part (two fractions of its width, left to right); null = even
-    public int HomeColumnCount { get; set; } // the home's columns as picked in 홈 편집 (1–3); 0 = as before the pick: two from HomeColumns.TwoColumnWidth
+    public int HomeRoom { get; set; } // modules available when the home was last arranged; zero before its first layout
+    public int HomeWide { get; set; } = HomeGrid.Tracks; // how much of the window a centred page takes
+    public int HomeColumnCount { get; set; } // one to three columns in the old format, zero before a choice
 
     [JsonIgnore] private static Saver? saver;
     [JsonIgnore] public static Settings Current { get; private set; } = new();
 
-    public static void Load()
+    /// The first read can run alongside WPF starting. Only Load publishes the settings and binds their saver to the UI.
+    internal static Settings Read()
+    {
+        var settings = Json.Load<Settings>(Paths.In("settings.json"), out bool missing);
+        if (missing) settings.Accent = "sky";
+        settings.MoveOnboarded(!missing); // someone who already used Bloom doesn't get the first-run screens
+        return settings;
+    }
+
+    public static void Load() => Load(null);
+
+    internal static void Load(Settings? first)
     {
         saver?.Dispose();
-        bool existed = File.Exists(Paths.In("settings.json"));
-        Current = Json.Load<Settings>(Paths.In("settings.json"));
-        Current.MoveOnboarded(existed); // someone who already used Bloom doesn't get the first-run screens
+        Current = first ?? Read();
         // the clipboard history was kept by days before it was kept by minutes
         if (Current.ClipKeepDays is { } days)
         {
-            Current.ClipKeepMinutes = Math.Max(0, days) * 24 * 60;
+            Current.ClipKeepMinutes = (int)Math.Clamp(days * 24L * 60, 0, int.MaxValue);
             Current.ClipKeepDays = null;
         }
         Current.MoveApiFileTools();
+        // Some files kept the old usage default even after the user chose a shared gauge.
+        if (Current.UsageShape == "ruler")
+        {
+            Current.UsageShape = "gauge";
+            Current.gaugeShape ??= "ruler";
+        }
         // 0.9.2 saved its default of 5 idle minutes: a restarted Claude CLI rewrites its whole prompt cache, so 0.9.3 is
         // back at 10 (the starts after 0.9.2 until 바뀐 점 opens, when SeenVersion moves on)
         if (Current.SeenVersion == "0.9.2" && Current.AiIdleMinutes == 5) Current.AiIdleMinutes = 10;
@@ -263,32 +311,55 @@ internal sealed class Settings
 
     public static void Flush() => saver?.Flush();
 
-    /// Where windows were left, what the player is at, which version's notes opened, whether the Everything card showed
-    /// and the order 컬러 팔레트 was left in: saved often (a drag, a volume step) or once, and on no settings line. Not the
-    /// launcher's size: 런처 창 크기 shows it.
+    /// Where windows were left, the home left for another, what the player is at, which version's notes opened, whether the
+    /// Everything card showed and the order 컬러 팔레트 was left in: saved often (a drag, a volume step) or once, and on no
+    /// settings line. Not the launcher's size: 런처 창 크기 shows it.
     private static readonly string[] Unshown =
     [
-        nameof(HomeSplit), nameof(HomeSplit3), nameof(BoardChatWidth), nameof(DocSize), nameof(ChatMaximized), nameof(ChatBounds), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
+        nameof(PreviousHome), nameof(HomeRoom), nameof(HomeWide), nameof(HomeSplit), nameof(HomeSplit3), nameof(BoardChatWidth), nameof(BoardSideFolded), nameof(DocSize), nameof(ChatMaximized), nameof(ChatBounds), nameof(NoticeX), nameof(NoticeY), nameof(Tools),
         nameof(PlayerVolume), nameof(PlayerShuffle), nameof(PlayerRepeat), nameof(SeenVersion), nameof(EverythingCardShown), nameof(PaletteOrder),
     ];
 
+    /// What Ctrl+Z in the settings leaves alone (Ui\Settings\SettingsHistory.cs), as it reaches past the settings: a
+    /// restart, Windows' start-up entry, a prompt for the administrator, files other programs read, the add-ons' programs,
+    /// the accounts signed in with, the launcher's window; and the home, which is kept by itself (HomeBook).
+    private static readonly string[] Outside =
+    [
+        nameof(Language), nameof(Autostart), nameof(WinKeyAdmin), nameof(ExportUsage), nameof(NoticeApprove), nameof(AddonsOn), nameof(AddonsConfirmed),
+        nameof(ClaudeChatAccount), nameof(GptChatAccount), nameof(Width), nameof(Height), nameof(Home),
+    ];
+
     /// The settings as written, without Unshown.
-    private static readonly JsonSerializerOptions CatalogOptions = new(Json.Options)
+    private static readonly JsonSerializerOptions CatalogOptions = Without(Unshown);
+
+    private static readonly JsonSerializerOptions HistoryOptions = Without([.. Unshown, .. Outside]);
+
+    private static JsonSerializerOptions Without(string[] names) => new(Json.Options)
     {
         WriteIndented = false,
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        TypeInfoResolver = StoreTypes.Resolver.WithAddedModifier(info =>
         {
-            Modifiers =
-            {
-                info =>
-                {
-                    if (info.Type != typeof(Settings)) return;
-                    foreach (var p in info.Properties)
-                        if (p.AttributeProvider is MemberInfo m && Unshown.Contains(m.Name)) p.ShouldSerialize = static (_, _) => false;
-                },
-            },
-        },
+            if (info.Type != typeof(Settings)) return;
+            // These names differ only in case on disk. Asking for AttributeProvider would reflect every property.
+            foreach (var p in info.Properties)
+                if (names.Contains(p.Name, StringComparer.OrdinalIgnoreCase)) p.ShouldSerialize = static (_, _) => false;
+        }),
     };
+
+    /// The settings as they are now, but for Unshown and Outside: a copy, by the names they are written with.
+    internal static JsonObject Written() => (JsonObject)JsonSerializer.SerializeToNode(Current, HistoryOptions)!;
+
+    /// The accounts' name as written. Other parts hold the accounts themselves, so a list read anew must not take their place.
+    private const string AccountsKey = "aiAccounts";
+
+    /// The settings `keys` as `was` (Written) has them. What follows a setting is the caller's to call.
+    internal static void Restore(JsonObject was, IReadOnlySet<string> keys)
+    {
+        if (keys.Count == 0) return;
+        var old = was.Deserialize<Settings>(Json.Options)!;
+        foreach (var p in Json.Options.GetTypeInfo(typeof(Settings)).Properties)
+            if (p is { Get: { } get, Set: { } set } && p.Name != AccountsKey && keys.Contains(p.Name)) set(Current, get(old));
+    }
 
     private static (int version, byte[] print)? printed;
 
@@ -328,11 +399,15 @@ internal sealed class Settings
     public static bool WriteDefaults()
     {
         string file = Paths.In("settings.json");
-        var basis = Json.IsBlocked(file) ? Json.Load<Settings>(file) : Current;
-        if (Json.IsBlocked(file)) return false;
+        if (Json.IsBlocked(file))
+        {
+            var restored = Json.Load<Settings>(file);
+            if (Json.IsBlocked(file)) return false;
+            Current = restored; // KeepCurrent also needs these accounts if the restart fails
+        }
         saver?.Dispose();
         saver = null;
-        return Json.Save(file, basis.Kept());
+        return Json.Save(file, Current.Kept());
     }
 
     /// The restart after WriteDefaults did not start: what is in memory goes back to the file and saving goes on.

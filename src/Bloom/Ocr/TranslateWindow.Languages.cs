@@ -1,27 +1,18 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using Bloom.Ai;
 using Bloom.Core;
-using Bloom.Search;
 using Bloom.Ui;
 
 namespace Bloom.Ocr;
 
-/// The head's two language chips, 읽을 언어 → 번역할 언어, each opening the searchable list (LanguageMenu); both are
+/// The two language chips, 읽을 언어 → 번역할 언어, each opening the searchable list (LanguageMenu); both are
 /// settings (OcrLanguage, TranslateTo) and both start at 자동. A new reading language reads the area again (live at
 /// once, 한 번 번역 from the screen as it is now); a new target translates again. Without an area (text from the OCR
 /// view) there is nothing to read again, so only the target shows.
 internal sealed partial class TranslateWindow
 {
-    /// A click on a chip while its list is open closes the list on its way in: not opened again for this long after.
-    private const long ReopenAfterMs = 250;
-
-    private SmoothBorder? readChip, targetChip;
-    private long menuClosedAt;
+    private PickChip? readChip, targetChip;
 
     private static string ReadingTitle => Tr("인식 언어", "Recognition language");
 
@@ -34,61 +25,34 @@ internal sealed partial class TranslateWindow
         {
             readChip = LanguageChip(Settings.Current.OcrLanguage, ReadingTitle, true);
             chips.Children.Add(readChip);
-            var arrow = Theme.T("→", 11.5, Theme.P.TextFaint, Theme.Regular, false);
-            arrow.VerticalAlignment = VerticalAlignment.Center;
-            arrow.Margin = new Thickness(5, 0, 0, 0);
-            chips.Children.Add(arrow);
+            readChip.Margin = new Thickness(0, 0, ActionButton.Gap, 0);
         }
         targetChip = LanguageChip(Settings.Current.TranslateTo, Tr("번역할 언어 (자동: 한국어는 영어로, 다른 언어는 한국어로)", "Target language (Auto: Korean to English, other languages to Korean)"), false);
         chips.Children.Add(targetChip);
     }
 
-    /// A chip like the others with a ▾, its line lit while its list is open.
-    private SmoothBorder LanguageChip(string setting, string tip, bool reading)
+    private PickChip LanguageChip(string setting, string tip, bool reading)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        sp.Children.Add(Theme.T(OcrLanguages.Find(setting)?.Name ?? Tr("자동", "Auto"), 11.5, Theme.P.TextDim, Theme.Medium, false));
-        var chevron = Theme.Glyph(G.Down, 8, Theme.P.TextFaint);
-        chevron.VerticalAlignment = VerticalAlignment.Center;
-        chevron.Margin = new Thickness(5, 1, 0, 0);
-        sp.Children.Add(chevron);
-        var b = new SmoothBorder
-        {
-            Child = sp,
-            Background = Theme.P.Tile,
-            BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Control(6),
-            Padding = new Thickness(7, 1, 7, 2),
-            Margin = new Thickness(reading ? 6 : 5, 0, 0, 0),
-            Cursor = Cursors.Hand,
-            ToolTip = tip,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            OpenMenu(reading);
-            e.Handled = true;
-        };
-        return b;
+        var name = OcrLanguages.Find(setting)?.Name ?? Tr("자동", "Auto");
+        var chip = PickChip.Choice(name, () => OpenMenu(reading));
+        chip.ToolTip = name + "\n" + tip;
+        return chip;
     }
 
     private void OpenMenu(bool reading)
     {
         if ((reading ? readChip : targetChip) is not { } chip) return;
-        if (Environment.TickCount64 - menuClosedAt < ReopenAfterMs) return;
         Activate(); // the search line takes the keys (a live panel opens without the keyboard)
         string setting = reading ? Settings.Current.OcrLanguage : Settings.Current.TranslateTo;
-        chip.BorderBrush = Theme.P.Accent;
+        chip.Held = true;
         menu.Open(chip, reading ? ReadingTitle : TargetTitle, OcrLanguages.Find(setting)?.Tag ?? OcrLanguages.Auto,
             reading ? Tr("PC 언어", "PC language") : null, v => Picked(reading, v));
     }
 
     private void MenuClosed()
     {
-        menuClosedAt = Environment.TickCount64;
-        foreach (var chip in new[] { readChip, targetChip })
-            if (chip is not null) chip.BorderBrush = Brushes.Transparent;
+        if (readChip is not null) readChip.Held = false;
+        if (targetChip is not null) targetChip.Held = false;
     }
 
     private void Picked(bool reading, string tag)
@@ -111,15 +75,16 @@ internal sealed partial class TranslateWindow
     }
 
     /// The area read again in the new reading language: live, the next reading is at once and is translated without
-    /// waiting for a second one; 한 번 번역, the screen as it is now (the panel and the covers are not in it).
+    /// waiting for a second one; 한 번 번역, the screen as it is now unless the capture was covered.
     private async Task ReadAgain()
     {
-        if (area.IsEmpty) return;
+        if (closed || area.IsEmpty) return;
+        CancelReading();
+        int gen = readGen;
         if (live)
         {
             lastPixels = null;
             settleNow = true;
-            readGen++;
             await Read();
             return;
         }
@@ -128,9 +93,11 @@ internal sealed partial class TranslateWindow
             Unseen();
             Status(Tr("화면을 읽는 중…", "Reading screen…"));
             ScreenRect rect = area;
-            var px = await Task.Run(() => ScreenGrab.Grab(rect));
+            var px = covered ? readPixels : await Task.Run(() => ScreenGrab.Grab(rect));
+            if (Stale(gen)) return;
             if (px is null)
             {
+                Failed(Tr("인식된 글자 없음", "No text recognized"));
                 Status();
                 return;
             }
@@ -139,6 +106,7 @@ internal sealed partial class TranslateWindow
         catch (Exception e)
         {
             Log.Error("translate read again", e);
+            if (!Stale(gen)) Failed(e.Message);
         }
     }
 
@@ -146,8 +114,8 @@ internal sealed partial class TranslateWindow
     public (SmoothBorder card, Point at) LanguageMenuForQa(bool reading, string query)
     {
         var chip = (reading ? readChip : targetChip)!;
-        MenuClosed(); // the other chip's line off
-        chip.BorderBrush = Theme.P.Accent;
+        MenuClosed();
+        chip.Held = true;
         string setting = reading ? Settings.Current.OcrLanguage : Settings.Current.TranslateTo;
         var card = new LanguageMenu().Sample(reading ? ReadingTitle : TargetTitle, OcrLanguages.Find(setting)?.Tag ?? OcrLanguages.Auto, reading ? Tr("PC 언어", "PC language") : null, query);
         frame.UpdateLayout();

@@ -38,6 +38,10 @@ internal readonly record struct OmpUsage(long? Tokens, long Window)
 /// `Detail` of CompactEnd: "done", "skipped", "aborted" or "failed".
 internal readonly record struct OmpEvent(OmpKind Kind, string Text = "", bool Ok = true, OmpUsage? Usage = null, long Before = -1, string Detail = "")
 {
+    /// Older versions can send prompt_result after agent_end, while the next message is already running.
+    public string? PromptId { get; init; }
+    public string? StateId { get; init; }
+
     /// omp's tidying methods in words: "remote" (the provider summarises), "soft"/"handoff" (a summary), "snapcompact" (the
     /// old part printed as pictures), "shake" (long tool results cut out, nothing summarised).
     public static string CompactStartText(string action) => action switch
@@ -51,8 +55,8 @@ internal readonly record struct OmpEvent(OmpKind Kind, string Text = "", bool Ok
     {
         string l = error.ToLowerInvariant();
         if (l.Contains("too small")) return Tr("아직 정리할 만큼 대화가 길지 않습니다", "The chat is not long enough to compact yet");
-        if (l.Contains("already compacted")) return Tr("이미 정리했습니다 — 더 줄일 내용이 없습니다", "Already compacted — nothing more to trim");
-        return Tr("정리하지 못했습니다: ", "Failed to compact: ") + error;
+        if (l.Contains("already compacted")) return Tr("이미 정리했습니다. 더 줄일 내용이 없습니다", "Already compacted. Nothing more to trim");
+        return Tr("지금은 정리할 수 없습니다", "Cannot compact right now");
     }
 
     /// The line when it is over; `before`/`after` are the model's tokens around it (-1 = unknown). `skipped`: omp found nothing to gain.
@@ -79,7 +83,7 @@ internal readonly record struct OmpEvent(OmpKind Kind, string Text = "", bool Ok
     /// frames) are OmpKind.None. A turn ends with its `agent_end` (omp 18; earlier ones sent a `prompt_result` too): the
     /// last answer's stopReason "error" is an error with omp's own words (Detail "agent_end": omp may still retry it),
     /// anything else, the user's stop included (the text so far stays), is fine.
-    public static OmpEvent Parse(string line)
+    public static OmpEvent Parse(string line, bool needAnswer = false)
     {
         if (line.Length == 0 || line[0] != '{') return default;
         try
@@ -100,20 +104,24 @@ internal readonly record struct OmpEvent(OmpKind Kind, string Text = "", bool Ok
                     return new OmpEvent(OmpKind.Status, ToolStatus(Str(r, "toolName")));
                 case "agent_end":
                     {
-                        string fail = "";
+                        JsonElement answer = default;
                         if (r.TryGetProperty("messages", out var msgs) && msgs.ValueKind == JsonValueKind.Array)
                             foreach (var m in msgs.EnumerateArray())
-                                if (Str(m, "role") == "assistant")
-                                    fail = Str(m, "stopReason") == "error" ? Str(m, "errorMessage") is { Length: > 0 } em ? em : "error" : "";
-                        return fail.Length == 0 ? new OmpEvent(OmpKind.TurnEnded) : new OmpEvent(OmpKind.TurnEnded, fail, false, Detail: "agent_end");
+                                if (Str(m, "role") == "assistant") answer = m;
+                        if (Str(answer, "stopReason") == "error")
+                            return new OmpEvent(OmpKind.TurnEnded, Str(answer, "errorMessage") is { Length: > 0 } em ? em : "error", false, Detail: "agent_end");
+                        // Usually the deltas have already supplied this text. Do not copy a long answer twice.
+                        if (needAnswer && answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+                            return new OmpEvent(OmpKind.TurnEnded, string.Concat(content.EnumerateArray().Where(c => Str(c, "type") == "text").Select(c => Str(c, "text"))));
+                        return new OmpEvent(OmpKind.TurnEnded);
                     }
                 case "auto_retry_start":
                     return new OmpEvent(OmpKind.Retry, Tr("다시 시도하는 중…", "Retrying…"));
                 case "prompt_result":
                     string status = Str(r, "status");
-                    if (status is "completed" or "aborted") return new OmpEvent(OmpKind.TurnEnded);
+                    if (status is "completed" or "aborted") return new OmpEvent(OmpKind.TurnEnded) { PromptId = Str(r, "id") };
                     string err = Str(r, "error");
-                    return new OmpEvent(OmpKind.TurnEnded, err.Length > 0 ? err : status.Length > 0 ? status : "error", false);
+                    return new OmpEvent(OmpKind.TurnEnded, err.Length > 0 ? err : status.Length > 0 ? status : "error", false) { PromptId = Str(r, "id") };
                 case "auto_compaction_start":
                     return new OmpEvent(OmpKind.CompactStart, Str(r, "action"));
                 case "auto_compaction_end":
@@ -135,23 +143,23 @@ internal readonly record struct OmpEvent(OmpKind Kind, string Text = "", bool Ok
                         OmpUsage? usage = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("contextUsage", out var cu) && cu.ValueKind == JsonValueKind.Object && Num(cu, "contextWindow") is { } win && win > 0
                             ? new OmpUsage(Num(cu, "tokens"), win)
                             : null;
-                        if (Str(data, "sessionId") is { Length: > 0 } sid) return new OmpEvent(OmpKind.SessionId, sid, true, usage);
-                        return new OmpEvent(OmpKind.Usage, "", true, usage);
+                        string sid = Str(data, "sessionId");
+                        return new OmpEvent(sid.Length > 0 ? OmpKind.SessionId : OmpKind.Usage, sid, true, usage) { StateId = Str(r, "id") };
                     }
                     if (command == "compact")
                         return success
                             ? new OmpEvent(OmpKind.Compacted, "", true, null, data.ValueKind == JsonValueKind.Object ? Num(data, "tokensBefore") ?? -1 : -1)
                             : new OmpEvent(OmpKind.CompactFailed, Str(r, "error") is { Length: > 0 } ce ? ce : "compact failed", false);
-                    if (command == "prompt" && !success) return new OmpEvent(OmpKind.TurnEnded, Str(r, "error") is { Length: > 0 } e ? e : "prompt failed", false);
+                    if (command == "prompt" && !success) return new OmpEvent(OmpKind.TurnEnded, Str(r, "error") is { Length: > 0 } e ? e : "prompt failed", false) { PromptId = Str(r, "id") };
                     // a builtin slash command that finished here: no prompt_result and no agent_end will follow
                     if (command == "prompt" && data.ValueKind == JsonValueKind.Object && data.TryGetProperty("agentInvoked", out var ai) && ai.ValueKind == JsonValueKind.False)
-                        return new OmpEvent(OmpKind.LocalDone);
+                        return new OmpEvent(OmpKind.LocalDone) { PromptId = Str(r, "id") };
                     return default;
                 default:
                     return default;
             }
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException { InnerException: System.Text.EncoderFallbackException })
         {
             return default; // a log line
         }

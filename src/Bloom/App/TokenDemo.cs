@@ -72,6 +72,22 @@ internal static class TokenDemo
 
     private static DateTime Hour(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, 0, 0, t.Kind);
 
+    /// The ledger's longer sample, from the same local hours and prices as View. Its days need no sessions.
+    internal static IEnumerable<TokenLedger.Entry> LedgerDays(DateTime local)
+    {
+        var hour = Hour(local);
+        for (var day = hour.Date.AddDays(1 - TokenLedger.MaxDays); day <= hour; day = day.AddDays(1))
+        {
+            var end = day.AddDays(1);
+            foreach (var k in Kinds)
+            {
+                TokenCounts counts = default;
+                for (var h = day; h < end && h <= hour; h = h.AddHours(1)) counts += Counts(k, h);
+                if (counts.Calls != 0) yield return new(day, TokenSplit.KindOf(k.Provider, k.Model), counts.Total, Cost(k, counts));
+            }
+        }
+    }
+
     /// One session as it is summed.
     private sealed class Sum(string provider, string id, string? title, string? folder, bool bloom)
     {
@@ -108,6 +124,8 @@ internal static class TokenDemo
         for (var t = start; t <= hour; t = Next(t, unit)) starts.Add(t);
         var bars = new TokenCounts[starts.Count];
         var barCost = new double[starts.Count];
+        var barUnpriced = new (long Tokens, long Calls)[starts.Count];
+        var barSplit = new TokenSplit[starts.Count];
         var perModel = new TokenCounts[Kinds.Length];
         var modelEfforts = Kinds.Select(_ => new Dictionary<TokenEffort, long>()).ToArray();
         var sessions = new Dictionary<string, Sum>();
@@ -123,6 +141,12 @@ internal static class TokenDemo
                 double? cost = Cost(kind, c);
                 bars[bar] += c;
                 barCost[bar] += cost ?? 0;
+                if (cost is null)
+                {
+                    barUnpriced[bar].Tokens += c.Total;
+                    barUnpriced[bar].Calls += c.Calls;
+                }
+                barSplit[bar] = barSplit[bar].With(kind.Provider, kind.Model, c.Total);
                 perModel[k] += c;
                 var rng = new Random(Seed(h) * 7 + k * 101 + 13);
                 var effort = Pick(kind.Efforts, rng);
@@ -157,7 +181,12 @@ internal static class TokenDemo
                 s.Models.OrderByDescending(m => m.Value).Select(m => (m.Key, m.Value)).ToList(), Ordered(s.Efforts)))
             .OrderByDescending(s => s.Counts.Total).ThenBy(s => s.Id, StringComparer.Ordinal).ToList();
         return new TokenView(period, from, DateTime.Now, sum, models.Sum(m => m.Cost ?? 0), unpriced.Count, unpriced.Sum(m => m.Counts.Total),
-            models, unit, starts.Select((s, i) => new TokenBar(s, bars[i], barCost[i])).ToList())
+            models, unit, starts.Select((s, i) => new TokenBar(s, bars[i], barCost[i])
+            {
+                ByAi = barSplit[i],
+                UnpricedTokens = barUnpriced[i].Tokens,
+                UnpricedCalls = barUnpriced[i].Calls,
+            }).ToList())
         { Sessions = made, NoSession = noSession };
     }
 

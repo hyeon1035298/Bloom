@@ -32,12 +32,10 @@ internal static partial class T3Threads
     /// instance it is on; null when T3's state can't tell (not there or not read, no such thread).
     public static bool? AntigravityThread(string thread)
     {
-        string db = Path.Combine(UserData, "statev2.sqlite");
         try
         {
-            if (!File.Exists(db)) return null;
             bool? found = null;
-            Native.SystemSqlite.ReadOnly(db, h => Native.SystemSqlite.Query(h,
+            state.Read(h => Native.SystemSqlite.Query(h,
                 "select coalesce(t.provider_instance_id, t.default_provider), " +
                 "(select p.driver from orchestration_v2_projection_provider_threads p where p.thread_id = t.thread_id order by p.updated_at desc limit 1) " +
                 $"from orchestration_v2_projection_threads t where t.thread_id = {Literal(thread)}",

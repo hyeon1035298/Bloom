@@ -67,6 +67,7 @@ internal static class LineBreaks
                 list.Add(k);
                 continue;
             }
+            if (Hangul.IsSyllable(prev) || Hangul.IsSyllable(next)) continue;
             if (NoStart.Contains(next) || NoEnd.Contains(prev)) continue;
             if (IsCjk(prev) || IsCjk(next) || prev == ObjectChar || next == ObjectChar)
             {

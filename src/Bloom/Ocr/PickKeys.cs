@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Bloom.Ui;
 
 namespace Bloom.Ocr;
@@ -11,10 +10,6 @@ namespace Bloom.Ocr;
 /// with the colours collected once there are some. Drawn dark on any theme, over the screen.
 internal sealed class PickKeys
 {
-    private static readonly SolidColorBrush Face = Frozen(Color.FromArgb(0xF0, 0x18, 0x18, 0x1B)), Edge = Frozen(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
-    private static readonly SolidColorBrush Rule = Frozen(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)), CapFill = Frozen(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
-    private static readonly SolidColorBrush CapInk = Frozen(Color.FromRgb(0xD4, 0xD4, 0xD8)), Words = Frozen(Color.FromRgb(0xEC, 0xED, 0xEE));
-
     /// The bar's height and the gap between a group's rule and its neighbours.
     private const double BarHeight = 36, GroupGap = 13;
 
@@ -45,10 +40,10 @@ internal sealed class PickKeys
         Root = new SmoothBorder
         {
             Height = BarHeight,
-            Background = Face,
-            BorderBrush = Edge,
+            Background = DrawTheme.Plane,
+            BorderBrush = DrawTheme.PlaneEdge,
             BorderThickness = new Thickness(1, 0, 1, 1),
-            CornerRadius = new CornerRadius(0, 0, 10, 10),
+            Role = () => new CornerRadius(0, 0, Radii.Menu.BottomRight, Radii.Menu.BottomLeft),
             Padding = new Thickness(14, 0, 14, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
@@ -63,8 +58,8 @@ internal sealed class PickKeys
         foreach (var (s, (cap, label)) in sizes)
         {
             bool on = s == size;
-            cap.Background = on ? Theme.P.Accent : CapFill;
-            label.Foreground = on ? Theme.P.AccentInk : CapInk;
+            cap.Background = on ? Theme.P.Main : DrawTheme.Chosen;
+            label.Foreground = on ? Theme.P.MainInk : DrawTheme.Named;
         }
     }
 
@@ -77,7 +72,7 @@ internal sealed class PickKeys
         var g = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         if (ruled)
         {
-            g.Children.Add(new Border { Width = 1, Height = 18, Background = Rule, Margin = new Thickness(GroupGap, 0, GroupGap, 0) });
+            g.Children.Add(new Border { Width = 1, Height = 18, Background = DrawTheme.Rule, Margin = new Thickness(GroupGap, 0, GroupGap, 0) });
         }
         for (int i = 0; i < pairs.Length; i++)
         {
@@ -91,7 +86,7 @@ internal sealed class PickKeys
 
     private static TextBlock Say(string text)
     {
-        var t = Theme.T(text, 12.5, Words, Theme.Medium, false);
+        var t = Theme.T(text, DrawTheme.LabelSize, DrawTheme.Bright, Theme.Regular, false);
         t.VerticalAlignment = VerticalAlignment.Center;
         t.Margin = new Thickness(8, 0, 0, 0);
         return t;
@@ -99,17 +94,13 @@ internal sealed class PickKeys
 
     private static (SmoothBorder cap, TextBlock label) Cap(string key)
     {
-        var label = Theme.T(key, 11, CapInk, Theme.Medium, false);
-        label.HorizontalAlignment = HorizontalAlignment.Center;
-        label.VerticalAlignment = VerticalAlignment.Center;
-        var cap = new SmoothBorder { MinWidth = 20, Height = 20, Padding = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(5), Background = CapFill, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, Child = label };
+        var cap = Keys.Cap(key);
+        // The keys lie on a dark bar even in a light window.
+        cap.Look = null;
+        cap.Background = DrawTheme.Chosen;
+        cap.Margin = new Thickness(0, 0, Keys.Gap, 0);
+        var label = (TextBlock)cap.Child;
+        label.Foreground = DrawTheme.Named;
         return (cap, label);
-    }
-
-    private static SolidColorBrush Frozen(Color c)
-    {
-        var b = new SolidColorBrush(c);
-        b.Freeze();
-        return b;
     }
 }

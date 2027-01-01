@@ -50,6 +50,8 @@ internal sealed class BloomTools : IPcTools
     /// The groups 설정 > PC 작업 switches, in the order the description tells them.
     public static readonly string[] Groups = { "look", "open", "bloom", "files", "clip" };
 
+    private const string EventForm = "yyyy-MM-dd HH:mm or a repeat like every weekday 9am";
+
     /// What the description says of each group (with every group on, the wording the tool picking was tested with).
     private static readonly Dictionary<string, string> About = new()
     {
@@ -57,7 +59,7 @@ internal sealed class BloomTools : IPcTools
         ["open"] = "run_line (q = what the user would type in Bloom's search box + Enter: volume 볼륨 30, dark mode, site shortcuts yt lofi), "
             + "open (q = app, path or URL), run_command (q = saved command, to = its input)",
         ["bloom"] = "Bloom's own notes, timers and calendar (for 메모, 타이머, 일정; never files or other apps): note (q = text, to = an existing note's title, else a new note), "
-            + "timer (q = 10m, to = label), event (q = what, to = yyyy-MM-dd HH:mm)",
+            + "timer (q = 10m, to = label), event (q = what, to = " + EventForm + ")",
         ["files"] = "rename, move, copy, recycle (q = full path, to = new name or folder)",
         ["clip"] = "clip_read, clip_write (q = text)",
     };
@@ -99,7 +101,7 @@ internal sealed class BloomTools : IPcTools
     public string Hint => $"Bloom's PC tool is {Prefix}{Name} (server bloom, tool {Name}) taking {{do, q, to}}; do = "
         + string.Join(", ", actions.Where(x => GroupOn(x.Group)).Select(x => x.Do))
         + (GroupOn("open") ? ". run_line q = what the user would type in Bloom's search box (볼륨 30, yt lofi)" : "")
-        + (GroupOn("bloom") ? ". note/timer/event = Bloom's notes, timers, calendar (for 메모, 타이머, 일정; never files or other apps; event to = yyyy-MM-dd HH:mm)" : "")
+        + (GroupOn("bloom") ? ". note/timer/event = Bloom's notes, timers, calendar (for 메모, 타이머, 일정; never files or other apps; event to = " + EventForm + ")" : "")
         + (GroupOn("files") ? ". rename/move/copy/recycle q = full path, to = new name or folder" : "") + ". Call it directly; no need to look it up. ";
 
     private static bool IsPc(string tool) => tool == Prefix + Name || tool == Name;
@@ -172,7 +174,7 @@ internal sealed class BloomTools : IPcTools
                 // before the user has said yes, as a network path would be reached by it
                 string where = Web.AsUrl(target) ?? Tr($"{Resolved(target)} (그 위치에 없으면 앱 ‘{target}’)", $"{Resolved(target)} (or app ‘{target}’ if not found there)");
                 sb.Append('\n').Append(Tr("열 대상", "Target to open")).Append(": ").Append(ToolText.Visible(where));
-                if (Runs(target)) sb.Append('\n').Append(Tr("이 파일은 열면 실행됩니다(프로그램·스크립트·바로 가기).", "Opening this file will execute it (program · script · shortcut)."));
+                if (Runs(target)) sb.Append('\n').Append(Tr("이 파일은 열면 실행됩니다(프로그램, 스크립트, 바로 가기).", "Opening this file will run it (program, script, or shortcut)."));
                 break;
             case "run_line":
                 // what the line will actually run: its first answer in the default section order (a saved command shows its name)
@@ -230,9 +232,9 @@ internal sealed class BloomTools : IPcTools
             "Read" => Tr($"파일 읽기: {ToolText.Line(S(a, "file_path"))}", $"Read file: {ToolText.Line(S(a, "file_path"))}"),
             "Write" or "Edit" => Tr($"파일 쓰기: {ToolText.Line(S(a, "file_path"))}", $"Write file: {ToolText.Line(S(a, "file_path"))}"),
             "WebFetch" => Tr($"페이지 열기: {Clip(S(a, "url"))}", $"Open page: {Clip(S(a, "url"))}"),
-            // another MCP server's tool: "github · create_issue: {…}"
+            // another MCP server's tool: "github, create_issue: {…}"
             _ when tool.StartsWith("mcp__", StringComparison.Ordinal) && tool.Split("__") is { Length: >= 3 } p =>
-                $"{p[1]} · {string.Join("__", p[2..])}" + (a.ValueKind == JsonValueKind.Object && a.EnumerateObject().Any() ? ": " + Clip(a.GetRawText(), 70) : ""),
+                $"{p[1]}, {string.Join("__", p[2..])}" + (a.ValueKind == JsonValueKind.Object && a.EnumerateObject().Any() ? ": " + Clip(a.GetRawText(), 70) : ""),
             _ => $"{tool}: {Clip(a.GetRawText(), 80)}",
         }, tool);
 
@@ -314,8 +316,8 @@ internal sealed class BloomTools : IPcTools
         new("find_commands", "look", (q, _) => Look("commands", q), (_, _) => Tr("사용자 명령 보기", "View custom commands")),
         new("find_notes", "look", (q, _) => OnUi(() => FindNotes(q)), (q, _) => Tr($"메모 찾기: {q}", $"Find notes: {q}").TrimEnd(' ', ':')),
         new("open", "open", (q, _) => Open(q), (q, _) => Runs(q) ? Tr($"파일 실행: {Clip(q)}", $"Run file: {Clip(q)}") : Tr($"열기: {Clip(q)}", $"Open: {Clip(q)}")),
-        new("run_line", "open", (q, _) => OnUi(() => RunLine(q)), (q, _) => Tr($"Bloom에서 실행: {Clip(q)}", $"Run in Bloom: {Clip(q)}")),
-        new("run_command", "open", (q, to) => OnUi(() => RunCommand(q, to)), (q, to) => Tr($"사용자 명령 실행: {q} {Clip(to, 40)}", $"Run custom command: {q} {Clip(to, 40)}").Trim()),
+        new("run_line", "open", (q, _) => OnUi(() => RunLine(q)).Unwrap(), (q, _) => Tr($"Bloom에서 실행: {Clip(q)}", $"Run in Bloom: {Clip(q)}")),
+        new("run_command", "open", (q, to) => OnUi(() => RunCommand(q, to)).Unwrap(), (q, to) => Tr($"사용자 명령 실행: {q} {Clip(to, 40)}", $"Run custom command: {q} {Clip(to, 40)}").Trim()),
         new("note", "bloom", (q, to) => OnUi(() => WriteNote(q, to)), (q, to) => to.Trim().Length > 0
             ? Tr($"메모에 적기: ‘{Clip(to.Trim(), 30)}’에 {Clip(Line(q), 40)}", $"Append to note ‘{Clip(to.Trim(), 30)}’: {Clip(Line(q), 40)}")
             : Tr($"새 메모: {Clip(Line(q), 50)}", $"New note: {Clip(Line(q), 50)}")),
@@ -325,7 +327,7 @@ internal sealed class BloomTools : IPcTools
         new("move", "files", (q, to) => OnFileThread(() => FileAct("move", q, to)), (q, to) => Tr($"옮기기: {FileName(q)} → {Clip(to)}", $"Move: {FileName(q)} → {Clip(to)}")),
         new("copy", "files", (q, to) => OnFileThread(() => FileAct("copy", q, to)), (q, to) => Tr($"복사: {FileName(q)} → {Clip(to)}", $"Copy: {FileName(q)} → {Clip(to)}")),
         new("recycle", "files", (q, _) => OnFileThread(() => FileAct("recycle", q, "")), (q, _) => Tr($"휴지통으로: {FileName(q)}{InFolder(q)}", $"Move to Recycle Bin: {FileName(q)}{InFolder(q)}")),
-        new("clip_read", "clip", (_, _) => OnUi(() => host.ClipText() is { Length: > 0 } t ? t : "No text on the clipboard."), (_, _) => Tr("클립보드 읽기", "Read clipboard")),
+        new("clip_read", "clip", (_, _) => OnUi(() => host.ClipText(out _, allowPrivate: false) is { Length: > 0 } t ? t : "No text on the clipboard."), (_, _) => Tr("클립보드 읽기", "Read clipboard")),
         new("clip_write", "clip", (q, _) => OnUi(() =>
         {
             Launch.Copy(q);
@@ -351,7 +353,8 @@ internal sealed class BloomTools : IPcTools
             case "windows":
                 return string.Join("\n", (await OpenWindows.Refresh()).Where(w => Hit(w.Match)).Take(20).Select(w => $"{w.Title} ({w.App})"));
             case "timers":
-                return await OnUi(() => Timers.Waiting.Any() ? string.Join("\n", Timers.Waiting.Select(t => $"{t.Label} {t.DueAt:MM-dd HH:mm}")) : "None.");
+                return await OnUi(() => Timers.Waiting.Any() ? string.Join("\n", Timers.Waiting.Select(t =>
+                    $"{t.Label} {t.DueAt:MM-dd HH:mm}" + (t.Repeat is { } repeat ? $" ({TimerWords.Schedule(repeat)})" : ""))) : "None.");
             case "commands":
                 return await OnUi(() => UserCommands.Current.Items.Count == 0 ? "None." : string.Join("\n", UserCommands.Current.Items.Where(c => Hit(c.Match)).Select(c => $"{c.Name} ({c.Kind}{(c.TakesInput ? ", takes input" : "")})")));
             default:
@@ -405,38 +408,50 @@ internal sealed class BloomTools : IPcTools
     {
         if (!Features.On("timers")) throw new ArgumentException("Bloom's timers are switched off in its settings (설정 > 기능).");
         if (TimeParse.Read(length.Trim(), timerField: true) is not { Length: { } span } ask) throw new ArgumentException("q must be a length like 10m, 25분 or 1h 30m.");
-        var due = DateTime.Now + span;
+        var due = ask.StartDue;
         var t = Timers.Add("timer", label.Trim().Length > 0 ? label.Trim() : ask.Label, due);
         host.Tools.ShowBeside("timers", null, host.ChatWindowHandle);
         return $"Started a {Timers.DurationText(span)} timer in Bloom (\u201c{t.Label}\u201d); it rings at {due:HH:mm}.";
     }
 
-    private static readonly string[] EventTimes = { "yyyy-MM-dd HH:mm", "yyyy-MM-dd H:mm", "yyyy-MM-ddTHH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-ddTHH:mm:ss" };
+    private static readonly string[] EventTimes = { "yyyy-MM-dd HH:mm", "yyyy-MM-dd H:mm", "yyyy-MM-ddTHH:mmK", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-ddTHH:mm:ssK", "yyyy-MM-ddTHH:mm:ss.FFFFFFFK" };
 
-    /// Puts an event on Bloom's calendar (a reminder at that moment): q = what, to = "yyyy-MM-dd HH:mm" (a date alone is
-    /// 9:00; words Bloom reads, like "오후 3시", work too); 타이머 · 알림, which lists it, then shows beside the chat.
+    /// The moment an event's `to` says: "yyyy-MM-dd HH:mm" (or ISO 8601's way, with its offset), a date alone at 9:00, or
+    /// words Bloom reads anywhere else ("금요일 오후 3시", "next monday"). Null when it says none.
+    internal static DateTime? EventTime(string when, DateTime? now = null) => EventTime(when, out _, now);
+
+    internal static DateTime? EventTime(string when, out ReminderRepeat? repeat, DateTime? now = null)
+    {
+        repeat = null;
+        if (DateTime.TryParseExact(when, EventTimes, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var at)) return at;
+        if (DateTime.TryParseExact(when, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var day)) return day.AddHours(9);
+        // An invalid ISO timestamp is not a free-standing clock time or a time in its offset.
+        if (when.Length > 10 && when[4] == '-' && when[7] == '-' && when[10] is 'T' or 't') return null;
+        var ask = TimeParse.Read(when, timerField: true, now: now);
+        repeat = ask?.Repeat;
+        return ask?.StartDue;
+    }
+
+    /// Puts an event on Bloom's calendar (a reminder at that moment): q = what, to = when (EventTime); 타이머 · 알림, which
+    /// lists it, then shows beside the chat.
     private string AddEvent(string what, string when)
     {
         if (!Features.On("timers")) throw new ArgumentException("Bloom's timers and calendar are switched off in its settings (설정 > 기능).");
         what = what.Trim();
-        when = when.Trim();
         if (what.Length == 0) throw new ArgumentException("q must say what the event is.");
-        DateTime due;
-        if (DateTime.TryParseExact(when, EventTimes, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var at)) due = at;
-        else if (DateTime.TryParseExact(when, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var day)) due = day.AddHours(9);
-        else if (TimeParse.Read(when, timerField: true) is { } ask) due = ask.Length is { } l ? DateTime.Now + l : ask.Due;
-        else throw new ArgumentException("to must be a time as yyyy-MM-dd HH:mm.");
-        if (due <= DateTime.Now) throw new ArgumentException("That time has already passed; ask the user when they mean.");
-        Timers.Add("reminder", what, due);
+        if (EventTime(when.Trim(), out var repeat) is not { } due) throw new ArgumentException("to must be " + EventForm + ".");
+        if (due.ToUniversalTime() <= DateTime.UtcNow) throw new ArgumentException("That time has already passed; ask the user when they mean.");
+        Timers.Add("reminder", what, due, repeat);
         host.Tools.ShowBeside("timers", null, host.ChatWindowHandle);
-        return $"Put \u201c{what}\u201d on Bloom's calendar for {due.ToString("yyyy-MM-dd (ddd) HH:mm", CultureInfo.InvariantCulture)}; Bloom reminds the user then.";
+        string plan = repeat is null ? "" : $" ({TimerWords.Schedule(repeat)})";
+        return $"Put \u201c{what}\u201d on Bloom's calendar for {due.ToString("yyyy-MM-dd (ddd) HH:mm", CultureInfo.InvariantCulture)}{plan}; Bloom reminds the user then.";
     }
 
-    private string RunCommand(string name, string input)
+    private async Task<string> RunCommand(string name, string input)
     {
         var c = UserCommands.Current.Items.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(x.Keyword, name, StringComparison.OrdinalIgnoreCase));
         if (c is null) return $"No saved command named {name}.";
-        host.RunMine(c, input);
+        await host.RunMineAsync(c, input);
         return c.Kind == "script" ? $"Started {c.Name}; its result comes to the user as a notice." : $"Ran {c.Name}.";
     }
 
@@ -502,11 +517,11 @@ internal sealed class BloomTools : IPcTools
         return $"Opened {app.Name}.";
     }
 
-    private string RunLine(string line)
+    private async Task<string> RunLine(string line)
     {
         if (host.Engine.StepAction(line, 0) is not { } run) return $"Nothing in Bloom answers \"{line}\".";
         string what = host.Engine.StepTitle(line) ?? line;
-        run();
+        await run();
         return $"Ran: {what}.";
     }
 }

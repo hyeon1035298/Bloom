@@ -136,7 +136,7 @@ internal static class ApiBalances
                 if (decimal.TryParse(ApiJson.Str(b, "total_balance"), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal total))
                     amounts.Add(Money(total, ApiJson.Str(b, "currency")));
             return amounts.Count == 0 ? null
-                : new UsageBalance(Tr("잔액", "Balance"), string.Join(" · ", amounts), Tr("DeepSeek 계정의 잔액입니다 (충전액과 지급액 포함).", "DeepSeek account balance (including topped-up and granted balance)."));
+                : new UsageBalance(Tr("잔액", "Balance"), string.Join(", ", amounts), Tr("DeepSeek 계정의 잔액입니다 (충전액과 지급액 포함).", "DeepSeek account balance (including topped-up and granted balance)."));
         }
         catch (JsonException)
         {

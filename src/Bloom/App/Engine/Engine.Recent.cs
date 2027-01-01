@@ -18,7 +18,13 @@ internal sealed partial class Engine
         var s = new Section(q.IsEmpty ? Tr("최근에 연 항목", "Recently Opened") : Tr("결과", "Results"), Tr($"{list.Count}개", $"{list.Count}"));
         foreach (var f in list.Take(100)) s.Items.Add(FromRecent(f));
         if (s.Items.Count == 0)
-            s.Items.Add(new ResultItem { Id = "recent:none", Kind = ItemKind.Info, Title = Tr("최근 항목 없음", "No recent items"), Subtitle = Tr("최근 파일을 표시하려면 Windows 시작 설정에서 최근 항목 표시를 켜세요", "To see recent files, turn on “Show recently opened items” in Windows Start settings"), Icon = IconSpec.Of(G.Info), MoreActions = () => new List<ActionItem> { new() { Title = Tr("Windows 시작 설정 열기", "Open Windows Start settings"), Glyph = G.Settings, Run = () => Launch.Open("ms-settings:personalization-start") } } });
+            s.Empty = all.Count == 0
+                ? new(G.OpenFile, Tr("최근 항목 없음", "No recent items"),
+                    Tr("최근 파일을 보려면 Windows 시작 설정에서 최근 항목 표시를 켜세요.", "To see recent files, turn on “Show recently opened items” in Windows Start settings."),
+                    Steps: [new() { Title = Tr("Windows 설정 열기", "Open Windows settings"), Run = () => Launch.Open("ms-settings:personalization-start") }])
+                : new(G.Search, Tr($"‘{text.Trim()}’ 항목 없음", $"No recent items match ‘{text.Trim()}’"),
+                    Tr($"최근에 연 항목 {all.Count}개에서 찾았습니다.", $"Searched {all.Count} recent items."),
+                    Steps: [new() { Title = Tr("모든 파일에서 찾기", "Search all files"), StayOpen = true, Run = () => { host.Window.SetFileKind("all"); host.OpenView(Mode.Files, text); } }]);
         return new List<Section> { s };
     }
 

@@ -22,8 +22,12 @@ internal static class T3Lines
         switch (m.Kind)
         {
             case RunCardProtocol.Can:
-                p.Asked(session);
-                _ = Task.Run(() => Tell(p, session), ct);
+                if (p.Asked(session) is not { } wait) return true;
+                _ = Task.Run(async () =>
+                {
+                    if (wait > 0) await Task.Delay(wait, ct);
+                    Tell(p, session);
+                }, ct);
                 return true;
             case RunCardProtocol.Say:
                 _ = Task.Run(async () =>
@@ -83,6 +87,7 @@ internal static class T3Lines
     /// 보내기 and 정지 come and go on its cards at once.
     public static void Changed()
     {
+        TaskbarPipe.Reset();
         foreach (var p in RunCardLink.Peers()) Retell(p);
         foreach (var p in T3Link.Peers()) Retell(p);
     }

@@ -4,7 +4,8 @@ using System.Runtime.InteropServices;
 namespace Bloom.Native;
 
 /// Windows' property system (what Explorer's Details pane shows): a file's or a device's properties, read one key at a
-/// time. The sound devices' names (SystemControl) and the songs' tags (Music\AudioTags) read through it.
+/// time. The sound devices' names (SystemControl), the songs' tags (Music\AudioTags) and what the app folder's shortcuts
+/// start (Search\AppIndex) read through it.
 [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IPropertyStore
 {
@@ -42,6 +43,25 @@ internal static class PropertyStore
     /// A file's properties, read only, or null (no such file, or no handler would open it). Release it when done.
     public static IPropertyStore? OfFile(string path) =>
         SHGetPropertyStoreFromParsingName(path, IntPtr.Zero, 0 /* GPS_DEFAULT */, Iid, out var store) == 0 ? store : null;
+
+    /// A shell item's properties, or null (it has none to show). Release it when done.
+    public static IPropertyStore? OfItem(IShellItem item)
+    {
+        IntPtr p = IntPtr.Zero;
+        try
+        {
+            item.BindToHandler(IntPtr.Zero, ShellCom.BHID_PropertyStore, Iid, out p);
+            return p == IntPtr.Zero ? null : (IPropertyStore)Marshal.GetObjectForIUnknown(p);
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (p != IntPtr.Zero) Marshal.Release(p);
+        }
+    }
 
     /// The value as text — a list ("a; b") too — or "" when it is not set or not text.
     public static string Text(IPropertyStore store, PropertyKey key)

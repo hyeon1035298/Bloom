@@ -16,10 +16,19 @@ internal sealed record TutorialEnv
     public bool AddonsOffered { get; init; }
     /// 디자인 실험실 is switched on (Settings.LabOn).
     public bool LabOn { get; init; } = true;
-    public IReadOnlyList<Browser.InstalledBrowser> Browsers { get; init; } = [];
-    public string? DefaultBrowserExe { get; init; }
     /// QA pictures: the hero keeps its poster, nothing is fetched, nothing animates.
     public bool Still { get; init; }
+
+    /// QA: made-up rows of the AI tools' installation in place of this PC's.
+    public AiSetup? Setup { get; init; }
+
+    /// The same PC with an AI tool on it that was installed since.
+    public TutorialEnv With(string kind) => kind switch
+    {
+        "claude" => this with { Claude = true },
+        "chatgpt" => this with { Codex = true },
+        _ => this with { Omp = true },
+    };
 
     /// Chat providers found, in Bloom's order: "claude", "chatgpt", "omp".
     public IReadOnlyList<string> Providers =>
@@ -46,8 +55,6 @@ internal sealed record TutorialEnv
             AdminOffered = ElevatedWinKey.Offered,
             AddonsOffered = Addons.AddonHub.Offered,
             LabOn = s.LabOn,
-            Browsers = [.. Browser.Web.Installed],
-            DefaultBrowserExe = Native.Win32.AssocExecutable("http"),
         };
     }
 }

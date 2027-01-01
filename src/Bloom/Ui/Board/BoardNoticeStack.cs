@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Bloom.Board.App;
 using Bloom.Board.Core;
@@ -12,8 +13,8 @@ using Bloom.Search;
 
 namespace Bloom.Ui.Board;
 
-/// The board's notices, top centre over the board and the chat window:
-/// - a guest's team chat message while the chat window is closed (it opens on its Team tab) or on its AI tab, with a chime;
+/// The board's notices, top centre over the board:
+/// - a guest's message while the chat column is closed or shows AI, with a chime; the card opens the chat on 팀원;
 /// - each guest in the share's waiting room, with 수락 and 거절 and a chime when one arrives, gone once they are let in,
 ///   turned away or leave;
 /// - what the board posts (BoardUiState.PostNotice).
@@ -26,7 +27,7 @@ internal sealed class BoardNoticeStack : StackPanel, IStyled, IDisposable
     private static readonly TimeSpan ChatStay = TimeSpan.FromSeconds(6);
 
     private readonly BoardUiState state;
-    private readonly Dictionary<string, (SmoothBorder Card, DispatcherTimer? Timer)> shown = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (SmoothBorder Card, DispatcherTimer? Timer, ToastMotion Motion)> shown = new(StringComparer.Ordinal);
     private readonly HashSet<string> waiting = new(StringComparer.Ordinal);
     private bool disposed;
 
@@ -54,16 +55,52 @@ internal sealed class BoardNoticeStack : StackPanel, IStyled, IDisposable
         {
             timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = stay };
             timer.Tick += (_, _) => Withdraw(notice.Key);
+            long began = Environment.TickCount64;
+            card.MouseEnter += (_, _) =>
+            {
+                if (!timer.IsEnabled) return;
+                timer.Stop();
+                timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, timer.Interval.TotalMilliseconds - (Environment.TickCount64 - began)));
+            };
+            card.MouseLeave += (_, _) =>
+            {
+                if (!shown.TryGetValue(notice.Key, out var current) || current.Card != card) return;
+                began = Environment.TickCount64;
+                timer.Start();
+            };
         }
+        var motion = new ToastMotion();
         if (shown.Remove(notice.Key, out var old))
         {
             old.Timer?.Stop();
+            old.Motion.Stop();
             int at = Children.IndexOf(old.Card);
+            double height = old.Card.ActualHeight;
             Children.RemoveAt(at);
             Children.Insert(at, card);
+            if (Motion.Moves && IsVisible && height > 0)
+            {
+                UpdateLayout();
+                double shift = height - card.ActualHeight;
+                if (shift != 0) ShiftBelow(at, shift);
+                if (shift < 0)
+                {
+                    var clip = new RectangleGeometry();
+                    card.Clip = clip;
+                    new MotionTrack().Settle(card, shift, d =>
+                    {
+                        if (d == 0) card.Clip = null;
+                        else clip.Rect = new Rect(0, 0, card.ActualWidth, Math.Max(0, card.ActualHeight + d));
+                    });
+                }
+            }
         }
-        else Children.Add(card);
-        shown[notice.Key] = (card, timer);
+        else
+        {
+            Children.Add(card);
+            motion.Enter(card, above: true, notice: true);
+        }
+        shown[notice.Key] = (card, timer, motion);
         timer?.Start();
     }
 
@@ -71,78 +108,82 @@ internal sealed class BoardNoticeStack : StackPanel, IStyled, IDisposable
     {
         if (!shown.Remove(key, out var gone)) return;
         gone.Timer?.Stop();
+        int at = Children.IndexOf(gone.Card);
+        double height = gone.Card.ActualHeight + gone.Card.Margin.Bottom;
+        gone.Motion.Stop();
         Children.Remove(gone.Card);
+        if (!Motion.Fades || !IsVisible) return;
+        // The old card keeps its picture but gives up its place and its buttons in the same frame.
+        var layer = new Canvas { Height = 0, Width = CardWidth, IsHitTestVisible = false };
+        layer.Children.Add(gone.Card);
+        Children.Insert(at, layer);
+        if (Motion.Moves) ShiftBelow(at, height);
+        gone.Motion.Leave(gone.Card, () =>
+        {
+            if (!disposed) Children.Remove(layer);
+        });
+    }
+
+    private void ShiftBelow(int at, double dy)
+    {
+        foreach (var (card, _, motion) in shown.Values)
+            if (Children.IndexOf(card) > at) motion.Shift(card, dy);
     }
 
     public void Restyle()
     {
-        foreach (var (card, _) in shown.Values) Paint(card);
+        foreach (var (card, _, _) in shown.Values) card.Restyle();
     }
 
     private SmoothBorder MakeCard(BoardNotice notice)
     {
-        var glyph = Theme.Glyph(notice.Glyph, 14, Theme.P.Accent);
+        const double TitleLine = 19, TextLine = 18, CloseSide = 28;
+        var glyph = Theme.Glyph(notice.Glyph, 14, Theme.P.TextDim);
         glyph.VerticalAlignment = VerticalAlignment.Top;
         glyph.Margin = new Thickness(0, 2, 10, 0);
 
-        var title = Theme.T(notice.Title, 12.5, Theme.P.Text, Theme.Semi);
-        var text = Theme.T(notice.Text, 12, Theme.P.TextDim, Theme.Regular, false);
+        var title = TutorialParts.Lines(Theme.T(notice.Title, 14, Theme.P.Text, Theme.Semi), TitleLine);
+        title.Margin = new Thickness(0, 0, CloseSide, 0);
+        var text = TutorialParts.Lines(Theme.T(notice.Text, TextSize.Aside, Theme.P.TextDim), TextLine);
         text.TextWrapping = TextWrapping.Wrap;
-        text.TextTrimming = TextTrimming.CharacterEllipsis;
-        text.MaxHeight = 36; // two lines
+        text.MaxHeight = TextLine * 2;
         text.Margin = new Thickness(0, 2, 0, 0);
         var words = new StackPanel();
         words.Children.Add(title);
         if (notice.Text.Length > 0) words.Children.Add(text);
-        if (notice.Buttons.Count > 0)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-            foreach (var b in notice.Buttons)
-            {
-                var button = ActionButton.Make(b.Label, b.Primary ? ButtonTone.Accent : ButtonTone.Plain, () =>
-                {
-                    Withdraw(notice.Key);
-                    b.Run();
-                });
-                button.Height = 28;
-                button.Padding = new Thickness(12, 0, 12, 0);
-                button.IsHitTestVisible = b.Enabled;
-                button.Opacity = b.Enabled ? 1 : 0.45;
-                row.Children.Add(button);
-            }
-            words.Children.Add(row);
-        }
 
-        var close = Theme.Glyph(G.Close, 10, Theme.P.TextFaint);
-        var closeHit = new Border { Background = System.Windows.Media.Brushes.Transparent, Width = 22, Height = 22, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Top, Child = close, Margin = new Thickness(8, -2, -4, 0) };
-        close.HorizontalAlignment = HorizontalAlignment.Center;
-        close.VerticalAlignment = VerticalAlignment.Center;
-        closeHit.ToolTip = Tr("닫기", "Close");
-        closeHit.MouseLeftButtonUp += (_, e) =>
-        {
-            Withdraw(notice.Key);
-            e.Handled = true;
-        };
+        var close = BoardPanelKit.IconButton(G.Close, Tr("닫기", "Close"), () => Withdraw(notice.Key), CloseSide, 11);
+        (close.HorizontalAlignment, close.VerticalAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Top);
+        close.Margin = new Thickness(0, (TitleLine - CloseSide) / 2, -6, 0); // on the title's line, its glyph where the words end
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(glyph);
         Grid.SetColumn(words, 1);
         grid.Children.Add(words);
-        Grid.SetColumn(closeHit, 2);
-        grid.Children.Add(closeHit);
+        Grid.SetColumn(close, 1);
+        grid.Children.Add(close);
+        UIElement content = grid;
+        if (notice.Buttons.Count > 0)
+        {
+            var steps = ActionButton.Line([.. notice.Buttons.Select(b => Step(notice, b))]);
+            steps.Margin = new Thickness(0, 12, 0, 0);
+            var both = new StackPanel();
+            both.Children.Add(grid);
+            both.Children.Add(steps);
+            content = both;
+        }
 
         var card = new SmoothBorder
         {
-            Role = () => Radii.Control(12, 36),
+            Role = () => Radii.Raised,
             Width = CardWidth,
-            Padding = new Thickness(14, 11, 12, 12),
+            Padding = new Thickness(14, 12, 14, notice.Buttons.Count > 0 ? 14 : 12),
             Margin = new Thickness(0, 0, 0, 8),
-            BorderThickness = new Thickness(1),
-            Child = grid,
+            Child = content,
         };
+        FloatCard.Follow(card);
         if (notice.Open is { } open)
         {
             card.Cursor = Cursors.Hand;
@@ -154,15 +195,19 @@ internal sealed class BoardNoticeStack : StackPanel, IStyled, IDisposable
                 e.Handled = true;
             };
         }
-        Paint(card);
         return card;
     }
 
-    private static void Paint(SmoothBorder card)
+    private SmoothBorder Step(BoardNotice notice, BoardNotice.Button step)
     {
-        MenuCard.Paint(card);
-        if (UiStyle.Dew) card.LiftDew(DewLook.For(Theme.P.Dark).Capsule);
-        else card.Lift(14, 4, Theme.P.Dark ? 0.35 : 0.14);
+        var button = (InvokeBorder)ActionButton.Make(step.Label, step.Primary, () =>
+        {
+            Withdraw(notice.Key);
+            step.Run();
+        });
+        button.TakeKeyboard();
+        BoardPanelKit.SetEnabled(button, step.Enabled);
+        return button;
     }
 
     private void Post(Action action) => Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
@@ -177,12 +222,12 @@ internal sealed class BoardNoticeStack : StackPanel, IStyled, IDisposable
         Post(() => ChatArrived(message));
     }
 
-    /// A guest's message: nothing while the Team tab is showing; a closed chat window opens on it.
+    /// A guest's message: nothing while the team's talk is showing. A closed column stays closed (opening it would
+    /// narrow the board under someone drawing); the card opens it on 팀원, whose button counts the message.
     private void ChatArrived(BoardChatMessage message)
     {
         if (state.ChatOpen && state.ChatTab == BoardChatTab.Team) return;
         Chimes.Play("chat");
-        if (!state.ChatOpen) state.SetChatOpen(true, BoardChatTab.Team);
         Show(new BoardNotice(ChatKey, G.Chat, message.AuthorNick, message.Text, [], ChatStay, () => state.SetChatOpen(true, BoardChatTab.Team)));
     }
 
@@ -239,7 +284,11 @@ internal sealed class BoardNoticeStack : StackPanel, IStyled, IDisposable
         state.Manager.ChatAppended -= OnChat;
         state.Manager.SharePeersChanged -= OnPeers;
         state.Manager.ShareStatusChanged -= OnShareStatus;
-        foreach (var (_, timer) in shown.Values) timer?.Stop();
+        foreach (var (_, timer, motion) in shown.Values)
+        {
+            timer?.Stop();
+            motion.Stop();
+        }
         shown.Clear();
         Children.Clear();
     }

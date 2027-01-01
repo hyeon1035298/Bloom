@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using Bloom.Ai;
 using Bloom.Core;
 using Bloom.Search;
+using Bloom.Ui;
 
 namespace Bloom.App;
 
@@ -35,36 +36,14 @@ internal sealed partial class Host
         {
             EcoMode.Off();
             Window.Dismiss();
-            await Task.Delay(150); // the launcher is off the screen before the picture is taken
-            string hint = kind switch
+            Ocr.PickedArea? pick;
+            using (UnseenCards.Hold())
             {
-                "ask" => Tr("AI에게 보여 줄 영역을 드래그해 선택하세요", "Drag to select an area to show AI"),
-                "live" => Tr("실시간으로 번역할 영역을 드래그해 선택하세요", "Drag to select an area for live translation"),
-                "translate" => Tr("번역할 영역을 드래그해 선택하세요", "Drag to select an area to translate"),
-                "text" => Tr("글자를 읽을 영역을 드래그해 선택하세요", "Drag to select an area to recognize text"),
-                "pin" => Tr("화면에 고정할 영역을 드래그해 선택하세요", "Drag to select an area to pin to screen"),
-                "capture" => Tr("캡처할 영역을 드래그해 선택하세요", "Drag to select an area to capture"),
-                "record" => Tr("녹화할 영역을 드래그해 선택하세요", "Drag to select an area to record"),
-                "palette" => Tr("팔레트를 만들 영역을 드래그해 선택하세요", "Drag to select an area to create a color palette"),
-                _ => Tr("영역을 드래그해 선택하세요 — 선택한 뒤 작업을 고를 수 있습니다", "Drag to select an area — then choose an action"),
-            };
-            var pick = await Ocr.ScreenGrab.Pick(hint, kind == "capture"); // 화면 캡처 draws on the area before it goes anywhere
-            if (pick is not { } p) return;
-            if ((p.then ?? kind) == "record")
-            {
-                Record(p.rect); // 화면 녹화, or 녹화 on the capture's drawing bar: the live screen, not this picture
-                return;
+                await Task.Delay(LauncherGone); // the launcher is off the screen before the picture is taken
+                // 화면 캡처 draws on the area before it goes anywhere
+                pick = await Ocr.ScreenGrab.Pick(LensHint(kind), kind == "capture");
             }
-            var shot = new LensShot(p.rect, p.bgra, SaveLens(p.rect, p.bgra), DateTime.Now);
-            LastLens = shot;
-            kind = p.then ?? kind;
-            if (kind == "menu")
-            {
-                OpenView(Mode.Lens);
-                _ = ReleaseLensPixelsLater(shot);
-                return;
-            }
-            await LensDo(kind);
+            await AfterPick(pick, kind);
         }
         catch (Exception e)
         {
@@ -77,9 +56,17 @@ internal sealed partial class Host
     }
 
     /// One of the nine things to do with the last area (and 저장 and 다른 이름으로 저장, from the capture's drawing bar).
-    public async Task LensDo(string kind)
+    public Task LensDo(string kind) => LastLens is { } l ? LensDo(kind, l) : Task.CompletedTask;
+
+    /// A picture opened from the list uses the same actions without replacing the last pick.
+    internal async Task LensDo(string kind, LensShot l)
     {
-        if (LastLens is not { } l) return;
+        if (l.Covered && kind is "record" or "live")
+        {
+            // These read the live screen, not the picture. Pick their area explicitly.
+            StartLens(kind);
+            return;
+        }
         try
         {
             switch (kind)
@@ -94,7 +81,7 @@ internal sealed partial class Host
                     return;
                 case "pin":
                     Window.Dismiss();
-                    new Ocr.PinWindow(this, l).Show();
+                    Pin(l);
                     return;
                 case "capture":
                     Window.Dismiss(); // back to the app it is pasted into
@@ -124,30 +111,34 @@ internal sealed partial class Host
             {
                 // Google Lens reads the picture itself: no reading here first
                 Window.Dismiss();
-                new Ocr.TranslateWindow(this, l.Rect, null, false, picture: l.Pixels()).Show();
+                new Ocr.TranslateWindow(this, l.Rect, null, false, picture: l.Pixels(), covered: l.Covered).Show();
                 return;
             }
-            var (px, w, h, _) = Ocr.ScreenGrab.ForOcr(l.Pixels(), l.Rect.Width, l.Rect.Height);
+            bool view = kind != "translate" && !Settings.Current.OcrCopy; // nothing is copied by itself: the launcher shows what was read
+            if (!view) Window.Dismiss();
+            var pixels = l.Pixels();
+            var (px, w, h, _) = Ocr.ScreenGrab.ForOcr(pixels, l.Rect.Width, l.Rect.Height);
             var r = await Ocr.Ocr.Recognize(px, w, h, OcrLanguage());
             if (r is null || r.Text.Trim().Length == 0)
             {
-                Summon();
-                if (r is null)
-                    Notices.Result(false, "Bloom Lens", Tr("글자 인식 실패", "Text Recognition Failed"), Tr("OCR 엔진과 인식 언어를 확인하세요", "Check the OCR engine and the recognition language"), Tr("OCR 설정", "OCR Settings"), () => OpenSettings("tools", Tr("인식 언어", "Recognition language")));
-                else Window.ShowToast(Tr("인식된 글자 없음", "No text recognized"));
+                Window.Dismiss();
+                NothingRead(failed: r is null);
                 return;
             }
             if (kind == "translate")
             {
-                Window.Dismiss();
                 // with the area's pixels and the reading's lines: the translation can lie over the text (제자리 번역)
-                new Ocr.TranslateWindow(this, l.Rect, r.Text, false, new Ocr.OcrReading(r, l.Pixels(), (double)w / l.Rect.Width)).Show();
+                new Ocr.TranslateWindow(this, l.Rect, r.Text, false, new Ocr.OcrReading(r, pixels, (double)w / l.Rect.Width), covered: l.Covered).Show();
+                return;
+            }
+            if (!view)
+            {
+                CopyRead(r);
                 return;
             }
             LastOcr = r;
-            if (Settings.Current.OcrCopy) Launch.Copy(r.Text);
             OpenView(Mode.Ocr);
-            Window.ShowToast(Settings.Current.OcrCopy ? Tr($"{r.Lines.Count}줄 인식·복사 완료", $"Recognized and copied {r.Lines.Count} line(s)") : Tr($"{r.Lines.Count}줄 인식 완료", $"Recognized {r.Lines.Count} line(s)"));
+            Window.ShowToast(Tr($"{r.Lines.Count}줄 인식 완료", $"Recognized {r.Lines.Count} line(s)"));
         }
         catch (Exception e)
         {
@@ -166,8 +157,10 @@ internal sealed partial class Host
     /// another action wants them (tens of ms). Kept while there is no PNG to read them from.
     private void ReleaseLensPixels(LensShot l)
     {
-        if (ReferenceEquals(LastLens, l) && l.Bgra.Length > 0 && File.Exists(l.Png)) LastLens = l with { Bgra = [] };
+        if (ReferenceEquals(LastLens, l)) LastLens = WithoutPixels(l);
     }
+
+    private static LensShot WithoutPixels(LensShot l) => l.Bgra.Length > 0 && File.Exists(l.Png) ? l with { Bgra = [] } : l;
 
     private async Task ReleaseLensPixelsLater(LensShot l)
     {
@@ -196,17 +189,12 @@ internal sealed partial class Host
 
     /// 캡처: the area as a picture on the clipboard (the bitmap + its PNG) and in the captures' folder (Screenshots, like
     /// Windows' Snipping Tool, unless 캡처 바로 저장 has another), told by a corner card.
-    private static async Task Capture(LensShot l)
+    private async Task Capture(LensShot l)
     {
         var picture = Picture(l);
         bool ok = Launch.CopyImage(picture, l.Png);
         string? saved = await SaveToFolder(l, picture);
-        var (w, h) = (l.Rect.Width, l.Rect.Height);
-        string detail = !ok ? Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again")
-            : saved is null ? Tr($"{w} × {h} · Ctrl+V로 붙여넣으세요", $"{w} × {h} · Press Ctrl+V to paste")
-            : Path.GetDirectoryName(saved) is { } dir && dir != Paths.Screenshots ? Tr($"{w} × {h} · Ctrl+V로 붙여넣으세요 · {FolderName(dir)} 폴더에 저장됨", $"{w} × {h} · Press Ctrl+V to paste · Saved to {FolderName(dir)}")
-            : Tr($"{w} × {h} · Ctrl+V로 붙여넣으세요 · 스크린샷 폴더에 저장됨", $"{w} × {h} · Press Ctrl+V to paste · Saved to Screenshots folder");
-        Notices.Result(ok, "Bloom Lens", ok ? Tr("캡처 복사 완료", "Capture Copied") : Tr("클립보드에 복사하지 못했습니다. 다시 시도하세요.", "Could not copy to clipboard. Please try again."), detail);
+        Notices.Own(CopiedCard(l, picture, saved, ok));
     }
 
     /// A folder's own name; a drive's root has none and shows as it is ("D:\").
@@ -232,12 +220,12 @@ internal sealed partial class Host
         bool copied = Launch.CopyImage(Picture(l), l.Png);
         Browser.Web.Open(Browser.ImageSearch.LensPage);
         Notices.Result(false, "Bloom Lens", Tr("Google로 이미지를 보내지 못했습니다", "Could not send the image to Google"),
-            copied ? Tr("열린 Google 렌즈 페이지에 Ctrl+V로 붙여넣으세요", "Press Ctrl+V on the Google Lens page that opened") : Tr("다른 앱에서 클립보드를 사용 중입니다 — 다시 시도하세요", "Another app is using the clipboard — please try again"));
+            copied ? Tr("열린 Google 렌즈 페이지에 Ctrl+V로 붙여넣으세요", "Press Ctrl+V on the Google Lens page that opened") : Tr("다른 앱에서 클립보드를 사용 중입니다. 다시 시도하세요", "Another app is using the clipboard. Try again"));
     }
 
     /// The capture written into the captures' folder (CaptureFolder): its file, or null when it can't be written there.
     /// Never pruned: the folder is the user's. Off this thread: a picked folder can be on a drive that wakes up first.
-    private static async Task<string?> SaveToFolder(LensShot l, BitmapSource picture)
+    internal static async Task<string?> SaveToFolder(LensShot l, BitmapSource picture)
     {
         string dir = CaptureFolder.Current;
         byte[]? png = File.Exists(l.Png) ? null : Encode(picture); // the Lens copy is a PNG already: no second encode
@@ -247,8 +235,8 @@ internal sealed partial class Host
             {
                 Directory.CreateDirectory(dir);
                 string file = CaptureFolder.FreeFile(dir, l.At);
-                if (png is null) File.Copy(l.Png, file);
-                else File.WriteAllBytes(file, png);
+                if (png is null) AtomicFile.Copy(l.Png, file, overwrite: false);
+                else AtomicFile.WriteBytes(file, png, durable: true, overwrite: false);
                 return file;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -279,16 +267,11 @@ internal sealed partial class Host
         }
         if (await SaveToFolder(l, picture) is not { } file)
         {
-            Notices.Result(false, "Bloom Lens", Tr("캡처를 저장하지 못했습니다", "Could not save the capture"), Tr("설정에서 캡처 저장 폴더를 확인하세요", "Check the capture folder in Settings"),
-                Tr("설정 열기", "Open Settings"), () => OpenSettings("tools", Tr("캡처 저장 폴더", "Capture folder")));
+            Notices.Result(false, "Bloom Lens", CaptureNotSaved, Tr("설정에서 캡처 저장 폴더를 확인하세요", "Check the capture folder in Settings"),
+                Tr("설정 열기", "Open Settings"), OpenCaptureSettings);
             return;
         }
-        Notices.Done("Bloom Lens", Tr("캡처 저장 완료", "Capture Saved"), $"{l.Rect.Width} × {l.Rect.Height} · {FolderName(Path.GetDirectoryName(file)!)}",
-            new (string, Action)[]
-            {
-                (Tr("열기", "Open"), () => Launch.Open(file)),
-                (Tr("폴더에서 보기", "Show in folder"), () => Launch.Reveal(file)),
-            });
+        Notices.Own(SavedCard(l, picture, file));
     }
 
     private static BitmapSource Picture(LensShot l)
@@ -311,17 +294,18 @@ internal sealed partial class Host
         if ((owner is null ? dlg.ShowDialog() : dlg.ShowDialog(owner)) != true) return;
         try
         {
-            if (File.Exists(l.Png)) File.Copy(l.Png, dlg.FileName, true); // already a PNG: no second encode
-            else File.WriteAllBytes(dlg.FileName, Encode(picture));
+            if (File.Exists(l.Png)) AtomicFile.Copy(l.Png, dlg.FileName); // already a PNG: no second encode
+            else AtomicFile.WriteBytes(dlg.FileName, Encode(picture), durable: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error("lens save", e);
+            StoreIssue.Report(dlg.FileName, writing: true);
         }
     }
 
     /// The picked area as a PNG under Local\lens (the last 30 are kept; a chat that sent one shows it).
-    public void SetLensForQa(Ocr.ScreenRect rect, byte[] bgra) => LastLens = new LensShot(rect, bgra, SaveLens(rect, bgra), DateTime.Now);
+    public void SetLensForQa(Ocr.ScreenRect rect, byte[] bgra) => KeepPick(new Ocr.PickedArea(rect, bgra, null, false));
 
     /// How many of the newest Lens copies stay.
     public const int LensKeep = 30;
@@ -367,15 +351,14 @@ internal sealed partial class Host
     {
         string dir = LensDir;
         string file = Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".png");
-        bool written = false;
+        if (File.Exists(file)) file = Path.ChangeExtension(file, Guid.NewGuid().ToString("N") + ".png");
         try
         {
             Directory.CreateDirectory(dir);
             var bmp = BitmapSource.Create(rect.Width, rect.Height, 96, 96, PixelFormats.Bgra32, null, bgra, rect.Width * 4);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bmp));
-            using (var fs = File.Create(file)) enc.Save(fs);
-            written = true;
+            AtomicFile.Write(file, enc.Save);
             foreach (var old in new DirectoryInfo(dir).GetFiles("*.png").OrderByDescending(f => f.Name).Skip(LensKeep))
                 try
                 {
@@ -389,16 +372,6 @@ internal sealed partial class Host
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             Log.Error("lens copy", e);
-            // a copy cut short (the disk filled as it was written) is no copy: left there it would pass for the picture,
-            // and the shot's pixels would be let go for it
-            if (!written)
-                try
-                {
-                    File.Delete(file);
-                }
-                catch (Exception left) when (left is IOException or UnauthorizedAccessException)
-                {
-                }
         }
         return file;
     }

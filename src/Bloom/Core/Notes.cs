@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 
 namespace Bloom.Core;
 
-/// One note of 메모장: its text (the first line is its title), pinned or not.
-internal sealed class Note
+/// One note of 메모장: its text (the first line with words is its title), pinned or not.
+internal sealed class Note : IJsonOnDeserialized
 {
     public string Id { get; set; } = "";
     public string Text { get; set; } = "";
@@ -15,8 +15,26 @@ internal sealed class Note
     public long Created { get; set; } // unix ms
     public long Updated { get; set; } // unix ms
 
-    /// The first line, without a Markdown heading's leading #s ("# 장보기" → "장보기").
-    [JsonIgnore] public string Title => Heading(Text.Split('\n', 2)[0].Trim()) is { Length: > 0 } t ? t : Tr("빈 메모", "Empty Note");
+    void IJsonOnDeserialized.OnDeserialized() => Json.CheckTime(Updated);
+
+    /// The first line with words, without a Markdown heading's leading #s ("# 장보기" → "장보기").
+    [JsonIgnore] public string Title => TitleLine() is ({ Length: > 0 } words, _) ? words : Tr("빈 메모", "Empty Note");
+
+    /// The lines after the title's, the empty ones left out.
+    [JsonIgnore] public IEnumerable<string> Body => Text[TitleLine().Next..].Split('\n').Select(line => line.TrimEnd()).Where(line => line.Length > 0);
+
+    /// What the title's line says, and where the line after it starts.
+    private (string Words, int Next) TitleLine()
+    {
+        int at = 0;
+        while (at < Text.Length)
+        {
+            int end = Text.IndexOf('\n', at) is >= 0 and var found ? found : Text.Length;
+            if (Heading(Text[at..end].Trim()) is { Length: > 0 } words) return (words, Math.Min(end + 1, Text.Length));
+            at = end + 1;
+        }
+        return ("", Text.Length);
+    }
 
     private static string Heading(string line)
     {
@@ -41,7 +59,7 @@ internal sealed class Notes
     [JsonIgnore] private static Saver? saver;
     [JsonIgnore] public static Notes Current { get; private set; } = new();
 
-    /// A note was made, changed, pinned or deleted (the note, or null for the list).
+    /// A note was made, changed, pinned or deleted (the note, or null for the list), or the list was read again.
     public static event Action<Note?>? Changed;
 
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -51,12 +69,20 @@ internal sealed class Notes
         saver?.Dispose();
         Current = Json.Load<Notes>(Paths.In("notes.json"));
         saver = Saver.ForJson(Paths.In("notes.json"), () => Current);
+        Changed?.Invoke(null);
     }
 
     public static void Flush() => saver?.Flush();
 
     /// Pinned first, then the most recently changed.
     public static IEnumerable<Note> Ordered => Current.Items.OrderByDescending(n => n.Pinned).ThenByDescending(n => n.Updated);
+
+    /// In that order those the typed `line` finds; nothing typed: all of them.
+    public static IEnumerable<Note> Matching(string line)
+    {
+        var query = new Query(line);
+        return query.IsEmpty ? Ordered : Ordered.Where(n => Matcher.Score(query, n.Match) > 0);
+    }
 
     public static Note? Find(string id) => Current.Items.Find(n => n.Id == id);
 
@@ -100,8 +126,8 @@ internal sealed class Notes
                 string dir = Path.Combine(Path.GetTempPath(), "Bloom notes");
                 Directory.CreateDirectory(dir);
                 string name = string.Concat(n.Title.Take(40).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
-                string file = Path.Combine(dir, (name.Length > 0 ? name : "note") + " " + n.Id[..4] + ".txt");
-                File.WriteAllText(file, n.Text);
+                string file = Path.Combine(dir, (name.Length > 0 ? name : "note") + " " + Guid.NewGuid().ToString("N") + ".txt");
+                AtomicFile.WriteText(file, n.Text, durable: true);
                 recycled = ToRecycleBin(file);
                 if (!recycled) File.Delete(file);
             }
@@ -114,6 +140,14 @@ internal sealed class Notes
         Current.Items.Remove(n);
         Touch(null);
         return true;
+    }
+
+    /// A note that was deleted goes on as it was; its text in the Recycle Bin stays there.
+    public static void Restore(Note n)
+    {
+        if (Find(n.Id) is not null) return;
+        Current.Items.Add(n);
+        Touch(n);
     }
 
     /// 설정 > 데이터 > 메모: every note goes as Delete sends one (its text to the Recycle Bin) → how many stayed.

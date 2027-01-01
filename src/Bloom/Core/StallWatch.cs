@@ -8,9 +8,11 @@ namespace Bloom.Core;
 
 /// Records the moments the UI thread stops answering. A pool timer posts a no-op at Input priority (where typed keys
 /// wait) and times it on the unbiased clock (the PC's sleep doesn't count); a no-op that waited `Noted` or longer goes to
-/// the log with how long. It watches only while a Bloom window shows (Watching): hidden, nobody waits on the UI thread,
-/// and the ten wake-ups a second stop. Until 0.14 a long stall also got a dump (the freezes they were for went with the
-/// capture window's software drawing), written by the runtime's createdump, whose console window flashed up each time.
+/// the log with how long and with what tells why (Used): the UI thread at work itself, held up by a collection or by pages
+/// read back, or left waiting by a PC that was busy. It watches only while a Bloom window shows (Watching): hidden, nobody
+/// waits on the UI thread, and the ten wake-ups a second stop. Until 0.14 a long stall also got a dump (the freezes they
+/// were for went with the capture window's software drawing), written by the runtime's createdump, whose console window
+/// flashed up each time.
 internal sealed class StallWatch : IDisposable
 {
     public static readonly TimeSpan Every = TimeSpan.FromMilliseconds(100);
@@ -23,6 +25,28 @@ internal sealed class StallWatch : IDisposable
     private bool watching, stopped;
     private long sent = -1; // when the waiting no-op went out (Now); -1: none out
     private long answered = -1; // when it ran
+    private Used? last; // as of the latest no-op that ran, or the start of the watch (the UI thread)
+    private string why = ""; // what a stall used, from the no-op before it on (written before `answered`, read after it)
+
+    /// What the UI thread, Bloom and the PC have used so far; the stall lies between two of these.
+    private readonly record struct Used(long Cpu, double Gc, uint Faults, long Idle, long All)
+    {
+        /// Now, asked on the UI thread.
+        public static Used Now()
+        {
+            _ = Win32.GetSystemTimes(out long idle, out long kernel, out long user);
+            return new(Win32.ThreadCpu(), GC.GetTotalPauseDuration().TotalMilliseconds, Win32.PageFaults(), idle, kernel + user); // kernel time holds the idle time
+        }
+
+        /// " · cpu 40 ms · gc 3 ms · faults 210 · pc 98%": the UI thread's own work, the runtime's pauses, the pages Bloom
+        /// got back and the share of all processors in use, since `before`.
+        public string Since(Used before)
+        {
+            long all = All - before.All;
+            double busy = all <= 0 ? 0 : 1 - (double)(Idle - before.Idle) / all;
+            return $" · cpu {Cpu - before.Cpu} ms · gc {Gc - before.Gc:0} ms · faults {Faults - before.Faults} · pc {busy * 100:0}%";
+        }
+    }
 
     public StallWatch(Dispatcher ui, Action<string> log, bool watching = true)
     {
@@ -41,6 +65,7 @@ internal sealed class StallWatch : IDisposable
             watching = on;
             Interlocked.Exchange(ref sent, -1);
             Interlocked.Exchange(ref answered, -1);
+            last = on && ui.CheckAccess() ? Used.Now() : null;
             timer.Change(on ? Every : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         }
     }
@@ -73,7 +98,7 @@ internal sealed class StallWatch : IDisposable
         if (s >= 0 && a >= 0)
         {
             long waited = a - s;
-            if (waited >= Noted.TotalMilliseconds) log($"ui stall {waited} ms");
+            if (waited >= Noted.TotalMilliseconds) log($"ui stall {waited} ms{why}");
             s = -1;
         }
         if (s < 0)
@@ -86,7 +111,14 @@ internal sealed class StallWatch : IDisposable
             if (watching && !stopped) timer.Change(Every, Timeout.InfiniteTimeSpan);
     }
 
-    private void Answer() => Interlocked.Exchange(ref answered, Now());
+    private void Answer()
+    {
+        long at = Now();
+        var used = Used.Now();
+        why = last is { } before && at - Interlocked.Read(ref sent) >= Noted.TotalMilliseconds ? used.Since(before) : "";
+        last = used;
+        Interlocked.Exchange(ref answered, at);
+    }
 
     public void Dispose()
     {

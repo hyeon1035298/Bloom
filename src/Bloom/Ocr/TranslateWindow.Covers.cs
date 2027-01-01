@@ -3,9 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using Bloom.Core;
 using Bloom.Ui;
@@ -51,24 +48,22 @@ internal sealed partial class TranslateWindow
         Covers();
         wheel = OnWheel;
         WatchCovers();
-        Closed += (_, _) =>
-        {
-            if (coverWatched) WheelWatch.Remove(wheel);
-        };
     }
 
-    private bool coverWatched; // OnWheel is among WheelWatch's listeners: 덮기 is on (always, live)
+    private bool coverWatched; // OnWheel is among WheelWatch's listeners
 
     /// The wheel (and in 한 번 번역 the area, Watch) watched only while 덮기 is on: with it off no cover lies over the text,
     /// and every mouse move would wake the UI thread for nothing. On again, the area is looked at at once, as it may have
     /// changed unseen meanwhile.
     private void WatchCovers()
     {
-        if (wheel is null || CoverOn == coverWatched) return;
-        coverWatched = CoverOn;
+        bool on = !closed && !paused && CoverOn;
+        if (wheel is null || on == coverWatched) return;
+        coverWatched = on;
         if (!coverWatched)
         {
             WheelWatch.Remove(wheel);
+            StopWheel();
             watch?.Stop();
             return;
         }
@@ -90,8 +85,17 @@ internal sealed partial class TranslateWindow
     private DateTime wheelAt;
     private DispatcherTimer? wheelRest;
 
+    private void StopWheel()
+    {
+        wheelRest?.Stop();
+        wheelGen++;
+        wheelTurn = 0;
+        wheeling = false;
+    }
+
     private void OnWheel(Native.Win32.POINT at, int turn)
     {
+        if (closed || paused || !CoverOn) return;
         if (overlay is null || at.X < area.X || at.Y < area.Y || at.X >= area.X + area.Width || at.Y >= area.Y + area.Height) return;
         var now = DateTime.UtcNow;
         if ((now - wheelAt).TotalMilliseconds > WheelRestMs) wheelTurn = 0;
@@ -117,7 +121,7 @@ internal sealed partial class TranslateWindow
     /// The wheel rested: the covers over pixels that changed since they were read stay off, the rest come back.
     private async Task AfterWheel()
     {
-        if (closed) return; // the wheel rested after the window closed: the screen isn't read
+        if (!coverWatched) return;
         int gen = wheelGen;
         if (readBlocks is { } blocks && readPixels is { } was)
         {
@@ -194,6 +198,7 @@ internal sealed partial class TranslateWindow
 
     private async Task Look()
     {
+        if (closed) return;
         if (!CoverOn)
         {
             // 덮기 was turned off in another 한 번 번역 window (they share the setting): this one stops watching and takes its
@@ -214,7 +219,7 @@ internal sealed partial class TranslateWindow
                 return ScreenGrab.Grab(rect, ref b) ? (CoverBlocks.Touched(blocks, was, b!, rect.Width, rect.Height), b) : ((HashSet<int>?)null, b);
             });
             watchPixels = px;
-            if (hit is null || !ReferenceEquals(blocks, readBlocks) || hit.SetEquals(touched)) return;
+            if (closed || !CoverOn || hit is null || !ReferenceEquals(blocks, readBlocks) || hit.SetEquals(touched)) return;
             touched.Clear();
             touched.UnionWith(hit);
             Covers();
@@ -236,7 +241,7 @@ internal sealed partial class TranslateWindow
 
     private void Covers()
     {
-        if (overlay is null) return;
+        if (closed || overlay is null) return;
         if (!CoverOn || paused || readBlocks is not { } b)
         {
             overlay.ClearCovers();
@@ -274,44 +279,29 @@ internal sealed partial class TranslateWindow
         Settings.Save();
         WatchCovers();
         Covers();
-        Chrome();
-        // the other 한 번 번역 windows share the setting and follow it at once: one that stopped watching when it went
-        // off (Look) would otherwise show no cover, and a filled dot, once it is back on. Of their panel only the dot
-        // is drawn again: Chrome would put the idle line over what their status says (a translation under way)
+        coverKey?.Reflect(Settings.Current.TranslateCover);
+        // Reflect the shared setting without rebuilding another panel mid-translation.
         foreach (var w in Application.Current?.Windows.OfType<TranslateWindow>().Where(w => w != this && !w.live && !w.area.IsEmpty && !w.closed).ToList() ?? [])
         {
             w.WatchCovers();
             w.Covers();
-            w.CoverDot();
+            w.coverKey?.Reflect(Settings.Current.TranslateCover);
         }
     }
 
-    private Ellipse? coverDot; // 덮기's dot, as Chrome last put it at the foot
+    private ToggleKey? coverKey;
 
-    private void CoverDot()
+    private ToggleKey CoverButton()
     {
-        if (coverDot is not { } dot) return;
-        bool on = Settings.Current.TranslateCover;
-        dot.Fill = on ? Theme.P.Accent : Brushes.Transparent;
-        dot.Stroke = on ? null : Theme.P.TextFaint;
-    }
-
-    /// 덮기 at the foot: a dot filled while it is on.
-    private FrameworkElement CoverButton()
-    {
-        var b = (Panel)Button(Tr("덮기", "Cover"), "D", ToggleCover);
-        var dot = coverDot = new Ellipse
+        var key = coverKey = new ToggleKey(Tr("덮기", "Cover"), Settings.Current.TranslateCover)
         {
-            Width = 6,
-            Height = 6,
-            StrokeThickness = 1,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 0),
+            ToolTip = Tr("원래 글자 위에 번역 덮어 보기", "Show the translation over the original text") + " (D)",
+            Margin = new Thickness(ActionButton.Gap, 0, 0, 0),
         };
-        CoverDot();
-        b.Children.Insert(0, dot);
-        b.ToolTip = Tr("원래 글자 위에 번역 덮어 보기", "Show the translation over the original text");
-        return b;
+        key.Changed += _ => ToggleCover();
+        TutorialParts.TabStop(key, key.CornerRadius);
+        TutorialParts.Keys(key, key.Toggle, enter: true);
+        return key;
     }
 
     /// QA: no more readings; the covers stay as they are.
@@ -327,7 +317,7 @@ internal sealed partial class TranslateWindow
     public Task? OnceForQa { get; private set; }
 
     /// QA: the status line as it reads now.
-    public string StatusForQa => status.Text;
+    public string StatusForQa => status.Whole;
 
     /// QA: the overlay as it is now (null without an area).
     public TranslateOverlay? OverlayForQa => overlay;

@@ -6,8 +6,7 @@ using static Bloom.Ui.ArtKit;
 
 namespace Bloom.Ui;
 
-/// The small pictures: a home feature's (132x46, clear of the tile's badge at its top right), a row's thumb (64x38)
-/// and the badge on the default browser's icon.
+/// The small pictures: a home feature's (132x46, clear of the tile's badge at its top right) and a row's thumb (64x38).
 internal sealed partial class TutorialArt
 {
     // ---- home features. Each lies in the 96 px from the left margin; the badge has the corner beyond
@@ -52,10 +51,7 @@ internal sealed partial class TutorialArt
                 }
                 continue;
             }
-            Tile(row, 4, tone.Bar);
-            dc.PushClip(new RectangleGeometry(row, 4, 4));
-            dc.DrawRectangle(B(tone.Accent), null, new Rect(row.X, row.Y, 2.5, row.Height));
-            dc.Pop();
+            Tile(row, 4, Mix(tone.Block, tone.Text, .14));
             Tile(new Rect(row.X + 7, row.Y + 2, 8, 8), 2, tone.Accent);
             Put(Say($"#{tone.Accent & 0xFFFFFF:X6}", 8.5, FontWeights.Normal, tone.Text, row.Width - 19 - 5), row.X + 19, row.Y + 6);
         }
@@ -78,10 +74,12 @@ internal sealed partial class TutorialArt
         Put(Say("9:59", 15, FontWeights.SemiBold, tone.Text, 46), 55, 23);
     }
 
+    /// A month: today lit, and a day with something on it.
     private void HomeCalendar()
     {
+        uint today = Mix(tone.Bar, tone.Text, .45);
         for (int i = 0; i < 28; i++)
-            Tile(new Rect(12 + i % 7 * 12, 5 + i / 7 * 10, 9, 7), 2, i == 9 ? tone.Accent : i == 18 ? Fade(tone.Faint, .7) : tone.Bar);
+            Tile(new Rect(12 + i % 7 * 12, 5 + i / 7 * 10, 9, 7), 2, i == 9 ? today : i == 18 ? Mix(tone.Bar, tone.Text, .18) : tone.Bar);
     }
 
     /// Lines of a page, a part of them picked, and what Lens offers for it.
@@ -90,7 +88,7 @@ internal sealed partial class TutorialArt
         Bar(12, 8, 62, 4, tone.Stroke);
         Bar(12, 17, 88, 4, tone.Stroke);
         Bar(12, 26, 76, 4, tone.Stroke);
-        Dashed(new Rect(8, 13, 80, 18));
+        Picked(new Rect(8, 13, 80, 18));
         var pill = new Rect(50, 25, 55, 17);
         Raised(pill, 8.5);
         Sparkle(pill.X + 13, pill.Y + 8.5, 9, tone.Accent);
@@ -102,7 +100,7 @@ internal sealed partial class TutorialArt
     private void HomeSpace()
     {
         var parts = tone.Parts;
-        Tile(new Rect(10, 5, 42, 36), 3, Mix(tone.Accent, tone.Dark ? 0xFF242427 : 0xFFFAFAFA, .28));
+        Tile(new Rect(10, 5, 42, 36), 3, Mix(tone.Accent, tone.Dark ? 0xFF242427 : 0xFFFAFAFA, .5));
         Tile(new Rect(55, 5, 28, 19), 3, parts[0]);
         Tile(new Rect(86, 5, 20, 19), 3, parts[1]);
         Tile(new Rect(55, 27, 28, 14), 3, parts[2]);
@@ -165,7 +163,7 @@ internal sealed partial class TutorialArt
         var screen = new Rect(11, 5, 84, 36);
         screen.Inflate(-.75, -.75);
         dc.DrawRoundedRectangle(null, P(Fade(tone.Faint, .6), 1.5), screen, 5, 5);
-        Box(new Rect(14, 8, 38, 30), 3, Fade(tone.Accent, .28), tone.Accent);
+        Box(new Rect(14, 8, 38, 30), 3, Fade(tone.Accent, .28), tone.Line);
         Box(new Rect(55, 8, 37, 30), 3, tone.Block, tone.Line);
     }
 
@@ -196,13 +194,12 @@ internal sealed partial class TutorialArt
         dc.Pop();
     }
 
-    /// Where the accent shows: the bar of the chosen row, and what is on.
+    /// Where the accent shows: a row's switch that is on.
     private void ThumbAccent()
     {
         var row = new Rect(8, 11, 48, 16);
         Box(row, 5, tone.Block, tone.Line);
-        Tile(new Rect(row.X + 3, row.Y + 4, 3, 8), 1.5, tone.Accent);
-        Bar(row.X + 10, row.Y + 6, 18, 4, tone.Stroke);
+        Bar(row.X + 9, row.Y + 6, 18, 4, tone.Stroke);
         Bar(row.Right - 15, row.Y + 5, 10, 6, tone.Accent);
     }
 
@@ -225,12 +222,6 @@ internal sealed partial class TutorialArt
         dc.DrawEllipse(soft, null, c, radius, radius);
     }
 
-    private void BadgeWindows()
-    {
-        Box(new Rect(0, 0, 18, 18), 5, tone.Block, tone.Line);
-        WinLogo(4, 4, 4.5, 1, tone.Blue);
-    }
-
     private void ThumbChat()
     {
         Tile(new Rect(26, 6, 32, 11), 5.5, Fade(tone.Accent, .26));
@@ -240,24 +231,15 @@ internal sealed partial class TutorialArt
         Bar(20, 25, 23, 4, tone.Stroke);
     }
 
-    private void ThumbTranslate()
-    {
-        var from = Say("가", 12, FontWeights.SemiBold, tone.Text, 20);
-        var to = Say("A", 12, FontWeights.SemiBold, tone.Text, 20);
-        double x = Math.Round((w - (from.Width + 6 + 10 + 6 + to.Width)) / 2), cy = h / 2;
-        Put(from, x, cy);
-        Arrow(x + from.Width + 6, Math.Floor(cy) + .5, 10);
-        Put(to, x + from.Width + 22, cy);
-    }
-
     /// A small notice with its two answers.
     private void ThumbApprove()
     {
         var card = new Rect(6, 5, 52, 28);
         Box(card, 6, tone.Block, tone.Line);
         Bar(card.X + 6, card.Y + 6, 26, 3, tone.Warn);
-        Tile(new Rect(card.X + 6, card.Y + 14, 19, 9), 3, tone.Accent);
-        Tile(new Rect(card.X + 27, card.Y + 14, 19, 9), 3, tone.Stroke);
+        double round = 3;
+        Tile(new Rect(card.X + 6, card.Y + 14, 19, 9), round, tone.Stroke);
+        Tile(new Rect(card.X + 27, card.Y + 14, 19, 9), round, tone.Accent);
     }
 
     private void ThumbWindows()

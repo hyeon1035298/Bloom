@@ -28,7 +28,7 @@ internal static class McpSecrets
         foreach (string v in def.Env.Values.Concat(def.AllHeaders.Values)) Add(secrets, v);
         if (def.Url is not null && Uri.TryCreate(def.Url, UriKind.Absolute, out var url))
         {
-            foreach (string part in Uri.UnescapeDataString(url.UserInfo).Split(':')) AddPart(secrets, part);
+            AddLogin(secrets, url);
             foreach (string pair in url.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
                 if (pair.IndexOf('=') is > 0 and var eq) AddPart(secrets, Uri.UnescapeDataString(pair[(eq + 1)..]));
         }
@@ -51,7 +51,21 @@ internal static class McpSecrets
         }
     }
 
-    private static void AddPart(HashSet<string> secrets, string part)
+    // A diagnostic can echo the address as written, or the credentials after URL decoding.
+    internal static void AddLogin(ICollection<string> secrets, Uri url)
+    {
+        // Split before decoding: an escaped colon can be part of a single password.
+        foreach (string part in url.UserInfo.Split(':', 2))
+        {
+            AddPart(secrets, part);
+            string decoded = Uri.UnescapeDataString(part);
+            if (decoded != part) AddPart(secrets, decoded);
+            if (decoded.Contains(':'))
+                foreach (string piece in decoded.Split(':')) AddPart(secrets, piece);
+        }
+    }
+
+    private static void AddPart(ICollection<string> secrets, string part)
     {
         if (part.Length >= MinPart) secrets.Add(part);
     }

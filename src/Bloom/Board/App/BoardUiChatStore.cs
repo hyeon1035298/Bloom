@@ -66,7 +66,7 @@ internal sealed class BoardUiChatStore
         {
             try
             {
-                return File.Exists(file) ? JsonSerializer.Deserialize<BoardUiChatSurface>(File.ReadAllBytes(file), Json) : null;
+                return ReadFile(file);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -81,9 +81,23 @@ internal sealed class BoardUiChatStore
     public bool WriteState(string boardId, string surfaceId, JsonObject state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (Find(boardId, surfaceId) is not { Moved: false } surface) return false;
+        if (!IsSurfaceId(surfaceId)) return false;
         if (OpenUiJson.Utf8Size(state) > OpenUiLimits.MaxStateBytes || OpenUiJson.Depth(state) > OpenUiLimits.MaxStateDepth) return false;
-        Save(boardId, surface with { State = BoardJson.Parse(state.ToJsonString()) });
+        string file = FileOf(boardId, surfaceId);
+        lock (gate)
+        {
+            try
+            {
+                if (ReadFile(file) is not { Moved: false } surface) return false;
+                WriteFile(file, surface with { State = BoardJson.Parse(state.ToJsonString()) });
+            }
+            catch (JsonException e)
+            {
+                Log.Error("board ui chat read", e);
+                return false;
+            }
+        }
+        BoardManager.Raise(Changed, new BoardUiChatChanged(boardId, surfaceId));
         return true;
     }
 
@@ -125,12 +139,40 @@ internal sealed class BoardUiChatStore
         ArgumentNullException.ThrowIfNull(surface);
         if (!IsSurfaceId(surface.SurfaceId)) throw new ArgumentException("not a chat surface id", nameof(surface));
         string file = FileOf(boardId, surface.SurfaceId);
-        lock (gate)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            AtomicFile.WriteBytes(file, JsonSerializer.SerializeToUtf8Bytes(surface, Json), durable: false);
-        }
+        lock (gate) WriteFile(file, surface);
         BoardManager.Raise(Changed, new BoardUiChatChanged(boardId, surface.SurfaceId));
+    }
+
+    /// A picture download can span a move, a deletion or a user's edit. Compare and replace under the same lock.
+    internal bool TrySave(BoardSession source, BoardUiChatSurface surface, BoardUiChatSurface? expected)
+    {
+        if (!IsSurfaceId(surface.SurfaceId)) return false;
+        bool saved = manager.ReadOpen(source.Id, session =>
+        {
+            if (session != source || session.IsClosed || BoardUiSurfaces.LiveCard(session.Snapshot(), surface.SurfaceId) is not null) return false;
+            string file = Path.Combine(source.Dir, BoardAiCoordinator.AiChatFolder, Folder, surface.SurfaceId + FileExtension);
+            lock (gate)
+            {
+                if (JsonSerializer.Serialize(ReadFile(file), Json) != JsonSerializer.Serialize(expected, Json)) return false;
+                WriteFile(file, surface);
+                return true;
+            }
+        });
+        if (saved) BoardManager.Raise(Changed, new BoardUiChatChanged(source.Id, surface.SurfaceId));
+        return saved;
+    }
+
+    private static BoardUiChatSurface? ReadFile(string file) =>
+        File.Exists(file) && JsonSerializer.Deserialize<BoardUiChatSurface>(File.ReadAllBytes(file), Json) is { } surface
+            ? WithoutPasswords(surface) : null;
+
+    private static BoardUiChatSurface WithoutPasswords(BoardUiChatSurface surface) =>
+        surface.State is { } state && BoardPasswords.TryStrip(surface.Program, state, out var safe) ? surface with { State = safe } : surface;
+
+    private static void WriteFile(string file, BoardUiChatSurface surface)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        AtomicFile.WriteBytes(file, JsonSerializer.SerializeToUtf8Bytes(WithoutPasswords(surface), Json), durable: false);
     }
 
     /// The board AI's board_ui delete of a chat surface: the file goes (its chat line stays and shows nothing). False when there was none.

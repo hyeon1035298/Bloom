@@ -12,5 +12,7 @@ internal sealed class NoticeEntry
     public string? Thread { get; set; } // the AI chat a click opens
 
     [System.Text.Json.Serialization.JsonIgnore] public string? Key; // a waiting approval's card key (NoticeLog.Waiting)
+    [System.Text.Json.Serialization.JsonIgnore] public string? Tool; // … and whose it is ("Claude Code")
+    [System.Text.Json.Serialization.JsonIgnore] public bool Question; // waits for an answer rather than permission
     [System.Text.Json.Serialization.JsonIgnore] public System.Action? Open; // Enter while this Bloom runs: the session window
 }

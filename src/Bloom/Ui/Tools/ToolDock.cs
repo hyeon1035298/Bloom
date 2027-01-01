@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Bloom.App;
@@ -27,7 +28,7 @@ internal sealed class ToolDock
     public static readonly (string key, string name, char glyph)[] Kinds =
     {
         ("notes", Tr("메모", "Notes"), G.Document),
-        ("timers", Tr("타이머 · 알림", "Timers · Reminders"), G.Stopwatch),
+        ("timers", Tr("타이머와 알림", "Timers and reminders"), G.Stopwatch),
         ("calc", Tr("계산기", "Calculator"), G.Calculator),
         ("clipboard", Tr("클립보드", "Clipboard"), G.Paste),
         ("keys", Tr("단축키", "Shortcuts"), G.Keyboard),
@@ -43,17 +44,33 @@ internal sealed class ToolDock
             foreach (var w in windows.Where(w => w.Edge is null && w.Handle != IntPtr.Zero))
             {
                 var r = w.Rect;
-                w.PlaceAt(r.Left, r.Top, (int)((r.Right - r.Left) * to / from), (int)((r.Bottom - r.Top) * to / from));
+                w.PlaceAt(r.Left, r.Top, (int)Math.Round((r.Right - r.Left) * to / from), (int)Math.Round((r.Bottom - r.Top) * to / from));
             }
             Layout();
-            Save();
+            if (windows.Exists(w => w.Edge is null)) Save();
         };
     }
 
     private Launcher L => host.Window;
 
+    /// 홈 편집's panel (Launcher.HomePanel.cs), one of the group while it is out: the attached tools step aside for it.
+    public HomePanel? Panel { get; set; }
+
+    private HomePanel? Out => Panel is { Away: false } panel ? panel : null;
+
+    /// The windows that come, go and look active with the launcher.
+    private IEnumerable<Window> Members => windows.Where(w => w.Edge is not null).Concat<Window>(Panel is { } panel ? [panel] : []);
+
+    private static IntPtr HandleOf(Window w) => new WindowInteropHelper(w).Handle;
+
     /// QA: the open tool windows, in order.
     public IReadOnlyList<ToolWindow> WindowsForQa => windows;
+    internal Win32.RECT[]? ScreensForQa { get; set; }
+
+    public void RefreshNameSizes()
+    {
+        foreach (var tool in windows) tool.RefreshNameSize();
+    }
 
     public bool IsOpen(string key) => windows.Exists(w => w.Tool.Key == key);
 
@@ -63,11 +80,18 @@ internal sealed class ToolDock
     {
         "notes" => new NotesTool(state),
         "timers" => new TimerTool(),
-        "calc" => new CalcTool(),
+        "calc" => MakeCalc(state),
         "keys" => new KeysTool(host),
-        "player" => new PlayerTool(),
+        "player" => new PlayerTool(L.FindMusic, state),
         _ => new ClipTool(host),
     };
+
+    private static CalcTool MakeCalc(string? sum)
+    {
+        var calc = new CalcTool();
+        if (sum is { Length: > 0 }) calc.Take(sum);
+        return calc;
+    }
 
     /// The 도구 menu: open one beside the launcher, or close it.
     public void Toggle(string key)
@@ -77,19 +101,21 @@ internal sealed class ToolDock
     }
 
     /// Opens a tool (attached beside the launcher when it shows, else floating near the middle) and puts the keyboard
-    /// in it; an open one comes forward. 메모 with a note shows that note.
-    public void Open(string key, string? note = null)
+    /// in it; an open one comes forward. 메모 with a note (its id in `state`) shows that note, 계산기 with a sum goes on
+    /// with it.
+    public void Open(string key, string? state = null)
     {
         if (Find(key) is { } open)
         {
-            if (note is not null && open.Tool is NotesTool notes) notes.Show(note);
+            if (state is not null && open.Tool is NotesTool notes) notes.Show(state);
+            else if (state is { Length: > 0 } && open.Tool is CalcTool calc) calc.Take(state);
             // an attached tool comes with the launcher: alone it stood where the launcher last was, kept on top, or
             // off-screen and holding the keyboard when the launcher hadn't shown since the start (Explorer's 연결 프로그램)
             if (open.Edge is not null && !L.IsShowing) host.Summon();
             Front(open);
             return;
         }
-        var w = new ToolWindow(this, Make(key, note), null, false);
+        var w = new ToolWindow(this, Make(key, state), null, false);
         windows.Add(w);
         if (L.IsShowing) AttachNew(w);
         else Float(w, null);
@@ -115,18 +141,19 @@ internal sealed class ToolDock
         {
             new WindowInteropHelper(w).EnsureHandle();
             double dpi = Dpi(chat), k = dpi * Theme.Scale;
-            int gap = (int)Math.Round(8 * dpi), width = (int)(300 * k), height = Math.Min(cr.Bottom - cr.Top, (int)(520 * k));
+            int gap = ToolJoin.Spacing(k), width = (int)(w.Opens.Width * k), height = Math.Min(cr.Bottom - cr.Top, (int)((w.Tool is IWholeTool ? w.Opens.Height : 520) * k));
             var wa = WorkArea((cr.Left + cr.Right) / 2, (cr.Top + cr.Bottom) / 2);
             int x = cr.Right + gap + width <= wa.Right ? cr.Right + gap : Math.Max(wa.Left, cr.Left - gap - width);
-            Float(w, new ToolPlace { X = x, Y = cr.Top, W = width, H = height });
+            Float(w, new ToolPlace { X = x, Y = Math.Max(wa.Top, cr.Top), W = width, H = height });
         }
         else Float(w, null);
         if (!w.IsVisible) w.Show();
         Save();
     }
 
-    private static void Front(ToolWindow w)
+    private void Front(ToolWindow w)
     {
+        Pressed(w);
         if (!w.IsVisible) w.Show();
         Unattended.Activate(w);
         w.Tool.FocusFirst();
@@ -134,11 +161,11 @@ internal sealed class ToolDock
 
     public void Close(ToolWindow w)
     {
-        windows.Remove(w);
+        Closed(w);
         w.Close();
         Layout();
         Save();
-        if (L.IsShowing) Unattended.Activate(L);
+        if (w.Edge is not null && L.IsShowing) Unattended.Activate(L);
     }
 
     /// A tool window that closed without the dock closing it (Alt+F4, Windows ending the session): off the list, so
@@ -152,99 +179,151 @@ internal sealed class ToolDock
         if (w.Edge is not null)
         {
             var r = w.Rect;
+            int height = w.Spot is { } spot ? (int)Math.Round(spot.H * Dpi(L.Handle) * Theme.Scale) : r.Bottom - r.Top;
             Detach(w);
             int step = (int)(24 * Dpi(w.Handle));
-            Float(w, new ToolPlace { X = r.Left + step, Y = r.Top + step, W = r.Right - r.Left, H = r.Bottom - r.Top });
+            Float(w, new ToolPlace { X = r.Left + step, Y = r.Top + step, W = r.Right - r.Left, H = height });
         }
         else
         {
             if (!L.IsShowing) host.Summon(); // the launcher comes, then the tool joins it
             AttachNew(w);
+            if (w.Edge is null) L.ShowToast(Tr("런처 옆에 붙일 자리가 없습니다. 런처를 옮겨 보세요.", "No room beside the launcher. Try moving it."));
         }
         Save();
     }
 
+    /// Remember only the part added by opening the panel. A hand resize changes the
+    /// current height, not that addition. An automatic column shares its room instead.
+    public void Grow(ToolWindow w)
+    {
+        if (w.IsVisible && w.Edge is (null or "free"))
+        {
+            var r = w.Rect;
+            var work = WorkArea((r.Left + r.Right) / 2, w.Edge is null ? (r.Top + r.Bottom) / 2 : r.Top + 20);
+            double k = Dpi(w.Edge is null ? w.Handle : L.Handle) * Theme.Scale;
+            int Pixels(double dip) => (int)Math.Round(dip * k);
+            int height = w.Spot is { } at ? Pixels(at.H) : r.Bottom - r.Top;
+            int by = -w.Grown, top = r.Top;
+            w.Grown = 0;
+            if (w.OpenHeight is { } open)
+            {
+                int limit = Math.Max(height, work.Bottom - work.Top);
+                double current = w.Spot?.H ?? height / k;
+                double target = OnMonitor.Fit(open, current, limit / k);
+                by = (int)Math.Round(target - current);
+                if (height + Pixels(by) > limit) by--;
+                int high = height + Pixels(by);
+                top = w.Edge is null ? FloatingTop(work, r.Top, high) : (int)OnMonitor.Fit(r.Top, work.Top, work.Bottom, high);
+                if (Covers(w, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, top, high))
+                    (by, top) = (0, r.Top);
+                w.Grown = by;
+            }
+            if (w.Spot is { } spot) spot.H = Math.Max((int)w.MinHeight, spot.H + by);
+            else w.PlaceAt(r.Left, top, r.Right - r.Left, Math.Max(Pixels(w.MinHeight), height + Pixels(by)));
+        }
+        if (w.Edge is not null) Layout();
+        Save();
+    }
+
+    // A panel can rise over its own launcher, but not a neighbouring tool it did not already cover.
+    private bool Covers(ToolWindow w, int x, int y, int width, int height, int top, int high) =>
+        Others(w, includeLauncher: w.Edge is null).Exists(o => o.Left < x + width && o.Right > x &&
+            o.Top < top + high && o.Bottom > top && !(o.Top < y + height && o.Bottom > y));
+
+    internal static int FloatingTop(Win32.RECT work, int y, int height) =>
+        Math.Max(Math.Min(y, work.Bottom - height), Math.Min(y, work.Top));
+
     private void Attach(ToolWindow w, string edge)
     {
         w.SetEdge(edge);
-        w.Topmost = true;
         Layout();
     }
 
     private void Detach(ToolWindow w)
     {
         w.SetEdge(null);
-        w.Topmost = w.OnTop;
         Layout();
     }
 
-    /// A tool joining the launcher: in the column on its right while every attached tool is laid out there; once they
-    /// were put by hand, in the first open spot beside the launcher (right, then left, top down) at 300 × 360, or
-    /// floating when there is none.
+    /// A tool joining the launcher. One that floats has the size it was left at and keeps it, in the first open spot
+    /// beside the launcher (right, then left, top down), as a tool dropped there by hand does; only with no room for that
+    /// is it made no higher than the launcher. A new one goes in the column on the launcher's right while every attached
+    /// tool is laid out there, and once they were put by hand, in the first open spot at the size it opens at. With no
+    /// room at all, a tool on the screen stays where it floats and a new one opens at the default floating position.
     private void AttachNew(ToolWindow w)
     {
-        if (!windows.Exists(o => o != w && o.Edge == "free"))
+        bool sized = w.IsVisible && L.IsShowing;
+        if (!sized && !windows.Exists(o => o != w && o.Edge == "free"))
         {
             Attach(w, "right");
             return;
         }
         new WindowInteropHelper(w).EnsureHandle();
         Win32.GetWindowRect(L.Handle, out var lr);
-        double dpi = Dpi(L.Handle), k = dpi * Theme.Scale;
-        int gap = (int)Math.Round(8 * dpi), width = (int)(300 * k), height = Math.Min((int)(360 * k), lr.Bottom - lr.Top);
+        double dpi = Dpi(L.Handle), k = dpi * Theme.Scale, own = Dpi(w.Handle) * Theme.Scale;
+        var live = w.Rect;
+        int gap = ToolJoin.Spacing(k), width = sized ? (int)Math.Round((live.Right - live.Left) / own * k) : (int)(w.Opens.Width * k);
+        double high = sized || w.OpenHeight is not null && w.IsVisible ? (live.Bottom - live.Top) / own : w.Opens.Height;
+        int whole = (int)Math.Round(high * k), within = Math.Min(whole, lr.Bottom - lr.Top);
         var wa = WorkArea((lr.Left + lr.Right) / 2, (lr.Top + lr.Bottom) / 2);
         var taken = windows.Where(o => o != w && o.Edge is not null && o.IsVisible).Select(o => o.Rect).Append(lr).ToList();
         bool Open(Win32.RECT c) => c.Left >= wa.Left && c.Right <= wa.Right && c.Top >= wa.Top && c.Bottom <= wa.Bottom
-            && !taken.Exists(o => c.Left < o.Right && c.Right > o.Left && c.Top < o.Bottom && c.Bottom > o.Top);
-        foreach (int x in new[] { lr.Right + gap, lr.Left - gap - width })
-            foreach (int y in taken.Select(o => o.Bottom + gap).Prepend(lr.Top).OrderBy(v => v))
-            {
-                var c = new Win32.RECT { Left = x, Top = y, Right = x + width, Bottom = y + height };
-                if (!Open(c)) continue;
-                w.SetEdge("free");
-                w.Topmost = true;
-                Pin(w, c);
-                Layout();
-                return;
-            }
-        Float(w, null);
+            && !taken.Exists(o => c.Left < o.Right + gap && c.Right > o.Left - gap && c.Top < o.Bottom + gap && c.Bottom > o.Top - gap);
+        foreach (int height in sized && whole > within ? new[] { whole, within } : new[] { within })
+            foreach (int x in new[] { lr.Right + gap, lr.Left - gap - width })
+                foreach (int y in taken.Select(o => o.Bottom + gap).Prepend(lr.Top).OrderBy(v => v))
+                {
+                    var c = new Win32.RECT { Left = x, Top = y, Right = x + width, Bottom = y + height };
+                    if (!Open(c) || !taken.Exists(o => ToolJoin.Joined(c, o, gap))) continue;
+                    Pin(w, c);
+                    w.Cut((int)Math.Round(high) - w.Spot!.H);
+                    Layout();
+                    return;
+                }
+        if (!w.IsVisible) Float(w, null);
     }
 
-    /// Attached where it is: its place and size kept as an offset from the launcher (dip at 100 %).
-    private void Pin(ToolWindow w, Win32.RECT r)
-    {
-        Win32.GetWindowRect(L.Handle, out var lr);
-        double k = Dpi(L.Handle) * Theme.Scale;
-        w.SetEdge("free");
-        w.Spot = new ToolPlace
-        {
-            X = (int)Math.Round((r.Left - lr.Left) / k),
-            Y = (int)Math.Round((r.Top - lr.Top) / k),
-            W = (int)Math.Round((r.Right - r.Left) / k),
-            H = (int)Math.Round((r.Bottom - r.Top) / k),
-        };
-    }
-
-    /// A drag or a resize begins: the tools laid out along an edge keep the place they have now as their own, so
-    /// nothing else moves while one is put somewhere.
-    public void Freeze()
+    /// Only the moved tool gets a new offset. The first hand placement also freezes
+    /// the automatic column or row, using its boxes before the screen clamp.
+    private void Pin(ToolWindow moved, Win32.RECT? target = null)
     {
         if (!L.IsShowing) return;
-        foreach (var w in windows.Where(w => w.Edge is "right" or "left" or "bottom" && w.IsVisible).ToList()) Pin(w, w.Rect);
+        Win32.GetWindowRect(L.Handle, out var home);
+        double k = Dpi(L.Handle) * Theme.Scale;
+        var size = L.ToolLayoutSize;
+        var others = windows.Where(w => w != moved && w.Edge is not null && w.IsVisible).ToList();
+        foreach (var w in others.Where(w => w.Edge != "free"))
+        {
+            var box = w.BeforeClamp;
+            string hang = box.Left > home.Right ? "right" : w.Edge == "bottom" && box.Top > home.Bottom ? "bottom" : "none";
+            w.Spot = ToolJoin.Pin(box, home, size, k, others.Where(o => o.Spot is not null)
+                .Select(o => (o.Spot!, o.BeforeClamp, o.BeforeClamp)), hang);
+            w.SetEdge("free");
+        }
+        moved.Spot = ToolJoin.Pin(target ?? moved.Rect, home, size, k, others.Where(o => o.Spot is not null)
+            .Select(o => (o.Spot!, o.Rect, o.BeforeClamp)), moved.Spot?.Hang);
+        moved.SetEdge("free");
     }
 
-    /// A floating tool at its kept place (on a screen that is still there), else near the middle of the screen.
-    private static void Float(ToolWindow w, ToolPlace? at)
+    /// Restore the live pixels as long as the title is on a screen. Keep the whole tool inside only when
+    /// Bloom chose the position (a new tool, a detachment or a missing screen).
+    private void Float(ToolWindow w, ToolPlace? at, bool restore = false)
     {
         new WindowInteropHelper(w).EnsureHandle();
-        w.Topmost = w.OnTop;
         double k = Dpi(w.Handle) * Theme.Scale;
-        int width = at is { W: > 0 } ? at.W : (int)(300 * k), height = at is { H: > 0 } ? at.H : (int)(360 * k);
+        int width = at is { W: > 0 } ? at.W : (int)(w.Opens.Width * k), height = at is { H: > 0 } ? at.H : (int)(w.Opens.Height * k);
         int x, y;
-        if (at is not null && OnScreen(at.X + width / 2, at.Y + 20))
+        bool offstage = ScreensForQa is null && OnMonitor.Offstage(at?.X ?? w.Left);
+        if (at is not null && (!restore || offstage || OnScreen(at.X + width / 2, at.Y + 20)))
         {
             x = at.X;
             y = at.Y;
+        }
+        else if (offstage)
+        {
+            x = (int)w.Left;
+            y = (int)w.Top;
         }
         else
         {
@@ -252,35 +331,69 @@ internal sealed class ToolDock
             var wa = WorkArea(p.X, p.Y);
             x = wa.Left + (wa.Right - wa.Left - width) * 3 / 4;
             y = wa.Top + (wa.Bottom - wa.Top - height) / 3;
+            restore = false;
+        }
+        if (!offstage)
+        {
+            var work = WorkArea(x + width / 2, y + 20);
+            int requested = height;
+            (x, y, width, height) = FloatingBounds(work, x, y, width, height, restore);
+            w.Cut((int)Math.Round((requested - height) / k));
         }
         w.PlaceAt(x, y, width, height);
         if (!w.IsVisible) w.Show();
     }
 
+    // A title under the taskbar is on the monitor but outside its work area.
+    internal static (int x, int y, int width, int height) FloatingBounds(Win32.RECT work, int x, int y, int width, int height, bool restore) =>
+        restore && Inside(work, x + width / 2, y + 20) ? (x, y, width, height) : OnMonitor.Within(work, x, y, width, height);
+
     /// The attached tools around the launcher: the ones put by hand at their offsets; the ones laid out along an edge
-    /// in a column on the right or left (the launcher's height shared) or a row underneath (its width shared), a side
+    /// in a column on the right or left (Shared: the launcher's height) or a row underneath (its width shared), a side
     /// with no room on the screen going to the other one.
-    public void Layout()
+    public void Layout() => Layout(null);
+
+    private void Layout((int w, int h)? size)
     {
+        if (windows.Count == 0 && Panel is null) return;
         if (!L.IsShowing || L.Handle == IntPtr.Zero)
         {
-            foreach (var w in windows.Where(w => w.Edge is not null && w.IsVisible)) w.Hide();
+            HideAll();
             return;
         }
         Win32.GetWindowRect(L.Handle, out var r);
         double dpi = Dpi(L.Handle), k = dpi * Theme.Scale;
-        int gap = (int)Math.Round(8 * dpi);
         var wa = WorkArea((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
-        foreach (var w in windows.Where(w => w.Edge == "free" && w.Spot is not null))
+        if (Out is { } panel)
         {
-            new WindowInteropHelper(w).EnsureHandle();
-            var s = w.Spot!;
-            w.PlaceAt(r.Left + (int)Math.Round(s.X * k), r.Top + (int)Math.Round(s.Y * k), (int)Math.Round(s.W * k), (int)Math.Round(s.H * k));
-            if (!w.IsVisible) w.Show();
+            HideAll(but: panel);
+            panel.Follow(r, wa, k);
+            if (!panel.IsVisible) panel.Show();
+            return;
+        }
+        if (Panel is { IsVisible: true } waiting) waiting.Hide();
+        int gap = ToolJoin.Spacing(k);
+        // Place neighbours first so an open panel can avoid them on the first layout after a restart too.
+        var free = windows.Where(w => w.Edge == "free" && w.Spot is not null)
+            .OrderBy(w => w.OpenHeight is not null).ToList();
+        if (free.Count > 0)
+        {
+            var basis = size ?? L.ToolLayoutSize;
+            var boxes = free.ConvertAll(w => ToolJoin.Project(w.Spot!, r, basis, k));
+            for (int i = 0; i < free.Count; i++)
+            {
+                var w = free[i];
+                new WindowInteropHelper(w).EnsureHandle();
+                var box = ToolJoin.Align(boxes[i], r, boxes, gap);
+                PlaceTool(w, box.Left, box.Top, box.Right - box.Left, box.Bottom - box.Top, wa);
+                if (!w.IsVisible) w.Show();
+            }
         }
         foreach (string edge in new[] { "right", "left", "bottom" })
         {
             var on = windows.Where(w => w.Edge == edge).ToList();
+            var heights = Shared(on, r.Bottom - r.Top - gap * (on.Count - 1), k);
+            int next = r.Top;
             for (int i = 0; i < on.Count; i++)
             {
                 var w = on[i];
@@ -296,47 +409,86 @@ internal sealed class ToolDock
                 else
                 {
                     width = (int)(300 * k);
-                    height = (r.Bottom - r.Top - gap * (on.Count - 1)) / on.Count;
-                    y = r.Top + i * (height + gap);
+                    height = heights[i];
+                    y = next;
+                    next += height + gap;
                     bool right = edge == "right" ? r.Right + gap + width <= wa.Right || r.Left - gap - width < wa.Left : r.Left - gap - width < wa.Left;
                     x = right ? r.Right + gap : r.Left - gap - width;
                 }
-                w.PlaceAt(x, y, width, height);
+                PlaceTool(w, x, y, width, height, wa);
                 if (!w.IsVisible) w.Show();
             }
         }
     }
 
-    /// The launcher was sized from `from` to `to` (dip at 100 %; by hand, or back to its default): a tool put beyond its
-    /// right or bottom edge moves with that edge, the others keep their place from its top-left; then all are laid out.
-    public void LauncherSized((int w, int h) from, (int w, int h) to)
+    /// `room` px of a column shared out: evenly, except that a tool which is no higher than so much (IWholeTool.High) leaves
+    /// what it does not take to the others.
+    private static int[] Shared(List<ToolWindow> on, int room, double k)
     {
-        foreach (var s in windows.Where(w => w.Edge == "free").Select(w => w.Spot).OfType<ToolPlace>())
+        var heights = new int[on.Count];
+        var rest = Enumerable.Range(0, on.Count).ToList();
+        foreach (var (i, most) in rest.Select(i => (i, most: (on[i].Tool as IWholeTool)?.High * k)).Where(t => t.most is not null).ToList())
         {
-            if (s.X >= from.w) s.X += to.w - from.w;
-            if (s.Y >= from.h) s.Y += to.h - from.h;
+            if (most >= room / rest.Count) continue;
+            room -= heights[i] = (int)most!;
+            rest.Remove(i);
         }
-        Layout();
+        foreach (int i in rest) heights[i] = room / rest.Count;
+        return heights;
     }
 
-    /// A tool was dropped after a drag or a resize: touching the open launcher, or a tool attached to it, it stays
-    /// attached right there; anywhere else it floats there.
-    public void Moved(ToolWindow w)
+    private void HideAll(Window? but = null)
     {
+        foreach (var w in Members.Where(w => w != but && w.IsVisible).ToList()) w.Hide();
+    }
+
+    /// Follow the edge chosen at drop, even past a corner. The first step starts at
+    /// the saved size, which may be larger than the launcher shown on this monitor.
+    public void LauncherSized((int w, int h) from, (int w, int h) to, (int w, int h)? saved = null)
+    {
+        var basis = saved ?? from;
+        foreach (var s in windows.Where(w => w.Edge == "free").Select(w => w.Spot).OfType<ToolPlace>())
+        {
+            if (s.Hang == "right") s.X += to.w - basis.w;
+            if (s.Hang == "bottom") s.Y += to.h - basis.h;
+        }
+        Layout(to);
+    }
+
+    /// A tool was dropped after a drag or a resize: at the snapped distance from the launcher or an attached tool, it stays
+    /// attached right there; anywhere else it floats there.
+    public void Moved(ToolWindow w, Win32.RECT start)
+    {
+        var t = w.Rect;
         bool attach = false;
         if (L.IsShowing)
         {
-            var t = w.Rect;
             Win32.GetWindowRect(L.Handle, out var lr);
-            int near = (int)(24 * Dpi(L.Handle));
-            bool Near(Win32.RECT o) => t.Left < o.Right + near && t.Right > o.Left - near && t.Top < o.Bottom + near && t.Bottom > o.Top - near;
-            attach = Near(lr) || windows.Exists(o => o != w && o.Edge is not null && o.IsVisible && Near(o.Rect));
+            int gap = ToolJoin.Spacing(Dpi(L.Handle) * Theme.Scale);
+            attach = ToolJoin.Joined(t, lr, gap) || windows.Exists(o => o != w && o.Edge is not null && o.IsVisible && ToolJoin.Joined(t, o.Rect, gap));
+        }
+        // The clip belongs to the screen where the drag began, not the one under the drop.
+        int? keep = null;
+        if (w.Spot is { } old && w.OpenHeight is not null)
+        {
+            int high = start.Bottom - start.Top;
+            if (attach && high == t.Bottom - t.Top) keep = old.H;
+            else
+            {
+                var work = WorkArea((start.Left + start.Right) / 2, start.Top + 20);
+                if (start.Top == work.Top && start.Bottom == work.Bottom)
+                {
+                    // Project both edges: their separate rounding is not a cut.
+                    double k = Dpi(L.Handle) * Theme.Scale;
+                    var projected = ToolJoin.Project(old, default, default, k);
+                    if (projected.Bottom - projected.Top > high) w.Cut(old.H - (int)Math.Round(high / k));
+                }
+            }
         }
         if (attach)
         {
-            Freeze();
-            w.Topmost = true;
-            Pin(w, w.Rect);
+            Pin(w);
+            if (keep is { } full) w.Spot!.H = full;
             Layout();
         }
         else if (w.Edge is not null)
@@ -347,10 +499,10 @@ internal sealed class ToolDock
     }
 
     /// The launcher and the other tools showing, the edges a tool pulls to.
-    private List<Win32.RECT> Others(ToolWindow w)
+    private List<Win32.RECT> Others(ToolWindow w, bool includeLauncher = true)
     {
         var others = windows.Where(o => o != w && o.IsVisible).Select(o => o.Rect).ToList();
-        if (L.IsShowing)
+        if (includeLauncher && L.IsShowing)
         {
             Win32.GetWindowRect(L.Handle, out var lr);
             others.Add(lr);
@@ -359,11 +511,12 @@ internal sealed class ToolDock
     }
 
     /// While a tool is dragged: its edges pull (within 14 px) to the edges near it — beside another tool or the
-    /// launcher with Bloom's 8 px gap, lined up with them, or against the screen's work area. True: `r` moved.
+    /// launcher, lined up with them, or against the screen's work area. The moving window previews the drop.
     public bool Magnet(ToolWindow w, ref Win32.RECT r)
     {
         double dpi = Dpi(w.Handle);
-        int pull = (int)(14 * dpi), gap = (int)Math.Round(8 * dpi), near = pull * 3;
+        int pull = (int)(14 * dpi), near = pull * 3;
+        int gap = ToolJoin.Spacing((L.IsShowing ? Dpi(L.Handle) : dpi) * Theme.Scale);
         var others = Others(w);
         int bestX = pull + 1, bestY = pull + 1;
         void X(int edge, int to)
@@ -417,7 +570,8 @@ internal sealed class ToolDock
     public bool MagnetEdges(ToolWindow w, int side, ref Win32.RECT r)
     {
         double dpi = Dpi(w.Handle);
-        int pull = (int)(14 * dpi), gap = (int)Math.Round(8 * dpi), near = pull * 3;
+        int pull = (int)(14 * dpi), near = pull * 3;
+        int gap = ToolJoin.Spacing((L.IsShowing ? Dpi(L.Handle) : dpi) * Theme.Scale);
         int minW = (int)(w.MinWidth * dpi), minH = (int)(w.MinHeight * dpi);
         var rr = r;
         var others = Others(w);
@@ -462,14 +616,19 @@ internal sealed class ToolDock
 
     // ── the group with the launcher ─────────────────────────────────────────────────────────────
 
-    /// The window is one of the attached tools.
-    public bool Owns(IntPtr hwnd) => hwnd != IntPtr.Zero && windows.Exists(w => w.Edge is not null && w.Handle == hwnd);
+    /// The window is one of the attached tools, or 홈 편집's panel.
+    private bool Owns(IntPtr hwnd) => hwnd != IntPtr.Zero && Members.Any(w => HandleOf(w) == hwnd);
+
+    public bool HasFocus(IntPtr hwnd) => hwnd != IntPtr.Zero && (hwnd == L.Handle || Owns(hwnd) ||
+        windows.Exists(w => w.Handle == hwnd && w.HoldsLauncher));
 
     /// The attached tools come back with the launcher, cloaked like it: the launcher uncloaks the returned windows with
     /// its own, once their new frame is drawn.
     public List<IntPtr> LauncherShown()
     {
-        var cloaked = windows.Where(w => w.Edge is not null && !w.IsVisible).Select(w => new WindowInteropHelper(w).EnsureHandle()).ToList();
+        if (windows.Count == 0 && Panel is null) return [];
+        var coming = Out is { } panel ? [panel] : windows.Where(w => w.Edge is not null).ToList<Window>();
+        var cloaked = coming.Where(w => !w.IsVisible).Select(w => new WindowInteropHelper(w).EnsureHandle()).ToList();
         foreach (var h in cloaked) Glass.Cloak(h, true);
         Layout();
         return cloaked;
@@ -484,37 +643,46 @@ internal sealed class ToolDock
 
     public void LauncherHidden()
     {
-        foreach (var w in windows.Where(w => w.Edge is not null)) w.Hide();
+        foreach (var w in Members.ToList()) w.Hide();
     }
 
     /// The group in front (one of it has the focus).
     public void SetTopmost(bool on)
     {
-        foreach (var w in windows.Where(w => w.Edge is not null)) w.Topmost = on;
+        foreach (var w in Members) w.Topmost = on;
     }
 
     /// Working in an attached tool keeps the group in front (the launcher stays open while the focus is in the group;
     /// its pin is left as the user set it).
     public void Activated(ToolWindow w)
     {
-        if (w.Edge is null) return;
+        if (w.Edge is not null) Entered();
+    }
+
+    /// The keyboard is in a member beside the launcher.
+    public void Entered()
+    {
         L.Topmost = true;
         SetTopmost(true);
         FocusMoved();
     }
 
-    /// An attached tool lost the focus: to the launcher or another attached tool, nothing; elsewhere, the group lets go.
-    public void Deactivated(ToolWindow w)
+    /// A member that leaves the keyboard where it is was pressed: out of another app it comes to the launcher, as Windows
+    /// would leave it with no window at all.
+    public void Pressed()
     {
-        if (w.Edge is null) return;
-        FocusMoved();
-        L.Dispatcher.BeginInvoke(() =>
-        {
-            IntPtr fg = Win32.GetForegroundWindow();
-            if (fg == L.Handle || Owns(fg)) return;
-            L.GroupLeft();
-        }, DispatcherPriority.Input);
+        IntPtr fg = Win32.GetForegroundWindow();
+        if (fg != L.Handle && !Owns(fg)) Unattended.Activate(L);
     }
+
+    /// A detached tool is outside the group even when it already has the keyboard.
+    public void Pressed(ToolWindow w)
+    {
+        if (w.Edge is null && L.IsShowing) L.GroupLeft();
+    }
+
+    /// Even a detached tool can have the focus with the launcher still up, just after detaching or dragging.
+    public void Left() => L.CheckGroupFocus();
 
     // The launcher and its attached tools look active together. Windows draws a glass window's acrylic only while its
     // frame looks active, so a tool beside the focused launcher showed flat, and the launcher beside a focused tool. A
@@ -527,7 +695,7 @@ internal sealed class ToolDock
     public IntPtr? KeepLook(IntPtr hwnd, int msg, IntPtr wParam)
     {
         if (msg != Win32.WM_NCACTIVATE || wParam != IntPtr.Zero || lettingGo || !(hwnd == L.Handle || Owns(hwnd))) return null;
-        if (!windows.Exists(w => w.Edge is not null && w.IsVisible)) return null; // the launcher alone: as any window
+        if (!Members.Any(w => w.IsVisible)) return null; // the launcher alone: as any window
         return Win32.DefWindowProc(hwnd, (uint)msg, new IntPtr(1), new IntPtr(-1));
     }
 
@@ -536,7 +704,7 @@ internal sealed class ToolDock
     {
         IntPtr fg = Win32.GetForegroundWindow();
         bool active = L.IsShowing && (fg == L.Handle || Owns(fg));
-        var others = windows.Where(w => w.Edge is not null).Select(w => w.Handle).Append(L.Handle).Where(h => h != IntPtr.Zero && h != fg).ToList();
+        var others = Members.Select(HandleOf).Append(L.Handle).Where(h => h != IntPtr.Zero && h != fg).ToList();
         lettingGo = !active;
         try
         {
@@ -562,9 +730,21 @@ internal sealed class ToolDock
     {
         Settings.Current.Tools = windows.Select(w =>
         {
-            var r = w.Handle != IntPtr.Zero ? w.Rect : default;
-            var s = w.Edge == "free" ? w.Spot : null; // attached where it was put: its offset from the launcher
-            return new ToolPlace { Key = w.Tool.Key, Edge = w.Edge, X = s?.X ?? r.Left, Y = s?.Y ?? r.Top, W = s?.W ?? r.Right - r.Left, H = s?.H ?? r.Bottom - r.Top, OnTop = w.OnTop, Note = w.Tool.State };
+            var s = w.Edge == "free" ? w.Spot : null;
+            var r = w.Edge is null && w.Handle != IntPtr.Zero ? w.Rect : w.BeforeClamp;
+            return new ToolPlace
+            {
+                Key = w.Tool.Key,
+                Edge = w.Edge,
+                Hang = s?.Hang,
+                OnTop = w.OnTop,
+                Note = w.Tool.State,
+                X = s?.X ?? r.Left,
+                Y = s?.Y ?? r.Top,
+                W = s?.W ?? r.Right - r.Left,
+                H = s?.H ?? r.Bottom - r.Top,
+                Grown = w.Grown,
+            };
         }).ToList();
         Settings.Save();
     }
@@ -572,14 +752,39 @@ internal sealed class ToolDock
     /// At start: the tools left open come back (floating ones now, attached ones with the launcher).
     public void Restore()
     {
-        foreach (var p in Settings.Current.Tools.Where(p => Kinds.Any(k => k.key == p.Key)).GroupBy(p => p.Key).Select(g => g.First()).ToList())
+        var settings = Settings.Current;
+        var places = settings.Tools.Where(p => Kinds.Any(k => k.key == p.Key)).GroupBy(p => p.Key).Select(g => g.First()).ToList();
+        bool repaired = places.Exists(p => p.Edge == "free" && p.Hang is null) &&
+            ToolJoin.Restore(places, settings.Width, settings.Height, Theme.Scale, L.ShownToolLayoutSize());
+        foreach (var p in places)
         {
             bool spot = p.Edge == "free" && p.W > 0 && p.H > 0;
             var w = new ToolWindow(this, Make(p.Key, p.Note), p.Edge == "free" && !spot ? "right" : p.Edge, p.OnTop);
-            if (spot) w.Spot = new ToolPlace { X = p.X, Y = p.Y, W = p.W, H = p.H };
+            if (p.Grown is null)
+            {
+                p.Grown = OldGrowth(w, p);
+                repaired = true;
+            }
+            w.Grown = w.OpenHeight is not null && (spot || p.Edge is null) ? Math.Max(0, p.Grown.Value) : 0;
+            if (spot) w.Spot = new ToolPlace { Hang = p.Hang, X = p.X, Y = p.Y, W = p.W, H = p.H };
             windows.Add(w);
-            if (p.Edge is null) Float(w, p);
+            if (p.Edge is null) Float(w, p, restore: true);
         }
+        if (repaired) Settings.Save();
+    }
+
+    // Old records contain only the open height. Attached heights are already in dip;
+    // floating rectangles use pixels on the monitor that held the saved window.
+    private static int OldGrowth(ToolWindow w, ToolPlace p)
+    {
+        if (w.OpenHeight is not { } open || w.Edge is not (null or "free")) return 0;
+        double k = 1;
+        if (w.Edge is null)
+        {
+            var box = new Win32.RECT { Left = p.X, Top = p.Y, Right = p.X + p.W, Bottom = p.Y + p.H };
+            k = (OnMonitor.Area(Win32.MonitorFromRect(ref box, Win32.MONITOR_DEFAULTTONEAREST))?.Dpi ?? 1) * Theme.Scale;
+        }
+        return Math.Abs(p.H - Math.Round(open * k)) <= 1 ? Math.Max(0, (int)Math.Round(open - w.Opens.Height)) : 0;
     }
 
     // ── screens ─────────────────────────────────────────────────────────────────────────────────
@@ -587,12 +792,34 @@ internal sealed class ToolDock
     /// A window's screen scale (1 = 96 dpi).
     public static double Dpi(IntPtr hwnd) => hwnd != IntPtr.Zero && Win32.GetDpiForWindow(hwnd) is > 0 and var d ? d / 96.0 : 1;
 
-    private static Win32.RECT WorkArea(int x, int y)
+    private Win32.RECT WorkArea(int x, int y)
     {
+        if (ScreensForQa is { } screens)
+            return screens.FirstOrDefault(s => Inside(s, x, y), screens[0]);
         var mon = Win32.MonitorFromPoint(new Win32.POINT { X = x, Y = y }, Win32.MONITOR_DEFAULTTONEAREST);
         var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
         return Win32.GetMonitorInfo(mon, ref info) ? info.rcWork : new Win32.RECT { Right = 1920, Bottom = 1080 };
     }
 
-    private static bool OnScreen(int x, int y) => Win32.MonitorFromPoint(new Win32.POINT { X = x, Y = y }, 0 /* MONITOR_DEFAULTTONULL */) != IntPtr.Zero;
+    private static bool Inside(Win32.RECT r, int x, int y) => x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom;
+
+    private bool OnScreen(int x, int y) => ScreensForQa is { } screens ? screens.Any(s => Inside(s, x, y))
+        : Win32.MonitorFromPoint(new Win32.POINT { X = x, Y = y }, 0 /* MONITOR_DEFAULTTONULL */) != IntPtr.Zero;
+
+    /// A monitor may be gone, or neither side of the launcher may have room. Move just this showing,
+    /// not the offset it remembers. A tool on a neighbouring monitor stays on that monitor.
+    private void PlaceTool(ToolWindow tool, int x, int y, int width, int height, Win32.RECT? launcherWork = null)
+    {
+        tool.BeforeClamp = new Win32.RECT { Left = x, Top = y, Right = x + width, Bottom = y + height };
+        if (ScreensForQa is not null || !OnMonitor.Offstage(x))
+        {
+            int middle = x + width / 2, title = y + 20;
+            var work = launcherWork is { } own && Inside(own, middle, title) ? own : WorkArea(middle, title);
+            var fit = OnMonitor.Within(work, x, y, width, height);
+            if (!Inside(work, middle, title)) (x, y) = (fit.x, fit.y);
+            if (tool.OpenHeight is not null && !Covers(tool, x, y, width, height, fit.y, fit.height))
+                (y, height) = (fit.y, fit.height);
+        }
+        tool.PlaceAt(x, y, width, height);
+    }
 }

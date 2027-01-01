@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
@@ -25,12 +24,13 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
     private const double ZoomDriftLow = 0.8, ZoomDriftHigh = 1.25;
 
     /// The world distance between grid dots at 100%.
-    private const double GridStep = 24;
+    private const double GridStep = 20;
 
     /// A peer's cursor not moved for this long is no longer shown.
     private const long CursorStaleMs = 15_000;
 
-    private const double FocusMs = 280;
+    /// A resize handle's side and corners.
+    private const double HandleSide = 8, HandleRound = 2;
 
     private readonly BoardUiState state;
     private readonly IBoardCardPainter cardPainter;
@@ -61,9 +61,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
     private string? dropTargetCardId;
     private bool disposed;
 
-    private Stopwatch? focusClock;
-    private Point focusFromCenter, focusToCenter;
-    private double focusFromZoom, focusToZoom;
+    private readonly BoardTravel travel;
 
     public WpfBoardSurface(BoardUiState state, IBoardCardPainter cardPainter, IBoardMarkupPainter markupPainter, BoardLodCache lodCache)
     {
@@ -72,6 +70,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         ArgumentNullException.ThrowIfNull(markupPainter);
         ArgumentNullException.ThrowIfNull(lodCache);
         this.state = state;
+        travel = new BoardTravel(this, Viewport, state.NotifyViewportChanged);
         this.cardPainter = cardPainter;
         this.markupPainter = markupPainter;
         this.lodCache = lodCache;
@@ -103,6 +102,9 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
 
     public BoardViewport Viewport => state.Viewport;
 
+    /// The board's pictures, as what floats over the board shows them.
+    public IBoardImageProvider Pictures => lodCache;
+
     /// The LOD cache goes with the surface (Dispose) when set; otherwise whoever made it keeps it.
     public bool OwnsLodCache { get; init; }
 
@@ -123,23 +125,10 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         QueueRender();
     }
 
-    public void FitToContent()
-    {
-        StopFocusAnimation();
-        if (RenderSize.Width <= 1 || RenderSize.Height <= 1)
-        {
-            fitPending = true;
-            return;
-        }
-        fitPending = false;
-        Viewport.FitRect(BoardUiState.ComputeContentBounds(state.Doc), RenderSize);
-        state.NotifyViewportChanged();
-    }
-
     /// The zoom set to `zoom` around the middle of the view (1: 100%).
     public void ZoomTo(double zoom)
     {
-        StopFocusAnimation();
+        travel.Stop();
         Viewport.ZoomAt(new Point(RenderSize.Width * 0.5, RenderSize.Height * 0.5), zoom);
         state.NotifyViewportChanged();
     }
@@ -189,7 +178,9 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         SizeChanged -= OnSizeChanged;
         settleTimer.Stop();
         settleTimer.Tick -= OnSettle;
-        StopFocusAnimation();
+        travel.Stop();
+        foreach (var fade in fades.Values) fade.Track.Stop();
+        fades.Clear();
         DisposeInput();
         CloseContextMenu();
         DisposeUiLayer();
@@ -241,18 +232,6 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
     }
 
     private void OnUiModeChanged() => Invalidate();
-
-    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        groundDirty = true;
-        if (fitPending) FitToContent();
-        else if (focusPending is { } pending)
-        {
-            focusPending = null;
-            AnimateTo(pending);
-        }
-        Invalidate();
-    }
 
     private void OnSettle(object? sender, EventArgs e)
     {
@@ -365,7 +344,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         double s = GridStep * vp.Zoom;
         while (s < 14) s *= 2;
         while (s > 56) s /= 2;
-        double r = Math.Clamp(s * 0.05, 0.9, 1.5);
+        double r = Math.Clamp(s * 0.0435, 0.8, 1.25);
         var cell = new DrawingGroup();
         cell.Children.Add(new GeometryDrawing(ink.Clear, null, new RectangleGeometry(new Rect(0, 0, s, s))));
         cell.Children.Add(new GeometryDrawing(ink.Dot, null, new EllipseGeometry(new Point(s * 0.5, s * 0.5), r, r)));
@@ -386,7 +365,8 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
 
     private static double Mod(double value, double m) => ((value % m) + m) % m;
 
-    /// Frames, cards (by Z), links and markup that fall in the visible part plus a margin, each layer in board coordinates.
+    /// Frames, cards (by Z), links and markup that fall in the visible part plus a margin, each layer in board
+    /// coordinates.
     private void RenderScene()
     {
         sceneDirty = false;
@@ -425,8 +405,13 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
             foreach (var item in liveItems)
             {
                 if (IsInDrag(item.Id) || !cull.IntersectsWith(ItemCullBounds(item))) continue;
-                DrawCardSafe(dc, item, doc, state.BoardDir, lodCache, zoom, state.SelectedItemIds.Contains(item.Id), item.Id == hoveredItemId, item.Id == dropTargetCardId);
+                if (fades.Count > 0 && fades.TryGetValue(item.Id, out var fade) && fade.Gone is null)
+                    DrawFading(dc, fade, item, zoom);
+                else DrawCardSafe(dc, item, doc, state.BoardDir, lodCache, zoom, state.SelectedItemIds.Contains(item.Id), item.Id == hoveredItemId, item.Id == dropTargetCardId);
             }
+            foreach (var fade in fades.Values)
+                if (fade.Gone is { } gone && !liveById.ContainsKey(gone.Id) && cull.IntersectsWith(ItemCullBounds(gone)))
+                    DrawFading(dc, fade, gone, zoom);
         }
 
         using (var dc = linkLayer.RenderOpen())
@@ -451,7 +436,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
 
         using (var dc = markupLayer.RenderOpen())
         {
-            if (state.ShowMarkup) DrawMarkup(dc, doc, state.BoardDir, cull, lodCache, live: true);
+            if (state.ShowMarkup) DrawMarkup(dc, doc, state.BoardDir, cull, lodCache, colors, live: true);
         }
     }
 
@@ -465,7 +450,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
 
     /// Strokes, stamps and pin comments inside `cull`. Live (the view, not an export): what moves with the dragged cards
     /// (and what the eraser has taken) is left to the overlay, and the selected comment is drawn selected.
-    private void DrawMarkup(DrawingContext dc, BoardDoc doc, string boardDir, Rect cull, IBoardImageProvider images, bool live)
+    private void DrawMarkup(DrawingContext dc, BoardDoc doc, string boardDir, Rect cull, IBoardImageProvider images, BoardCanvasColors paint, bool live)
     {
         foreach (var stroke in doc.Strokes)
         {
@@ -473,7 +458,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
             if (stroke.AttachedToItemId is null && !cull.IntersectsWith(StrokeBounds(stroke))) continue;
             try
             {
-                markupPainter.DrawStroke(dc, stroke, doc, colors);
+                markupPainter.DrawStroke(dc, stroke, doc, paint);
             }
             catch (Exception e)
             {
@@ -486,7 +471,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
             if (!cull.IntersectsWith(StampBounds(stamp))) continue;
             try
             {
-                markupPainter.DrawStamp(dc, stamp, doc, boardDir, images, colors, redraw);
+                markupPainter.DrawStamp(dc, stamp, doc, boardDir, images, paint, redraw);
             }
             catch (Exception e)
             {
@@ -499,7 +484,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
             if (!cull.IntersectsWith(CommentBounds(comment))) continue;
             try
             {
-                markupPainter.DrawPinComment(dc, comment, doc, live && comment.Id == state.SelectedCommentId, colors);
+                markupPainter.DrawPinComment(dc, comment, doc, live && comment.Id == state.SelectedCommentId, paint);
             }
             catch (Exception e)
             {
@@ -620,7 +605,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         {
             Rect screen = Viewport.WorldToScreen(ghost is { } g && g.Id == item.Id ? ItemBounds(g) : ItemBounds(item));
             foreach (var handle in HandleRects(screen))
-                dc.DrawRoundedRectangle(ink.HandleFill, ink.HandlePen, handle, 2, 2);
+                dc.DrawRoundedRectangle(ink.HandleFill, ink.HandlePen, handle, HandleRound, HandleRound);
         }
         if (selectedMarkup is { } mark && MarkupBounds(mark) is { } bounds)
         {
@@ -688,7 +673,7 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
             arrow.Freeze();
             dc.DrawGeometry(fill, ink.CursorOutline, arrow);
             if (string.IsNullOrWhiteSpace(cursor.Nick)) continue;
-            var text = Label(cursor.Nick, 11.5, ink.PeerText, dip);
+            var text = Label(cursor.Nick, 12, ink.PeerText, dip);
             var pill = new Rect(p.X + 12, p.Y + 16, text.Width + 14, text.Height + 6);
             dc.DrawRoundedRectangle(fill, null, pill, pill.Height / 2, pill.Height / 2);
             dc.DrawText(text, new Point(pill.X + 7, pill.Y + 3));
@@ -701,15 +686,30 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         if (dropHint is not null) DrawHintPill(dc, dropHint, dropHintScreen);
     }
 
-    /// An accent pill with `hint` just below and right of the pointer at `at` (screen), kept inside the board.
+    internal FrameworkElement? HintObstacle { get; set; }
+
+    /// Keep the hint near the pointer, inside the board and clear of the floating editor.
     private void DrawHintPill(DrawingContext dc, string hint, Point at)
     {
+        const double gap = 8;
         double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var text = Label(hint, 12.5, ink.PillText, dip, FontWeights.SemiBold);
+        var text = Label(hint, TextSize.Aside, ink.PeerText, dip, FontWeights.SemiBold);
         double w = text.Width + 22, h = text.Height + 10;
-        double x = Math.Min(at.X + 16, RenderSize.Width - w - 8);
-        double y = Math.Min(at.Y + 20, RenderSize.Height - h - 8);
-        var pill = new Rect(Math.Max(8, x), Math.Max(8, y), w, h);
+        double x = Math.Min(at.X + 16, RenderSize.Width - w - gap);
+        double y = Math.Min(at.Y + 20, RenderSize.Height - h - gap);
+        var pill = new Rect(Math.Max(gap, x), Math.Max(gap, y), w, h);
+        if (HintObstacle is { IsVisible: true } editor)
+        {
+            var panel = editor.TransformToVisual(this).TransformBounds(new Rect(editor.RenderSize));
+            panel.Inflate(gap, gap);
+            if (panel.IntersectsWith(pill))
+            {
+                if (panel.Left - w >= gap) pill.X = Math.Max(gap, Math.Min(at.X - gap, panel.Left) - w);
+                else if (panel.Right + w <= RenderSize.Width - gap) pill.X = panel.Right;
+                else if (panel.Top - h >= gap) pill.Y = panel.Top - h;
+                else if (panel.Bottom + h <= RenderSize.Height - gap) pill.Y = panel.Bottom;
+            }
+        }
         dc.DrawRoundedRectangle(ink.PillFill, ink.PillEdge, pill, h / 2, h / 2);
         dc.DrawText(text, new Point(pill.X + 11, pill.Y + 5));
     }
@@ -727,41 +727,10 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
         }
         const double pad = 96;
         double fit = Math.Min((RenderSize.Width - (pad * 2)) / Math.Max(1, world.Width), (RenderSize.Height - (pad * 2)) / Math.Max(1, world.Height));
-        focusFromZoom = Viewport.Zoom;
-        focusToZoom = Math.Clamp(fit, 0.25, 1.5);
-        focusFromCenter = ScreenToWorld(new Point(RenderSize.Width * 0.5, RenderSize.Height * 0.5));
-        focusToCenter = new Point(world.X + (world.Width * 0.5), world.Y + (world.Height * 0.5));
-        bool running = focusClock is not null;
-        focusClock = Stopwatch.StartNew();
-        if (!running) CompositionTarget.Rendering += OnFocusFrame;
-    }
-
-    /// One step of the move to a focused card: the centre slides and the zoom eases (in log space), ease-out cubic.
-    private void OnFocusFrame(object? sender, EventArgs e)
-    {
-        if (focusClock is null || disposed)
-        {
-            StopFocusAnimation();
-            return;
-        }
-        double t = Math.Min(1, focusClock.Elapsed.TotalMilliseconds / FocusMs);
-        double k = 1 - Math.Pow(1 - t, 3);
-        double zoom = Math.Exp(Math.Log(focusFromZoom) + ((Math.Log(focusToZoom) - Math.Log(focusFromZoom)) * k));
-        var center = new Point(
-            focusFromCenter.X + ((focusToCenter.X - focusFromCenter.X) * k),
-            focusFromCenter.Y + ((focusToCenter.Y - focusFromCenter.Y) * k));
-        Viewport.SetZoom(zoom);
-        Viewport.PanX = (RenderSize.Width * 0.5) - (center.X * Viewport.Zoom);
-        Viewport.PanY = (RenderSize.Height * 0.5) - (center.Y * Viewport.Zoom);
-        state.NotifyViewportChanged();
-        if (t >= 1) StopFocusAnimation();
-    }
-
-    private void StopFocusAnimation()
-    {
-        if (focusClock is null) return;
-        focusClock = null;
-        CompositionTarget.Rendering -= OnFocusFrame;
+        double zoom = Math.Clamp(fit, 0.25, 1.5);
+        double x = RenderSize.Width / 2 - (world.X + world.Width / 2) * zoom;
+        double y = RenderSize.Height / 2 - (world.Y + world.Height / 2) * zoom;
+        travel.To(x, y, zoom, Motion.ByPointer);
     }
 
     internal static Rect ItemBounds(BoardItem item) => new(item.X, item.Y, Math.Max(1, item.W), Math.Max(1, item.H));
@@ -875,10 +844,8 @@ internal sealed partial class WpfBoardSurface : FrameworkElement, IBoardSurface,
 
         public SolidColorBrush PeerText { get; } = Frozen(c.PeerBadgeText);
 
-        public SolidColorBrush PillFill { get; } = Frozen(c.Accent);
+        public SolidColorBrush PillFill { get; } = Frozen(c.PeerBadgeBg);
 
         public Pen PillEdge { get; } = FrozenPen(WithAlpha(c.Ground, 0x66), 1);
-
-        public SolidColorBrush PillText { get; } = Frozen(Color.FromRgb(0xFA, 0xFA, 0xFB));
     }
 }

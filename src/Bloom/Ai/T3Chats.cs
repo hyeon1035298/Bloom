@@ -230,6 +230,7 @@ internal sealed partial class T3Chats
     /// The chat of a listed thread (the same one each time it is opened).
     public ChatThread Chat(T3Row row)
     {
+        said.Remove(row.Id); // the chat follows it from here on and has the newer words
         if (!chats.TryGetValue(row.Id, out var t))
         {
             t = new ChatThread { Id = "t3:" + row.Id, T3 = new T3Ref { ThreadId = row.Id, ProjectId = row.ProjectId } };
@@ -238,6 +239,9 @@ internal sealed partial class T3Chats
         Mark(t, row);
         return t;
     }
+
+    /// The chat of a thread opened before; null when it was not.
+    internal ChatThread? Opened(string id) => chats.GetValueOrDefault(id);
 
     /// A new T3 chat, not made in T3 until its first message: in the project last used (or scratch), on the model that
     /// project starts with, else the one last picked, else that of the newest thread.
@@ -440,7 +444,7 @@ internal sealed partial class T3Chats
             failures++;
             if (opening && t.Messages.Count == 0)
             {
-                t.Messages.Add(new ChatMessage { Role = "assistant", Error = true, Text = got.Why == "t3-off" ? Tr("T3에 연결할 수 없습니다. T3 Code가 켜져 있는지, 설정 > AI에서 'T3 Code 연결'이 켜져 있는지 확인하세요.", "Could not reach T3. Make sure T3 Code is running and 'T3 Code connection' is turned on in Settings > AI.") : Tr("스레드를 읽지 못했습니다. 잠시 후 다시 시도하세요.", "Could not load the thread. Please try again shortly.") });
+                t.Messages.Add(new ChatMessage { Role = "assistant", Error = true, Text = got.Why == "t3-off" ? Tr("T3에 연결할 수 없습니다. T3 Code가 실행 중인지, 설정 > AI 채팅에서 'T3 Code 연결'이 켜져 있는지 확인하세요.", "Could not reach T3. Make sure T3 Code is running and 'T3 Code Connection' is turned on in Settings > AI Chat.") : Tr("스레드를 읽지 못했습니다. 잠시 후 다시 시도하세요.", "Could not load the thread. Please try again shortly.") });
                 updated(t);
             }
             Next(false);
@@ -470,8 +474,10 @@ internal sealed partial class T3Chats
                 if (shows) ListChanged?.Invoke();
             }
         }
-        // more written than one page holds: on from the page's end; else from what T3 hasn't finished
-        after[id] = page.More && page.Next is { } next ? next : opening && t.T3!.Active ? mirror.AfterOpen() : mirror.After();
+        // more written than one page holds: on from the page's end; else from what T3 hasn't finished. A thread just opened
+        // was read for its messages alone: its last turn is read again for what was run and changed, at once when it is idle
+        after[id] = page.More && page.Next is { } next ? next : opening ? mirror.AfterOpen() : mirror.After();
+        bool turn = opening && !page.More && !t.T3!.Active && mirror.Count > 0;
         T3Question? question = null;
         bool approval = false;
         if (t.T3!.Pending > 0)
@@ -487,7 +493,7 @@ internal sealed partial class T3Chats
             return;
         }
         Render(t, question, approval);
-        Next(page.More);
+        Next(page.More || turn);
     }
 
     /// After a read: the next at once when more is written than a page held, or a read found the lane busy meanwhile;
@@ -557,7 +563,7 @@ internal sealed partial class T3Chats
         if (Barred(t)) return;
         if (r.ThreadId is null)
         {
-            _ = Launch(t, text);
+            _ = OnItsWay(t, Launch(t, text));
             return;
         }
         _ = SendTo(t, r.ThreadId, text);
@@ -623,17 +629,17 @@ internal sealed partial class T3Chats
         if (ReferenceEquals(t, followed)) _ = Tick();
     }
 
-    /// The orange box's answers (by each question's text) to the question the thread waits on.
-    public async Task Answer(ChatThread t, T3Question question, IReadOnlyDictionary<string, string> given)
+    /// The orange box's answers (by each question's text) to the question the thread waits on: whether T3 took them.
+    public async Task<bool> Answer(ChatThread t, T3Question question, IReadOnlyDictionary<string, string> given)
     {
-        if (shutdown || t.T3?.ThreadId is not { } id || Barred(t)) return;
+        if (shutdown || t.T3?.ThreadId is not { } id || Barred(t)) return false;
         if (t.Messages.LastOrDefault()?.Question?.RequestId != question.RequestId)
         {
             Noted?.Invoke(t, Notices.SentNote(new T3Agent.Sent(false, "no-question")));
-            return;
+            return false;
         }
         var sent = await Link.Answer(id, given, question.RequestId, life.Token);
-        if (shutdown) return;
+        if (shutdown) return sent.Ok;
         Noted?.Invoke(t, Notices.SentNote(sent));
         if (sent.Ok && t.Messages.LastOrDefault()?.Question?.RequestId == question.RequestId)
         {
@@ -642,6 +648,7 @@ internal sealed partial class T3Chats
             Render(t, null, false);
         }
         if (ReferenceEquals(t, followed)) _ = Tick();
+        return sent.Ok;
     }
 
     /// An Antigravity thread, or a new one on an Antigravity model: view-only, so the window says so and nothing goes to

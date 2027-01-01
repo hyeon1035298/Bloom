@@ -34,7 +34,7 @@ internal static partial class Captures
 
         var sw = new SettingsWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false };
         sw.Show();
-        foreach (var page in new[] { "general", "launcher", "features", "shortcuts", "ai", "accounts", "mcp", "notices", "tools", "addons", "data", "about" })
+        foreach (var page in new[] { "general", "theme", "motion", "launcher", "features", "shortcuts", "ai", "accounts", "mcp", "notices", "tools", "addons", "data", "about" })
         {
             sw.Page(page);
             await Task.Delay(350);
@@ -70,8 +70,7 @@ internal static partial class Captures
     }
 
     /// A real question window of Bloom's (설정 > 데이터 > Bloom 삭제), unshown: the sets that picture a dialog use this one.
-    private static Window UninstallQuestion() => ConfirmWindow.ForQa(Tr("Bloom 삭제", "Uninstall Bloom"), Tr("이 PC에서 Bloom과 시작 메뉴 바로 가기를 삭제하고 Windows 시작 시 자동 실행을 해제합니다.", "Uninstall Bloom and its Start menu shortcut from this PC, and disable launch at Windows startup."),
-        (Tr("데이터 유지", "Keep Data"), MessageBoxResult.No), (Tr("데이터 삭제", "Delete Data"), MessageBoxResult.Yes), (Tr("취소", "Cancel"), MessageBoxResult.Cancel));
+    private static Window UninstallQuestion() => ConfirmWindow.SavedData(null);
 
     /// A short made-up conversation (never sent) for the sets that show a chat.
     private static ChatThread LogThread(string id)

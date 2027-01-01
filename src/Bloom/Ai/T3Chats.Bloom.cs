@@ -114,7 +114,7 @@ internal sealed partial class T3Chats
         return (picked ?? project?.Id, project);
     }
 
-    public static bool IsDraft(ChatThread chat) => chat.Messages.Count == 0 && (chat.T3 is { ThreadId: null } ||
+    public static bool IsDraft(ChatThread chat) => chat.MessageCount == 0 && (chat.T3 is { ThreadId: null } ||
         chat.T3 is null && AiModels.IsT3(chat.Model) && chat.SessionId is null);
 
     /// A previous thread must never be labelled with the project chosen for a different draft.

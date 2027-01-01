@@ -40,7 +40,7 @@ internal static class FramesExport
             string rel = Path.Combine(LabStore.OutputsDir, name);
             string kept = Path.Combine(session.Folder, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
-            if (!string.Equals(Path.GetFullPath(target), Path.GetFullPath(kept), StringComparison.OrdinalIgnoreCase)) File.Copy(target, kept, true);
+            if (!string.Equals(Path.GetFullPath(target), Path.GetFullPath(kept), StringComparison.OrdinalIgnoreCase)) AtomicFile.Copy(target, kept);
             return new LabResult(name, rel, 1, s.Describe());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

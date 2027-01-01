@@ -31,20 +31,30 @@ internal sealed class AddonRunner : IDisposable
     private readonly TimeSpan[] retries;
     private readonly TimeSpan stopWait, downloadRetry;
     private readonly Func<int?>? otherHost;
+    private readonly Func<ProcessStartInfo, Process?>? launch;
+    private readonly bool widget;
     private readonly object gate = new();
     private Process? process;
+    private IAddonLaunch? plan;
     private Timer? retry;
     private int failures;
     private bool stopping, disposed;
+    // Keep the named event alive even if a very late child hasn't opened it by the timeout.
+    // A pending replacement, unlike an explicit Stop, can be resumed by the next choice.
+    private EventWaitHandle? switchStop;
 
     /// `otherHost`: the process id of a host this runner did not start (one a quitting Bloom left running, which this
     /// Bloom's start handed over to), for Stop to wait on and to be watched once a start has handed over to it (HandedTo).
-    /// `lead`: arguments before the protocol's (a test's stand-in).
-    public AddonRunner(string exe, string stopEvent, Func<int?>? otherHost = null, TimeSpan[]? retries = null, TimeSpan? stopWait = null, IReadOnlyList<string>? lead = null, TimeSpan? downloadRetry = null)
+    /// `lead`: arguments before the protocol's (a test's stand-in). `widget`: every start asks for the add-on's own
+    /// program (AddonProtocol.RunsWidget), a try again too.
+    public AddonRunner(string exe, string stopEvent, Func<int?>? otherHost = null, TimeSpan[]? retries = null, TimeSpan? stopWait = null, IReadOnlyList<string>? lead = null,
+        TimeSpan? downloadRetry = null, Func<ProcessStartInfo, Process?>? launch = null, bool widget = false)
     {
         this.exe = exe;
         this.stopEvent = stopEvent;
         this.otherHost = otherHost;
+        this.launch = launch;
+        this.widget = widget;
         this.retries = retries ?? Retries;
         this.stopWait = stopWait ?? StopWait;
         this.downloadRetry = downloadRetry ?? DownloadRetry;
@@ -53,6 +63,9 @@ internal sealed class AddonRunner : IDisposable
 
     /// The host it starts.
     public string Exe => exe;
+
+    /// It starts the host for the add-on's own program.
+    public bool Widget => widget;
 
     /// Something below changed (any thread).
     public event Action? Changed;
@@ -66,12 +79,31 @@ internal sealed class AddonRunner : IDisposable
     /// How many processes this runner started (the tests count them).
     public int Spawns { get; private set; }
 
+    /// When Start last began a run (UTC): a state file the host wrote before it belongs to an earlier run.
+    public DateTime StartedUtc { get; private set; }
+
     public bool Running
     {
         get
         {
             lock (gate) return process is not null;
         }
+    }
+
+    internal IAddonLaunch? ActiveLaunch
+    {
+        get { lock (gate) return stopping || disposed ? null : plan; }
+    }
+
+    internal bool ReplacementPending
+    {
+        get { lock (gate) return switchStop is not null; }
+    }
+
+    internal bool StopSignalled()
+    {
+        if (!EventWaitHandle.TryOpenExisting(stopEvent, out var ev)) return false;
+        using (ev) return ev.WaitOne(0);
     }
 
     /// A start again is waiting for its delay.
@@ -84,45 +116,69 @@ internal sealed class AddonRunner : IDisposable
     }
 
     /// The host's arguments after `--serve`: this Bloom's process id, its exe (for the host to open it) and its local
-    /// data folder (the add-on's data folder is under it, also for a dev copy's own).
-    public static List<string> Arguments(int bloomPid, string bloomExe, string bloomLocal, bool resetSafeMode)
+    /// data folder (the add-on's data folder is under it, also for a dev copy's own). `standIn`: the host may put up its
+    /// own taskbar where it cannot go into explorer. `widget`: it runs the add-on's own program and never goes there.
+    public static List<string> Arguments(int bloomPid, string bloomExe, string bloomLocal, bool resetSafeMode, bool standIn = false, bool widget = false)
     {
         var a = new List<string> { AddonProtocol.ServeArg, bloomPid.ToString(System.Globalization.CultureInfo.InvariantCulture), AddonProtocol.BloomArg, bloomExe, AddonProtocol.BloomLocalArg, bloomLocal };
         if (resetSafeMode) a.Add(AddonProtocol.ResetSafeModeArg);
+        if (standIn) a.Add(AddonProtocol.StandInArg);
+        if (widget) a.Add(AddonProtocol.WidgetArg);
         return a;
     }
 
     /// Starts the host unless it runs; the count of tries starts over (the user asked, or Bloom started). False when it
     /// could not be started.
-    public bool Start(bool resetSafeMode = false)
+    public bool Start(bool resetSafeMode = false, IAddonLaunch? plan = null)
     {
         lock (gate)
         {
             if (disposed) return false;
-            if (process is not null) return true;
+            if (process is not null) return switchStop is null;
+            // A live previous owner can still be consuming its Stop. A start may clear
+            // a stale signal only after that owner has finished, never during hand-over.
+            using var ev = new EventWaitHandle(false, EventResetMode.ManualReset, stopEvent);
+            bool signalled = ev.WaitOne(0);
+            if (plan is { StandIn: true } && (switchStop is not null || signalled) && otherHost?.Invoke() is not null)
+            {
+                // An owner began stopping between the hand-over check and this start.
+                // Leave the switch retryable even though nothing was launched.
+                this.plan = plan;
+                BeginStop();
+                SignalSwitchStop();
+                return false;
+            }
+            ClearSwitchStop();
+            if (signalled) ev.Reset();
+            this.plan = plan;
             retry?.Dispose();
             retry = null;
             stopping = false;
             failures = 0;
             GaveUp = false;
             LastExit = null;
-            // a Stop of an earlier run may still be set while some process holds the event open: the new host would end at once
-            using (var ev = new EventWaitHandle(false, EventResetMode.ManualReset, stopEvent)) ev.Reset();
+            StartedUtc = DateTime.UtcNow;
             return Spawn(resetSafeMode);
         }
     }
 
-    private bool Spawn(bool resetSafeMode)
+    private bool Spawn(bool resetSafeMode, bool retry = false)
     {
         try
         {
-            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)! };
+            string folder = Path.GetDirectoryName(exe)!;
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder };
             foreach (string a in lead) psi.ArgumentList.Add(a);
-            foreach (string a in Arguments(Environment.ProcessId, Environment.ProcessPath ?? "", Paths.Local, resetSafeMode)) psi.ArgumentList.Add(a);
+            // Nothing stands in for a widget, and its host refuses both together.
+            bool standIn = !widget && (plan is { StandIn: true } || File.Exists(Path.Combine(folder, AddonProtocol.StandInExe)));
+            foreach (string a in Arguments(Environment.ProcessId, Environment.ProcessPath ?? "", Paths.Local, resetSafeMode, standIn, widget)) psi.ArgumentList.Add(a);
+            plan?.Starting(exe, retry);
             // under the shell, so Task Manager shows the host as a program of its own and not inside Bloom's memory and CPU
-            var p = ShellChild.Start(exe, psi.ArgumentList, psi.WorkingDirectory) ?? Ai.ChildProcess.Spawn(psi) ?? throw new InvalidOperationException("not started");
+            var p = (launch is null ? ShellChild.Start(exe, psi.ArgumentList, psi.WorkingDirectory) ?? Ai.ChildProcess.Spawn(psi) : launch(psi))
+                ?? throw new InvalidOperationException("not started");
             Spawns++;
             process = p;
+            plan?.Launched(p);
             // the handler first: a host that already ended raises Exited as soon as events are on, and a handler added
             // after that would never hear it
             p.Exited += (_, _) => Ended(p);
@@ -131,6 +187,7 @@ internal sealed class AddonRunner : IDisposable
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException)
         {
+            plan?.Ended();
             Log.Error("add-on host", e);
             GaveUp = true;
             Raise();
@@ -154,13 +211,19 @@ internal sealed class AddonRunner : IDisposable
         lock (gate)
         {
             if (process != p) return;
-            process = null;
+            // A start that ended with 0 may have handed its command line to a host already running. That host serves this
+            // Bloom now: its end is met with these same rules, and the launch stays bound, to it.
+            var other = !stopping && !disposed && code == AddonProtocol.ExitOk ? HandedTo() : null;
+            if (other is null) plan?.Ended();
+            else plan?.Launched(other);
+            process = other;
             p.Dispose();
             LastExit = code;
             Log.Write($"add-on host ended: {code}");
-            // 0 is a normal end: asked to stop, or this start handed its command line to a host already running. 10-15
-            // say why it stopped and would only end the same way again: the user decides (다시 켜기, 다시 시도). Only 14
-            // can mend by itself (Microsoft publishes the symbol files later), so it is tried again, slowly (DownloadRetry).
+            if (other is not null) Log.Write($"add-on host handed over to pid {other.Id}: watching it");
+            // 0 is a normal end: asked to stop, or handed over. 10-15 say why it stopped and would only end the same way
+            // again: the user decides (다시 켜기, 다시 시도). Only 14 can mend by itself (Microsoft publishes the symbol
+            // files later), so it is tried again, slowly (DownloadRetry).
             if (!stopping && !disposed && code != AddonProtocol.ExitOk)
             {
                 if (code == AddonProtocol.ExitDownload) retry = new Timer(_ => Again(), null, downloadRetry, Timeout.InfiniteTimeSpan);
@@ -169,12 +232,6 @@ internal sealed class AddonRunner : IDisposable
                     if (failures < retries.Length) retry = new Timer(_ => Again(), null, retries[failures++], Timeout.InfiniteTimeSpan);
                     else GaveUp = true;
                 }
-            }
-            // the host it handed over to serves this Bloom now: its end is met with these same rules
-            else if (!stopping && !disposed && HandedTo() is { } other)
-            {
-                process = other;
-                Log.Write($"add-on host handed over to pid {other.Id}: watching it");
             }
         }
         Raise();
@@ -216,7 +273,7 @@ internal sealed class AddonRunner : IDisposable
             retry?.Dispose();
             retry = null;
             if (stopping || disposed || process is not null) return;
-            Spawn(false);
+            Spawn(false, retry: true);
         }
     }
 
@@ -227,13 +284,89 @@ internal sealed class AddonRunner : IDisposable
         Process? mine;
         lock (gate)
         {
-            stopping = true;
-            retry?.Dispose();
-            retry = null;
+            BeginStop();
+            ClearSwitchStop();
             mine = process;
         }
         StopHost(stopEvent, mine, otherHost, stopWait);
         Raise();
+    }
+
+    private void BeginStop()
+    {
+        stopping = true;
+        retry?.Dispose();
+        retry = null;
+    }
+
+    private void ClearSwitchStop()
+    {
+        switchStop?.Dispose();
+        switchStop = null;
+    }
+
+    private void SignalSwitchStop()
+    {
+        switchStop ??= new EventWaitHandle(false, EventResetMode.ManualReset, stopEvent);
+        if (!switchStop.WaitOne(0)) switchStop.Set();
+    }
+
+    /// Called under the add-on's lifecycle lock. Decide under the runner lock as well so that an exit
+    /// cannot schedule a retry between checking the crash guard and requesting the stop.
+    internal bool Replace(Func<IAddonLaunch?, bool, IAddonLaunch?> choose, Func<bool> stillWanted)
+    {
+        IAddonLaunch? next;
+        lock (gate)
+        {
+            if (disposed || LastExit == AddonProtocol.ExitCrashes) return true;
+            // A new choice may retry after a final failure but never revive an explicit stop.
+            if (switchStop is null && (stopping ||
+                process is null && !GaveUp && !(LastExit is int code && AddonProtocol.IsFinal(code)))) return true;
+            next = choose(plan, switchStop is not null);
+            if (next is null) return true;
+            BeginStop();
+        }
+        if (!WaitForReplacementStop()) return false;
+        return !stillWanted() || LastExit == AddonProtocol.ExitCrashes || Start(plan: next);
+    }
+
+    internal bool StopForReplacement()
+    {
+        lock (gate)
+        {
+            if (disposed) return false;
+            BeginStop();
+        }
+        return WaitForReplacementStop();
+    }
+
+    /// A forwarding process may exit before the host it handed over to. Keep Stop set until both
+    /// the exit callback and the live host have gone. Never reset Stop or force a hand-over on timeout.
+    private bool WaitForReplacementStop()
+    {
+        const int PollMs = 25;
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            lock (gate)
+            {
+                if (disposed) return false;
+                if (process is null && otherHost?.Invoke() is null)
+                {
+                    ClearSwitchStop();
+                    return true;
+                }
+                // A host predating the mode selector can mistake an early Stop for
+                // one left by a previous session and clear it when taking its mutex.
+                SignalSwitchStop();
+            }
+            if (elapsed.Elapsed >= stopWait)
+            {
+                Log.Write($"add-on {Path.GetFileName(exe)}: host still stopping; skipped replacement");
+                return false;
+            }
+            Thread.Sleep(PollMs);
+        }
     }
 
     /// Sets the Stop event and waits for the host: `mine` when this Bloom started it, else the one `otherHost` names.
@@ -281,8 +414,10 @@ internal sealed class AddonRunner : IDisposable
         lock (gate)
         {
             disposed = true;
+            ClearSwitchStop();
             retry?.Dispose();
             retry = null;
+            plan?.Ended();
             process?.Dispose();
             process = null;
         }

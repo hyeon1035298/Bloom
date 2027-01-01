@@ -1,15 +1,13 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 
 namespace Bloom.Ui;
 
 /// One value typed in on the same surface as ApiKeyWindow (설정 > 미니 플레이어: an address, a user, a program's path, a
 /// password): a field — masked when it is a secret, which is never shown, not even while typed — 저장 · 취소 and, when
 /// there is a value to take back, 지우기. Enter saves, Esc cancels.
-internal sealed class ValueWindow : Window
+internal sealed class ValueWindow : SheetWindow
 {
     private readonly TextBox? text;
     private readonly PasswordBox? secret;
@@ -18,71 +16,30 @@ internal sealed class ValueWindow : Window
     private string? result;
 
     private ValueWindow(Window? owner, string title, string about, string value, bool isSecret, bool canClear, Func<string, string?>? check)
+        : base(owner, title, about)
     {
         this.check = check;
-        Title = title;
-        Width = 480;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        ShowInTaskbar = owner is null;
-        if (owner is { IsVisible: true }) Owner = owner;
-        WindowStartupLocation = Owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
-        UseLayoutRounding = true;
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-        Background = Theme.P.Solid;
-        Icon = Shots.AppIcon();
-
-        var stack = new StackPanel { Margin = new Thickness(28, 22, 28, 20) };
-        stack.Children.Add(Theme.T(title, 17, Theme.P.Text, Theme.Semi));
-        var body = Theme.T(about, 13.5, Theme.P.TextDim, Theme.Regular, false);
-        body.TextWrapping = TextWrapping.Wrap;
-        body.Margin = new Thickness(0, 8, 0, 0);
-        stack.Children.Add(body);
         if (isSecret)
         {
             secret = new PasswordBox();
-            Skin(secret);
-            stack.Children.Add(secret);
+            Body.Children.Add(TypedField.Make(secret));
         }
         else
         {
             text = new TextBox { Text = value, FontFamily = Theme.Sans, SelectionBrush = Theme.P.Selection };
-            Skin(text);
-            stack.Children.Add(text);
+            Body.Children.Add(TypedField.Make(text));
         }
-        error = Theme.T("", 12, Theme.P.Danger, Theme.Regular, false);
+        error = Theme.T("", TextSize.Aside, Theme.P.Warn, Theme.Regular, false);
         error.TextWrapping = TextWrapping.Wrap;
         error.Margin = new Thickness(0, 8, 0, 0);
         error.Visibility = Visibility.Collapsed;
-        stack.Children.Add(error);
-        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
-        var save = ActionButton.Make(Tr("저장", "Save"), true, Save);
-        save.Margin = new Thickness(8, 6, 0, 0);
-        buttons.Children.Add(save);
-        if (canClear)
+        Body.Children.Add(error);
+        SaveActions(Save, canClear ? () =>
         {
-            var clear = ActionButton.Make(Tr("지우기", "Clear"), false, () =>
-            {
-                result = "";
-                Close();
-            });
-            clear.Margin = new Thickness(8, 6, 0, 0);
-            buttons.Children.Add(clear);
+            result = "";
+            Close();
         }
-        var cancel = ActionButton.Make(Tr("취소", "Cancel"), false, Close);
-        cancel.Margin = new Thickness(8, 6, 0, 0);
-        buttons.Children.Add(cancel);
-        stack.Children.Add(buttons);
-        Content = new Border { Background = Theme.P.Solid, Child = stack };
-
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) Close();
-            else if (e.Key == Key.Enter) Save();
-            else return;
-            e.Handled = true;
-        };
-        SourceInitialized += (_, _) => Shots.SolidCaption(this);
+        : null);
         Loaded += (_, _) =>
         {
             if (text is not null)
@@ -92,18 +49,6 @@ internal sealed class ValueWindow : Window
             }
             else secret!.Focus();
         };
-    }
-
-    private static void Skin(Control c)
-    {
-        c.Margin = new Thickness(0, 16, 0, 0);
-        c.Padding = new Thickness(10, 7, 10, 7);
-        c.FontSize = 13.5;
-        c.Background = Theme.P.Card;
-        c.Foreground = Theme.P.Text;
-        c.BorderBrush = Theme.P.CardLine;
-        if (c is TextBox t) t.CaretBrush = Theme.P.Text;
-        if (c is PasswordBox p) p.CaretBrush = Theme.P.Text;
     }
 
     private void Save()
@@ -117,6 +62,14 @@ internal sealed class ValueWindow : Window
         }
         result = value;
         Close();
+    }
+
+    /// QA: the window with a value in it that is not taken, and why.
+    internal static ValueWindow WrongForQa(string title, string about, string value, string problem)
+    {
+        var w = new ValueWindow(null, title, about, value, isSecret: false, canClear: true, _ => problem);
+        w.Loaded += (_, _) => w.Save();
+        return w;
     }
 
     /// The typed value (empty: taken back); null when cancelled. `check` returns what is wrong with a value, or null.

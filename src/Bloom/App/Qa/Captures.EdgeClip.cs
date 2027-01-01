@@ -47,7 +47,7 @@ internal static partial class Captures
         {
             var map = new MonitorMap(screens.Select(s => new MonitorMap.Screen(s.id, s.name, s.primary, s.bounds, EdgeAt(s.id, t))).ToList(), null);
             var chip = new ToggleKey(TaskbarMap.OptionLabel("pill.edge", "windows")!, t >= chipClick) { VerticalAlignment = VerticalAlignment.Top };
-            var line = SettingsView.EdgeMapLine(Tr("화면의 어디에", "Position on screen"), Tr("모니터의 가장자리를 누르면 작업표시줄이 그쪽으로 옮겨집니다", "Click a monitor's edge to move its taskbar there"), chip, map);
+            var line = SettingsView.EdgeMapLine(Tr("작업표시줄 위치", "Taskbar position"), chip, map);
             // the row's own padding, inside the page's margin
             var page = new Grid { Width = EdgeWidth, Background = Theme.P.Solid };
             page.Children.Add(new Border { Padding = new Thickness(20, 14, 20, 20), Child = line });

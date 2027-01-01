@@ -28,10 +28,10 @@ internal sealed record TokenSessionInfo(string Provider, string Id, string? Pare
     public static string? Clean(string? title)
     {
         if (string.IsNullOrWhiteSpace(title)) return null;
-        var chars = title.ToCharArray();
-        for (int i = 0; i < chars.Length; i++)
-            if (char.IsControl(chars[i])) chars[i] = ' ';
-        string one = new string(chars).Trim();
+        char[]? chars = null;
+        for (int i = 0; i < title.Length; i++)
+            if (char.IsControl(title[i])) (chars ??= title.ToCharArray())[i] = ' ';
+        string one = (chars is null ? title : new string(chars)).Trim();
         if (one.Length > TitleMost) one = one[..(char.IsHighSurrogate(one[TitleMost - 1]) ? TitleMost - 1 : TitleMost)].TrimEnd();
         return one.Length == 0 ? null : one;
     }

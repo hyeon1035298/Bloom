@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Bloom.Core;
 
@@ -20,7 +21,7 @@ internal sealed class AiAccount
     public bool IsDefault => Home is null;
 }
 
-/// The accounts in Settings.AiAccounts, in the home's card order (홈 편집 ‹ ›): the defaults come first until the
+/// The accounts in Settings.AiAccounts, in the home's card order (Order): the defaults come first until the
 /// user moves them, and are kept even when empty. Each added account is a folder of its own; Bloom never reads a Claude
 /// login, only Claude Code does.
 internal static class AiAccounts
@@ -44,14 +45,14 @@ internal static class AiAccounts
 
     public static AiAccount? Find(string id) => All.Find(a => a.Id == id);
 
-    /// Two accounts change places in the order (홈 편집 ‹ › on neighbouring cards: the accounts between them, hidden or
-    /// not asked yet, keep theirs) and the settings are saved.
-    public static void Swap(string a, string b)
+    /// The accounts `ids` stand in this order from now on (a card dragged on the home, 홈 편집 ‹ ›) and the settings are saved.
+    /// They share the places they have: the others, hidden or not asked yet, keep theirs.
+    public static void Order(IReadOnlyList<string> ids)
     {
         var list = All;
-        int i = list.FindIndex(x => x.Id == a), j = list.FindIndex(x => x.Id == b);
-        if (i < 0 || j < 0 || i == j) return;
-        (list[i], list[j]) = (list[j], list[i]);
+        AiAccount[] known = [.. ids.Select(Find).OfType<AiAccount>()];
+        int[] places = [.. known.Select(a => list.IndexOf(a)).Order()];
+        for (int i = 0; i < places.Length; i++) list[places[i]] = known[i];
         Settings.Save();
     }
 
@@ -103,11 +104,13 @@ internal static class AiAccounts
     public static string NeedsSignIn(AiAccount a, bool here) => a.IsDefault
         ? a.Kind switch
         {
-            "chatgpt" => Tr("로그인 필요 · Codex에서 로그인하세요", "Sign-in required · Sign in to Codex"),
-            "gemini" => Tr("로그인 필요 · agy에서 로그인하세요", "Sign-in required · Sign in to Antigravity CLI"),
-            _ => Tr("로그인 필요 · Claude Code에서 로그인하세요", "Sign-in required · Sign in to Claude Code"),
+            "chatgpt" => Tr("로그인이 필요합니다. Codex에서 로그인하세요", "Sign-in required. Sign in to Codex"),
+            "gemini" => Tr("로그인이 필요합니다. agy에서 로그인하세요", "Sign-in required. Sign in to Antigravity CLI"),
+            _ => Tr("로그인이 필요합니다. Claude Code에서 로그인하세요", "Sign-in required. Sign in to Claude Code"),
         }
-        : here ? Tr("로그인 필요 · 클릭하여 다시 로그인", "Sign-in required · Click to sign in again") : Tr("로그인 필요 · 설정 > AI 계정", "Sign-in required · Settings > AI Accounts");
+        : here ? Tr("로그인이 필요합니다. 클릭해서 다시 로그인하세요", "Sign-in required. Click to sign in again") : SignInSettings;
+
+    public static string SignInSettings => Tr("로그인이 필요합니다. 설정 > AI 계정", "Sign-in required, Settings > AI accounts");
 
     /// The account's name in 설정 and its dialogs: the user's own words, the e-mail, or the kind until the first look.
     public static string Label(AiAccount a) => a.Alias is { Length: > 0 } n ? n : a.Email is { Length: > 0 } e ? e : a.Kind switch
@@ -117,8 +120,12 @@ internal static class AiAccounts
         _ => "Claude",
     };
 
-    /// The account AI chat, Bloom Lens and translation use for `kind` (picked in 설정 > AI 사용량; the default one when
-    /// the pick is gone). Only ever the user's pick: nothing switches accounts on its own.
+    /// The account of `kind` whose folder `home` is (null: the CLI's own, the default account).
+    public static AiAccount Of(string kind, string? home) => All.Find(a => a.Kind == kind && a.Home == home) ?? Find(DefaultId(kind))!;
+
+    /// The account new AI chats, Bloom Lens and translation use for `kind` (picked in 설정 > AI 사용량; the default one when
+    /// the pick is gone). Only ever the user's pick: nothing switches accounts on its own. A conversation asks
+    /// ChatSides.AccountOf, as it stays in the account it was held on.
     public static AiAccount Chat(string kind)
     {
         string id = kind == "chatgpt" ? Settings.Current.GptChatAccount : Settings.Current.ClaudeChatAccount;

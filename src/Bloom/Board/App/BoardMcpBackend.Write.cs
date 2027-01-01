@@ -27,10 +27,10 @@ internal sealed partial class BoardMcpBackend
     {
         if (!Listed(boardId)) throw new BoardMcpException("No such board: " + boardId);
         foreach (var item in items) PreCheck(item);
-        string dir;
+        BoardSession source;
         try
         {
-            dir = manager.BoardDir(boardId);
+            source = manager.Open(boardId);
         }
         catch (KeyNotFoundException)
         {
@@ -40,8 +40,9 @@ internal sealed partial class BoardMcpBackend
         for (int i = 0; i < items.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            if (items[i].AssetPath is { } path) assets[i] = await Task.Run(() => CopyLocal(dir, path), ct).ConfigureAwait(false);
-            else if (items[i].ImageUrl is { } url) assets[i] = await FetchAsync(dir, url, ct).ConfigureAwait(false);
+            manager.CheckCurrent(source);
+            if (items[i].AssetPath is { } path) assets[i] = await Task.Run(() => CopyLocal(source, path), ct).ConfigureAwait(false);
+            else if (items[i].ImageUrl is { } url) assets[i] = await FetchAsync(source, url, ct).ConfigureAwait(false);
         }
         ct.ThrowIfCancellationRequested();
         var ids = new List<string>();
@@ -49,7 +50,7 @@ internal sealed partial class BoardMcpBackend
         {
             ids.Clear();
             return AddOps(session, batchId, items, assets, ids);
-        });
+        }, source);
         return ids;
     }
 
@@ -219,13 +220,18 @@ internal sealed partial class BoardMcpBackend
         return ops;
     }
 
-    private static PreparedAsset CopyLocal(string dir, string path)
+    private static PreparedAsset CopyLocal(BoardSession source, string path)
     {
+        string dir = source.Dir;
         string extension = BoardAssets.NormalizeExtension(Path.GetExtension(path));
         string sha;
         try
         {
-            sha = BoardAssets.CopyIn(dir, path, extension, out _, BoardMcpPolicy.MaxAssetBytes);
+            sha = BoardAssets.CopyIn(dir, path, extension, out _, BoardMcpPolicy.MaxAssetBytes, source);
+        }
+        catch (ObjectDisposedException)
+        {
+            throw new BoardMcpException("The board was closed.");
         }
         catch (BoardFileTooLargeException)
         {
@@ -240,9 +246,12 @@ internal sealed partial class BoardMcpBackend
         return new PreparedAsset(sha, extension, w, h, BoardImagePalette.Of(file));
     }
 
-    private async Task<PreparedAsset> FetchAsync(string dir, string url, CancellationToken ct)
+    private async Task<PreparedAsset> FetchAsync(BoardSession source, string url, CancellationToken ct)
     {
         var (bytes, sniffed) = await download(url, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        manager.CheckCurrent(source);
+        string dir = source.Dir;
         if (BoardWebImageFetcher.SniffImageExtension(bytes) is not { } ext || !string.Equals(ext, sniffed, StringComparison.Ordinal))
             throw new BoardMcpException("imageUrl did not return a PNG, JPEG, GIF or WebP image.");
         BoardWebImageFetcher.TryReadSafeDimensions(bytes, ext, out int w, out int h);

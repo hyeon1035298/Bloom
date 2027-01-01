@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
 
@@ -118,8 +117,8 @@ internal sealed class Favorites
     public static void Load()
     {
         saver?.Dispose();
-        Existed = File.Exists(Paths.In("favorites.json"));
-        Current = Json.Load<Favorites>(Paths.In("favorites.json"));
+        Current = Json.Load<Favorites>(Paths.In("favorites.json"), out bool missing);
+        Existed = !missing;
         saver = Saver.ForJson(Paths.In("favorites.json"), () => Current);
         // entries of a kind Bloom no longer has (a feature that was taken out) leave the list
         static bool Gone(Entry e) => e.Kind is not ("app" or "uwp" or "file" or "folder" or "url" or "cmd" or "setting" or "tool" or "quicklink" or "sys" or "layout" or GroupKind);
@@ -171,13 +170,25 @@ internal sealed class Favorites
         Changed?.Invoke();
     }
 
-    /// Out of the row or out of whichever group holds it (groups themselves go with DeleteGroup).
-    public static void Remove(string id, bool notify = true)
+    /// Out of the row or out of whichever group holds it (groups themselves go with DeleteGroup) → the way back, into the
+    /// row where the group went meanwhile.
+    public static Action? Remove(string id, bool notify = true)
     {
-        int n = Current.Items.RemoveAll(e => e.Id == id && e.Kind != GroupKind);
-        foreach (var g in Current.Items)
-            if (g.Items is { } inner) n += inner.RemoveAll(e => e.Id == id);
-        if (n > 0 && notify) Touch();
+        var group = GroupOf(id);
+        return ListUndo.Take(() => group is not null && Current.Items.Contains(group) ? group.Items ??= new() : Current.Items,
+            e => e.Id == id && e.Kind != GroupKind, notify ? Touch : null);
+    }
+
+    /// Those pinned under an old id of `moved` go on under its new one; what was pinned under both is pinned once.
+    public static void Rekey(IReadOnlyDictionary<string, string> moved)
+    {
+        var old = All().Where(e => moved.ContainsKey(e.Id)).ToList();
+        foreach (var e in old)
+        {
+            if (Has(moved[e.Id])) Remove(e.Id, notify: false);
+            else e.Id = moved[e.Id];
+        }
+        if (old.Count > 0) Touch();
     }
 
     /// The row's order by dragging: `id` goes in front of `beforeId` (null = to the end).

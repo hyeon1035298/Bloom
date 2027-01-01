@@ -136,16 +136,17 @@ function onError(reason, channel) {
 }
 
 async function onSealed(f) {
-  const channel = str(f.channel), from = str(f.from), data = str(f.data);
+  const ws = S.ws, channel = str(f.channel), from = str(f.from), data = str(f.data);
   if (!channel || !data || !S.key) return;
   let plain;
   try {
     const aad = channel === "snapshot" ? aadOf(S.boardId, "snapshot") : aadOf(S.boardId, channel, from);
     plain = utf8Strict.decode(await open(S.key, b64ToBytes(data), aad));
   } catch {
-    if (channel === "snapshot") { closeSocket(); setPhase("ended", "key"); }
+    if (ws === S.ws && channel === "snapshot") { closeSocket(); setPhase("ended", "key"); }
     return; // not sealed for this board, this channel and this sender: dropped
   }
+  if (ws !== S.ws) return; // left, rejected or reconnected while opening the frame
   let body;
   try { body = parseWire(plain); } catch { return; }
   const fromHost = from === "host";

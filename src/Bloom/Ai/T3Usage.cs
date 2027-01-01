@@ -65,6 +65,8 @@ internal static class T3Usage
     /// The instances in T3's cache: a file read before while its write time is the same (a stat, no read), else read now.
     internal static List<T3UsageInstance> Instances()
     {
+        // The picker also matches accounts without asking for usage. Neither path reads live accounts in a demo.
+        if (Demo.On) return [];
         string folder = FolderOf();
         var now = DateTime.Now;
         var found = Files(folder, null);
@@ -245,7 +247,8 @@ internal static class T3Usage
     private static (string Id, string Kind, string Label, double Used, DateTime? Resets, int? Mins)? Window(JsonElement w)
     {
         if (Str(w, "id") is not { } id || !w.TryGetProperty("usedPercent", out var u) || u.ValueKind != JsonValueKind.Number) return null;
-        double used = Math.Clamp(u.GetDouble(), 0, 100);
+        if (!u.TryGetDouble(out double percent) || !double.IsFinite(percent)) return null;
+        double used = Math.Clamp(percent, 0, 100);
         int? mins = w.TryGetProperty("windowDurationMins", out var m) && m.ValueKind == JsonValueKind.Number && m.TryGetDouble(out double d) ? UsageLimit.Mins(d) : null;
         return (id, Str(w, "kind") ?? "other", Str(w, "label") ?? "", used, Time(Str(w, "resetsAt")), mins);
     }
@@ -261,7 +264,7 @@ internal static class T3Usage
         foreach (var a in accounts)
         {
             if (a.Kind is not ("claude" or "chatgpt") || a.Email?.Trim() is not { Length: > 0 } email) continue;
-            var best = instances.Where(i => i.Kind == a.Kind && !i.Unavailable && i.Limits.Count > 0 && string.Equals(i.Email, email, StringComparison.OrdinalIgnoreCase)).MaxBy(i => i.Checked);
+            var best = instances.Where(i => i.Kind == a.Kind && i.HasCard && string.Equals(i.Email, email, StringComparison.OrdinalIgnoreCase)).MaxBy(i => i.Checked);
             if (best is null) continue;
             cards[a.Id] = new UsageAccount(a.Kind == "chatgpt" ? "ChatGPT" : "Claude", best.Plan, best.Limits, best.Checked) { Id = a.Id, Who = a.Email };
         }

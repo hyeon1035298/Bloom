@@ -11,28 +11,46 @@ using Bloom.Board.Core;
 
 namespace Bloom.Ui.Board;
 
-/// The text box floating over the board: a sticky or Markdown card's text edited in place, or a pin comment in a small
-/// popover. It sits in the same box as the board surface, aligned top-left, and places itself by the viewport.
-/// Ctrl+Enter or the focus going elsewhere keeps the text; Esc drops it.
+/// The text box floating over the board: a sticky or Markdown card's text edited in place, a frame's name on one line
+/// where it stands, or a pin comment in a small popover. It sits in the same box as the board surface, aligned top-left,
+/// and places itself by the viewport. A note is written on its own paper: the box covers it, and the words lie where the
+/// painter draws them.
+/// Ctrl+Enter (for a name Enter alone) or the focus going elsewhere keeps the text; Esc drops it.
 internal sealed class BoardInlineEditor : Border, IStyled
 {
-    private const double CardHeader = 26;
     private const double MinEditorWidth = 180;
     private const double MinEditorHeight = 84;
+
+    /// The box of a frame's name: as wide as the frame between the two.
+    private const double NameTall = 32, MaxNameWidth = 480;
     private const double CommentWidth = 280;
+    private const double Edge = 1.5;
+
+    /// The smallest words that are written on; a note seen smaller than that is written on a larger sheet over it.
+    private const double LeastWord = 12;
+
+    /// How far WPF keeps a text box's words from its sides.
+    private const double BoxSide = 2;
+
+    /// The hint under the box: its height and how far it stands from it.
+    private const double HintTall = 22, HintGap = 6;
+
+    private static readonly Thickness Room = new(10, 8, 10, 8), NameRoom = new(8, 0, 8, 0);
 
     private readonly BoardUiState state;
+    private readonly RotateTransform turn = new();
     private readonly TranslateTransform offset = new();
     private readonly TextBox box;
     private readonly TextBlock author;
-    private readonly TextBlock hint;
+    private readonly TextBlock hintWords;
+    private readonly SmoothBorder hint;
     private readonly DockPanel commentBar;
-    private readonly SmoothBorder resolveButton;
-    private readonly TextBlock resolveLabel;
+    private readonly InvokeBorder resolveButton;
+    private readonly TickBox resolveBox = new(false);
     private readonly BoardHostLease hostLease;
 
-    // what is being edited: a card (itemId) or a comment (a copy of it as it was when opened)
-    private string? itemId;
+    // what is being edited: a card (itemId), a frame's name (frameId) or a comment (a copy of it as it was when opened)
+    private string? itemId, frameId;
     private BoardItemKind itemKind;
     private BoardPinComment? comment;
     private bool commentStored;
@@ -46,49 +64,55 @@ internal sealed class BoardInlineEditor : Border, IStyled
         hostLease = new BoardHostLease(state);
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
-        RenderTransform = offset;
-        BorderThickness = new Thickness(1.5);
-        Padding = new Thickness(10, 8, 10, 8);
+        RenderTransform = new TransformGroup { Children = { turn, offset } };
+        BorderThickness = new Thickness(Edge);
+        Padding = Room;
         Visibility = Visibility.Collapsed;
 
-        author = Theme.T("", 12, Theme.P.Text, Theme.Semi);
+        author = Theme.T("", TextSize.Aside, Theme.P.Text, Theme.Semi);
         author.Margin = new Thickness(0, 0, 0, 6);
         box = new TextBox
         {
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
             FontFamily = Theme.Sans,
-            FontSize = 13,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             SelectionOpacity = 1,
-            MaxLength = BoardMcpBackend.MaxText,
             Template = Launcher.BareTextBox(),
         };
-        AutomationProperties.SetName(box, Tr("내용 편집", "Edit text"));
         box.TextChanged += (_, _) => HoldLease();
-        hint = Theme.T(Tr("Ctrl+Enter 저장, Esc 취소", "Ctrl+Enter to save, Esc to cancel"), 11, Theme.P.TextFaint);
-        hint.Margin = new Thickness(0, 4, 0, 0);
-
-        resolveLabel = Theme.Label("", 13, Theme.P.Text, Theme.Medium, inBorder: true);
-        resolveButton = new SmoothBorder
+        hintWords = Theme.T(Tr("Ctrl+Enter 저장, Esc 취소", "Ctrl+Enter to save, Esc to cancel"), TextSize.Aside, Theme.P.TextDim);
+        // under the box, so the words have all of it
+        hint = new SmoothBorder
         {
-            Height = 32,
-            Padding = new Thickness(12, 0, 12, 0),
-            Role = () => Radii.Control(8, 32),
-            BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
+            Child = hintWords,
+            Height = HintTall,
+            Padding = new Thickness(8, 0, 8, 0),
+            Role = () => Radii.Control(HintTall),
             HorizontalAlignment = HorizontalAlignment.Left,
-            Child = resolveLabel,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false,
         };
-        resolveButton.MouseLeftButtonUp += (_, e) =>
+
+        var resolveLabel = Theme.Label(Tr("해결됨", "Resolved"), 13, Theme.P.Text, inBorder: true);
+        resolveLabel.Margin = new Thickness(8, 0, 0, 0);
+        var resolveRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        resolveRow.Children.Add(resolveBox);
+        resolveRow.Children.Add(resolveLabel);
+        resolveButton = new InvokeBorder(Resolve)
         {
-            resolved = !resolved;
-            PaintResolve();
-            e.Handled = true;
+            Height = ActionButton.SmallHeight,
+            Padding = new Thickness(8, 0, 10, 0),
+            Role = () => Radii.Control(ActionButton.SmallHeight),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = resolveRow,
+            IsOn = () => resolved,
         };
-        var save = ActionButton.Make(Tr("저장", "Save"), true, CommitAndClose);
-        var delete = ActionButton.Make(Tr("삭제", "Delete"), false, DeleteComment);
+        AutomationProperties.SetName(resolveButton, resolveLabel.Text);
+        resolveButton.TakePointer(plane: true);
+        resolveButton.TakeKeyboard();
+        var save = BoardPanelKit.TextButton(Tr("저장", "Save"), CommitAndClose, tone: ButtonTone.Accent);
+        var delete = BoardPanelKit.TextButton(Tr("삭제", "Delete"), DeleteComment);
+        save.Margin = delete.Margin = new Thickness(ActionButton.Gap, 0, 0, 0);
         commentBar = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = true };
         DockPanel.SetDock(save, Dock.Right);
         DockPanel.SetDock(delete, Dock.Right);
@@ -120,7 +144,7 @@ internal sealed class BoardInlineEditor : Border, IStyled
         Restyle();
     }
 
-    public bool IsEditing => itemId is not null || comment is not null;
+    public bool IsEditing => itemId is not null || frameId is not null || comment is not null;
 
     /// Opens over a sticky or Markdown card; other kinds have no text to edit here. What was open is kept first.
     public void BeginEditItem(BoardItem item)
@@ -140,6 +164,20 @@ internal sealed class BoardInlineEditor : Border, IStyled
         Open();
     }
 
+    /// Opens on a frame's name, all of it chosen, so that typing writes a new one.
+    public void BeginEditFrame(string id)
+    {
+        if (frameId != id)
+        {
+            CommitAndClose();
+            if (FindFrame(id) is not { } frame) return;
+            frameId = id;
+            original = frame.Title;
+            Open();
+        }
+        else FocusText();
+    }
+
     /// Opens the popover of a pin comment; one not on the board yet is added when it is saved with words in it.
     public void BeginEditComment(BoardPinComment comment)
     {
@@ -154,7 +192,7 @@ internal sealed class BoardInlineEditor : Border, IStyled
         var copy = Copy(stored ?? comment);
         this.comment = copy;
         commentStored = stored is not null;
-        resolved = copy.Resolved;
+        resolveBox.On = resolved = copy.Resolved;
         original = Normalize(copy.Text);
         string name = string.IsNullOrWhiteSpace(copy.Author) ? state.LocalNick : copy.Author;
         author.Text = copy.CreatedAt > 0
@@ -163,7 +201,7 @@ internal sealed class BoardInlineEditor : Border, IStyled
         Open();
     }
 
-    /// Puts the editor where its card or pin is now; closes it when that has been deleted meanwhile.
+    /// Puts the editor where its card, frame or pin is now; closes it when that has been deleted meanwhile.
     public void SyncPosition()
     {
         var viewport = state.Viewport;
@@ -174,11 +212,31 @@ internal sealed class BoardInlineEditor : Border, IStyled
                 Close();
                 return;
             }
-            var screen = viewport.WorldToScreen(new Rect(live.X, live.Y + CardHeader, Math.Max(40, live.W), Math.Max(14, live.H - CardHeader)));
+            Rect card = BoardCardFace.Card(live), body = BoardCardFace.Body(live, state.Doc);
+            var screen = viewport.WorldToScreen(body);
+            turn.Angle = live.Rotation;
+            (turn.CenterX, turn.CenterY) = (card.Width / 2 * viewport.Zoom, ((card.Height / 2) - (body.Y - card.Y)) * viewport.Zoom);
+            if (live.Kind == BoardItemKind.Sticky && LayOnNote(live, screen, viewport.Zoom)) return;
             Width = Math.Max(MinEditorWidth, screen.Width);
             Height = Math.Max(MinEditorHeight, screen.Height);
-            box.FontSize = Math.Clamp((live.Kind == BoardItemKind.Sticky ? 13.5 : 12.5) * viewport.Zoom, 12, 32);
+            if (live.Kind != BoardItemKind.Sticky) box.FontSize = Math.Clamp(12.5 * viewport.Zoom, LeastWord, 32);
             MoveTo(screen.X, screen.Y);
+            return;
+        }
+        turn.Angle = 0;
+        if (frameId is not null)
+        {
+            if (FindFrame(frameId) is not { } frame)
+            {
+                Close();
+                return;
+            }
+            // over the name, letter on letter
+            var name = viewport.WorldToScreen(BoardMarkupPainter.NameAt(frame));
+            Width = Math.Clamp(frame.W * viewport.Zoom, MinEditorWidth, MaxNameWidth);
+            Height = NameTall;
+            box.FontSize = Math.Clamp(BoardMarkupPainter.FrameNameSize * viewport.Zoom, LeastWord, 20);
+            MoveInside(name.X - Edge - NameRoom.Left - BoxSide, name.Y - (NameTall / 2), Width, NameTall);
             return;
         }
         if (comment is null) return;
@@ -189,17 +247,45 @@ internal sealed class BoardInlineEditor : Border, IStyled
         }
         Width = CommentWidth;
         Height = double.NaN;
-        box.FontSize = 13;
+        box.FontSize = 14;
         var pin = viewport.WorldToScreen(new Point(comment.X, comment.Y));
-        double x = pin.X + (34 * viewport.Zoom), y = pin.Y - (26 * viewport.Zoom);
+        MoveInside(pin.X + (34 * viewport.Zoom), pin.Y - (26 * viewport.Zoom), CommentWidth, ActualHeight > 0 ? ActualHeight : 160);
+    }
+
+    /// To (x, y), as far as all of it stays on the board that is in sight.
+    private void MoveInside(double x, double y, double wide, double tall)
+    {
         if (Parent is FrameworkElement { ActualWidth: > 0, ActualHeight: > 0 } host)
         {
-            double tall = ActualHeight > 0 ? ActualHeight : 160;
-            x = Math.Clamp(x, 8, Math.Max(8, host.ActualWidth - CommentWidth - 8));
+            x = Math.Clamp(x, 8, Math.Max(8, host.ActualWidth - wide - 8));
             y = Math.Clamp(y, 8, Math.Max(8, host.ActualHeight - tall - 8));
         }
         MoveTo(x, y);
     }
+
+    /// The words set as the painter sets them, from where it starts them; under a head, which the box writes like the
+    /// rest, the lines after it are the ones that keep their place. True when the words are large enough to be written on
+    /// as they lie, and the box is then the note itself; otherwise the caller makes a larger sheet.
+    private bool LayOnNote(BoardItem note, Rect screen, double zoom)
+    {
+        bool exact = BoardPaper.WordSize * zoom >= LeastWord;
+        double k = exact ? zoom : LeastWord / BoardPaper.WordSize;
+        box.FontSize = BoardPaper.WordSize * k;
+        TextBlock.SetLineHeight(box, BoardPaper.LineHeight * k);
+        double side = (BoardPaper.PadX * k) - Edge - BoxSide, top = (BoardPaper.PadY * k) - Edge;
+        bool headed = BoardPaper.Of(note.Sticky?.ColorSlot).Head(original, BoardPaper.Words(BoardCardFace.Card(note)).Width, out _) is not null;
+        Padding = new Thickness(side, top + (headed ? BoardPaper.HeadGap * k : 0), side, top);
+        var corners = BoardCardFace.Corners(note, state.Doc);
+        CornerRadius = new CornerRadius(corners.TopLeft * k, corners.TopRight * k, corners.BottomRight * k, corners.BottomLeft * k);
+        PlaceHint();
+        if (!exact) return false;
+        (Width, Height) = (screen.Width, screen.Height);
+        (offset.X, offset.Y) = (screen.X, screen.Y); // not rounded: the painted words are not either
+        return true;
+    }
+
+    /// Below the box, in line with its left edge.
+    private void PlaceHint() => hint.Margin = new Thickness(-Padding.Left, 0, 0, -(Padding.Bottom + Edge + HintGap + HintTall));
 
     /// Keeps what was typed and closes. Nothing is written when nothing changed.
     public void CommitAndClose()
@@ -207,35 +293,34 @@ internal sealed class BoardInlineEditor : Border, IStyled
         if (!IsEditing) return;
         string text = Normalize(box.Text);
         string before = original;
-        string? card = itemId;
+        string? card = itemId, frame = frameId;
         var kind = itemKind;
         var pin = comment;
         bool stored = commentStored, done = resolved;
         Close();
         if (card is not null) SaveCard(card, kind, before, text);
+        else if (frame is not null) SaveFrame(frame, before, text.Trim());
         else if (pin is not null) SaveComment(pin, stored, before, text, done);
     }
 
     public void Restyle()
     {
         var colors = BoardCanvasColors.FromTheme();
-        Color bg = colors.CardBg, ink = colors.Text;
-        if (itemId is not null && itemKind == BoardItemKind.Sticky)
-        {
-            // the note stays its own colour while it is written on
-            var tones = BoardPaintKit.StickyTones(state.FindLiveItem(itemId)?.Sticky?.ColorSlot ?? StickyColor.Amber, colors.Dark);
-            bg = tones.Bg;
-            ink = tones.Ink;
-        }
-        Background = BoardPaintKit.Fill(bg);
+        // the note stays its own colour while it is written on
+        var paper = itemId is not null && itemKind == BoardItemKind.Sticky ? BoardPaper.Of(state.FindLiveItem(itemId)?.Sticky?.ColorSlot) : null;
+        var ink = paper?.Ink ?? colors.Text;
+        Background = paper?.Fill ?? BoardPaintKit.Fill(colors.CardBg);
         BorderBrush = BoardPaintKit.Fill(colors.SelectionStroke);
-        CornerRadius = Radii.Card(10);
         box.Foreground = BoardPaintKit.Fill(ink);
         box.CaretBrush = BoardPaintKit.Fill(ink);
-        box.SelectionBrush = Theme.P.Selection;
+        box.SelectionBrush = paper is null ? Theme.P.Selection : BoardPaintKit.Fill(BoardPaintKit.Alpha(ink, 0x30));
         author.Foreground = BoardPaintKit.Fill(ink);
-        hint.Foreground = BoardPaintKit.Fill(BoardPaintKit.Readable(colors.TextFaint, bg));
-        PaintResolve();
+        hint.Background = BoardPaintKit.Fill(colors.CardBg);
+        hintWords.Foreground = BoardPaintKit.Fill(colors.TextDim);
+        if (paper is not null) return; // its corners, padding and lines follow the zoom (LayOnNote)
+        CornerRadius = frameId is null ? Radii.Raised : Radii.Field;
+        Padding = frameId is null ? Room : NameRoom;
+        PlaceHint();
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -248,7 +333,7 @@ internal sealed class BoardInlineEditor : Border, IStyled
             Cancel();
             e.Handled = true;
         }
-        else if (key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        else if ((key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) != 0) || (e.Key == Key.Enter && frameId is not null))
         {
             CommitAndClose();
             e.Handled = true;
@@ -258,13 +343,23 @@ internal sealed class BoardInlineEditor : Border, IStyled
 
     private void Open()
     {
-        bool pinned = comment is not null;
+        bool pinned = comment is not null, named = frameId is not null, note = itemId is not null && itemKind == BoardItemKind.Sticky;
+        box.AcceptsReturn = !named;
+        box.TextWrapping = named ? TextWrapping.NoWrap : TextWrapping.Wrap;
+        box.VerticalAlignment = named ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+        box.FontWeight = named ? Theme.Semi : Theme.Regular;
+        box.MaxLength = named ? BoardMcpBackend.MaxTitle : BoardMcpBackend.MaxText;
+        AutomationProperties.SetName(box, named ? Tr("프레임 이름", "Frame name") : Tr("내용 편집", "Edit text"));
+        TextOptions.SetTextFormattingMode(box, note ? TextFormattingMode.Ideal : TextFormattingMode.Display); // as the painter lays a note's words out
+        TextBlock.SetLineStackingStrategy(box, note ? LineStackingStrategy.BlockLineHeight : LineStackingStrategy.MaxHeight);
+        if (!note) TextBlock.SetLineHeight(box, double.NaN);
+        UseLayoutRounding = !note;
         box.Text = original;
         box.MinHeight = pinned ? 64 : 24;
         box.MaxHeight = pinned ? 180 : double.PositiveInfinity;
         author.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
         commentBar.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
-        hint.Visibility = pinned ? Visibility.Collapsed : Visibility.Visible;
+        hint.Visibility = pinned || named ? Visibility.Collapsed : Visibility.Visible;
         Visibility = Visibility.Visible;
         Restyle();
         SyncPosition();
@@ -283,7 +378,7 @@ internal sealed class BoardInlineEditor : Border, IStyled
     {
         hostLease.Release();
         bool focused = IsKeyboardFocusWithin;
-        itemId = null;
+        itemId = frameId = null;
         comment = null;
         commentStored = false;
         original = "";
@@ -315,6 +410,13 @@ internal sealed class BoardInlineEditor : Border, IStyled
         if (text == before || state.FindLiveItem(id) is null) return;
         string field = kind == BoardItemKind.Sticky ? "sticky.text" : "markdown.text";
         state.ApplyOps([state.Session.Ops.SetField(id, field, text, BoardOpFactory.NewBatchId())]);
+    }
+
+    /// An empty name keeps the one before it.
+    private void SaveFrame(string id, string before, string text)
+    {
+        if (text.Length == 0 || text == before || FindFrame(id) is null) return;
+        state.ApplyOps([state.Session.Ops.SetField(id, "title", text, BoardOpFactory.NewBatchId())]);
     }
 
     private void SaveComment(BoardPinComment pin, bool stored, string before, string text, bool done)
@@ -350,6 +452,8 @@ internal sealed class BoardInlineEditor : Border, IStyled
 
     private BoardPinComment? FindComment(string id) => state.Doc.Comments.Find(c => c.Id == id);
 
+    private BoardFrame? FindFrame(string id) => state.Doc.Frames.Find(f => f.Id == id);
+
     private void CommitIfFocusLeft()
     {
         // no element: the window itself was left, and the text waits; a menu: the box's own cut, copy and paste
@@ -362,7 +466,8 @@ internal sealed class BoardInlineEditor : Border, IStyled
         {
             if (!IsEditing) return;
             Keyboard.Focus(box);
-            box.CaretIndex = box.Text.Length;
+            if (frameId is not null) box.SelectAll();
+            else box.CaretIndex = box.Text.Length;
         },
         DispatcherPriority.Input);
 
@@ -372,15 +477,10 @@ internal sealed class BoardInlineEditor : Border, IStyled
         offset.Y = Math.Round(y);
     }
 
-    private void PaintResolve()
+    private void Resolve()
     {
-        var colors = BoardCanvasColors.FromTheme();
-        var bg = resolved ? BoardPaintKit.Mix(colors.CardBg, colors.Ok, 0.2) : BoardPaintKit.Mix(colors.CardBg, colors.Text, 0.08);
-        resolveButton.Background = BoardPaintKit.Fill(bg);
-        resolveButton.BorderBrush = BoardPaintKit.Fill(resolved ? colors.Ok : colors.CardBorder);
-        resolveLabel.Text = resolved ? "✓ " + Tr("해결됨", "Resolved") : Tr("해결됨", "Resolved");
-        resolveLabel.Foreground = BoardPaintKit.Fill(BoardPaintKit.Readable(resolved ? colors.Ok : colors.TextDim, bg));
-        AutomationProperties.SetName(resolveButton, resolved ? Tr("해결됨, 켜짐", "Resolved, on") : Tr("해결됨, 꺼짐", "Resolved, off"));
+        resolveBox.On = resolved = !resolved;
+        InvokeBorder.Toggled(resolveButton, resolved);
     }
 
     private static string Normalize(string? text) => (text ?? "").Replace("\r\n", "\n");

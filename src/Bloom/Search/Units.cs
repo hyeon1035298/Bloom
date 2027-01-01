@@ -121,7 +121,7 @@ internal static class Units
         "time" => Tr("시간", "Time"),
         "speed" => Tr("속도", "Speed"),
         "area" => Tr("넓이", "Area"),
-        "volume" => Tr("부피", "Volume"),
+        "volume" => Tr("부피", "Capacity"),
         _ => dim,
     };
 

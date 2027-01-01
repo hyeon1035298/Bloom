@@ -35,20 +35,20 @@ internal sealed class RecordCountdown : Window
         IsHitTestVisible = false;
         Width = Height = Side + 32;
         Left = Top = -32000;
-        number = Theme.T("3", 26, Theme.P.Text, Theme.Semi, false);
+        number = Theme.T("3", 32, DrawTheme.Bright, StyleForm.Now.Words.Figure, false);
         number.HorizontalAlignment = HorizontalAlignment.Center;
         Typography.SetNumeralAlignment(number, FontNumeralAlignment.Tabular);
         var disc = new SmoothBorder
         {
             Width = Side,
             Height = Side,
-            CornerRadius = new CornerRadius(Side / 2),
-            Background = Theme.P.Popup,
-            BorderBrush = Theme.P.PopupLine,
+            Role = () => Radii.Seat(Side),
+            Background = DrawTheme.Plane,
+            BorderBrush = DrawTheme.PlaneEdge,
             BorderThickness = new Thickness(1),
             Child = number,
         };
-        disc.Lift(24, 8, Theme.P.Dark ? 0.4 : 0.14);
+        disc.LiftSoft(GlassLook.Window(true).Notice);
         Content = disc;
         SourceInitialized += (_, _) =>
         {

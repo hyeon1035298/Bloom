@@ -19,6 +19,10 @@ Japanese sentences use です/ます; status and labels use 体言止め, and bu
 
 Keep prompts sent to AI unchanged. Apply this voice to authored demo responses and all interface text; user content and live AI responses retain their authors' wording.
 
+## Empty lists
+
+The title of an empty list is a noun phrase, 저장된 메모 없음 or No notes yet. A search without a hit says 검색된 메모 없음 or No matching notes. The next step stands on a line of its own under the title.
+
 ## Glossary
 
 | Concept | ko | en | ja | zh |
@@ -34,7 +38,7 @@ Keep prompts sent to AI unchanged. Apply this voice to authored demo responses a
 | Site shortcut | 사이트 바로 가기 | Site shortcut | サイトショートカット | 网站快捷方式 |
 | Keyword | 단축어 | Keyword | キーワード | 关键词 |
 | Custom commands | 사용자 명령 | Custom commands | カスタムコマンド | 自定义命令 |
-| Snippet | 스니펫 | Snippet | スニペット | 文本片段 |
+| Snippet | 상용구 | Snippet | 定型文 | 常用语 |
 | Chain | 묶음 | Chain | 連続操作 | 操作链 |
 | Screen tools | Bloom Lens | Bloom Lens | Bloom Lens | Bloom Lens |
 | Disk map | Bloom Space Cleaner | Bloom Space Cleaner | Bloom Space Cleaner | Bloom Space Cleaner |
@@ -42,10 +46,13 @@ Keep prompts sent to AI unchanged. Apply this voice to authored demo responses a
 | Calculator | 계산기 | Calculator | 電卓 | 计算器 |
 | Calendar | 캘린더 | Calendar | カレンダー | 日历 |
 | Timer | 타이머 | Timer | タイマー | 计时器 |
+| Gauge (how full something is) | 게이지 | Gauge | ゲージ | 进度条 |
 | Reminder | 알림 | Reminder | リマインダー | 提醒 |
 | Clipboard history | 클립보드 기록 | Clipboard history | クリップボード履歴 | 剪贴板历史 |
 | Color picker | 컬러 피커 | Color picker | カラーピッカー | 取色器 |
 | General page | 일반 | General | 一般 | 常规 |
+| Theme page | 테마 | Theme | テーマ | 主题 |
+| Animations page | 애니메이션 | Animations | アニメーション | 动画 |
 | Launcher page | 런처 | Launcher | ランチャー | 启动器 |
 | Features page | 기능 | Features | 機能 | 功能 |
 | Shortcuts page | 단축키 | Shortcuts | ショートカットキー | 快捷键 |
@@ -57,6 +64,20 @@ Keep prompts sent to AI unchanged. Apply this voice to authored demo responses a
 | Add-ons page | 애드온 | Add-ons | アドオン | 插件 |
 | Data page | 데이터 | Data | データ | 数据 |
 | About page | 정보 | About | バージョン情報 | 关于 |
+| Light, dark or system | 화면 모드 | Color Mode | カラーモード | 颜色模式 |
+| Accent color | 강조색 | Accent color | アクセントカラー | 强调色 |
+| Window transparency | 창 투명도 | Window Transparency | ウィンドウの透明度 | 窗口透明度 |
+| Card transparency | 카드 투명도 | Card transparency | カードの透明度 | 卡片透明度 |
+| Text and window size | 글자와 창 크기 | Text and Window Size | 文字とウィンドウのサイズ | 文字与窗口大小 |
+| Taskbar size and spacing | 작업표시줄 크기와 간격 | Taskbar Size and Spacing | タスクバーのサイズと間隔 | 任务栏大小与间距 |
+| Quiet hours | 조용한 시간 | Quiet Hours | サイレント時間 | 免打扰时段 |
+| Backup and transfer | 백업과 옮기기 | Backup and Transfer | バックアップと移行 | 备份与迁移 |
+| Stop an AI answer | 답변 중지 | Stop generating | 応答を停止 | 停止生成 |
+| Stop a Design Lab job | 정지 | Stop | 停止 | 停止 |
+| Recycle Bin, in a menu | 휴지통으로 보내기 | Move to Recycle Bin | ごみ箱へ移動 | 移至回收站 |
+| Recycle Bin, on a button | 휴지통으로 | Move to bin | ごみ箱へ | 移至回收站 |
+| Show a file in its folder | 폴더에서 보기 | Show in folder | フォルダーで表示 | 在文件夹中显示 |
+| Open a folder | 폴더 열기 | Open folder | フォルダーを開く | 打开文件夹 |
 | More (folded lines) | 자세히 | More | 詳細 | 更多 |
 | Next step | 다음 | Next | 次へ | 下一步 |
 | Back step | 이전 | Back | 戻る | 上一步 |

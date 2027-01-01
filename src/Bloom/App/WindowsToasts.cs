@@ -73,14 +73,14 @@ internal static partial class WindowsToasts
     {
         if (window is null) return;
         IntPtr taskbar = Native.Win32.FindWindow("Shell_TrayWnd", null);
-        if (taskbar != IntPtr.Zero && GetProp(taskbar, Prop) != window.Handle) SetProp(taskbar, Prop, window.Handle);
+        if (taskbar != IntPtr.Zero && Native.Win32.GetProp(taskbar, Prop) != window.Handle) Native.Win32.SetProp(taskbar, Prop, window.Handle);
     }
 
     private static void Unask()
     {
         if (window is null) return;
         IntPtr taskbar = Native.Win32.FindWindow("Shell_TrayWnd", null);
-        if (taskbar != IntPtr.Zero && GetProp(taskbar, Prop) == window.Handle) RemoveProp(taskbar, Prop);
+        if (taskbar != IntPtr.Zero && Native.Win32.GetProp(taskbar, Prop) == window.Handle) Native.Win32.RemoveProp(taskbar, Prop);
     }
 
     private static IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -244,8 +244,5 @@ internal static partial class WindowsToasts
     }
 
     [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)] private static partial uint RegisterWindowMessage(string name);
-    [LibraryImport("user32.dll", EntryPoint = "GetPropW", StringMarshalling = StringMarshalling.Utf16)] private static partial IntPtr GetProp(IntPtr hwnd, string name);
-    [LibraryImport("user32.dll", EntryPoint = "SetPropW", StringMarshalling = StringMarshalling.Utf16)][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetProp(IntPtr hwnd, string name, IntPtr data);
-    [LibraryImport("user32.dll", EntryPoint = "RemovePropW", StringMarshalling = StringMarshalling.Utf16)] private static partial IntPtr RemoveProp(IntPtr hwnd, string name);
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SystemParametersInfo(uint action, uint param, out uint value, uint winIni);
 }

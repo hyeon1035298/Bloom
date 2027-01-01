@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using Bloom.Board.App;
 using Bloom.Board.OpenUi;
@@ -84,8 +83,8 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
     /// True while the view shows a program still coming: drawn, but it takes no input.
     public bool IsPreview => preview;
 
-    /// Where the card's agent action stands: Waiting shows 응답 대기 중 with Bloom AI에게 맡기기; Waiting and Running lock the
-    /// agent buttons.
+    /// Where the card's agent action stands: Waiting shows AI 응답 대기 중 with Bloom AI에게 맡기기; Waiting and Running lock
+    /// the agent buttons.
     public BoardUiActionState AgentState => agent;
 
     internal LiveCardKit Kit => kit;
@@ -328,7 +327,7 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
         string? value = entry.Normalize is { } check ? check(entry.Text) : entry.Text;
         if (value is null) return; // the problem is shown under the box; the text stays to be fixed
         entry.Dirty = false;
-        if (!entry.Write(value)) entry.ShowProblem?.Invoke(Tr("값을 저장하지 못했습니다.", "This value could not be saved."));
+        if (!entry.Write(value)) entry.ShowProblem?.Invoke(Tr("변경 내용을 저장하지 못했습니다. 다시 시도하세요.", "Could not save the change. Please try again."));
     }
 
     private void OnTypingPaused(object? sender, EventArgs e)
@@ -348,8 +347,8 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
         rebuilding = true;
         try
         {
-            controls = new LiveCardControls(this, kit, preview);
-            body.Child = session?.Root is { } root ? controls.Build(root) : Failure(session);
+            var next = controls = new LiveCardControls(this, kit, preview);
+            KeptFocus.Through(body, () => body.Child = session?.Root is { } root ? next.Build(root) : Failure(session));
             foreach (var (key, text) in typed) controls.Entries.FirstOrDefault(e => e.Key == key)?.Restore(text);
             if (focused is not null && controls.Entries.FirstOrDefault(e => e.Key == focused) is { } again)
             {
@@ -381,18 +380,17 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
         return words;
     }
 
-    /// The line under the program: 응답 대기 중 with Bloom AI에게 맡기기 while an external agent has not taken the event,
-    /// else a note that an event went to the AI until the next input.
+    /// The line under the program: AI 응답 대기 중 with Bloom AI에게 맡기기 while an external agent has not taken the event;
+    /// AI 작업 중 on the card whose event the AI answers now, and a note that it went to the AI from then to the next input.
     private void SyncStatus()
     {
+        const double RingSize = 13, RingWide = 2;
         status.Children.Clear();
         if (agent == BoardUiActionState.Waiting)
         {
-            var dot = new Ellipse { Width = 7, Height = 7, Fill = Theme.P.Warn, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
-            var words = Theme.T(Tr("응답 대기 중", "Waiting for a reply"), 12, Theme.P.TextDim, Theme.Medium, false);
-            var waiting = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 6), VerticalAlignment = VerticalAlignment.Center };
-            waiting.Children.Add(dot);
-            waiting.Children.Add(words);
+            // it is the AI that is waited for, so this has none of the amber of what waits for the user
+            var waiting = Theme.T(Tr("AI 응답 대기 중", "Waiting for the AI"), LiveCardControls.CaptionSize, Theme.P.TextFaint, Theme.Regular, false);
+            waiting.Margin = new Thickness(0, 0, 10, 6);
             var hand = LiveCardControls.KeepPress(BoardPanelKit.TextButton(Tr("Bloom AI에게 맡기기", "Hand off to Bloom AI"), () => HandToBoardAi?.Invoke()));
             hand.Margin = new Thickness(0, 0, 0, 6);
             var row = new WrapPanel();
@@ -400,9 +398,16 @@ internal sealed class LiveCardView : Border, IBoardUiPicture, IDisposable
             row.Children.Add(hand);
             status.Children.Add(row);
         }
+        else if (sent && agent == BoardUiActionState.Running)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new WorkRing(RingSize, RingWide, Theme.P.TextFaint) { Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(Theme.T(Tr("AI 작업 중", "AI working"), LiveCardControls.CaptionSize, Theme.P.TextFaint, Theme.Regular, false));
+            status.Children.Add(row);
+        }
         else if (sent)
         {
-            status.Children.Add(BoardPanelKit.Wrapped(Tr("AI에게 보냈습니다. 답은 채팅으로 옵니다.", "Sent to AI. The reply comes in the chat."), LiveCardControls.CaptionSize, Theme.P.Ok, keepWords: true));
+            status.Children.Add(BoardPanelKit.Wrapped(Tr("AI에게 보냈습니다. 답은 채팅으로 옵니다.", "Sent to AI. The reply comes in the chat."), LiveCardControls.CaptionSize, Theme.P.TextFaint, keepWords: true));
         }
         status.Visibility = status.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

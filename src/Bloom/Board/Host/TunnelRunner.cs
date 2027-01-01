@@ -383,10 +383,10 @@ internal sealed class TunnelRunner : IAsyncDisposable
         };
         foreach (string a in args) info.ArgumentList.Add(a);
         using var p = ChildProcess.Spawn(info) ?? throw new IOException(exe + " did not start.");
-        var output = p.StandardOutput.ReadToEndAsync(ct);
-        var errors = p.StandardError.ReadToEndAsync(ct);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(timeout);
+        var output = p.StandardOutput.ReadToEndAsync(limit.Token);
+        var errors = p.StandardError.ReadToEndAsync(limit.Token);
         try
         {
             await p.WaitForExitAsync(limit.Token).ConfigureAwait(false);
@@ -403,7 +403,8 @@ internal sealed class TunnelRunner : IAsyncDisposable
             }
             throw;
         }
-        string text = await output.ConfigureAwait(false) + await errors.ConfigureAwait(false);
+        // A child can keep an inherited pipe open after the command itself has exited.
+        string text = await output.WaitAsync(limit.Token).ConfigureAwait(false) + await errors.WaitAsync(limit.Token).ConfigureAwait(false);
         return (p.ExitCode, text);
     }
 }

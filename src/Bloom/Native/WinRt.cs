@@ -24,14 +24,7 @@ internal static unsafe class WinRt
     /// in it without initialising each one.
     public static Task<T> OnMta<T>(Func<T> work, T failed, string what)
     {
-        lock (mtaGate)
-        {
-            if (!mta)
-            {
-                _ = CoIncrementMTAUsage(out _);
-                mta = true;
-            }
-        }
+        KeepMta();
         return Task.Run(() =>
         {
             try
@@ -44,6 +37,17 @@ internal static unsafe class WinRt
                 return failed;
             }
         });
+    }
+
+    /// For a thread that calls Windows Runtime classes without OnMta.
+    public static void KeepMta()
+    {
+        lock (mtaGate)
+        {
+            if (mta) return;
+            _ = CoIncrementMTAUsage(out _);
+            mta = true;
+        }
     }
 
     [DllImport("ole32.dll")] private static extern int CoIncrementMTAUsage(out IntPtr cookie);
@@ -98,6 +102,28 @@ internal static unsafe class WinRt
         return v;
     }
 
+    /// A getter that returns a boolean, one byte wide.
+    public static bool GetBool(IntPtr obj, int slot)
+    {
+        byte v;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, byte*, int>)Slot(obj, slot))(obj, &v));
+        return v != 0;
+    }
+
+    public static Guid GetGuid(IntPtr obj, int slot)
+    {
+        Guid v;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, int>)Slot(obj, slot))(obj, &v));
+        return v;
+    }
+
+    /// Another interface of the same object, to be released too.
+    public static IntPtr As(IntPtr obj, Guid iid)
+    {
+        Check(Marshal.QueryInterface(obj, in iid, out IntPtr other));
+        return other;
+    }
+
     /// Waits for an IAsyncOperation / IAsyncAction (IAsyncInfo.Status: 0 started, 1 completed, 2 canceled, 3 error).
     /// True when it completed within `timeoutMs`.
     public static bool Await(IntPtr op, int timeoutMs)
@@ -147,13 +173,19 @@ internal static unsafe class WinRt
         Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)Slot(obj, slot))(obj, &h));
         try
         {
-            IntPtr raw = WindowsGetStringRawBuffer(h, out uint len);
-            return raw == IntPtr.Zero ? "" : new string((char*)raw, 0, (int)len);
+            return Text(h);
         }
         finally
         {
             _ = WindowsDeleteString(h);
         }
+    }
+
+    /// An HSTRING's text; it stays the caller's.
+    public static string Text(IntPtr hstring)
+    {
+        IntPtr raw = WindowsGetStringRawBuffer(hstring, out uint len);
+        return raw == IntPtr.Zero ? "" : new string((char*)raw, 0, (int)len);
     }
 
     public static IntPtr HString(string s)

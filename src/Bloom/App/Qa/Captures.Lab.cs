@@ -14,12 +14,11 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// `--qa-set lab`: the AI chat window at full size with made-up conversations, T3 threads and 디자인 실험실 sessions
-/// (never sent): a conversation with the rail "이 대화의 질문" at 2560 × 1392 (a 2560 × 1440 screen less its taskbar),
-/// the same at 1280 × 672, the lab's 새 실험, a saved session opened again, and its ⋯; each kind's 새 실험 and each kind's
-/// result from a real session in the data folder (KindScreens). Then a real window on monitor
-/// `--display` (2 by default, never activated) opened maximized by ChatWindow.Place, un-maximized, closed and opened
-/// again: what it did is in lab.txt.
+/// `--qa-set lab`: the AI chat window at full size with made-up conversations and T3 threads (never sent): a
+/// conversation with the rail "이 대화의 질문" at 2560 × 1392 (a 2560 × 1440 screen less its taskbar), the same at
+/// 1280 × 672, the lab's 새 작업 and each kind's result from a saved session in the data folder (KindScreens). Then a
+/// real window on monitor `--display` (2 by default, never activated) opened maximized by ChatWindow.Place,
+/// un-maximized, closed and opened again: what it did is in lab.txt. The lab's own screens are the set labjobs.
 internal static partial class Captures
 {
     /// The window sizes of the frames: a maximized window on a 2560 × 1440 screen and on a 1280 × 720 one.
@@ -75,29 +74,6 @@ internal static partial class Captures
         Group("공부", "Study", threads[3], threads[4]);
         var link = MadeUpT3(host);
 
-        // 디자인 실험실: saved sessions of each kind (their screens stand in until each kind's own is built)
-        var sessions = new List<LabSession>();
-        LabSession Session(LabKind kind, string ko, string en, string provider, string model, double minutesAgo)
-        {
-            var s = LabStore.New(kind);
-            s.Title = Tr(ko, en);
-            s.Status = LabStatus.Done;
-            s.Ai = new LabAiChoice(provider, model, LabAiChoice.Level);
-            s.Created = DateTime.Now.AddMinutes(-minutesAgo);
-            LabStore.Save(s);
-            sessions.Add(s);
-            return s;
-        }
-        string gpt = AiModels.Normalize("chatgpt");
-        var poster = Session(LabKind.ImagePrompt, "추상 포스터", "Abstract poster", "claude", "opus", 0.2);
-        Session(LabKind.ImagePrompt, "전시 포스터 레퍼런스", "Exhibition poster reference", "chatgpt", gpt, 26 * 60);
-        Session(LabKind.ImagePrompt, "잡지 표지 색면", "Magazine cover color fields", "claude", "opus", 3 * 24 * 60);
-        Session(LabKind.TypeQa, "봄날의 산책 레터링", "Spring walk lettering", "claude", "opus", 60);
-        Session(LabKind.TypeQa, "로고 타입 두 버전", "Two logotype versions", "claude", "opus", 3 * 24 * 60);
-        Session(LabKind.Taste, "example.com", "example.com", "claude", "opus", 25 * 60);
-        Session(LabKind.Frames, "할 일 앱 캡처", "To-do app screenshot", "claude", "opus", 120);
-        Session(LabKind.Frames, "대시보드 화면", "Dashboard screen", "claude", "opus", 5 * 24 * 60);
-
         Theme.Apply("dark");
         var cw = new ChatWindow(host, open) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false, Width = WideWindowWidth, Height = WideWindowHeight };
         try
@@ -118,26 +94,13 @@ internal static partial class Captures
             cw.Height = WideWindowHeight;
             cw.ShowLab();
             await Cap("lab3-new-2560");
-            cw.OpenSessionForQa(poster);
-            await Cap("lab4-session-2560");
-            cw.CaptureLabMenuForQa(poster, Path.Combine(dir, $"{l}-lab5-session-menu.png"));
-            cw.Width = SmallWindowWidth;
-            cw.Height = SmallWindowHeight;
-            cw.NewExperiment(LabKind.Frames);
-            await Cap("lab6-new-1280");
-            Theme.Apply("light");
-            cw.Width = WideWindowWidth;
-            cw.Height = WideWindowHeight;
-            cw.OpenSessionForQa(poster);
-            await Cap("lab7-session-light");
-            Theme.Apply("dark");
-            await KindScreens(cw, sessions, Cap, log);
+            await KindScreens(cw, Cap, log);
         }
         finally
         {
             cw.Close();
         }
-        int left = LabStore.All().Count(LabSideList.Untouched);
+        int left = LabStore.All().Count(LabStore.Untouched);
         log.AppendLine($"empty sessions left after closing: {left}");
 
         await PlaceCheck(host, open, log);
@@ -146,46 +109,32 @@ internal static partial class Captures
         host.Chats.SetLiveForQa(threads[0], false);
         foreach (var g in made) host.Chats.DeleteGroup(g);
         foreach (var t in threads) host.Chats.Threads.Remove(t);
-        foreach (var s in sessions) LabStore.Delete(s);
     }
 
-    /// Each kind's 새 실험 (the kind cards over its start panel) at 2560, then each kind's result from a real saved
-    /// session found in the data folder (one a run left, copied into `--data` under local\lab\<kind>\; the made-up ones
-    /// have nothing in them), the one with the most results, at 2560, and ImagePrompt's and Frames' at 1280 too.
-    private static async Task KindScreens(ChatWindow cw, List<LabSession> madeUp, Func<string, Task> cap, StringBuilder log)
+    /// Each kind's result from a saved session of the data folder (SavedJobs) at 2560, and ImagePrompt's and Frames' at
+    /// 1280 too.
+    private static async Task KindScreens(ChatWindow cw, Func<string, Task> cap, StringBuilder log)
     {
-        cw.Width = WideWindowWidth;
-        cw.Height = WideWindowHeight;
+        var saved = SavedJobs();
         foreach (var kind in Enum.GetValues<LabKind>())
         {
-            cw.NewExperiment(kind);
-            await cap($"lab8-new-{kind.Key()}-2560");
-        }
-        var real = LabStore.All()
-            .Where(s => madeUp.TrueForAll(m => m.Id != s.Id) && s.Status == LabStatus.Done && s.Results.Count > 0)
-            .GroupBy(s => s.Kind)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.Results.Count).First());
-        foreach (var kind in Enum.GetValues<LabKind>())
-        {
-            if (!real.TryGetValue(kind, out var s))
+            if (!saved.TryGetValue(kind, out var s))
             {
                 log.AppendLine($"{kind.Key()}: no saved session in the data folder");
                 continue;
             }
             cw.OpenSessionForQa(s);
-            await cap($"lab9-result-{kind.Key()}-2560");
-            log.AppendLine($"{kind.Key()}: {s.Title} ({s.Results.Count} results) · bar: {string.Join(" | ", cw.LabBarForQa)}");
+            await cap($"lab4-result-{kind.Key()}-2560");
+            log.AppendLine($"{kind.Key()}: {s.Title} ({s.Results.Count} results), bar: {string.Join(" | ", cw.LabBarForQa)}");
         }
         cw.Width = SmallWindowWidth;
         cw.Height = SmallWindowHeight;
         foreach (var kind in new[] { LabKind.ImagePrompt, LabKind.Frames })
         {
-            if (!real.TryGetValue(kind, out var s)) continue;
+            if (!saved.TryGetValue(kind, out var s)) continue;
             cw.OpenSessionForQa(s);
-            await cap($"lab10-result-{kind.Key()}-1280");
+            await cap($"lab5-result-{kind.Key()}-1280");
         }
-        cw.Width = WideWindowWidth;
-        cw.Height = WideWindowHeight;
     }
 
     /// A real window on the QA monitor placed as a user's is (ChatWindow.Place): maximized at first, its normal bounds

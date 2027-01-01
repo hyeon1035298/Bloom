@@ -69,10 +69,12 @@ internal sealed class CloudflareShareTransport : IBoardShareTransport
 internal sealed class TailscaleShareTransport : IBoardShareTransport
 {
     private int servedPort;
+    internal Func<int, CancellationToken, Task<Uri?>> StartServe { get; init; } = static (port, ct) => TailscaleHelper.StartServeAsync(port, ct);
+    internal Func<int, CancellationToken, Task<bool>> StopServe { get; init; } = static (port, ct) => TailscaleHelper.StopServeAsync(port, ct);
 
     public async Task<Uri> StartAsync(int localPort, CancellationToken ct)
     {
-        var url = await TailscaleHelper.StartServeAsync(localPort, ct).ConfigureAwait(false)
+        var url = await StartServe(localPort, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Tailscale Serve did not start (Tailscale missing, signed out or refused).");
         servedPort = localPort;
         return url;
@@ -81,7 +83,9 @@ internal sealed class TailscaleShareTransport : IBoardShareTransport
     public async Task StopAsync(CancellationToken ct)
     {
         int port = Interlocked.Exchange(ref servedPort, 0);
-        if (port > 0) await TailscaleHelper.StopServeAsync(port, ct).ConfigureAwait(false);
+        // Another owner may have taken the port by the time DisposeAsync runs. Report, never retry.
+        if (port > 0 && !await StopServe(port, ct).ConfigureAwait(false))
+            throw new InvalidOperationException("Tailscale Serve did not confirm route removal.");
     }
 
     public async ValueTask DisposeAsync()

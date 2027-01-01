@@ -115,6 +115,16 @@ internal static class Oklch
         return Math.Sqrt(x * x + y * y + z * z);
     }
 
+    /// `share` of `y` mixed into `x`, straight through OKLab (CSS's color-mix in oklab): a little of a colour in a gray
+    /// tints it without darkening it, as a mix in sRGB does.
+    public static Color Blend(Color x, Color y, double share)
+    {
+        var (l1, a1, b1) = Lab(x);
+        var (l2, a2, b2) = Lab(y);
+        double l = l1 + (l2 - l1) * share, a = a1 + (a2 - a1) * share, b = b1 + (b2 - b1) * share;
+        return To(l, Math.Sqrt(a * a + b * b), Math.Atan2(b, a) * 180 / Math.PI);
+    }
+
     /// The sRGB colour at (l, c, h). Where that chroma is past what sRGB can show at this lightness, the most chroma it
     /// can show (hue and lightness kept), found by halving.
     public static Color To(double l, double c, double h)

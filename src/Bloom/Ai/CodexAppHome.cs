@@ -67,6 +67,7 @@ internal static class CodexAppHome
         public readonly SemaphoreSlim Gate = new(1, 1);
         public readonly List<Ticket> Live = new();
         public FileSystemWatcher? Watch;
+        public int CheckQueued; // at most one file notification waiting on the delay or the gate
         public int Held; // sign-ins running into the account's folder (Hold): nothing starts
         public string Link => Path.Combine(Home, "auth.json");
         public string Source => Path.Combine(Account, "auth.json");
@@ -82,6 +83,12 @@ internal static class CodexAppHome
             if (!places.TryGetValue(home, out var place)) places[home] = place = new Place(home, Full(accountHome ?? CodexAuth.DefaultHome()));
             return place;
         }
+    }
+
+    /// An app-server of Bloom's is on the account's sign-in now (one that is only just starting may be missed).
+    public static bool Runs(string? accountHome)
+    {
+        lock (places) return places.TryGetValue(Full(Folder(accountHome)), out var place) && place.Live.Count > 0;
     }
 
     private static string Full(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
@@ -188,7 +195,7 @@ internal static class CodexAppHome
         string full = Full(account);
         List<Place> theirs;
         lock (places) theirs = places.Values.Where(p => string.Equals(p.Account, full, StringComparison.OrdinalIgnoreCase)).ToList();
-        return Task.WhenAll(theirs.Select(Check));
+        return Task.WhenAll(theirs.Select(p => Check(p)));
     }
 
     /// A sign-in or sign-out is about to run in the account's folder (UsageLogin): every app-server in Bloom's folder for it
@@ -257,12 +264,16 @@ internal static class CodexAppHome
 
     /// The account's auth.json may have changed: the processes not on the sign-in it now holds end and are waited for, and
     /// with none left the link goes. A file that can't be read yet is left to the next look (each turn looks too).
-    private static async Task Check(Place place)
+    private static async Task Check(Place place, bool fromWatch = false)
     {
+        // A replace can send several notifications. One look sees the latest state; a change
+        // during that look can queue the next one. An explicit Changed always waits for its own.
+        if (fromWatch && Interlocked.Exchange(ref place.CheckQueued, 1) != 0) return;
         await Task.Delay(100).ConfigureAwait(false); // a write in progress settles
         await place.Gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (fromWatch) Volatile.Write(ref place.CheckQueued, 0);
             if (place.Live.Count == 0 || !Read(place.Account, out var now)) return;
             bool linked = now is { } stamp && Identity(place.Link) == stamp.File;
             var ending = place.Live.Where(t => !linked || t.Stamp != now).ToList();
@@ -323,11 +334,11 @@ internal static class CodexAppHome
             {
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
             };
-            watch.Changed += (_, _) => _ = Check(place);
-            watch.Created += (_, _) => _ = Check(place);
-            watch.Deleted += (_, _) => _ = Check(place);
-            watch.Renamed += (_, _) => _ = Check(place);
-            watch.Error += (_, _) => _ = Check(place);
+            watch.Changed += (_, _) => _ = Check(place, fromWatch: true);
+            watch.Created += (_, _) => _ = Check(place, fromWatch: true);
+            watch.Deleted += (_, _) => _ = Check(place, fromWatch: true);
+            watch.Renamed += (_, _) => _ = Check(place, fromWatch: true);
+            watch.Error += (_, _) => _ = Check(place, fromWatch: true);
             watch.EnableRaisingEvents = true;
             place.Watch = watch;
         }

@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
 using Bloom.Addons;
 using Bloom.Ai;
 using Bloom.Core;
@@ -11,17 +10,50 @@ using Bloom.Search;
 namespace Bloom.Ui;
 
 /// The usage settings the home cards and the taskbar share (one setting each, wherever its row is): 아이콘 색 (on
-/// 설정 > 홈 화면 and the taskbar page), 이름표 and each account's bar (the taskbar page), and each account's logo
-/// (설정 > AI 계정). They reach the taskbar through the usage file (UsageExport) and the add-on's values (아이콘 색).
+/// 설정 > 테마 and the taskbar page), 이름표 and each account's bar (the taskbar page), and each account's logo
+/// (설정 > AI 계정). They reach the taskbar through the usage file (UsageExport) and the add-on's values (아이콘 색). The
+/// home's shape and layout are its own.
 internal sealed partial class SettingsView
 {
     /// 아이콘 색: Settings.UsageLogo, written to the add-on's usage.logoColor too; each choice drawn (AddonPictures).
-    private void UsageLogoRow(AddonValues? values, string sub, string filter) =>
-        Pictures(Tr("아이콘 색", "Icon color"), sub, new[] { ("brand", Tr("원래 색", "Original color")), ("mono", Tr("단색", "Single colour")) }
+    private void UsageLogoRow(AddonValues? values, LineWords sub, string filter) =>
+        Pictures(Tr("아이콘 색", "Icon color"), sub, new[] { ("brand", Tr("원래 색", "Original color")), ("mono", Tr("단색", "Single color")) }
             .Select(o => (o.Item1, o.Item2, AddonPictures.Logo(o.Item1))).ToArray(),
             Settings.Current.UsageLogo == "mono" ? "mono" : "brand", v =>
             {
                 SetUsageLogo(v, values ?? AddonHub.Taskbar.Values);
+                host.Window.Refresh(true);
+            }, filter);
+
+    /// 홈 사용량 모양: how the home draws the accounts (UsageShapes), each choice drawn (AddonPictures), and set in under it
+    /// for the gauge whether each limit has one.
+    private void UsageShapeRows(string filter)
+    {
+        Pictures(Tr("홈 사용량 모양", "Usage style on Home"), Unsaid(Tr("스타일을 바꿔도 이 모양은 그대로입니다. 작업표시줄 사용량 모양은 따로 정합니다", "Stays the same when you change the style. The taskbar has its own usage style")),
+            [.. UsageShapes.All.Select(s => (UsageShapes.Key(s), UsageShapes.Name(s), AddonPictures.Shape(s)))], UsageShapes.Key(UsageShapes.Now), v =>
+            {
+                Settings.Current.UsageShape = v;
+                host.Window.Refresh(true);
+                RebuildSoon(); // the gauge alone has the choice under it
+            }, filter);
+        if (collected is null && UsageShapes.Now != UsageShape.Gauge) return;
+        indenting = true;
+        SwitchRow(Tr("한도별 게이지 표시", "Show a gauge for each limit"),
+            Unsaid(Tr("5시간, 주간, 모델별 한도마다 게이지를 따로 표시합니다. 끄면 대표 한도에만 표시합니다", "Every 5-hour, weekly, and per-model limit has a gauge of its own. When off, only the main limit has one")),
+            Settings.Current.UsageEveryLimit, v =>
+            {
+                Settings.Current.UsageEveryLimit = v;
+                host.Window.Refresh(true);
+            }, filter);
+        indenting = false;
+    }
+
+    /// 홈 사용량 배치: how several accounts stand on the home (UsageLayouts), each choice drawn (AddonPictures).
+    private void UsageLayoutRow(string filter) =>
+        Pictures(Tr("홈 사용량 배치", "Usage layout on Home"), Hover(Tr("계정이 둘 이상일 때 적용됩니다. 자동은 블록 크기에 맞춥니다", "Applies to two or more accounts. Auto follows the block size")),
+            [.. UsageLayouts.All.Select(l => (UsageLayouts.Key(l), UsageLayouts.Name(l), AddonPictures.Layout(l)))], UsageLayouts.Key(UsageLayouts.Now), v =>
+            {
+                Settings.Current.UsageLayout = v;
                 host.Window.Refresh(true);
             }, filter);
 
@@ -33,7 +65,7 @@ internal sealed partial class SettingsView
 
     /// 이름표: the usage file's tag; each choice drawn (AddonPictures).
     private void UsageTagRow(string filter) =>
-        Pictures(Tr("이름표", "Label"), Tr("아이콘 옆에 적습니다. 이름이 없는 계정은 요금제를 적습니다", "Shown next to the icon. Accounts without a custom name show their plan"),
+        Pictures(Tr("이름표", "Label"), Unsaid(Tr("아이콘 옆에 적습니다. 이름이 없는 계정은 요금제를 적습니다", "Shown next to the icon. Accounts without a custom name show their plan")),
             new[] { ("none", Tr("없음", "None")), ("name", Tr("이름", "Name")), ("plan", Tr("요금제", "Plan")) }
                 .Select(o => (o.Item1, o.Item2, AddonPictures.Tag(o.Item1))).ToArray(),
             Settings.Current.UsageTag is "name" or "plan" ? Settings.Current.UsageTag : "none", v =>
@@ -67,36 +99,15 @@ internal sealed partial class SettingsView
         }
     }
 
-    /// 설정 > AI 계정: under an account, its logo — the picture, 파일 고르기… and, for a picked one, ✕ to go back to the
-    /// company's logo (OfficialLogos).
-    private void UsageIconRow(AiAccount a, string filter)
+    /// An account's own logo gone, its company's (OfficialLogos) back.
+    private void ClearUsageIcon(AiAccount a)
     {
-        var end = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        string? shown = UsageIcons.Shown(a);
-        if (UsageLogo.Of(shown, 20) is { } logo)
-        {
-            logo.Margin = new Thickness(0, 0, 10, 0);
-            logo.VerticalAlignment = VerticalAlignment.Center;
-            end.Children.Add(logo);
-        }
-        end.Children.Add(RowButton(Tr("파일 고르기…", "Choose file…"), () => PickUsageIcon(a)));
-        if (a.Icon is not null)
-        {
-            var clear = ToolUi.Button(G.Close, Tr("아이콘 지우기", "Clear icon"), () =>
-            {
-                UsageIcons.Clear(a);
-                host.Window.Refresh(true);
-                Build(lastFilter);
-            });
-            clear.Margin = new Thickness(6, 0, 0, 0);
-            end.Children.Add(clear);
-        }
-        string sub = a.Icon is not null ? Tr("홈 카드와 작업표시줄에 이 그림을 씁니다", "Uses this image on the Home card and taskbar")
-            : shown is not null ? Tr("회사 로고를 씁니다. 다른 그림을 쓰려면 파일을 고르세요", "Uses the provider logo. Choose a file to use a custom image")
-            : Tr("글자로 보입니다. 로고 파일(SVG, PNG, ICO)을 고를 수 있습니다", "Displayed as text. You can choose a logo file (SVG, PNG, ICO)");
-        Add(Tr("아이콘", "Icon"), sub, end, () => PickUsageIcon(a), null, filter);
+        UsageIcons.Clear(a);
+        host.Window.Refresh(true);
+        RebuildInPlace();
     }
 
+    /// Asks for a file to be the account's logo on the home's card and the taskbar.
     private void PickUsageIcon(AiAccount a)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = AiAccounts.Label(a), Filter = Tr("로고 (*.svg;*.png;*.ico)|*.svg;*.png;*.ico", "Logo (*.svg;*.png;*.ico)|*.svg;*.png;*.ico") };
@@ -112,6 +123,6 @@ internal sealed partial class SettingsView
             return;
         }
         host.Window.Refresh(true);
-        Build(lastFilter);
+        RebuildInPlace();
     }
 }

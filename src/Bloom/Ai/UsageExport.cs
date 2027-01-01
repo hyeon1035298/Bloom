@@ -123,7 +123,7 @@ internal static class UsageExport
             // the taskbar's pick only while the account still has that limit; the logo the account shows (UsageIcons.Shown)
             string? bar = a.Bar is { } b && limits.Exists(l => l.Key == b) ? b : null;
             string? icon = UsageIcons.Shown(a);
-            accounts.Add(new Entry(a.Id, a.Kind, c.Name, c.Plan, a.Alias is { Length: > 0 } alias ? alias : null, AiUsage.Failed(a.Id), Unix(c.Fetched), every, limits, bar, icon));
+            accounts.Add(new Entry(a.Id, a.Kind, c.Name, c.Plan, UsageAccount.SharedLabel(a.Alias, a.Email ?? c.Who), AiUsage.Failed(a.Id), Unix(c.Fetched), every, limits, bar, icon));
         }
         string? tag = s.UsageTag is "name" or "plan" ? s.UsageTag : null; // none is left out
         return new Snapshot(1, "Bloom", now, online, s.UsageLeft ? "left" : "used", accounts, tag);

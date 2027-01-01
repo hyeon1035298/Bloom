@@ -24,7 +24,8 @@ internal sealed partial class Launcher
 
     private bool StageOn => View(Mode).Stage;
 
-    private bool StageSmall => ActualHeight > 0 && ActualHeight < SmallStageBelow;
+    /// By the frame's height, which is the one what is in it has: the window's is that times the zoom.
+    public bool StageSmall => frame.ActualHeight > 0 && frame.ActualHeight < SmallStageBelow;
 
     /// The list's place in the body: the stage and the cells over the list, which takes the rest.
     private Grid ListArea()
@@ -38,11 +39,21 @@ internal sealed partial class Launcher
         listArea.Children.Add(scroll);
         stage.RecentClicked = c => host.ShowColor(c);
         // a launcher made shorter or taller across the line: the stage and the cells drawn at the other size
-        SizeChanged += (_, e) =>
+        frame.SizeChanged += (_, e) =>
         {
-            if (StageOn && IsShowing && e.PreviousSize.Height > 0 && e.PreviousSize.Height < SmallStageBelow != e.NewSize.Height < SmallStageBelow) Refresh(true);
+            if ((StageOn || View(Mode).FitsHeight) && IsShowing && e.PreviousSize.Height > 0 && e.PreviousSize.Height < SmallStageBelow != e.NewSize.Height < SmallStageBelow) Refresh(true);
+        };
+        listArea.SizeChanged += (_, e) =>
+        {
+            if (e.HeightChanged) rows.ForEach(FitRow);
         };
         return listArea;
+    }
+
+    /// The height of a row that is as tall as the view leaves it (Row.HeightIn).
+    private void FitRow(Row r)
+    {
+        if (r.HeightIn is { } high) r.Height = System.Math.Round(high(listArea.ActualHeight > 0 ? listArea.ActualHeight : Height - LauncherSpace.Bands));
     }
 
     /// The stage shown for the view (or hidden for another), emptied until a row is chosen.
@@ -60,7 +71,9 @@ internal sealed partial class Launcher
     private Panel StartCells()
     {
         bool small = StageSmall;
-        cells.Margin = small ? new Thickness(9, 8, 9, 2) : new Thickness(12, 10, 12, 4);
+        // Row.Cell adds its own half-gap on both sides, even at the two ends.
+        double side = LauncherSpace.Side - (small ? 3 : 4);
+        cells.Margin = new Thickness(side, small ? 8 : 10, side, small ? 2 : 4);
         return cells;
     }
 
@@ -68,6 +81,7 @@ internal sealed partial class Launcher
     /// first cell's.
     private void ShowStage(ResultItem? item)
     {
+        if (Mode == Mode.Layout) ShowPlace(item); // its picture of the monitors (Launcher.Places.cs)
         if (!StageOn) return;
         var show = Shown(item) ?? Shown(rows.FirstOrDefault()?.Item);
         var recent = ColorBook.Current.Recent.Take(Engine.RecentShown).Select(ColorBook.Parse).OfType<Color>().ToList();

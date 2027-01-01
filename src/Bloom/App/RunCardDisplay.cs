@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Bloom.Addons;
 using Bloom.Ai;
 
 namespace Bloom.App;
@@ -14,10 +13,18 @@ internal sealed class RunCardDisplay(Func<string, bool> send)
     private static readonly TimeSpan Deadline = TimeSpan.FromMilliseconds(700);
     private readonly Dictionary<string, TaskCompletionSource<bool>> pending = new();
     private bool closed;
+    private volatile IReadOnlySet<string>? companies;
+
+    /// Whose sessions the hello said it has cards for (null: it named none, Claude Code's only).
+    public void Advertise(IReadOnlySet<string>? names) => companies = names;
+
+    public bool Supports(AgentTask turn) =>
+        !turn.Headless && turn.Since != default && RunCardProtocol.Session(turn.Key) is (var source, { Length: <= 512 })
+        && (companies?.Contains(source) ?? source == RunCardProtocol.Claude);
 
     public async Task<bool> Check(AgentTask turn, string phase, string? requestId = null)
     {
-        if (turn.Headless || turn.Since == default || TaskbarChat.Session(turn.Key) is not ("claude", { Length: <= 512 } session)) return false;
+        if (!Supports(turn) || RunCardProtocol.Session(turn.Key) is not (_, var session)) return false;
         var reply = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         string id = Guid.NewGuid().ToString("N");
         lock (pending)
@@ -28,7 +35,7 @@ internal sealed class RunCardDisplay(Func<string, bool> send)
         try
         {
             if (!send(RunCardProtocol.VisibleLine(id, session, turn, phase, requestId))) return false;
-            return await reply.Task.WaitAsync(Deadline).ConfigureAwait(false);
+            return await reply.Task.WaitAsync(Deadline).ConfigureAwait(false) && Supports(turn);
         }
         catch (TimeoutException)
         {

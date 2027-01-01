@@ -56,7 +56,7 @@ def skip_string(s, i):
         while s[k] != "'":
             k += 2 if s[k] == '\\' else 1
         return k + 1
-    if s.startswith('"""', j):
+    if not verbatim and s.startswith('"""', j):
         q = j
         while s[q] == '"':
             q += 1

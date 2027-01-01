@@ -45,20 +45,21 @@ internal static class ShellChild
             if (!CreateProcessW(null, line, IntPtr.Zero, IntPtr.Zero, false, ExtendedStartupInfo | CreateNoWindow | CreateSuspended, IntPtr.Zero,
                     workingDirectory, ref info, out var created))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
+            Process? p = null;
             try
             {
-                var p = Process.GetProcessById(created.ProcessId);
+                p = Process.GetProcessById(created.ProcessId);
+                // GetProcessById is lazy. Hold this very child before it can exit and its id can be reused.
+                _ = p.SafeHandle;
                 if (ResumeThread(created.Thread) == uint.MaxValue)
-                {
-                    _ = TerminateProcess(created.Process, 1);
-                    p.Dispose();
                     throw new Win32Exception(Marshal.GetLastWin32Error());
-                }
                 return p;
             }
-            catch (ArgumentException)
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception)
             {
+                p?.Dispose();
                 _ = TerminateProcess(created.Process, 1);
+                if (e is Win32Exception) throw;
                 return null;
             }
             finally

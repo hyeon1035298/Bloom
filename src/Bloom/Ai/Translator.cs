@@ -89,12 +89,8 @@ internal static class Translator
         Settings.Save();
     }
 
-    /// "Claude · Haiku" / "omp · Haiku 5.5 · 끔" / "ChatGPT · GPT-6-Luna · 최소" / "DeepSeek · deepseek-chat"
-    public static string Who(string provider)
-    {
-        string who = AiModels.Who(Model(provider));
-        return Effort(provider) is { } e ? who + " · " + AiModels.EffortName(e) : who;
-    }
+    /// "Claude Haiku" / "ChatGPT GPT-6-Luna, 최소" / "DeepSeek deepseek-chat"
+    public static string Who(string provider) => AiModels.WithLevel(AiModels.Who(Model(provider)), Effort(provider));
 
     /// "auto": text in the interface's language goes to another one (Korean ↔ English; Japanese and Chinese → English),
     /// anything else to the interface's language.
@@ -145,7 +141,7 @@ internal static class Translator
         text = text.Trim();
         if (text.Length > MostText) text = text[..MostText];
         string prompt = Prompt(target, numbered);
-        string name = "translate-" + target + (numbered ? "-numbered" : ""); // one instructions file a prompt (Codex)
+        string name = "translate-" + target + (numbered ? "-numbered" : "");
         if (provider == "chatgpt")
         {
             var answer = await GptCatalog.ResolveAsync(() => OneShot.Ask(prompt, text, provider,

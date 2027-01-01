@@ -5,8 +5,8 @@ using System.Text.Json.Nodes;
 namespace Bloom.Core;
 
 /// What a settings import brought in from the lists that can run things (내 명령, 즐겨찾기, 퀵 검색), for the message after
-/// it. Paused = AI commands with a schedule that came in switched off.
-internal sealed record ImportCounts(int Commands, int Favorites, int Quicklinks, int Paused)
+/// it. Paused = AI commands with a schedule that came in switched off; Notes = the notes that joined the ones here.
+internal sealed record ImportCounts(int Commands, int Favorites, int Quicklinks, int Paused, int Notes = 0)
 {
     public static readonly ImportCounts None = new(0, 0, 0, 0);
 
@@ -29,12 +29,16 @@ internal sealed record ImportCounts(int Commands, int Favorites, int Quicklinks,
         new(commands is null ? 0 : Items(commands).Length, favorites is null ? 0 : Leaves(Items(favorites)), quicklinks is null ? 0 : Items(quicklinks).Length, paused);
 
     private static JsonNode[] Items(JsonObject o) =>
-        o.FirstOrDefault(p => string.Equals(p.Key, "items", StringComparison.OrdinalIgnoreCase)).Value is JsonArray a ? a.Where(n => n is not null).Select(n => n!).ToArray() : Array.Empty<JsonNode>();
+        Field(o, "items") is JsonArray a ? a.Where(n => n is not null).Select(n => n!).ToArray() : Array.Empty<JsonNode>();
 
     /// Favorites without the folders: the entries inside them count, not the folder.
     private static int Leaves(JsonNode[] items) =>
         items.Sum(n => n is JsonObject o && Items(o) is { Length: > 0 } inner ? Leaves(inner) : 1);
 
     private static string? Text(JsonObject o, string key) =>
-        o.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+        Field(o, key) is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    // The loader uses the exact name. Do not let a second spelling hide what will actually run.
+    private static JsonNode? Field(JsonObject o, string key) =>
+        o.TryGetPropertyValue(key, out var value) ? value : o.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
 }

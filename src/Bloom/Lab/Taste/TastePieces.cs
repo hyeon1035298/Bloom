@@ -46,7 +46,7 @@ internal static class TastePieces
         }
     }
 
-    /// The check folder of the highest round that has a shot in it.
+    /// The check folder of the highest round that has a shot in it, passing over one marked as unfinished.
     private static string? LatestShots(LabSession s)
     {
         string rounds = Path.Combine(s.Folder, LabStore.RoundsDir);
@@ -56,7 +56,7 @@ internal static class TastePieces
             .Where(r => r.Round >= 0)
             .OrderByDescending(r => r.Round)
             .Select(r => Path.Combine(r.Dir, TasteFiles.CheckDir))
-            .FirstOrDefault(c => Directory.Exists(c) && Directory.EnumerateFiles(c, "*.png").Any());
+            .FirstOrDefault(c => Directory.Exists(c) && !File.Exists(Path.Combine(c, TasteFiles.UnfinishedMark)) && Directory.EnumerateFiles(c, "*.png").Any());
     }
 
     /// "r07" → 7; anything else → -1.

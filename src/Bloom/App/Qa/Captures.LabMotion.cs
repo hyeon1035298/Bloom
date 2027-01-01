@@ -10,30 +10,31 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// `--qa-set labmotion`: the 디자인 실험실's running marks frame by frame, in a window off every screen (it must be shown
-/// for its animations to tick): Extract Taste's stage line with 쓰기 running, a list row's turning ring and the working
-/// panel (a made-up picture, the sweeping line, the time). `labmotion-NN.png` every FrameMs.
+/// `--qa-set labmotion`: the lab's running marks frame by frame, in a window off every screen (it must be shown for its
+/// animations to tick): a job's steps with 쓰기 running (its ring, its clock, the lines it writes) and the turning ring
+/// over a job's picture. `labmotion-NN.png` every FrameMs.
 internal static partial class Captures
 {
     private const int MotionFrames = 12, FrameMs = 110;
-    private const double MotionWidth = 760;
+    private const double MotionWidth = 230, MotionPicture = 60;
 
     private static async Task LabMotionScreens(Host host, Launcher w, string dir)
     {
         Theme.Apply("dark");
-        var stages = new TasteStageLine();
-        stages.Show(TasteProgress.Start.Begin(TasteStage.Measure).Finish().Begin(TasteStage.Write), false);
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 18, 0, 0) };
-        row.Children.Add(new WorkRing(10, 1.6, Theme.P.Accent) { VerticalAlignment = VerticalAlignment.Center });
-        var name = Theme.T("1_Thumbnail", 13, Theme.P.Text, Theme.Semi);
-        name.Margin = new Thickness(9, 0, 0, 0);
-        row.Children.Add(name);
-        var working = new LabWorkingPanel { Margin = new Thickness(0, 30, 0, 0) };
+        var job = LabStore.New(LabKind.Taste);
+        var chat = LabChat.Of(job);
+        chat.Begin(TasteStage.Measure.Name()).End(LabStatus.Done);
+        var writing = chat.Begin(TasteStage.Write.Name(), job.Ai);
+        var steps = new StudioProgress(job) { Margin = new Thickness(0, 18, 0, 0) };
+        var mark = new StudioMark();
+        mark.Show(running: true, unseen: false);
+        var picture = new Grid { Width = MotionPicture, Height = MotionPicture, HorizontalAlignment = HorizontalAlignment.Left };
+        picture.Children.Add(new Image { Source = Dashboard(), Stretch = Stretch.UniformToFill });
+        picture.Children.Add(mark);
         var page = new StackPanel { Width = MotionWidth, Margin = new Thickness(24) };
-        page.Children.Add(stages);
-        page.Children.Add(row);
-        page.Children.Add(working);
-        var frame = new Border { Background = Theme.P.Solid, Child = page };
+        page.Children.Add(picture);
+        page.Children.Add(steps);
+        var frame = new Border { Background = Theme.P.Solid, Child = page, Height = 340 };
         var win = new Window
         {
             Content = frame,
@@ -46,16 +47,17 @@ internal static partial class Captures
             Top = -20000,
         };
         win.Show();
-        working.Show(Dashboard(), DateTime.Now.AddSeconds(-42));
         await Task.Delay(400);
         for (int i = 0; i < MotionFrames; i++)
         {
+            writing.Text($".piece-{i} {{ border-radius: {i}px; }}\n");
             var shot = new RenderTargetBitmap((int)Math.Ceiling(frame.ActualWidth), (int)Math.Ceiling(frame.ActualHeight), 96, 96, PixelFormats.Pbgra32);
             shot.Render(frame);
             SavePng(shot, Path.Combine(dir, $"labmotion-{i:00}.png"));
             await Task.Delay(FrameMs);
         }
-        working.Rest();
+        writing.End(LabStatus.Done);
+        steps.Let();
         win.Close();
     }
 }

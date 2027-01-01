@@ -6,7 +6,7 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// `--qa-set accent`: 설정 > 일반 with 직접 chosen and its picker open, dark and light: a blue that stands out, and a
+/// `--qa-set accent`: 설정 > 테마 with 직접 chosen and its picker open, dark and light: a blue that stands out, and a
 /// pale yellow that gets lost on the light window (the warning and 보이게 맞추기).
 internal static partial class Captures
 {
@@ -24,7 +24,7 @@ internal static partial class Captures
                 s.AccentCustom = code;
                 s.Theme = t;
                 Theme.Apply(t);
-                sw.Page("general");
+                sw.Page("theme");
                 await Task.Delay(300);
                 for (int i = 0; i < 2; i++) // the second once the picker has its size
                 {

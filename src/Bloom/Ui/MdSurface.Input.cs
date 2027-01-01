@@ -144,7 +144,7 @@ internal sealed partial class MdSurface
         }
     }
 
-    /// The hovered link underlined, the hovered box ringed in the accent.
+    /// The hovered link's underline stronger, the hovered box ringed in the accent.
     private void PaintHover()
     {
         using var dc = hoverLayer.RenderOpen();
@@ -158,7 +158,7 @@ internal sealed partial class MdSurface
             double y = DeviceY(tops[k]) - o;
             if (hover is MdLink link)
                 foreach (var r in b.Underlines(env, link))
-                    dc.DrawRectangle(Theme.P.AccentText, null, new Rect(x + r.X, y + r.Y, r.Width, r.Height));
+                    dc.DrawRectangle(Theme.P.Text, null, new Rect(x + r.X, y + r.Y, r.Width, r.Height));
             else if (hover is MdSpot spot && b.Spots.Contains(spot) && spot.Owner.Block.Kind == MdKind.Item && spot.Owner.Block.Done == false && Toggle is not null)
             {
                 dc.PushTransform(new TranslateTransform(x, y));
@@ -318,14 +318,13 @@ internal sealed partial class MdSurface
     /// One block (or the top-level block holding it) laid out and drawn again.
     private void Redraw(MdBox inner)
     {
-        foreach (var b in boxes)
-            if (b == inner || b.Contains(inner))
-            {
-                if (b != inner && !inner.Shaped) b.Invalidate(); // a quote holds its blocks' texts
-                b.Width = -1;
-                Forget(b);
-            }
+        var b = indexOf.ContainsKey(inner) ? inner : boxes.Find(box => box.Contains(inner));
+        if (b is null) return;
+        if (b != inner && !inner.Shaped) b.Invalidate(); // a quote holds its blocks' texts
+        b.Width = -1;
+        Forget(b);
         InvalidateArrange();
+        Schedule();
     }
 
     protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)

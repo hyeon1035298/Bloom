@@ -33,7 +33,7 @@ function docBlock(it, v) {
     case "ColorToken": { const sc = tokenScale(it.colorToken || {}); if (sc.colors.length) { const st = scaleStrip(sc, 28, 7); st.dataset.art = ""; blk.append(st, h("div.steplabs", { style: { marginTop: "5px" } }, sc.steps.map((n) => h("span.steplab.num", String(n))))); } break; }
     case "Typo": blk.appendChild(h("div", { style: { overflow: "hidden", wordBreak: "keep-all", overflowWrap: "anywhere" } }, typoSpec(it.typo || {}))); break;
     case "FilePin": { const p = it.filePin || {}; blk.appendChild(h("div.note", { style: { marginTop: "0" } }, `${bytesLabel(p.bytes)} · ${str(p.storageMode, "Embedded") !== "LocalPath" ? "보드에 내장" : "호스트 PC 전용"}`)); break; }
-    default: { const a = it.aiTask || {}; blk.appendChild(h("div.md", { style: { color: "var(--dim)" } }, `${(AI_STATUS[a.status] || AI_STATUS.Running)[0]} · ${str(a.summary) || "요약이 아직 없습니다"}`)); }
+    default: { const a = it.aiTask || {}; blk.append(taskState(a), h("div.md", { style: { color: "var(--dim)" } }, str(a.summary) || "요약이 아직 없습니다")); }
   }
   return blk;
 }

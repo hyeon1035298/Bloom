@@ -11,7 +11,7 @@ namespace Bloom.App;
 /// `--qa-set resultorder`, with --demo (no browser of this PC is read: the bookmarks come from a profile the set writes
 /// into the capture folder): 북마크 moved above 결과 in 검색 결과 순서, "chrome" typed (the Chrome app and the
 /// bookmarks match it) with the Alt digits shown, and 설정 › 런처 scrolled to the 검색 결과 순서 group; in the default
-/// style and in 이슬, dark. resultorder.txt lists the rows of each search. The order, the bookmark folders, the style
+/// style and in 글래스, dark. resultorder.txt lists the rows of each search. The order, the bookmark folders, the style
 /// and the theme are put back afterwards.
 internal static partial class Captures
 {
@@ -41,11 +41,10 @@ internal static partial class Captures
         for (int i = 0; i < 40 && Browser.Bookmarks.All().Count == 0; i++) await Task.Delay(250);
         ResultOrder.MoveTo(ResultOrder.Bookmarks, 0);
         log.AppendLine("order: " + string.Join(",", ResultOrder.Current()));
-        TrafficLights.LitForQa = true; // 이슬's window buttons as in the window in front
         try
         {
             Theme.Apply("dark");
-            foreach (string key in new[] { UiStyle.DefaultKey, UiStyle.DewKey })
+            foreach (string key in DrawnStyles)
             {
                 s.UiStyle = key;
                 UiStyle.RaiseChanged();
@@ -59,6 +58,7 @@ internal static partial class Captures
 
                 var sw = new SettingsWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false, Height = 900 };
                 sw.Show();
+                sw.ViewForQa.UnfoldForQa("order", true, "launcher");
                 sw.Page("launcher");
                 await Task.Delay(350);
                 sw.GroupForQa(ResultOrder.GroupTitle);
@@ -69,7 +69,6 @@ internal static partial class Captures
         }
         finally
         {
-            TrafficLights.LitForQa = false;
             s.ResultOrder = order;
             s.BookmarkFolders = folders;
             s.UiStyle = style;

@@ -67,6 +67,9 @@ internal static partial class TutorialParts
     /// The ring is on the element now.
     internal static bool RingShown(FrameworkElement e) => e.GetValue(StopProperty) is TabStopState { Shown: true };
 
+    /// QA: the ring on a Tab stop without the keyboard, which a window off the screen may not get.
+    internal static void RingForQa(FrameworkElement e) => (e.GetValue(StopProperty) as TabStopState)?.Show(true);
+
     /// One Tab stop: it wears the ring from the moment the keyboard brings the focus to it, or a key is pressed on
     /// it, until the focus leaves. A press of the pointer anywhere in its window hands the focus back to the window,
     /// so no part keeps the keyboard without showing it, and Enter and the arrows are the window's again.
@@ -134,7 +137,7 @@ internal static partial class TutorialParts
                 {
                     if (ring is null) return;
                     double o = Ring.Outside;
-                    e.BringIntoView(new Rect(-grow.Left - o, -grow.Top - o, e.RenderSize.Width + grow.Left + grow.Right + 2 * o, e.RenderSize.Height + grow.Top + grow.Bottom + 2 * o));
+                    e.BringIntoView(new Rect(-grow.Left - o, -grow.Top - o, Math.Max(0, e.RenderSize.Width + grow.Left + grow.Right + 2 * o), Math.Max(0, e.RenderSize.Height + grow.Top + grow.Bottom + 2 * o)));
                 });
             }
             else
@@ -161,7 +164,6 @@ internal static partial class TutorialParts
         {
             (this.radius, this.grow) = (radius, grow);
             IsHitTestVisible = false;
-            Opacity = 0.7; // the accent's own brush, thinned here: it follows a colour picked while the ring shows
         }
 
         protected override void OnRender(DrawingContext dc)
@@ -173,7 +175,8 @@ internal static partial class TutorialParts
             double reach = Gap + Thick / 2;
             var r = new CornerRadius(radius.TopLeft + Thick / 2, radius.TopRight + Thick / 2, radius.BottomRight + Thick / 2, radius.BottomLeft + Thick / 2);
             dc.PushTransform(new TranslateTransform(-grow.Left - reach, -grow.Top - reach));
-            dc.DrawGeometry(null, new Pen(Theme.P.Accent, Thick), SmoothBorder.Shape(new Rect(0, 0, w + 2 * reach, h + 2 * reach), r));
+            var line = Theme.P.Mark;
+            dc.DrawGeometry(null, new Pen(line, Thick), SmoothBorder.Shape(new Rect(0, 0, w + 2 * reach, h + 2 * reach), r));
             dc.Pop();
         }
     }

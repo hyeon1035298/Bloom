@@ -86,6 +86,10 @@ internal static class AddonDownload
     /// No byte from the server for this long ends the download.
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(30);
 
+    /// Separate budgets for the files on disk and the manifest read into memory.
+    private const long MaxExpandedBytes = 512L << 20;
+    private const int MaxEntries = 4096, MaxManifestBytes = 1 << 20;
+
     /// Download, check and put in, in one go.
     public static Task Install(HttpClient http, AddonRelease e, string root, Action<long, long>? progress = null, CancellationToken ct = default) =>
         Install(http, e, root, commit => commit(), progress, ct);
@@ -219,6 +223,7 @@ internal static class AddonDownload
             await to.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
             progress?.Invoke(done, total);
         }
+        if (done != total) throw new AddonDownloadException(AddonFailure.Hash, $"{e.Id}: {done} bytes, expected {total}");
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
@@ -235,6 +240,18 @@ internal static class AddonDownload
         }
     }
 
+    /// Count folders too, and check the entire archive before writing the first file.
+    internal static bool Fits(ZipArchive archive, long bytes, int entries)
+    {
+        if (archive.Entries.Count > entries) return false;
+        foreach (var entry in archive.Entries)
+        {
+            if (entry.Length < 0 || entry.Length > bytes) return false;
+            bytes -= entry.Length;
+        }
+        return true;
+    }
+
     /// Every entry into `staging`, each by a path AddonManifest.SafePath accepts (no drive, root, "..", or name Windows
     /// can't keep), checked again against the folder's full path.
     private static void Unpack(string zip, string staging)
@@ -244,6 +261,8 @@ internal static class AddonDownload
         try
         {
             using var archive = ZipFile.OpenRead(zip);
+            if (!Fits(archive, MaxExpandedBytes, MaxEntries))
+                throw new AddonDownloadException(AddonFailure.Content, "the unpacked add-on is too large or has too many entries");
             foreach (var entry in archive.Entries)
             {
                 bool folder = entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
@@ -272,6 +291,8 @@ internal static class AddonDownload
     {
         string file = Path.Combine(staging, AddonManifest.FileName);
         if (!File.Exists(file)) throw new AddonDownloadException(AddonFailure.Content, "the zip has no addon.json");
+        if (new FileInfo(file).Length > MaxManifestBytes)
+            throw new AddonDownloadException(AddonFailure.Content, $"addon.json is longer than {MaxManifestBytes} bytes");
         AddonManifest m;
         try
         {

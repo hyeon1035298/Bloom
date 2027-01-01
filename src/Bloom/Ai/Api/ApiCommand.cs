@@ -33,14 +33,24 @@ internal static class ApiCommand
 
     /// Bloom's environment split for a command: what it gets, and the values of what it doesn't (taken out of tool
     /// results too, ApiToolbox.Secrets).
-    public static (Dictionary<string, string> Kept, List<string> Hidden) Environment()
+    public static (Dictionary<string, string> Kept, List<string> Hidden) Environment() => SplitEnvironment(System.Environment.GetEnvironmentVariables());
+
+    internal static (Dictionary<string, string> Kept, List<string> Hidden) SplitEnvironment(IDictionary variables)
     {
         var kept = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var hidden = new List<string>();
-        foreach (DictionaryEntry e in System.Environment.GetEnvironmentVariables())
+        foreach (DictionaryEntry e in variables)
         {
             if (e.Key is not string name || e.Value is not string value) continue;
-            if (!Secret(name)) kept[name] = value;
+            // A proxy may be just a host, or a URL with credentials. Only the former belongs
+            // in a child process. Keep even an unparseable login out of the environment.
+            if (value.Contains('@') && name.Contains("PROXY", StringComparison.OrdinalIgnoreCase))
+            {
+                hidden.Add(value);
+                string address = value.Contains("://", StringComparison.Ordinal) ? value : "http://" + value;
+                if (Uri.TryCreate(address, UriKind.Absolute, out var proxy)) McpSecrets.AddLogin(hidden, proxy);
+            }
+            else if (!Secret(name)) kept[name] = value;
             else if (value.Length >= MinRedacted) hidden.Add(value);
         }
         return (kept, hidden);

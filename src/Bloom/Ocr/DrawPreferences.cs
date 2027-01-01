@@ -1,19 +1,18 @@
 using System;
-using System.Windows.Media;
 using System.Windows.Threading;
 using Bloom.Core;
-using Bloom.Ui;
 
 namespace Bloom.Ocr;
 
 /// Values copied on the caller thread; the drawing dispatcher never accesses mutable application settings. QuickSave
-/// (캡처 바로 저장) is only read here: the settings page changes it, so Save leaves it.
-internal sealed record DrawPreferences(string Tool, int PenColor, int MarkColor, int PenSize, int MarkSize, bool QuickSave = false)
+/// (캡처 바로 저장) is only read here: the settings page changes it, so Save leaves it. ToolsOpen: 그리기 was last left
+/// open (its button; a stroke or a key that opens it doesn't count).
+internal sealed record DrawPreferences(string Tool, int PenColor, int MarkColor, int PenSize, int MarkSize, bool QuickSave = false, bool ToolsOpen = false)
 {
     public static DrawPreferences Capture()
     {
         var s = Settings.Current;
-        return new(s.DrawTool, s.DrawPenColor, s.DrawMarkColor, s.DrawPenSize, s.DrawMarkSize, s.CaptureQuickSave);
+        return new(s.DrawTool, s.DrawPenColor, s.DrawMarkColor, s.DrawPenSize, s.DrawMarkSize, s.CaptureQuickSave, s.DrawToolsOpen);
     }
 
     public void Save()
@@ -24,6 +23,7 @@ internal sealed record DrawPreferences(string Tool, int PenColor, int MarkColor,
         s.DrawMarkColor = MarkColor;
         s.DrawPenSize = PenSize;
         s.DrawMarkSize = MarkSize;
+        s.DrawToolsOpen = ToolsOpen;
         Settings.Save();
     }
 
@@ -32,17 +32,4 @@ internal sealed record DrawPreferences(string Tool, int PenColor, int MarkColor,
         if (!owner.HasShutdownStarted)
             owner.BeginInvoke(() => save(changed), DispatcherPriority.Normal);
     };
-}
-
-/// Color values, rather than the live palette's dispatcher-owned brushes, cross the thread boundary.
-internal sealed record DrawTheme(Color Accent, Color AccentInk, Color AccentSoft)
-{
-    public static DrawTheme Capture() => new(Theme.P.Accent.Color, Theme.P.AccentInk.Color, Theme.P.AccentSoft.Color);
-
-    public static SolidColorBrush Brush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
 }

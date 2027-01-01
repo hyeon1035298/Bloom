@@ -35,18 +35,18 @@ internal sealed class ApiSession : IChatSession
     /// servers yet never will, and one that has stops calling them.
     public static void CloseMcpAll()
     {
-        foreach (var s in live.Keys)
-        {
-            s.EndMcpLifetime();
-            _ = Task.Run(() => s.mcp.Close(true));
-        }
+        foreach (var s in live.Keys) s.EndMcpLifetime();
     }
 
     private void EndMcpLifetime()
     {
-        CancellationTokenSource? life;
-        lock (gate) life = mcpLife;
-        life?.Cancel();
+        Action close;
+        lock (gate)
+        {
+            mcpLife?.Cancel();
+            close = mcp.Detach(forgetFailed: true);
+        }
+        _ = Task.Run(close);
     }
 
     /// The running (or last) turn's MCP lifetime token (tests).
@@ -223,8 +223,13 @@ internal sealed class ApiSession : IChatSession
     /// The turn stops, and the MCP servers end with it (on a worker: each may take a moment); the next turn starts them.
     public void Interrupt()
     {
-        lock (gate) turn?.Cancel();
-        _ = Task.Run(() => mcp.Close());
+        Action close;
+        lock (gate)
+        {
+            turn?.Cancel();
+            close = mcp.Detach();
+        }
+        _ = Task.Run(close);
     }
 
     public void Dispose()

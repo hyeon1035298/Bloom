@@ -64,7 +64,7 @@ internal sealed class BoardItem : IBoardEntity
     /// Degrees.
     public double Rotation { get; set; }
 
-    /// Pinned in place (압정).
+    /// Pinned in place (고정).
     public bool Locked { get; set; }
 
     public string? FrameId { get; set; }

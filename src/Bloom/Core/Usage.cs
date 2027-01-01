@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace Bloom.Core;
@@ -14,6 +16,9 @@ internal sealed class Usage
     }
 
     public Dictionary<string, Entry> Items { get; set; } = new();
+
+    /// The most opened apps as the home has them today; null: never asked for.
+    public OftenOrder? Often { get; set; }
 
     [JsonIgnore] private static Saver? saver;
     [JsonIgnore] public static Usage Current { get; private set; } = new();
@@ -36,14 +41,47 @@ internal sealed class Usage
 
     public static void Forget(string id)
     {
-        if (Current.Items.Remove(id)) saver?.Touch();
+        if (!Current.Items.Remove(id)) return;
+        Current.Often?.Forget(id);
+        saver?.Touch();
+    }
+
+    /// What was opened under an old id of `moved` counts under its new one.
+    public static void Rekey(IReadOnlyDictionary<string, string> moved)
+    {
+        bool any = false;
+        foreach (var (from, to) in moved)
+        {
+            if (!Current.Items.Remove(from, out var e)) continue;
+            if (Current.Items.TryGetValue(to, out var had)) (had.Count, had.Last) = (had.Count + e.Count, Math.Max(had.Last, e.Last));
+            else Current.Items[to] = e;
+            Current.Often?.Rekey(from, to);
+            any = true;
+        }
+        if (any) saver?.Touch();
     }
 
     /// 설정 > 데이터 > 최근 사용: every count and time goes, so the ranking starts over.
     public static void Clear()
     {
         Current.Items.Clear();
+        Current.Often = null;
         saver?.Touch();
+    }
+
+    /// The first `count` of `apps`, the ids of those that can be shown, by how often and how lately they were opened, in
+    /// the order of the day (OftenOrder). Those never opened are left out.
+    public static IEnumerable<string> MostOpened(IEnumerable<string> apps, int count)
+    {
+        var can = apps.Where(id => Boost(id) > 0).ToHashSet();
+        var ranked = can.OrderByDescending(Boost).ThenByDescending(id => Current.Items[id].Last);
+        var order = OftenOrder.Of(DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Current.Often, can, ranked, count);
+        if (order != Current.Often)
+        {
+            Current.Often = order;
+            saver?.Touch();
+        }
+        return order.Shown(can, count);
     }
 
     public static void Save() => saver?.Touch();

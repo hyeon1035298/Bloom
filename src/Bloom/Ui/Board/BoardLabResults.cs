@@ -23,7 +23,7 @@ internal static class BoardLabResults
         var sessions = state.Manager.Lab.Finished();
         if (sessions.Count == 0)
         {
-            items.Add(new PickerItem(Tr("끝난 실험이 없습니다", "No finished experiments"), Dim: true));
+            items.Add(new PickerItem(Tr("끝난 작업이 없습니다", "No finished jobs"), Dim: true));
             return items;
         }
         foreach (var s in sessions)

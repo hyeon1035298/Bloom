@@ -19,12 +19,7 @@ namespace Bloom.Ocr;
 internal sealed class PickLens
 {
     // the lens sits inset in the card by Inset on every side; the card's side is SideWidth wide
-    private const double Inset = 9, LensRadius = 7, CardRadius = 12, SideWidth = 150;
-
-    private static readonly SolidColorBrush Face = Frozen(Color.FromArgb(0xF0, 0x1E, 0x19, 0x1C)), Edge = Frozen(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
-    private static readonly SolidColorBrush Rule = Frozen(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)), Dim = Frozen(Color.FromRgb(0xBD, 0xBD, 0xC7));
-    private static readonly SolidColorBrush ChipFill = Frozen(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)), ChipInk = Frozen(Color.FromRgb(0xD4, 0xD4, 0xD8));
-    private static readonly SolidColorBrush SwatchEdge = Frozen(Color.FromArgb(0x4D, 0xFF, 0xFF, 0xFF));
+    private const double Inset = 9, LensRadius = 7, SideWidth = 150;
 
     public readonly SmoothBorder Root;
     private readonly Grid layout, lens;
@@ -53,23 +48,23 @@ internal sealed class PickLens
         frameOut = new Rectangle { Stroke = ColorInk.Dark, StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 };
         lens.Children.Add(frameIn);
         lens.Children.Add(frameOut);
-        lensBox = new SmoothBorder { Margin = new Thickness(Inset), CornerRadius = new CornerRadius(LensRadius + 1), BorderBrush = Edge, BorderThickness = new Thickness(1), Padding = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Child = lens };
+        lensBox = new SmoothBorder { Margin = new Thickness(Inset), CornerRadius = new CornerRadius(LensRadius + 1), BorderBrush = DrawTheme.PlaneEdge, BorderThickness = new Thickness(1), Padding = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Child = lens };
 
         // the side: swatch, name and the sample size; HEX and RGB; the two contrasts on the colour, their grades under them
         var top = new DockPanel { LastChildFill = true };
-        var swatch = new SmoothBorder { Width = 20, Height = 20, CornerRadius = new CornerRadius(6), Background = picked, BorderBrush = SwatchEdge, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 8, 0) };
+        var swatch = new SmoothBorder { Width = 20, Height = 20, Role = () => Radii.Key, Background = picked, BorderBrush = DrawTheme.PictureEdge, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 8, 0) };
         DockPanel.SetDock(swatch, Dock.Left);
         top.Children.Add(swatch);
-        area = Theme.T("", 11, ChipInk, Theme.Medium, false);
-        var chip = new SmoothBorder { Background = ChipFill, CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = area };
+        area = Theme.T("", 11.5, DrawTheme.Named, Theme.Regular, false);
+        var chip = new SmoothBorder { Background = DrawTheme.Chosen, Role = () => Radii.Key, Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = area };
         DockPanel.SetDock(chip, Dock.Right);
         top.Children.Add(chip);
-        name = Theme.T("", 12.5, Palette.OffWhiteBrush, Theme.Medium);
+        name = Theme.T("", TextSize.Aside, DrawTheme.Bright, Theme.Regular);
         name.VerticalAlignment = VerticalAlignment.Center;
         top.Children.Add(name);
-        hex = Theme.T("", 16, Palette.OffWhiteBrush, Theme.Semi, false);
+        hex = Theme.T("", 16, DrawTheme.Bright, Theme.Semi, false);
         hex.Margin = new Thickness(0, 7, 0, 0);
-        rgb = Theme.T("", 11.5, Dim, Theme.Regular, false);
+        rgb = Theme.T("", 11.5, DrawTheme.Named, Theme.Regular, false);
         Typography.SetNumeralAlignment(rgb, FontNumeralAlignment.Tabular);
         var tests = new Grid { Margin = new Thickness(0, 8, 0, 0) };
         tests.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -80,26 +75,26 @@ internal sealed class PickLens
         (onWhite, gradeWhite) = Test(tests, 0, ColorInk.Light);
         (onBlack, gradeBlack) = Test(tests, 2, ColorInk.Dark);
         // the colours collected (Shift+click) under a rule: how many, and their swatches in pick order
-        collectedSay = Theme.T("", 10.5, Dim, Theme.Regular, false);
+        collectedSay = Theme.T("", 11.5, DrawTheme.Named, Theme.Regular, false);
         collectedRow = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
         var held = new StackPanel();
         held.Children.Add(collectedSay);
         held.Children.Add(collectedRow);
-        collectedBox = new Border { BorderBrush = Rule, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 9, 0, 0), Padding = new Thickness(0, 7, 0, 0), Visibility = Visibility.Collapsed, Child = held };
+        collectedBox = new Border { BorderBrush = DrawTheme.Rule, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 9, 0, 0), Padding = new Thickness(0, 7, 0, 0), Visibility = Visibility.Collapsed, Child = held };
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(top);
         words.Children.Add(hex);
         words.Children.Add(rgb);
         words.Children.Add(tests);
         words.Children.Add(collectedBox);
-        side = new SmoothBorder { Width = SideWidth, BorderBrush = Rule, Padding = new Thickness(13, 10, 12, 10), Child = words };
+        side = new SmoothBorder { Width = SideWidth, BorderBrush = DrawTheme.Rule, Padding = new Thickness(13, 10, 12, 10), Child = words };
 
         layout = new Grid();
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         layout.Children.Add(lensBox);
         layout.Children.Add(side);
-        Root = new SmoothBorder { Background = Face, BorderBrush = Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(CardRadius), Child = layout, IsHitTestVisible = false };
+        Root = new SmoothBorder { Background = DrawTheme.Plane, BorderBrush = DrawTheme.PlaneEdge, BorderThickness = new Thickness(1), Role = () => Radii.Menu, Child = layout, IsHitTestVisible = false };
         Place();
     }
 
@@ -113,10 +108,10 @@ internal sealed class PickLens
         value.VerticalAlignment = VerticalAlignment.Center;
         Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
         line.Children.Add(value);
-        var chip = new SmoothBorder { Height = 22, CornerRadius = new CornerRadius(6), Background = picked, BorderBrush = SwatchEdge, BorderThickness = new Thickness(1), Child = line };
+        var chip = new SmoothBorder { Height = 22, Role = () => Radii.Key, Background = picked, BorderBrush = DrawTheme.PictureEdge, BorderThickness = new Thickness(1), Child = line };
         Grid.SetColumn(chip, column);
         tests.Children.Add(chip);
-        var grade = Theme.T("", 10.5, Dim, Theme.Regular, false);
+        var grade = Theme.T("", 11.5, DrawTheme.Named, Theme.Regular, false);
         grade.HorizontalAlignment = HorizontalAlignment.Center;
         grade.Margin = new Thickness(0, 3, 0, 0);
         Grid.SetColumn(grade, column);
@@ -159,7 +154,7 @@ internal sealed class PickLens
         collectedSay.Text = Tr($"모은 색 {colors.Count}", $"Collected {colors.Count}");
         collectedRow.Children.Clear();
         foreach (var c in colors)
-            collectedRow.Children.Add(new SmoothBorder { Width = HeldSide, Height = HeldSide, CornerRadius = new CornerRadius(3), Background = ColorInk.Frozen(c), BorderBrush = SwatchEdge, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, HeldGap, HeldGap) });
+            collectedRow.Children.Add(new SmoothBorder { Width = HeldSide, Height = HeldSide, CornerRadius = new CornerRadius(3), Background = ColorInk.Frozen(c), BorderBrush = DrawTheme.PictureEdge, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, HeldGap, HeldGap) });
     }
 
     /// The card on the lens's left (true) or right.
@@ -185,12 +180,5 @@ internal sealed class PickLens
         Grid.SetColumn(lensBox, flipped ? 1 : 0);
         Grid.SetColumn(side, flipped ? 0 : 1);
         side.BorderThickness = flipped ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0);
-    }
-
-    private static SolidColorBrush Frozen(Color c)
-    {
-        var b = new SolidColorBrush(c);
-        b.Freeze();
-        return b;
     }
 }

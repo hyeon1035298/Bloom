@@ -16,7 +16,8 @@ internal sealed partial class Engine
     {
         if (!Features.Shows(e.Id)) return null; // a command of a feature switched off in 설정 > 기능
         var item = FavoriteItem(e);
-        if (item is not null && e.Mono is { Length: > 0 } mono && !(e.Kind == Favorites.GroupKind && GroupIcon(e.Icon) is not null))
+        // FromGroup leaves the small icons in Data only when the group has no icon of its own.
+        if (item is not null && e.Mono is { Length: > 0 } mono && !(e.Kind == Favorites.GroupKind && item.Data is null))
         {
             item.Icon = IconSpec.MonoOf(mono);
             if (e.Kind == Favorites.GroupKind) item.Data = null; // the letters, not the small icons
@@ -42,7 +43,7 @@ internal sealed partial class Engine
         f.Fields.Add(new FormField
         {
             Label = Tr("그림", "Image prompt"),
-            Hint = Tr($"예: 고양이 발바닥, 번개 · 비우면 ‘{(name.Length > 14 ? name[..14] + "…" : name)}’ 이름 사용 (사용량 1회)", $"e.g. cat paw, lightning · Leave blank to use '{(name.Length > 14 ? name[..14] + "…" : name)}' (uses 1 credit)"),
+            Hint = Tr($"예 고양이 발바닥, 번개. 비우면 ‘{(name.Length > 14 ? name[..14] + "…" : name)}’ 이름 사용 (사용량 1회)", $"e.g. cat paw, lightning. Leave blank to use '{(name.Length > 14 ? name[..14] + "…" : name)}' (uses 1 credit)"),
             Optional = true,
             Check = v => (v.Trim(), null),
         });

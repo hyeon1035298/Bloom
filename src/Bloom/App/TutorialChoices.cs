@@ -45,7 +45,6 @@ internal sealed class TutorialChoices
         var c = new TutorialChoices
         {
             AddonsShown = run.Contains(TutorialSteps.Addons),
-            NotifyShown = run.Contains(TutorialSteps.Notify),
             Notices = s.Notices,
             Approve = s.NoticeApprove,
             Windows = s.NoticeWindows,
@@ -54,13 +53,25 @@ internal sealed class TutorialChoices
             Start = new(s.Notices, s.NoticeApprove, s.NoticeWindows, s.T3Link, s.NoticeClick),
         };
         c.startingApprove = c.Approve;
+        c.Follow(catalogIds, on, run, env);
+        return c;
+    }
+
+    /// The pages and the add-ons this PC has a use for: at the start, and again when an AI tool was installed while the
+    /// pages are open. What was picked stays.
+    public void Follow(IReadOnlyList<string> catalogIds, Func<string, bool> on, IReadOnlyList<string> run, TutorialEnv env)
+    {
+        NotifyShown = run.Contains(TutorialSteps.Notify);
         // known ids in page order, then the rest as the catalog gives them (OrderBy is stable)
         int Rank(string id) => Array.IndexOf(AddonOrder, id) is var i and >= 0 ? i : AddonOrder.Length;
-        c.AddonsListed.AddRange(catalogIds.Where(id => env.Claude || id != RunCard).OrderBy(Rank));
-        foreach (string id in c.AddonsListed)
-            if (on(id)) c.Addons.Add(id);
-        c.StartOn.UnionWith(c.Addons);
-        return c;
+        List<string> now = [.. catalogIds.Where(id => env.Claude || id != RunCard).OrderBy(Rank)];
+        foreach (string id in now.Except(AddonsListed).Where(on))
+        {
+            Addons.Add(id);
+            StartOn.Add(id);
+        }
+        AddonsListed.Clear();
+        AddonsListed.AddRange(now);
     }
 
     /// The user moved the approve switch: it is theirs from here on.

@@ -16,16 +16,18 @@ internal static class ClaudeLog
     /// `strings`: the file's, so that a sessionId or cwd the line before had is not made again.
     public static TokenCall? Parse(ReadOnlySpan<byte> line, Strings? strings = null)
     {
-        if (line.IndexOf("\"usage\""u8) < 0 || line.IndexOf("\"assistant\""u8) < 0) return null;
+        if (!MayCount(line) || line.IndexOf("\"assistant\""u8) < 0) return null;
         try
         {
             return Read(line, strings ?? new Strings());
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return null; // a line cut off or broken: not a call
         }
     }
+
+    internal static bool MayCount(ReadOnlySpan<byte> bytes) => bytes.IndexOf("\"usage\""u8) >= 0;
 
     private static TokenCall? Read(ReadOnlySpan<byte> line, Strings strings)
     {
@@ -100,12 +102,13 @@ internal static class ClaudeLog
 
     /// The session a custom-title or ai-title line names and the title it gives (one line, cut to its most); null for
     /// any other line, or a title with nothing in it. Only the line's own type and fields are read.
-    public static (string? Session, string Title, bool Custom)? Title(ReadOnlySpan<byte> line)
+    public static (string? Session, string Title, bool Custom)? Title(ReadOnlySpan<byte> line, Strings? strings = null)
     {
         try
         {
             var r = new Utf8JsonReader(line, LogJson.Options);
             if (!r.Read() || r.TokenType != JsonTokenType.StartObject) return null;
+            strings ??= new Strings();
             int type = 0; // 1: custom-title, 2: ai-title
             string? custom = null, ai = null, session = null;
             while (r.Read() && r.TokenType == JsonTokenType.PropertyName)
@@ -119,17 +122,17 @@ internal static class ClaudeLog
                 else if (r.ValueTextEquals("customTitle"u8))
                 {
                     r.Read();
-                    custom = r.TokenType == JsonTokenType.String ? r.GetString() : null;
+                    custom = strings.Title(ref r);
                 }
                 else if (r.ValueTextEquals("aiTitle"u8))
                 {
                     r.Read();
-                    ai = r.TokenType == JsonTokenType.String ? r.GetString() : null;
+                    ai = strings.Title(ref r);
                 }
                 else if (r.ValueTextEquals("sessionId"u8))
                 {
                     r.Read();
-                    session = r.TokenType == JsonTokenType.String ? r.GetString() : null;
+                    session = strings.Session(ref r);
                 }
                 else
                 {
@@ -140,22 +143,24 @@ internal static class ClaudeLog
             string? title = TokenSessionInfo.Clean(type == 1 ? custom : type == 2 ? ai : null);
             return title is null ? null : (string.IsNullOrEmpty(session) ? null : session, title, type == 1);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return null;
         }
     }
 
-    /// The strings of one file's lines that repeat from line to line (sessionId, cwd), each made again only when its
+    /// The strings of one file's lines that repeat from line to line (sessionId, cwd, title), each made again only when its
     /// bytes change.
     public sealed class Strings
     {
-        private byte[]? sessionBytes, cwdBytes;
-        private string? session, cwd;
+        private byte[]? sessionBytes, cwdBytes, titleBytes;
+        private string? session, cwd, title;
 
         public string? Session(ref Utf8JsonReader r) => Get(ref r, ref sessionBytes, ref session);
 
         public string? Cwd(ref Utf8JsonReader r) => Get(ref r, ref cwdBytes, ref cwd);
+
+        public string? Title(ref Utf8JsonReader r) => Get(ref r, ref titleBytes, ref title);
 
         private static string? Get(ref Utf8JsonReader r, ref byte[]? bytes, ref string? value)
         {

@@ -12,7 +12,7 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// What every glass window shares beside its glass (DewGlass): hiding it while it draws its first frame (no DWM
+/// What every glass window shares beside its glass (WindowGlass): hiding it while it draws its first frame (no DWM
 /// show/hide animation: the launcher opens 100+ times a day, it must appear instantly) and keeping a tool window out
 /// of Alt+Tab and the taskbar.
 internal static class Glass
@@ -48,6 +48,11 @@ internal static class Glass
     private static readonly Dictionary<IntPtr, int> claims = []; // a cloaked window → the newest opening that reveals it
     private static readonly Dictionary<IntPtr, (int, int, Thickness?)> drawnAt = []; // size and glass insets at the last frame
 
+    /// WPF calls the window visible even while we wait for its first frame under the cloak.
+    internal static bool AwaitingFrame(Window? window) =>
+        window is Launcher { HoldingFirstFrame: true } ||
+        claims.Count > 0 && window is not null && PresentationSource.FromVisual(window) is HwndSource source && claims.ContainsKey(source.Handle);
+
     /// The longest an opening window stays cloaked if no frame comes; the first frame came 6–85 ms after opening (measured).
     private static readonly TimeSpan RevealGuard = TimeSpan.FromMilliseconds(500);
 
@@ -65,8 +70,8 @@ internal static class Glass
     /// messages are posted, as drawing posts them, and late rows queued there ran first.
     private static readonly TimeSpan DrawnWait = TimeSpan.FromMilliseconds(10), FreshWait = TimeSpan.FromMilliseconds(50);
 
-    public static void RevealAfterFrame(IReadOnlyList<IntPtr> hwnds, Action<string>? step = null) =>
-        WaitForFrame(hwnds, step, null);
+    public static void RevealAfterFrame(IReadOnlyList<IntPtr> hwnds, Action<string>? step = null, Func<bool>? ready = null) =>
+        WaitForFrame(hwnds, step, null, ready);
 
     /// The launcher drawing off-screen: hide it before releasing the cloak. Only a completed frame at the same
     /// physical size and glass origin counts. An opening which takes over must never be hidden by this callback.
@@ -78,7 +83,7 @@ internal static class Glass
         drawnAt.Remove(hwnd);
     }
 
-    private static void WaitForFrame(IReadOnlyList<IntPtr> hwnds, Action<string>? step, Action? hide)
+    private static void WaitForFrame(IReadOnlyList<IntPtr> hwnds, Action<string>? step, Action? hide, Func<bool>? ready = null)
     {
         var ui = Dispatcher.CurrentDispatcher;
         var initial = hide is null ? null : Size(hwnds[0]);
@@ -93,6 +98,13 @@ internal static class Glass
         void Reveal(bool framed)
         {
             if (done) return;
+            if (framed && ready is not null && hwnds.Count > 0 &&
+                claims.TryGetValue(hwnds[0], out int owner) && owner == opening && !ready())
+            {
+                fresh |= Fresh(hwnds);
+                CompositionTarget.Rendering += onFrame;
+                return;
+            }
             done = true;
             CompositionTarget.Rendering -= onFrame;
             guard.Stop();
@@ -150,19 +162,25 @@ internal static class Glass
     private static (int, int, Thickness?)? Size(IntPtr h) =>
         Win32.GetWindowRect(h, out var r) ? (r.Right - r.Left, r.Bottom - r.Top, OwnGlass.Insets(h)) : null;
 
-    /// Keep the launcher out of Alt+Tab and the taskbar, and drop the system menu: with the frame
+    /// Keep group windows out of Alt+Tab and the taskbar, and drop the system menu: with the frame
     /// extended over the whole window, DWM would otherwise paint its close button in the corner.
     /// (The caption itself stays: without WS_CAPTION, DWM draws no acrylic at all.)
-    public static void ToolWindow(Window w)
+    public static void ToolWindow(Window w, bool taskbar = false)
     {
         IntPtr hwnd = new WindowInteropHelper(w).Handle;
-        long ex = Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE).ToInt64();
-        ex = (ex | Win32.WS_EX_TOOLWINDOW) & ~Win32.WS_EX_APPWINDOW;
-        Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, new IntPtr(ex));
+        TaskbarButton(hwnd, taskbar);
         const int GWL_STYLE = -16;
         const long WS_SYSMENU = 0x80000, WS_MINIMIZEBOX = 0x20000, WS_MAXIMIZEBOX = 0x10000;
         long st = Win32.GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
         Win32.SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(st & ~(WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)));
         Win32.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+    }
+
+    /// WPF's ShowInTaskbar changes the owner and APPWINDOW, but leaves TOOLWINDOW alone.
+    public static void TaskbarButton(IntPtr hwnd, bool show)
+    {
+        long ex = Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE).ToInt64();
+        ex = show ? (ex | Win32.WS_EX_APPWINDOW) & ~Win32.WS_EX_TOOLWINDOW : (ex | Win32.WS_EX_TOOLWINDOW) & ~Win32.WS_EX_APPWINDOW;
+        Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, new IntPtr(ex));
     }
 }

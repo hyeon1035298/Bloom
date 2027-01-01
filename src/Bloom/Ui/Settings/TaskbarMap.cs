@@ -8,7 +8,7 @@ namespace Bloom.Ui;
 /// line (the tests check it against the add-on's key list); the "More" sections are folded under 자세히 at first.
 internal static class TaskbarMap
 {
-    internal enum Section { Folders, FoldersMore, Look, LookMore, Tray, TrayMore, Island, IslandMore }
+    internal enum Section { Folders, FoldersMore, Look, LookMore, SizeMore, Tray, TrayMore, Island, IslandMore }
 
     internal enum Control
     {
@@ -30,23 +30,28 @@ internal static class TaskbarMap
     public static readonly Entry[] Entries =
     {
         // 모양
+        new(TaskbarMode.Key, Section.Look, Control.Choice),
+        new("taskbar.thisMonitor", Section.Look, Control.Switch),
+        new("taskbar.placeWindows", Section.Look, Control.Switch),
         new("size.enabled", Section.Look, Control.SetWith),
-        new("pill.style", Section.Look, Control.Curated),
         new("pill.theme", Section.Look, Control.SetWith), // Bloom's own light or dark (AddonHub.FollowTheme)
         new("pill.glass", Section.Look, Control.SetWith), // Bloom's own 유리 효과 (AddonHub.FollowTheme)
         new(AddonHub.StyleKey, Section.Look, Control.SetWith), // Bloom's own 스타일 (AddonHub.FollowTheme)
         new("start.mode", Section.Look, Control.Curated),
-        new("pill.edge", Section.Look, Control.Curated), // 화면의 어디에's monitor map (SettingsView.EdgeMap)
+        new("pill.edge", Section.Look, Control.Curated), // 작업표시줄 위치's monitor map (SettingsView.EdgeMap)
         new("pill.monitorEdges", Section.Look, Control.Curated), // the same map, a monitor's own edge when the add-on can set it
         new("pill.align", Section.Look, Control.Choice),
-        new("size.taskbarHeight", Section.LookMore, Control.Number),
-        new("size.iconSize", Section.LookMore, Control.Number),
-        new("size.iconSpacing", Section.LookMore, Control.Number),
         new("pill.cornerRadius", Section.LookMore, Control.Number),
         new("pill.blur", Section.LookMore, Control.Number),
         new("pill.tintOpacity", Section.LookMore, Control.Number),
         new("pill.enabled", Section.LookMore, Control.Switch),
         new("search.hidden", Section.LookMore, Control.Switch),
+        // 크기와 간격
+        new("size.taskbarHeight", Section.SizeMore, Control.Number),
+        new("size.iconSize", Section.SizeMore, Control.Number),
+        new("size.iconSpacing", Section.SizeMore, Control.Number),
+        new("usage.gapBefore", Section.SizeMore, Control.Number),
+        new("usage.gapAfter", Section.SizeMore, Control.Number),
         // 트레이
         new("tray.hideVolume", Section.Tray, Control.Shown),
         new("tray.hideNetwork", Section.Tray, Control.Shown),
@@ -64,9 +69,9 @@ internal static class TaskbarMap
         new("tray.hideLanguageBar", Section.TrayMore, Control.Shown),
         new("tray.hideLanguageExtras", Section.TrayMore, Control.Shown),
         new("media.maxWidth", Section.TrayMore, Control.Number),
+        new("calls.discord", Section.TrayMore, Control.Switch),
         new("usage.logoColor", Section.Tray, Control.Curated), // 아이콘 색, one setting with the home cards' (Settings.UsageLogo)
-        new("usage.gapBefore", Section.TrayMore, Control.Number),
-        new("usage.gapAfter", Section.TrayMore, Control.Number),
+        new("usage.shape", Section.Tray, Control.Curated),
         new("usage.sessions", Section.Tray, Control.Curated),
         new("usage.chat", Section.Tray, Control.Curated),
         new("tray.panelsNearTray", Section.TrayMore, Control.Switch),
@@ -118,7 +123,17 @@ internal static class TaskbarMap
 
     public static IEnumerable<Entry> In(Section section) => Entries.Where(e => e.Section == section);
 
-    private static readonly HashSet<string> Mapped = Entries.Select(e => e.Key).ToHashSet();
+    /// The island and the add-on's own auto-hide move together in either mode.
+    public static void SetIsland(AddonValues values, bool on)
+    {
+        values.Set("island.enabled", on);
+        values.Set("autohide.enabled", on);
+        // Older hosts only apply Windows' auto-hide at startup. New ones watch the pair themselves.
+        TaskbarMode.SetAutoHide(values, on);
+    }
+
+    // Older builds expose pill.style. Its custom row in Look still handles those schemas.
+    private static readonly HashSet<string> Mapped = Entries.Select(e => e.Key).Append("pill.style").ToHashSet();
 
     /// A setting of a newer add-on that this map has no line for yet: under its group's 자세히 (by the key's first part),
     /// drawn from the schema by its type, so an add-on update's settings can be changed before Bloom places them.
@@ -136,8 +151,9 @@ internal static class TaskbarMap
 
     private static Section? MoreOf(string key) => key[..System.Math.Max(0, key.IndexOf('.'))] switch
     {
-        "pill" or "size" or "start" => Section.LookMore,
-        "tray" or "media" or "usage" => Section.TrayMore,
+        "pill" or "start" => Section.LookMore,
+        "size" => Section.SizeMore,
+        "tray" or "media" or "usage" or "calls" => Section.TrayMore,
         "island" or "autohide" => Section.IslandMore,
         "folders" => Section.FoldersMore,
         _ => null,
@@ -206,9 +222,64 @@ internal static class TaskbarMap
         return CommonEdge(v);
     }
 
-    /// Whether the add-on can give each monitor its own edge on this Windows build: true only when it wrote
-    /// "perMonitorEdges": true into prefs.json (missing: no). Without it, pill.monitorEdges' records do nothing.
+    /// The record of pill.monitorEdges a monitor answers to, null for none: the one under its id or, for an id derived
+    /// another way (one side fell back to the GDI name, or read a cloned output through another path), under DISPLAY<n>,
+    /// else the only one with the monitor's name that no other monitor answers to.
+    public static string? RecordOf(Native.MonitorNames.Screen s, IReadOnlyList<Native.MonitorNames.Screen> screens, IReadOnlyList<(string id, string name)> records)
+    {
+        string? Find(string id) => records.FirstOrDefault(r => string.Equals(r.id, id, System.StringComparison.OrdinalIgnoreCase)).id;
+        string? Direct(Native.MonitorNames.Screen x) => Find(x.Id) ?? Find("DISPLAY" + x.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (Direct(s) is { } id) return id;
+        if (s.Name.Length == 0) return null;
+        var named = records.Where(r => r.name == s.Name && !screens.Any(o => o != s && Direct(o) == r.id)).ToList();
+        return named.Count == 1 ? named[0].id : null;
+    }
+
+    /// PillBar reads its own device key even before an Explorer module has run. Seed only
+    /// the selected monitor, never a disconnected display that happens to have the same name.
+    public static string? MonitorKey(Bloom.Addons.AddonValues v, Native.MonitorNames.Screen s,
+        IReadOnlyList<Native.MonitorNames.Screen> screens, IReadOnlyList<(string id, string name)> records) =>
+        v.TaskbarRoute == Bloom.Addons.TaskbarMode.Route.Own
+            ? s.Id.Length == 0 ? null : s.Id
+            : RecordOf(s, screens, records);
+
+    /// Moves the taskbar of the monitor `on` to an edge (1 top, 2 bottom, 3 left, 4 right): its own record while the add-on
+    /// gives each monitor its edge, else pill.edge, which every monitor's taskbar follows.
+    public static void Move(Bloom.Addons.AddonValues v, Native.MonitorNames.Screen? on, IReadOnlyList<Native.MonitorNames.Screen> screens, int edge)
+    {
+        const string key = "pill.monitorEdges";
+        if (on is not null && PerMonitorEdges(v) && MonitorKey(v, on, screens, v.Records(key)) is { } id) v.SetRecord(key, id, "edge", System.Text.Json.Nodes.JsonValue.Create(edge));
+        else v.Set("pill.edge", EdgeName(edge));
+    }
+
+    /// The part of the taskbar a setting belongs to in 작업표시줄 꾸미기, whose card has it or leads to it (세부 설정).
+    public static string PartOf(string key) => key switch
+    {
+        "start.mode" or "search.hidden" => "start",
+        "tray.clock" or "tray.clockFormat" => "clock",
+        _ => key[..System.Math.Max(0, key.IndexOf('.'))] switch
+        {
+            "media" => "media",
+            "usage" => "usage",
+            "tray" or "calls" => "tray",
+            "island" or "autohide" => "island",
+            "folders" => "folder",
+            _ => "bar",
+        },
+    };
+
+    /// The fold (자세히) of the settings page with the rest of a part's settings.
+    public static string FoldOf(string part) => part switch
+    {
+        "bar" or "start" => "look",
+        "folder" => "folders",
+        "island" => "island",
+        _ => "tray",
+    };
+
+    /// Standalone reads taskbarEdges directly. The Explorer module needs to advertise support first.
     public static bool PerMonitorEdges(Bloom.Addons.AddonValues v) =>
+        v.TaskbarRoute == Bloom.Addons.TaskbarMode.Route.Own && v.Get("pill.monitorEdges") is System.Text.Json.Nodes.JsonObject ||
         v.FileField("pill.monitorEdges", "perMonitorEdges") is System.Text.Json.Nodes.JsonValue j && j.GetValueKind() == System.Text.Json.JsonValueKind.True;
 
     /// Numbers the add-on reads as "not set" (its about texts say so): shown as words, never as the number.

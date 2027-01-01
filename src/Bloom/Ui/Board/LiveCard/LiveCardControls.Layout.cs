@@ -3,7 +3,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using Bloom.Board.OpenUi;
 using Bloom.Search;
@@ -107,11 +106,11 @@ internal sealed partial class LiveCardControls
         return Str(node, "variant") switch
         {
             "clear" => inside,
-            "sunk" => new SmoothBorder { Role = () => Radii.Card(8), Background = Theme.P.Well, Padding = new Thickness(10, 9, 10, 10), Child = inside },
+            "sunk" => new SmoothBorder { Role = () => Radii.Raised, Background = Theme.P.Well, Padding = new Thickness(10, 9, 10, 10), Child = inside },
             _ => new SmoothBorder
             {
-                Role = () => Radii.Card(8),
-                Background = Theme.P.Card,
+                Role = () => Radii.Raised,
+                Background = Theme.P.Raised,
                 BorderBrush = Theme.P.CardLine,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(10, 9, 10, 10),
@@ -160,30 +159,29 @@ internal sealed partial class LiveCardControls
             mark.VerticalAlignment = VerticalAlignment.Center;
             if (!open) mark.RenderTransform = new RotateTransform(-90, 5.5, 5.5);
             string title = Words(item, "trigger");
-            var words = Theme.T(Bloom.Core.Hangul.KeepAll(title), BodySize, Theme.P.Text, Theme.Medium, false);
+            var words = Theme.T(Bloom.Core.Hangul.KeepAll(title), BodySize, Theme.P.Text, Theme.Semi, false);
             words.TextWrapping = TextWrapping.Wrap;
             var line = new StackPanel { Orientation = Orientation.Horizontal };
             line.Children.Add(mark);
             line.Children.Add(words);
-            var head = Pressable(new InvokeBorder(() => view.Toggle(section))
+            var head = new InvokeBorder(() => view.Toggle(section))
             {
                 Child = line,
                 Padding = new Thickness(6, 4, 6, 4),
                 Margin = new Thickness(-6, i > 0 ? 4 : 0, -6, 0),
-                CornerRadius = Radii.Row(6),
-                Background = Brushes.Transparent,
-                Cursor = Cursors.Hand,
+                Role = () => Radii.Row,
                 ToolTip = open ? Tr("접기", "Collapse") : Tr("펼치기", "Expand"),
-            }, () => view.Toggle(section));
+                IsOn = () => open,
+            };
             AutomationProperties.SetName(head, title);
-            head.MouseEnter += (_, _) => head.Background = Theme.P.Hover;
-            head.MouseLeave += (_, _) => head.Background = Brushes.Transparent;
+            head.TakePointer(plane: true);
+            head.TakeKeyboard();
             panel.Children.Add(head);
             if (!open) continue;
             panel.Children.Add(new SmoothBorder
             {
-                Role = () => Radii.Card(8),
-                Background = Theme.P.Card,
+                Role = () => Radii.Raised,
+                Background = Theme.P.Raised,
                 BorderBrush = Theme.P.CardLine,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(10, 9, 10, 10),
@@ -194,9 +192,12 @@ internal sealed partial class LiveCardControls
         return panel;
     }
 
-    private static FrameworkElement Separator(OpenUiNode node) => Str(node, "orientation") == "vertical"
-        ? new Border { Width = 1, MinHeight = 16, Background = Theme.P.Line, VerticalAlignment = VerticalAlignment.Stretch }
-        : new Border { Height = 1, Background = Theme.P.Line, Margin = new Thickness(0, 2, 0, 2) };
+    /// Parts are set apart by more room between them, not by a line.
+    private static FrameworkElement Separator(OpenUiNode node)
+    {
+        const double More = 5;
+        return Str(node, "orientation") == "vertical" ? new Border { Width = More } : new Border { Height = More };
+    }
 
     /// `part` set `gap` below what is above it, its own margin kept.
     private static void Below(FrameworkElement part, double gap) =>

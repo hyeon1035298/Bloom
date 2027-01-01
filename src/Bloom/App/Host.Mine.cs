@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Core;
 using Bloom.Native;
@@ -14,19 +15,20 @@ namespace Bloom.App;
 /// recycle) the way Explorer does them.
 internal sealed partial class Host
 {
-    private readonly Dictionary<string, Process> runningScripts = new();
+    private readonly Dictionary<string, Action> runningScripts = new();
     private readonly Dictionary<string, string> lastOutput = new();
 
     public bool IsRunning(UserCommand c) => runningScripts.ContainsKey(c.Id);
 
     public string? LastOutput(UserCommand c) => lastOutput.GetValueOrDefault(c.Id);
 
-    /// {clipboard} in a snippet or a script line.
-    public string ClipText()
+    /// `secret`: a copy that stays out of clipboard histories (ClipboardHistory.TextNow).
+    internal string ClipText(out bool secret, bool allowPrivate = true)
     {
+        secret = false;
         try
         {
-            return System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : "";
+            return Clipboard.TextNow(out secret, allowPrivate) ?? "";
         }
         catch (System.Runtime.InteropServices.COMException)
         {
@@ -34,16 +36,79 @@ internal sealed partial class Host
         }
     }
 
-    /// `show` / `admin`: this once in a console window (as administrator); `depth`: how deep in chains this run is.
-    public void RunMine(UserCommand c, string input, bool? show = null, bool admin = false, int depth = 0)
+    /// `template` with its placeholders filled, and whether the text stays out of clipboard histories: {clipboard} put in
+    /// a copy that does, or {input} an input that does (`secretInput`: a chain's line filled from such a copy).
+    internal (string text, bool secret) Fill(string template, string input, bool secretInput)
+    {
+        bool secret = secretInput && template.Contains("{input}", StringComparison.OrdinalIgnoreCase);
+        string ClipboardValue()
+        {
+            string copied = ClipText(out bool marked);
+            secret |= marked;
+            return copied;
+        }
+        string text = UserCommands.Expand(template, input, ClipboardValue);
+        return (text, secret);
+    }
+
+    /// Capture the clipboard, its privacy mark and the time on the caller. Only the worker resolves program paths.
+    internal (Func<string> Expand, bool Secret) ScriptInput(string template, string input, bool secretInput)
+    {
+        var now = DateTime.Now;
+        bool secret = secretInput && template.Contains("{input}", StringComparison.OrdinalIgnoreCase);
+        string copied = "";
+        if (template.Contains("{clipboard}", StringComparison.OrdinalIgnoreCase))
+        {
+            copied = ClipText(out bool marked);
+            secret |= marked;
+        }
+        return (() => UserCommands.ScriptLine(template, input, () => copied, now), secret);
+    }
+
+    /// A snippet's text on the clipboard, not pasted.
+    public void CopySnippet(UserCommand c, string input) => _ = PutSnippet(c.Body, input, false, paste: false);
+
+    private async Task PutSnippet(string body, string input, bool secretInput, bool paste)
+    {
+        bool secret = secretInput && body.Contains("{input}", StringComparison.OrdinalIgnoreCase);
+        // Reading the selection may change the clipboard. Keep the original copy for {clipboard} only.
+        string copied = "";
+        if (body.Contains("{clipboard}", StringComparison.OrdinalIgnoreCase))
+        {
+            copied = ClipText(out bool marked);
+            secret |= marked;
+        }
+        IntPtr target = Clipboard.LastForeground;
+        string selected = "";
+        if (body.Contains("{selection}", StringComparison.OrdinalIgnoreCase))
+        {
+            if (target == IntPtr.Zero) return;
+            var taken = await CopySelection(target, default);
+            if (taken.text is null || Quitting || Win32.GetForegroundWindow() != target) return;
+            selected = taken.text;
+            secret |= taken.secret;
+        }
+        var line = UserCommands.Snippet(body, input, () => copied, selected);
+        if (line.Text.Length == 0) return;
+        if (paste) await Clipboard.PasteText(line.Text, target, secret, line.Left);
+        else Launch.Copy(line.Text, secret);
+    }
+
+    public void RunMine(UserCommand c, string input, bool? show = null, bool admin = false) =>
+        _ = RunMineAsync(c, input, show, admin);
+
+    /// A chain waits until launch, not until the command exits.
+    /// `show` / `admin`: this once in a console window (as administrator); `depth`: how deep in chains this run is;
+    /// `secretInput`: `input` stays out of clipboard histories (Fill).
+    internal async Task RunMineAsync(UserCommand c, string input, bool? show = null, bool admin = false, int depth = 0, bool secretInput = false)
     {
         switch (c.Kind)
         {
             case "snippet":
-                _ = Clipboard.PasteText(UserCommands.Expand(UserCommands.SnippetText(c.Body), input, ClipText));
+                _ = PutSnippet(c.Body, input, secretInput, paste: true);
                 break;
             case "chain":
-                _ = RunChain(c, input, depth);
+                _ = RunChain(c, input, depth, secretInput);
                 break;
             case "ai":
                 StartAiCommand(c);
@@ -51,7 +116,7 @@ internal sealed partial class Host
             default:
                 try
                 {
-                    RunScript(c, input, show ?? c.ShowWindow, admin);
+                    await RunScript(c, input, show ?? c.ShowWindow, admin, secretInput);
                 }
                 catch (CommandValueException e) when (depth == 0)
                 {
@@ -63,83 +128,148 @@ internal sealed partial class Host
         }
     }
 
-    public void StopMine(UserCommand c)
+    public void StopMine(UserCommand c) => runningScripts.GetValueOrDefault(c.Id)?.Invoke();
+
+    private static void StopScript(Process p)
     {
-        if (!runningScripts.TryGetValue(c.Id, out var p)) return;
         try
         {
             p.Kill(true);
         }
-        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
         {
-            /* it ended on its own */
+            /* already gone or a child could not be ended */
         }
     }
 
-    private static string Head(bool ok) => ok ? Tr("사용자 명령 · 완료", "Custom Command · Completed") : Tr("사용자 명령 · 실패", "Custom Command · Failed");
+    private static string Head(bool ok) => ok ? Tr("사용자 명령 완료", "Custom command completed") : Tr("사용자 명령 실패", "Custom command failed");
 
-    private void RunScript(UserCommand c, string input, bool show, bool admin)
+    internal static Task<Process?> StartScript(Func<string> expand, bool show, bool admin,
+        Func<ProcessStartInfo, Process?> spawn, CancellationToken stop) => Task.Run(() =>
     {
-        if (!show && !admin && runningScripts.ContainsKey(c.Id))
+        string line = expand();
+        stop.ThrowIfCancellationRequested();
+        var psi = UserCommands.StartInfo(line, show || admin);
+        if (admin) psi.Verb = "runas";
+        return psi.UseShellExecute ? Launch() : Bloom.Ai.ChildProcess.Launching(Launch);
+
+        Process? Launch()
+        {
+            // Stop can arrive while another child still owns the launch gate.
+            stop.ThrowIfCancellationRequested();
+            return spawn(psi);
+        }
+    }, stop);
+
+    private async Task RunScript(UserCommand c, string input, bool show, bool admin, bool secretInput)
+    {
+        bool hidden = !show && !admin;
+        if (hidden && runningScripts.ContainsKey(c.Id))
         {
             Window.ShowToast(Tr($"‘{c.Name}’ 실행 중", $"Running ‘{c.Name}’"));
             return;
         }
-        // a failure notice's button: the command's actions in the launcher
+        var (expand, secret) = ScriptInput(c.Body, input, secretInput);
+        // A failure notice can be opened again. A private argument must not become its title.
+        string? actionInput = secretInput ? null : input;
         void OpenActions()
         {
             OpenView(Mode.Commands, c.Name);
-            Window.OpenActions(Engine.FromCommand(c, input));
+            Window.OpenActions(Engine.FromCommand(c, actionInput));
         }
-        var psi = UserCommands.StartInfo(UserCommands.ScriptLine(c.Body, input, ClipText), show || admin);
-        if (admin) psi.Verb = "runas";
-        Process? p;
+        using var waiting = new CancellationTokenSource();
+        if (hidden)
+        {
+            runningScripts.Add(c.Id, waiting.Cancel);
+            Later();
+        }
+        Process? p = null;
         try
         {
-            p = Bloom.Ai.ChildProcess.Spawn(psi);
+            p = await StartScript(expand, show, admin, psi => Quitting ? null : Bloom.Ai.ChildProcess.Spawn(psi), waiting.Token);
         }
+        catch (OperationCanceledException) when (waiting.IsCancellationRequested) { return; }
+        catch (CommandValueException) { throw; } // the chain lists a refused step; a direct run says why
         catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223)
         {
             return; // the administrator question was answered no
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            Log.Error("my command " + c.Name, e);
+            if (Quitting || waiting.IsCancellationRequested) return;
+            if (secret) Log.Write($"my command: {e.GetType().Name}");
+            else Log.Error("my command " + c.Name, e);
             Notices.Result(false, Head(false), c.Name, Tr("명령을 실행하지 못했습니다. 파일 경로와 권한을 확인하고 다시 실행하세요.", "Could not run the command. Check the file path and permissions, then try again."), Tr("명령 동작 열기", "Open Command Actions"), OpenActions, keep: true);
             return;
         }
-        if (p is null || show || admin) return;
-        runningScripts[c.Id] = p;
-        Later();
+        finally
+        {
+            if (hidden && p is null)
+            {
+                runningScripts.Remove(c.Id);
+                if (!Quitting) Later();
+            }
+        }
+        if (p is null) return;
+        if (!hidden)
+        {
+            p.Dispose(); // the terminal runs on its own
+            return;
+        }
+        runningScripts[c.Id] = () => StopScript(p);
+        if (waiting.IsCancellationRequested) StopScript(p); // Stop during the launch itself
         var clock = Stopwatch.StartNew();
         _ = Task.Run(async () =>
         {
-            var outTask = p.StandardOutput.ReadToEndAsync();
-            var errTask = p.StandardError.ReadToEndAsync();
-            await p.WaitForExitAsync();
-            string output = await outTask, error = await errTask;
-            int code = p.ExitCode;
-            p.Dispose();
+            var (code, output, error) = await ReadScript(p);
             await ui.InvokeAsync(() =>
             {
                 runningScripts.Remove(c.Id);
-                lastOutput[c.Id] = (output.TrimEnd() + (error.Trim().Length > 0 ? "\n" + error.Trim() : "")).Trim();
+                if (Quitting) return;
                 bool ok = code == 0;
                 // what the command printed last says how it went: a success shows it (or the time it took), a failure
                 // its exit code and that line, with the command's actions (마지막 출력 복사, 명령 편집) one click away
-                string? said = UserCommands.LastLine(ok ? output : error.Trim().Length > 0 ? error : output);
+                string? said = RememberOutput(c, ok, output, error, secret);
                 if (ok) Notices.Result(true, Head(true), c.Name, said ?? Tr($"소요 시간 {Notices.Span(clock.Elapsed)}", $"Duration: {Notices.Span(clock.Elapsed)}"), keep: true);
-                else Notices.Result(false, Head(false), c.Name, said is null ? Tr($"종료 코드 {code}", $"Exit code {code}") : Tr($"종료 코드 {code} · {said}", $"Exit code {code} · {said}"),
+                else Notices.Result(false, Head(false), c.Name, said is null ? Tr($"종료 코드 {code}", $"Exit code {code}") : Tr($"종료 코드 {code}, {said}", $"Exit code {code}, {said}"),
                     Tr("명령 동작 열기", "Open Command Actions"), OpenActions, keep: true);
                 Later();
             });
         });
     }
 
+    internal static async Task<(int Code, string Output, string Error)> ReadScript(Process process)
+    {
+        using (process)
+        {
+            try
+            {
+                return await CommandOutput.ReadAsync(process, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                Log.Error("command output", e);
+                return (-1, "", "");
+            }
+        }
+    }
+
+    /// A script can echo its arguments on either stream. Keep neither a preview nor a notice line for a private run.
+    internal string? RememberOutput(UserCommand c, bool ok, string output, string error, bool secret)
+    {
+        if (secret)
+        {
+            lastOutput.Remove(c.Id);
+            return null;
+        }
+        lastOutput[c.Id] = (output.TrimEnd() + (error.Trim().Length > 0 ? "\n" + error.Trim() : "")).Trim();
+        return UserCommands.LastLine(ok ? output : error.Trim().Length > 0 ? error : output);
+    }
+
     /// A chain: each line as if typed in the search line and Enter pressed on its first answer in the default section
     /// order (Engine.StepAction); "기다리기 2초" waits.
     /// Lines that find nothing are skipped, and a notice says which.
-    private async Task RunChain(UserCommand c, string input, int depth)
+    private async Task RunChain(UserCommand c, string input, int depth, bool secretInput)
     {
         if (depth > 2)
         {
@@ -150,26 +280,28 @@ internal sealed partial class Host
         var skipped = new List<string>();
         foreach (string line in UserCommands.Steps(c.Body))
         {
-            string step = UserCommands.Expand(line, input, ClipText);
+            var (step, secret) = Fill(line, input, secretInput);
+            string said = secret ? line : step; // the log and the kept notice: never the words of a secret copy
             if (UserCommands.Wait(step) is { } wait)
             {
                 await Task.Delay(wait);
                 continue;
             }
-            if (Engine.StepAction(step, depth) is { } run)
+            if (Engine.StepAction(step, depth, secret) is { } run)
             {
                 try
                 {
-                    run();
+                    await run();
                 }
                 catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
                 {
-                    Log.Error("chain step " + step, e);
-                    skipped.Add(step);
+                    if (secret) Log.Write($"chain step: {e.GetType().Name}");
+                    else Log.Error("chain step " + said, e);
+                    skipped.Add(said);
                 }
                 await Task.Delay(350); // an app or a page gets a moment to open before the next line
             }
-            else skipped.Add(step);
+            else skipped.Add(said);
         }
         if (skipped.Count > 0) Notices.Result(false, Head(false), c.Name, Tr($"건너뛴 단계: {string.Join(", ", skipped)}", $"Skipped steps: {string.Join(", ", skipped)}"), keep: true);
     }
@@ -186,11 +318,13 @@ internal sealed partial class Host
         };
         if (pick.ShowDialog() != true) return;
         string name = Path.GetFileName(path.TrimEnd('\\'));
-        bool ok = move ? ShellFiles.MoveTo(path, pick.FolderName, IntPtr.Zero) : ShellFiles.CopyTo(path, pick.FolderName, IntPtr.Zero);
-        if (ok) Notices.Result(true, move ? Tr("파일 · 이동됨", "File · Moved") : Tr("파일 · 복사됨", "File · Copied"), name, pick.FolderName);
-        else if (File.Exists(path) || Directory.Exists(path)) Notices.Result(false, Tr("파일 · 변경 없음", "File · Unchanged"), name, move ? Tr("파일 이동 실패 또는 취소됨 · 대상 폴더와 권한을 확인하고 다시 시도하세요", "File move failed or canceled · Check the destination folder and permissions, then try again") : Tr("파일 복사 실패 또는 취소됨 · 대상 폴더와 권한을 확인하고 다시 시도하세요", "File copy failed or canceled · Check the destination folder and permissions, then try again"));
+        FileUndo? undo = null;
+        bool ok = move ? FileUndo.Track(path, Path.Combine(pick.FolderName, name), () => ShellFiles.MoveTo(path, pick.FolderName, IntPtr.Zero), out undo)
+            : ShellFiles.CopyTo(path, pick.FolderName, IntPtr.Zero);
+        if (ok && move) Window.ForgetFileUndo();
+        if (ok && undo is not null)
+            Notices.Result(true, Tr("파일 이동 완료", "File moved"), name, pick.FolderName, Tr("되돌리기", "Undo"), Window.OfferUndo(() => Window.RestoreFile(undo)));
+        else if (ok) Notices.Result(true, move ? Tr("파일 이동 완료", "File moved") : Tr("파일 복사 완료", "File copied"), name, pick.FolderName);
+        else if (File.Exists(path) || Directory.Exists(path)) Notices.Result(false, Tr("파일 변경 없음", "File unchanged"), name, move ? Tr("파일을 옮기지 못했거나 취소했습니다. 대상 폴더와 권한을 확인하고 다시 시도하세요", "File move failed or was canceled. Check the destination folder and permissions, then try again") : Tr("파일을 복사하지 못했거나 취소했습니다. 대상 폴더와 권한을 확인하고 다시 시도하세요", "File copy failed or was canceled. Check the destination folder and permissions, then try again"));
     }
-
-    /// 휴지통으로 보내기 (asked first in the launcher).
-    public bool Recycle(string path) => ShellFiles.Recycle(path, IntPtr.Zero);
 }

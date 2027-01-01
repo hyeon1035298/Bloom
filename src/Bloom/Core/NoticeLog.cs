@@ -31,9 +31,11 @@ internal sealed class NoticeLog
     }
 
     /// The whole text in one line as plain words (an AI answer's Markdown marks taken off), cut to a preview.
-    public static string Preview(string text)
+    public static string Preview(string text) => OneLine(MarkdownText.Plain(text));
+
+    private static string OneLine(string text)
     {
-        string one = string.Join(' ', MarkdownText.Plain(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        string one = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return one.Length > PreviewLength ? one[..PreviewLength] + "…" : one;
     }
 
@@ -64,12 +66,13 @@ internal sealed class NoticeLog
         return e;
     }
 
-    /// An approval starts waiting under `key` (one line per key: a newer one replaces it).
-    public static void Wait(string key, string head, string title, string? detail, Action? open)
+    /// An approval starts waiting under `key` (one line per key: a newer one replaces it). `tool`: the name of what asks.
+    public static void Wait(string key, string head, string title, string? detail, Action? open, string? tool = null, bool question = false)
     {
         Waiting.RemoveAll(x => x.Key == key);
-        var e = Entry(false, head, title, detail, null, null);
-        e.Key = key;
+        var e = Entry(false, head, title, null, null, null);
+        (e.Key, e.Tool, e.Question) = (key, tool, question);
+        e.Detail = detail is null ? null : OneLine(detail); // a command as it is: its * and ` are no Markdown
         e.Open = open;
         Waiting.Insert(0, e);
         Changed?.Invoke();
@@ -89,10 +92,8 @@ internal sealed class NoticeLog
         Changed?.Invoke();
     }
 
-    public static void Remove(string id)
-    {
-        if (Current.Items.RemoveAll(x => x.Id == id) > 0) Touch();
-    }
+    /// → the way back.
+    public static Action? Remove(string id) => ListUndo.Take(() => Current.Items, x => x.Id == id, Touch);
 
     /// The kept lines; approvals still waiting stay.
     public static void Clear()

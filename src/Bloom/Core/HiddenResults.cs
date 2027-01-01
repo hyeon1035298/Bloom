@@ -64,10 +64,10 @@ internal sealed class HiddenResults
         if (Current.Items.RemoveAll(e => e.Id == id) > 0) Changed();
     }
 
-    public static void Clear()
+    /// Hides again what was taken out of the list.
+    public static void PutBack(IEnumerable<Entry> entries)
     {
-        if (Current.Items.Count == 0) return;
-        Current.Items.Clear();
+        Current.Items.AddRange(entries.Where(e => !Has(e.Id)));
         Changed();
     }
 

@@ -14,7 +14,7 @@ internal sealed partial class Host
     {
         if (Engine.FromFavorite(entry) is not { Run: { } run } item)
         {
-            Notices.Result(false, Tr("단축키 · 오류", "Shortcut · Error"), entry.Title, Tr("항목을 찾지 못했습니다. 위치를 확인하거나 단축키를 다시 지정하세요.", "Item not found. Check its location or reassign the shortcut."));
+            Notices.Result(false, Tr("단축키 오류", "Shortcut error"), entry.Title, Tr("항목을 찾지 못했습니다. 위치를 확인하거나 단축키를 다시 지정하세요.", "Item not found. Check its location or reassign the shortcut."));
             return;
         }
         try
@@ -37,29 +37,8 @@ internal sealed partial class Host
             case "cmd:lab":
                 OpenLab();
                 break;
-            case "cmd:threads":
-                OpenView(Mode.Threads);
-                break;
-            case "cmd:files":
-                OpenView(Mode.Files);
-                break;
             case "cmd:everything":
                 OpenEverything("");
-                break;
-            case "cmd:clipboard":
-                OpenView(Mode.Clipboard);
-                break;
-            case "cmd:calendar":
-                OpenView(Mode.Calendar);
-                break;
-            case "cmd:quicklinks":
-                OpenView(Mode.Quicklinks);
-                break;
-            case "cmd:commands":
-                OpenView(Mode.Commands);
-                break;
-            case "cmd:inbox":
-                OpenView(Mode.Inbox);
                 break;
             case "cmd:processes":
                 OpenProcesses();
@@ -95,26 +74,8 @@ internal sealed partial class Host
                 OpenWindows.Invalidate();
                 OpenView(Mode.Windows);
                 break;
-            case "cmd:winget":
-                OpenView(Mode.Winget);
-                break;
-            case "cmd:layout":
-                OpenView(Mode.Layout);
-                break;
-            case "cmd:emoji":
-                OpenView(Mode.Emoji);
-                break;
-            case "cmd:recent":
-                OpenView(Mode.Recent);
-                break;
-            case "cmd:system":
-                OpenView(Mode.System);
-                break;
             case "cmd:quick":
                 StartQuick(false);
-                break;
-            case "cmd:timer":
-                OpenView(Mode.Timers);
                 break;
             case "cmd:color":
                 StartColor(); // the screen first (magnifier + code under the arrow); the colour view after the click
@@ -131,6 +92,9 @@ internal sealed partial class Host
                 Window.Dismiss();
                 ShowOnboarding();
                 break;
+            case "cmd:taskbar":
+                EditTaskbar();
+                break;
             case "cmd:settings":
                 OpenSettings();
                 break;
@@ -146,20 +110,49 @@ internal sealed partial class Host
             case "cmd:shutdown":
                 // asked once more, as the Start menu's power button is two clicks away
                 bool restart = id == "cmd:restart";
-                Window.Confirm(restart ? Tr("PC를 다시 시작합니다. 저장하지 않은 내용은 사라질 수 있습니다.", "Your PC will restart. Unsaved work may be lost.") : Tr("PC를 종료합니다. 저장하지 않은 내용은 사라질 수 있습니다.", "Your PC will shut down. Unsaved work may be lost."), new ActionItem
-                {
-                    Title = restart ? Tr("다시 시작", "Restart") : Tr("시스템 종료", "Shut Down"),
-                    Keys = "Enter",
-                    Glyph = restart ? G.Restart : G.Power,
-                    Danger = true,
-                    Run = () => Power(restart),
-                });
+                Window.Confirm(restart ? Tr("PC를 다시 시작합니다", "Restart this PC?") : Tr("PC를 종료합니다", "Shut down this PC?"),
+                    Tr("저장하지 않은 내용은 사라질 수 있습니다.", "Unsaved work may be lost."), new ActionItem
+                    {
+                        Title = restart ? Tr("다시 시작", "Restart") : Tr("시스템 종료", "Shut Down"),
+                        Glyph = restart ? G.Restart : G.Power,
+                        Danger = true,
+                        Run = () => Power(restart),
+                    });
                 break;
             case "cmd:quit":
                 QuitForGood();
                 break;
+            default:
+                if (ViewOf(id) is { } view) OpenView(view);
+                break;
         }
     }
+
+    /// The launcher view command `id` leads to, at once or after what it asks for first (a colour picked, an area chosen);
+    /// null: it opens none.
+    public static Mode? ViewOf(string id) => id switch
+    {
+        "cmd:threads" => Mode.Threads,
+        "cmd:files" => Mode.Files,
+        "cmd:clipboard" => Mode.Clipboard,
+        "cmd:calendar" => Mode.Calendar,
+        "cmd:quicklinks" => Mode.Quicklinks,
+        "cmd:commands" => Mode.Commands,
+        "cmd:inbox" => Mode.Inbox,
+        "cmd:captures" => Mode.Captures,
+        "cmd:winget" => Mode.Winget,
+        "cmd:layout" => Mode.Layout,
+        "cmd:emoji" => Mode.Emoji,
+        "cmd:recent" => Mode.Recent,
+        "cmd:system" => Mode.System,
+        "cmd:timer" => Mode.Timers,
+        "cmd:processes" => Mode.Processes,
+        "cmd:windows" => Mode.Windows,
+        "cmd:color" => Mode.Color,
+        "cmd:quick" => Mode.Quick,
+        "cmd:lens" => Mode.Lens,
+        _ => null,
+    };
 
     private void Power(bool restart)
     {
@@ -168,6 +161,6 @@ internal sealed partial class Host
         if (Win32.ExitWindows(restart)) return;
         Log.Write("power: refused");
         Summon();
-        Window.ShowToast(restart ? Tr("다시 시작 실패 · 작업 내용을 저장하고 Windows 시작 메뉴에서 다시 시작하세요", "Restart failed · Save your work and restart from the Windows Start menu") : Tr("시스템 종료 실패 · 작업 내용을 저장하고 Windows 시작 메뉴에서 종료하세요", "Shut down failed · Save your work and shut down from the Windows Start menu"));
+        Window.ShowToast(restart ? Tr("다시 시작하지 못했습니다. 작업 내용을 저장하고 Windows 시작 메뉴에서 다시 시작하세요", "Could not restart. Save your work and restart from the Windows Start menu") : Tr("시스템을 종료하지 못했습니다. 작업 내용을 저장하고 Windows 시작 메뉴에서 종료하세요", "Could not shut down. Save your work and shut down from the Windows Start menu"));
     }
 }

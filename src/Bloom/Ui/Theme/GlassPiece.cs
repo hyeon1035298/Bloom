@@ -1,7 +1,7 @@
+using System.Windows.Media;
+
 namespace Bloom.Ui;
 
-/// One piece of a glass window, in the window's physical pixels: a rounded rectangle of glass with its own rim, outer
-/// line and shadow. A window is one piece; 이슬's launcher is two (the search capsule and the results panel).
-/// `Capsule`: a piece floating alone above another (the search capsule), with the shorter capsule shadow and the
-/// raised field over its glass.
-internal readonly record struct GlassPiece(float X, float Y, float Width, float Height, float Radius, bool Capsule = false);
+/// A piece of clear glass that floats on a window's frame, in one theme (FramePiece): its fill at its upper edge and at its
+/// foot, the same under the pointer, the line just inside its edge, the light along its upper one and its shadow.
+internal sealed record GlassPiece(Color Top, Color Foot, Color TopOver, Color FootOver, Color Rim, Color Light, SoftShadow[] Shadow);

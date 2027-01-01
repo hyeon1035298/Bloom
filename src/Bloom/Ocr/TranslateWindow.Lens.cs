@@ -10,7 +10,7 @@ using Bloom.Ocr.GoogleLens;
 namespace Bloom.Ocr;
 
 /// 번역 방식: AI (the OCR reads the area, the AI translates its text) or Google 렌즈 (the area's picture goes to Google
-/// Lens, which reads and translates it in one call and says where each paragraph is). Chosen with the head's first chip,
+/// Lens, which reads and translates it in one call and says where each paragraph is). Chosen from the model menu,
 /// kept in Settings.TranslateWay; Google 렌즈 only with an area and once its risks are agreed to (LensConsent). A reading
 /// Lens can't make (no answer, a refusal) is made the AI way, and the status line says so; the next one tries Lens again.
 internal sealed partial class TranslateWindow
@@ -53,14 +53,12 @@ internal sealed partial class TranslateWindow
     /// read (the screen as it is now when it has none).
     private void Afresh()
     {
-        running?.Cancel(); // an answer still on its way is of the way or target before
-        work.Working = false;
+        CancelReading();
         Forget();
         if (live)
         {
             lastPixels = null;
             settleNow = true;
-            readGen++;
             _ = Read();
         }
         else if (readPixels is { } px) _ = Once((byte[])px.Clone());
@@ -71,26 +69,33 @@ internal sealed partial class TranslateWindow
     /// OCR's reading of them translated by the AI.
     private async Task Once(byte[] px)
     {
+        int gen = readGen;
         try
         {
             if (UseLens && await ByLens(px)) return;
+            if (Stale(gen)) return;
             Status(Tr("화면을 읽는 중…", "Reading screen…"));
             var (big, w, h, scale) = await Task.Run(() => ScreenGrab.ForOcr(px, area.Width, area.Height));
-            if (closed) return;
+            if (Stale(gen)) return;
             var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
+            if (Stale(gen)) return;
             if (r is null || r.Text.Trim().Length == 0)
             {
+                text = "";
+                Failed(Tr("인식된 글자 없음", "No text recognized"));
                 Status(Tr("인식된 글자 없음", "No text recognized"));
                 return;
             }
             readIn = r.Language;
             var blocks = await Task.Run(() => CoverBlocks.Make(r.Lines, scale, px, area.Width, area.Height));
+            if (Stale(gen)) return;
             Have(blocks, px);
             await Translate(r.Text.Trim(), blocks);
         }
         catch (Exception e)
         {
             Log.Error("translate once", e);
+            if (!Stale(gen)) Failed(e.Message);
         }
     }
 
@@ -98,13 +103,14 @@ internal sealed partial class TranslateWindow
     /// sends it (one call for each still screen, as the AI way sends a block once two readings find it). An area that
     /// never holds still (a video, an animation behind the text) is sent after LensMostWaits readings. When Lens can't
     /// make it, the OCR reads the same pixels and the blocks not yet translated go to the AI.
-    private async Task LiveLens(string sig, byte[] pixels, ScreenRect rect)
+    private async Task LiveLens(string sig, byte[] pixels, ScreenRect rect, int gen)
     {
         bool still = true;
         if (sig != lastPixels)
         {
             lastPixels = sig;
             bool hit = await TakeOffChanged(pixels, rect);
+            if (Stale(gen)) return;
             lensWaiting = true;
             // only a change under the covers counts toward sending it anyway: one beside them (a clock, a video) waits
             // for the area to hold still
@@ -116,10 +122,11 @@ internal sealed partial class TranslateWindow
         lensWaits = 0;
         lensPatience = still ? LensMostWaits : Math.Min(lensPatience * 2, LensLongestWait);
         var px = pixels.AsSpan(0, rect.Width * rect.Height * 4).ToArray(); // the grab's array is filled again by the next reading
-        if (await ByLens(px)) return;
+        if (await ByLens(px) || Stale(gen)) return;
         var (big, w, h, _) = await Task.Run(() => ScreenGrab.ForOcr(px, rect.Width, rect.Height));
-        if (closed) return;
+        if (Stale(gen)) return;
         var r = await Ocr.Recognize(big, w, h, host.OcrLanguage());
+        if (Stale(gen)) return;
         if (r is null)
         {
             Status(); // not left saying Google Lens is at work
@@ -127,6 +134,7 @@ internal sealed partial class TranslateWindow
         }
         readIn = r.Language;
         var blocks = await Task.Run(() => CoverBlocks.Make(r.Lines, (double)w / rect.Width, px, rect.Width, rect.Height));
+        if (Stale(gen)) return;
         Have(blocks, px);
         var send = blocks.Where(b => !known.ContainsKey(Normalize(b.Source)) && !asked.Contains(Normalize(b.Source))).ToList();
         if (send.Count > 0) await Translate(string.Join("\n", send.Select(b => b.Source)), send);
@@ -137,19 +145,21 @@ internal sealed partial class TranslateWindow
     /// covers lie on. False when Lens could not be used (logged, and the status line will say the AI made it).
     private async Task<bool> ByLens(byte[] px)
     {
-        if (closed) return true; // the window closed meanwhile: nothing is sent, nor read the AI way
+        if (closed || paused) return true;
+        int gen = readGen;
         running?.Cancel();
-        var cts = running = new CancellationTokenSource();
-        work.Working = true;
-        Status(Tr("Google 렌즈로 번역 중…", "Translating with Google Lens…"));
-        var s = Settings.Current;
-        string reading = OcrLanguages.Find(s.OcrLanguage) is { } l ? LensClient.Code(l.Tag) : "";
-        string source = reading.Length > 0 ? reading : "auto";
-        string target = s.TranslateTo != OcrLanguages.Auto ? s.TranslateTo : lensTarget ?? Translator.TargetFor("", OcrLanguages.Auto);
+        using var cts = running = new CancellationTokenSource();
         try
         {
+            work.Working = true;
+            Status(Tr("Google 렌즈로 번역 중…", "Translating with Google Lens…"));
+            var s = Settings.Current;
+            string reading = OcrLanguages.Find(s.OcrLanguage) is { } l ? LensClient.Code(l.Tag) : "";
+            string source = reading.Length > 0 ? reading : "auto";
+            string target = s.TranslateTo != OcrLanguages.Auto ? s.TranslateTo : lensTarget ?? Translator.TargetFor("", OcrLanguages.Auto);
             lensCalls++;
             var r = await LensClient.Read(px, area.Width, area.Height, reading, source, LensClient.Code(target), cts.Token);
+            if (cts.IsCancellationRequested || Stale(gen)) return true;
             if (s.TranslateTo == OcrLanguages.Auto)
             {
                 // 자동: the text read decides the target, as for the AI; Lens asked again when the guess before it was wrong
@@ -159,10 +169,11 @@ internal sealed partial class TranslateWindow
                 {
                     lensCalls++;
                     r = await LensClient.Read(px, area.Width, area.Height, reading, source, LensClient.Code(want), cts.Token);
+                    if (cts.IsCancellationRequested || Stale(gen)) return true;
                 }
             }
             var found = await Task.Run(() => LensBlocks.Make(r, px, area.Width, area.Height));
-            if (cts.IsCancellationRequested) return true;
+            if (cts.IsCancellationRequested || Stale(gen)) return true;
             readIn = r.Language;
             fellBack = false;
             Lensed(found, px);
@@ -183,13 +194,18 @@ internal sealed partial class TranslateWindow
         }
         finally
         {
-            if (ReferenceEquals(running, cts)) work.Working = false;
+            if (ReferenceEquals(running, cts))
+            {
+                running = null;
+                work.Working = false;
+            }
         }
     }
 
     /// Lens's blocks and translations are what the covers show now, and what the panel shows (한 번 번역).
     private void Lensed(List<(CoverBlock block, string? translation)> found, byte[] px)
     {
+        ClearFailure();
         var blocks = found.Select(f => f.block).ToList();
         foreach (var (block, translation) in found)
             if (translation is not null) known[Normalize(block.Source)] = translation;
@@ -199,6 +215,7 @@ internal sealed partial class TranslateWindow
         output.Text = Hangul.KeepAll(string.Join("\n", found.Select(f => f.translation).OfType<string>()));
         Have(blocks, px);
         if (!live) Watch();
+        if (found.Count == 0) Failed(Tr("인식된 글자 없음", "No text recognized"));
         Status(found.Count == 0 ? Tr("인식된 글자 없음", "No text recognized") : null);
     }
 
@@ -206,9 +223,10 @@ internal sealed partial class TranslateWindow
     /// change was under a cover (true too when there is no reading yet to tell).
     private async Task<bool> TakeOffChanged(byte[] pixels, ScreenRect rect)
     {
+        int gen = readGen;
         if (readBlocks is not { } was || readPixels is not { } old) return true;
         var hit = await Task.Run(() => CoverBlocks.Touched(was, old, pixels, rect.Width, rect.Height));
-        if (!ReferenceEquals(was, readBlocks)) return true;
+        if (Stale(gen) || !ReferenceEquals(was, readBlocks)) return true;
         if (!touched.IsSupersetOf(hit))
         {
             // drawn again only when a cover comes off: every cover is made and fitted anew (a clock beside them changes
@@ -219,13 +237,17 @@ internal sealed partial class TranslateWindow
         return was.Count == 0 || hit.Count > 0;
     }
 
-    /// The status line's first part: what translates and how often it was asked.
-    private string WhoAndCalls()
+    /// The status line's first parts: what translates and how often it was asked, that Lens could not before it.
+    private List<string> WhoAndCalls()
     {
         if (UseLens && !fellBack)
-            return lensCalls == 1 ? Tr("Google 렌즈 · 호출 1회", "Google Lens · 1 call") : Tr($"Google 렌즈 · 호출 {lensCalls}회", $"Google Lens · {lensCalls} calls");
+            return AtComma(lensCalls == 1 ? Tr("Google 렌즈, 호출 1회", "Google Lens, 1 call") : Tr($"Google 렌즈, 호출 {lensCalls}회", $"Google Lens, {lensCalls} calls"));
         string who = Translator.Who(Translator.Provider());
-        string counted = calls == 1 ? Tr($"{who} · 호출 1회", $"{who} · 1 call") : Tr($"{who} · 호출 {calls}회", $"{who} · {calls} calls");
-        return fellBack && UseLens ? Tr("Google 렌즈를 쓸 수 없어 AI로 번역했습니다", "Google Lens unavailable, translated with AI") + " · " + counted : counted;
+        string counted = calls == 1 ? Tr($"{who}, 호출 1회", $"{who}, 1 call") : Tr($"{who}, 호출 {calls}회", $"{who}, {calls} calls");
+        return fellBack && UseLens ? [Tr("Google 렌즈를 쓸 수 없어 AI로 번역했습니다", "Google Lens unavailable, translated with AI"), ", " + counted] : AtComma(counted);
     }
+
+    /// Who translates and how often, parted at the comma whatever the language writes for one: a panel too narrow for both
+    /// leaves the count out.
+    private static List<string> AtComma(string line) => line.IndexOfAny([',', '、', '，']) is > 0 and var at ? [line[..at], line[at..]] : [line];
 }

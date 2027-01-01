@@ -9,39 +9,62 @@ internal sealed class WinTap
 {
     public const uint VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_MASK = 0xE8;
 
+    private readonly bool[] downNow = new bool[256];
     private uint winDown;
-    private bool combo;
+    private bool combo, both;
 
     /// The Win key held now, as this hook saw it (0: none).
     public uint WinDown => winDown;
 
     /// One key event. `own`: injected by a hook (WinKeyProtocol.OwnTag). True: a tap just ended — the caller
     /// swallows this release and replays it behind the mask key.
-    public bool Key(uint vk, bool down, bool up, bool own, Func<bool> modifiersHeld)
+    public bool Key(uint vk, bool down, bool up, bool own, Func<uint, bool> held)
     {
         if (vk is not (VK_LWIN or VK_RWIN))
         {
-            if (!own && down && winDown != 0) combo = true;
+            if (!own && (down || up))
+            {
+                if (winDown != 0) combo = true;
+                if (vk < downNow.Length) downNow[vk] = down;
+            }
             return false;
         }
-        if (own)
+        if (down && !own)
         {
-            // the other hook took the real release and replayed it: this one never sees that release
-            if (up) winDown = 0;
-            return false;
-        }
-        if (down)
-        {
-            if (winDown == 0)
+            // The hook sees the state just before this event. A fresh press after a release on
+            // another desktop must not inherit a combination from before the switch.
+            if (winDown == 0 || !held(winDown))
             {
                 winDown = vk;
-                combo = modifiersHeld();
+                both = held(Other(vk));
+                combo = both || held(VK_SHIFT) || held(VK_CONTROL) || held(VK_MENU) || AnotherKeyHeld(held);
             }
-            else if (vk != winDown) combo = true;
+            else if (vk != winDown) combo = both = true;
+            return false;
+        }
+        if (up && both)
+        {
+            // A repeat of the remaining Win still belongs to the combination.
+            both = false;
+            winDown = Other(vk);
             return false;
         }
         if (!up || vk != winDown) return false;
         winDown = 0;
-        return !combo;
+        return !own && !combo; // the other hook's replay only ends the matching press
     }
+
+    /// An ordinary key held through a short Win press may not repeat at all. Check only keys still
+    /// down, forgetting a missed release (e.g. during lock) before treating it as a combination.
+    private bool AnotherKeyHeld(Func<uint, bool> held)
+    {
+        for (int i = Array.IndexOf(downNow, true); i >= 0; i = Array.IndexOf(downNow, true, i + 1))
+        {
+            if (held((uint)i)) return true;
+            downNow[i] = false;
+        }
+        return false;
+    }
+
+    private static uint Other(uint vk) => vk == VK_LWIN ? VK_RWIN : VK_LWIN;
 }

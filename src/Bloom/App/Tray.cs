@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Bloom.Native;
 using Microsoft.Win32;
 
@@ -17,6 +18,8 @@ internal sealed class Tray : IDisposable
     private Win32.NOTIFYICONDATA data;
     private IntPtr icon;
     private readonly uint taskbarCreated;
+    private DispatcherTimer? retry;
+    private int failures;
 
     public event Action? Toggle, OpenSettings, Quit;
 
@@ -34,7 +37,7 @@ internal sealed class Tray : IDisposable
             uFlags = Win32.NIF_MESSAGE | Win32.NIF_ICON | Win32.NIF_TIP | Win32.NIF_SHOWTIP,
             uCallbackMessage = CallbackMsg,
             hIcon = icon,
-            szTip = Tr("Bloom — Win 키로 열기", "Bloom — Press Win to open"),
+            szTip = Tr("Bloom (Win 키로 열기)", "Bloom (press Win to open)"),
             szInfo = "",
             szInfoTitle = "",
         };
@@ -46,25 +49,47 @@ internal sealed class Tray : IDisposable
     private void Repaint()
     {
         IntPtr fresh = MakeIcon(), old = icon;
+        if (fresh == IntPtr.Zero) return;
         icon = fresh;
         data.hIcon = fresh;
-        Win32.Shell_NotifyIcon(Win32.NIM_MODIFY, ref data);
+        if (retry is { IsEnabled: true } || !Win32.Shell_NotifyIcon(Win32.NIM_MODIFY, ref data)) Add();
         if (old != IntPtr.Zero) Win32.DestroyIcon(old);
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
 
+    internal static int RetrySeconds(int failures) => failures is >= 0 and < 5 ? 1 << failures : 0;
+
     private void Add()
     {
-        Win32.Shell_NotifyIcon(Win32.NIM_ADD, ref data);
+        retry?.Stop();
+        // At sign-in the shell may not yet take an icon. A late TaskbarCreated can also mean it
+        // already has ours. No timer once either operation succeeds or the short retry period ends.
+        if (icon == IntPtr.Zero) data.hIcon = icon = MakeIcon();
+        if (icon == IntPtr.Zero || (!Win32.Shell_NotifyIcon(Win32.NIM_ADD, ref data) && !Win32.Shell_NotifyIcon(Win32.NIM_MODIFY, ref data)))
+        {
+            int seconds = RetrySeconds(failures);
+            if (seconds == 0) return;
+            failures++;
+            if (retry is null)
+            {
+                retry = new DispatcherTimer(DispatcherPriority.Background);
+                retry.Tick += (_, _) => Add();
+            }
+            retry.Interval = TimeSpan.FromSeconds(seconds);
+            retry.Start();
+            return;
+        }
+        failures = 0;
         data.uVersion = 4;
         Win32.Shell_NotifyIcon(Win32.NIM_SETVERSION, ref data);
     }
 
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
-        if (msg == (int)taskbarCreated)
+        if (taskbarCreated != 0 && msg == (int)taskbarCreated)
         {
+            failures = 0;
             Add(); // Explorer restarted
             return IntPtr.Zero;
         }
@@ -111,17 +136,27 @@ internal sealed class Tray : IDisposable
         new FormatConvertedBitmap(rtb, PixelFormats.Bgra32, null, 0).CopyPixels(px, size * 4, 0); // icons want straight alpha
         var bi = new Win32.BITMAPINFOHEADER { biSize = Marshal.SizeOf<Win32.BITMAPINFOHEADER>(), biWidth = size, biHeight = -size, biPlanes = 1, biBitCount = 32 };
         IntPtr color = Win32.CreateDIBSection(IntPtr.Zero, ref bi, 0, out IntPtr bits, IntPtr.Zero, 0);
-        Marshal.Copy(px, 0, bits, px.Length);
-        IntPtr mask = Win32.CreateBitmap(size, size, 1, 1, null);
-        var ii = new Win32.ICONINFO { fIcon = true, hbmColor = color, hbmMask = mask };
-        IntPtr h = Win32.CreateIconIndirect(ref ii);
-        Win32.DeleteObject(color);
-        Win32.DeleteObject(mask);
-        return h;
+        if (color == IntPtr.Zero) return IntPtr.Zero;
+        IntPtr mask = IntPtr.Zero;
+        try
+        {
+            if (bits == IntPtr.Zero) return IntPtr.Zero;
+            Marshal.Copy(px, 0, bits, px.Length);
+            mask = Win32.CreateBitmap(size, size, 1, 1, null);
+            if (mask == IntPtr.Zero) return IntPtr.Zero;
+            var ii = new Win32.ICONINFO { fIcon = true, hbmColor = color, hbmMask = mask };
+            return Win32.CreateIconIndirect(ref ii);
+        }
+        finally
+        {
+            Win32.DeleteObject(color);
+            if (mask != IntPtr.Zero) Win32.DeleteObject(mask);
+        }
     }
 
     public void Dispose()
     {
+        retry?.Stop();
         Ui.Theme.Changed -= Repaint;
         Win32.Shell_NotifyIcon(Win32.NIM_DELETE, ref data);
         if (icon != IntPtr.Zero) Win32.DestroyIcon(icon);

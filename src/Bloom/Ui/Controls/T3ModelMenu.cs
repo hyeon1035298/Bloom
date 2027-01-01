@@ -4,8 +4,6 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Bloom.Ai;
@@ -14,61 +12,47 @@ using Entry = Bloom.Ai.T3Catalog.Entry;
 
 namespace Bloom.Ui;
 
-/// One short-lived picker for both chat windows. Browsing a provider is not a model change. Escape discards the
-/// staged choices; Enter, the check button or clicking outside applies them together, with at most one T3 write.
+/// The one model picker, for quick AI, the chat window and T3에서 이어 하기: the AIs with what is left of each, the
+/// models of the one looked at, the thinking levels of the chosen model, and its switches. Looking at another AI is not
+/// a change of model. Escape discards the staged choices; Enter, 적용 or clicking outside applies them together, with at
+/// most one T3 write. The folder is chosen elsewhere (FolderMenu).
 internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool quick,
     Func<bool> current, Action<string> note, Action refresh, Action focus, bool handoff = false)
 {
-    private T3Catalog? matches;
-    private Entry? selection;
-
-    private readonly Popup popup = new() { AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.None };
-    private readonly TextBox search = new();
-    private readonly StackPanel rail = new(), items = new(), foot = new(), options = new(), extra = new();
-    private readonly ScrollViewer results = Scroller(), levels = Scroller();
+    private readonly PickerPopup popup = new(PickerKind.Model);
     private readonly DispatcherTimer delay = new() { Interval = TimeSpan.FromMilliseconds(240) };
     private readonly List<Entry> shown = new();
-    private readonly List<FrameworkElement> rows = new();
-    private string? instance, project, queryPending, displayedProject;
+    private T3Catalog? matches;
+    private Entry? selection;
+    private string? instance, queryPending, displayedProject;
     private string initial = thread.Model, chosen = thread.Model;
     private JsonArray changes = new();
     private int index;
-    private bool folders, canceled, restoreFocus, searching, finished, loading;
-    private bool Dirty => chosen != initial || localLevel is not null || localFast != initialFast || changes.Count > 0 || project is not null;
+    private bool canceled, restoreFocus, searching, finished, loading;
+    private bool Dirty => chosen != initial || localLevel is not null || localFast != initialFast || changes.Count > 0;
     public bool IsOpen => popup.IsOpen;
     public bool Applying { get; private set; }
-    public event Action<T3ModelMenu>? Ended;
-    internal SmoothBorder? Card { get; private set; }
 
-    public async Task Open(FrameworkElement anchor)
+    /// The card is gone; the choice may still be on its way to T3 (Applying).
+    public event Action? Hidden;
+
+    /// The choice is made or dropped.
+    public event Action<T3ModelMenu>? Ended;
+
+    public async Task Open(PickerPlace place)
     {
-        if (!current() || !anchor.IsLoaded || thread.T3 is { ViewOnly: true } || !Allowed)
+        if (!current() || !place.Anchor.IsLoaded || thread.T3 is { ViewOnly: true } || !Allowed)
         {
             Ended?.Invoke(this);
             return;
         }
         loading = !Local;
-        if (Local)
-        {
-            initial = chosen = AiModels.Normalize(thread.Model);
-            initialFast = localFast = LocalFastMode.Current(thread);
-        }
-        Card = Build();
-        MenuCard.Open(Card);
-        popup.Child = Card;
-        popup.PlacementTarget = anchor;
-        popup.Placement = quick ? PlacementMode.Bottom : PlacementMode.Top;
-        popup.HorizontalOffset = (quick ? anchor.ActualWidth * Theme.Scale - 546 * Theme.Scale : 0) - MenuCard.Room.Left;
-        popup.VerticalOffset = quick ? -MenuCard.Room.Top + 4 : MenuCard.Room.Bottom - 4;
+        if (Local) TakeOwn();
         popup.Closed += Closed;
-        anchor.Unloaded += AnchorGone;
-        popup.IsOpen = true;
-        _ = search.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-        {
-            if (IsOpen) Keyboard.Focus(search);
-        });
+        popup.Open(Build(), place, search.Input);
 
         if (Local) return;
+        ReadUsage();
         try
         {
             bool readProject = T3Chats.IsDraft(thread) && thread.T3ProjectKey is null && (quick || chats.ProjectKey(thread) is null);
@@ -98,22 +82,18 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
     private bool Allowed => Local ? thread.T3 is null && !AiModels.IsT3(thread.Model)
         : Settings.Current.T3Link && (thread.T3 is not null || T3Session.On) && chats.Present;
 
-    private void AnchorGone(object sender, RoutedEventArgs e) => Cancel();
-
     public void Cancel()
     {
         canceled = true;
-        popup.IsOpen = false;
+        popup.Close();
         delay.Stop();
     }
 
-    private async void Closed(object? sender, EventArgs e)
+    private async void Closed()
     {
         finished = true;
         delay.Stop();
-        if (popup.PlacementTarget is FrameworkElement anchor) anchor.Unloaded -= AnchorGone;
-        popup.PlacementTarget = null;
-        popup.Child = null;
+        Hidden?.Invoke();
         try { await Finish(); }
         finally { Ended?.Invoke(this); }
     }
@@ -127,21 +107,14 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
             Applying = true;
             try
             {
-                bool chooseModel = chosen != initial || changes.Count > 0;
-                if (project is not null && (!T3Chats.IsDraft(thread) || project != T3Chats.ScratchKey && !chats.Projects.Exists(p => p.Id == project)))
-                    return;
-                if (chooseModel)
-                {
-                    if (selection is not null) chats.Catalog?.Remember(selection);
-                    // A refresh may have replaced the catalog between selecting a search result and applying it.
-                    await chats.ReadOmittedModel(chosen);
-                    if (!current() || !Allowed) return;
-                    var (sent, nextTurn) = await chats.Choose(thread, chosen, changes, handoff);
-                    if (!current()) return;
-                    if (!sent.Ok) { note(T3Chats.ManageNote(sent)); return; }
-                    if (nextTurn) note(Tr("다음 답변부터 적용됩니다", "Applies from the next turn"));
-                }
-                if (project is not null) chats.Pick(thread, project == T3Chats.ScratchKey ? null : project);
+                if (selection is not null) chats.Catalog?.Remember(selection);
+                // A refresh may have replaced the catalog between selecting a search result and applying it.
+                await chats.ReadOmittedModel(chosen);
+                if (!current() || !Allowed) return;
+                var (sent, nextTurn) = await chats.Choose(thread, chosen, changes, handoff);
+                if (!current()) return;
+                if (!sent.Ok) { note(T3Chats.ManageNote(sent)); return; }
+                if (nextTurn) note(Tr("다음 답변부터 적용됩니다", "Applies from the next turn"));
             }
             catch (OperationCanceledException) { return; }
             finally { Applying = false; }
@@ -155,8 +128,19 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
     {
         restoreFocus = true;
         canceled = cancel;
-        popup.IsOpen = false;
+        popup.Close();
     }
+
+    /// Enter and 적용: the model the plane is on, with what was set for it.
+    private void Commit()
+    {
+        if (loading) return;
+        if (shown.Count > 0) Select(shown[index]);
+        Dismiss();
+    }
+
+    /// What the part of the card reached by Tab does when it is run; null while the keyboard is in the search field.
+    private static Action? Reached => (Keyboard.FocusedElement as FrameworkElement)?.Tag as Action;
 
     /// Keystrokes in a popup can arrive via the owner window or the popup's own text box.
     public bool HandleKey(Key key, ModifierKeys modifiers)
@@ -166,33 +150,36 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
         else if (loading) return key == Key.Enter;
         else if (key == Key.Enter)
         {
-            if (Keyboard.FocusedElement is FrameworkElement { Tag: Action run }) run();
-            else if (folders && rows.Count > 0) PickProject(index);
-            else
-            {
-                if (shown.Count > 0) Select(shown[index]);
-                Dismiss();
-            }
+            if (Reached is { } run && !rows.Exists(r => r.IsKeyboardFocused)) run();
+            else Commit();
         }
-        else if (key is Key.Up or Key.Down && rows.Count > 0)
+        else if (key is Key.Up or Key.Down && shown.Count > 0)
         {
-            index = (index + (key == Key.Up ? -1 : 1) + rows.Count) % rows.Count;
+            bool reached = Reached is not null;
+            index = MenuSelection.Step(index, shown.Count, key == Key.Down);
+            Select(shown[index]);
             PaintCursor();
             PaintOptions();
             rows[index].BringIntoView();
+            if (reached) rows[index].Focus(); // the keyboard goes on with the plane, so Enter takes the model it lies on
         }
         else if (modifiers == ModifierKeys.Control && key is >= Key.D1 and <= Key.D9)
         {
             int n = key - Key.D1;
-            if (n < rows.Count)
-            {
-                if (folders) PickProject(n);
-                else { Select(shown[n]); Dismiss(); }
-            }
+            if (n < shown.Count) { Select(shown[n]); Dismiss(); }
         }
         else if (modifiers == ModifierKeys.Control && key == Key.M) Dismiss();
+        else if (modifiers == ModifierKeys.Control && key == Key.R) Reload();
         else return false;
         return true;
+    }
+
+    /// A row pressed, or its digit: staged until 적용, as its thinking level may be set next.
+    private void Stage(Entry item)
+    {
+        Select(item);
+        PaintModels();
+        search.Focus();
     }
 
     private void Select(Entry item)
@@ -214,25 +201,18 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
         Select(item);
         JsonNode typed = option.Boolean ? JsonValue.Create(value == "true")! : JsonValue.Create(value)!;
         changes = T3Wire.WithOption(changes, option.Id, typed);
-        Paint();
+        PaintModels();
+        search.Focus(); // the row that had the keyboard was drawn anew
     }
 
-    private void PickProject(int at)
-    {
-        project = (string)rows[at].DataContext;
-        folders = false;
-        search.Clear();
-        Paint();
-        Keyboard.Focus(search);
-    }
-
+    /// Another AI's models (null: the favorites of every one).
     private void Browse(string? provider)
     {
         instance = provider;
-        folders = false;
-        search.Clear();
-        Filter();
-        Keyboard.Focus(search);
+        PaintSources();
+        if (search.Text.Length > 0) search.Clear(); // paints the models
+        else Filter();
+        search.Focus();
     }
 
     private void Filter()
@@ -240,16 +220,16 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
         delay.Stop();
         queryPending = null;
         matches = null;
-        Paint();
+        PaintModels();
         results.ScrollToTop();
-        if (!Local && !loading && !folders && instance is not null && search.Text.Trim().Length > 0 &&
+        if (!Local && !loading && instance is not null && search.Text.Length > 0 &&
             chats.Catalog?.Instance(instance) is { Selectable: true, Omitted: > 0 }) delay.Start();
     }
 
     private async void SearchMore(object? sender, EventArgs e)
     {
         delay.Stop();
-        queryPending = search.Text.Trim();
+        queryPending = search.Text;
         if (searching) return;
         searching = true;
         try
@@ -260,10 +240,10 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
                 string? provider = instance;
                 var catalog = chats.Catalog;
                 var found = await chats.Capabilities(search: query);
-                if (finished || !current() || folders || provider != instance || search.Text.Trim() != query ||
+                if (finished || !current() || provider != instance || search.Text != query ||
                     !ReferenceEquals(catalog, chats.Catalog)) continue;
                 matches = found;
-                Paint();
+                PaintModels();
             }
         }
         catch (OperationCanceledException) { }
@@ -274,6 +254,7 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
     {
         if (Local) { RefreshLocal(); return; }
         if (loading) return;
+        ReadUsage();
         try
         {
             var catalog = await chats.Capabilities(fresh: true);
@@ -283,8 +264,28 @@ internal sealed partial class T3ModelMenu(T3Chats chats, ChatThread thread, bool
             if (finished || !current() || !ReferenceEquals(catalog, chats.Catalog)) return;
             if (instance is not null && catalog.Instance(instance) is not { Selectable: true })
                 instance = catalog.Providers.FirstOrDefault(p => p.Selectable)?.Instance;
+            PaintSources();
             Filter();
         }
         catch (OperationCanceledException) { }
+    }
+
+    /// QA: the card as it stands once everything has been read, or with 즐겨찾기 looked at, without its popup.
+    internal async Task<SmoothBorder> CardForQa(bool favorites = false)
+    {
+        if (Local) TakeOwn();
+        else left = await PickerUsage.OfT3();
+        var card = Build();
+        if (favorites) Browse(null);
+        return card;
+    }
+
+    /// What is left of T3's own accounts comes a moment after the list (its files are read elsewhere).
+    private async void ReadUsage()
+    {
+        var read = await PickerUsage.OfT3();
+        if (finished) return;
+        left = read;
+        PaintSources();
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,9 +14,8 @@ namespace Bloom.Ai;
 /// its tokens fresh itself. The server is closed as soon as it answers.
 internal static class CodexUsage
 {
-    /// One look at one account (an added one's folder goes in as CODEX_HOME); null when Codex gave no numbers (not
-    /// signed in, an old Codex, no answer in 20 s).
-    public static async Task<UsageAccount?> Ask(string exe, AiAccount account)
+    /// One look at one account (an added one's folder goes in as CODEX_HOME).
+    public static async Task<UsageLookup> Ask(string exe, AiAccount account)
     {
         var psi = OneShot.Psi(exe);
         psi.ArgumentList.Add("app-server");
@@ -26,7 +26,7 @@ internal static class CodexUsage
         try
         {
             p = ChildProcess.Spawn(psi);
-            if (p is null) return null;
+            if (p is null) return default;
             string version = typeof(CodexUsage).Assembly.GetName().Version?.ToString(3) ?? "0";
             await p.StandardInput.WriteLineAsync("{\"method\":\"initialize\",\"id\":0,\"params\":{\"clientInfo\":{\"name\":\"bloom\",\"title\":\"Bloom\",\"version\":\"" + version + "\"}}}");
             await p.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}");
@@ -34,39 +34,12 @@ internal static class CodexUsage
             await p.StandardInput.WriteLineAsync("{\"method\":\"account/read\",\"id\":2,\"params\":{}}");
             await p.StandardInput.FlushAsync();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            UsageAccount? usage = null;
-            string? email = null;
-            bool limitsDone = false, accountDone = false;
-            while (!(limitsDone && accountDone) && await p.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
-            {
-                if (!line.StartsWith('{')) continue;
-                using var doc = JsonDocument.Parse(line);
-                if (!doc.RootElement.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number || !id.TryGetInt32(out int n)) continue; // notifications
-                if (n == 1)
-                {
-                    limitsDone = true;
-                    if (doc.RootElement.TryGetProperty("result", out var result) && result.TryGetProperty("rateLimits", out var rl) && rl.ValueKind == JsonValueKind.Object)
-                        usage = Read(rl);
-                    else
-                    {
-                        Log.Write("ai usage: codex said " + OneShot.Short(line));
-                        return null;
-                    }
-                }
-                else if (n == 2)
-                {
-                    accountDone = true; // an older Codex without account/read answers with an error: no e-mail, nothing else lost
-                    if (doc.RootElement.TryGetProperty("result", out var r2) && r2.TryGetProperty("account", out var acc) && acc.ValueKind == JsonValueKind.Object
-                        && acc.TryGetProperty("email", out var e) && e.ValueKind == JsonValueKind.String)
-                        email = e.GetString();
-                }
-            }
-            return usage is null ? null : usage with { Who = email };
+            return await Replies(p.StandardOutput, timeout.Token);
         }
         catch (Exception e)
         {
             if (e is not OperationCanceledException) Log.Error("ai usage codex", e);
-            return null;
+            return default;
         }
         finally
         {
@@ -82,21 +55,62 @@ internal static class CodexUsage
         }
     }
 
-    /// { primary, secondary: { usedPercent, windowDurationMins, resetsAt (unix s) }, planType }.
-    private static UsageAccount? Read(JsonElement rl)
+    /// The two replies can arrive in either order. A missing account/read (older CLIs) does not cost us
+    /// the numbers. An explicit null account, unlike a timeout, does mean the account signed out.
+    internal static async Task<UsageLookup> Replies(TextReader reader, CancellationToken ct)
     {
+        UsageAccount? usage = null;
+        string? email = null;
+        bool limitsDone = false, accountDone = false;
+        try
+        {
+            while (!(limitsDone && accountDone) && await reader.ReadLineAsync(ct) is { } line)
+            {
+                if (!line.StartsWith('{')) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    var root = doc.RootElement;
+                    if (root.TryGetProperty("method", out _)) continue;
+                    long id = ApiJson.Num(root, "id");
+                    if (id is not (1 or 2)) continue;
+                    if (root.TryGetProperty("error", out var error) && UsageLookup.Failed(ApiJson.Str(error, "message")).SignedOut)
+                        return UsageLookup.NeedsLogin;
+                    root.TryGetProperty("result", out var result);
+                    if (id == 1)
+                    {
+                        limitsDone = true;
+                        if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("rateLimits", out var rl)) usage = Read(rl);
+                    }
+                    else
+                    {
+                        accountDone = true;
+                        if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("account", out var account)) continue;
+                        if (account.ValueKind == JsonValueKind.Null) return UsageLookup.NeedsLogin;
+                        if (ApiJson.Str(account, "email") is { Length: > 0 } who) email = who;
+                    }
+                }
+                catch (JsonException) { /* a bad line is not the end of the replies */ }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { /* keep a reading already received */ }
+        return usage is null ? default : new UsageLookup(usage with { Who = email });
+    }
+
+    /// { primary, secondary: { usedPercent, windowDurationMins, resetsAt (unix s) }, planType }.
+    internal static UsageAccount? Read(JsonElement rl)
+    {
+        if (rl.ValueKind != JsonValueKind.Object) return null;
+        var now = DateTime.Now;
         var limits = new List<UsageLimit>(2);
         foreach (string key in new[] { "primary", "secondary" })
         {
             if (!rl.TryGetProperty(key, out var w) || w.ValueKind != JsonValueKind.Object) continue;
-            double used = Num(w, "usedPercent") ?? 0;
-            DateTime? resets = Num(w, "resetsAt") is { } at ? DateTimeOffset.FromUnixTimeSeconds((long)at).LocalDateTime : null;
-            int mins = (int)(Num(w, "windowDurationMins") ?? 0);
-            limits.Add(new UsageLimit(UsageLimit.Window(mins), used, resets, UsageLimit.Mins(mins)));
+            if (UsageLimit.ChatGpt(Num(w, "usedPercent"), Num(w, "windowDurationMins"), Num(w, "resetsAt"), now) is { } limit)
+                limits.Add(limit);
         }
         if (limits.Count == 0) return null;
-        string? plan = rl.TryGetProperty("planType", out var pt) ? UsageAccount.ChatGptPlan(pt.GetString()) : null;
-        return new UsageAccount("ChatGPT", plan, limits, DateTime.Now);
+        return new UsageAccount("ChatGPT", UsageAccount.ChatGptPlan(ApiJson.Str(rl, "planType")), limits, now);
     }
 
     private static double? Num(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;

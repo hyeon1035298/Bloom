@@ -16,7 +16,7 @@ internal sealed class KeysTool : ITool
 {
     private readonly Host host;
     private readonly Grid view = new();
-    private readonly StackPanel list = new() { Margin = new Thickness(8, 4, 8, 8) };
+    private readonly StackPanel list = new() { Margin = new Thickness(6, 4, 6, 8) };
     private readonly TextBox search;
     private string drawn = "\0"; // what the list shows now (the search, each item, its keys and their state): unchanged = not redrawn
 
@@ -38,17 +38,18 @@ internal sealed class KeysTool : ITool
         search = box;
         field.Margin = new Thickness(12, 10, 12, 2);
         view.Children.Add(field);
-        var note = Theme.T(Tr("지정된 단축키 · 클릭하여 실행", "Assigned shortcuts · Click to run"), 11.5, Theme.P.TextFaint);
+        var note = Theme.T(Tr("지정된 단축키, 클릭해서 실행", "Assigned shortcuts, click to run"), 11.5, Theme.P.TextFaint);
         note.Margin = new Thickness(16, 4, 16, 2);
         Grid.SetRow(note, 1);
         view.Children.Add(note);
         var scroll = ToolUi.Scroll(list);
         Grid.SetRow(scroll, 2);
         view.Children.Add(scroll);
-        var change = ToolUi.TextButton(Tr("단축키 바꾸기 · 지우기", "Change or remove shortcut"), () => host.OpenSettings("tools"));
-        change.Margin = new Thickness(16, 2, 16, 12);
-        Grid.SetRow(change, 3);
-        view.Children.Add(change);
+        var change = ToolUi.TextButton(Tr("단축키 바꾸기와 지우기", "Change or remove shortcut"), () => host.OpenSettings("shortcuts"));
+        change.Margin = new Thickness(12, 9, 12, 10);
+        var foot = new StackPanel { Children = { RuledRows.Line(default), change } }; // it stays while the list scrolls
+        Grid.SetRow(foot, 3);
+        view.Children.Add(foot);
         search.TextChanged += (_, _) => Fill();
         // set or changed elsewhere (Ctrl+K, 설정): looked at again whenever the window comes up or the mouse comes in,
         // redrawn only when something changed
@@ -70,53 +71,46 @@ internal sealed class KeysTool : ITool
         list.Children.Clear();
         if (all.Count == 0)
         {
-            list.Children.Add(ToolUi.Empty(Tr("지정된 단축키 없음 · 런처에서 항목을 선택하고 Ctrl+K로 지정하세요", "No shortcuts assigned · Select an item in the launcher and press Ctrl+K to assign one")));
-            list.Children.Add(ToolUi.TextButton(Tr("런처에서 항목 선택", "Select item in launcher"), () => host.OpenView(Mode.Root)));
+            list.Children.Add(EmptyState.Small(Tr("지정된 단축키 없음", "No shortcuts assigned"), Tr("런처에서 항목을 고르고 Ctrl+K로 지정하세요", "Select an item in the launcher and press Ctrl+K to assign one")));
+            var pick = ToolUi.TextButton(Tr("런처에서 항목 선택", "Select item in launcher"), () => host.OpenView(Mode.Root));
+            pick.HorizontalAlignment = HorizontalAlignment.Center;
+            pick.Margin = new Thickness(0, 10, 0, 0);
+            list.Children.Add(pick);
             return;
         }
-        var shown = all
-            .Where(k => q.Length == 0 || k.Item.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase) || Hotkeys.Label(k.Combo).Contains(q, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(k => k.Item.Title, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+        var shown = ItemKeys.Matching(q);
         if (shown.Count == 0)
         {
-            list.Children.Add(ToolUi.Empty(Tr("검색 결과 없음", "No results found")));
+            list.Children.Add(EmptyState.Small(Tr("검색 결과 없음", "No results found")));
             return;
         }
-        foreach (var k in shown) list.Children.Add(Row(k));
+        var rows = new RuledRows(10);
+        foreach (var k in shown) rows.Children.Add(Row(k));
+        list.Children.Add(rows);
     }
 
     /// The item's icon and name (what it is under it, or that another app holds the keys), its key caps on the right.
     private SmoothBorder Row(ItemKey k)
     {
         var item = host.Engine.FromFavorite(k.Item);
-        var g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var icon = item?.Icon is { } spec ? Icons.Build(spec, 22) : Theme.Glyph(G.Info, 13, Theme.P.TextFaint);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
-        icon.Margin = new Thickness(0, 0, 10, 0);
-        g.Children.Add(icon);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Theme.T(k.Item.Title, 13, Theme.P.Text, Theme.Medium));
+        var text = new StackPanel { Children = { ToolLine.Name(k.Item.Title) } };
         string? sub = item is null ? Tr("항목을 찾지 못했습니다. 위치를 확인하거나 단축키를 다시 지정하세요.", "Item not found. Check its location or reassign the shortcut.")
             : host.Shortcuts?.Status("item:" + k.Item.Id) == "taken" ? Tr("다른 앱에서 사용 중인 키", "Key already in use by another app")
             : item.Accessory;
         if (sub is { Length: > 0 })
         {
-            var s = Theme.T(sub, 11.5, item is null || sub != item.Accessory ? Theme.P.Danger : Theme.P.TextFaint);
-            s.Margin = new Thickness(0, 2, 0, 0);
+            var s = ToolLine.Detail(sub);
+            if (item is null || sub != item.Accessory) s.Foreground = Theme.P.Warn;
             text.Children.Add(s);
         }
-        Grid.SetColumn(text, 1);
-        g.Children.Add(text);
-        var caps = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        var caps = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (string part in Hotkeys.Parts(k.Combo)) caps.Children.Add(Keys.Cap(part));
-        Grid.SetColumn(caps, 2);
-        g.Children.Add(caps);
+        var g = ToolLine.Make(icon, text, caps);
         var entry = k.Item;
-        return ToolUi.Row(g, () => host.RunItemKey(entry));
+        return ToolUi.Row(g, () => host.RunItemKey(entry), $"{k.Item.Title}, {k.Combo}");
     }
 
     public void FocusFirst() => search.Dispatcher.BeginInvoke(() =>

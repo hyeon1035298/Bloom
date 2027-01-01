@@ -22,7 +22,7 @@ internal sealed partial class Engine
         {
             var item = FromColor(word.Color, "color:word:" + ColorCss.Hex(word.Color));
             string name = ColorBook.Name(word.Color);
-            item.Subtitle = word.Label == name ? name : $"{word.Label} · {name}";
+            item.Subtitle = word.Label == name ? name : $"{word.Label}, {name}";
             item.PrimaryLabel = Tr("색 보기", "View color");
             item.StayOpen = true;
             var c = word.Color;
@@ -47,9 +47,10 @@ internal sealed partial class Engine
             Id = $"color:contrast:{first}:{second}",
             Kind = ItemKind.Command,
             Title = ratio,
-            Subtitle = $"{grade} · {first} · {second}",
+            Subtitle = $"{grade}, {first}, {second}",
             Icon = IconSpec.Swatch(both),
             PrimaryLabel = Tr("결과 복사", "Copy result"),
+            PrimaryGlyph = G.Copy,
             Run = () => Launch.Copy(ratio),
             Detail = () => new Detail { Fill = both }
                 .Add(Tr("대비", "Contrast"), ratio).Add(Tr("등급", "Grade"), grade)

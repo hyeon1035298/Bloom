@@ -46,7 +46,20 @@ internal sealed partial class T3Chats
     /// `text` with the files at `paths` into the chat: an open thread takes them as one message (into its running turn
     /// or the next, as Send), a new chat is made in T3 with them. The words and the files show at once and the answer is
     /// followed, as Send's. Nothing goes when no file is left to send (no-files), nor to an Antigravity thread.
-    public async Task<FilesSent> SendFiles(ChatThread t, string text, IReadOnlyList<string> paths)
+    public Task<FilesSent> SendFiles(ChatThread t, string text, IReadOnlyList<string> paths) => OnItsWay(t, Deliver(t, text, paths));
+
+    private readonly List<(ChatThread Chat, Task Send)> going = new();
+
+    /// A message on its way to T3 while its files go up or its thread is made. It goes on what the chat stood on when it
+    /// was sent, so a model picked meanwhile waits for it (Configure).
+    private async Task<T> OnItsWay<T>(ChatThread t, Task<T> send)
+    {
+        going.Add((t, send));
+        try { return await send; }
+        finally { going.Remove((t, send)); }
+    }
+
+    private async Task<FilesSent> Deliver(ChatThread t, string text, IReadOnlyList<string> paths)
     {
         if (shutdown || t.T3 is not { } r) return new(new(false, "failed"), new());
         if (Barred(t)) return new(new(false, T3Agent.ViewOnly), new());

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Shell;
 using Bloom.Core;
 using Bloom.Native;
@@ -20,21 +22,52 @@ internal sealed class ToolWindow : Window
     private readonly ToolDock dock;
     private readonly SmoothBorder frame;
     private readonly SmoothBorder attachButton, topButton;
+    private readonly Border front;
+    private readonly ToolHead? head; // null: the tool draws the whole of its window
+    private PopupMenu? noteMenu;
 
     /// right | left | bottom while laid out along that edge of the launcher, free while attached where it was put
     /// (Spot); null floating.
     public string? Edge { get; private set; }
 
-    /// Attached where it was put: its place and size in dip at 100 % from the launcher's top-left.
+    /// A manually attached tool's position and size in dip at 100%, relative to the edge it follows.
     public ToolPlace? Spot { get; set; }
 
+    /// The attached box before the monitor moved it, including an automatic row or column not yet pinned.
+    public Win32.RECT BeforeClamp { get; set; }
+    public double? OpenHeight => (Tool as IWholeTool)?.OpenHeight;
+
+    /// Whole dip added for the open panel. This belongs to the window across pinning and detaching.
+    public int Grown { get; set; }
+    public void Cut(int dip) => Grown = Math.Max(0, Grown - Math.Max(0, dip));
+
+    /// The size it opens at, in dip at 100 %.
+    public Size Opens => (Tool as IWholeTool)?.Opens ?? new(300, 360);
+
     /// Floating: above other windows.
-    public bool OnTop { get; private set; } = true;
+    public bool OnTop { get; private set; }
 
     public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
+    /// How the head writes the tool's name (hidden, small or large); nothing else in the window moves with it.
+    public HomeHead NameSize
+    {
+        get => head?.Size ?? HomeHead.None;
+        set
+        {
+            if (head is not null) head.Size = value;
+        }
+    }
+
     /// QA: what a group picture draws of it.
     public FrameworkElement FrameForQa => frame;
+
+    internal void RefreshNameSize() => NameSize = Settings.Current.ToolTitleSize switch
+    {
+        "none" => HomeHead.None,
+        "large" => HomeHead.Large,
+        _ => HomeHead.Small,
+    };
 
     public ToolWindow(ToolDock dock, ITool tool, string? edge, bool onTop)
     {
@@ -42,47 +75,75 @@ internal sealed class ToolWindow : Window
         Tool = tool;
         OnTop = onTop;
         Title = "Bloom " + tool.Name;
-        Width = 300;
-        Height = 360;
-        MinWidth = 160;
-        MinHeight = 120;
-        ShowInTaskbar = false;
+        (Width, Height) = (Opens.Width, Opens.Height);
+        var least = (tool as IWholeTool)?.Least ?? new(160, 120);
+        (MinWidth, MinHeight) = (least.Width, least.Height);
         ShowActivated = false;
-        Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = -32000;
         Top = -32000;
         GlassFrame.Prepare(this);
 
-        // head: the tool's glyph and name (the handle to drag it by), its own buttons, attach, on top, close
+        // The same window keys on every tool. Reserve the middle slot while attached so
+        // a second click on the attach key can undo the first.
         var buttons = new StackPanel();
-        if (tool.Head is { } own)
+        var whole = tool as IWholeTool;
+        if (whole is not null && tool.Head is { } own)
         {
             WindowChrome.SetIsHitTestVisibleInChrome(own, true);
             buttons.Children.Add(own);
         }
-        attachButton = GlassFrame.HeadButton(Undock, Tr("런처에서 떼기", "Detach from launcher"), () => dock.ToggleAttach(this));
-        topButton = GlassFrame.HeadButton('', Tr("항상 위", "Always on top"), () => SetOnTop(!OnTop));
+        attachButton = ToolHead.Key(Undock, Tr("런처에서 떼기", "Detach from launcher"), () => dock.ToggleAttach(this));
+        topButton = ToolHead.TopKey(() => SetOnTop(!OnTop), out front);
+        ((InvokeBorder)topButton).IsOn = () => OnTop;
+        ButtonPress.On(topButton, PaintTop);
         buttons.Children.Add(attachButton);
-        buttons.Children.Add(topButton);
-        buttons.Children.Add(GlassFrame.HeadButton(G.Close, Tr("닫기", "Close"), () => dock.Close(this)));
-        var head = GlassFrame.Head(tool.Glyph, tool.Name, buttons, out _);
-
-        frame = GlassFrame.Frame(head, tool.View);
+        buttons.Children.Add(new Border { Width = topButton.Width, Child = topButton });
+        buttons.Children.Add(ToolHead.Key(G.Close, CloseKey.Tip, () => dock.Close(this)));
+        if (whole is not null)
+        {
+            buttons.Orientation = Orientation.Horizontal;
+            whole.WindowButtons = buttons;
+            whole.Grow = () => dock.Grow(this);
+            frame = new SmoothBorder { Child = tool.View };
+        }
+        else
+        {
+            head = new ToolHead(tool.Glyph, tool.Name, tool.Head, buttons);
+            RefreshNameSize();
+            if (tool is NotesTool notes) NoteHead(notes, head, buttons);
+            frame = GlassFrame.Frame(head, tool.View);
+        }
         Content = frame;
         frame.LayoutTransform = Theme.Zoom; // its size follows the scale through ToolDock (attached ones from the launcher)
         SetEdge(edge);
 
         PreviewKeyDown += (_, e) =>
         {
+            if (noteMenu?.HandleKey(e.Key) == true || whole?.TakesKey(e.Key) == true)
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key != Key.Escape) return;
             e.Handled = dock.Escape(this);
         };
+        CloseKey.On(this, () => dock.Close(this));
+        // The caption uses non-client messages, not this press. Keep the launcher in
+        // place for the attach key too, until its click has actually been delivered.
+        PreviewMouseDown += (_, e) =>
+        {
+            if (e.ChangedButton != MouseButton.Left || !attachButton.IsMouseOver) dock.Pressed(this);
+        };
         Activated += (_, _) => dock.Activated(this);
-        Deactivated += (_, _) => dock.Deactivated(this);
+        Deactivated += (_, _) =>
+        {
+            captionPress = moving = justDetached = false;
+            dock.Left();
+        };
         SourceInitialized += (_, _) =>
         {
-            Glass.ToolWindow(this);
+            Glass.ToolWindow(this, ShowInTaskbar);
             Paint();
             HwndSource.FromHwnd(Handle)?.AddHook(WndProc);
             Glass.CloakFirstFrame(this);
@@ -91,16 +152,65 @@ internal sealed class ToolWindow : Window
         Closed += (_, _) =>
         {
             Theme.Changed -= Paint;
+            noteMenu?.Close();
             Tool.Closed();
             dock.Closed(this);
         };
     }
 
-    private Win32.POINT grab; // where the mouse holds the window, from its top-left corner, while it is dragged
+    /// An open note keeps the window keys. When the five keys no longer fit beside Back,
+    /// only the note's own view switch moves into More.
+    private void NoteHead(NotesTool notes, ToolHead head, StackPanel buttons)
+    {
+        var back = ToolHead.Key(G.Back, Tr("메모 목록", "Notes list"), notes.Back);
+        SmoothBorder? more = null;
+        more = ToolHead.Key('\uE712', Tr("더보기", "More"), OpenMenu);
+        buttons.Children.Insert(0, more);
+        notes.CaptionChanged += Update;
+        head.SizeChanged += (_, _) => Fit();
+        Update();
 
-    // the attach button: attached, 떼기 (a window coming out); floating, 붙이기 (docked on the right) — not a pin, so it
-    // never looks like 항상 위
-    private const char Undock = '\uE8A7', DockOn = '\uE90D';
+        void Fit() => notes.FoldViewSwitch(!head.RoomForKeys(5 * more.Width));
+
+        void Update()
+        {
+            string? title = notes.Caption;
+            string captionText = title ?? notes.Name;
+            if (head.Title != captionText)
+            {
+                head.Title = captionText;
+                Title = "Bloom " + captionText;
+            }
+            head.Lead(title is null ? null : back);
+            more.Visibility = title is null ? Visibility.Collapsed : Visibility.Visible;
+            Fit();
+        }
+
+        void OpenMenu() => (noteMenu ??= new PopupMenu()).Open(NoteActions(notes), more);
+    }
+
+    private static List<ActionItem> NoteActions(NotesTool notes)
+    {
+        var actions = new List<ActionItem>
+        {
+            new() { Glyph = G.Add, Title = Tr("새 메모", "New note"), Run = notes.New },
+        };
+        if (notes.FoldedSwitch is { } toggle) actions.Add(toggle);
+        actions.Add(new() { Title = "" });
+        actions.Add(new() { Glyph = G.Delete, Title = Tr("휴지통으로 보내기", "Move to Recycle Bin"), Run = notes.DeleteOpen });
+        return actions;
+    }
+
+    private Win32.POINT grab; // where the mouse holds the window, from its top-left corner, while it is dragged
+    private Win32.RECT start;
+    private bool captionPress, moving, justDetached;
+
+    // Windows transfers activation before delivering the mouse press. Keyboard
+    // activation alone (including Alt+Tab) is not a visit to the launcher.
+    public bool HoldsLauncher => captionPress || moving || justDetached ||
+        attachButton.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed;
+
+    private const char Undock = G.NewWindow;
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -109,12 +219,28 @@ internal sealed class ToolWindow : Window
             handled = true;
             return kept;
         }
-        // a drag or a resize starts: the attached tools laid out along an edge stay where they are from now on
+        if (msg == Win32.WM_NCRBUTTONDOWN) dock.Pressed(this);
+        if (msg == Win32.WM_NCLBUTTONDOWN)
+        {
+            captionPress = true;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!captionPress || Mouse.LeftButton != MouseButtonState.Released) return;
+                captionPress = false;
+                dock.Pressed(this);
+            });
+        }
+        if (msg == Win32.WM_NCLBUTTONUP && captionPress)
+        {
+            captionPress = false;
+            dock.Pressed(this);
+        }
         if (msg == Win32.WM_ENTERSIZEMOVE)
         {
-            if (Edge is not null) dock.Freeze();
+            captionPress = false;
+            moving = true;
             Win32.GetCursorPos(out var c);
-            var start = Rect;
+            start = Rect;
             grab = new Win32.POINT { X = c.X - start.Left, Y = c.Y - start.Top };
         }
         if (msg is Win32.WM_MOVING or Win32.WM_SIZING)
@@ -137,33 +263,61 @@ internal sealed class ToolWindow : Window
                 return new IntPtr(1);
             }
         }
-        if (msg == Win32.WM_EXITSIZEMOVE) Dispatcher.BeginInvoke(() => dock.Moved(this)); // dropped: attached there or floating
+        if (msg == Win32.WM_EXITSIZEMOVE) Dispatcher.BeginInvoke(() =>
+        {
+            moving = false;
+            if (!IsVisible) return;
+            if (Rect.Equals(start)) dock.Pressed(this);
+            else dock.Moved(this, start);
+        });
         return IntPtr.Zero;
     }
 
     /// Attached (an edge, or free) or floating (null): the buttons and the frame follow.
     public void SetEdge(string? edge)
     {
+        bool released = Edge is not null && edge is null && IsActive;
         Edge = edge;
         if (edge != "free") Spot = null;
-        ((TextBlock)attachButton.Child).Text = (edge is null ? DockOn : Undock).ToString();
+        if (edge is "right" or "left" or "bottom") Grown = 0;
+        bool detached = edge is null;
+        Topmost = !detached || OnTop;
+        if (ShowInTaskbar != detached)
+        {
+            bool active = IsActive;
+            if (Handle != IntPtr.Zero) Glass.TaskbarButton(Handle, detached);
+            ShowInTaskbar = detached;
+            if (active && !IsActive) Unattended.Activate(this);
+        }
+        justDetached = released;
+        ((TextBlock)attachButton.Child).Text = (edge is null ? ToolHead.Dock : Undock).ToString();
         attachButton.ToolTip = edge is null ? Tr("런처에 붙이기", "Attach to launcher") : Tr("런처에서 떼기", "Detach from launcher");
-        topButton.Visibility = edge is null ? Visibility.Visible : Visibility.Collapsed;
+        topButton.Visibility = detached ? Visibility.Visible : Visibility.Collapsed;
         Paint();
     }
 
     public void SetOnTop(bool on)
     {
+        bool changed = OnTop != on;
         OnTop = on;
         if (Edge is null) Topmost = on;
         Paint();
+        if (changed) InvokeBorder.Toggled(topButton, on);
         dock.Save();
     }
 
     private void Paint()
     {
         GlassFrame.Paint(this, frame);
-        ((TextBlock)topButton.Child).Foreground = OnTop ? Theme.P.Accent : Theme.P.TextDim;
+        PaintTop(topButton.IsMouseOver);
+    }
+
+    private void PaintTop(bool over)
+    {
+        var p = Theme.P;
+        topButton.Background = OnTop ? over ? p.TileOnHover : p.TileOn : over ? p.Hover : System.Windows.Media.Brushes.Transparent;
+        front.BorderBrush = OnTop ? p.Text : p.TextDim;
+        front.Background = OnTop ? p.Text : Brushes.Transparent;
     }
 
     /// The window's place on the screen, in physical pixels.

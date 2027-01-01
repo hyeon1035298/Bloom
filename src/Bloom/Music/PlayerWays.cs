@@ -92,7 +92,8 @@ internal static class PlayerExe
 /// where JRiver runs (port 52199) and asks for a user and a password when JRiver was set up with them.
 internal static class Mcws
 {
-    public const string DefaultAddress = "http://localhost:52199";
+    /// Not a const: one inside a Tr($"…") is folded into the text, which then matches no translation.
+    public static readonly string DefaultAddress = "http://localhost:52199";
 
     /// "localhost:52199", "http://host:52199/" … → "http://host:52199/MCWS/v1/"; null when it is no http(s) address.
     public static string? Base(string? address)

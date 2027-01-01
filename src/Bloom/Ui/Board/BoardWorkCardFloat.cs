@@ -5,10 +5,10 @@ using System.Windows.Threading;
 namespace Bloom.Ui.Board;
 
 /// The work card over the board, beside the selected cards: to their right, or to their left when the right has no
-/// room or the chat window covers it (below or above them when neither side has room), never over the tool pills. It
-/// moves with the chat window's width too, and follows the view as it pans and keeps out of the
-/// way while something on the board is dragged or the zoom changes, back once things are still for SettleMs. It is
-/// gone while nothing is selected, a card's words are written in place, or the selection is out of sight.
+/// room (below or above them when neither side has room), never over the bottom row. It follows the view as it pans and
+/// keeps out of the way while something on the board is dragged or the zoom changes, back once things are still for
+/// SettleMs. It is gone while nothing is selected, a card's words are written in place, or the selection is out of
+/// sight; and one picture alone has its line (BoardImageLine) instead, until that line's 더보기 asks for the card.
 internal sealed class BoardWorkCardFloat : SmoothBorder, IDisposable
 {
     /// How long the zoom must stay put before the card comes back.
@@ -17,39 +17,35 @@ internal sealed class BoardWorkCardFloat : SmoothBorder, IDisposable
     private readonly BoardUiState state;
     private readonly WpfBoardSurface surface;
     private readonly BoardInlineEditor editor;
-    private readonly Func<double> chatRoom;
     private readonly BoardWorkCardView view;
     private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(SettleMs) };
     private double lastZoom;
     private bool settling, repaintQueued, disposed;
 
-    /// `chatRoom`: what the chat window takes along the board's right edge (its width and the gap left of it), 0 while
-    /// it is closed.
-    public BoardWorkCardFloat(BoardUiState state, WpfBoardSurface surface, BoardInlineEditor editor, Func<double> chatRoom)
+    public BoardWorkCardFloat(BoardUiState state, WpfBoardSurface surface, BoardInlineEditor editor)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(surface);
         ArgumentNullException.ThrowIfNull(editor);
-        ArgumentNullException.ThrowIfNull(chatRoom);
         this.state = state;
         this.surface = surface;
         this.editor = editor;
-        this.chatRoom = chatRoom;
         lastZoom = state.Viewport.Zoom;
 
         Width = BoardPanelKit.PanelWidth;
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
         BorderThickness = new Thickness(1);
-        Role = () => Radii.Menu(12);
+        Role = () => Radii.Menu;
         Visibility = Visibility.Collapsed;
-        view = new BoardWorkCardView(state);
+        view = new BoardWorkCardView(state, surface.Pictures);
         Child = view;
 
         settle.Tick += OnSettled;
         state.SelectionChanged += Place;
         state.SnapshotChanged += Place;
         state.UiModeChanged += Place;
+        state.WorkCardAskedChanged += Place;
         state.ViewportChanged += OnViewportChanged;
         surface.DragChanged += Place;
         surface.SizeChanged += OnSurfaceSized;
@@ -84,6 +80,7 @@ internal sealed class BoardWorkCardFloat : SmoothBorder, IDisposable
         state.SelectionChanged -= Place;
         state.SnapshotChanged -= Place;
         state.UiModeChanged -= Place;
+        state.WorkCardAskedChanged -= Place;
         state.ViewportChanged -= OnViewportChanged;
         surface.DragChanged -= Place;
         surface.SizeChanged -= OnSurfaceSized;
@@ -125,7 +122,8 @@ internal sealed class BoardWorkCardFloat : SmoothBorder, IDisposable
     public void Place()
     {
         if (disposed) return;
-        Rect? selection = state.ViewMode == BoardViewMode.Board && !editor.IsEditing ? SelectionOnScreen() : null;
+        bool wanted = state.ViewMode == BoardViewMode.Board && !editor.IsEditing && (state.LonePicture is null || state.WorkCardAsked);
+        Rect? selection = wanted ? SelectionOnScreen() : null;
         if (selection is not { } sel)
         {
             Visibility = Visibility.Collapsed;
@@ -141,14 +139,14 @@ internal sealed class BoardWorkCardFloat : SmoothBorder, IDisposable
         }
 
         double gap = BoardPanelKit.Gap;
-        MaxHeight = Math.Max(120, stage.Height - gap - BoardToolPill.BottomReserve);
+        MaxHeight = Math.Max(120, stage.Height - gap - BoardToolRow.BottomReserve);
         double h = ActualHeight;
         if (Visibility != Visibility.Visible || h < 1)
         {
             Measure(new Size(Width, MaxHeight));
             h = DesiredSize.Height;
         }
-        Margin = Where(sel, stage, Width, h, chatRoom());
+        Margin = Where(sel, stage, Width, h);
         Visibility = Visibility.Visible;
     }
 
@@ -161,14 +159,14 @@ internal sealed class BoardWorkCardFloat : SmoothBorder, IDisposable
         return bounds.IsEmpty ? null : state.Viewport.WorldToScreen(bounds);
     }
 
-    /// The card's place for a selection at `sel` (screen) on a board of `stage` with the chat taking `chatRoom` at its
-    /// right: beside the selection (right, else left) with its top at the selection's; when neither side has room,
-    /// below it, else above it; else as near as the room allows. Always between the board's top and the tool pills.
-    internal static Thickness Where(Rect sel, Rect stage, double w, double h, double chatRoom)
+    /// The card's place for a selection at `sel` (screen) on a board of `stage`: beside the selection (right, else left)
+    /// with its top at the selection's; when neither side has room, below it, else above it; else as near as the room
+    /// allows. Always between the board's top and the bottom row.
+    internal static Thickness Where(Rect sel, Rect stage, double w, double h)
     {
         double gap = BoardPanelKit.Gap;
-        double right = stage.Width - gap - chatRoom;
-        double bottom = stage.Height - BoardToolPill.BottomReserve;
+        double right = stage.Width - gap;
+        double bottom = stage.Height - BoardToolRow.BottomReserve;
         double top = Math.Clamp(sel.Top, gap, Math.Max(gap, bottom - h));
         if (sel.Right + gap + w <= right) return At(sel.Right + gap, top);
         if (sel.Left - gap - w >= gap) return At(sel.Left - gap - w, top);

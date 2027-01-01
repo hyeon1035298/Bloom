@@ -167,7 +167,7 @@ internal sealed class ApiToolbox
             // every call asks (권한's 다른 MCP 도구; 이 대화에서 항상 허용 remembers the one tool of that server: its identity
             // and the tool's own name, not the function name, which can change); the card shows the arguments whole. No
             // "verb: " in the words: the card's always-button then names no action, as the key is the tool itself
-            string says = Tr($"MCP 도구 {tool.Server} · {tool.Tool}", $"MCP Tool {tool.Server} · {tool.Tool}");
+            string says = Tr($"MCP 도구 {tool.Server}, {tool.Tool}", $"MCP tool {tool.Server}, {tool.Tool}");
             var question = new ToolAsk(call.Id, call.Name, call.Arguments, ToolText.Line(says), tool.Key) { Detail = ToolText.Visible(a.ToString()) };
             if (!await Asked(question, stop).ConfigureAwait(false)) return (Declined, true);
             return await mcp.CallAsync(call.Name, a, stop).ConfigureAwait(false);

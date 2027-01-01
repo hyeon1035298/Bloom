@@ -1,10 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Windows;
-using System.Windows.Documents;
 using System.Windows.Media;
-using Bloom.Ai;
 using Bloom.Core;
 using Bloom.Search;
 using static Bloom.Ui.ArtKit;
@@ -14,20 +11,16 @@ namespace Bloom.Ui;
 internal enum TutorialScene
 {
     OpenWin, OpenAltSpace, OpenAutostart, ThumbAdmin,
-    StyleDefault, StyleDew, LookSystem, LookLight, LookDark, ThumbAccent, ThumbGlass,
-    BadgeWindows,
+    StyleDefault, StyleGlass, StyleLiquid, LookSystem, LookLight, LookDark, ThumbAccent, ThumbGlass,
     HomeBrowser, HomeFiles, HomeClipboard, HomeTimer, HomeCalendar, HomeLens, HomeSpace, HomeAi, HomeInbox, HomeRecord, HomeCommands, HomeLayout,
-    AiClaude, AiCodex, AiT3, AiOmp, ThumbChat, ThumbTranslate,
+    ThumbChat,
     NotifyToApp, NotifyToTaskbar, NotifyCards, ThumbApprove, ThumbWindows, ThumbT3,
     KeyOpen, KeyTab, KeyMore, KeyLens, KeyClipboard, KeyHelp,
     LabImagePrompt, LabTypeQa, LabTaste, LabFrames, LabChat, LabLauncher, LabLens,
-    ColumnsOne, ColumnsTwo, ColumnsThree,
-    DoneOpen, DoneAddons, DoneNotify,
 }
 
-/// What a scene shows that depends on the user's choices. `Glyphs`, beside `Names`: each named thing's icon.
-internal sealed record TutorialArtData(bool WinKey = true, bool AltSpace = true, IReadOnlyList<string>? Names = null, bool On = true,
-    IReadOnlyList<char>? Glyphs = null);
+/// What a scene shows that depends on the user's choices.
+internal sealed record TutorialArtData(bool WinKey = true, bool AltSpace = true, IReadOnlyList<string>? Names = null);
 
 /// The tutorial's pictures, drawn in code in the theme and the accent. They do not move. A picture has no ground of
 /// its own (it lies on its tile's card), except the theme samples and the screen with its notice cards. Its words are
@@ -75,9 +68,6 @@ internal sealed partial class TutorialArt : FrameworkElement
         _ => null,
     };
 
-    /// A provider's mark in one colour, for the segmented rows: "claude", "chatgpt", "omp".
-    public static FrameworkElement Logo(string provider, double size) => new Mark(provider, size) { Width = size, Height = size };
-
     /// QA: while on, every scene string that did not fit its width is listed in Trims ("scene\ttext\tneeds N of M").
     internal static bool TrackTrims;
     internal static List<string> Trims { get; } = [];
@@ -108,13 +98,13 @@ internal sealed partial class TutorialArt : FrameworkElement
             case TutorialScene.OpenAutostart: OpenAutostart(); break;
             case TutorialScene.ThumbAdmin: Fixed(64, 38, ThumbAdmin); break;
             case TutorialScene.StyleDefault: StyleDefault(); break;
-            case TutorialScene.StyleDew: StyleDew(); break;
+            case TutorialScene.StyleGlass: StyleGlass(); break;
+            case TutorialScene.StyleLiquid: StyleLiquid(); break;
             case TutorialScene.LookSystem: LookSystem(); break;
             case TutorialScene.LookLight: Look(false, 0); break;
             case TutorialScene.LookDark: Look(true, 0); break;
             case TutorialScene.ThumbAccent: Fixed(64, 38, ThumbAccent); break;
             case TutorialScene.ThumbGlass: Fixed(64, 38, ThumbGlass); break;
-            case TutorialScene.BadgeWindows: Fixed(18, 18, BadgeWindows); break;
             case TutorialScene.HomeBrowser: Fixed(132, 46, HomeBrowser); break;
             case TutorialScene.HomeFiles: Fixed(132, 46, HomeFiles); break;
             case TutorialScene.HomeClipboard: Fixed(132, 46, HomeClipboard); break;
@@ -127,12 +117,7 @@ internal sealed partial class TutorialArt : FrameworkElement
             case TutorialScene.HomeRecord: Fixed(132, 46, HomeRecord); break;
             case TutorialScene.HomeCommands: Fixed(132, 46, HomeCommands); break;
             case TutorialScene.HomeLayout: Fixed(132, 46, HomeLayout); break;
-            case TutorialScene.AiClaude: AiMark("anthropic"); break;
-            case TutorialScene.AiCodex: AiMark("openai"); break;
-            case TutorialScene.AiT3: AiT3(); break;
-            case TutorialScene.AiOmp: AiOmp(); break;
             case TutorialScene.ThumbChat: Fixed(64, 38, ThumbChat); break;
-            case TutorialScene.ThumbTranslate: Fixed(64, 38, ThumbTranslate); break;
             case TutorialScene.NotifyToApp: NotifyTo(false); break;
             case TutorialScene.NotifyToTaskbar: NotifyTo(true); break;
             case TutorialScene.NotifyCards: NotifyCards(); break;
@@ -152,12 +137,6 @@ internal sealed partial class TutorialArt : FrameworkElement
             case TutorialScene.LabChat: Fixed(LabWhereWidth, LabWhereHeight, LabChat); break;
             case TutorialScene.LabLauncher: Fixed(LabWhereWidth, LabWhereHeight, LabLauncher); break;
             case TutorialScene.LabLens: Fixed(LabWhereWidth, LabWhereHeight, LabLens); break;
-            case TutorialScene.ColumnsOne: Fixed(ColumnsWidth, ColumnsHeight, () => Columns(1)); break;
-            case TutorialScene.ColumnsTwo: Fixed(ColumnsWidth, ColumnsHeight, () => Columns(2)); break;
-            case TutorialScene.ColumnsThree: Fixed(ColumnsWidth, ColumnsHeight, () => Columns(3)); break;
-            case TutorialScene.DoneOpen: DoneOpen(); break;
-            case TutorialScene.DoneAddons: DoneAddons(); break;
-            case TutorialScene.DoneNotify: DoneNotify(); break;
         }
     }
 
@@ -182,6 +161,11 @@ internal sealed partial class TutorialArt : FrameworkElement
         public uint Deep => Dark ? 0xFF1C1C1Fu : 0xFFF1F1F3u;
         public uint Line => Dark ? 0x14ECEDEEu : 0x1A111111u;
         public uint RowSel => Dark ? 0x0FECEDEEu : 0x0D111111u;
+        /// The plane of a chosen row, as the default style's lists have it: a little off its surface. Said here, not read
+        /// from the palette, as the default style's picture is shown in the other styles too.
+        public uint Chosen => Dark ? 0x1CE9E9FFu : 0x24223258u;
+        /// 글래스's card, on which its rows lie. Said here for the same reason.
+        public uint Card => Dark ? 0xDC191A1Fu : 0xE2FAFAFBu;
         public uint Text => Dark ? 0xFFECEDEEu : 0xFF11181Cu;
         public uint Soft => Dark ? 0xFFD4D4D8u : 0xFF3F3F46u;
         public uint Faint => Dark ? 0xFF8B8B90u : 0xFF71717Au;
@@ -192,8 +176,6 @@ internal sealed partial class TutorialArt : FrameworkElement
         public uint Accent => ArtKit.Accent;
         public uint AccentInk => ArtKit.AccentInk;
         public uint AccentSoft => Fade(ArtKit.Accent, .18);
-        /// A notice's head line.
-        public uint Head => Argb(Theme.P.AccentText.Color);
         /// A placeholder bar and an icon tile on a raised surface or an inset, whichever it is: the text's colour, thin.
         public uint Stroke => Fade(Text, .17);
         public uint Wash => Fade(Text, .10);
@@ -334,13 +316,11 @@ internal sealed partial class TutorialArt : FrameworkElement
         dc.DrawLine(pen, new Point(tip - 3, cy + 3), new Point(tip, cy));
     }
 
-    /// The outline of what is picked on the screen: dashes in the accent over a breath of it.
-    private void Dashed(Rect r)
+    /// The frame round what is picked on the screen: a line in the accent, as the picker draws it, over a breath of it.
+    private void Picked(Rect r)
     {
         r.Inflate(-.75, -.75);
-        var pen = new Pen(B(tone.Accent), 1.5) { DashStyle = new DashStyle([2, 5.0 / 3], 0) };
-        pen.Freeze();
-        dc.DrawRoundedRectangle(B(Fade(tone.Accent, .07)), pen, r, 4, 4);
+        dc.DrawRoundedRectangle(B(Fade(tone.Accent, .07)), P(tone.Accent, 1.5), r, 2, 2);
     }
 
     // ---- key caps
@@ -350,7 +330,7 @@ internal sealed partial class TutorialArt : FrameworkElement
     /// A key: its word (WinKey is drawn as the Windows logo) and the least width of its cap.
     private readonly record struct Key(string Label, double Least = 24);
 
-    private FormattedText CapWord(string label) => words.Text(label, 11, FontWeights.Bold, tone.AccentInk);
+    private FormattedText CapWord(string label) => words.Text(label, 11, FontWeights.Bold, tone.Text);
 
     private double CapWidth(Key k, double pad) => Math.Max(k.Least, Math.Ceiling((k.Label == WinKey ? 11 : CapWord(k.Label).Width) + 2 * pad));
 
@@ -386,18 +366,15 @@ internal sealed partial class TutorialArt : FrameworkElement
         return x + (at - x) * fit;
     }
 
-    /// One cap: the accent with a darker lower edge and a soft ring round it.
+    /// One cap: a tile with a darker lower edge.
     private void Cap(Rect r, string label)
     {
-        var ring = r;
-        ring.Inflate(4, 4);
-        dc.DrawGeometry(B(Fade(tone.Accent, .15)), null, Shape(ring, 11));
         var shape = Shape(r, 7);
-        dc.DrawGeometry(B(Mix(tone.Accent, 0xFF101013, .25)), null, shape);
+        dc.DrawGeometry(B(Mix(tone.Bar, 0xFF101013, .25)), null, shape);
         dc.PushClip(shape);
-        dc.DrawGeometry(B(tone.Accent), null, Shape(new Rect(r.X, r.Y - 2, r.Width, r.Height), 7));
+        dc.DrawGeometry(B(tone.Bar), null, Shape(new Rect(r.X, r.Y - 2, r.Width, r.Height), 7));
         dc.Pop();
-        if (label == WinKey) WinLogo(Math.Round(r.X + (r.Width - 11) / 2), r.Y + 6, 5, 1, tone.AccentInk);
+        if (label == WinKey) WinLogo(Math.Round(r.X + (r.Width - 11) / 2), r.Y + 6, 5, 1, tone.Text);
         else PutMid(CapWord(label), r.X + r.Width / 2, r.Y + 11.5);
     }
 
@@ -422,29 +399,38 @@ internal sealed partial class TutorialArt : FrameworkElement
         var t = Say(text, size, FontWeights.Normal, hint ? tone.Faint : tone.Text, row.Right - (small ? 6 : 9) - (caret ? 4 : 0) - x);
         Put(t, x, cy);
         if (caret) dc.DrawRectangle(B(tone.Accent), null, new Rect(Snap(x + t.Width + 2), cy - 5.5, 1, 11));
-        if (rule) dc.DrawRectangle(B(tone.Line), null, new Rect(row.Left, row.Bottom - 1, row.Width, 1));
+        if (rule) Rule(row);
     }
 
-    /// The ground of a result row: lit, with the accent's bar at its start, when it is the chosen one.
+    /// What parts the search line from the rows under it, along `row`'s lower edge.
+    private void Rule(Rect row)
+    {
+        dc.DrawRectangle(B(tone.Line), null, new Rect(row.Left, row.Bottom - 1, row.Width, 1));
+    }
+
+    /// How far a chosen row's plane stays in from the sides of what the row lies in, and from the rows beside it.
+    private const double ChosenInset = 3, ChosenGap = 1;
+
+    /// The ground of a result row when it is the chosen one: a plane a little lighter than its surface.
     private void Row(Rect row, bool chosen)
     {
         if (!chosen) return;
-        dc.DrawRectangle(B(tone.RowSel), null, row);
-        double bar = Math.Min(10, row.Height - 8);
-        dc.DrawRoundedRectangle(B(tone.Accent), null, new Rect(row.Left + 3, row.Top + (row.Height - bar) / 2, 2.5, bar), 1.25, 1.25);
+        row.Inflate(-ChosenInset, -ChosenGap);
+        Tile(row, 5, tone.Chosen);
     }
 
-    /// A result's icon tile, 14 across, with a glyph where one is given.
-    private void IconTile(double x, double cy, char glyph = '\0', uint argb = 0)
+    /// A result's icon tile, 14 across, with a glyph where one is given. `chosen`: it lies on the chosen row, a step past
+    /// the row's plane.
+    private void IconTile(double x, double cy, char glyph = '\0', uint argb = 0, bool chosen = false)
     {
-        Tile(new Rect(x, cy - 7, 14, 14), 4, tone.Wash);
+        Tile(new Rect(x, cy - 7, 14, 14), 4, chosen ? tone.Stroke : tone.Wash);
         if (glyph != '\0') Icon(glyph, 9, argb, x + 7, cy);
     }
 
     // ---- notices, bubbles, the taskbar
 
     /// A notice card's words. `Warn`: it waits for an answer (the clock, in the warning's colour).
-    private readonly record struct Notice(string Head, string Title, string? Sub = null, string? Yes = null, string? No = null, bool Warn = false);
+    private readonly record struct Notice(string State, string Title, string? Sub = null, string? Yes = null, string? No = null, bool Warn = false);
 
     private static double CardHeight(double icon) => (icon >= 22 ? 16 : 12) + 13 + 1 + (icon >= 22 ? 15 : 14);
 
@@ -454,12 +440,12 @@ internal sealed partial class TutorialArt : FrameworkElement
     {
         double padX = icon >= 22 ? 10 : icon >= 20 ? 9 : 8, padY = icon >= 22 ? 8 : 6, gap = icon >= 20 ? 8 : 6;
         double titleSize = icon >= 22 ? 11 : icon >= 20 ? 10.5 : 10, titleLine = icon >= 22 ? 15 : 14;
-        uint ink = n.Warn ? tone.Warn : tone.Accent;
+        uint ink = Argb((n.Warn ? Theme.P.Warn : Theme.P.Ok).Color);
         double textX = x + padX + icon + gap, room = x + width - padX - textX;
-        var head = Say(n.Head, 9.5, FontWeights.SemiBold, n.Warn ? tone.Warn : tone.Head, room);
+        var state = Say(n.State, 9.5, FontWeights.SemiBold, ink, room);
         var title = Say(n.Title, titleSize, FontWeights.Medium, tone.Text, room);
         var sub = n.Sub is null ? null : Say(n.Sub, 9.5, FontWeights.Normal, tone.Faint, room);
-        if (least > 0) width = Math.Clamp(Math.Ceiling(textX - x + Math.Max(head.Width, Math.Max(title.Width, sub?.Width ?? 0)) + padX + 1), Math.Min(least, width), width);
+        if (least > 0) width = Math.Clamp(Math.Ceiling(textX - x + Math.Max(state.Width, Math.Max(title.Width, sub?.Width ?? 0)) + padX + 1), Math.Min(least, width), width);
         double height = CardHeight(icon) + (sub is null ? 0 : 14) + (n.Yes is null ? 0 : 24);
         var r = new Rect(x, top, width, height);
         Raised(r, 10);
@@ -469,10 +455,10 @@ internal sealed partial class TutorialArt : FrameworkElement
         Icon(n.Warn ? G.Clock : G.Done, Math.Round(icon * .55), ink, tile.X + icon / 2, tile.Y + icon / 2);
 
         double y = top + padY;
-        Put(head, textX, y + 6.5);
-        y += 14;
         Put(title, textX, y + titleLine / 2);
         y += titleLine;
+        Put(state, textX, y + 6.5);
+        y += 14;
         if (sub is not null)
         {
             Put(sub, textX, y + 7.5);
@@ -481,15 +467,16 @@ internal sealed partial class TutorialArt : FrameworkElement
         if (n.Yes is not null)
         {
             y += 6;
-            double bx = textX;
-            foreach (var (label, first) in new[] { (n.Yes, true), (n.No, false) })
+            double right = r.Right - padX;
+            foreach (var (label, main) in new[] { (n.Yes, true), (n.No, false) })
             {
                 if (label is null) continue;
-                var word = Say(label, 9.5, first ? FontWeights.SemiBold : FontWeights.Normal, first ? tone.AccentInk : tone.Soft, 64);
-                var box = new Rect(bx, y, Math.Ceiling(word.Width) + 18, 18);
-                Tile(box, 5, first ? tone.Accent : tone.Stroke);
+                var word = Say(label, 9.5, main ? FontWeights.SemiBold : FontWeights.Normal, main ? tone.AccentInk : tone.Soft, 64);
+                double wide = Math.Ceiling(word.Width) + 18;
+                var box = new Rect(right - wide, y, wide, 18);
+                right = box.Left - 5;
+                Tile(box, 5, main ? tone.Accent : tone.Stroke);
                 PutMid(word, box.X + box.Width / 2, box.Y + 9);
-                bx = box.Right + 5;
             }
         }
         return r;
@@ -527,74 +514,5 @@ internal sealed partial class TutorialArt : FrameworkElement
         dc.DrawRectangle(B(tone.Deep), null, r);
         dc.DrawRectangle(B(tone.Line), null, new Rect(0, r.Top, w, 1));
         return r;
-    }
-
-    // ---- the companies' marks
-
-    private static readonly Dictionary<string, (Geometry[] Shapes, Rect Box)?> marks = [];
-
-    /// The shapes of a mark Bloom carries ("anthropic", "openai") in its own box; null when it cannot be read.
-    private static (Geometry[] Shapes, Rect Box)? MarkOf(string name)
-    {
-        lock (marks)
-        {
-            if (marks.TryGetValue(name, out var hit)) return hit;
-            (Geometry[], Rect)? made = null;
-            try
-            {
-                if (UsageLogo.Svg(Encoding.UTF8.GetString(OfficialLogos.Mark(name))) is { Drawing: DrawingGroup { ClipGeometry: { } frame } group })
-                {
-                    var shapes = new List<Geometry>();
-                    foreach (var d in group.Children)
-                        if (d is GeometryDrawing { Geometry: { } g, Brush: SolidColorBrush { Color.A: > 0 } })
-                        {
-                            var kept = g.Clone();
-                            kept.Freeze();
-                            shapes.Add(kept);
-                        }
-                    if (shapes.Count > 0) made = (shapes.ToArray(), frame.Bounds);
-                }
-            }
-            catch (Exception e) when (e is InvalidOperationException or FormatException or System.Xml.XmlException)
-            {
-                Log.Error("tutorial mark " + name, e);
-            }
-            return marks[name] = made;
-        }
-    }
-
-    /// A mark in one colour, as large as fits `into`, in its middle.
-    private static void DrawMark(DrawingContext dc, string name, Rect into, Brush ink)
-    {
-        if (MarkOf(name) is not var (shapes, box)) return;
-        double k = Math.Min(into.Width / box.Width, into.Height / box.Height);
-        dc.PushTransform(new MatrixTransform(k, 0, 0, k,
-            into.X + (into.Width - box.Width * k) / 2 - box.X * k, into.Y + (into.Height - box.Height * k) / 2 - box.Y * k));
-        foreach (var s in shapes) dc.DrawGeometry(ink, null, s);
-        dc.Pop();
-    }
-
-    /// A provider's mark for a segmented row, in the text colour of where it lies (the theme's where none is set).
-    private sealed class Mark(string provider, double size) : FrameworkElement
-    {
-        protected override void OnRender(DrawingContext dc)
-        {
-            Brush ink = DependencyPropertyHelper.GetValueSource(this, TextElement.ForegroundProperty).BaseValueSource == BaseValueSource.Default
-                ? Theme.P.Text
-                : TextElement.GetForeground(this);
-            var box = new Rect(0, 0, size, size);
-            switch (provider)
-            {
-                case "claude": DrawMark(dc, "anthropic", box, ink); break;
-                case "chatgpt": DrawMark(dc, "openai", box, ink); break;
-                case "omp":
-                    // omp has no mark of its own: a terminal's prompt, as it runs in one
-                    var t = new FormattedText(">_", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                        new Typeface(Theme.Mono, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), Math.Max(8.5, size * .72), ink,
-                        VisualTreeHelper.GetDpi(this).PixelsPerDip);
-                    dc.DrawText(t, new Point((size - t.Width) / 2, (size - t.Height) / 2));
-                    break;
-            }
-        }
     }
 }

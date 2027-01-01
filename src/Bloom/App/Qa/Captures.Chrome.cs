@@ -15,11 +15,11 @@ namespace Bloom.App;
 
 /// `--qa-chrome <dir> [--display=N]`: the settings and AI chat windows as real windows on that monitor (2 by default;
 /// on top, never activated), each grabbed as Windows composes it (PrintWindow: the window alone, never what is on the
-/// screen round or over it, so no other program's content): the default style, then 이슬
-/// switched to while they are open (dark, light, the window buttons idle, lit and under the mouse; the green button's
-/// click as Windows sends it, counted and not carried out), then the default again. chrome.txt has Windows' hit test at
-/// the window buttons (the green one HTMAXBUTTON) and which window WindowFromPoint finds at the green one, a document
-/// window's maximize button, and whether the default came back pixel for pixel. Messages go to this run's windows only.
+/// screen round or over it, so no other program's content): the default style, then 글래스 switched to while they are
+/// open (dark, light; the maximize button's click as Windows sends it, counted and not carried out), then the default
+/// again. chrome.txt has Windows' hit test at the window buttons (the maximize one HTMAXBUTTON) and which window
+/// WindowFromPoint finds there, a document window's maximize button, and whether the default came back pixel for pixel.
+/// Messages go to this run's windows only.
 internal static partial class Captures
 {
     public static async Task Chrome(Host host, string dir, int display)
@@ -83,64 +83,51 @@ internal static partial class Captures
                 ["settings"] = GrabWindow(sh, dir, "1-default-dark-settings"),
                 ["chat"] = GrabWindow(ch, dir, "1-default-dark-chat"),
             };
-            log.AppendLine($"default: hit test where 이슬's green button goes · settings {HitAtLights(sw, sh)} · chat {HitAtLights(cw, ch)} (the default style's buttons are at the top right)");
             Probe(log, "default settings", sw.ChromeForQa, sh);
             Probe(log, "default chat", cw.ChromeForQa, ch);
 
-            // 이슬, switched to while both are open (설정 > 일반 > 모양 > 스타일's own path)
-            SettingEffects.UiStyle(UiStyle.DewKey);
+            // 글래스, switched to while both are open (설정 > 테마 > 스타일's own path)
+            SettingEffects.UiStyle(UiStyle.GlassKey);
             Theme.Apply("dark"); // the switch paints the settings' own theme (system)
             await Task.Delay(900);
-            Probe(log, "dew settings", sw.ChromeForQa, sh);
-            Probe(log, "dew chat", cw.ChromeForQa, ch);
-            GrabWindow(sh, dir, "2-dew-dark-settings-idle");
-            GrabWindow(ch, dir, "2-dew-dark-chat-idle");
-            TrafficLights.LitForQa = true;
-            sw.ChromeForQa.Lights.ZoomHover(false); // drawn again, lit
-            cw.ChromeForQa.Lights.ZoomHover(false);
-            await Task.Delay(300);
-            GrabWindow(sh, dir, "3-dew-dark-settings");
-            Framed(log, sh, dir, "3-dew-dark-settings-frame");
-            Framed(log, ch, dir, "3-dew-dark-chat-frame");
-            GrabWindow(ch, dir, "3-dew-dark-chat");
-            sw.ChromeForQa.Lights.ZoomHover(true); // the marks, as with the mouse over the group
-            await Task.Delay(200);
-            GrabLights(sh, sw.ChromeForQa.Lights, dir, "4-dew-dark-lights-hover");
-            sw.ChromeForQa.Lights.ZoomHover(false);
+            Probe(log, "glass settings", sw.ChromeForQa, sh);
+            Probe(log, "glass chat", cw.ChromeForQa, ch);
+            GrabWindow(sh, dir, "2-glass-dark-settings");
+            Framed(log, sh, dir, "2-glass-dark-settings-frame");
+            Framed(log, ch, dir, "2-glass-dark-chat-frame");
+            GrabWindow(ch, dir, "2-glass-dark-chat");
 
             Theme.Apply("light");
             await Task.Delay(700);
-            GrabWindow(sh, dir, "5-dew-light-settings");
-            GrabWindow(ch, dir, "5-dew-light-chat");
-            Framed(log, sh, dir, "5-dew-light-settings-frame");
-            Probe(log, "dew light settings", sw.ChromeForQa, sh);
+            GrabWindow(sh, dir, "3-glass-light-settings");
+            GrabWindow(ch, dir, "3-glass-light-chat");
+            Framed(log, sh, dir, "3-glass-light-settings-frame");
+            Probe(log, "glass light settings", sw.ChromeForQa, sh);
 
-            // a click on the green button as Windows sends it over HTMAXBUTTON (counted, not carried out: maximizing
+            // a click on the maximize button as Windows sends it over HTMAXBUTTON (counted, not carried out: maximizing
             // would bring the window in front), and a press on it let go over the close button, which is no click
             int clicks = 0;
             sw.ChromeForQa.Snap.ClickForQa = () => clicks++;
-            var green = sw.ChromeForQa.Snap.MiddleForQa()!.Value;
-            var closeAt = sw.ChromeForQa.Lights.Close.PointToScreen(new Point(6, 6));
-            Press(sh, green, Win32.HTMAXBUTTON, Win32.WM_NCLBUTTONDOWN);
-            Press(sh, green, Win32.HTMAXBUTTON, Win32.WM_NCLBUTTONUP);
+            var middle = sw.ChromeForQa.Snap.MiddleForQa()!.Value;
+            var closeAt = sw.ChromeForQa.Buttons.Close.PointToScreen(new Point(6, 6));
+            Press(sh, middle, Win32.HTMAXBUTTON, Win32.WM_NCLBUTTONDOWN);
+            Press(sh, middle, Win32.HTMAXBUTTON, Win32.WM_NCLBUTTONUP);
             int once = clicks;
-            Press(sh, green, Win32.HTMAXBUTTON, Win32.WM_NCLBUTTONDOWN);
+            Press(sh, middle, Win32.HTMAXBUTTON, Win32.WM_NCLBUTTONDOWN);
             Press(sh, closeAt, 1 /* HTCLIENT */, Win32.WM_NCLBUTTONUP);
             sw.ChromeForQa.Snap.ClickForQa = null;
-            log.AppendLine($"green button: press and release on it → {once} click · press on it, release elsewhere → {clicks - once} more · state {sw.WindowState}");
+            log.AppendLine($"maximize button: press and release on it → {once} click · press on it, release elsewhere → {clicks - once} more · state {sw.WindowState}");
 
-            // the default again, while open: the same pixels as before 이슬
-            TrafficLights.LitForQa = false;
+            // the default again, while open: the same pixels as before
             SettingEffects.UiStyle(UiStyle.DefaultKey);
             Theme.Apply("dark");
             await Task.Delay(900);
             foreach (var (name, hwnd) in new[] { ("settings", sh), ("chat", ch) })
             {
-                var after = GrabWindow(hwnd, dir, $"7-default-dark-{name}-again");
+                var after = GrabWindow(hwnd, dir, $"4-default-dark-{name}-again");
                 log.AppendLine($"default again, {name}: {Differ(before[name], after)} · inside Windows' frame: {Differ(Client(before[name], hwnd), Client(after, hwnd))}");
             }
             log.AppendLine($"at the end: in front {Front(sh, ch)} · settings active {sw.IsActive}, chat active {cw.IsActive}");
-            log.AppendLine($"default again: hit test where the green button was · settings {HitAtLights(sw, sh)} · chat {HitAtLights(cw, ch)}");
 
             await StyleSwitchKeepsState(host, t, log, work);
 
@@ -160,7 +147,6 @@ internal static partial class Captures
         finally
         {
             LockSetForegroundWindow(LSFW_UNLOCK);
-            TrafficLights.LitForQa = false;
             cw?.Close();
             backdrop?.Close();
             sw?.Close();
@@ -177,8 +163,8 @@ internal static partial class Captures
 
     private static IntPtr Handle(Window w) => new WindowInteropHelper(w).Handle;
 
-    /// The settings and AI chat windows opened with 이슬 already on (their style read before they are shown), then the
-    /// default: both stay shown. Then the chat window minimized in the default, 이슬, restored there, the default again:
+    /// The settings and AI chat windows opened with 글래스 already on (their style read before they are shown), then the
+    /// default: both stay shown. Then the chat window minimized in the default, 글래스, restored there, the default again:
     /// Windows calls it minimized only if it is. Each line: shown, and the style's WS_MAXIMIZE and WS_MINIMIZE against
     /// IsZoomed and IsIconic, which must agree.
     private static async Task StyleSwitchKeepsState(Host host, Bloom.Ai.ChatThread t, StringBuilder log, Win32.RECT work)
@@ -187,7 +173,7 @@ internal static partial class Captures
         ChatWindow? cw = null;
         try
         {
-            SettingEffects.UiStyle(UiStyle.DewKey);
+            SettingEffects.UiStyle(UiStyle.GlassKey);
             Theme.Apply("dark");
             await Task.Delay(500);
             sw = new SettingsWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false, Topmost = true };
@@ -201,24 +187,24 @@ internal static partial class Captures
             Win32.SetWindowPos(ch, IntPtr.Zero, work.Left + 120, work.Top + 120, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
             await Task.Delay(600);
             string settingsWas = State(sh), chatWas = State(ch);
-            log.AppendLine($"opened in 이슬: settings {settingsWas} · chat {chatWas}");
+            log.AppendLine($"opened in 글래스: settings {settingsWas} · chat {chatWas}");
             SettingEffects.UiStyle(UiStyle.DefaultKey);
             Theme.Apply("dark");
             await Task.Delay(600);
-            log.AppendLine($"opened in 이슬, then the default: settings {State(sh)} {Kept(settingsWas, State(sh))} · chat {State(ch)} {Kept(chatWas, State(ch))}");
+            log.AppendLine($"opened in 글래스, then the default: settings {State(sh)} {Kept(settingsWas, State(sh))} · chat {State(ch)} {Kept(chatWas, State(ch))}");
 
             // minimized and restored without activation (maximizing would activate it): the same stale style bit as a
-            // window maximized before 이슬 and restored in it
+            // window maximized before the switch and restored after it
             Win32.ShowWindow(ch, SW_SHOWMINNOACTIVE);
             await Task.Delay(400);
             log.AppendLine($"chat minimized in the default: {State(ch)}");
-            SettingEffects.UiStyle(UiStyle.DewKey);
+            SettingEffects.UiStyle(UiStyle.GlassKey);
             Theme.Apply("dark");
             await Task.Delay(500);
             Win32.ShowWindow(ch, SW_SHOWNOACTIVATE);
             await Task.Delay(400);
             chatWas = State(ch);
-            log.AppendLine($"chat restored in 이슬: {chatWas}");
+            log.AppendLine($"chat restored in 글래스: {chatWas}");
             SettingEffects.UiStyle(UiStyle.DefaultKey);
             Theme.Apply("dark");
             await Task.Delay(500);
@@ -269,39 +255,27 @@ internal static partial class Captures
         return new CroppedBitmap(window, new Int32Rect(origin.X - r.Left, origin.Y - r.Top, c.Right, c.Bottom));
     }
 
-    /// Windows' hit test at each window button of the style shown (이슬's lights, the default style's buttons), and
-    /// that the maximize button's point is this window's on the screen.
-    private static void Probe(StringBuilder log, string label, DewWindowChrome chrome, IntPtr hwnd)
+    /// Windows' hit test at each window button, and that the maximize button's point is this window's on the screen.
+    private static void Probe(StringBuilder log, string label, WindowCaption chrome, IntPtr hwnd)
     {
-        bool dew = UiStyle.Dew;
-        FrameworkElement group = dew ? chrome.Lights : chrome.Buttons;
-        FrameworkElement close = dew ? chrome.Lights.Close : chrome.Buttons.Close, minimize = dew ? chrome.Lights.Minimize : chrome.Buttons.Minimize;
+        FrameworkElement group = chrome.Buttons;
+        FrameworkElement close = chrome.Buttons.Close, minimize = chrome.Buttons.Minimize;
         string At(FrameworkElement b)
         {
             var p = b.PointToScreen(new Point(b.ActualWidth / 2, b.ActualHeight / 2));
             return $"{SnapMaxButton.HitAt(hwnd, p)} at {(int)p.X},{(int)p.Y}";
         }
-        var green = chrome.Snap.MiddleForQa();
+        var middle = chrome.Snap.MiddleForQa();
         string found = "none";
-        if (green is { } g)
+        if (middle is { } g)
         {
             IntPtr at = WindowFromPoint(new Win32.POINT { X = (int)g.X, Y = (int)g.Y });
             _ = Win32.GetWindowThreadProcessId(at, out uint pid);
             found = $"{(at == hwnd ? "this window" : $"0x{at.ToInt64():X}")}, {(pid == Environment.ProcessId ? "this process" : "another process (over this window there)")}";
         }
-        // beside the buttons (after 이슬's lights, before the default's), still in the caption band: a handle to drag by
-        // (HTCAPTION)
-        var beside = group.PointToScreen(new Point(dew ? group.ActualWidth + 40 : -40, group.ActualHeight / 2));
+        // beside the buttons, still in the caption band: a handle to drag by (HTCAPTION)
+        var beside = group.PointToScreen(new Point(-40, group.ActualHeight / 2));
         log.AppendLine($"{label}: close {At(close)} · minimize {At(minimize)} · maximize {chrome.Snap.HitForQa()} (HTMAXBUTTON = {Win32.HTMAXBUTTON}; WindowFromPoint: {found}) · beside them {SnapMaxButton.HitAt(hwnd, beside)} (HTCAPTION = 2, HTCLIENT = 1)");
-    }
-
-    /// Where 이슬's green button sits (16 + 2 × 20 px in, 24 down from the window's top left, at 100 %): what the hit test
-    /// says there now.
-    private static int HitAtLights(Window w, IntPtr hwnd)
-    {
-        Win32.GetWindowRect(hwnd, out var r);
-        double k = System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleX;
-        return SnapMaxButton.HitAt(hwnd, new Point(r.Left + (16 + 2 * TrafficLights.Cell + TrafficLights.Light / 2) * k, r.Top + 24 * k));
     }
 
     /// A non-client mouse message as Windows sends it over a hit-test area (to this run's window only).
@@ -344,16 +318,6 @@ internal static partial class Captures
         DeleteDC(mem);
         _ = Win32.ReleaseDC(IntPtr.Zero, screen);
         Save(src, Path.Combine(dir, name + ".png"));
-    }
-
-    /// The window buttons up close (four times, nearest neighbour), cut from the window's own picture.
-    private static void GrabLights(IntPtr hwnd, TrafficLights lights, string dir, string name)
-    {
-        Win32.GetWindowRect(hwnd, out var r);
-        var p = lights.PointToScreen(new Point(0, 0));
-        var cut = new Int32Rect((int)p.X - r.Left - 8, (int)p.Y - r.Top - 8, (int)lights.ActualWidth + 16, (int)lights.ActualHeight + 16);
-        var big = new TransformedBitmap(new CroppedBitmap(PrintedWindow(hwnd), cut), new System.Windows.Media.ScaleTransform(4, 4));
-        Save(big, Path.Combine(dir, name + ".png"));
     }
 
     /// The window's pixels (its whole window rectangle) as Windows composes them, whatever is over it on the screen.

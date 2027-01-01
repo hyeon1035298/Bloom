@@ -14,40 +14,81 @@ namespace Bloom.Ui;
 internal sealed partial class Launcher
 {
     // ── views ───────────────────────────────────────────────────────────────────────────────────
+    private readonly PageTurn turn = new();
+
     public void Go(Mode mode, string text = "")
     {
-        t3Menu?.Cancel();
+        bool returning = mode == Mode.Root || Mode == Mode.Form && mode == form?.Back;
+        bool backToHome = mode == Mode.Root && text.Length == 0 && (Mode != Mode.Root || box.Text.Length != 0);
+        var press = railPress;
+        EmptyHand();
+        long began = turn.Begin(press is null ? content : PageOf(Mode), IsShowing && mode != Mode);
+        CloseBlockMenu();
+        ClosePickers();
         actions.Close();
+        nextLine = text;
         SetMode(mode);
         suppressText = true;
         box.Text = text;
         box.CaretIndex = text.Length;
         suppressText = false;
-        if (mode != Mode.Chat) Refresh(false);
+        nextLine = null;
+        // Solve the home with its own bands and viewport, not the tool's last measure.
+        if (backToHome)
+        {
+            FitWorkspace();
+            UpdateLayout();
+        }
+        if (mode is not (Mode.Chat or Mode.Board)) Refresh(false);
         UpdateChrome();
+        if (backToHome && IsShowing) SettleLauncherLayout();
         if (IsShowing) FocusBox();
-        KeysField();
+        // The rail is a list the page stands beside: the page comes from the side its entry lies on, as in the settings. All
+        // the press has done counts towards the wait a page may take, not only what is done here.
+        if (press is { } from) turn.Show(PageOf(mode), began == 0 ? 0 : from.At, from.Side, vertical: true);
+        else turn.Show(content, began, returning ? -1 : 1, back: returning);
     }
 
-    /// While a shortcut field is open, Bloom lets go of its own shortcuts so they can be pressed in (Hotkeys.Pause).
-    private void KeysField() => host.Shortcuts?.Pause(IsShowing && Mode == Mode.Form && form?.Current.Keys == true);
+    /// What a view is shown in: the board has the whole page, over the place of the others.
+    private FrameworkElement PageOf(Mode mode) => mode == Mode.Board && board is not null ? board : content;
+
+    private string? nextLine; // the search line of the view that is on its way (Go), until it is in the box
+
+    private bool EmptyLine => string.IsNullOrWhiteSpace(nextLine ?? box.Text);
 
     private void SetMode(Mode mode)
     {
+        if (Mode == Mode.Root) recall.Finish();
+        if (Mode == Mode.Root && mode != Mode.Root) Engine.LeaveRoot();
+        if (Mode == Mode.Winget && mode != Mode.Winget) Engine.LeaveWinget();
+        if (Mode == Mode.Captures) LeaveCaptures();
+        if (Mode == Mode.Board && mode != Mode.Board) board?.Leave();
+        if (Mode == Mode.Notes && mode != Mode.Notes) LeaveNotes();
+        // Chat, the board and a tool draw no list and the file view waits for its first search. None owns the last view's rows.
+        if (mode != Mode && (mode is Mode.Chat or Mode.Files or Mode.Board || View(mode).Tool is not null))
+        {
+            DropResults(now: true);
+            if (mode == Mode.Files) ShowPreview(null);
+        }
         if (mode == Mode.Clipboard) EnterClipTab(Mode);
+        ClosePast(now: mode != Mode.Chat); // into another conversation it goes back as the chat comes up
+        HostTool(mode);
+        if (mode == Mode.Notes && Mode != Mode.Notes) EnterNotes();
         Mode = mode;
-        scroll.Visibility = mode is Mode.Chat ? Visibility.Collapsed : Visibility.Visible;
-        bool split = Split, cal = mode == Mode.Calendar;
-        body.ColumnDefinitions[0].Width = new GridLength(split ? 0.44 : cal ? 0.6 : 1, GridUnitType.Star);
-        body.ColumnDefinitions[1].Width = split ? new GridLength(0.56, GridUnitType.Star) : cal ? new GridLength(0.4, GridUnitType.Star) : new GridLength(0);
+        emptyWords = null;
+        scroll.Visibility = mode is Mode.Chat or Mode.Form ? Visibility.Collapsed : Visibility.Visible;
+        listArea.Visibility = mode == Mode.Form || hosted is not null ? Visibility.Collapsed : Visibility.Visible;
+        box.Visibility = lineBox.Visibility = mode == Mode.Form || View(mode).NoLine ? Visibility.Collapsed : Visibility.Visible;
+        bool cal = mode == Mode.Calendar;
         Grid.SetColumn(listArea, cal ? 1 : 0);
         SetStage(StageOn);
+        SetTopArea(mode);
         month.Visibility = cal ? Visibility.Visible : Visibility.Collapsed;
         if (cal) calDay = DateTime.Today;
-        previewFrame.Visibility = preview.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
-        if (!split) ShowPreview(null);
-        if (mode != Mode.Form) form = null;
+        SetColumns();
+        if (mode != Mode.Form) CloseForm();
         chat.Visibility = mode == Mode.Chat ? Visibility.Visible : Visibility.Collapsed;
+        if (mode == Mode.Chat || hosted is not null) contentCard.Bare = false; // any other view's comes with its list (Render)
         LeaveChat(host.Chats, thread, mode);
         if (mode != Mode.Chat)
         {
@@ -60,6 +101,21 @@ internal sealed partial class Launcher
         }
         work.Working = false;
         UpdateChrome();
+        host.SyncAlarm();
+    }
+
+    /// The view's two columns: the list and its preview, the calendar's month and its list, or the list alone.
+    private void SetColumns()
+    {
+        bool split = Split, beside = split;
+        var (listShare, previewShare) = View(Mode).WideList ? (LauncherSpace.WideListShare, LauncherSpace.SidePreviewShare) : (LauncherSpace.ListShare, LauncherSpace.PreviewShare);
+        content.ColumnDefinitions[0].Width = new GridLength(beside ? listShare : 1, GridUnitType.Star);
+        content.ColumnDefinitions[1].Width = beside ? new GridLength(previewShare, GridUnitType.Star) : new GridLength(0);
+        CalendarColumns(Mode == Mode.Calendar);
+        previewFrame.Visibility = beside ? Visibility.Visible : Visibility.Collapsed;
+        ClearResult(); // another view's: what comes next is drawn for the row chosen there
+        Turn(!split ? null : Mode == Mode.Notes ? notePage : preview);
+        if (!split) ShowPreview(null);
     }
 
     /// Going to a view other than the chat (Esc to home, another list) ends the quick chat's unsent process, or the start
@@ -71,7 +127,16 @@ internal sealed partial class Launcher
 
     public void ShowChat(ChatThread t, string? draft = null, (string title, string url, string text)? page = null, string? image = null)
     {
-        if (thread is not null && !ReferenceEquals(thread, t)) host.Chats.CancelPreStart(thread);
+        if (!t.TryLoad()) return;
+        if (thread is not null && !ReferenceEquals(thread, t))
+        {
+            host.Chats.CancelPreStart(thread);
+            if (t.Messages.Count > 0) // files waiting for one conversation never go to another; a new one takes them along
+            {
+                attachedFiles.Clear();
+                chat.ShowPending(attachedFiles, Unattach);
+            }
+        }
         thread = t;
         host.Chats.PreStart(t); // likely to send: its process starts now, unsent
         quickBusy = t.Busy;
@@ -80,20 +145,30 @@ internal sealed partial class Launcher
         attachedImage = image;
         Go(Mode.Chat, draft ?? "");
         quickTypedFor = box.Text.Length > 0 ? Ai.T3Chats.QuestionId(t) ?? "" : null;
+        HoldFolder();
         chat.Show(t);
         if (IsShowing) chatTick.Start(); // hidden, nothing is drawn: Summon starts it (ResumeChat)
         UpdateChrome();
     }
 
     /// The launcher opens again on the quick chat it was hidden with: what the answer wrote meanwhile is drawn before the
-    /// window shows (Dismiss stopped the updates; ChatChanged kept note of them), and the updates go on.
+    /// window shows (Dismiss stopped the updates; ChatChanged kept note of them), and the updates go on. An empty one
+    /// begun before T3 was turned on or off is begun again on the side in use; what is typed and attached stays.
     private void ResumeChat()
     {
+        if (thread is { T3: null, Messages.Count: 0 } old && AiModels.IsT3(old.Model) != T3Session.On)
+        {
+            host.Chats.CancelPreStart(old);
+            thread = host.Chats.New();
+            host.Chats.PreStart(thread);
+            chat.Show(thread);
+        }
         if (chatDirty && thread is not null)
         {
             chatDirty = false;
             chat.UpdateNow(thread);
         }
+        PaintNewChat();
         UpdateChrome(); // the chips, the footer and the working line as the conversation is now
         chatTick.Start();
     }
@@ -106,19 +181,22 @@ internal sealed partial class Launcher
 
     public void ChatChanged(ChatThread t)
     {
+        if (Mode == Mode.Chat && !ReferenceEquals(t, thread)) ShowPastTab(); // it may wait for an answer now
         if (!ReferenceEquals(t, thread)) return;
         QuickChanged(t);
         if (Mode == Mode.Chat) chatDirty = true;
+        PaintNewChat(); // on another AI now
     }
 
     public void DataChanged()
     {
         if (!IsShowing) return;
-        if (hold is not null) // a home block or card held: once it is let go (Launcher.HomeDrag.cs)
+        if (Held)
         {
             refreshAfterHold = true;
             return;
         }
+        if (Mode == Mode.Chat) PaintNewChat();
         if (View(Mode).Live) Refresh(true);
     }
 
@@ -127,6 +205,8 @@ internal sealed partial class Launcher
     {
         if (!IsShowing) return;
         foreach (var r in rows) r.Tick?.Invoke();
+        if (showInsights) insightClock?.Invoke();
+        resultPane?.Tick();
     }
 
     /// The calendar on another day (click, ←→, PgUp/PgDn, Home).
@@ -153,51 +233,29 @@ internal sealed partial class Launcher
         CalendarGo(day);
     }
 
-    /// File search: only this kind (전체 · 폴더 · 문서 · 사진 · 영상 · 음악 · 실행 파일 · 압축).
-    public void SetFileKind(string key)
-    {
-        fileKind = Engine.FileKind(key).key;
-        if (Mode == Mode.Files) Refresh(false);
-        UpdateChrome();
-    }
-
-    private void StepFileKind(int d)
-    {
-        var keys = Engine.FileKinds.Select(k => k.key).ToList();
-        SetFileKind(keys[(keys.IndexOf(fileKind) + d + keys.Count) % keys.Count]);
-    }
-
-    private void PickFileKind()
-    {
-        var list = Engine.FileKinds.Select(k => new ActionItem
-        {
-            Title = k.name,
-            Glyph = k.key == fileKind ? G.Check : k.glyph,
-            StayOpen = true,
-            Run = () => SetFileKind(k.key),
-        }).ToList();
-        actions.Open(Tr("파일 종류 · Ctrl+Tab으로 전환", "File Type · Ctrl+Tab to switch"), list, Array.FindIndex(Engine.FileKinds, k => k.key == fileKind));
-    }
-
-    /// Views with the preview pane on the right.
-    private bool Split => View(Mode).Split;
+    /// A preview at the right: the views that always have one, and a typed search.
+    private bool Split => emptyWords is null && (View(Mode).Split || ResultsBeside);
 
     private PreviewLoader? previewLoader;
+    private ResultItem? previewOf; // the row whose file previewLoader is reading
 
     private void DisposePreview() => previewLoader?.Dispose();
 
-    private void ShowPreview(ResultItem? item)
+    /// The row's file, clip or symbol in PreviewPane; a typed search's other results: Launcher.ResultPreview.cs.
+    private void ShowDetail(ResultItem? item)
     {
-        string? id = item is null || (item.Detail is null && item.ReadDetail is null) ? null : item.Id;
+        string? id = item is null || (item.Detail is null && item.ReadDetail is null) ? null : item.PreviewKey ?? item.Id;
         if (id is not null && id == previewId) return; // the same row after a refresh
         previewId = id;
         previewLoader?.Invalidate();
+        previewOf = null;
         if (item?.ReadDetail is { } read)
         {
-            preview.Show(null); // stop the previous video/decode while the selected file is read
+            preview.Show(null, item); // stop the previous video/decode while the selected file is read
+            previewOf = item;
             if (IsShowing)
             {
-                previewLoader ??= new PreviewLoader(Dispatcher, () => IsShowing, d => preview.Show(d));
+                previewLoader ??= new PreviewLoader(Dispatcher, () => IsShowing, d => preview.Show(d, previewOf));
                 _ = previewLoader.Request(read);
             }
             else previewId = null; // reopening the same row must still start its preview
@@ -212,10 +270,9 @@ internal sealed partial class Launcher
         {
             Log.Error("preview " + item?.Id, e);
         }
-        preview.Show(d);
+        preview.Show(d, id is null ? null : item);
     }
 
-    // ── forms (a few questions in the search line) ──────────────────────────────────────────────
     /// A favorites folder's apps, as a list to pick from.
     public void OpenGroup(string id)
     {
@@ -242,7 +299,7 @@ internal sealed partial class Launcher
         }).ToList();
         // the picture icons (and AI drawing) live here too, so the folder's own menu has one icon line
         list.Insert(0, new ActionItem { Title = Tr("아이콘 그림 고르기…", "Choose Icon Graphic…"), Glyph = G.Palette, StayOpen = true, Run = () => PickPicture(id, g.Title) });
-        list.Add(new ActionItem { Title = Tr("파일에서 고르기… (이미지 · 아이콘 · 프로그램)", "Choose from File… (Image · Icon · Program)"), Glyph = G.Folder, StayOpen = true, Run = () => PickIconFile(id) });
+        list.Add(new ActionItem { Title = Tr("파일에서 고르기… (이미지, 아이콘, 프로그램)", "Choose from file… (image, icon, program)"), Glyph = G.Folder, StayOpen = true, Run = () => PickIconFile(id) });
         if (g.Icon is not null) list.Add(new ActionItem { Title = Tr("기본으로 (안의 앱 아이콘)", "Reset to Default (App Icons Inside)"), Glyph = G.Refresh, StayOpen = true, Run = () => Set(null) });
         actions.Open(Tr($"‘{ClipText(g.Title, 16)}’ 아이콘", $"‘{ClipText(g.Title, 16)}’ Icon"), list);
     }
@@ -254,66 +311,13 @@ internal sealed partial class Launcher
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
             Title = Tr("폴더 아이콘으로 쓸 파일", "Select File for Folder Icon"),
-            Filter = Tr("이미지 · 아이콘 · 프로그램|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.ico;*.exe;*.lnk|모든 파일|*.*", "Images · Icons · Programs|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.ico;*.exe;*.lnk|All Files|*.*"),
+            Filter = Tr("이미지, 아이콘, 프로그램|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.ico;*.exe;*.lnk|모든 파일|*.*", "Images, icons, programs|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.ico;*.exe;*.lnk|All files|*.*"),
         };
         bool ok = dlg.ShowDialog() == true;
         host.Summon();
         if (!ok) return;
         Favorites.SetGroupIcon(id, dlg.FileName);
         Go(Mode.Root);
-    }
-
-    public void StartForm(FormSpec f)
-    {
-        if (!IsShowing) host.Summon();
-        f.Step = 0;
-        f.Error = null;
-        f.Prepare?.Invoke(f, 0);
-        form = f;
-        Go(Mode.Form, f.Current.Value);
-    }
-
-    private void FormNext()
-    {
-        if (form is not { } f) return;
-        var field = f.Current;
-        var (value, error) = field.Check?.Invoke(box.Text) ?? (box.Text.Trim(), null);
-        if (error is not null || value is null)
-        {
-            f.Error = error ?? Tr("다시 시도하세요", "Please try again");
-            Refresh(false);
-            return;
-        }
-        field.Value = value;
-        f.Error = null;
-        if (f.Step + 1 >= f.Fields.Count)
-        {
-            form = null;
-            KeysField(); // Bloom's shortcuts back before Done registers the new one
-            f.Done(f);
-            return;
-        }
-        f.Step++;
-        f.Prepare?.Invoke(f, f.Step);
-        SetBox(f.Current.Value);
-        Refresh(false);
-        KeysField();
-    }
-
-    private void FormBack()
-    {
-        if (form is not { } f) return;
-        if (f.Step == 0)
-        {
-            Go(f.Back);
-            return;
-        }
-        f.Current.Value = box.Text;
-        f.Step--;
-        f.Error = null;
-        SetBox(f.Current.Value);
-        Refresh(false);
-        KeysField();
     }
 
     private void SetBox(string text)

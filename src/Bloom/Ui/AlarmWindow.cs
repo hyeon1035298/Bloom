@@ -12,7 +12,7 @@ using Bloom.Search;
 namespace Bloom.Ui;
 
 /// A timer or reminder that came due: a small card at the bottom right of the main screen (it doesn't take the
-/// focus from what the user is doing), a sound every few seconds for half a minute, 끄기 / 5분 뒤 다시.
+/// focus from what the user is doing), a sound every few seconds for half a minute, 알림 닫기 / 5분 뒤 다시.
 internal sealed class AlarmWindow : Window
 {
     private static readonly HashSet<int> slots = new(); // the places the open cards stack in (0 at the bottom)
@@ -35,53 +35,50 @@ internal sealed class AlarmWindow : Window
         Background = System.Windows.Media.Brushes.Transparent;
         UseLayoutRounding = true;
 
-        var title = Theme.T(e.Kind == "timer" ? Tr("타이머 끝", "Timer Finished") : Tr("알림", "Reminder"), 12, Theme.P.AccentText, Theme.Semi, false);
-        var label = Theme.T(Hangul.KeepAll(e.Label), 15, Theme.P.Text, Theme.Medium);
-        label.MaxWidth = 300;
-        label.TextWrapping = TextWrapping.Wrap;
-        label.Margin = new Thickness(0, 4, 0, 2);
-        var when = Theme.T(Timers.WhenText(e.DueAt), 11.5, Theme.P.TextFaint, Theme.Regular, false);
-        var text = new StackPanel();
-        text.Children.Add(title);
-        text.Children.Add(label);
-        text.Children.Add(when);
-
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        buttons.Children.Add(Button(Tr("5분 뒤 다시", "Snooze 5 min"), false, () =>
+        var title = CardWords.Title(e.Label, true, line: 20);
+        var kind = e.Repeat is { } repeat ? TimerWords.Schedule(repeat) : e.Kind == "timer" ? Tr("타이머 끝", "Timer Finished") : Tr("알림", "Reminder");
+        var when = CardWords.Words(kind, Theme.P.TextDim, Timers.WhenText(e.DueAt));
+        var head = new ChatStrip(ChatStrip.Tile(Theme.Glyph(G.Bell, 17, Theme.P.TileOff)), title, when) { MinHeight = ChatStrip.Seat };
+        var snoozeKey = ActionButton.Make(Tr("5분 뒤 다시", "Snooze 5 min"), false, () =>
         {
             snooze(e);
             Close();
-        }));
-        buttons.Children.Add(Button(Tr("끄기", "Turn off"), true, Close));
-
-        var head = new Grid();
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = Icons.Tile(e.Kind == "timer" ? G.Stopwatch : G.Calendar, true, 34);
-        icon.VerticalAlignment = VerticalAlignment.Top;
-        icon.Margin = new Thickness(0, 2, 12, 0);
-        head.Children.Add(icon);
-        Grid.SetColumn(text, 1);
-        head.Children.Add(text);
+        });
+        var dismiss = ActionButton.Make(Tr("알림 닫기", "Dismiss"), true, Close);
+        var buttons = e.Repeat is null ? ActionButton.Line(snoozeKey, dismiss)
+            : ActionButton.Line(ActionButton.Make(TimerWords.StopRepeat, false, () =>
+            {
+                Timers.Remove(e.Id);
+                Close();
+            }), snoozeKey, dismiss);
+        buttons.Margin = new Thickness(0, 12, 0, 0);
 
         var body = new StackPanel();
         body.Children.Add(head);
         body.Children.Add(buttons);
         // the further room the glass card's shadow needs, the window moved back by as much so the card sits where it did
-        double more = DewCard.Extra(Room);
+        double more = FloatCard.Extra(Room);
         var card = new SmoothBorder
         {
             Background = Theme.P.Solid,
             BorderBrush = Theme.P.PopupLine,
             BorderThickness = new Thickness(1),
-            Role = () => Radii.Window(14),
-            Padding = new Thickness(16, 14, 14, 12),
-            MinWidth = 300,
+            Role = () => Radii.Panel,
+            Padding = new Thickness(15), // 16 with the rim
+            Width = 330,
             Margin = new Thickness(Room + more),
             Child = body,
         };
-        DewCard.Follow(card);
+        FloatCard.Follow(card);
         Content = card;
+
+        // Stacked alarms share a height. Give the third button room in languages where it would force a second row.
+        if (e.Repeat is not null)
+        {
+            buttons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double inset = card.Padding.Left + card.BorderThickness.Left;
+            card.Width = Math.Max(card.Width, Math.Ceiling(buttons.DesiredSize.Width) + 2 * inset + ActionButton.Gap);
+        }
 
         int slot = TakeSlot(slots);
         Loaded += (_, _) =>
@@ -90,7 +87,11 @@ internal sealed class AlarmWindow : Window
             Left = wa.Right - ActualWidth - 8 + more;
             Top = wa.Bottom - ActualHeight - 8 + more - slot * (ActualHeight - (2 * more) - 6);
         };
-        SourceInitialized += (_, _) => Glass.ToolWindow(this);
+        SourceInitialized += (_, _) =>
+        {
+            Glass.ToolWindow(this);
+            UnseenCards.Add(this);
+        };
         KeyDown += (_, k) =>
         {
             if (k.Key is Key.Escape or Key.Enter) Close();
@@ -136,24 +137,5 @@ internal sealed class AlarmWindow : Window
         {
             // no sound device: the card still shows
         }
-    }
-
-    private static Border Button(string label, bool primary, Action click)
-    {
-        var b = new SmoothBorder
-        {
-            Child = Theme.T(label, 12.5, primary ? Theme.P.AccentInk : Theme.P.Text, Theme.Medium, false),
-            Background = primary ? Theme.P.Accent : Theme.P.Key,
-            Role = () => Radii.Control(7),
-            Padding = new Thickness(12, 5, 12, 6),
-            Margin = new Thickness(6, 0, 0, 0),
-            Cursor = Cursors.Hand,
-        };
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        return b;
     }
 }

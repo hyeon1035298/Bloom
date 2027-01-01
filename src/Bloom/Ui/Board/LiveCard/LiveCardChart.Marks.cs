@@ -107,7 +107,7 @@ internal sealed partial class LiveCardChart
     /// A swatch and a row's words: the name at the left (cut when it does not fit), the value and the share at the right.
     private void DrawRow(DrawingContext dc, double x, double y, double width, double height, int colorIndex, string label, string value, string share, LiveCardChartInk ink)
     {
-        const double LabelGap = 13, ShareWidth = 30, ValueGap = 10;
+        const double LabelGap = 13, ShareWidth = 36, ValueGap = 10;
         double mid = y + (height / 2);
         dc.DrawRoundedRectangle(ink.Of(colorIndex), null, new Rect(x, mid - (Swatch / 2), Swatch, Swatch), SwatchRadius, SwatchRadius);
         double right = x + width;

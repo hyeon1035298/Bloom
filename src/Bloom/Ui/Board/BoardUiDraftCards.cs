@@ -244,8 +244,8 @@ internal sealed class BoardUiDraftCards : IDisposable
         }
     }
 
-    /// The part of the board in sight (left of the chat while it is open) in the surface's pixels.
-    private Rect SightOnSurface() => state.Viewport.WorldToScreen(BoardPanelKit.Sight(state, layer));
+    /// The part of the board in sight in the surface's pixels.
+    private Rect SightOnSurface() => state.Viewport.WorldToScreen(BoardPanelKit.Sight(state));
 
     private void OnLayerSized(object sender, SizeChangedEventArgs e) => layer.RefreshMarks();
 

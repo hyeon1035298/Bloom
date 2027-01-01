@@ -10,48 +10,44 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// The glass Bloom draws itself, in both styles: the host backdrop (the screen behind, blurred and saturated) under a
-/// luminosity layer (GlassEffect), cut into a window's pieces with their rims, outer lines and shadows (DewChrome), in
-/// Windows.UI.Composition visuals called through their vtables as Native.WinRt does (no projection). A window's
-/// composition visuals always lie over its own drawing, so the glass is drawn in a window of its own just under the
-/// glass window: a popup larger than it by the pieces' shadows, shown, hidden, moved and cloaked with it, kept out of
-/// screen captures with it and gone with it to another virtual desktop, never active and letting every click through.
-/// One compositor on the UI thread serves every window. When composition fails, the glass ends for every window and
-/// they draw their pieces themselves in the theme's solid colour (Failed).
+/// The glass Bloom draws itself: the host backdrop (the screen behind, blurred by Windows) in the frost's colours
+/// (GlassEffect), cut to a window's sheet with its tint, rim and shadows (GlassSheet), in Windows.UI.Composition visuals
+/// called through their vtables as Native.WinRt does (no projection). A window's composition visuals always lie over its
+/// own drawing, so the glass is drawn in a window of its own just under the glass window: a popup larger than it by the
+/// sheet's shadows, shown, hidden, moved and cloaked with it, kept out of screen captures with it and gone with it to
+/// another virtual desktop, never active and letting every click through. One compositor on the UI thread serves every
+/// window. When composition fails, the glass ends for every window and they draw their sheets themselves in the theme's
+/// solid colour (Failed).
 internal static unsafe class OwnGlass
 {
-    private sealed class Layer(IntPtr glass, IntPtr under, IntPtr target, DewChrome chrome)
+    private sealed class Layer(IntPtr glass, IntPtr under, IntPtr target, GlassSheet chrome)
     {
         public readonly IntPtr Glass = glass, Under = under;
         public readonly IntPtr Target = target; // ICompositionTarget
-        public readonly DewChrome Chrome = chrome; // the pieces (the target's root is the chrome's)
+        public readonly GlassSheet Chrome = chrome; // the sheet (the target's root is the chrome's)
         public IntPtr Brush; // ICompositionEffectBrush, or a solid colour's brush
-        public (bool Dark, float Amount) PaintedFor = (false, -1);
+        public (bool Dark, GlassFrost Frost) PaintedFor;
         public bool On, Topmost;
         public Thickness Insets; // physical pixels between the two windows, including the clipped shadow
+        public (float Scale, Thickness Reach) Shadow; // full reach across all looks, before clipping to this monitor
         public uint Affinity; // the glass window's display affinity, as last given to the glass
         public HwndSourceHook? Hook;
-        public Func<int, int, bool, DewShape>? Shape; // the pieces at the window's size (maximized: square, no shadow)
-        public bool Solid; // transparency effects off: the pieces in their solid colour instead of the glass
+        public Func<int, int, bool, SheetShape>? Shape; // the sheet at the window's size (maximized: square, no shadow)
+        public System.Windows.Media.Color? Solid; // the sheet in this colour instead of the glass (transparency effects off, or the window has a ground of its own)
     }
 
     private static IntPtr compositor; // ICompositor
     private static IntPtr queue; // the UI thread's DispatcherQueueController, which the compositor needs; kept for good
     private static int thread;
-    private static bool broken; // the glass failed: every window draws its pieces itself from then on
+    private static bool broken; // the glass failed: every window draws its sheet itself from then on
     private static readonly Dictionary<IntPtr, Layer> layers = [];
-    private static readonly HashSet<IntPtr> closing = []; // windows whose Closed already takes their glass away (once each, however often they switch style)
-    private static readonly Dictionary<bool, (float Amount, IntPtr Factory)> factories = []; // ICompositionEffectFactory, by dark
+    private static readonly Dictionary<bool, (GlassFrost Frost, IntPtr Factory)> factories = []; // the frost's ICompositionEffectFactory, by theme (dark or light)
     private static WinEventProc? onCloak; // held: Windows calls it for as long as Bloom runs
 
-    /// How much of the grey goes in, by 설정 > 성능 > 유리 투명도 (GlassEffect.Amount).
-    private static float Amount => GlassEffect.Amount(Settings.Current.GlassTransparency);
-
-    /// The glass under `hwnd`: the pieces `shape` gives at the window's size, each with its rim, outer line and shadow
-    /// (DewChrome), in a window reaching past the glass window by the shadows that lets clicks through. `solid`:
-    /// transparency effects off, the pieces in their solid colour. False when the glass can't be made: the caller
-    /// draws the pieces itself.
-    public static bool Show(Window w, IntPtr hwnd, bool dark, Func<int, int, bool, DewShape> shape, bool solid)
+    /// The glass under `hwnd`: the sheet `shape` gives at the window's size with its rim and shadow (GlassSheet), in a
+    /// window reaching past the glass window by the shadows that lets clicks through. `solid`: the sheet in this colour, with
+    /// no glass. False when the glass can't be made: the caller draws the sheet itself.
+    public static bool Show(Window w, IntPtr hwnd, bool dark, Func<int, int, bool, SheetShape> shape, System.Windows.Media.Color? solid)
     {
         if (broken) return false;
         try
@@ -79,11 +75,8 @@ internal static unsafe class OwnGlass
         }
     }
 
-    /// The window leaves the glass (DewGlass.Leave): its glass's window goes.
-    public static void Leave(IntPtr hwnd) => Remove(hwnd);
-
     /// The glass failed (a composition call refused): logged once, every glass taken away, and the windows repainted
-    /// after this message, when they find it broken and draw their pieces themselves. Never thrown on into a window
+    /// after this message, when they find it broken and draw their sheets themselves. Never thrown on into a window
     /// message.
     private static void Failed(Exception e)
     {
@@ -110,17 +103,14 @@ internal static unsafe class OwnGlass
             return IntPtr.Zero;
         };
         source.AddHook(layer.Hook);
-        if (closing.Add(hwnd))
-            w.Closed += (_, _) =>
-            {
-                closing.Remove(hwnd);
-                Remove(hwnd);
-            };
+        w.Closed += (_, _) => Remove(hwnd);
     }
 
-    /// The chrome asked for something inside a window message: a failure ends the glass, never the message.
+    /// The chrome asked for something inside a window message: a failure ends the glass, never the message. Once the
+    /// glass has failed nothing more is asked: every chrome is released (Failed), those a caller still holds too.
     private static void Guard(Action work)
     {
+        if (broken) return;
         try
         {
             work();
@@ -154,7 +144,7 @@ internal static unsafe class OwnGlass
         _ = Win32.DwmSetWindowAttribute(layer.Under, Win32.DWMWA_CLOAK, ref v, 4);
     }
 
-    /// The glass transparency changed (설정 > 성능 > 유리 투명도): the luminosity layer follows it.
+    /// The glass transparency changed (설정 > 테마 > 창 투명도, Theme.FollowGlass).
     public static void Follow()
     {
         foreach (var layer in layers.Values.Where(l => l.On).ToList()) Guard(() => Paint(layer, layer.PaintedFor.Dark));
@@ -175,10 +165,10 @@ internal static unsafe class OwnGlass
 
     /// Cloaked by Windows (another virtual desktop), not by Glass.Cloak, under which the glass stays as it is.
     private static bool AwayOnAnotherDesktop(IntPtr hwnd) =>
-        Win32.DwmGetWindowAttribute(hwnd, 14 /* DWMWA_CLOAKED */, out int cloaked, sizeof(int)) == 0 && (cloaked & 2 /* DWM_CLOAKED_SHELL */) != 0;
+        Win32.DwmGetWindowAttribute(hwnd, Win32.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && (cloaked & 2 /* DWM_CLOAKED_SHELL */) != 0;
 
     /// The glass window moved, was resized, shown, hidden, restacked or cloaked by Windows: the glass goes just under it
-    /// round its pieces, or hides with it.
+    /// round its sheet, or hides with it.
     private static void Follow(Layer layer)
     {
         bool shown = layer.On && Win32.IsWindowVisible(layer.Glass) && !IsIconic(layer.Glass) && !AwayOnAnotherDesktop(layer.Glass);
@@ -205,22 +195,44 @@ internal static unsafe class OwnGlass
             r = new Win32.RECT { Left = Math.Max(r.Left, w.Left), Top = Math.Max(r.Top, w.Top), Right = Math.Min(r.Right, w.Right), Bottom = Math.Min(r.Bottom, w.Bottom) };
         }
         if (layer.Shape is { } shape && !Lay(layer, shape, zoomed, ref r)) return;
-        Win32.SetWindowPos(layer.Under, layer.Glass, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, Win32.SWP_NOACTIVATE | SWP_NOOWNERZORDER | Win32.SWP_SHOWWINDOW);
+        PlaceUnder(layer, r);
     }
 
-    /// The pieces laid out where the window `r` is, and `r` grown to the glass's window round it, by the shadows'
-    /// reach held inside the monitor's work area (DewReach; none maximized). False when the chrome failed (Failed has
+    private static void PlaceUnder(Layer layer, Win32.RECT r)
+    {
+        // A drag normally only translates the glass. Check the actual stack: another window can have
+        // come between the two even when the move itself leaves the z-order alone.
+        int width = r.Right - r.Left, height = r.Bottom - r.Top;
+        uint flags = Win32.SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+        if (!Win32.IsWindowVisible(layer.Under)) flags |= Win32.SWP_SHOWWINDOW;
+        else if (Win32.GetWindow(layer.Glass, 2 /* GW_HWNDNEXT */) == layer.Under)
+        {
+            flags |= Win32.SWP_NOZORDER;
+            if (Win32.GetWindowRect(layer.Under, out var current) && current.Right - current.Left == width && current.Bottom - current.Top == height)
+            {
+                if (current.Left == r.Left && current.Top == r.Top) return;
+                flags |= Win32.SWP_NOSIZE;
+            }
+        }
+        Win32.SetWindowPos(layer.Under, layer.Glass, r.Left, r.Top, width, height, flags);
+    }
+
+    /// The sheet laid out where the window `r` is, and `r` grown to the glass's window round it, by the shadows'
+    /// reach held inside the monitor's work area (ShadowReach; none maximized). False when the chrome failed (Failed has
     /// taken the layer away).
-    private static bool Lay(Layer layer, Func<int, int, bool, DewShape> shape, bool zoomed, ref Win32.RECT r)
+    private static bool Lay(Layer layer, Func<int, int, bool, SheetShape> shape, bool zoomed, ref Win32.RECT r)
     {
         try
         {
-            var pieces = shape(r.Right - r.Left, r.Bottom - r.Top, zoomed);
+            var sheet = shape(r.Right - r.Left, r.Bottom - r.Top, zoomed);
             var around = r;
             var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
             if (!zoomed && Win32.GetMonitorInfo(Win32.MonitorFromWindow(layer.Glass, 2 /* nearest */), ref info))
-                around = DewReach.Around(r, DewReach.Of(pieces.Scale), info.rcWork);
-            layer.Chrome.Layout(pieces, new Vector2(r.Left - around.Left, r.Top - around.Top));
+            {
+                if (layer.Shadow.Scale != sheet.Scale) layer.Shadow = (sheet.Scale, ShadowReach.Of(sheet.Scale));
+                around = ShadowReach.Around(r, layer.Shadow.Reach, info.rcWork);
+            }
+            layer.Chrome.Layout(sheet, new Vector2(r.Left - around.Left, r.Top - around.Top));
             layer.Insets = new Thickness(r.Left - around.Left, r.Top - around.Top, around.Right - r.Right, around.Bottom - r.Bottom);
             r = around;
             return true;
@@ -233,7 +245,7 @@ internal static unsafe class OwnGlass
     }
 
     /// The glass's window for `glass`: it reaches past the glass window by the shadows, so it is layered and transparent
-    /// to the mouse (a click on the shadow or between pieces goes to the window behind), and holds the chrome.
+    /// to the mouse (a click on the shadow goes to the window behind), and holds the chrome.
     private static Layer Make(IntPtr c, IntPtr glass)
     {
         uint ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TRANSPARENT;
@@ -250,11 +262,11 @@ internal static unsafe class OwnGlass
             // the host backdrop draws what is behind the window only once the window allows it
             _ = Win32.DwmSetWindowAttribute(under, Win32.DWMWA_USE_HOSTBACKDROPBRUSH, ref on, 4);
             IntPtr target = IntPtr.Zero;
-            DewChrome? chrome = null;
+            GlassSheet? chrome = null;
             try
             {
                 target = Query(Target(c, under), IID_ICompositionTarget);
-                chrome = new DewChrome(c);
+                chrome = new GlassSheet(c);
                 SetRoot(target, chrome.Root);
                 return new Layer(glass, under, target, chrome);
             }
@@ -272,23 +284,20 @@ internal static unsafe class OwnGlass
         }
     }
 
-    /// The painted-for amount of a layer in its solid colour (no glass amount applies).
-    private const float SolidPaint = -2;
-
-    /// The pieces in the glass (or the theme's solid colour without transparency effects) and the theme's look.
-    /// The theme's colours are asked for each time: the solid colour changes with the accent too.
+    /// The sheet in the glass (or in its solid colour) and the theme's look.
     private static void Paint(Layer layer, bool dark)
     {
-        float amount = layer.Solid ? SolidPaint : Amount;
-        IntPtr brush = layer.Solid ? DewComposition.SolidBrush(compositor, Theme.P.Solid.Color) : layer.PaintedFor == (dark, amount) ? IntPtr.Zero : EffectBrush(dark, amount);
+        var look = GlassLook.Window(dark);
+        var frost = layer.Solid is null ? look.Frost : default; // the solid colour has none, and is no frost's
+        IntPtr brush = layer.Solid is { } solid ? CompositionCalls.SolidBrush(compositor, solid) : layer.PaintedFor == (dark, frost) ? IntPtr.Zero : OverBackdrop(Factory(dark, frost));
         if (brush == IntPtr.Zero)
         {
-            layer.Chrome.Paint(layer.Brush, DewLook.For(dark));
+            layer.Chrome.Paint(layer.Brush, look);
             return;
         }
         try
         {
-            layer.Chrome.Paint(brush, DewLook.For(dark));
+            layer.Chrome.Paint(brush, look);
         }
         catch
         {
@@ -297,14 +306,13 @@ internal static unsafe class OwnGlass
         }
         Close(ref layer.Brush);
         layer.Brush = brush;
-        layer.PaintedFor = (dark, amount);
+        layer.PaintedFor = (dark, frost);
     }
 
-    /// The glass's brush (an ICompositionEffectBrush, the caller's): the luminosity layer over the host backdrop,
-    /// saturated first.
-    private static IntPtr EffectBrush(bool dark, float amount)
+    /// An effect made by `factory` over the host backdrop (an ICompositionEffectBrush, the caller's).
+    private static IntPtr OverBackdrop(IntPtr factory)
     {
-        IntPtr brush = WinRt.Call(Factory(dark, amount), WinRt.First); // ICompositionEffectFactory.CreateBrush
+        IntPtr brush = WinRt.Call(factory, WinRt.First); // ICompositionEffectFactory.CreateBrush
         try
         {
             IntPtr c3 = Query(compositor, IID_ICompositor3, release: false), backdrop = IntPtr.Zero;
@@ -335,10 +343,11 @@ internal static unsafe class OwnGlass
         }
     }
 
-    private static IntPtr Factory(bool dark, float amount)
+    /// The factory of a theme's frost, one for every window.
+    private static IntPtr Factory(bool dark, GlassFrost frost)
     {
-        if (factories.TryGetValue(dark, out var made) && made.Amount == amount) return made.Factory;
-        IntPtr effect = GlassEffect.Make(GlassEffect.Grey(dark), amount, GlassEffect.Saturation), factory;
+        if (factories.TryGetValue(dark, out var made) && made.Frost == frost) return made.Factory;
+        IntPtr effect = GlassEffect.Make(frost), factory;
         try
         {
             WinRt.Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr*, int>)WinRt.Slot(compositor, 11))(compositor, effect, &factory)); // CreateEffectFactory
@@ -347,16 +356,23 @@ internal static unsafe class OwnGlass
         {
             Marshal.Release(effect);
         }
-        int status = WinRt.GetInt(factory, WinRt.First + 2); // LoadStatus: 0 Success, 2 Pending
-        if (status is not (0 or 2))
+        try
         {
-            int why = WinRt.GetInt(factory, WinRt.First + 1); // ExtendedError
+            int status = WinRt.GetInt(factory, WinRt.First + 2); // LoadStatus: 0 Success, 2 Pending
+            if (status is not (0 or 2))
+            {
+                int why = WinRt.GetInt(factory, WinRt.First + 1); // ExtendedError
+                throw new InteropFailure("frost " + status, why < 0 ? why : unchecked((int)0x80004005));
+            }
+        }
+        catch
+        {
             Close(ref factory);
-            throw new InteropFailure("luminosity layer " + status, why < 0 ? why : unchecked((int)0x80004005));
+            throw;
         }
         IntPtr old = made.Factory;
         Close(ref old);
-        factories[dark] = (amount, factory);
+        factories[dark] = (frost, factory);
         return factory;
     }
 
@@ -367,15 +383,15 @@ internal static unsafe class OwnGlass
         {
             if (layer.Hook is not null) HwndSource.FromHwnd(hwnd)?.RemoveHook(layer.Hook);
             SetRoot(layer.Target, IntPtr.Zero);
-            IntPtr target = layer.Target; // the root is the chrome's
-            layer.Chrome.Dispose();
-            Close(ref layer.Brush);
-            Close(ref target);
         }
         catch (Exception e)
         {
-            Log.Error("own glass", e);
+            Log.Error("own glass", e); // what the layer holds is let go all the same
         }
+        IntPtr target = layer.Target; // the root is the chrome's
+        layer.Chrome.Dispose();
+        Close(ref layer.Brush);
+        Close(ref target);
         DestroyWindow(layer.Under);
     }
 

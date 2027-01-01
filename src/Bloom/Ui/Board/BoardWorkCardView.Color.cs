@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -60,10 +59,12 @@ internal sealed partial class BoardWorkCardView
 
     private static int ToStep(double value, int max) => Math.Clamp((int)Math.Round(value), 0, max);
 
-    private static string OklchLabel(Color color)
+    private static string OklchLabel(Color color) => $"oklch({OklchNumbers(color)})";
+
+    private static string OklchNumbers(Color color)
     {
         var (l, c, h) = Oklch.From(color);
-        return string.Create(CultureInfo.InvariantCulture, $"oklch({l:0.00} {c:0.00} {h:0})");
+        return string.Create(CultureInfo.InvariantCulture, $"{l:0.00} {c:0.00} {h:0}");
     }
 
     private void BuildColor(BoardItem item)
@@ -74,7 +75,16 @@ internal sealed partial class BoardWorkCardView
         bool syncing = false;
         string? gesture = null; // one undo step for a drag of a slider or a visit to the HEX box
 
-        var info = Theme.T("", 11, Theme.P.TextDim, Theme.Regular, false);
+        // colours shown as they are, until a seed is set: the card itself has no room for every code
+        var taken = new StackPanel();
+        if (token.SourceMode != ColorSourceMode.Seed && token.PaletteHex.Count > 0)
+        {
+            taken.Children.Add(BoardPanelKit.Section(BoardPanelKit.ColorSource(token.SourceMode), Tr("눌러서 HEX 복사", "Click to copy HEX")));
+            taken.Children.Add(Swatches(token.PaletteHex.Select(h => ColorBook.Parse(h)).OfType<Color>()));
+        }
+        Add(taken);
+
+        var info = Theme.T("", WordSize, Theme.P.TextDim, Theme.Regular, false);
         info.FontFamily = Theme.Mono;
         var head = BoardPanelKit.Section(Tr("시드", "Seed"));
         Grid.SetColumn(info, 1);
@@ -103,11 +113,14 @@ internal sealed partial class BoardWorkCardView
         var live = new StackPanel();
         Add(live);
 
-        void Fill()
+        void Fill() => KeptFocus.Through(live, FillNow);
+
+        void FillNow()
         {
             live.Children.Clear();
+            taken.Visibility = token.SourceMode == ColorSourceMode.Seed ? Visibility.Collapsed : Visibility.Visible;
             var scale = TonalScale.FromSeed(seed);
-            info.Text = ColorBook.Hex(seed) + " · " + OklchLabel(seed);
+            info.Text = ColorBook.Hex(seed) + ", " + OklchLabel(seed);
             chip.Background = BoardPanelKit.Frozen(seed);
             FillScale(live, scale, Fill);
             FillContrast(live, id, token, scale, Fill);
@@ -207,12 +220,14 @@ internal sealed partial class BoardWorkCardView
 
     private void FillScale(StackPanel into, TonalScale scale, Action refill)
     {
+        const double StepSize = 11.5; // eleven numbers in one row, small like a chart's
         int count = scale.Stops.Count;
         int first = scale.Stops[0].Step, last = scale.Stops[count - 1].Step;
         into.Children.Add(BoardPanelKit.Section(Tr($"OKLCH 단계 {first}–{last}", $"OKLCH steps {first}–{last}"), Tr($"{count}단계", $"{count} steps")));
 
         int picked = pickedStep is { } wanted && scale.Stops.Any(s => s.Step == wanted) ? wanted : scale.SeedStep;
         var strip = new UniformGrid { Rows = 1, Height = 30 };
+        BoardSideRow.TakeArrows(strip);
         var labels = new UniformGrid { Rows = 1, Margin = new Thickness(0, 5, 0, 0) };
         for (int i = 0; i < count; i++)
         {
@@ -222,28 +237,28 @@ internal sealed partial class BoardWorkCardView
             var ink = BoardPanelKit.Frozen(BoardPanelKit.InkOn(stop.Color));
             string hex = ColorBook.Hex(stop.Color);
             double left = i == 0 ? 6 : 0, right = i == count - 1 ? 6 : 0;
-            var cell = new Border
+            var cell = new InvokeBorder(() =>
+            {
+                pickedStep = step;
+                refill();
+            })
             {
                 Background = BoardPanelKit.Frozen(stop.Color),
                 CornerRadius = new CornerRadius(left, right, right, left),
                 BorderThickness = new Thickness(on ? 2 : 0),
                 BorderBrush = on ? ink : null,
-                Cursor = Cursors.Hand,
-                ToolTip = $"{step} · {hex} · {OklchLabel(stop.Color)}",
+                ToolTip = $"{step}, {hex}, {OklchLabel(stop.Color)}",
+                IsOn = () => on,
             };
             // the dot marks the step the seed itself sits on
             if (step == scale.SeedStep)
                 cell.Child = new Ellipse { Width = 5, Height = 5, Fill = ink, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) };
             AutomationProperties.SetName(cell, Tr($"{step} 단계 {hex}", $"Step {step} {hex}"));
-            cell.MouseLeftButtonUp += (_, e) =>
-            {
-                pickedStep = step;
-                refill();
-                e.Handled = true;
-            };
+            cell.TakePointer();
+            cell.TakeKeyboard();
             strip.Children.Add(cell);
 
-            var label = Theme.T(step.ToString(CultureInfo.InvariantCulture), 9.5, on ? Theme.P.Text : Theme.P.TextFaint, on ? Theme.Semi : Theme.Regular, false);
+            var label = Theme.T(step.ToString(CultureInfo.InvariantCulture), StepSize, on ? Theme.P.Text : Theme.P.TextFaint, on ? Theme.Semi : Theme.Regular, false);
             label.HorizontalAlignment = HorizontalAlignment.Center;
             labels.Children.Add(label);
         }
@@ -253,15 +268,16 @@ internal sealed partial class BoardWorkCardView
         Color color = scale[picked];
         string pickedHex = ColorBook.Hex(color);
         var swatch = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = BoardPanelKit.Frozen(color), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
-        var name = Theme.T(picked.ToString(CultureInfo.InvariantCulture), 12, Theme.P.Text, Theme.Semi, false);
+        var name = Theme.T(picked.ToString(CultureInfo.InvariantCulture), WordSize, Theme.P.Text, Theme.Semi, false);
         name.Margin = new Thickness(0, 0, 8, 0);
-        var code = Theme.T(pickedHex, 11, Theme.P.Text, Theme.Regular, false);
+        var code = Theme.T(pickedHex, WordSize, Theme.P.Text, Theme.Regular, false);
         code.FontFamily = Theme.Mono;
-        var oklch = Theme.T(OklchLabel(color), 11, Theme.P.TextDim, Theme.Regular);
+        var oklch = Theme.T(OklchNumbers(color), WordSize, Theme.P.TextDim, Theme.Regular); // under the OKLCH title
         oklch.FontFamily = Theme.Mono;
+        oklch.ToolTip = OklchLabel(color);
         oklch.HorizontalAlignment = HorizontalAlignment.Right;
         oklch.Margin = new Thickness(8, 0, 4, 0);
-        var copy = BoardPanelKit.IconButton(G.Copy, Tr($"{pickedHex} 복사", $"Copy {pickedHex}"), () => CopyText(pickedHex, Tr($"{picked} {pickedHex} 복사 완료", $"{picked} {pickedHex} copied")), size: 24, glyphSize: 11);
+        var copy = BoardPanelKit.IconButton(G.Copy, Tr($"{pickedHex} 복사", $"Copy {pickedHex}"), () => CopyText(pickedHex, Tr($"{picked} {pickedHex} 복사 완료", $"{picked} {pickedHex} copied")));
 
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -278,9 +294,10 @@ internal sealed partial class BoardWorkCardView
         into.Children.Add(new SmoothBorder
         {
             Child = row,
-            Background = Theme.P.Well,
-            CornerRadius = Radii.Control(8),
-            Padding = new Thickness(10, 3, 4, 3),
+            Background = Theme.P.Btn,
+            Role = () => Radii.Field,
+            Height = 36,
+            Padding = new Thickness(10, 0, 4, 0),
             Margin = new Thickness(0, 8, 0, 0),
         });
     }
@@ -323,8 +340,8 @@ internal sealed partial class BoardWorkCardView
     private void FillContrast(StackPanel into, string id, BoardColorToken token, TonalScale scale, Action refill)
     {
         var head = BoardPanelKit.Section(Tr("대비 검사", "Contrast check"));
-        head.Margin = new Thickness(0, 16, 0, 6);
         var mode = new Segmented(new (string value, string label)[] { (ApcaKey, "APCA"), (WcagKey, "WCAG") }, contrastMode);
+        mode.TakeKeyboard(arrows: true);
         mode.Picked += key =>
         {
             contrastMode = key;
@@ -350,7 +367,7 @@ internal sealed partial class BoardWorkCardView
         string note = fixNote ?? (at < 0
             ? Tr("모든 쌍이 기준을 충족합니다.", "Every pair meets the target.")
             : GradeOf(rows[at]).pass ? Tr("선택한 쌍이 기준을 충족합니다.", "The selected pair meets the target.") : Tr($"{rows[at].Label} 보정", $"Fixes {rows[at].Label}"));
-        var words = BoardPanelKit.Wrapped(note, 11.5, Theme.P.TextDim, keepWords: fixNote is null);
+        var words = BoardPanelKit.Wrapped(note, WordSize, Theme.P.TextDim, keepWords: fixNote is null);
         words.Margin = new Thickness(10, 0, 0, 0);
         words.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
@@ -383,27 +400,26 @@ internal sealed partial class BoardWorkCardView
             {
                 Text = "가Aa",
                 FontFamily = Theme.Sans,
-                FontSize = 10.5,
+                FontSize = 12,
                 FontWeight = Theme.Semi,
                 Foreground = BoardPanelKit.Frozen(pair.Fg),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
         };
-        var label = Theme.T(pair.Label, 11, Theme.P.Text, Theme.Regular);
-        label.FontFamily = Theme.Mono;
-        var lcText = Theme.T(lc, 11, apca ? Theme.P.Text : Theme.P.TextFaint, apca ? Theme.Medium : Theme.Regular, false);
+        var label = Theme.T(pair.Label, WordSize, Theme.P.Text, Theme.Regular);
+        var lcText = Theme.T(lc, WordSize, apca ? Theme.P.Text : Theme.P.TextFaint, Theme.Regular, false);
         lcText.FontFamily = Theme.Mono;
-        var ratioText = Theme.T(ratio, 11, apca ? Theme.P.TextFaint : Theme.P.Text, apca ? Theme.Regular : Theme.Medium, false);
+        var ratioText = Theme.T(ratio, WordSize, apca ? Theme.P.TextFaint : Theme.P.Text, Theme.Regular, false);
         ratioText.FontFamily = Theme.Mono;
         var dot = new Ellipse { Width = 6, Height = 6, Fill = BoardPanelKit.Frozen(pass ? colors.Ok : colors.Warn), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
-        var gradeText = Theme.T(grade, 11, Theme.P.Text, Theme.Medium, false);
+        var gradeText = Theme.T(grade, WordSize, Theme.P.Text, Theme.Regular, false);
         var verdict = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         verdict.Children.Add(dot);
         verdict.Children.Add(gradeText);
 
         var row = new Grid();
-        foreach (double width in new[] { 46.0, double.NaN, 42, 50, 46 })
+        foreach (double width in new[] { 44.0, double.NaN, 52, 52, 39 }) // "Lc 106" and "21.0:1", the widest there are
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = double.IsNaN(width) ? new GridLength(1, GridUnitType.Star) : new GridLength(width) });
         var cells = new UIElement[] { sample, label, lcText, ratioText, verdict };
         for (int i = 0; i < cells.Length; i++)
@@ -412,29 +428,24 @@ internal sealed partial class BoardWorkCardView
             row.Children.Add(cells[i]);
         }
 
-        var line = new SmoothBorder
+        var line = new InvokeBorder(() =>
         {
-            Child = row,
-            Padding = new Thickness(5, 4, 6, 4),
-            CornerRadius = Radii.Row(6),
-            Background = pair.Selected ? Theme.P.Selected : Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            ToolTip = $"{ColorBook.Hex(pair.Fg)} / {ColorBook.Hex(pair.Bg)}",
-        };
-        AutomationProperties.SetName(line, $"{pair.Label}, {lc}, {ratio}, {grade}");
-        AutomationProperties.SetItemStatus(line, pair.Selected ? Tr("선택됨", "Selected") : "");
-        if (!pair.Selected)
-        {
-            line.MouseEnter += (_, _) => line.Background = Theme.P.Hover;
-            line.MouseLeave += (_, _) => line.Background = Brushes.Transparent;
-        }
-        line.MouseLeftButtonUp += (_, e) =>
-        {
-            e.Handled = true;
             if (pair.Selected) return;
             fixNote = null;
             ApplyLive(id, [Ops.SetField(id, "colorToken.selectedPair", PairOf(pair.Fg, pair.Bg), BoardOpFactory.NewBatchId())]);
+        })
+        {
+            Child = row,
+            Padding = new Thickness(5, 4, 6, 4),
+            Role = () => Radii.Row,
+            ToolTip = $"{ColorBook.Hex(pair.Fg)} / {ColorBook.Hex(pair.Bg)}",
+            IsOn = () => pair.Selected,
         };
+        AutomationProperties.SetName(line, $"{pair.Label}, {lc}, {ratio}, {grade}");
+        AutomationProperties.SetItemStatus(line, pair.Selected ? Tr("선택됨", "Selected") : "");
+        line.TakePointer(plane: !pair.Selected);
+        if (pair.Selected) line.Background = Theme.P.Selected;
+        line.TakeKeyboard();
         return line;
     }
 
@@ -458,7 +469,7 @@ internal sealed partial class BoardWorkCardView
         if (result.AdjustBackground is { } ground && (best is not { } text || ground.OkLabDistance < text.OkLabDistance)) best = ground;
         if (best is not { } fix)
         {
-            fixNote = Tr("명도만으로는 기준을 맞출 수 없습니다. 다른 쌍 선택이 필요합니다.", "Lightness alone cannot reach the target. Please pick another pair.");
+            fixNote = Tr("명도만으로는 기준을 맞출 수 없습니다. 다른 쌍을 고르세요.", "Lightness alone cannot reach the target. Please pick another pair.");
             refreshLive?.Invoke();
             return;
         }
@@ -475,8 +486,9 @@ internal sealed partial class BoardWorkCardView
 
     private void FillExport(StackPanel into, TonalScale scale, Action refill)
     {
+        const double TabGap = 4;
         into.Children.Add(BoardPanelKit.Section(Tr("내보내기", "Export")));
-        var formats = new WrapPanel();
+        var formats = new WrapPanel { Margin = new Thickness(0, 0, -TabGap, 8) }; // the last one's gap is not the row's
         foreach (var (key, label) in new[] { (CssKey, "CSS"), (TailwindKey, "Tailwind"), (DtcgKey, "DTCG"), (AseKey, "ASE"), (GplKey, "GPL"), (SvgKey, "SVG") })
         {
             string picked = key;
@@ -485,8 +497,8 @@ internal sealed partial class BoardWorkCardView
                 exportFormat = picked;
                 refill();
             });
-            tab.Padding = new Thickness(7, 0, 7, 0);
-            tab.Margin = new Thickness(0, 0, 4, 6);
+            tab.Padding = new Thickness(5, 0, 5, 0); // all six in one row
+            tab.Margin = new Thickness(0, 0, TabGap, 0);
             formats.Children.Add(tab);
         }
         into.Children.Add(formats);
@@ -508,7 +520,7 @@ internal sealed partial class BoardWorkCardView
 
         var preview = BoardPanelKit.TextInput(text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n'), true, mono: bytes is null);
         preview.IsReadOnly = true;
-        preview.FontSize = 11;
+        preview.FontSize = WordSize;
         preview.Foreground = Theme.P.TextDim;
         preview.TextWrapping = bytes is null ? TextWrapping.NoWrap : TextWrapping.Wrap;
         preview.MaxHeight = 190;
@@ -518,7 +530,7 @@ internal sealed partial class BoardWorkCardView
         {
             Child = preview,
             Background = Theme.P.Code,
-            CornerRadius = Radii.Card(8),
+            Role = () => Radii.Raised,
             Padding = new Thickness(10, 8, 10, 9),
         });
 
@@ -556,15 +568,15 @@ internal sealed partial class BoardWorkCardView
         if (picked != true) return;
         try
         {
-            if (bytes is not null) File.WriteAllBytes(dialog.FileName, bytes);
-            else File.WriteAllText(dialog.FileName, text, new UTF8Encoding(false));
+            if (bytes is not null) AtomicFile.WriteBytes(dialog.FileName, bytes, durable: true);
+            else AtomicFile.WriteText(dialog.FileName, text, durable: true);
             string name = System.IO.Path.GetFileName(dialog.FileName);
             Flash(Tr($"‘{name}’ 저장 완료", $"Saved ‘{name}’"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
         {
             Log.Error("board swatch export", e);
-            Flash(Tr("파일을 저장하지 못했습니다. 다른 위치 선택이 필요합니다.", "Could not save the file. Please choose another location."), true);
+            Flash(Tr("파일을 저장하지 못했습니다. 다른 위치를 고르세요.", "Could not save the file. Please choose another location."), true);
         }
     }
 }

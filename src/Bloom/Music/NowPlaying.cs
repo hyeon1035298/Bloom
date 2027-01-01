@@ -10,20 +10,28 @@ namespace Bloom.Music;
 internal static class NowPlaying
 {
     /// One look at the song a view shows. Other: the app's session it came from (null: Bloom's own). App: where it plays
-    /// when not Bloom ("" for Bloom). Has: a song at all. Cover: its picture, null while missing.
+    /// when not Bloom ("" for Bloom). Has: a song at all. Cover: its picture, or that of the song before until its own
+    /// comes; null without one.
     internal sealed record Song(MediaNow? Other, string App, string Title, string Artist, bool Has, bool Playing,
         bool CanPrevious, bool CanToggle, bool CanNext, ImageSource? Cover)
     {
+        /// The cover is the song's own, or it is known to have none.
+        public bool CoverSettled { get; init; }
+
         /// What it looks like, without where in the song it is: the same while only the position moves.
-        public string Key => $"{Other?.App}|{App}|{Title}|{Artist}|{Has}|{Playing}|{CanPrevious}{CanToggle}{CanNext}|{Cover is not null}";
+        public string Key => $"{Other?.SessionKey}|{App}|{Title}|{Artist}|{Has}|{Playing}|{CanPrevious}{CanToggle}{CanNext}|{CoverKey(Cover, CoverSettled)}";
     }
 
-    /// The cover's side in pixels: sharp on the mini player's 56-dip square up to 225 % scaling.
-    private const int ArtPixels = 128;
+    /// What tells one cover drawn from another: none, the song's own, or still that of the song before.
+    public static string CoverKey(ImageSource? cover, bool settled) => cover is null ? "" : settled ? "own" : "last";
 
-    /// The song whose cover is asked for, and its cover once come.
+    /// A cover's side in pixels, another app's as well: sharp as large as the home shows it, up to 150 % scaling.
+    public const int ArtPixels = 320;
+
+    /// The song whose cover is asked for, and the cover to show: that of the song before until this one's comes (`ownCame`).
     private static string? artFor;
     private static ImageSource? ownArt;
+    private static bool ownCame;
 
     /// Bloom's own song's cover came (a moment after the song began).
     public static event Action? ArtCame;
@@ -35,24 +43,31 @@ internal static class NowPlaying
     /// The source shown now.
     public static MediaNow? Shown => Pick(MusicPlayer.External, MusicPlayer.IsPlaying, MusicPlayer.IsPaused, OtherApps.Current);
 
+    /// A button of the shown source is being pressed: what changes now is drawn at once, not gathered with other news.
+    public static bool Pressing { get; private set; }
+
     /// A button of the shown source: the app's own (its session), else Bloom's player.
     public static void Press(MediaNow? other, PlayerOp op)
     {
-        if (other is not null)
+        Pressing = true;
+        try
         {
-            OtherApps.Press(other, op);
-            return;
+            if (other is not null) OtherApps.Press(other, op);
+            else if (op == PlayerOp.Toggle) MusicPlayer.Toggle();
+            else if (op == PlayerOp.Previous) MusicPlayer.Previous();
+            else if (op == PlayerOp.Next) MusicPlayer.Next();
         }
-        switch (op)
+        finally
         {
-            case PlayerOp.Toggle: MusicPlayer.Toggle(); break;
-            case PlayerOp.Previous: MusicPlayer.Previous(); break;
-            case PlayerOp.Next: MusicPlayer.Next(); break;
+            Pressing = false;
         }
     }
 
     /// The shown source's cover: the app's, or Bloom's song's (asked for when the song changed; ArtCame when it comes).
     public static ImageSource? ArtOf(MediaNow? other) => other is null ? OwnArt() : OtherApps.ArtOf(other);
+
+    /// That cover is the song's own, or it is known to have none.
+    public static bool ArtSettled(MediaNow? other) => other is null ? ownCame : OtherApps.ArtSettled(other);
 
     private static ImageSource? OwnArt()
     {
@@ -60,12 +75,14 @@ internal static class NowPlaying
         if (!string.Equals(song, artFor, StringComparison.OrdinalIgnoreCase))
         {
             artFor = song;
-            ownArt = null;
-            if (song is not null)
+            ownCame = song is null;
+            if (song is null) ownArt = null;
+            else
                 Icons.Art(song, ArtPixels, img =>
                 {
                     if (!string.Equals(song, artFor, StringComparison.OrdinalIgnoreCase)) return;
                     ownArt = img;
+                    ownCame = true;
                     ArtCame?.Invoke();
                 });
         }
@@ -80,8 +97,10 @@ internal static class NowPlaying
     /// What a view shows now: the shown source's song, its buttons and cover.
     public static Song Now()
     {
-        if (Shown is { } other) return Of(other, OtherApps.ArtOf(other));
+        var other = Shown;
+        var cover = ArtOf(other); // first: it notices another song
         string app = MusicPlayer.External ? PlayerWays.NameOf(MusicPlayer.Way) : "";
-        return new(null, app, MusicPlayer.Title, MusicPlayer.Artist, MusicPlayer.HasSong, MusicPlayer.IsPlaying, true, true, true, OwnArt());
+        var song = other is not null ? Of(other, cover) : new(null, app, MusicPlayer.Title, MusicPlayer.Artist, MusicPlayer.HasSong, MusicPlayer.IsPlaying, true, true, true, cover);
+        return song with { CoverSettled = ArtSettled(other) };
     }
 }

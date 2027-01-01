@@ -5,15 +5,20 @@ using System.Windows.Media;
 
 namespace Bloom.Search;
 
-/// What the right-hand pane shows for a row (file search, clipboard history): one big preview
-/// and a few lines of facts under it.
+/// What the right-hand pane shows for a row (file search, clipboard history): its name and a line about it, one big
+/// preview and a few facts under it.
 internal sealed class Detail
 {
+    public string? Title; // the pane's name for it (null: the row's own)
+    public string? About; // the faint line under the name (null: the row's own second line)
     public string? Image; // a picture, fitted
     public string? Video; // played muted, looping; click pauses
     public string? Text; // text (clipboard text, the start of a text file)
+    public bool Code; // a script, even if the only line in it is a path
     public string? Shell; // anything else: the shell's large thumbnail or icon
-    public bool ShellIcon; // the icon, never a thumbnail (folders)
+    public bool ShellIcon; // the icon, never a thumbnail: a folder, or a file that is not on this PC
+    public bool Folder; // no picture of it, but what is in it (Inside)
+    public Section? Inside; // … as rows, null where nothing is or it cannot be read
     public IconSpec? Icon; // when there is nothing to show (a glyph tile)
     public Brush? Fill; // a colour or gradient filling the whole preview
     public ColorShow? Show; // the colour view: what its stage shows (no pane there)
@@ -21,9 +26,16 @@ internal sealed class Detail
     public bool SymbolIsEmoji;
     public readonly List<(string label, string value)> Meta = new();
 
+    /// A file with nothing in it to show: what stands under its icon instead of Meta (PlainFile). Its thumbnail, when the
+    /// shell has one after all, is shown as any other's, with Meta.
+    public List<(string label, string value)>? Plain;
+    public Func<string?>? Opener; // … asks Windows for the app that opens it, null: none; not there for what runs itself
+
     public Detail Add(string label, string? value)
     {
-        if (!string.IsNullOrEmpty(value)) Meta.Add((label, value));
+        if (string.IsNullOrEmpty(value)) return this;
+        Meta.Add((label, value));
+        Plain?.Add((label, value));
         return this;
     }
 
@@ -36,24 +48,33 @@ internal sealed class Detail
         ".cginc", ".asmdef", ".meta", ".unity", ".prefab", ".mat", ".anim", ".controller", ".gitignore", ".editorconfig", ".srt", ".vtt",
     };
 
+    /// Of those, what people write for people: the others are data and code, whose columns line up in one face.
+    private static readonly HashSet<string> Prose = new(StringComparer.OrdinalIgnoreCase) { ".txt", ".md", ".srt", ".vtt" };
+
+    /// No app opens these: they are one, or lead to one.
+    private static readonly HashSet<string> Itself = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".com", ".scr", ".lnk", ".url", ".appref-ms" };
+
     public static bool IsPicture(string path) => Pictures.Contains(Path.GetExtension(path));
 
     public static bool IsVideo(string path) => Videos.Contains(Path.GetExtension(path));
 
-    /// A file or folder: what it is, where, how big, when it changed.
+    /// A file or folder: what it is, where, when it changed, how big.
     public static Detail ForPath(string path, bool folder, long size = -1, DateTime? modified = null)
     {
         var d = new Detail();
         string ext = Path.GetExtension(path);
-        if (!folder && Pictures.Contains(ext) && ext is not ".heic" and not ".avif") d.Image = path;
-        else if (!folder && Videos.Contains(ext)) d.Video = path;
-        else if (!folder && Texts.Contains(ext)) d.Text = Head(path);
+        bool away = !folder && IsAway(path);
+        d.Folder = folder;
+        if (folder || away) d.ShellIcon = true;
+        else if (Pictures.Contains(ext) && ext is not ".heic" and not ".avif") d.Image = path;
+        else if (Videos.Contains(ext)) d.Video = path;
+        else if (Texts.Contains(ext)) (d.Text, d.Code) = (Head(path), !Prose.Contains(ext));
         d.Shell = path;
-        d.ShellIcon = folder;
         string name = Path.GetFileName(path.TrimEnd('\\'));
-        d.Add(Tr("이름", "Name"), name.Length > 0 ? name : path);
-        d.Add(Tr("위치", "Position"), Path.GetDirectoryName(path.TrimEnd('\\')) is { } dir ? Bloom.App.Engine.Short(dir) : null);
-        d.Add(Tr("종류", "Type"), folder ? Tr("폴더", "Folder") : ext.Length > 1 ? Tr($"{ext[1..].ToUpperInvariant()} 파일", $"{ext[1..].ToUpperInvariant()} file") : Tr("파일", "File"));
+        d.Title = name.Length > 0 ? name : path;
+        d.About = folder ? Tr("폴더", "Folder") : ext.Length > 1 ? Tr($"{ext[1..].ToUpperInvariant()} 파일", $"{ext[1..].ToUpperInvariant()} file") : Tr("파일", "File");
+        string? place = Path.GetDirectoryName(path.TrimEnd('\\')) is { } dir ? Bloom.App.Engine.Short(dir) : null;
+        d.Add(Tr("위치", "Location"), place);
         try
         {
             if (folder)
@@ -75,9 +96,37 @@ internal sealed class Detail
         {
             /* no access: what Everything said stays */
         }
-        if (!folder && size >= 0) d.Add(Tr("크기", "Size"), Bloom.App.Engine.Size(size));
-        if (modified is { } m) d.Add(Tr("수정한 날짜", "Date modified"), m.ToString("yyyy. M. d. HH:mm"));
+        string? changed = modified is { } m ? Bloom.App.Engine.WhenAt(m) : null, big = !folder && size >= 0 ? Bloom.App.Engine.Size(size) : null;
+        d.Add(Tr("고친 때", "Modified"), changed);
+        d.Add(Tr("크기", "Size"), big);
+        if (folder || (d.Image ?? d.Video ?? d.Text) is not null) return d;
+        d.Plain = [(Tr("종류", "File type"), (ext.Length > 1 ? Native.Win32.AssocKind(ext) : null) ?? d.About)];
+        if (big is not null) d.Plain.Add((Tr("크기", "Size"), big));
+        if (changed is not null) d.Plain.Add((Tr("고친 때", "Modified"), changed));
+        if (place is not null) d.Plain.Add((Ui.PlainFile.FolderName, place));
+        if (away) d.Add(Tr("상태", "Status"), Tr("아직 이 PC에 없음", "Not on this PC yet"));
+        if (!Itself.Contains(ext)) d.Opener = () => ext.Length > 1 ? Native.Win32.AssocApp(ext) : null;
         return d;
+    }
+
+    /// Whether what is in the file or folder is not on this PC but with a cloud drive or in an archive: reading any of it
+    /// makes Windows fetch it, which a look at a row must not.
+    internal static bool IsAway(FileAttributes attributes)
+    {
+        const FileAttributes RecallOnOpen = (FileAttributes)0x40000, RecallOnDataAccess = (FileAttributes)0x400000; // missing in .NET
+        return (attributes & (FileAttributes.Offline | RecallOnOpen | RecallOnDataAccess)) != 0;
+    }
+
+    internal static bool IsAway(string path)
+    {
+        try
+        {
+            return IsAway(File.GetAttributes(path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false; // gone or not open to Bloom: reading it finds that out too
+        }
     }
 
     /// The first 6 KB of a text file (UTF-8, or the system code page when that fails).

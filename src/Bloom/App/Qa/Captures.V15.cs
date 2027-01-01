@@ -100,7 +100,11 @@ internal static partial class Captures
             await Cap("dark-cw2-filter");
             cw.FindForQa("");
             cw.Open(host.Chats.New());
-            await Cap("dark-cw3-new");
+            foreach (string theme in new[] { "light", "dark" })
+            {
+                Theme.Apply(theme);
+                await Cap($"{theme}-cw3-new");
+            }
             cw.Width = cw.MinWidth;
             cw.Height = cw.MinHeight;
             cw.Open(open);
@@ -187,7 +191,8 @@ internal static partial class Captures
             AiUsage.SetForQa(four[..n]);
             await Shot(w, dir, $"{l}-dark-u4-home-{n}", Mode.Root, "", 700);
         }
-        w.ToggleHomeEdit(); // 홈 편집: ‹ › ✎ on each card
+        w.ToggleHomeEdit(); // 홈 편집, the block chosen: ‹ › ✎ on each card
+        w.ChooseForQa("usage");
         await Task.Delay(500);
         await Snap(w, dir, $"{l}-dark-u5-home-edit");
         w.ToggleHomeEdit();
@@ -200,7 +205,11 @@ internal static partial class Captures
     {
         var t3 = host.Chats.T3;
         var link = t3.Link;
-        t3.Link = new QuietT3();
+        t3.Link = new QuietT3
+        {
+            Asked = { ["qa-t2"] = Tr("관리자 화면도 이번에 같이 막을까요?", "Should the admin pages be locked this time too?") },
+            Said = { ["qa-t1"] = Tr("환불 테스트 세 개를 고치는 중입니다", "Fixing the three refund tests now") },
+        };
         DateTime utc = DateTime.UtcNow;
         t3.SetForQa(new List<T3Row>
         {
@@ -222,16 +231,16 @@ internal static partial class Captures
     private static Notice SampleDone(string tool, string task, int minutes)
     {
         string took = Notices.Span(TimeSpan.FromMinutes(minutes));
-        return new Notice("done", $"{tool} · {Tr("작업 완료", "Completed")}", task, Tr($"소요 시간 {took}", $"Duration: {took}"));
+        return new Notice("done", tool, task, null, State: Tr("완료", "Done"), Time: Tr($"소요 시간 {took}", $"Duration: {took}"));
     }
 
     private static Notice SampleWaiting(string tool, string task, string key) =>
-        new("waiting", $"{tool} · {Tr("승인 대기", "Awaiting approval")}", task, Tr("승인 대기", "Awaiting approval"), key);
+        new("waiting", tool, task, Tr("npm run build 실행", "Run npm run build"), key, State: WaitTone.Approval);
 
     // AskUserQuestion's card as ClaudeApprovals words it: one question to pick one, one to pick several
     private static Notice SampleQuestion() =>
-        new("waiting", Tr("Claude Code · 질문", "Claude Code · Question"), Tr("Claude의 질문 2개", "Claude's 2 questions"), "Bloom", "qa-question",
-            Buttons: new (string, Action)[] { (Tr("거절", "Deny"), () => { }), (Tr("터미널에서 답하기", "Answer in Terminal"), () => { }) },
+        new("waiting", "Claude Code", Tr("Claude의 질문 2개", "Claude's 2 questions"), "Bloom", "qa-question", State: WaitTone.Reply,
+            Buttons: [(Tr("터미널에서 답하기", "Answer in Terminal"), () => { }), (Tr("거절", "Deny"), () => { })],
             Questions: new CardQuestions(new[]
             {
                 new CardQuestion(Tr("알림 센터와 작업표시줄을 어떻게 묶을까요?", "How should the notification center and the taskbar go together?"), Tr("묶는 방식", "Pairing"), new[]
@@ -249,11 +258,11 @@ internal static partial class Captures
     private static Notice SampleLimit(string who, string limit, int left, TimeSpan resets)
     {
         string when = Notices.Span(resets);
-        return new Notice("limit", $"{who} · {Tr("한도 임박", "Limit almost reached")}", Tr($"{limit} 한도 {left}% 남음", $"{left}% of {limit} limit remaining"), Tr($"{when} 뒤 초기화", $"Resets in {when}"));
+        return new Notice("limit", who, Tr($"{limit} 한도 {left}% 남음", $"{left}% of {limit} limit remaining"), null, State: Tr("한도 임박", "Limit almost reached"), Time: Tr($"{when} 뒤 초기화", $"Resets in {when}"));
     }
 
     private static Notice SampleRecover(string who, string limit) =>
-        new("recover", $"{who} · {Tr("한도 복구", "Limit reset")}", Tr($"{limit} 한도 초기화 완료", $"{limit} limit has reset"), null);
+        new("recover", who, Tr($"{limit} 한도 초기화 완료", $"{limit} limit has reset"), null, State: Tr("한도 복구", "Limit reset"));
 
     /// `--qa-set notices`: one card of each kind (made-up tasks), dark and light, then the large size.
     private static async Task NoticeScreens(Host host, Launcher w, string dir)
@@ -261,7 +270,7 @@ internal static partial class Captures
         string l = En ? "en" : "ko";
         var samples = new[]
         {
-            new Notice("start", Tr("Claude Code · 진행 중", "Claude Code · In Progress"), Tr("로그인 화면 리팩터링과 세션 만료 처리, 오류 문구까지 한 번에 정리", "Refactor the sign-in screen, session expiry and the error wording in one go"), Tr("“세션이 끊기면 다시 로그인하는 흐름도 같이 고쳐 줘, 테스트도 추가하고”", "“Also fix signing in again after the session drops, and add tests”")),
+            new Notice("start", "Claude Code", Tr("로그인 화면 리팩터링과 세션 만료 처리, 오류 문구까지 한 번에 정리", "Refactor the sign-in screen, session expiry and the error wording in one go"), Tr("“세션이 끊기면 다시 로그인하는 흐름도 같이 고쳐 줘, 테스트도 추가하고”", "“Also fix signing in again after the session drops, and add tests”"), State: Tr("진행 중", "In progress")),
             SampleDone("Codex", Tr("결제 모듈 테스트 추가", "Add payment module tests"), 12),
             SampleWaiting("Claude Code", Tr("빌드 스크립트 정리", "Tidy the build script"), "qa"),
             SampleLimit("Claude Ultra", Tr("주간", "Weekly"), 18, new TimeSpan(2, 4, 0, 0)),
@@ -295,6 +304,7 @@ internal static partial class Captures
         await nw.Dispatcher.InvokeAsync(() => nw.Capture(Path.Combine(dir, $"{l}-dark-n3-large.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         nw.Close();
         Settings.Current.NoticeSize = "m";
+        await NoticeCardScreens(host, w, dir, l);
 
         // the watchers on this PC's real session logs (read only): what runs now, twice a few seconds apart
         var claude = new ClaudeWatch();

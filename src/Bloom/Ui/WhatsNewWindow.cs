@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
+using System.Windows.Shell;
 using Bloom.App;
 using Bloom.Core;
 using Bloom.Search;
@@ -21,76 +21,61 @@ namespace Bloom.Ui;
 /// 확인 (Enter / Esc) closes it; GitHub에서 보기 opens the release page. It doesn't take the focus when it comes up on its
 /// own. The notes' pictures (![alt](address)) come from their GitHub address while their alt text holds the place, and
 /// stay that text when they can't be had. A picture's link to bloom://settings/<page> opens that settings page.
-internal sealed class WhatsNewWindow : Window
+internal sealed class WhatsNewWindow : SheetWindow
 {
     private const string SettingsLink = "bloom://settings/";
+
+    /// The heading, the line under it and the buttons, with the room round them: the notes scroll, not the window.
+    private const double AroundNotes = 200;
 
     private readonly string current;
     private readonly bool listed; // the version list came (else the window says the notes couldn't be had)
     private readonly Action<string>? openSettings;
-    private readonly TextBlock heading, sub;
     private readonly ScrollViewer scroll;
     private CancellationTokenSource? shown; // the shown version's notes and pictures on their way: cut off by another version or closing
 
     /// `versions`: ReleaseNotes.Versions' list, null when it couldn't be had (the window says so).
     public WhatsNewWindow(string current, List<string>? versions, Action<string>? openSettings = null)
+        : base(null, "", Tr("이번 버전의 변경 사항", "What's new in this version"))
     {
         this.current = current;
         listed = versions is not null;
         versions ??= new();
         this.openSettings = openSettings;
-        Width = 540;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        UseLayoutRounding = true;
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-        Background = Theme.P.Solid;
-        Shots.TrackIcon(this);
-
-        var stack = new StackPanel { Margin = new Thickness(32, 26, 32, 20) };
-        var top = new Grid();
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        heading = Theme.T("", 20, Theme.P.Text, Theme.Semi);
-        top.Children.Add(heading);
         string first = versions.Contains(current) || versions.Count == 0 ? current : versions[0];
         Dropdown? pick = null;
         if (versions.Count > 1)
         {
-            pick = new Dropdown(versions.Select(v => (v, v == current ? Tr($"{v} · 설치됨", $"{v} · Installed") : v, (string?)null)).ToArray(), first) { Margin = new Thickness(16, 0, 0, 0) };
+            pick = new Dropdown(versions.Select(v => (v, v == current ? Tr($"{v}, 설치됨", $"{v}, installed") : v, (string?)null)).ToArray(), first) { Margin = new Thickness(16, 0, 0, 0) };
             pick.Picked += v => _ = Show(v);
-            Grid.SetColumn(pick, 1);
+            WindowChrome.SetIsHitTestVisibleInChrome(pick, true);
+            Body.Children.Remove(Heading);
+            var top = new DockPanel();
+            DockPanel.SetDock(pick, Dock.Right);
             top.Children.Add(pick);
+            top.Children.Add(Heading);
+            Body.Children.Insert(0, top);
         }
-        stack.Children.Add(top);
-        sub = Theme.T(Tr("이번 버전의 변경 사항", "What's new in this version"), 13, Theme.P.TextFaint);
-        sub.Margin = new Thickness(0, 6, 0, 0);
-        stack.Children.Add(sub);
         scroll = new ScrollViewer
         {
-            MaxHeight = 420,
+            MaxHeight = Math.Min(420, Math.Max(120, Most - AroundNotes)),
             Margin = new Thickness(0, 16, 0, 0),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Focusable = false,
             Template = Launcher.ThinScroll(),
         };
-        stack.Children.Add(scroll);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
-        buttons.Children.Add(ActionButton.Make(Tr("GitHub에서 보기", "View on GitHub"), false, () => Launch.Open(Updates.Page)));
-        buttons.Children.Add(ActionButton.Make(Tr("확인", "OK"), true, Close));
-        stack.Children.Add(buttons);
-        Content = new Border { Background = Theme.P.Solid, Child = stack }; // one surface with the title bar (SolidCaption)
+        Body.Children.Add(scroll);
+        Actions(ActionButton.Step(Tr("GitHub에서 보기", "View on GitHub"), () => Launch.Open(Updates.Page), ButtonTone.Plain),
+            ActionButton.Step(Tr("확인", "OK"), Close));
         _ = Show(first);
 
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key is not (Key.Enter or Key.Escape) || pick is { IsOpen: true }) return; // an open list takes its keys
+            if (e.Key is not (Key.Enter or Key.Escape) || pick is { IsOpen: true } || (e.Key == Key.Enter && TutorialParts.TakesEnter(Keyboard.FocusedElement))) return; // an open list takes its keys
             Close();
             e.Handled = true;
         };
-        SourceInitialized += (_, _) => Shots.SolidCaption(this);
         Closed += (_, _) => shown?.Cancel();
     }
 
@@ -105,9 +90,9 @@ internal sealed class WhatsNewWindow : Window
         shown = new CancellationTokenSource();
         var cut = shown.Token;
         bool mine = version == current;
-        Title = Tr($"Bloom {version} · 바뀐 점", $"Bloom {version} · What's New");
-        heading.Text = mine ? Tr($"Bloom {version} 업데이트 완료", $"Updated to Bloom {version}") : "Bloom " + version;
-        sub.Visibility = mine ? Visibility.Visible : Visibility.Collapsed;
+        Title = Tr($"Bloom {version} 바뀐 점", $"Bloom {version} what's new");
+        Heading.Text = mine ? Tr($"Bloom {version} 업데이트 완료", $"Updated to Bloom {version}") : "Bloom " + version;
+        Description.Visibility = mine ? Visibility.Visible : Visibility.Collapsed;
         string? notes = null;
         if (listed)
         {
@@ -132,7 +117,7 @@ internal sealed class WhatsNewWindow : Window
     private FrameworkElement? Picture(MdSpan span, CancellationToken cut)
     {
         if (!Uri.TryCreate(span.Source, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps) return null;
-        var alt = Theme.T(span.Text, 12.5, Theme.P.TextFaint, Theme.Regular, false);
+        var alt = Theme.T(span.Text, TextSize.Aside, Theme.P.TextFaint, Theme.Regular, false);
         alt.TextWrapping = TextWrapping.Wrap;
         var place = new Border { Child = alt };
         _ = Load(place, url, span, cut);

@@ -150,6 +150,8 @@ internal static unsafe class Program
         IntPtr stop = OpenEvent(0x00100000 /* SYNCHRONIZE */, false, WinKeyProtocol.StopEvent);
         if (fire == IntPtr.Zero || stop == IntPtr.Zero) return 2; // Bloom makes both before it starts the helper
         threadId = GetCurrentThreadId();
+        // every key of the PC waits for the hook: it answers ahead of whatever keeps the processors busy
+        SetThreadPriority(GetCurrentThread(), 15 /* THREAD_PRIORITY_TIME_CRITICAL */);
         hook = SetWindowsHookEx(13 /* WH_KEYBOARD_LL */, &OnKey, GetModuleHandle(null), 0);
         if (hook == IntPtr.Zero) return 1;
         IntPtr* wait = stackalloc IntPtr[] { bloom, stop };
@@ -179,17 +181,16 @@ internal static unsafe class Program
             int m = (int)wParam;
             bool down = m is 0x100 or 0x104, up = m is 0x101 or 0x105; // WM_(SYS)KEYDOWN / UP
             // a tap is taken only while Bloom still runs: never a swallowed Win key without it
-            if (tap.Key(k->vkCode, down, up, k->dwExtraInfo == WinKeyProtocol.OwnTag, ModifiersHeld) && WaitForSingleObject(bloom, 0) != 0)
+            if (tap.Key(k->vkCode, down, up, k->dwExtraInfo == WinKeyProtocol.OwnTag, Held) && WaitForSingleObject(bloom, 0) == 0x102 /* WAIT_TIMEOUT */
+                && PostThreadMessage(threadId, WM_APP_FIRE, (IntPtr)k->vkCode, IntPtr.Zero))
             {
-                PostThreadMessage(threadId, WM_APP_FIRE, (IntPtr)k->vkCode, IntPtr.Zero);
                 return 1;
             }
         }
         return CallNextHookEx(hook, code, wParam, lParam);
     }
 
-    private static bool ModifiersHeld() =>
-        (GetAsyncKeyState((int)WinTap.VK_SHIFT) & 0x8000) != 0 || (GetAsyncKeyState((int)WinTap.VK_CONTROL) & 0x8000) != 0 || (GetAsyncKeyState((int)WinTap.VK_MENU) & 0x8000) != 0;
+    private static bool Held(uint vk) => (GetAsyncKeyState((int)vk) & 0x8000) != 0;
 
     /// The swallowed release replayed behind the mask key (the Start menu stays closed), then Bloom may take the
     /// foreground (this process sent the last input) and is told.
@@ -225,6 +226,8 @@ internal static unsafe class Program
     [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extraInfo);
     [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32.dll")] private static extern bool SetThreadPriority(IntPtr thread, int priority);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? name);
     [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll")] private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, char* name, int* size);

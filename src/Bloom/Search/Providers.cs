@@ -195,6 +195,7 @@ internal static class Providers
     /// time → an error reply.
     public static async Task<ProviderReply> Run(Provider p, string query, CancellationToken stop)
     {
+        stop.ThrowIfCancellationRequested();
         var args = p.Command.Skip(1).Append(query).ToList();
         (string file, string arguments) launch;
         try
@@ -211,15 +212,17 @@ internal static class Providers
         env["PYTHONIOENCODING"] = "utf-8";
         env["BLOOM_PROVIDER"] = "1";
         using var job = CommandJob.Create();
-        if (job is null) return new(new(), Tr("작업 개체 만들기 실패", "Failed to create job object"));
+        if (job is null) return new(new(), Tr("실행 실패", "Failed to run"));
         ChildProcess proc;
         try
         {
+            stop.ThrowIfCancellationRequested();
             proc = ChildProcess.Start(McpLaunch.CommandLine(launch.file, launch.arguments), p.Cwd is not null && Directory.Exists(p.Cwd) ? p.Cwd : null, env, job);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return new(new(), Tr($"실행 실패: {e.Message}", $"Failed to run: {e.Message}"));
+            Log.Error("provider " + p.Name, e);
+            return new(new(), Tr("명령을 실행하지 못했습니다. 파일 경로와 권한을 확인하고 다시 실행하세요.", "Could not run the command. Check the file path and permissions, then try again."));
         }
         using (proc)
         {
@@ -236,7 +239,7 @@ internal static class Providers
                 string err = await errText;
                 var reply = ParseReply(output);
                 if (reply.Items.Count == 0 && reply.Error is not null && !string.IsNullOrWhiteSpace(err) && proc.ExitCode != 0)
-                    return reply with { Error = reply.Error + " · " + FirstLine(err) };
+                    return reply with { Error = reply.Error + ", " + FirstLine(err) };
                 return reply;
             }
             catch (OperationCanceledException)

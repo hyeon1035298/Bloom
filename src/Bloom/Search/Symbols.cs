@@ -13,16 +13,16 @@ internal sealed class SymbolEntry
     public string Char = "";
     public bool Emoji; // false: a text symbol (arrows, maths, units, brackets …)
     public int Rank; // the place in the starter list, 0 = not in it
-    public string English = "", Korean = "";
+    public string English = "", Korean = ""; // the words it is found by
+    public string EnglishName = "", KoreanName = "";
     public string[] KoWords = Array.Empty<string>(), EnWords = Array.Empty<string>(); // split once
     public string Chosung = ""; // the first name's 초성 (Korean words first in Korean), for a 초성 query; "" without Hangul
-    private string? enName, koName; // Name in each language, made on first show
 
     /// "U+1F600" (each code point of a sequence).
     public string Code => string.Join(' ', Char.EnumerateRunes().Where(r => r.Value is not 0xFE0F and not 0x200D).Select(r => "U+" + r.Value.ToString("X4", CultureInfo.InvariantCulture)));
 
-    /// The name shown under it: the Korean words' first ones, or the English name.
-    public string Name => En || Korean.Length == 0 ? enName ??= string.Join(' ', English.Split(' ').Take(5)) : koName ??= string.Join(' ', Korean.Split(' ').Take(3));
+    /// The name shown under it, independent of which search words rank first.
+    public string Name => En || KoreanName.Length == 0 ? EnglishName : KoreanName;
 }
 
 /// The emoji and symbols Bloom offers (Assets\symbols.tsv, made by tools\make_symbols.py and embedded in the dll):
@@ -51,6 +51,8 @@ internal static class Symbols
                 Rank = int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int r) ? r : 0,
                 English = f[3],
                 Korean = f[4],
+                EnglishName = f.Length > 5 ? f[5] : f[3],
+                KoreanName = f.Length > 6 ? f[6] : f[4],
             };
             // matched on the Korean words first in Korean, the English ones first in English; both always count
             string first = En || e.Korean.Length == 0 ? e.English : e.Korean;

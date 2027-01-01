@@ -37,7 +37,7 @@ internal static class Paths
     {
         if (!string.IsNullOrEmpty(dataOverride))
         {
-            Data = Path.GetFullPath(dataOverride);
+            Data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataOverride));
             Local = Path.Combine(Data, "local");
             IsDev = true;
         }
@@ -59,8 +59,7 @@ internal static class Paths
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
         if (Path.GetDirectoryName(full) is not { Length: > 0 } parent) return false; // a drive's root
         if (IsDev)
-            return File.Exists(Path.Combine(full, "settings.json"))
-                || (string.Equals(full, Path.TrimEndingDirectorySeparator(Local), StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(Data, "settings.json")));
+            return (Same(full, Data) || Same(full, Local)) && File.Exists(In("settings.json"));
         return string.Equals(Path.GetFileName(full), "Bloom", StringComparison.OrdinalIgnoreCase)
             && (Same(parent, AppData) || Same(parent, LocalAppData));
     }
@@ -88,21 +87,26 @@ internal static class Paths
     /// The user's Screenshots folder, where Windows' Snipping Tool saves: asked of Windows (FOLDERID_Screenshots), so a
     /// moved Pictures folder is followed; Pictures\Screenshots when Windows doesn't say.
     public static string Screenshots =>
-        KnownFolder(new Guid("b7bede81-df94-4682-a7d8-57a52620b86f")) ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+        KnownFolder(new Guid("b7bede81-df94-4682-a7d8-57a52620b86f"), verify: false)
+        ?? MediaFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures, Environment.SpecialFolderOption.DoNotVerify), "Screenshots");
 
     /// Videos\Screen Recordings, where Windows' Snipping Tool keeps its recordings: the Videos folder asked of Windows
     /// (FOLDERID_Videos), so a moved one is followed.
     public static string ScreenRecordings =>
-        Path.Combine(KnownFolder(new Guid("18989b1d-99b5-455b-841c-ab7c74e4ddfc")) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Screen Recordings");
+        MediaFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos, Environment.SpecialFolderOption.DoNotVerify), "Screen Recordings");
+
+    // A redirected folder may not be available yet. Never turn a missing path into a folder in the working directory.
+    internal static string MediaFolder(string parent, string child) => Path.IsPathFullyQualified(parent) ? Path.Combine(parent, child) : "";
 
     /// The user's Downloads folder, asked of Windows (FOLDERID_Downloads), so a moved one is followed.
     public static string Downloads =>
         KnownFolder(new Guid("374de290-123f-4565-9164-39c4925e467b")) ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
     /// Where a known folder is now; null when Windows doesn't say.
-    private static string? KnownFolder(Guid id)
+    internal static string? KnownFolder(Guid id, bool verify = true)
     {
-        int hr = SHGetKnownFolderPath(id, 0, IntPtr.Zero, out IntPtr p);
+        const uint DontVerify = 0x4000;
+        int hr = SHGetKnownFolderPath(id, verify ? 0 : DontVerify, IntPtr.Zero, out IntPtr p);
         try
         {
             return hr == 0 && Marshal.PtrToStringUni(p) is { Length: > 0 } dir ? dir : null;
@@ -125,6 +129,7 @@ internal static class Log
         if (Paths.Data.Length == 0) return; // no data folder yet (the tests): nowhere of Bloom's to write
         try
         {
+            line = App.ReportMask.Diagnostic(line);
             lock (Gate)
             {
                 string file = Paths.In("log.txt");

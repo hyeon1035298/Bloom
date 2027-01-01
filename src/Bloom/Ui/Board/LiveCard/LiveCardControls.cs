@@ -7,8 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Shapes;
 using Bloom.Board.OpenUi;
 using Bloom.Core;
 
@@ -22,14 +20,9 @@ namespace Bloom.Ui.Board;
 /// makes a new one.
 internal sealed partial class LiveCardControls
 {
-    /// Type sizes: body text, captions and the words of a control (a field's label, a chip).
-    public const double BodySize = 12.5, CaptionSize = 11, LabelSize = 11.5;
-
-    /// An icon shape's own box: IconBox draws a shape given in these units.
-    private const double IconUnits = 24;
-
-    /// Shown faint while a button cannot be pressed (an AI button while the board AI answers, any button in a preview).
-    private const double DisabledOpacity = 0.45;
+    /// Type sizes: body text, captions and the words of a control (a field's label, a chip). A caption is told from the text
+    /// by its ink, not by being smaller.
+    public const double BodySize = 12.5, CaptionSize = 12.5, LabelSize = 12.5;
 
     /// Props a later tree may change and the controls show in place; a change in any other prop rebuilds.
     private static readonly HashSet<string> LiveProps = new(StringComparer.Ordinal)
@@ -113,28 +106,6 @@ internal sealed partial class LiveCardControls
     {
         element.MouseLeftButtonDown += (_, e) => e.Handled = true;
         return element;
-    }
-
-    /// `element` runs `press` when the left button is let go over it, and keeps the press from the board.
-    internal static T Pressable<T>(T element, Action press) where T : UIElement
-    {
-        KeepPress(element);
-        element.MouseLeftButtonUp += (_, e) =>
-        {
-            if (!element.IsEnabled) return;
-            press();
-            e.Handled = true;
-        };
-        return element;
-    }
-
-    /// A shape in a 24 by 24 box drawn `side` across in `fill`; an empty box of that size when there is no shape.
-    internal static Viewbox IconBox(Geometry? shape, double side, Brush fill)
-    {
-        var path = new Path { Data = shape, Fill = fill };
-        var canvas = new Canvas { Width = IconUnits, Height = IconUnits };
-        canvas.Children.Add(path);
-        return new Viewbox { Width = side, Height = side, Child = canvas, VerticalAlignment = VerticalAlignment.Center };
     }
 
     /// The view the controls write to and press through.
@@ -294,10 +265,10 @@ internal sealed partial class LiveCardControls
         caption.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// The line under an input that says what its rules found (red), hidden when they pass.
+    /// The line under an input that says what its rules found (amber), hidden when they pass.
     private static TextBlock Problem()
     {
-        var line = Theme.T("", CaptionSize, Theme.P.Danger, Theme.Regular, false);
+        var line = Theme.T("", CaptionSize, Theme.P.Warn, Theme.Regular, false);
         line.TextWrapping = TextWrapping.Wrap;
         line.Margin = new Thickness(0, 4, 0, 0);
         line.Visibility = Visibility.Collapsed;
@@ -407,7 +378,7 @@ internal sealed partial class LiveCardControls
         bool agentWaits = button.CallsAgent && agentLocked;
         bool on = !preview && !agentWaits;
         button.Face.IsEnabled = on;
-        button.Face.Opacity = on ? 1 : DisabledOpacity;
+        button.Face.Opacity = on ? 1 : ButtonLook.Unusable;
         button.Face.Cursor = on ? Cursors.Hand : Cursors.Arrow;
         ToolTipService.SetShowOnDisabled(button.Face, true);
         button.Face.ToolTip = agentWaits && !preview ? Tr("이 보드에서 AI가 답하는 중에는 누를 수 없습니다.", "Not available while the AI answers on this board.") : null;

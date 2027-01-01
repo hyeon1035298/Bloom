@@ -78,32 +78,31 @@ internal sealed class ResponsesWire : IApiWire
             string? kind = ApiJson.Str(root, "type") is { Length: > 0 } type ? type : e.Name;
             switch (kind)
             {
+                case "response.output_item.added" or "response.output_item.done" when !root.TryGetProperty("item", out var output) || ApiJson.Str(output, "type").Length == 0:
+                    throw new JsonException();
                 case "response.output_text.delta":
                     return new ApiChunk(ApiJson.Str(root, "delta"));
                 // a function_call item: its call id and name when it is added, its arguments a piece at a time, and whole
                 // when it is done (which wins: a provider may send only that)
                 case "response.output_item.added" or "response.output_item.done" when root.TryGetProperty("item", out var item) && ApiJson.Str(item, "type") == "function_call":
                     bool whole = kind == "response.output_item.done";
-                    return new ApiChunk(Calls: [new ApiCallPiece(Index(root), ApiJson.Str(item, "call_id"), ApiJson.Str(item, "name"), whole ? ApiJson.Str(item, "arguments") : null, whole)]);
+                    return new ApiChunk(Calls: [new ApiCallPiece(Index(root), ApiJson.Str(item, "call_id"), ApiJson.Str(item, "name"), whole ? ApiJson.ArgumentText(item, "arguments") : null, whole)]);
                 // a reasoning item, whole when done: kept as it came, to go back with the conversation (ApiThought)
                 case "response.output_item.done" when root.TryGetProperty("item", out var reasoning) && ApiJson.Str(reasoning, "type") == "reasoning":
                     return new ApiChunk(Thought: reasoning.GetRawText());
                 case "response.function_call_arguments.delta":
-                    return new ApiChunk(Calls: [new ApiCallPiece(Index(root), Arguments: ApiJson.Str(root, "delta"))]);
+                    return new ApiChunk(Calls: [new ApiCallPiece(Index(root), Arguments: ApiJson.ArgumentText(root, "delta"))]);
                 case "response.completed":
                     return ApiChunk.Finished with { Tokens = Tokens(root) };
                 case "response.incomplete": // the length ceiling or a filter ended it early: what came is kept, as cut off
                     return new ApiChunk(Done: true, End: ApiEnd.Cut, Tokens: Tokens(root));
                 case "response.failed":
-                    return new ApiChunk(Error: root.TryGetProperty("response", out var r) ? ApiJson.ErrorOf(r) ?? e.Data : e.Data);
+                    return new ApiChunk(Error: root.TryGetProperty("response", out var r) ? ApiJson.ErrorOf(r) ?? e.Data : e.Data, Tokens: Tokens(root));
                 case "error":
                     return new ApiChunk(Error: ApiJson.ErrorOf(root) ?? e.Data);
             }
         }
-        catch (JsonException)
-        {
-            /* a line that isn't an event of ours */
-        }
+        catch (JsonException) { return ApiChunk.Unreadable(e); }
         return ApiChunk.None;
     }
 
@@ -111,5 +110,5 @@ internal sealed class ResponsesWire : IApiWire
     private static ApiTokens? Tokens(JsonElement root) =>
         root.TryGetProperty("response", out var r) && r.ValueKind == JsonValueKind.Object && r.TryGetProperty("usage", out var u) ? ApiTokens.Of(u, "input_tokens", "output_tokens") : null;
 
-    private static int Index(JsonElement root) => root.TryGetProperty("output_index", out var i) && i.TryGetInt32(out int n) ? n : 0;
+    private static int Index(JsonElement root) => ApiJson.CallIndex(root, "output_index");
 }

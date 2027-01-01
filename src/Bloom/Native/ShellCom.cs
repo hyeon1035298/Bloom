@@ -37,6 +37,8 @@ internal interface IShellItemImageFactory
 internal static class ShellCom
 {
     public static readonly Guid BHID_EnumItems = new("94f60519-2850-4924-aa5a-d15e84868039");
+    public static readonly Guid BHID_PropertyStore = new("0384e1a4-1523-439c-a4c8-ab911052f586");
+    public static readonly Guid BHID_DataObject = new("b8c0bd9f-ed24-455c-83e6-d5390c4fe8c4");
     public static readonly Guid IID_IShellItem = new("43826d1e-e718-42ee-bc55-a1e261c37bfe");
     public static readonly Guid IID_IEnumShellItems = new("70629033-e363-4a28-a567-0db78006e6d7");
     public static readonly Guid IID_IShellItemImageFactory = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
@@ -46,33 +48,6 @@ internal static class ShellCom
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
     public static extern int SHCreateItemFromParsingName(string path, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IntPtr ppv);
-
-    private static readonly Guid BHID_DataObject = new("b8c0bd9f-ed24-455c-83e6-d5390c4fe8c4");
-    private static readonly Guid IID_IDataObject = new("0000010e-0000-0000-c000-000000000046");
-    private const uint DROPEFFECT_NONE = 0, DROPEFFECT_LINK = 4;
-
-    [DllImport("shell32.dll", PreserveSig = false)]
-    private static extern uint SHDoDragDrop(IntPtr hwnd, IntPtr dataObject, IntPtr dropSource, uint allowed);
-
-    /// Drags the shell item at `path` (a file, shell:AppsFolder\<AUMID>) with the mouse button held, offered as a link
-    /// only, with the shell's own picture under the pointer; returns when it is let go: whether something took it.
-    /// On the window's thread. COMException when the item is gone.
-    public static bool DragLink(IntPtr hwnd, string path)
-    {
-        IntPtr pointer = IntPtr.Zero, data = IntPtr.Zero;
-        try
-        {
-            Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(path, IntPtr.Zero, IID_IShellItem, out pointer));
-            var item = (IShellItem)Marshal.GetObjectForIUnknown(pointer);
-            item.BindToHandler(IntPtr.Zero, BHID_DataObject, IID_IDataObject, out data);
-            return SHDoDragDrop(hwnd, data, IntPtr.Zero, DROPEFFECT_LINK) != DROPEFFECT_NONE;
-        }
-        finally
-        {
-            if (data != IntPtr.Zero) Marshal.Release(data);
-            if (pointer != IntPtr.Zero) Marshal.Release(pointer);
-        }
-    }
 
     public static string? Name(IShellItem item, uint sigdn)
     {

@@ -156,6 +156,83 @@ internal sealed class EmbeddedEverything
 
     public bool Running => Win32.FindWindow(NotifyClass(Instance), null) != IntPtr.Zero || Held(Instance);
 
+    /// How long its IPC window may take to answer before it counts as not answering.
+    private static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(5);
+
+    /// Looks in a row that found it not answering before the guard starts it again (RestartIfStuck): more for one that
+    /// works meanwhile. It takes in the changes of a folder deleted or moved with a great many files, one by one, and
+    /// answers again when it is through. Ending it then loses the index, and a new one reads the file table of every drive
+    /// and keeps several cores busy for minutes.
+    public const int StuckLooks = 2, BusyLooks = 8;
+
+    private int stuckLooks;
+    private TimeSpan? usedAtLook; // its processor time at the last look that found it not answering
+
+    /// `looks` in a row found no answer; `works`: it used the processor since the last one.
+    public static bool GivenUp(int looks, bool works) => looks >= (works ? BusyLooks : StuckLooks);
+
+    /// The processor time of the instance's process, null when it can't be read.
+    private TimeSpan? Used()
+    {
+        if (Win32.GetWindowThreadProcessId(Win32.FindWindow(NotifyClass(Instance), null), out uint pid) == 0) return null;
+        try
+        {
+            using var p = Process.GetProcessById((int)pid);
+            return p.TotalProcessorTime;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return null; // ended meanwhile
+        }
+    }
+
+    /// It used the processor since `before` for longer than a process that only waits does.
+    private bool Works(TimeSpan? before) => before is { } then && Used() is { } now && now - then > TimeSpan.FromMilliseconds(250);
+
+    /// The instances this Bloom started so far. An index found by one is not the next one's (Host.EverythingIndexed).
+    public int Starts => Volatile.Read(ref starts);
+
+    private int starts;
+
+    /// `window`'s thread takes its messages: a stuck Everything keeps its window (so it counts as Running) but answers
+    /// no search, no `-search` and no `-exit`. No window: nothing to ask.
+    public static bool Answers(IntPtr window, TimeSpan wait) =>
+        window == IntPtr.Zero || Win32.SendMessageTimeout(window, Win32.WM_NULL, IntPtr.Zero, IntPtr.Zero, Win32.SMTO_ABORTIFHUNG, (uint)wait.TotalMilliseconds, out _) != IntPtr.Zero;
+
+    private bool Stuck => !Answers(Win32.FindWindow(NotifyClass(Instance), null), AnswerWait);
+
+    /// The guard's look: started again once GivenUp says so. True when it was.
+    /// `indexed`: its index is built; one still building it is left to finish (Host.WatchIndex gives that up).
+    public bool RestartIfStuck(Force force, bool indexed)
+    {
+        lock (gate)
+        {
+            if (closed || !indexed || Starting || !Stuck)
+            {
+                if (stuckLooks > 1) Log.Write($"everything: answers again after {stuckLooks} looks");
+                stuckLooks = 0;
+                usedAtLook = null;
+                return false;
+            }
+            bool works = Works(usedAtLook);
+            usedAtLook = Used();
+            if (!GivenUp(++stuckLooks, works)) return false;
+            stuckLooks = 0;
+            usedAtLook = null;
+            Log.Write($"everything: not answering{(works ? ", busy for too long" : "")}, started again");
+            return EndStuck() && StartHeld(force);
+        }
+    }
+
+    /// The stuck instance ended (its `-exit` goes unanswered, so StopInstance ends it by force); the next start is not
+    /// held back as one just asked for. Under the gate.
+    private bool EndStuck()
+    {
+        if (!StopInstance(Instance, TimeSpan.FromSeconds(5))) return false;
+        startedAt = 0;
+        return true;
+    }
+
     /// A start was just asked for: its process may not have made its mutex yet.
     public bool Starting => Interlocked.Read(ref startedAt) is var at && at != 0 && Environment.TickCount64 - at < (long)StartGrace.TotalMilliseconds;
 
@@ -182,6 +259,9 @@ internal sealed class EmbeddedEverything
     /// The user folder even while the service runs: set when an index through the service found nothing (Host.WatchIndex);
     /// until this Bloom ends or '모든 드라이브 빠르게 찾기' is done again.
     public bool FoldersOnly;
+
+    /// Temporary and generated folders (EverythingIni.Work) are indexed too (Settings.EverythingWork); read at a start.
+    public volatile bool Work;
 
     /// Its state moved (started, indexed, stopped, counted): 설정 › 런처's line follows. The UI thread's.
     public static event Action? Changed;
@@ -218,13 +298,23 @@ internal sealed class EmbeddedEverything
         if (clock.Elapsed > TimeSpan.FromSeconds(1)) Log.Write($"everything: waited {clock.Elapsed.TotalSeconds:0} s for the service");
     }
 
-    /// Its search window with `query` (none: as it was): asked of the running instance, or started with it.
-    public bool Open(string query, Force force)
+    /// Its search window with `query` (none: as it was): asked of the running instance, or started with it. `indexed`: as
+    /// in RestartIfStuck.
+    public bool Open(string query, Force force, bool indexed)
     {
         lock (gate)
         {
             if (closed) return false;
-            if (Running) return Detached(Exe, SearchArgs(Instance, Ini, Db, query));
+            if (Running)
+            {
+                var used = Used();
+                // one that works through a great many changes shows it when it is done (RestartIfStuck)
+                if (!indexed || !Stuck || Works(used)) return Detached(Exe, SearchArgs(Instance, Ini, Db, query));
+                // its window would never show: started again with the search instead
+                Log.Write("everything: not answering, started again for its window");
+                stuckLooks = 0;
+                if (!EndStuck()) return false;
+            }
             return Prepare(force) && Begin(SearchArgs(Instance, Ini, Db, query));
         }
     }
@@ -270,6 +360,7 @@ internal sealed class EmbeddedEverything
     {
         if (!Detached(Exe, args)) return false;
         startedAt = Environment.TickCount64;
+        Interlocked.Increment(ref starts);
         Log.Write($"everything: started ({(ServiceMode ? "service" : "user folder")})");
         return true;
     }
@@ -292,6 +383,11 @@ internal sealed class EmbeddedEverything
                     return false;
             }
             var plan = Plan(force);
+            if (!Work)
+                plan = plan with
+                {
+                    Excludes = [.. plan.Excludes, .. EverythingIni.Work(plan.Volumes.Select(v => v.Path), Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))],
+                };
             string? old = File.Exists(Ini) ? File.ReadAllText(Ini) : null;
             string now = EverythingIni.Merge(old, plan);
             if (now != old) File.WriteAllText(Ini, now, new UTF8Encoding(false));

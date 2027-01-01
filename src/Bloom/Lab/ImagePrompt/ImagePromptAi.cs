@@ -25,7 +25,7 @@ internal static class ImagePromptAi
     };
 
     /// → the answer, or (null, error); (null, null) when cancelled. `grid`: the reference with its 10 % grid. `step`: the
-    /// 실험 채팅 step the call shows in.
+    /// 작업 기록 step the call shows in.
     public static async Task<(PromptAnswer? answer, string? error)> Analyze(LabAiChoice ai, string reference, string grid, ReferenceMeasure? measure, string? example, CancellationToken ct, LabStep? step = null)
     {
         var (text, error) = await LabAi.Ask(LabPrompts.Get(AnalyzePrompt), AnalyzeText(measure, example), new[] { reference, grid }, ai, ct, step);
@@ -58,7 +58,7 @@ internal static class ImagePromptAi
     /// The user text of a revision: the current prompts as JSON and the request.
     public static string ReviseText(ImagePromptDoc doc, string request)
     {
-        var current = new { oneLine = doc.OneLine, layers = doc.Layers.Select(l => new { id = l.Id, name = l.Name, prompt = l.Prompt }) };
+        var current = new { oneLine = doc.OneLine, layers = doc.Layers.Select(l => new { id = l.Id, name = l.Name, prompt = l.Prompt, box = l.Box }) };
         return "The first picture is the reference.\n\nCurrent prompts:\n" + JsonSerializer.Serialize(current, Json.Options)
             + "\n\nRequest:\n" + request.Trim() + "\n\nWrite `reply` and the layer `name` labels in " + Language + ".";
     }

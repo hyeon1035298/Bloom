@@ -14,6 +14,7 @@ internal static class TaskbarChat
     {
         None,
         Addon, // not installed, off, or not running
+        Compatibility, // the selected route and the running host do not agree
         Meter, // the taskbar has no usage bar to open the panel from
         Chat, // the session list or chat panel is off
         Export, // without the exported account the add-on may accept a command but display no panel
@@ -23,8 +24,9 @@ internal static class TaskbarChat
     public static Need Missing()
     {
         var a = AddonHub.Taskbar;
-        if (!a.On || a.Status().State != AddonState.Running) return Need.Addon;
-        if (!TaskbarChatSetup.Possible(a)) return Need.Addon;
+        if (!a.On || a.Status() is not { State: AddonState.Running, Note: not RunningNote.Native } status) return Need.Addon;
+        if (!TaskbarChatSetup.Possible(a) || a.Values!.TaskbarRoute == TaskbarMode.Route.Native) return Need.Addon;
+        if (!TaskbarMode.WindowsHost(a.Values!.TaskbarRoute, status) && !TaskbarMode.OwnHost(a.Values.TaskbarRoute, status)) return Need.Compatibility;
         return Missing(a.Values!.Bool("usage.enabled"), TaskbarChatSetup.PanelOn(a), UsageExport.On);
     }
 
@@ -61,10 +63,15 @@ internal static class TaskbarChat
         bool ok = false;
         try
         {
-            if (Missing() == Need.None)
+            if (Missing() == Need.None && AddonHub.Taskbar.Values is { } values)
             {
-                Win32.AllowSetForegroundWindow(-1); // explorer brings its popup forward
-                ok = (await AddonHub.Taskbar.Commands.Send(TaskbarCommands.Chat(source, session)).ConfigureAwait(true)).Ok;
+                if (values.TaskbarRoute == TaskbarMode.Route.Own)
+                    ok = await OwnTaskbarChat.Show(values, source, session).ConfigureAwait(true);
+                else if (TaskbarMode.CanUseWindowsHost(values))
+                {
+                    Win32.AllowSetForegroundWindow(-1); // Explorer brings its popup forward
+                    ok = (await AddonHub.Taskbar.Commands.Send(TaskbarCommands.Chat(source, session)).ConfigureAwait(true)).Ok;
+                }
             }
         }
         catch (Exception e)

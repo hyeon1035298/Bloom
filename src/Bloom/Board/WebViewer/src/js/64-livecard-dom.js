@@ -9,7 +9,8 @@ const UI_ASSET = /^([0-9a-f]{64})\.([A-Za-z0-9]{1,8})$/; // ui.images: picture U
 const UI_HOST_ONLY = "호스트만 실행할 수 있습니다";
 const UI_BAD_PART = "표시할 수 없는 부분입니다";
 const UI_BAD_KEY = new Set(["__proto__", "constructor", "prototype"]);
-const UI_GAP = dict({ none: 0, xs: 4, s: 6, m: 8, l: 12, xl: 16, "2xl": 24 });
+const UI_GAP = dict({ none: 0, xs: 4, s: 6, m: 9, l: 14, xl: 20, "2xl": 28 }); // as Bloom's own live cards space them
+const UI_ROW_GAP = 8;               // between things in a row, and between buttons, unless the program names a gap
 const UI_FLEX = dict({ start: "flex-start", center: "center", end: "flex-end", stretch: "stretch", baseline: "baseline", between: "space-between", around: "space-around", evenly: "space-evenly" });
 const UI_BUTTON = dict({ primary: "pri", secondary: "ghost", tertiary: "q" });
 // What a rule says when a field fails it: the core's English messages, as the host's Bloom words them.
@@ -43,9 +44,6 @@ function cardUi(it, v) {
   const el = c.el;
   el.dataset.id = it.id; el.dataset.kind = it.kind;
   Object.assign(el.style, { left: it.x + "px", top: it.y + "px", width: it.w + "px", transform: it.rotation ? `rotate(${it.rotation}deg)` : "" });
-  const pin = el.querySelector(":scope > .lockpin");
-  if (it.locked && !pin) el.appendChild(h("i.lockpin", { title: "고정됨", html: ic("pin", 12, 2) }));
-  else if (!it.locked && pin) pin.remove();
   uiDraw(c);
   return el;
 }
@@ -78,6 +76,7 @@ function uiWrite(s, target, value) {
 }
 /** Where a field control's value lives (null for one with no name, or a name that must never be a key). */
 function uiTarget(n) {
+  if (n.type === "Input" && str(n.props.type).toLowerCase() === "password") return null;
   const name = str(n.props.name), bound = n.props.value;
   if (OpenUi.isBinding(bound)) return { binding: bound, key: (n.formName || "") + ":" + name };
   if (!name || UI_BAD_KEY.has(name) || (n.formName && UI_BAD_KEY.has(n.formName))) return null;
@@ -100,7 +99,7 @@ function uiDraw(c) {
   try {
     const b = uiBody(c, canEdit());
     clear(c.cin).append(
-      h("div.chead.lhead", h("b.grow.cut", c.v ? cardTitle(c.it, c.v) : str(c.it.ui && c.it.ui.title)), h("span.chipx.live", "라이브")),
+      cardHead(c.it, str(c.it.ui && c.it.ui.title).trim() || KIND_LABEL.Ui, { live: true }),
       h("div.oui", b.el, b.agent ? h("div.ouilock", "AI 버튼은 " + UI_HOST_ONLY) : null));
     if (focus) for (const el of c.cin.querySelectorAll("[data-k]")) {
       if (el.dataset.k !== focus.k) continue;
@@ -218,7 +217,7 @@ function uiPart(n, ctx, path, label) {
   switch (n.type) {
     case "Stack": {
       const row = p.direction === "row", el = h("div.ouibox." + (row ? "row" : "col") + (p.wrap === true ? ".wrap" : ""), uiKids(p.children, ctx, path));
-      el.style.gap = (own(UI_GAP, str(p.gap, "m")) ?? UI_GAP.m) + "px";
+      el.style.gap = (own(UI_GAP, str(p.gap)) ?? (row ? UI_ROW_GAP : UI_GAP.m)) + "px";
       if (UI_FLEX[p.justify]) el.style.justifyContent = UI_FLEX[p.justify];
       if (UI_FLEX[p.align]) el.style.alignItems = UI_FLEX[p.align];
       return el;
@@ -237,9 +236,9 @@ function uiPart(n, ctx, path, label) {
       return box;
     }
     case "Progress": {
-      const max = num(p.max, 100) > 0 ? num(p.max, 100) : 100, pct = clamp(num(p.value) / max * 100, 0, 100), lab = str(p.label);
-      return h("div.ouif", lab ? h("div.ouibox.row", h("span.ouilab.grow", lab), h("span.ouinum", Math.round(pct) + "%")) : null,
-        h("div.ouibar", { role: "progressbar", "aria-label": lab || null, "aria-valuenow": Math.round(pct), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: { width: pct + "%" } })));
+      const max = num(p.max, 100) > 0 ? num(p.max, 100) : 100, share = clamp(num(p.value) / max, 0, 1), lab = str(p.label);
+      return h("div.ouif.prog", h("div.ouibox.row", h("span.ouilab.grow", lab), h("span.ouinum", nearestEven(share * 100) + "%")),
+        taskRuler(lab || "진행", share, c.it.w - 28, 10));
     }
     case "ColorSwatch": {
       const hex = str(p.hex), name = str(p.name), css = cssHex(hex);
@@ -264,7 +263,7 @@ function uiPart(n, ctx, path, label) {
           open ? h("div.ouiaccc.ouibox.col", uiKids(t.props.content, ctx, key)) : null);
       }));
     }
-    case "Form": return h("div.ouibox.col", uiKids(p.fields, ctx, path + "/f"), uiNode(p.buttons, ctx, path + "/b"));
+    case "Form": return h("div.ouibox.col.ouiform", uiKids(p.fields, ctx, path + "/f"), uiNode(p.buttons, ctx, path + "/b"));
     case "FormControl": {
       const input = p.input, target = OpenUi.isNode(input) ? uiTarget(input) : null, lab = str(p.label);
       const err = target && c.errs.has(target.key) ? uiRuleText(c.errs.get(target.key)) : "";
@@ -272,8 +271,9 @@ function uiPart(n, ctx, path, label) {
     }
     case "Input": case "TextArea": {
       const target = uiTarget(n), locked = !ctx.edit || !target, long = n.type === "TextArea", type = str(p.type);
+      if (!long && type.toLowerCase() === "password") return h("div.ouilock", "비밀번호를 입력할 수 없습니다");
       const v = uiValue(ctx.s, n), text = typeof v === "string" || typeof v === "number" ? String(v) : "";
-      const input = h(long ? "textarea.ouiin" : "input.ouiin", uiCtl(path, { type: long ? null : type === "password" ? "password" : "text",
+      const input = h(long ? "textarea.ouiin" : "input.ouiin", uiCtl(path, { type: long ? null : "text",
         inputmode: type === "number" ? "decimal" : type === "email" ? "email" : type === "url" ? "url" : null, rows: long ? Math.max(2, num(p.rows, 3)) : null,
         placeholder: str(p.placeholder) || null, disabled: locked, "aria-label": label || str(p.placeholder) || null, spellcheck: "false" }));
       input.value = text;
@@ -283,7 +283,7 @@ function uiPart(n, ctx, path, label) {
     case "CheckBoxGroup": {
       const target = uiTarget(n), locked = !ctx.edit || !target, v = uiValue(ctx.s, n), map = v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
       const items = (Array.isArray(p.items) ? p.items : []).filter((t) => OpenUi.isNode(t));
-      return h("div.ouif", { role: "group", "aria-label": label || null }, items.map((t, i) => {
+      return h("div.ouif.checks", { role: "group", "aria-label": label || null }, items.map((t, i) => {
         const name = str(t.props.name), known = Object.hasOwn(map, name), on = known ? map[name] === true : t.props.defaultChecked === true;
         const off = locked || !name || UI_BAD_KEY.has(name);
         return h("button.ouichk", uiCtl(path + "/" + i, { type: "button", role: "checkbox", "aria-checked": String(on), disabled: off, title: str(t.props.description) || null,
@@ -320,8 +320,8 @@ function uiPart(n, ctx, path, label) {
       return input;
     }
     case "Buttons": {
-      const row = p.direction !== "column", el = h("div.ouibox." + (row ? "row" : "col") + (row ? ".wrap" : ""), uiKids(p.buttons, ctx, path));
-      el.style.gap = UI_GAP.s + "px";
+      const row = p.direction !== "column", el = h("div.ouibox.btns." + (row ? "row" : "col") + (row ? ".wrap" : ""), uiKids(p.buttons, ctx, path));
+      el.style.gap = UI_ROW_GAP + "px";
       return el;
     }
     case "Button": {

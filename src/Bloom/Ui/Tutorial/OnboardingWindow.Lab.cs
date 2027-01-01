@@ -15,7 +15,7 @@ internal sealed partial class OnboardingWindow
     private void Lab(StackPanel page)
     {
         page.Children.Add(TutorialParts.Header(Tr("디자인 실험실", "Design Lab"),
-            Tr("AI 구독으로 4가지 디자인 실험을 해 볼 수 있습니다.", "Run four design experiments with your AI subscription."), NewTag));
+            Tr("AI 구독으로 디자인 도구 네 가지를 쓸 수 있습니다.", "Use four design tools with your AI subscription."), NewTag));
         double scene = UpdateOnly ? LabSceneLow : LabScene, whereScene = UpdateOnly ? LabWhereSceneLow : LabWhereScene;
 
         var kinds = Under(new TileGrid(4, 8, 8), 18);
@@ -32,12 +32,12 @@ internal sealed partial class OnboardingWindow
         var where = new TileGrid(3, 9, 9);
         void Where(TutorialScene picture, string name, string about) =>
             where.Add(new PictureTile(TutorialArt.For(picture, 178, whereScene), whereScene, name, about, small: true));
-        Where(TutorialScene.LabChat, Tr("AI 채팅", "AI chat"), Tr("‘실험실’ 탭", "‘Lab’ tab"));
+        Where(TutorialScene.LabChat, Tr("AI 채팅", "AI chat"), Tr("왼쪽의 ‘디자인 실험실’", "‘Design Lab’ at the left"));
         Where(TutorialScene.LabLauncher, Tr("런처", "Launcher"), Tr("‘디자인 실험실’ 검색", "Search ‘Design Lab’"));
         Where(TutorialScene.LabLens, "Bloom Lens", Tr("‘실험실로 보내기’", "‘Send to Design Lab’"));
         page.Children.Add(where);
 
-        page.Children.Add(Under(TutorialParts.Note(Tr("홈 편집에서 ‘+ 블록 추가’로 실험실 블록을 홈에 둘 수 있습니다.",
-            "Use ‘+ Add Block’ in Edit Home to put Lab blocks on the home.")), 14));
+        page.Children.Add(Under(TutorialParts.Note(Tr("홈 편집의 ‘블록 넣기’에서 실험실 블록을 홈에 둘 수 있습니다.",
+            "Use ‘Add blocks’ in Edit Home to put Lab blocks on the home.")), 14));
     }
 }

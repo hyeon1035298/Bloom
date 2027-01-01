@@ -48,12 +48,11 @@ internal static class AiCommandRun
         return input.Trim().Length == 0 ? prompt : $"{prompt}\n\n<text>\n{input.Trim()}\n</text>";
     }
 
-    /// The model the AI chat would use now, as "Claude · Sonnet · 높음".
+    /// The model the AI chat would use now, as "Claude Sonnet, 높음".
     public static string Who()
     {
         string model = AiModels.DefaultModel();
-        string effort = AiModels.DefaultEffort(model);
-        return AiModels.HasEffort(model) ? AiModels.Who(model) + " · " + AiModels.EffortName(effort) : AiModels.Who(model);
+        return AiModels.WithLevel(AiModels.Who(model), AiModels.HasEffort(model) ? AiModels.DefaultEffort(model) : null);
     }
 
     /// Runs every step; `step` hears (1-based step, steps) as each starts. → the last answer, or the first error (and the
@@ -71,7 +70,7 @@ internal static class AiCommandRun
             step?.Invoke(i + 1, steps.Count);
             var (answer, error) = await OneShot.Ask(System, Message(steps[i], text, null), provider, model, effort, "mine-" + c.Id, ct, web: true);
             if (ct.IsCancellationRequested) return (null, null, model);
-            if (answer is null) return (null, steps.Count > 1 ? Tr($"{i + 1}단계 실패 · {error}", $"Step {i + 1} failed · {error}") : error ?? Tr("응답 없음 · 다시 시도하세요", "No response · Please try again"), model);
+            if (answer is null) return (null, steps.Count > 1 ? Tr($"{i + 1}단계 실패, {error}", $"Step {i + 1} failed, {error}") : error ?? Tr("응답이 없습니다. 다시 시도하세요", "No response. Try again"), model);
             text = answer;
         }
         return (text, null, model);

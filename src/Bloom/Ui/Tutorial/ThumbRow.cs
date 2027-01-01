@@ -1,7 +1,10 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Bloom.Core;
 
 namespace Bloom.Ui;
@@ -9,7 +12,7 @@ namespace Bloom.Ui;
 /// A card row: an optional 64x38 picture, a title, an optional line under it, an optional control at the right.
 internal sealed class ThumbRow : SmoothBorder
 {
-    private const double ThumbWidth = 64, ThumbHeight = 38, Radius = 11;
+    private const double ThumbWidth = 64, ThumbHeight = 38;
     private readonly TextBlock sub;
     private readonly TutorialParts.EvenLines subLines;
     private readonly Layout layout;
@@ -20,7 +23,7 @@ internal sealed class ThumbRow : SmoothBorder
 
     public ThumbRow(FrameworkElement? thumb, string title, string? sub = null, FrameworkElement? end = null)
     {
-        CornerRadius = Radii.Card(Radius);
+        CornerRadius = Radii.Raised;
         BorderThickness = new Thickness(1);
         Background = Theme.P.Card;
         // a control with a ground or a ring of its own sits a little nearer the edge than a switch: its ink starts inside it
@@ -38,7 +41,7 @@ internal sealed class ThumbRow : SmoothBorder
             ((Grid)box).Children.Add(thumb);
         }
         var text = new StackPanel();
-        text.Children.Add(TutorialParts.Lines(Theme.T(title, 13.5, Theme.P.Text, Theme.Medium), 18));
+        text.Children.Add(TutorialParts.Lines(Theme.T(title, TextSize.Row, Theme.P.Text, Theme.Medium), 18));
         this.sub = Theme.T("", 11.5, Theme.P.TextFaint);
         subLines = new TutorialParts.EvenLines(this.sub, 15, 2) { Margin = new Thickness(0, 1, 0, 0) };
         text.Children.Add(subLines);
@@ -59,6 +62,7 @@ internal sealed class ThumbRow : SmoothBorder
         };
         TutorialParts.TabStop(this, Radii.Grown(CornerRadius, 2));
         TutorialParts.Keys(this, () => click?.Invoke());
+        AutomationProperties.SetName(this, title);
         Draw();
     }
 
@@ -69,10 +73,15 @@ internal sealed class ThumbRow : SmoothBorder
         row.Click = () =>
         {
             sw.On = !sw.On;
+            InvokeBorder.Toggled(row, sw.On);
             changed(sw.On);
         };
         return row;
     }
+
+    /// A row with a switch is that switch for a screen reader.
+    protected override AutomationPeer? OnCreateAutomationPeer() =>
+        switched is { } sw ? new InvokeBorder.Peer(this, () => click?.Invoke(), () => sw.On) : base.OnCreateAutomationPeer();
 
     public Action? Click
     {
@@ -116,12 +125,13 @@ internal sealed class ThumbRow : SmoothBorder
         Draw();
     }
 
+    private bool Takes => !off && click is not null;
+
     private void Draw()
     {
-        bool takes = !off && click is not null;
-        BorderBrush = hover && takes ? Theme.P.EdgeStrong : Theme.P.CardLine;
-        Cursor = takes ? Cursors.Hand : null;
-        Focusable = takes;
+        BorderBrush = hover && Takes ? Theme.P.EdgeStrong : Theme.P.CardLine;
+        Cursor = Takes ? Cursors.Hand : null;
+        Focusable = Takes;
     }
 
     /// The picture, the text and the control in a line. The control keeps its own width; where that would leave the

@@ -6,8 +6,8 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// `--qa-set styles`: the same screens in each 스타일 (기본, 이슬) and theme: the launcher's home and a search, the
-/// actions menu, 설정 > 일반 and 설정 > 런처, the AI chat window, a notice and a question window, a menu beside the
+/// `--qa-set styles`: the same screens in each 스타일 (기본, 글래스) and theme: the launcher's home and a search, the
+/// actions menu, 설정 > 테마 and 설정 > 런처, the AI chat window, a notice and a question window, a menu beside the
 /// controls (ContentSheet) and a toast long enough to wrap. Windows that build
 /// their shapes once are made again for each style. The settings' style and theme are put back afterwards.
 internal static partial class Captures
@@ -21,10 +21,9 @@ internal static partial class Captures
         t.Created = t.Updated = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         host.Chats.Threads.Insert(0, t);
         var link = MadeUpT3(host); // the chat window's T3 section: made-up threads, never this PC's
-        TrafficLights.LitForQa = true; // 이슬's window buttons as in the window in front
         try
         {
-            foreach (string style in new[] { UiStyle.DefaultKey, UiStyle.DewKey })
+            foreach (string style in DrawnStyles)
             {
                 s.UiStyle = style;
                 UiStyle.RaiseChanged();
@@ -41,7 +40,7 @@ internal static partial class Captures
                     await Shot(w, dir, $"{p}-2-search", Mode.Root, Tr("메모", "Notes"));
                     w.OpenActions();
                     await Snap(w, dir, $"{p}-3-menu");
-                    foreach (var (page, n) in new[] { ("general", 4), ("launcher", 5) })
+                    foreach (var (page, n) in new[] { ("theme", 4), ("launcher", 5) })
                     {
                         sw.Page(page);
                         await Task.Delay(350);
@@ -57,8 +56,8 @@ internal static partial class Captures
                     ContentSheet(Path.Combine(dir, $"{p}-9-content.png"));
                     w.Go(Mode.Root, "");
                     await Task.Delay(450);
-                    // 홈 편집's: long enough to wrap; held for the picture
-                    w.HoldToast(Tr("홈 편집 · 블록 제목 줄을 끌어 옮기고 제목을 눌러 접기 · ▲ ▼ ‹ › 이동, − + 개수, ✕ 숨기기 · ‘+ 블록 추가’로 다시 넣기 · 끝내려면 Esc", "Edit Home · Drag block headers to move, click title to collapse · ▲ ▼ ‹ › move, − + count, ✕ hide · Re-add via ‘+ Add Block’ · Esc to finish"));
+                    // the longest there is; held for the picture
+                    w.HoldToast(Tr("다시 시작하지 못했습니다. 작업 내용을 저장하고 Windows 시작 메뉴에서 다시 시작하세요", "Could not restart. Save your work and restart from the Windows Start menu"));
                     await Snap(w, dir, $"{p}-10-toast");
                     w.HideToast();
                 }
@@ -69,7 +68,6 @@ internal static partial class Captures
         }
         finally
         {
-            TrafficLights.LitForQa = false;
             s.UiStyle = was;
             host.Chats.Threads.Remove(t);
             RealT3(host, link);

@@ -12,147 +12,159 @@ namespace Bloom.Space;
 
 /// The squarified treemap (Bruls, Huizing & van Wijk) of one folder: nested blocks, each folder with
 /// a title strip and its children inside, as deep as blocks stay readable. Drawn in one OnRender;
-/// the hovered block is outlined on top without redrawing the map.
+/// pointing at a block changes only the drawing on top of it.
 internal sealed class TreemapView : FrameworkElement
 {
-    private const double Strip = 17, Pad = 2, MinSide = 4;
+    private const double Strip = 22, Pad = 2, MinSide = 4, Inset = 6, Line = 18;
     private const int MaxBlocks = 6000;
-
-    private SpaceDir? root;
-    private readonly List<(Rect r, SpaceNode n, int depth)> blocks = new();
-    private SpaceNode? hover;
-    private Rect hoverRect;
+    private readonly List<(Rect r, SpaceNode n)> blocks = new();
     private readonly DrawingVisual outline = new();
-    private readonly Typeface face = new(Theme.Sans, FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
+    private readonly Typeface face = new(Theme.Sans, FontStyles.Normal, Theme.Regular, FontStretches.Normal);
+    private readonly Typeface folderFace = new(Theme.Sans, FontStyles.Normal, Theme.Semi, FontStretches.Normal);
+    private readonly HashSet<SpaceKind> kinds = new();
+    private readonly HashSet<SpaceKind> shown = new();
+    private SpaceNode? hover;
+    private Rect hoverRect, selectedRect;
     private double pixels = 1;
 
     public event Action<SpaceNode?>? Hovered;
-    public event Action<SpaceDir>? Opened; // a folder clicked: go into it
-    public event Action<SpaceNode, Point>? Menu; // right click
+    public event Action<SpaceDir>? Opened;
+    public event Action<SpaceNode, Point>? Menu;
+    public event Action? KindsChanged;
+    public IEnumerable<SpaceKind> Kinds => shown;
+    public SpaceDir? Root { get; private set; }
+    public SpaceNode? Selected { get; private set; }
 
     public TreemapView()
     {
         AddVisualChild(outline);
         ClipToBounds = true;
         Focusable = false;
-        Cursor = Cursors.Arrow;
     }
 
     protected override int VisualChildrenCount => 1;
 
     protected override Visual GetVisualChild(int index) => outline;
 
-    public SpaceDir? Root
+    public void Show(SpaceDir root, SpaceNode? selected)
     {
-        get => root;
-        set
-        {
-            root = value;
-            hover = null;
-            InvalidateVisual();
-        }
+        Root = root;
+        Selected = selected;
+        Redraw();
     }
 
     public void Redraw() => InvalidateVisual();
 
-    // ── layout ──────────────────────────────────────────────────────────────────────────────────
     protected override void OnRender(DrawingContext dc)
     {
         blocks.Clear();
+        kinds.Clear();
+        selectedRect = Rect.Empty;
         pixels = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        dc.DrawRectangle(Theme.P.Solid, null, new Rect(RenderSize));
-        if (root is null || ActualWidth < 20 || ActualHeight < 20) return;
-        // a copy of the palette brush: freezing the pen would freeze the shared brush (themes switch it)
-        folderLine = new Pen(Theme.P.CardLine.CloneCurrentValue(), 1);
-        folderLine.Freeze();
-        // level by level: every folder on screen gets its children before anything goes a level
-        // deeper, so the block budget is spread over the whole map
-        var queue = new Queue<(SpaceDir dir, Rect area, int depth)>();
-        queue.Enqueue((root, new Rect(0, 0, ActualWidth, ActualHeight), 0));
-        while (queue.Count > 0)
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        // Level by level: spend the block budget across the whole map before going deeper.
+        if (Root is not null && ActualWidth >= 20 && ActualHeight >= 20)
         {
-            var (dir, area, depth) = queue.Dequeue();
-            Lay(dc, dir, area, depth, queue);
+            var queue = new Queue<(SpaceDir dir, Rect area)>();
+            queue.Enqueue((Root, new Rect(RenderSize)));
+            while (queue.TryDequeue(out var part) && blocks.Count < MaxBlocks)
+                Lay(dc, part.dir, part.area, queue);
         }
+        if (!shown.SetEquals(kinds))
+        {
+            shown.Clear();
+            shown.UnionWith(kinds);
+            // The legend belongs to the layout outside this drawing.
+            Dispatcher.BeginInvoke(() => KindsChanged?.Invoke());
+        }
+        (hover, hoverRect) = IsMouseOver ? At(Mouse.GetPosition(this)) : (null, Rect.Empty);
         DrawHover();
+        Hovered?.Invoke(hover);
     }
 
-    private Pen folderLine = new(Brushes.Gray, 1);
-    private static readonly Brush SizeInk = Frozen(Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF));
-
-    private static Brush Frozen(Color c)
+    /// A folder's own frame has been drawn by its parent. Queue its children where they still fit.
+    private void Lay(DrawingContext dc, SpaceDir dir, Rect area, Queue<(SpaceDir, Rect)> next)
     {
-        var b = new SolidColorBrush(c);
-        b.Freeze();
-        return b;
-    }
-
-    /// One folder's children in `area` (the folder's own frame is drawn by the caller); folders
-    /// among them go on the queue for the next level.
-    private void Lay(DrawingContext dc, SpaceDir dir, Rect area, int depth, Queue<(SpaceDir, Rect, int)> next)
-    {
-        long total = Volatile.Read(ref dir.Size);
-        if (total <= 0 || area.Width < MinSide || area.Height < MinSide || blocks.Count > MaxBlocks) return;
+        if (Volatile.Read(ref dir.Size) <= 0) return;
         var items = new List<(SpaceNode? n, double size)>();
         foreach (var c in dir.Children())
         {
             long s = Volatile.Read(ref c.Size);
             if (s > 0) items.Add((c, s));
         }
-        if (dir.Hidden > 0 && dir.RestSize > 0) items.Add((null, dir.RestSize)); // the folded small files
+        if (dir.Hidden > 0 && dir.RestSize > 0) items.Add((null, dir.RestSize));
         items.Sort((a, b) => b.size.CompareTo(a.size));
         double sum = items.Sum(i => i.size);
         if (sum <= 0) return;
         double scale = area.Width * area.Height / sum;
         var rects = Squarify(items.Select(i => i.size * scale).ToList(), area);
-        for (int i = 0; i < rects.Count; i++)
+        for (int i = 0; i < rects.Count && blocks.Count < MaxBlocks; i++)
         {
-            var r = rects[i];
+            if (rects[i].IsEmpty) continue;
+            var r = Rect.Inflate(rects[i], -1, -1);
             if (r.Width < 1 || r.Height < 1) continue;
             var (n, _) = items[i];
             if (n is null)
             {
-                Block(dc, r, Theme.P.Card, null);
-                if (r.Width > 70 && r.Height > 18) Label(dc, Tr($"작은 파일 {dir.Hidden:#,0}개", $"{dir.Hidden:#,0} small files"), r, Theme.P.TextFaint, 10.5);
+                Block(dc, r, Theme.P.Pane);
+                if (WordsFit(r)) Label(dc, Tr($"작은 파일 {dir.Hidden:#,0}개", $"{dir.Hidden:#,0} small files"), r, Theme.P.TextDim);
                 continue;
             }
-            blocks.Add((r, n, depth));
+            blocks.Add((r, n));
             if (n is SpaceDir d)
             {
-                var fill = depth % 2 == 0 ? Theme.P.Tile : Theme.P.Card;
-                Block(dc, r, fill, folderLine);
-                bool strip = r.Height > Strip + 10 && r.Width > 44;
-                if (strip) Label(dc, $"{n.Name}  {Size(Volatile.Read(ref n.Size))}", new Rect(r.X + 5, r.Y + 1, r.Width - 8, Strip - 2), Theme.P.TextDim, 11, Theme.Semi);
-                var inner = strip ? new Rect(r.X + Pad, r.Y + Strip, Math.Max(0, r.Width - Pad * 2), Math.Max(0, r.Height - Strip - Pad)) : Rect.Inflate(r, -Pad, -Pad);
-                if (!d.Done && d.ChildCount == 0 && inner.Width > 30 && inner.Height > 14) Label(dc, Tr("읽는 중…", "Scanning…"), inner, Theme.P.TextFaint, 10.5);
-                if (inner.Width > MinSide && inner.Height > MinSide) next.Enqueue((d, inner, depth + 1));
+                Block(dc, r, Theme.P.Pane, folder: true);
+                bool strip = WordsFit(r);
+                if (strip) Label(dc, $"{n.Name}  {Size(Volatile.Read(ref n.Size))}", r, Theme.P.TextDim, folder: true);
+                var inner = Rect.Inflate(r, -Pad, -Pad);
+                if (strip && !inner.IsEmpty)
+                {
+                    inner.Y += Strip;
+                    inner.Height = Math.Max(0, inner.Height - Strip);
+                }
+                if (!d.Done && d.ChildCount == 0 && WordsFit(inner)) Label(dc, Tr("읽는 중…", "Scanning…"), inner, Theme.P.TextDim);
+                if (inner.Width > MinSide && inner.Height > MinSide) next.Enqueue((d, inner));
             }
             else
             {
-                Block(dc, r, Kind(n.Name), null);
-                if (r.Width > 54 && r.Height > 16) Label(dc, n.Name, new Rect(r.X + 4, r.Y + 2, r.Width - 6, Math.Min(r.Height - 2, 16)), Palette.OffWhiteBrush, 10.5);
-                if (r.Width > 54 && r.Height > 32) Label(dc, Size(Volatile.Read(ref n.Size)), new Rect(r.X + 4, r.Y + 17, r.Width - 6, 14), SizeInk, 10);
+                if (n == Selected) selectedRect = r;
+                var kind = SpaceKind.Of(n.Name);
+                kinds.Add(kind);
+                FileBlock(dc, n, r, kind.Tint(.34));
             }
         }
     }
 
-    private static void Block(DrawingContext dc, Rect r, Brush fill, Pen? line)
+    private static bool WordsFit(Rect r) => r.Width >= 64 && r.Height >= Strip;
+
+    private static double Corner(Rect r, bool folder = false) =>
+        Math.Min(r.Width, r.Height) < 24 ? 0 : folder ? Radii.Row.TopLeft : 4;
+
+    private static void Block(DrawingContext dc, Rect r, Brush fill, bool folder = false)
     {
-        var inset = Rect.Inflate(r, -0.5, -0.5);
-        if (inset.Width <= 0 || inset.Height <= 0) return;
-        dc.DrawRectangle(fill, line, inset);
+        double radius = Corner(r, folder);
+        dc.DrawRoundedRectangle(fill, null, r, radius, radius);
     }
 
-    private void Label(DrawingContext dc, string text, Rect r, Brush color, double size, FontWeight? weight = null)
+    private void FileBlock(DrawingContext dc, SpaceNode n, Rect r, Brush fill)
     {
-        if (r.Width < 8 || r.Height < 8) return;
-        var ft = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, weight is { } w ? new Typeface(Theme.Sans, FontStyles.Normal, w, FontStretches.Normal) : face, size, color, pixels)
+        Block(dc, r, fill);
+        if (!WordsFit(r)) return;
+        Label(dc, n.Name, r, Theme.P.Text);
+        if (r.Height < 44) return;
+        r.Y += Line;
+        Label(dc, Size(Volatile.Read(ref n.Size)), r, Theme.P.TextDim);
+    }
+
+    private void Label(DrawingContext dc, string text, Rect r, Brush color, bool folder = false)
+    {
+        var ft = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, folder ? folderFace : face, TextSize.Aside, color, pixels)
         {
-            MaxTextWidth = r.Width,
+            MaxTextWidth = r.Width - Inset * 2,
             MaxLineCount = 1,
             Trimming = TextTrimming.CharacterEllipsis,
         };
-        dc.DrawText(ft, new Point(r.X, r.Y + Math.Max(0, (Math.Min(r.Height, 16) - ft.Height) / 2)));
+        dc.DrawText(ft, new Point(r.X + Inset, r.Y + (Strip - ft.Height) / 2));
     }
 
     /// Bruls' squarify: rows of blocks along the shorter side, a block joins the row while the
@@ -208,34 +220,6 @@ internal sealed class TreemapView : FrameworkElement
         return Math.Max(s2 * max / sum2, sum2 / (s2 * min));
     }
 
-    // ── colours: muted hues that sit with the rose-tinted neutrals ──────────────────────────────
-    private static Brush Tint(uint rgb)
-    {
-        var b = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-        b.Freeze();
-        return b;
-    }
-
-    private static readonly Brush Video = Tint(0xB4476A), Picture = Tint(0xB37A3E), Audio = Tint(0x7B5AA6), Archive = Tint(0x4F6E9E),
-        Code = Tint(0x3F8A82), Program = Tint(0x5E6676), Document = Tint(0x8C6A5A), Model = Tint(0x9A5C8E), Other = Tint(0x6F6468);
-
-    public static Brush Kind(string name)
-    {
-        string ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
-        return ext switch
-        {
-            ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" or ".wmv" or ".m4v" or ".ts" or ".prproj" => Video,
-            ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".psd" or ".tif" or ".tiff" or ".bmp" or ".exr" or ".hdr" or ".tga" or ".ai" or ".heic" => Picture,
-            ".mp3" or ".wav" or ".flac" or ".ogg" or ".m4a" or ".aac" => Audio,
-            ".zip" or ".7z" or ".rar" or ".tar" or ".gz" or ".unitypackage" or ".iso" or ".cab" or ".msi" => Archive,
-            ".cs" or ".js" or ".ts" or ".json" or ".py" or ".rs" or ".cpp" or ".h" or ".txt" or ".md" or ".xml" or ".log" or ".meta" or ".asset" or ".prefab" or ".unity" or ".mat" => Code,
-            ".exe" or ".dll" or ".sys" or ".pak" or ".bin" or ".dat" or ".db" => Program,
-            ".pdf" or ".docx" or ".xlsx" or ".pptx" or ".hwp" => Document,
-            ".fbx" or ".blend" or ".obj" or ".vrm" or ".glb" or ".gltf" or ".spp" or ".sbsar" => Model,
-            _ => Other,
-        };
-    }
-
     public static string Size(long b) => App.Engine.Size(b);
 
     // ── hover and clicks ────────────────────────────────────────────────────────────────────────
@@ -250,8 +234,18 @@ internal sealed class TreemapView : FrameworkElement
     private void DrawHover()
     {
         using var dc = outline.RenderOpen();
-        if (hover is null || hoverRect.IsEmpty) return;
-        dc.DrawRectangle(null, new Pen(Theme.P.Accent, 2), Rect.Inflate(hoverRect, -1, -1));
+        if (hover is { IsDir: false } && !hoverRect.IsEmpty)
+            FileBlock(dc, hover, hoverRect, SpaceKind.Of(hover.Name).Tint(.5));
+        else if (hover is SpaceDir && WordsFit(hoverRect))
+        {
+            var head = hoverRect;
+            head.Height = Strip;
+            Block(dc, head, Theme.P.PaneOver);
+            Label(dc, $"{hover.Name}  {Size(Volatile.Read(ref hover.Size))}", head, Theme.P.TextDim, folder: true);
+        }
+        if (selectedRect.Width <= 2 || selectedRect.Height <= 2) return;
+        double radius = Corner(selectedRect);
+        dc.DrawRoundedRectangle(null, new Pen(Theme.P.Accent, 2), Rect.Inflate(selectedRect, -1, -1), radius, radius);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -277,8 +271,8 @@ internal sealed class TreemapView : FrameworkElement
         if (n is null) return;
         // a click on a folder (or a file inside one) goes one level in, towards what was clicked
         var target = n as SpaceDir ?? n.Parent;
-        while (target is not null && target.Parent != root && target != root) target = target.Parent;
-        if (target is not null && target != root) Opened?.Invoke(target);
+        while (target is not null && target.Parent != Root && target != Root) target = target.Parent;
+        if (target is not null && target != Root) Opened?.Invoke(target);
         else if (!n.IsDir && e.ClickCount == 2) Search.Launch.Open(n.Path);
     }
 

@@ -4,7 +4,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -13,14 +15,13 @@ using Bloom.Addons;
 using Bloom.App;
 using Bloom.Core;
 using Bloom.Search;
+using Generation = Bloom.Addons.TaskbarState.Generation;
 
 namespace Bloom.Ui;
 
 /// 설정 > 애드온 > 작업표시줄 폴더: the taskbar as the mod sees it (a preview strip of the pins), the folders in a list beside
 /// the one being edited — its name, icon, apps (dragged into order, taken out, added from the Start menu) and 폴더 풀기 —
-/// a new folder, and the running folder. Bloom never changes the folders itself: each change is a command the mod
-/// carries out in explorer, and the state it writes back redraws this. Read only while the add-on doesn't run or the mod
-/// doesn't answer.
+/// a new folder, and the running folder. Each change goes to the bar that supplied the snapshot.
 internal sealed class TaskbarEditor : Border
 {
     /// What the editor was showing, kept across the page's rebuilds (each state.json change rebuilds it).
@@ -29,17 +30,106 @@ internal sealed class TaskbarEditor : Border
         public string? Selected; // a folder's name, Running, or null for the first folder
         public bool New;
         public string NewName = "";
-        public List<(string path, string name)> Picks = new();
-        public string? Confirm; // "dissolve" or "delete" while its question shows
+        public readonly List<(string path, string name)> Picks = new();
+        private (string path, Func<bool> current)? seed;
+        public (string Folder, bool Delete)? Confirm;
         public string IconTab = "auto";
         public bool DarkTone = true;
         public string? Error;
-        public bool Busy;
+        private int pending;
+        private string? creating;
+        private Generation? displayed;
+        public bool Busy => pending > 0;
+
+        /// The button and Enter ask the same question while the name is being typed.
+        public bool CanMake(string name) => Picks.Count != 0 && !string.IsNullOrWhiteSpace(name);
+
+        /// A visit to another folder leaves the whole draft in place. Back at New, Cancel returns to that folder.
+        public void Visit(string? folder)
+        {
+            if (folder is not null) Selected = folder;
+            New = folder is null;
+            Confirm = null;
+        }
+
+        public void EndDraft()
+        {
+            New = false;
+            NewName = "";
+            seed = null;
+            Picks.Clear();
+        }
+
+        /// Making a folder from an app starts a different draft, not a visit to the one being sent.
+        public bool StartWith(string? file, string name, Func<bool>? current = null)
+        {
+            if (string.IsNullOrWhiteSpace(file) || current?.Invoke() == false) return false;
+            if (creating is not null) NewName = "";
+            creating = null;
+            Picks.Clear();
+            Picks.Add((file, name));
+            seed = current is null ? null : (file, current);
+            return true;
+        }
+
+        // The initial app can close or become another pin while the user types the name.
+        public bool SelectionCurrent() => seed is not { } s || !Picks.Any(p => p.path == s.path) || s.current();
+
+        /// A command on another folder may finish first. The draft stays disabled until all replies are in.
+        public void BeginCommand(string? create)
+        {
+            pending++;
+            if (create is not null) creating = create;
+        }
+
+        public void EndCommand(string? create, bool ok)
+        {
+            pending--;
+            if (create is null || creating != create) return;
+            creating = null;
+            if (!ok) return;
+            if (New) Selected = create;
+            EndDraft();
+        }
+
+        /// A new state can replace the open folder with the first one. Its question must not move with it.
+        public string? Follow(TaskbarState? state)
+        {
+            if (displayed != state?.Source) Confirm = null;
+            displayed = state?.Source;
+            string? folder = New ? null : Selected == Running ? Running
+                : Selected is { } name && state?.Items.ContainsKey(name) == true ? name : state?.FolderNames.FirstOrDefault();
+            if (Confirm is { } question && question.Folder != folder) Confirm = null;
+            return folder;
+        }
+
+        // Consecutive edits by this editor form one history. Undo itself publishes a new
+        // revision, so the next step can use it only if no other editor intervened.
+        private sealed class History(Generation current)
+        {
+            public Generation Current = current;
+        }
+
+        private History? history;
+
+        internal Func<Task<CommandResult>> Undo(Generation before, Generation after, Func<Generation, Task<CommandResult>> send)
+        {
+            if (history?.Current != before) history = new(after);
+            var chain = history;
+            chain.Current = after;
+            return async () =>
+            {
+                var result = await send(chain.Current);
+                if (result.Published is { } published) chain.Current = published;
+                return result;
+            };
+        }
     }
 
     public const string Running = "\u0001running";
 
     private const string DragFormat = "Bloom.TaskbarApp";
+    private (List<string> Order, string File)? dragging;
 
     private static readonly char[] Glyphs =
     {
@@ -52,50 +142,92 @@ internal sealed class TaskbarEditor : Border
     private readonly AddonValues values;
     private readonly TaskbarState? state;
     private readonly Edit edit;
+    private readonly string? current;
     private readonly bool readOnly;
     private readonly Action rebuild;
 
-    public TaskbarEditor(Host host, Addon addon, AddonValues values, TaskbarState? state, Edit edit, string? readOnlyWhy, Action rebuild)
+    /// Explorer's running-folder settings work offline. A switch to or from the
+    /// standalone bar must finish before the card can change shared settings.
+    internal bool SettingsLocked { get; }
+
+    /// A command changed the folders: how to take that back, null when nothing does (작업표시줄 꾸미기's 되돌리기).
+    public Action<Func<Task<CommandResult>>?>? Changed { get; init; }
+
+    /// Runs a change of a setting (its key, the change) and draws this anew, in place of doing so here.
+    public Action<string, Action>? Changes { get; init; }
+
+    /// A snapshot must name the same receiver as both the selection and the running host.
+    public static string? ReadOnlyWhy(Addon addon, TaskbarState? state, AddonStatus status) =>
+        status is not { State: AddonState.Running, Note: not RunningNote.Native } || addon.Values is not { } v
+            ? Tr("작업표시줄 꾸미기가 작동하는 동안 폴더를 고칠 수 있습니다", "Folders can be edited while taskbar styling is active")
+        : state is null || !(state.Source is null ? TaskbarMode.WindowsHost(v.TaskbarRoute, status) : TaskbarMode.OwnHost(v.TaskbarRoute, status))
+            ? Tr("작업표시줄에서 아직 폴더 정보가 오지 않았습니다", "Folder data has not arrived from the taskbar yet")
+        : (state.Source is null ? addon.Commands.TimedOut : addon.Commands.OwnTimedOut)
+            ? Tr("작업표시줄이 5초 안에 답하지 않아 지금은 볼 수만 있습니다", "Taskbar did not respond within 5s. Currently view-only")
+        : state.Folders is { Enabled: false } || state.Source is not null && !v.Bool("folders.enabled")
+            ? Tr("작업표시줄 폴더가 아직 켜지지 않았습니다", "Taskbar folders are not enabled yet")
+        : null;
+
+    /// `alone`: only the folder being edited, without the strip and the list (작업표시줄 꾸미기's card, where the taskbar
+    /// itself is both).
+    public TaskbarEditor(Host host, Addon addon, AddonValues values, TaskbarState? state, Edit edit, AddonStatus status, Action rebuild, bool alone = false)
     {
         this.host = host;
         this.addon = addon;
         this.values = values;
         this.state = state;
         this.edit = edit;
+        current = edit.Follow(state);
         this.rebuild = rebuild;
-        readOnly = readOnlyWhy is not null;
+        var readOnlyWhy = ReadOnlyWhy(addon, state, status);
+        readOnly = readOnlyWhy is not null || state?.Source is not null &&
+            (edit.Busy || alone && !edit.New && edit.Selected is not null && edit.Selected != current);
+        SettingsLocked = readOnly && (state?.Source is not null || values.TaskbarRoute == TaskbarMode.Route.Own || status.Note == RunningNote.Own);
         Padding = new Thickness(14, 12, 14, 14);
         var root = new StackPanel();
         if (readOnlyWhy is not null) root.Children.Add(Note(readOnlyWhy, G.Lock, Theme.P.TextDim));
         if (edit.Busy) root.Children.Add(Note(Tr("작업표시줄에 보내는 중…", "Sending to taskbar…"), G.Sync, Theme.P.TextDim));
-        else if (edit.Error is { } error) root.Children.Add(Note(error, G.Warning, Theme.P.Danger));
+        else if (edit.Error is { } error) root.Children.Add(Note(error, G.Warning, Theme.P.Warn));
+        if (alone)
+        {
+            Padding = new Thickness(0);
+            root.Children.Add(Detail());
+            Child = root;
+            return;
+        }
         if (state is not null) root.Children.Add(Preview());
-        var grid = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.Children.Add(List());
+        const double ListWidth = 200, Gap = 16, DetailWidth = 440;
+        var grid = new FitGrid { Margin = new Thickness(0, 12, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ListWidth) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var list = List();
         var detail = Detail();
-        detail.Margin = new Thickness(16, 0, 0, 0);
-        Grid.SetColumn(detail, 1);
+        // Keep the name field, Apply and Change icon together at the window's least width.
+        grid.Fit = width =>
+        {
+            bool beside = width >= ListWidth + Gap + DetailWidth;
+            Grid.SetColumnSpan(list, beside ? 1 : 2);
+            Grid.SetRow(detail, beside ? 0 : 1);
+            Grid.SetColumn(detail, beside ? 1 : 0);
+            Grid.SetColumnSpan(detail, beside ? 1 : 2);
+            detail.Margin = beside ? new Thickness(Gap, 0, 0, 0) : new Thickness(0, Gap, 0, 0);
+        };
+        grid.Children.Add(list);
         grid.Children.Add(detail);
         root.Children.Add(grid);
         Child = root;
     }
 
-    private string[] Folders => state?.FolderNames.ToArray() ?? Array.Empty<string>();
-
-    /// The folder (or Running) shown on the right; null for the empty state.
-    private string? Current => edit.Selected == Running ? Running
-        : edit.Selected is { } s && Folders.Contains(s) ? s : Folders.FirstOrDefault();
-
     private static FrameworkElement Note(string text, char glyph, Brush brush)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        var sp = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         var g = Theme.Glyph(glyph, 12, brush);
         g.VerticalAlignment = VerticalAlignment.Center;
         g.Margin = new Thickness(0, 0, 8, 0);
         sp.Children.Add(g);
-        var t = Theme.T(Hangul.KeepAll(text), 12.5, brush, Theme.Regular, false);
+        var t = Theme.T(Hangul.KeepAll(text), Row.HomeRest, brush, Theme.Regular, false);
         t.TextWrapping = TextWrapping.Wrap;
         sp.Children.Add(t);
         return sp;
@@ -110,7 +242,7 @@ internal sealed class TaskbarEditor : Border
         // the add-on's clock tile in this theme's look: silver on a dark taskbar
         if (name == Running) return new Image { Source = FolderIconSet.Clock(Theme.P.Dark), Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
         var f = name is null ? null : state?.Items.GetValueOrDefault(name);
-        if (f?.Icon is { Kind: "file", Path: { Length: > 0 } p }) return Icons.Build(IconSpec.Shell(p), size);
+        if (f?.Icon is { Kind: "file" or "themed", Path: { Length: > 0 } p }) return Icons.Build(IconSpec.Shell(p), size);
         // 앱 모음: the first four apps together on one tile, as the mod draws it
         var grid = new UniformGrid { Rows = 2, Columns = 2, Margin = new Thickness(size * 0.12) };
         foreach (var a in (f?.Apps ?? new()).Take(4))
@@ -119,93 +251,76 @@ internal sealed class TaskbarEditor : Border
             i.HorizontalAlignment = HorizontalAlignment.Center;
             grid.Children.Add(i);
         }
-        return new SmoothBorder { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.27), Background = Theme.P.Tile, Child = grid, VerticalAlignment = VerticalAlignment.Center };
+        return new SmoothBorder { Width = size, Height = size, CornerRadius = Radii.App(size), Background = Theme.P.Tile, Child = grid, VerticalAlignment = VerticalAlignment.Center };
+    }
+
+    /// The strip and the list point to the same open folder. Only the list adds a Tab stop for it.
+    private static SmoothBorder Choice(SettingsNav nav, FrameworkElement face, string name, bool on, Action? pick, bool preview = false)
+    {
+        SmoothBorder item = pick is null ? new SmoothBorder() : new InvokeBorder(pick);
+        item.Child = face;
+        item.Height = Row.HomeHeight;
+        item.CornerRadius = Radii.Row;
+        item.Background = Brushes.Transparent;
+        if (on) nav.Choose(item);
+        if (item is InvokeBorder button)
+        {
+            AutomationProperties.SetName(button, name);
+            if (on) AutomationProperties.SetItemStatus(button, Tr("선택됨", "Selected"));
+            button.TakePointer(plane: !on);
+            if (!preview) button.TakeKeyboard();
+        }
+        return item;
     }
 
     /// The pinned strip as the taskbar shows it; a folder in it is picked with a click.
     private FrameworkElement Preview()
     {
-        var pill = new StackPanel { Orientation = Orientation.Horizontal };
-        // the Start button as Bloom's flower (시작 버튼 › Bloom 버튼), first as on the taskbar; the gap under it
-        // stands for a pin's mark so the row lines up
+        const int Icon = 26, Slot = 42;
+        var pill = new WrapPanel();
+        var nav = new SettingsNav { Children = { pill } };
         if (values.Text("start.mode") == "bloom")
-        {
-            var start = new StackPanel { Margin = new Thickness(5, 0, 5, 0), ToolTip = "Bloom" };
-            start.Children.Add(Launcher.MarkImage(26));
-            start.Children.Add(new FrameworkElement { Height = 7 });
-            pill.Children.Add(start);
-        }
+            pill.Children.Add(new Border { Width = Slot, Height = Row.HomeHeight, Child = Launcher.MarkImage(Icon), ToolTip = "Bloom" });
         foreach (var pin in state!.Pinned)
         {
             string? folder = pin.Kind switch { "folder" => pin.Name, "running" => Running, _ => null };
             if (pin.Kind == "running" && !values.Bool("folders.autoRunning")) continue;
-            var icon = folder is null ? AppIcon(pin.Path is { Length: > 0 } ? pin.Path : pin.AppId is { Length: > 0 } id ? @"shell:AppsFolder\" + id : null, 26) : FolderIcon(folder, 26);
-            bool on = folder is not null && folder == Current && !edit.New;
-            var mark = new SmoothBorder { Height = on ? 2 : 3, Width = on ? 18 : 6, CornerRadius = new CornerRadius(1.5), Background = on ? Theme.P.Accent : Theme.P.TextFaint, Margin = new Thickness(0, 4, 0, on ? 1 : 0), HorizontalAlignment = HorizontalAlignment.Center, Opacity = folder is null && pin.Kind != "app" ? 0 : on ? 1 : 0.6 };
-            var item = new StackPanel { Margin = new Thickness(5, 0, 5, 0), ToolTip = folder == Running ? RunningName : pin.Name };
-            item.Children.Add(icon);
-            item.Children.Add(mark);
-            if (folder is not null)
-            {
-                item.Cursor = Cursors.Hand;
-                string pick = folder;
-                item.MouseLeftButtonUp += (_, e) =>
-                {
-                    Select(pick);
-                    e.Handled = true;
-                };
-            }
+            var icon = folder is null ? AppIcon(pin.Path is { Length: > 0 } ? pin.Path : pin.AppId is { Length: > 0 } id ? @"shell:AppsFolder\" + id : null, Icon) : FolderIcon(folder, Icon);
+            icon.HorizontalAlignment = HorizontalAlignment.Center;
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            string name = folder == Running ? RunningName : pin.Name ?? "";
+            var item = Choice(nav, icon, name, folder is not null && folder == current, folder is null ? null : () => Select(folder), preview: true);
+            item.Width = Slot;
+            item.ToolTip = name;
             pill.Children.Add(item);
         }
-        var clock = Theme.T(ClockText(values.Text("tray.clockFormat") == "h12"), 12, Theme.P.TextDim, Theme.Medium);
-        clock.VerticalAlignment = VerticalAlignment.Center;
-        clock.Margin = new Thickness(14, 0, 4, 4);
+        var clock = Theme.Label(ClockText(values.Text("tray.clockFormat") == "h12"), TextSize.Small, Theme.P.TextDim);
+        clock.Height = Row.HomeHeight;
+        clock.Margin = new Thickness(10, 0, 6, 0);
         pill.Children.Add(clock);
-        // the taskbar as it looks on a desktop: a see-through pill over a made-up wallpaper
-        bool dark = Theme.P.Dark;
         var bar = new SmoothBorder
         {
-            Background = new SolidColorBrush(dark ? Color.FromArgb(0x8C, 0x1C, 0x1C, 0x20) : Color.FromArgb(0x9E, 0xFA, 0xFA, 0xFC)),
-            BorderBrush = new SolidColorBrush(dark ? Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF)),
+            Background = Theme.P.PaneBody,
+            BorderBrush = Theme.P.PaneLine,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(100), // a pill
-            Padding = new Thickness(14, 9, 14, 3),
+            CornerRadius = Radii.Raised,
+            Padding = new Thickness(8, 5, 8, 5),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Child = pill,
+            Child = nav,
         };
-        var desk = new StackPanel();
-        desk.Children.Add(bar);
-        var hint = Theme.T(Tr("폴더를 누르면 아래에서 고칩니다", "Click a folder to edit it below"), 11.5, Theme.P.TextDim, Theme.Regular);
+        var hint = Faint(Tr("폴더를 누르면 아래에서 고칩니다", "Click a folder to edit it below"));
+        hint.TextAlignment = TextAlignment.Center;
         hint.HorizontalAlignment = HorizontalAlignment.Center;
         hint.Margin = new Thickness(0, 10, 0, 0);
-        desk.Children.Add(hint);
-        return new SmoothBorder { Background = Wallpaper(dark), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 20, 12, 12), Child = desk };
+        var desk = new SmoothBorder { Background = Theme.P.ScreenDesk, CornerRadius = Radii.Raised, Padding = new Thickness(12, 18, 12, 18), Child = bar };
+        return new StackPanel { Children = { desk, hint } };
     }
 
-    /// A soft made-up wallpaper for the preview: two blurred glows (rose top left, blue bottom right) on a slanted wash.
-    private static Brush Wallpaper(bool dark)
-    {
-        static Color C(uint rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-        static Brush Glow(Color c, Point at, double rx, double ry, double reach) => new RadialGradientBrush
-        {
-            Center = at,
-            GradientOrigin = at,
-            RadiusX = rx,
-            RadiusY = ry,
-            GradientStops = { new GradientStop(c, 0), new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), reach) },
-        };
-        var box = new RectangleGeometry(new Rect(0, 0, 1, 1));
-        var wash = new LinearGradientBrush(C(dark ? 0x1D1D24u : 0xECEEF3u), C(dark ? 0x131318u : 0xDDE1E8u), new Point(0.33, 0.03), new Point(0.67, 0.97));
-        var art = new DrawingGroup();
-        art.Children.Add(new GeometryDrawing(wash, null, box));
-        art.Children.Add(new GeometryDrawing(Glow(C(dark ? 0x3B3247u : 0xF2DBE4u), new Point(0.15, 0), 1.2, 1.4, 0.55), null, box));
-        art.Children.Add(new GeometryDrawing(Glow(C(dark ? 0x23384Au : 0xD5E5F2u), new Point(0.9, 1), 0.9, 1.2, 0.6), null, box));
-        var brush = new DrawingBrush(art) { Stretch = Stretch.Fill };
-        brush.Freeze();
-        return brush;
-    }
+    /// The running folder's name. The schema's default is Korean: it stands for the word in the language shown, as on the
+    /// taskbar.
+    private string RunningName => values.Text("folders.runningName") is { Length: > 0 } n && n != values.Default("folders.runningName") ? n : DefaultRunningName;
 
-    private string RunningName => values.Text("folders.runningName") is { Length: > 0 } n ? n : Tr("실행 중", "Running");
+    private static string DefaultRunningName => Tr("실행 중", "Running");
 
     /// The time as the taskbar writes it (the add-on's ClockText): this PC's short time pattern, in 12 hours with its
     /// AM/PM mark when tray.clockFormat says so, else in 24 hours without one.
@@ -225,69 +340,53 @@ internal sealed class TaskbarEditor : Border
         return DateTime.Now.ToString(format, culture);
     }
 
-    private FrameworkElement ListRow(FrameworkElement icon, string name, string end, bool on, Action? click)
+    private static FrameworkElement ListRow(SettingsNav nav, FrameworkElement icon, string name, string end, bool on, Action? click)
     {
-        var g = new Grid { Height = 40 };
+        var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         icon.Margin = new Thickness(0, 0, 10, 0);
         g.Children.Add(icon);
-        var t = Theme.Label(name, 13, Theme.P.Text, Theme.Medium, true);
+        var t = Theme.Label(name, Row.LinedSize, Theme.P.Text, ellipsis: true);
         Grid.SetColumn(t, 1);
         g.Children.Add(t);
-        var c = Theme.Label(end, 12, Theme.P.TextFaint, Theme.Regular);
+        var c = Theme.Label(end, Row.HomeRest, Theme.P.TextFaint);
+        c.Margin = new Thickness(8, 0, 0, 0);
         Grid.SetColumn(c, 2);
         g.Children.Add(c);
-        // the folder open on the right: a gray fill, as the settings' own list marks its page
-        var b = new SmoothBorder { CornerRadius = Radii.Row(8), Padding = new Thickness(8, 0, 10, 0), Margin = new Thickness(0, 1, 0, 1), Background = on ? Theme.P.Selected : Brushes.Transparent, Child = g };
-        if (click is not null)
-        {
-            b.Cursor = Cursors.Hand;
-            if (!on)
-            {
-                b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-                b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-            }
-            b.MouseLeftButtonUp += (_, e) =>
-            {
-                click();
-                e.Handled = true;
-            };
-        }
+        var b = Choice(nav, g, name, on, click);
+        b.Padding = new Thickness(12, 0, 10, 0);
+        b.Margin = new Thickness(0, 1, 0, 1);
+        if (!on) AutomationProperties.SetItemStatus(b, end);
+        b.ToolTip = name;
         return b;
     }
 
     private FrameworkElement List()
     {
         var sp = new StackPanel();
-        string? current = edit.New ? null : Current;
-        foreach (string f in Folders)
-            sp.Children.Add(ListRow(FolderIcon(f, 24), f, (state!.Items[f].Apps.Count).ToString(System.Globalization.CultureInfo.CurrentCulture), f == current, () => Select(f)));
-        sp.Children.Add(ListRow(Icons.Tile(G.Add, false, 24), Tr("새 폴더", "New folder"), "", edit.New, readOnly ? null : StartNew));
-        sp.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Line, Margin = new Thickness(8, 6, 8, 6) });
-        var label = Theme.T(Tr("자동 폴더", "Auto folder"), 11.5, Theme.P.TextFaint, Theme.Semi);
-        label.Margin = new Thickness(8, 0, 0, 4);
+        var nav = new SettingsNav { Children = { sp } };
+        foreach (string f in state?.FolderNames ?? [])
+            sp.Children.Add(ListRow(nav, FolderIcon(f, 24), f, state!.Items[f].Apps.Count.ToString(CultureInfo.CurrentCulture), f == current, () => Select(f)));
+        sp.Children.Add(ListRow(nav, Icons.Tile(G.Add, false, 24), Tr("새 폴더", "New folder"), "", edit.New, readOnly ? null : StartNew));
+        var label = Theme.T(Tr("자동 폴더", "Auto folder"), Row.HomeRest, Theme.P.TextFaint);
+        label.Margin = new Thickness(12, 12, 0, 4);
         sp.Children.Add(label);
         bool on = values.Bool("folders.autoRunning");
-        sp.Children.Add(ListRow(FolderIcon(Running, 24), RunningName, on ? (state?.Running?.Apps.Count ?? 0).ToString(System.Globalization.CultureInfo.CurrentCulture) : Tr("꺼짐", "Off"), current == Running, () => Select(Running)));
-        return sp;
+        sp.Children.Add(ListRow(nav, FolderIcon(Running, 24), RunningName, on ? (state?.Running?.Apps.Count ?? 0).ToString(CultureInfo.CurrentCulture) : Tr("꺼짐", "Off"), current == Running, () => Select(Running)));
+        return nav;
     }
 
     private void Select(string folder)
     {
-        edit.Selected = folder;
-        edit.New = false;
-        edit.Confirm = null;
-        edit.Picks.Clear();
+        edit.Visit(folder);
         rebuild();
     }
 
     private void StartNew()
     {
-        edit.New = true;
-        edit.Confirm = null;
-        edit.Picks.Clear();
+        edit.Visit(null);
         rebuild();
     }
 
@@ -295,18 +394,23 @@ internal sealed class TaskbarEditor : Border
     private FrameworkElement Detail()
     {
         if (edit.New) return NewFolder();
-        string? current = Current;
-        if (current == Running) return RunningDetail();
+        if (current == Running)
+        {
+            var running = RunningDetail();
+            running.IsEnabled = !SettingsLocked;
+            return running;
+        }
         if (current is null) return state is null ? Faint(Tr("작업표시줄 꾸미기가 작동하면 고정한 폴더가 여기에 보입니다", "Pinned folders appear here when taskbar styling is active")) : Empty();
         var d = FolderDetail(current);
         d.IsEnabled = !readOnly;
         return d;
     }
 
-    private static TextBlock Faint(string text, double size = 12)
+    private static TextBlock Faint(string text)
     {
-        var t = Theme.T(Hangul.KeepAll(text), size, Theme.P.TextFaint, Theme.Regular, false);
+        var t = Theme.T(Hangul.KeepAll(text), Row.HomeRest, Theme.P.TextFaint, Theme.Regular, false);
         t.TextWrapping = TextWrapping.Wrap;
+        t.LineHeight = 18;
         return t;
     }
 
@@ -336,8 +440,9 @@ internal sealed class TaskbarEditor : Border
         var g = new Grid { Margin = new Thickness(0, 16, 0, 8) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.Children.Add(Theme.T(left, 12.5, Theme.P.TextDim, Theme.Semi));
+        g.Children.Add(Theme.T(left, TextSize.Row, Theme.P.Text, Theme.Semi));
         var r = Faint(right);
+        r.Margin = new Thickness(8, 0, 0, 0);
         Grid.SetColumn(r, 1);
         g.Children.Add(r);
         return g;
@@ -350,23 +455,29 @@ internal sealed class TaskbarEditor : Border
         var icon = AppIcon(iconPath, 40);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         sp.Children.Add(icon);
-        var n = Theme.T(name, 11.5, Theme.P.Text, Theme.Regular);
+        var n = Theme.T(name, TextSize.Small, Theme.P.Text);
         n.TextTrimming = TextTrimming.CharacterEllipsis;
         n.TextAlignment = TextAlignment.Center;
         n.Margin = new Thickness(2, 6, 2, 0);
         sp.Children.Add(n);
         var cell = new Grid { ToolTip = name };
-        cell.Children.Add(new SmoothBorder { CornerRadius = Radii.Row(10), Padding = new Thickness(0, 8, 0, 6), Background = picked ? Theme.P.AccentSoft : Brushes.Transparent, Child = sp });
+        cell.Children.Add(new SmoothBorder { CornerRadius = Radii.Row, Padding = new Thickness(0, 8, 0, 6), Background = !picked ? Brushes.Transparent : Theme.P.AccentSoft, Child = sp });
+        if (picked)
+        {
+            var tick = Theme.Glyph(G.Check, 12, Theme.P.Text);
+            tick.HorizontalAlignment = HorizontalAlignment.Right;
+            tick.VerticalAlignment = VerticalAlignment.Top;
+            tick.Margin = new Thickness(0, 6, 6, 0);
+            cell.Children.Add(tick);
+        }
         if (takeOut is not null)
         {
-            var x = new SmoothBorder { Width = 20, Height = 20, CornerRadius = Radii.Control(6, 20), Background = Theme.P.Btn, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0), ToolTip = Tr("빼기", "Remove"), Child = Theme.Glyph(G.Close, 9, Theme.P.TextDim) };
+            var x = new InvokeBorder(takeOut) { Width = 24, Height = 24, CornerRadius = Radii.Control(24), Background = Theme.P.Btn, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0), ToolTip = Tr("빼기", "Remove"), Child = Theme.Glyph(G.Close, 9, Theme.P.TextDim) };
             ((FrameworkElement)x.Child).HorizontalAlignment = HorizontalAlignment.Center;
             ((FrameworkElement)x.Child).VerticalAlignment = VerticalAlignment.Center;
-            x.MouseLeftButtonUp += (_, e) =>
-            {
-                takeOut();
-                e.Handled = true;
-            };
+            AutomationProperties.SetName(x, $"{name}, {x.ToolTip}"); // which app, for each of them has one
+            x.TakeKeyboard();
+            x.TakePointer();
             cell.Children.Add(x);
         }
         return cell;
@@ -375,34 +486,48 @@ internal sealed class TaskbarEditor : Border
     private static FrameworkElement AddTile(string label, Action<FrameworkElement> open)
     {
         var sp = new StackPanel { Width = 78, Margin = new Thickness(0, 0, 6, 8) };
-        var plus = new SmoothBorder { Width = 40, Height = 40, CornerRadius = Radii.Control(10, 40), BorderBrush = Theme.P.EdgeStrong, BorderThickness = new Thickness(1), Child = Theme.Glyph(G.Add, 14, Theme.P.TextDim), HorizontalAlignment = HorizontalAlignment.Center };
+        var plus = new SmoothBorder { Width = 40, Height = 40, CornerRadius = Radii.Control(40), BorderBrush = Theme.P.EdgeStrong, BorderThickness = new Thickness(1), Child = Theme.Glyph(G.Add, 14, Theme.P.TextDim), HorizontalAlignment = HorizontalAlignment.Center };
         ((FrameworkElement)plus.Child).HorizontalAlignment = HorizontalAlignment.Center;
         ((FrameworkElement)plus.Child).VerticalAlignment = VerticalAlignment.Center;
         sp.Children.Add(plus);
-        var n = Theme.T(label, 11.5, Theme.P.TextDim, Theme.Regular);
+        var n = Theme.T(label, TextSize.Small, Theme.P.TextDim);
         n.TextAlignment = TextAlignment.Center;
         n.Margin = new Thickness(0, 6, 0, 0);
         sp.Children.Add(n);
-        var b = new SmoothBorder { CornerRadius = Radii.Row(10), Padding = new Thickness(0, 8, 0, 6), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = sp };
-        b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
-        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            open(b);
-            e.Handled = true;
-        };
+        InvokeBorder? tile = null;
+        var b = tile = new InvokeBorder(() => open(tile!)) { CornerRadius = Radii.Row, Padding = new Thickness(0, 8, 0, 6), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = sp };
+        AutomationProperties.SetName(b, label);
+        b.TakeKeyboard();
+        b.TakePointer(plane: true);
         return b;
+    }
+
+    /// Applying a name is local to its field, not the main step of the window.
+    private static TextField FolderName(string value, Action<string> apply)
+    {
+        var field = new TextField(value, Tr("폴더 이름", "Folder name"), 140, button: false);
+        field.Applied += apply;
+        field.Children.Add(Button(Tr("적용", "Apply"), false, () => apply(field.Text)));
+        return field;
     }
 
     private FrameworkElement FolderDetail(string folder)
     {
         var f = state!.Items[folder];
         var sp = new StackPanel();
-        var name = new TextField(folder, Tr("폴더 이름", "Folder name"), 140);
-        name.Applied += v =>
+        if (state.Source is not null && f.ReadOnly)
         {
-            if (v.Length > 0 && v != folder) Send(TaskbarCommands.Rename(folder, v), Tr("이름 바꾸기", "Rename"), v);
-        };
+            sp.Children.Add(Head(FolderIcon(folder, 48), Theme.Label(folder, Row.LinedSize, Theme.P.Text, ellipsis: true),
+                Note(Tr("보기 전용", "Read-only"), G.Lock, Theme.P.TextDim)));
+            var contents = new WrapPanel();
+            foreach (var app in f.Apps) contents.Children.Add(AppTile(app.IconPath, app.Name, null));
+            sp.Children.Add(contents);
+            return sp;
+        }
+        var name = FolderName(folder, v =>
+        {
+            if (v.Length > 0 && v != folder) Send(TaskbarCommands.Rename(folder, v), Tr("이름 바꾸기", "Rename"), v, TaskbarCommands.Rename(v, folder), folder);
+        });
         // the button's own click marks the press handled, so the popup opens from it (a second handler never hears it)
         SmoothBorder? iconButton = null;
         iconButton = ToolUi.TextButton(Tr("아이콘 바꾸기", "Change icon"), () => IconPopup(folder, iconButton!));
@@ -419,88 +544,128 @@ internal sealed class TaskbarEditor : Border
         }
         apps.Children.Add(AddTile(Tr("앱 추가", "Add app"), at => AppPopup(at, folder, path => Send(TaskbarCommands.Add(folder, path), Tr("앱 추가", "Add app"), folder))));
         sp.Children.Add(apps);
-        sp.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Line, Margin = new Thickness(0, 6, 0, 10) });
-        var foot = new WrapPanel();
-        if (edit.Confirm is { } act)
+        if (edit.Confirm is { } pending)
         {
-            bool delete = act == "delete";
-            string question = delete
+            bool delete = pending.Delete;
+            string question = delete && state.Source is not null
+                ? Tr($"\"{folder}\" 폴더를 작업표시줄에서 뺄까요? 안의 앱 고정도 함께 해제되지만, 원래 앱과 파일은 지워지지 않습니다.", $"Remove \"{folder}\" from the taskbar? Any apps inside will be unpinned too. Your apps and files won't be deleted.")
+                : delete
                 ? f.Apps.Count > 0
                     ? Tr($"‘{folder}’ 폴더를 지웁니다. 안의 앱 {f.Apps.Count}개도 작업표시줄에서 빠지고, 폴더는 휴지통으로 갑니다.", $"Delete folder ‘{folder}’? Its {f.Apps.Count} apps will also be unpinned from the taskbar, and the folder will be moved to the Recycle Bin.")
                     : Tr($"‘{folder}’ 폴더를 지웁니다. 폴더는 휴지통으로 갑니다.", $"Delete folder ‘{folder}’? The folder will be moved to the Recycle Bin.")
                 : Tr($"‘{folder}’ 폴더를 풉니다. 안의 앱 {f.Apps.Count}개는 작업표시줄로 돌아갑니다.", $"Ungroup folder ‘{folder}’? Its {f.Apps.Count} apps will be returned to the taskbar.");
-            var q = Theme.T(question, 12.5, Theme.P.Text, Theme.Medium);
-            q.VerticalAlignment = VerticalAlignment.Center;
-            q.Margin = new Thickness(0, 0, 8, 0);
-            foot.Children.Add(q);
-            foot.Children.Add(ActionButton.Make(Tr("취소", "Cancel"), false, () =>
+            var q = Theme.T(Hangul.KeepAll(question), Row.HomeRest, Theme.P.Text, ellipsis: false);
+            q.TextWrapping = TextWrapping.Wrap;
+            q.LineHeight = 18;
+            q.Margin = new Thickness(0, 10, 0, 12);
+            sp.Children.Add(q);
+            var cancel = Button(Tr("취소", "Cancel"), delete, () =>
             {
                 edit.Confirm = null;
                 rebuild();
-            }));
-            foot.Children.Add(ActionButton.Make(delete ? Tr("지우기", "Clear") : Tr("풀기", "Ungroup"), true, () =>
+            });
+            var confirm = (InvokeBorder)ActionButton.Make(delete ? Tr("폴더 지우기", "Delete folder") : Tr("풀기", "Ungroup"), delete ? ButtonTone.Plain : ButtonTone.Accent, () =>
             {
                 edit.Confirm = null;
                 edit.Selected = null;
                 if (delete) Send(TaskbarCommands.Delete(folder), Tr("폴더 지우기", "Delete folder"), null);
                 else Send(TaskbarCommands.Dissolve(folder), Tr("폴더 풀기", "Ungroup folder"), null);
-            }));
+            });
+            confirm.TakeKeyboard();
+            AutomationProperties.SetHelpText(confirm, question);
+            sp.Children.Add(ActionButton.Line(cancel, confirm));
         }
         else
         {
-            void Ask(string label, string act)
+            var foot = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+            void Ask(string label, bool delete)
             {
                 var b = ToolUi.TextButton(label, () =>
                 {
-                    edit.Confirm = act;
+                    edit.Confirm = (folder, delete);
                     rebuild();
                 });
-                b.Margin = new Thickness(0, 0, 10, 0);
+                b.Margin = new Thickness(0, 0, ActionButton.Gap, 0);
                 foot.Children.Add(b);
             }
-            if (f.Apps.Count > 0) Ask(Tr("폴더 풀기", "Ungroup folder"), "dissolve");
-            Ask(Tr("폴더 지우기", "Delete folder"), "delete");
-            var hint = Faint(f.Apps.Count > 0
-                ? Tr("풀면 앱이 작업표시줄로 돌아가고, 지우면 앱도 빠집니다. 폴더는 휴지통으로 갑니다", "Ungrouping returns apps to the taskbar; deleting removes the apps as well. The folder moves to the Recycle Bin")
+            if (f.Apps.Count > 0) Ask(Tr("폴더 풀기", "Ungroup folder"), delete: false);
+            Ask(Tr("폴더 지우기", "Delete folder"), delete: true);
+            var hint = Faint(state.Source is not null
+                ? Tr("풀면 앱이 작업표시줄로 돌아가고, 폴더를 지우면 안의 앱도 함께 빠집니다. 어느 쪽도 원본은 지우지 않습니다.", "Ungroup moves apps back to the taskbar, while removing the folder unpins them too. Neither deletes your apps or files.")
+                : f.Apps.Count > 0
+                ? Tr("풀면 앱이 작업표시줄로 돌아가고, 지우면 앱도 빠집니다. 폴더는 휴지통으로 갑니다", "Ungrouping returns apps to the taskbar, and deleting removes them as well. The folder moves to the Recycle Bin")
                 : Tr("빈 폴더는 지우면 작업표시줄에서 빠지고 휴지통으로 갑니다", "Deleting an empty folder removes it from the taskbar and moves it to the Recycle Bin"));
-            hint.VerticalAlignment = VerticalAlignment.Center;
-            foot.Children.Add(hint);
+            hint.Margin = new Thickness(0, 8, 0, 0);
+            sp.Children.Add(foot);
+            sp.Children.Add(hint);
         }
-        sp.Children.Add(foot);
         return sp;
     }
 
-    /// Drag an app onto another to put it before that one: the folder's new order goes to the mod.
+    // Only this list can reorder itself. A drag from another program, or from an old view of the
+    // folder replaced during the drag, must not send a name to the taskbar.
+    internal static string? DraggedFile((List<string> Order, string File)? source, List<string> order, string target, DragDropEffects allowed) =>
+        source is { } d && d.Order == order && d.File != target && (allowed & DragDropEffects.Move) != 0 ? d.File : null;
+
+    /// Drag an app onto another to put it before that one, or move it one place with Ctrl+Left/Right on its button.
     private void Draggable(FrameworkElement tile, string folder, string file, List<string> order)
     {
-        Point from = default;
+        if (tile is Grid cell && cell.Children[^1] is InvokeBorder button)
+        {
+            AutomationProperties.SetAcceleratorKey(button, "Ctrl+Left, Ctrl+Right");
+            button.Tag = (Func<Key, bool>)(key =>
+            {
+                if (Keyboard.Modifiers != ModifierKeys.Control || key is not (Key.Left or Key.Right)) return false;
+                int i = order.IndexOf(file), j = i + (key == Key.Left ? -1 : 1);
+                if (i < 0 || j < 0 || j >= order.Count) return true;
+                var next = new List<string>(order);
+                (next[i], next[j]) = (next[j], next[i]);
+                Send(TaskbarCommands.Order(folder, next), Tr("순서 바꾸기", "Reorder"), folder, TaskbarCommands.Order(folder, order), folder);
+                return true;
+            });
+        }
+        Point? from = null;
         tile.PreviewMouseLeftButtonDown += (_, e) => from = e.GetPosition(tile);
+        tile.PreviewMouseLeftButtonUp += (_, _) => from = null;
         tile.MouseMove += (_, e) =>
         {
-            if (e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(tile) - from).Length < 6) return;
-            DragDrop.DoDragDrop(tile, new DataObject(DragFormat, file), DragDropEffects.Move);
+            if (from is not { } start || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(tile) - start).Length < 6) return;
+            from = null;
+            dragging = (order, file);
+            try
+            {
+                DragDrop.DoDragDrop(tile, new DataObject(DragFormat, file), DragDropEffects.Move);
+            }
+            finally
+            {
+                dragging = null;
+            }
         };
         tile.AllowDrop = true;
+        tile.DragOver += (_, e) =>
+        {
+            e.Effects = DraggedFile(dragging, order, file, e.AllowedEffects) is not null ? DragDropEffects.Move : DragDropEffects.None;
+            e.Handled = true;
+        };
         tile.Drop += (_, e) =>
         {
-            if (e.Data.GetData(DragFormat) is not string moved || moved == file) return;
-            var next = order.Where(n => n != moved).ToList();
-            next.Insert(Math.Max(0, next.IndexOf(file)), moved);
-            Send(TaskbarCommands.Order(folder, next), Tr("순서 바꾸기", "Reorder"), folder);
             e.Handled = true;
+            e.Effects = DragDropEffects.None;
+            if (DraggedFile(dragging, order, file, e.AllowedEffects) is not { } moved) return;
+            var next = new List<string>(order);
+            next.Remove(moved);
+            next.Insert(next.IndexOf(file), moved);
+            Send(TaskbarCommands.Order(folder, next), Tr("순서 바꾸기", "Reorder"), folder, TaskbarCommands.Order(folder, order), folder);
+            e.Effects = DragDropEffects.Move;
         };
     }
 
     private FrameworkElement NewFolder()
     {
         var sp = new StackPanel();
-        var name = new TextField(edit.NewName, Tr("폴더 이름", "Folder name"), 140);
+        var name = new TextField(edit.NewName, Tr("폴더 이름", "Folder name"), 140, button: false); // 만들기 takes the name
+        name.Applied += _ => Make();
         sp.Children.Add(Head(Icons.Tile(G.Add, false, 48), name, null));
-        void Again()
-        {
-            edit.NewName = name.Text; // the name typed so far outlives the redraw
-            rebuild();
-        }
         int n = edit.Picks.Count;
         sp.Children.Add(SubLine(Tr("넣을 앱을 고르세요", "Select apps to include"), n > 0 ? Tr($"{n}개 고름", $"{n} selected") : Tr("하나 이상", "Select at least one")));
         var apps = new WrapPanel();
@@ -510,21 +675,22 @@ internal sealed class TaskbarEditor : Border
         foreach (var (path, label) in pool)
         {
             bool on = edit.Picks.Any(p => p.path == path);
-            var tile = AppTile(path, label, null, on);
-            tile.Cursor = Cursors.Hand;
-            tile.MouseLeftButtonUp += (_, e) =>
+            var tile = new InvokeBorder(() =>
             {
                 if (on) edit.Picks.RemoveAll(p => p.path == path);
                 else edit.Picks.Add((path, label));
-                Again();
-                e.Handled = true;
-            };
+                rebuild();
+            })
+            { IsOn = () => on, CornerRadius = Radii.Row, Child = AppTile(path, label, null, on) };
+            AutomationProperties.SetName(tile, label);
+            tile.TakePointer();
+            tile.TakeKeyboard();
             apps.Children.Add(tile);
         }
         apps.Children.Add(AddTile(Tr("앱 추가", "Add app"), at => AppPopup(at, null, path =>
         {
             if (!edit.Picks.Any(p => p.path == path)) edit.Picks.Add((path, host.Apps.Apps.FirstOrDefault(a => a.Path == path)?.Name ?? Path.GetFileNameWithoutExtension(path)));
-            Again();
+            rebuild();
         })));
         sp.Children.Add(apps);
         var foot = new Grid { Margin = new Thickness(0, 8, 0, 0) };
@@ -533,30 +699,43 @@ internal sealed class TaskbarEditor : Border
         var hint = Faint(Tr("고정한 앱과 시작 메뉴의 앱을 넣을 수 있습니다", "You can add pinned apps and apps from the Start menu"));
         hint.VerticalAlignment = VerticalAlignment.Center;
         foot.Children.Add(hint);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        buttons.Children.Add(ActionButton.Make(Tr("취소", "Cancel"), false, () =>
+        var cancel = Button(Tr("취소", "Cancel"), false, () =>
         {
-            edit.New = false;
-            edit.NewName = "";
-            edit.Picks.Clear();
+            edit.EndDraft();
             rebuild();
-        }));
-        var make = ActionButton.Make(Tr("만들기", "Create"), true, () =>
-        {
-            if (name.Text.Length == 0 || edit.Picks.Count == 0) return;
-            var paths = edit.Picks.Select(p => p.path).ToList();
-            edit.New = false;
-            edit.NewName = "";
-            edit.Picks.Clear();
-            edit.Selected = name.Text;
-            Send(TaskbarCommands.Create(name.Text, paths), Tr("새 폴더", "New folder"), name.Text);
         });
-        make.Opacity = n > 0 ? 1 : 0.45;
-        buttons.Children.Add(make);
+        bool CanMake() => edit.CanMake(name.Text) && (state?.Source is null || edit.Picks.All(p =>
+            !p.path.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase) || state.PinnedApp(p.path)));
+        void Make()
+        {
+            if (edit.Busy || !CanMake()) return;
+            if (!edit.SelectionCurrent())
+            {
+                edit.Error = ErrorText(Tr("새 폴더", "New folder"), "conflict");
+                rebuild();
+                return;
+            }
+            string typed = name.Text;
+            Send(TaskbarCommands.Create(typed, edit.Picks.Select(p => p.path)), Tr("새 폴더", "New folder"), null, create: typed);
+        }
+        var make = Button(Tr("만들기", "Create"), true, Make);
+        void FollowName()
+        {
+            make.IsEnabled = CanMake();
+            make.Opacity = make.IsEnabled ? 1 : ButtonLook.Unusable;
+        }
+        name.Input.TextChanged += (_, _) =>
+        {
+            edit.NewName = name.Text; // the page is built again whenever the taskbar's apps change
+            FollowName();
+        };
+        FollowName();
+        var buttons = ActionButton.Line(cancel, make);
+        buttons.Margin = new Thickness(8, 0, 0, 0);
         Grid.SetColumn(buttons, 1);
         foot.Children.Add(buttons);
         sp.Children.Add(foot);
-        sp.IsEnabled = !readOnly;
+        sp.IsEnabled = !readOnly && !edit.Busy;
         return sp;
     }
 
@@ -565,21 +744,14 @@ internal sealed class TaskbarEditor : Border
     {
         var sp = new StackPanel();
         bool on = values.Bool("folders.autoRunning");
-        var name = new TextField(RunningName, Tr("폴더 이름", "Folder name"), 140);
-        name.Applied += v =>
+        var name = FolderName(RunningName, v =>
         {
-            values.Set("folders.runningName", v.Length > 0 ? v : values.Default("folders.runningName")); // empty: the default name
-            Settings.Save();
-            rebuild();
-        };
+            Set("folders.runningName", () => values.Set("folders.runningName", v.Length > 0 && v != DefaultRunningName ? v : values.Default("folders.runningName"))); // empty: the default name
+        });
         var sw = new Switch(on) { Cursor = Cursors.Hand, ToolTip = Tr("실행 중 폴더 쓰기", "Use Running folder") };
-        sw.MouseLeftButtonUp += (_, e) =>
-        {
-            values.Set("folders.autoRunning", !on);
-            Settings.Save();
-            rebuild();
-            e.Handled = true;
-        };
+        void Toggle() => Set("folders.autoRunning", () => values.Set("folders.autoRunning", !on));
+        sw.Bind((string)sw.ToolTip, Toggle);
+        TutorialParts.Focusable(sw, Toggle, Radii.Grown(sw.CornerRadius, 2), enter: true);
         sp.Children.Add(Head(FolderIcon(Running, 48), name, sw));
         var about = Faint(Tr("고정하지 않고 켠 앱 가운데 어느 폴더에도 없는 앱을 이 폴더에 모읍니다. 앱을 끄면 빠지고, 그런 앱이 없으면 작업표시줄에서 폴더도 사라집니다.", "Collects unpinned running apps that aren't in any folder. Apps leave when closed, and the folder disappears when empty."));
         about.Margin = new Thickness(0, 14, 0, 0);
@@ -596,35 +768,61 @@ internal sealed class TaskbarEditor : Border
         return sp;
     }
 
+    private void Set(string key, Action change)
+    {
+        if (SettingsLocked || (state?.Source is { } expected ? Current() != expected : values.TaskbarRoute == TaskbarMode.Route.Own))
+        {
+            rebuild();
+            return;
+        }
+        if (Changes is { } through)
+        {
+            through(key, change);
+            return;
+        }
+        change();
+        Settings.Save();
+        rebuild();
+    }
+
     private FrameworkElement Empty()
     {
-        var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 18), MaxWidth = 340 };
-        var icon = Icons.Tile(G.Folder, false, 40);
-        icon.HorizontalAlignment = HorizontalAlignment.Center;
-        sp.Children.Add(icon);
-        var t = Theme.T(Tr("아직 폴더가 없습니다", "No folders yet"), 14, Theme.P.Text, Theme.Semi);
-        t.HorizontalAlignment = HorizontalAlignment.Center;
-        t.Margin = new Thickness(0, 10, 0, 4);
-        sp.Children.Add(t);
-        var s = Faint(Tr("앱 몇 개를 골라 폴더를 만드세요. 작업표시줄에서 앱을 다른 앱 위에 끌어 잠깐 두어도 폴더가 됩니다.", "Select a few apps to create a folder, or drag an app onto another on the taskbar and hold briefly."), 12.5);
-        s.TextAlignment = TextAlignment.Center;
-        sp.Children.Add(s);
+        var words = new EmptyWords(G.Folder, Tr("만든 폴더 없음", "No folders yet"),
+            Tr("앱을 고르거나, 작업표시줄에서 앱을 다른 앱 위로 끌어 폴더를 만드세요", "Select apps, or drag one app onto another on the taskbar, to make a folder"));
+        var empty = new EmptyState(words, step => step.Run()) { Margin = new Thickness(0, 18, 0, 18) };
         if (!readOnly)
         {
-            var b = ActionButton.Make(Tr("새 폴더", "New folder"), true, StartNew);
-            b.HorizontalAlignment = HorizontalAlignment.Center;
-            b.Margin = new Thickness(0, 12, 0, 0);
-            sp.Children.Add(b);
+            // Enter belongs to the focused control here, not to the empty state of the whole page.
+            var next = (InvokeBorder)ActionButton.Quiet(Tr("새 폴더", "New folder"), null, StartNew);
+            next.HorizontalAlignment = HorizontalAlignment.Center;
+            next.Margin = new Thickness(0, 16, 0, 0);
+            next.TakeKeyboard();
+            empty.Children.Add(next);
         }
-        return sp;
+        return empty;
+    }
+
+    private static InvokeBorder Button(string label, bool primary, Action click)
+    {
+        var button = (InvokeBorder)ActionButton.Make(label, primary, click);
+        button.TakeKeyboard();
+        return button;
     }
 
     // ── popups ──────────────────────────────────────────────────────────────────────────────────
-    private static (Popup popup, StackPanel body) Pop(FrameworkElement under, double width)
+    private static (LightPopup popup, StackPanel body) Pop(FrameworkElement under, double width, bool rows = false)
     {
         var body = new StackPanel();
-        var card = MenuCard.Make(body, new Thickness(12), width: width);
-        var popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PlacementTarget = under, Placement = PlacementMode.Bottom, HorizontalOffset = -MenuCard.Room.Left };
+        KeyboardNavigation.SetTabNavigation(body, KeyboardNavigationMode.Cycle);
+        var card = rows ? MenuCard.Rows(body, width: width) : MenuCard.Make(body, new Thickness(12), width: width);
+        var popup = new LightPopup { Child = card, PlacementTarget = under, Placement = PlacementMode.Bottom, HorizontalOffset = -MenuCard.Room.Left };
+        body.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            popup.IsOpen = false;
+            under.Focus();
+        };
         return (popup, body);
     }
 
@@ -632,61 +830,66 @@ internal sealed class TaskbarEditor : Border
     /// others, and apps already in a folder, are shown dimmed with why.
     private void AppPopup(FrameworkElement under, string? folder, Action<string> picked)
     {
-        var (popup, body) = Pop(under, 320);
-        var search = new TextBox { FontFamily = Theme.Sans, FontSize = 13, Foreground = Theme.P.Text, CaretBrush = Theme.P.Accent, Background = Theme.P.Well, BorderThickness = new Thickness(0), Padding = new Thickness(8, 5, 8, 6), Template = Launcher.BareTextBox(), Tag = (Func<Key, bool>)(_ => false) };
-        body.Children.Add(new SmoothBorder { CornerRadius = Radii.Control(8), Background = Theme.P.Well, Child = search });
-        var label = Theme.T(Tr("시작 메뉴의 앱", "Start Menu Apps"), 11.5, Theme.P.TextFaint, Theme.Semi);
-        label.Margin = new Thickness(4, 10, 0, 4);
-        body.Children.Add(label);
+        var (popup, body) = Pop(under, 320, rows: true);
+        body.Children.Add(MenuLine.Search(Tr("검색", "Search"), out var search));
+        search.Tag = (Func<Key, bool>)(_ => false); // the page leaves the caret's keys to the field
+        string title = Tr("시작 메뉴의 앱", "Start Menu Apps");
+        AutomationProperties.SetName(search, title);
+        body.Children.Add(MenuLine.Section(title));
         var list = new StackPanel();
-        body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Template = Launcher.ThinScroll() });
+        var scroll = PickerSpace.Scroller(list);
+        scroll.MaxHeight = 300;
+        body.Children.Add(scroll);
+        var choices = new List<Row>();
         string Where(AppEntry a)
         {
             string file = Path.GetFileName(a.Path);
             foreach (var (n, f) in state?.Items ?? new())
                 if (f.Apps.Any(x => string.Equals(x.File, file, StringComparison.OrdinalIgnoreCase) || string.Equals(x.Path, a.Path, StringComparison.OrdinalIgnoreCase)))
                     return n == folder ? Tr("이 폴더에 있음", "In this folder") : Tr($"{n}에 있음", $"In {n}");
-            return a.Source == "lnk" ? "" : Tr("바로 가기 없음", "No shortcut");
+            return a.Source == "lnk" || a.Source == "uwp" && state?.PinnedApp(a.Path) == true ? "" : Tr("바로 가기 없음", "No shortcut");
         }
         void Fill()
         {
             list.Children.Clear();
+            choices.Clear();
+            scroll.ScrollToTop();
             var q = new Query(search.Text.Trim());
             foreach (var a in host.Apps.Apps.Where(a => q.Raw.Length == 0 || Matcher.Score(q, a.Match) > 0).OrderBy(a => a.Name, StringComparer.CurrentCulture).Take(200))
             {
                 string why = Where(a);
                 bool can = why.Length == 0;
-                var g = new Grid { Height = 32 };
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var icon = AppIcon(a.Path, 20);
-                icon.Margin = new Thickness(0, 0, 10, 0);
-                g.Children.Add(icon);
-                var t = Theme.Label(a.Name, 13, Theme.P.Text, Theme.Medium, true);
-                Grid.SetColumn(t, 1);
-                g.Children.Add(t);
-                var e = Theme.Label(why, 11.5, Theme.P.TextFaint, Theme.Regular);
-                Grid.SetColumn(e, 2);
-                g.Children.Add(e);
-                var row = new SmoothBorder { CornerRadius = Radii.Row(7), Padding = new Thickness(6, 0, 6, 0), Child = g, Opacity = can ? 1 : 0.45, Background = Brushes.Transparent };
+                var note = can ? null : PickerSpace.Note(why);
+                if (note is not null) note.MaxWidth = 136; // keep the app name even beside a long folder name
+                var row = MenuLine.Make(list, a.Name, lead: AppIcon(a.Path, 20), tail: note, note: why);
+                row.IsEnabled = can;
+                row.Opacity = can ? 1 : ButtonLook.Unusable;
+                row.ToolTip = can ? a.Name : $"{a.Name}\n{why}";
+                ToolTipService.SetShowOnDisabled(row, true);
                 if (can)
                 {
-                    string path = a.Path;
-                    row.Cursor = Cursors.Hand;
-                    row.MouseEnter += (_, _) => row.Background = Theme.P.Hover;
-                    row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
-                    row.MouseLeftButtonUp += (_, ev) =>
+                    void Pick()
                     {
                         popup.IsOpen = false;
-                        picked(path);
-                        ev.Handled = true;
-                    };
+                        picked(a.Path);
+                    }
+                    row.Clicked = Pick;
+                    row.IsKeyboardFocusedChanged += (_, _) => row.Selected = row.IsKeyboardFocused;
+                    TutorialParts.TabStop(row, Radii.Row);
+                    TutorialParts.Keys(row, Pick, enter: true);
+                    choices.Add(row);
                 }
                 list.Children.Add(row);
             }
         }
         search.TextChanged += (_, _) => Fill();
+        body.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key is not (Key.Up or Key.Down) || Keyboard.Modifiers != ModifierKeys.None || choices.Count == 0) return;
+            int i = choices.FindIndex(row => row.IsKeyboardFocused);
+            choices[MenuSelection.Step(i, choices.Count, e.Key == Key.Down)].Focus();
+            e.Handled = true;
+        };
         Fill();
         popup.IsOpen = true;
         search.Focus();
@@ -699,6 +902,7 @@ internal sealed class TaskbarEditor : Border
     {
         var (popup, body) = Pop(under, 330);
         var tabs = new Segmented(new[] { ("auto", Tr("앱 모음", "App grid")), ("set", Tr("아이콘", "Icon")), ("glyph", Tr("기호", "Symbol")), ("file", Tr("파일", "File")) }, edit.IconTab) { HorizontalAlignment = HorizontalAlignment.Left };
+        tabs.TakeKeyboard(arrows: true);
         body.Children.Add(tabs);
         var inner = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         body.Children.Add(inner);
@@ -710,10 +914,10 @@ internal sealed class TaskbarEditor : Border
                 case "auto":
                     var a = Faint(Tr("안의 앱 넷을 모아 보입니다. 앱 순서를 바꾸면 아이콘도 따라 바뀝니다.", "Shows a 2×2 grid of the first four apps. Reordering the apps updates the folder icon."));
                     inner.Children.Add(a);
-                    var use = ActionButton.Make(Tr("앱 모음으로", "Use app grid"), true, () =>
+                    var use = Button(Tr("앱 모음으로", "Use app grid"), true, () =>
                     {
                         popup.IsOpen = false;
-                        Send(TaskbarCommands.IconAuto(folder), Tr("아이콘 바꾸기", "Change icon"), folder);
+                        ChangeIcon(folder, TaskbarCommands.IconAuto(folder));
                     });
                     use.HorizontalAlignment = HorizontalAlignment.Left;
                     use.Margin = new Thickness(0, 10, 0, 0);
@@ -724,14 +928,15 @@ internal sealed class TaskbarEditor : Border
                     foreach (string name in FolderIconSet.Names)
                     {
                         // the look this theme's taskbar gets: silver on a dark one
-                        var b = new Border { Width = 40, Height = 40, Margin = new Thickness(0, 0, 4, 4), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = new Image { Source = FolderIconSet.Image(name, Theme.P.Dark), Width = 38, Height = 38 } };
-                        string picked = name;
-                        b.MouseLeftButtonUp += (_, e) =>
+                        var b = new InvokeBorder(() =>
                         {
                             popup.IsOpen = false;
-                            UseSet(folder, picked);
-                            e.Handled = true;
-                        };
+                            UseSet(folder, name);
+                        })
+                        { Width = 40, Height = 40, Margin = new Thickness(0, 0, 4, 4), Background = Brushes.Transparent, Child = new Image { Source = FolderIconSet.Image(name, Theme.P.Dark), Width = 38, Height = 38 } };
+                        AutomationProperties.SetName(b, name);
+                        b.TakePointer();
+                        b.TakeKeyboard();
                         set.Children.Add(b);
                     }
                     inner.Children.Add(set);
@@ -743,25 +948,27 @@ internal sealed class TaskbarEditor : Border
                     var grid = new WrapPanel();
                     foreach (char g in Glyphs)
                     {
-                        var b = new SmoothBorder { Width = 34, Height = 34, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 6, 6), Background = Theme.P.Tile, Cursor = Cursors.Hand, Child = Theme.Glyph(g, 15, Theme.P.Text) };
-                        ((FrameworkElement)b.Child).HorizontalAlignment = HorizontalAlignment.Center;
-                        ((FrameworkElement)b.Child).VerticalAlignment = VerticalAlignment.Center;
-                        char glyph = g;
-                        b.MouseLeftButtonUp += (_, e) =>
+                        var b = new InvokeBorder(() =>
                         {
                             popup.IsOpen = false;
-                            UseGlyph(folder, glyph);
-                            e.Handled = true;
-                        };
+                            UseGlyph(folder, g);
+                        })
+                        { Width = 34, Height = 34, CornerRadius = Radii.App(34), Margin = new Thickness(0, 0, 6, 6), Background = Theme.P.Tile, Child = Theme.Glyph(g, 15, Theme.P.Text) };
+                        AutomationProperties.SetName(b, $"{Tr("기호", "Symbol")} U+{(int)g:X4}");
+                        b.TakePointer();
+                        b.TakeKeyboard();
+                        ((FrameworkElement)b.Child).HorizontalAlignment = HorizontalAlignment.Center;
+                        ((FrameworkElement)b.Child).VerticalAlignment = VerticalAlignment.Center;
                         grid.Children.Add(b);
                     }
                     inner.Children.Add(grid);
                     var tone = new Segmented(new[] { ("light", Tr("밝은 바탕", "Light plate")), ("dark", Tr("어두운 바탕", "Dark plate")) }, edit.DarkTone ? "dark" : "light") { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
                     tone.Picked += v => edit.DarkTone = v == "dark";
+                    tone.TakeKeyboard(arrows: true);
                     inner.Children.Add(tone);
                     break;
                 default:
-                    var pick = ActionButton.Make(Tr("파일 고르기", "Choose file"), true, () =>
+                    var pick = Button(Tr("파일 고르기", "Choose file"), true, () =>
                     {
                         popup.IsOpen = false;
                         UseFile(folder);
@@ -781,6 +988,7 @@ internal sealed class TaskbarEditor : Border
         };
         Show();
         popup.IsOpen = true;
+        tabs.FocusChosen();
     }
 
     private string IconDir => Path.Combine(addon.DataDir, "icons");
@@ -792,7 +1000,7 @@ internal sealed class TaskbarEditor : Border
         {
             string dark = IconFile.Save(IconDir, "set", IconFile.SetIcon(name, true));
             string light = IconFile.Save(IconDir, "set", IconFile.SetIcon(name, false));
-            Send(TaskbarCommands.IconThemed(folder, dark, light), Tr("아이콘 바꾸기", "Change icon"), folder);
+            ChangeIcon(folder, TaskbarCommands.IconThemed(folder, dark, light));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -805,7 +1013,7 @@ internal sealed class TaskbarEditor : Border
         try
         {
             string file = IconFile.Save(IconDir, "glyph", IconFile.Glyph(glyph, edit.DarkTone));
-            Send(TaskbarCommands.IconFile(folder, file, 0), Tr("아이콘 바꾸기", "Change icon"), folder);
+            ChangeIcon(folder, TaskbarCommands.IconFile(folder, file, 0));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -824,11 +1032,37 @@ internal sealed class TaskbarEditor : Border
         try
         {
             string file = dlg.FileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? IconFile.Save(IconDir, "picture", IconFile.FromPicture(dlg.FileName)) : dlg.FileName;
-            Send(TaskbarCommands.IconFile(folder, file, 0), Tr("아이콘 바꾸기", "Change icon"), folder);
+            ChangeIcon(folder, TaskbarCommands.IconFile(folder, file, 0));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
         {
             Fail(Tr("아이콘 바꾸기", "Change icon"), "badArgs", e);
+        }
+    }
+
+    /// Shows the icon `command` names, the one there now kept to come back to.
+    private void ChangeIcon(string folder, (string, JsonObject) command) => Send(command, Tr("아이콘 바꾸기", "Change icon"), folder, Changed is null ? null : IconNow(folder), folder);
+
+    /// The command that brings back the folder's icon as it is now; null when it can't be read. The add-on clears away an
+    /// icon of its own once another is used, so a copy is kept here.
+    private (string, JsonObject)? IconNow(string folder)
+    {
+        const string DarkEnd = ".dark.ico", LightEnd = ".light.ico";
+        if (state?.Items.GetValueOrDefault(folder)?.Icon is not { } icon) return null;
+        if (icon is { Kind: "themed", Dark: { Length: > 0 } dark, Light: { Length: > 0 } light })
+            return TaskbarCommands.IconThemed(folder, dark, light);
+        if (icon.Kind == "auto" || icon.Path is not { Length: > 0 } path) return TaskbarCommands.IconAuto(folder);
+        string Kept(string file) => IconFile.Save(IconDir, "kept", File.ReadAllBytes(file));
+        try
+        {
+            string? pair = path.EndsWith(DarkEnd, StringComparison.OrdinalIgnoreCase) ? path[..^DarkEnd.Length] : path.EndsWith(LightEnd, StringComparison.OrdinalIgnoreCase) ? path[..^LightEnd.Length] : null;
+            if (pair is not null && File.Exists(pair + DarkEnd) && File.Exists(pair + LightEnd)) return TaskbarCommands.IconThemed(folder, Kept(pair + DarkEnd), Kept(pair + LightEnd));
+            return path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) ? TaskbarCommands.IconFile(folder, Kept(path), 0) : TaskbarCommands.IconFile(folder, path, icon.Index);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("taskbar icon", e);
+            return null;
         }
     }
 
@@ -840,17 +1074,56 @@ internal sealed class TaskbarEditor : Border
     }
 
     // ── commands ────────────────────────────────────────────────────────────────────────────────
-    /// Sends a command and shows its outcome; `select`: the folder to show once it is done (a new or renamed one).
-    private async void Send((string, JsonObject) command, string what, string? select)
+    private Generation? Current()
     {
-        edit.Busy = true;
+        if (!AddonHub.Offered || addon.QaStatus is not null || !ReferenceEquals(addon, AddonHub.Taskbar) ||
+            !ReferenceEquals(addon.Values, values) || !addon.On || !values.Bool("folders.enabled")) return null;
+        var status = addon.Status();
+        if (!TaskbarMode.OwnHost(values.TaskbarRoute, status)) return null;
+        return addon.State(status) is { Folders.Enabled: true } now ? now.Source : null;
+    }
+
+    // Keep the destination captured by this view, even when a second window switches modes.
+    private Task<CommandResult> SendToBar((string, JsonObject) command, Generation? expected)
+    {
+        if (!readOnly && state is not null)
+        {
+            if (state.Source is not null && expected is { } shown) return addon.Commands.SendOwn(command, shown, Current);
+            if (state.Source is null && expected is null && TaskbarMode.CanUseWindowsHost(values)) return addon.Commands.Send(command);
+        }
+        return Task.FromResult(new CommandResult(false, "failed"));
+    }
+
+    /// Sends the command that undoes one; `was`: the folder it is about, by the name it has again.
+    private async Task<CommandResult> TakeBack((string, JsonObject) undo, string? was, Generation? expected)
+    {
+        var r = await SendToBar(undo, expected);
+        if (r.Ok) edit.Selected = was;
+        else edit.Error = ErrorText(Tr("되돌리기", "Undo"), r.Error);
+        return r;
+    }
+
+    /// Sends a command and shows its outcome; `select`: the folder to show once it is done; `back`:
+    /// the command that takes it back, and `was` the folder's name before; `create`: the name of the draft sent.
+    private async void Send((string, JsonObject) command, string what, string? select, (string, JsonObject)? back = null, string? was = null, string? create = null)
+    {
+        edit.BeginCommand(create);
         edit.Error = null;
-        rebuild();
+        bool ok = false;
         try
         {
-            var r = await addon.Commands.Send(command);
+            rebuild();
+            var r = await SendToBar(command, state?.Source);
+            ok = r.Ok;
             edit.Error = r.Ok ? null : ErrorText(what, r.Error);
             if (r.Ok && select is not null) edit.Selected = select;
+            if (r.Ok && Changed is { } changed)
+            {
+                if (back is not { } undo) changed(null);
+                else if (state?.Source is not { } before) changed(() => TakeBack(undo, was, null));
+                else if (r.Published is { } after) changed(edit.Undo(before, after, expected => TakeBack(undo, was, expected)));
+                else changed(null);
+            }
         }
         catch (Exception e)
         {
@@ -859,7 +1132,7 @@ internal sealed class TaskbarEditor : Border
         }
         finally
         {
-            edit.Busy = false;
+            edit.EndCommand(create, ok);
             rebuild();
         }
     }
@@ -867,6 +1140,7 @@ internal sealed class TaskbarEditor : Border
     /// "<what> 실패 · <why>", the why from the mod's error.
     public static string ErrorText(string what, string? error)
     {
+        if (error == "conflict") return Tr("폴더나 고정 목록이 바뀌어 저장하지 못했습니다. 최신 목록에서 다시 시도해 주세요.", "Couldn't save because your folders or pinned list changed. Try again with the latest list.");
         string why = error switch
         {
             "foldersOff" => Tr("작업표시줄 폴더가 꺼져 있습니다", "Taskbar folders are disabled"),
@@ -877,6 +1151,6 @@ internal sealed class TaskbarEditor : Border
             CommandResult.Timeout => Tr("작업표시줄이 5초 안에 답하지 않았습니다", "Taskbar did not respond within 5 seconds"),
             _ => Tr("작업표시줄이 명령을 처리하지 못했습니다", "Taskbar could not process the command"),
         };
-        return Tr($"{what} 실패 · {why}", $"{what} failed · {why}");
+        return Tr($"{what} 실패, {why}", $"{what} failed, {why}");
     }
 }

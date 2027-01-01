@@ -20,8 +20,7 @@ namespace Bloom.Ui;
 internal static class Icons
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new();
-    /// Enough for every row a long launcher session shows (apps, favorites, a few file searches) at ~10 KB each; the
-    /// icons that fall out are extracted again when they come back on screen.
+    /// Also bounds the keys for files without pictures. CacheAges limits the pixels kept on high-DPI screens.
     private const int MaxCached = 2000;
     // past MaxCached the oldest go (only the worker writes Cache), except one shown again since it came in, so the
     // icons on screen all the time (apps, favorites, the home) stay and the ones seen once age out
@@ -43,26 +42,34 @@ internal static class Icons
 
     private sealed class BlockingQueue
     {
+        // A fast fling can outpace drawing. Do not accumulate unseen work behind visible icons.
+        private const int LookaheadLimit = 80;
         private readonly LinkedList<Job> jobs = new();
         private readonly Dictionary<string, Job> byKey = new();
         private readonly object gate = new();
 
-        public void Add(string key, string path, Action<ImageSource?> done)
+        public void Add(string key, string path, Action<ImageSource?>? done)
         {
             lock (gate)
             {
                 if (byKey.TryGetValue(key, out var j))
                 {
+                    if (done is null) return;
                     j.Done.Add(done);
                     // most recent requests first: what is on screen now
                     jobs.Remove(j);
                     jobs.AddFirst(j);
                     return;
                 }
+                if (done is null && jobs.Count >= LookaheadLimit) return;
                 j = new Job { Key = key, Path = path };
-                j.Done.Add(done);
                 byKey[key] = j;
-                jobs.AddFirst(j);
+                if (done is null) jobs.AddLast(j); // lookahead must never displace visible work
+                else
+                {
+                    j.Done.Add(done);
+                    jobs.AddFirst(j);
+                }
                 Monitor.Pulse(gate);
             }
         }
@@ -105,6 +112,7 @@ internal static class Icons
                     var parts = job.Key.Split(':', 4);
                     img = ColorEmoji.Render(job.Path, int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), parts[2] == "1");
                     var drawn = job.Done;
+                    if (drawn.Count == 0) continue;
                     ui?.BeginInvoke(DispatcherPriority.Background, () =>
                     {
                         foreach (var cb in drawn) cb(img);
@@ -120,7 +128,8 @@ internal static class Icons
                     int px = int.Parse(job.Key.AsSpan(ArtPrefix.Length, 3));
                     img = Extract(job.Path, px, true, out tone) ?? (Music.AlbumArt.FolderImage(job.Path, File.Exists) is { } cover ? Extract(cover, px, true, out tone) : null);
                 }
-                else img = large ? Extract(job.Path, int.Parse(job.Key.AsSpan(LargePrefix.Length, 3)), job.Key[LargePrefix.Length + 4] == 'i' ? false : null, out tone) : Extract(job.Path, Pixels, thumb, out tone, fit: true);
+                else img = large ? Extract(job.Path, int.Parse(job.Key.AsSpan(LargePrefix.Length, 3)), job.Key[LargePrefix.Length + 4] == 'i' ? false : null, out tone)
+                    : Extract(job.Path, job.Key.StartsWith(StripPrefix, StringComparison.Ordinal) ? int.Parse(job.Key.AsSpan(StripPrefix.Length, 3)) : Pixels, thumb, out tone, fit: true);
                 if (!large && tone != 0 && !thumb) Tones[job.Key] = tone;
             }
             catch (Exception e)
@@ -154,16 +163,12 @@ internal static class Icons
 
     private static void Remember(string key, ImageSource? img)
     {
-        if (!Cache.TryAdd(key, img))
-        {
-            Cache[key] = img;
-            return;
-        }
+        Cache[key] = img;
         Ages.Add(key, static old =>
         {
             Cache.TryRemove(old, out _);
             Tones.TryRemove(old, out _);
-        });
+        }, img is BitmapSource b ? (long)b.PixelWidth * b.PixelHeight : 0);
     }
 
     public static bool TryCached(string key, out ImageSource? img)
@@ -193,8 +198,15 @@ internal static class Icons
 
     private const string LargePrefix = "large:", EmojiPrefix = "emoji:", ArtPrefix = "art:";
 
-    /// A colour emoji drawn on the worker (the lists build at once and the emoji come in as they are drawn).
-    public static void RequestEmoji(string text, int px, bool dark, Action<ImageSource?> done) =>
+    /// … and with this for the icon as large as the home's strip shows it (OnStrip), kept beside the rows' small one.
+    private const string StripPrefix = "strip:";
+
+    /// strip:<px>:<key>, in the pixels it takes on the sharpest screen there is now: one asked for before a sharper one
+    /// came is not found again.
+    private static string StripKey(string key) => $"{StripPrefix}{Math.Max(Pixels, (int)Math.Ceiling(FavTile * SharpestScale())):000}:{key}";
+
+    /// A colour emoji drawn on the worker. A null callback only warms the bounded cache, after visible work.
+    public static void RequestEmoji(string text, int px, bool dark, Action<ImageSource?>? done) =>
         Work.Add($"{EmojiPrefix}{px}:{(dark ? 1 : 0)}:{text}", text, done);
 
     /// The preview pane's picture: the shell's thumbnail when the file has one, else its big icon (not cached).
@@ -363,36 +375,86 @@ internal static class Icons
     /// A wide swatch (IconSpec.Bar): 88 × 24 at a row's icon size, rounded like a small card.
     private const double BarAspect = 88.0 / 24, BarRadius = 6;
 
+    /// The launcher's icon tiles: a row's and a two-line row's.
+    public const double RowTile = 26, TwoLineTile = 32;
+
+    /// A favourite's tile and a preview head's.
+    public const double FavTile = 42, HeadTile = 44;
+
+    /// A glyph or mark on a tile of `size`: 14 on a row's, 20 on a preview's head.
+    public static double TileGlyph(double size) => Math.Round(14 + (size - RowTile) / 3);
+
+    /// A picture (an app's icon) on a tile of `size`: 20 on a row's, 28 on a preview's head.
+    private static double TilePicture(double size) => Math.Floor(20 + (size - RowTile) * 8 / 18);
+
+    /// An icon on the launcher's tile: every kind of row lines up on the same seat, whatever its icon is (an app's picture,
+    /// a glyph, an AI's mark). An icon that is a tile already (a favourite's drawn one, a colour) keeps its own face at
+    /// that size.
+    public static FrameworkElement OnTile(IconSpec spec, double size = RowTile)
+    {
+        if (spec.Ai is { } ai) return OnTile(AiMark.Of(ai, TileGlyph(size)), size, Radii.App(size));
+        if (spec.ShellPath is not null) return ShellIcon(spec.ShellPath, spec.CacheKey, size, TilePicture(size), Theme.P.Tile);
+        if (spec.Glyph == '\0' || spec.Mono is not null || spec.Text is not null || spec.Area is not null || spec.Fill is not null) return Build(spec, size);
+        double glyph = TileGlyph(size);
+        var ink = spec.Accent ? Theme.P.Accent : Theme.P.TileFg;
+        return OnTile(spec.Glyph == G.Sparkle ? Theme.Sparkle(glyph, Theme.P.Accent) : Theme.Glyph(spec.Glyph, glyph, ink), size, Radii.App(size));
+    }
+
+    /// An icon of the home's strip: a program's or a file's own as large as a tile and without one, any other on its tile.
+    public static FrameworkElement OnStrip(IconSpec spec)
+    {
+        if (spec.Ai is not null || spec.ShellPath is not { } path) return OnTile(spec, FavTile);
+        string key = spec.CacheKey ?? path.ToLowerInvariant();
+        return ShellIcon(path, key.StartsWith(ThumbPrefix, StringComparison.Ordinal) ? key : StripKey(key), FavTile, FavTile, null);
+    }
+
+    /// What an icon in the accent lies on: the accent's soft tint.
+    private static Brush AccentTile => Theme.P.AccentSoft;
+
+    /// `mark` in the middle of a seat of its own: of something that is on or off, of a person or an AI.
+    public static SmoothBorder OnTile(FrameworkElement mark, double size) => OnTile(mark, size, Radii.Seat(size));
+
+    private static SmoothBorder OnTile(FrameworkElement mark, double size, CornerRadius corner)
+    {
+        mark.HorizontalAlignment = HorizontalAlignment.Center;
+        mark.VerticalAlignment = VerticalAlignment.Center;
+        return new SmoothBorder { Width = size, Height = size, CornerRadius = corner, Background = Theme.P.Tile, Child = mark, VerticalAlignment = VerticalAlignment.Center };
+    }
+
     /// The 24-DIP icon box for a row: a shell image or a glyph tile.
     public static FrameworkElement Build(IconSpec spec, double size = 24)
     {
+        if (spec.Ai is { } ai) return OnTile(AiMark.Of(ai, TileGlyph(size)), size, Radii.App(size));
         if (spec.Mono is { } mono) return MonoTile(mono, size);
         if (spec.Text is { } text) return SymbolTile(text, spec.Emoji, size);
         if (spec.Area is { } area) return AreaTile(area, size);
         if (spec is { Wide: true, Fill: { } bar })
             return new SmoothBorder { Width = size * BarAspect, Height = size, CornerRadius = new CornerRadius(BarRadius), Background = bar, BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
         if (spec.Fill is { } fill)
-            return new SmoothBorder { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.27), Background = fill, BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
-        if (spec.ShellPath is not null)
-        {
-            var image = new Image { Width = size, Height = size, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-            var holder = new SmoothBorder { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.27), Child = image, VerticalAlignment = VerticalAlignment.Center };
-            string key = spec.CacheKey ?? spec.ShellPath.ToLowerInvariant();
-            if (TryCached(key, out var img))
-            {
-                image.Source = img;
-                Plate(holder, image, key, size);
-            }
-            else
-                Request(key, spec.ShellPath, i =>
-                {
-                    image.Source = i;
-                    Plate(holder, image, key, size);
-                });
-            return holder;
-        }
+            return new SmoothBorder { Width = size, Height = size, CornerRadius = Radii.App(size), Background = fill, BorderBrush = Theme.P.CardLine, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
+        if (spec.ShellPath is not null) return ShellIcon(spec.ShellPath, spec.CacheKey, size, size, null);
         return Tile(spec.Glyph, spec.Accent, size);
+    }
+
+    /// A shell image `picture` large in a box of `size`, on `tile` when given; a moment later when it is not cached.
+    private static SmoothBorder ShellIcon(string path, string? cacheKey, double size, double picture, Brush? tile)
+    {
+        var image = new Image { Width = picture, Height = picture, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        var holder = new SmoothBorder { Width = size, Height = size, CornerRadius = Radii.App(size), Background = tile, Child = image, VerticalAlignment = VerticalAlignment.Center };
+        string key = cacheKey ?? path.ToLowerInvariant();
+        if (TryCached(key, out var img))
+        {
+            image.Source = img;
+            Plate(holder, image, key, size);
+        }
+        else
+            Request(key, path, i =>
+            {
+                image.Source = i;
+                Plate(holder, image, key, size);
+            });
+        return holder;
     }
 
     private static Image Img(ImageSource? src, double size)
@@ -447,7 +509,7 @@ internal static class Icons
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(size * 0.27),
+            CornerRadius = Radii.App(size),
             VerticalAlignment = VerticalAlignment.Center,
             Child = inner,
         };
@@ -468,7 +530,7 @@ internal static class Icons
                 tile.Lift(6, 1.5, 0.22);
                 break;
             default: // soft
-                tile.Background = Theme.P.AccentSoft;
+                tile.Background = AccentTile;
                 break;
         }
         return tile;
@@ -513,10 +575,10 @@ internal static class Icons
     public static readonly (string value, string name)[] Pictures =
     {
         ("pic:sparkle", Tr("AI 반짝임", "AI Sparkle")), ("pic:E8BD", Tr("대화", "Chat")), ("pic:E774", Tr("웹", "Web")), ("pic:E721", Tr("검색", "Search")), ("pic:E8B7", Tr("폴더", "Folder")),
-        ("pic:E8A5", Tr("문서", "Document")), ("pic:E70F", Tr("메모 · 편집", "Notes · Edit")), ("pic:E943", Tr("코드", "Code")), ("pic:E756", Tr("터미널", "Terminal")), ("pic:E7FC", Tr("게임", "Game")),
-        ("pic:E81E", Tr("3D · 레이어", "3D · Layers")), ("pic:E790", Tr("색 · 디자인", "Color · Design")), ("pic:E714", Tr("영상", "Video")), ("pic:EB9F", Tr("사진", "Photo")), ("pic:E722", Tr("카메라", "Camera")),
-        ("pic:E8D6", Tr("음악", "Music")), ("pic:E720", Tr("마이크", "Microphone")), ("pic:E896", Tr("다운로드", "Downloads")), ("pic:E716", Tr("사람 · 메신저", "People · Messenger")), ("pic:E715", Tr("메일", "Mail")),
-        ("pic:E787", Tr("달력", "Calendar")), ("pic:EC4A", Tr("사용량 · 속도", "Usage · Speed")), ("pic:E8EF", Tr("계산", "Calculator")), ("pic:E713", Tr("설정", "Settings")), ("pic:EB51", Tr("하트", "Heart")),
+        ("pic:E8A5", Tr("문서", "Document")), ("pic:E70F", Tr("메모와 편집", "Notes and edit")), ("pic:E943", Tr("코드", "Code")), ("pic:E756", Tr("터미널", "Terminal")), ("pic:E7FC", Tr("게임", "Game")),
+        ("pic:E81E", Tr("3D와 레이어", "3D and layers")), ("pic:E790", Tr("색과 디자인", "Color and design")), ("pic:E714", Tr("영상", "Video")), ("pic:EB9F", Tr("사진", "Photo")), ("pic:E722", Tr("카메라", "Camera")),
+        ("pic:E8D6", Tr("음악", "Music")), ("pic:E720", Tr("마이크", "Microphone")), ("pic:E896", Tr("다운로드", "Downloads")), ("pic:E716", Tr("사람과 메신저", "People and messenger")), ("pic:E715", Tr("메일", "Mail")),
+        ("pic:E787", Tr("달력", "Calendar")), ("pic:EC4A", Tr("사용량과 속도", "Usage and speed")), ("pic:E8EF", Tr("계산", "Calculator")), ("pic:E713", Tr("설정", "Settings")), ("pic:EB51", Tr("하트", "Heart")),
         ("pic:E734", Tr("별", "Star")), ("pic:E753", Tr("클라우드", "Cloud")), ("pic:E719", Tr("쇼핑", "Shopping")), ("pic:E72E", Tr("잠금", "Lock")), ("pic:E71D", Tr("앱", "App")),
     };
 
@@ -585,10 +647,10 @@ internal static class Icons
                 TextAlignment = TextAlignment.Center,
             };
         if (plain) return inner;
-        return new SmoothBorder { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.27), Background = Theme.P.Tile, Child = inner, VerticalAlignment = VerticalAlignment.Center };
+        return new SmoothBorder { Width = size, Height = size, CornerRadius = Radii.App(size), Background = Theme.P.Tile, Child = inner, VerticalAlignment = VerticalAlignment.Center };
     }
 
-    private static readonly FontFamily EmojiFont = new("Segoe UI Emoji");
+    internal static readonly FontFamily EmojiFont = new("Segoe UI Emoji");
 
     public static FrameworkElement Tile(char glyph, bool accent, double size = 24)
     {
@@ -596,8 +658,8 @@ internal static class Icons
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(size * 0.27),
-            Background = accent ? Theme.P.AccentSoft : Theme.P.Tile,
+            CornerRadius = Radii.App(size),
+            Background = accent ? AccentTile : Theme.P.Tile,
             VerticalAlignment = VerticalAlignment.Center,
         };
         b.Child = glyph == G.Sparkle ? Theme.Sparkle(size * 0.56, Theme.P.Accent) : Theme.Glyph(glyph, size * 0.52, accent ? Theme.P.Accent : Theme.P.TileFg);
@@ -625,7 +687,7 @@ internal static class Icons
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(size * 0.27),
+            CornerRadius = Radii.App(size),
             Background = Theme.P.Tile,
             VerticalAlignment = VerticalAlignment.Center,
             Child = screen,

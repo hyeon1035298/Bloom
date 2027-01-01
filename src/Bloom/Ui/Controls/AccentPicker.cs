@@ -3,6 +3,9 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -13,7 +16,7 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The accent's colour picker (설정 > 일반 > 직접 고른 색), for the colour the theme shown wears. On top the dark / light
+/// The accent's colour picker (설정 > 테마 > 직접 고른 색), for the colour the theme shown wears. On top the dark / light
 /// pair, each as a small slice of Bloom on its own ground (a switch that is on, a chosen row's mark, a primary button)
 /// with its contrast and whether it stands out; one that does not says why and offers 보이게 맞추기 with the colour now
 /// and the colour it would become. Under them a saturation × value square and a hue strip (drag, or ←↑↓→ with Shift
@@ -132,7 +135,7 @@ internal sealed class AccentPicker : Grid
         down.Freeze();
         squareThumb = Thumb(squareThumbFill);
         squarePad = Pad(SquareH, 8, across, down, squareThumb);
-        square = Focus(squarePad, 8, Tr("채도와 밝기", "Saturation and brightness"));
+        square = Focus(squarePad, 8, Tr("채도와 밝기", "Saturation and brightness"), hue: false);
         Wire(squarePad, square, p =>
         {
             s = Math.Clamp(p.X / squareW, 0, 1);
@@ -150,7 +153,7 @@ internal sealed class AccentPicker : Grid
         hues.Freeze();
         stripThumb = Thumb(stripThumbFill);
         stripPad = Pad(StripH, 6, hues, null, stripThumb);
-        strip = Focus(stripPad, 6, Tr("색상", "Hue"));
+        strip = Focus(stripPad, 6, Tr("색상", "Hue"), hue: true);
         strip.Margin = new Thickness(-3, 9, -3, -3);
         Wire(stripPad, strip, p => h = Math.Clamp(p.X / squareW * 360, 0, 359.9));
         strip.Tag = (Func<Key, bool>)(key => Nudge(key, (dx, dy) => h = Math.Clamp(h + (dx + dy) * 100, 0, 359.9), 0.01, 0.1));
@@ -192,25 +195,26 @@ internal sealed class AccentPicker : Grid
             var row = new WrapPanel();
             foreach (var c in recent.Take(8))
             {
-                var chip = new SmoothBorder
+                void Pick()
                 {
-                    Width = 20,
-                    Height = 20,
+                    Set(c);
+                    Picked?.Invoke(Light);
+                }
+                var chip = new InvokeBorder(Pick)
+                {
+                    Width = 24,
+                    Height = 24,
                     CornerRadius = new CornerRadius(6),
                     Background = new SolidColorBrush(c),
                     BorderBrush = Theme.P.Edge,
                     BorderThickness = new Thickness(1),
-                    Margin = new Thickness(0, 0, 6, 6),
+                    Margin = new Thickness(0, 0, 2, 2),
                     Cursor = Cursors.Hand,
                     ToolTip = Code(c),
                 };
-                var cc = c;
-                chip.MouseLeftButtonUp += (_, e) =>
-                {
-                    Set(cc);
-                    Picked?.Invoke(Light);
-                    e.Handled = true;
-                };
+                AutomationProperties.SetName(chip, Code(c));
+                chip.TakePointer();
+                chip.TakeKeyboard();
                 row.Children.Add(chip);
             }
             side.Children.Add(row);
@@ -290,6 +294,8 @@ internal sealed class AccentPicker : Grid
         Color? fixedLight = cd < Accents.MinContrast || cl < Accents.MinContrast ? Accents.MakeVisible(light) : null;
         darkCell.Show(darkC, cd, fixedLight is { } fd ? Accents.DarkOf(fd) : null);
         lightCell.Show(light, cl, fixedLight);
+        if (UIElementAutomationPeer.FromElement(square) is PlanePeer plane) plane.Changed();
+        SliderPeer.Changed(strip);
     }
 
     /// A change from the pointer or the keys: drawn, and the accent follows.
@@ -363,9 +369,9 @@ internal sealed class AccentPicker : Grid
     }
 
     /// The ring a pad wears while it has the keyboard; the pad answers ←↑↓→ through its Tag (SettingsView.HandleKey).
-    private static SmoothBorder Focus(Grid pad, double radius, string name)
+    private SmoothBorder Focus(Grid pad, double radius, string name, bool hue)
     {
-        var b = new SmoothBorder
+        var b = new PadBorder(this, hue)
         {
             CornerRadius = new CornerRadius(radius + 3),
             BorderThickness = new Thickness(1.5),
@@ -377,10 +383,63 @@ internal sealed class AccentPicker : Grid
             Cursor = Cursors.Cross,
             Child = pad,
         };
-        System.Windows.Automation.AutomationProperties.SetName(b, name);
+        AutomationProperties.SetName(b, name);
         b.GotKeyboardFocus += (_, _) => b.BorderBrush = Theme.P.Text;
         b.LostKeyboardFocus += (_, _) => b.BorderBrush = Brushes.Transparent;
         return b;
+    }
+
+    private sealed class PadBorder(AccentPicker picker, bool hue) : SmoothBorder
+    {
+        protected override AutomationPeer OnCreateAutomationPeer()
+        {
+            if (!hue) return new PlanePeer(this, picker);
+            int Degrees() => Math.Min(359, (int)Math.Round(picker.h));
+            return new SliderPeer(this, 0, 359, Degrees, () => Degrees().ToString(CultureInfo.InvariantCulture) + "°", degrees =>
+            {
+                picker.h = degrees;
+                picker.Changed();
+                picker.settle.Stop();
+                picker.Picked?.Invoke(picker.Light);
+            });
+        }
+    }
+
+    /// The square has two axes, not one range. Read both in arrow-key order and accept the same code as the field.
+    private sealed class PlanePeer(PadBorder owner, AccentPicker picker) : FrameworkElementAutomationPeer(owner), IValueProvider
+    {
+        private string previous = Words(picker);
+
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Pane;
+
+        protected override string GetClassNameCore() => nameof(AccentPicker);
+
+        public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.Value ? this : base.GetPattern(pattern);
+
+        public bool IsReadOnly => !Owner.IsEnabled;
+
+        public string Value => Words(picker);
+
+        private static string Words(AccentPicker p) => $"{p.s:P0}, {p.v:P0}, {Code(p.Shown)}";
+
+        public void SetValue(string value)
+        {
+            if (IsReadOnly) throw new ElementNotEnabledException();
+            if (value == Value) return;
+            if (!Accents.TryParse(value, out var c, out string error)) throw new ArgumentException(error, nameof(value));
+            picker.settle.Stop();
+            picker.Set(c);
+            picker.Picked?.Invoke(picker.Light);
+        }
+
+        public void Changed()
+        {
+            string now = Value;
+            if (now == previous) return;
+            string before = previous;
+            previous = now;
+            RaisePropertyChangedEvent(ValuePatternIdentifiers.ValueProperty, before, now);
+        }
     }
 
     /// A ring in white with a faint dark edge, filled with `fill`.
@@ -395,7 +454,7 @@ internal sealed class AccentPicker : Grid
     private static string Code(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
     /// One theme's colour as a slice of Bloom on that theme's own ground: its name and code, a switch that is on, a
-    /// chosen row's mark, a primary button in it; under them the contrast and whether it stands out. One that does not:
+    /// chosen row, a primary button in it; under them the contrast and whether it stands out. One that does not:
     /// why, and 보이게 맞추기 with the colour now and the colour it would become.
     private sealed class Pair
     {
@@ -418,28 +477,14 @@ internal sealed class AccentPicker : Grid
             top.Children.Add(title);
             top.Children.Add(code);
 
-            // the slice: a switch that is on (its outline, the lit line it came from, the filled knob at the right), a
-            // chosen row with its mark, the primary button
-            var track = new SmoothBorder { Width = 32, Height = 18, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), BorderBrush = p.Edge, VerticalAlignment = VerticalAlignment.Center };
-            var inside = new Canvas();
-            var lit = new Rectangle { Width = 10, Height = 2, RadiusX = 1, RadiusY = 1, Fill = accent };
-            Canvas.SetLeft(lit, 4);
-            Canvas.SetTop(lit, 7);
-            var knob = new Ellipse { Width = 12, Height = 12, Fill = accent };
-            Canvas.SetLeft(knob, 16);
-            Canvas.SetTop(knob, 2);
-            inside.Children.Add(lit);
-            inside.Children.Add(knob);
-            track.Child = inside;
-            var rowWords = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            rowWords.Children.Add(new Rectangle { Width = 3, Height = 16, RadiusX = 1.5, RadiusY = 1.5, Fill = accent, Margin = new Thickness(4, 0, 9, 0) });
+            var knob = new Ellipse { Width = 12, Height = 12, Fill = ink, Margin = new Thickness(0, 0, 3, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            var track = new SmoothBorder { Width = 32, Height = 18, CornerRadius = new CornerRadius(9), Background = accent, VerticalAlignment = VerticalAlignment.Center, Child = knob };
             var rowName = Theme.T(Tr("고른 줄", "Selected row"), 12, p.Text, Theme.Medium, false);
             rowName.VerticalAlignment = VerticalAlignment.Center;
-            rowWords.Children.Add(rowName);
-            var chosen = new SmoothBorder { Height = 28, CornerRadius = new CornerRadius(6), Background = p.Selected, Padding = new Thickness(0, 0, 12, 0), Margin = new Thickness(10, 0, 10, 0), Child = rowWords };
-            var apply = Theme.T(Tr("적용", "Apply"), 12, ink, Theme.Medium, false);
-            apply.VerticalAlignment = VerticalAlignment.Center;
-            var button = new SmoothBorder { Height = 26, CornerRadius = new CornerRadius(7), Background = accent, Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, Child = apply };
+            var chosen = new SmoothBorder { Height = 28, CornerRadius = Radii.Control(28), Background = p.Selected, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(10, 0, 10, 0), Child = rowName };
+            // Sample the button's ink without repeating the action beside the colour field.
+            var sample = new Border { Width = 22, Height = 5, CornerRadius = new CornerRadius(2.5), Background = ink };
+            var button = new SmoothBorder { Height = 26, CornerRadius = Radii.Control(26), Background = accent, Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, Child = sample };
             var slice = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             slice.Children.Add(track);
             slice.Children.Add(chosen);
@@ -478,7 +523,7 @@ internal sealed class AccentPicker : Grid
             stack.Children.Add(foot);
             Root = new SmoothBorder
             {
-                CornerRadius = Radii.Menu(10),
+                CornerRadius = Radii.Menu,
                 Background = p.Solid,
                 BorderBrush = p.Edge,
                 BorderThickness = new Thickness(1),
@@ -500,12 +545,10 @@ internal sealed class AccentPicker : Grid
             var words = Theme.Label(Tr("보이게 맞추기", "Adjust for visibility"), 12, p.Text, Theme.Medium, inBorder: true);
             words.Margin = new Thickness(8, 0, 0, 0);
             line.Children.Add(words);
-            var b = ButtonLook.Apply(new SmoothBorder { Height = 28, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 0, 10, 0), Cursor = Cursors.Hand, Child = line, VerticalAlignment = VerticalAlignment.Center }, p);
-            b.MouseLeftButtonUp += (_, e) =>
-            {
-                fixIt();
-                e.Handled = true;
-            };
+            var b = ButtonLook.Apply(new InvokeBorder(fixIt) { Height = 28, CornerRadius = Radii.Control(28), Padding = new Thickness(8, 0, 10, 0), Cursor = Cursors.Hand, Child = line, VerticalAlignment = VerticalAlignment.Center }, p);
+            AutomationProperties.SetName(b, words.Text);
+            b.TakePointer();
+            b.TakeKeyboard();
             return b;
         }
 

@@ -1,12 +1,12 @@
 using System;
 using System.Windows;
-using System.Windows.Media;
 using static Bloom.Ui.ArtKit;
 
 namespace Bloom.Ui;
 
-/// The two styles' pictures (화면 모양): the launcher made small over two soft colours, so its glass reads. 기본 is one
-/// piece; 이슬 is the search capsule floating over its own panel, the chosen row filled with the accent.
+/// The styles' pictures (테마): the launcher made small over two soft colours, so its glass reads. Each looks the same
+/// whichever style shows it: 기본 one sheet with a line under its search line, 글래스 a rounder, clearer frame with its rows
+/// on a card.
 internal sealed partial class TutorialArt
 {
     private const double StyleWidth = 150, StyleRow = 20;
@@ -18,13 +18,13 @@ internal sealed partial class TutorialArt
         Blob(new Point(w / 2 + 62, h / 2 + 10), 44, Fade(tone.Blue, .38));
     }
 
-    /// A pane of the glass: its shadow, a fill the colours show through and its hairline.
-    private void Pane(Rect r, double radius, bool rim)
+    /// A pane of the glass: its shadow, a fill the colours show through and its hairline. `clear`: 글래스, where more of them
+    /// comes through and a light lies along the top edge over a stronger rim.
+    private void Pane(Rect r, double radius, bool clear)
     {
         Lift(r, radius, tone.Shade);
-        Box(r, radius, Fade(tone.Block, .78), tone.Line);
-        if (!rim) return;
-        // 이슬: a light along the top edge over a darker rim
+        Box(r, radius, Fade(tone.Block, clear ? .46 : .78), tone.Line);
+        if (!clear) return;
         var edge = r;
         edge.Inflate(-.5, -.5);
         dc.DrawGeometry(null, P(Fade(tone.Text, .14), 1), Shape(edge, Math.Max(0, radius - .5)));
@@ -33,45 +33,67 @@ internal sealed partial class TutorialArt
         dc.Pop();
     }
 
-    /// A result row's icon and its words as bars, in `ink` on a filled row.
-    private void RowBars(Rect row, double length, uint ink)
+    /// A result row's icon and its words as a bar.
+    private void RowBars(Rect row, double length)
     {
         double cy = row.Top + row.Height / 2;
-        Tile(new Rect(row.X + 10, cy - 6, 12, 12), 3.5, ink == 0 ? tone.Wash : Fade(ink, .3));
-        Bar(row.X + 28, cy - 2, length, 4, ink == 0 ? tone.Stroke : Fade(ink, .8));
+        Tile(new Rect(row.X + 10, cy - 6, 12, 12), 3.5, tone.Wash);
+        Bar(row.X + 28, cy - 2, length, 4, tone.Stroke);
     }
 
     private void StyleDefault()
     {
         StyleGround();
         var r = new Rect(Math.Round((w - StyleWidth) / 2), Math.Round((h - 3 * StyleRow - 2) / 2), StyleWidth, 3 * StyleRow + 2);
-        Pane(r, 9, rim: false);
+        Pane(r, 9, clear: false);
         dc.PushClip(Shape(r, 9));
-        Query(new Rect(r.X, r.Y, r.Width, StyleRow + 2), Tr("검색하거나 묻기", "Search or ask"), hint: true, size: 9.5);
+        Query(new Rect(r.X, r.Y, r.Width, StyleRow + 2), Tr("검색하거나 묻기", "Search or ask"), hint: true, rule: false, size: 9.5);
+        dc.DrawRectangle(B(tone.Line), null, new Rect(r.X, r.Y + StyleRow + 1, r.Width, 1));
         for (int i = 0; i < 2; i++)
         {
             var row = new Rect(r.X, r.Y + StyleRow + 2 + i * StyleRow, r.Width, StyleRow);
             Row(row, i == 0);
-            RowBars(row, i == 0 ? 58 : 40, 0);
+            RowBars(row, i == 0 ? 58 : 40);
         }
         dc.Pop();
     }
 
-    private void StyleDew()
+    private void StyleLiquid()
     {
         StyleGround();
-        const double gap = 6, panelHeight = 2 * StyleRow + 8;
-        double top = Math.Round((h - (StyleRow + gap + panelHeight)) / 2), x = Math.Round((w - StyleWidth) / 2);
-        var capsule = new Rect(x, top, StyleWidth, StyleRow);
-        Pane(capsule, StyleRow / 2, rim: true);
-        Query(new Rect(capsule.X + 2, capsule.Y, capsule.Width - 4, capsule.Height), Tr("검색하거나 묻기", "Search or ask"), hint: true, rule: false, size: 9.5);
-        var panel = new Rect(x, capsule.Bottom + gap, StyleWidth, panelHeight);
-        Pane(panel, 10, rim: true);
+        const double high = 66, radius = 12;
+        var r = new Rect(Math.Round((w - StyleWidth) / 2), Math.Round((h - high) / 2), StyleWidth, high);
+        Pane(r, radius, clear: true);
+        var glass = Shape(r, radius);
+        dc.PushClip(glass);
+        dc.PushTransform(new System.Windows.Media.TranslateTransform(r.X, r.Y));
+        Query(new Rect(5, 1, StyleWidth - 10, 22), Tr("검색하거나 묻기", "Search or ask"), hint: true, rule: false, size: 9.5);
+        Bar(11, 29, 38, 4, tone.Soft);
+        Bar(11, 39, 73, 4, tone.Stroke);
+        Bar(11, 39, 51, 4, tone.Dark ? 0xFF3DE377u : 0xFF158354u);
+        for (int i = 0; i < 3; i++) Bar(11 + 26 * i, 50, 19, 5, Fade(tone.Text, .6));
+        int[] bars = [9, 18, 14, 25, 21, 26, 12, 20];
+        for (int i = 0; i < bars.Length; i++) Tile(new Rect(94 + i * 6, 55 - bars[i], 4, bars[i]), 1.25, Fade(tone.Text, .75));
+        dc.Pop();
+        dc.Pop();
+        dc.DrawGeometry(null, new System.Windows.Media.Pen(LiquidLight.Rim(tone.Dark), 1), glass);
+    }
+
+    private void StyleGlass()
+    {
+        StyleGround();
+        const double corner = 14, inset = 5, line = StyleRow + 2;
+        double tall = line + 2 * StyleRow + inset;
+        var r = new Rect(Math.Round((w - StyleWidth) / 2), Math.Round((h - tall) / 2), StyleWidth, tall);
+        Pane(r, corner, clear: true);
+        var card = new Rect(r.X + inset, r.Y + line, r.Width - 2 * inset, 2 * StyleRow);
+        Query(new Rect(card.X, r.Y, card.Width, line), Tr("검색하거나 묻기", "Search or ask"), hint: true, rule: false, size: 9.5);
+        Box(card, corner - inset, tone.Card);
         for (int i = 0; i < 2; i++)
         {
-            var row = new Rect(panel.X + 4, panel.Y + 4 + i * StyleRow, panel.Width - 8, StyleRow);
-            if (i == 0) Tile(row, 6, tone.Accent);
-            RowBars(row, i == 0 ? 58 : 40, i == 0 ? tone.AccentInk : 0);
+            var row = new Rect(card.X, card.Y + i * StyleRow, card.Width, StyleRow);
+            Row(row, i == 0);
+            RowBars(row, i == 0 ? 58 : 40);
         }
     }
 }

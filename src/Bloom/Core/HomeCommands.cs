@@ -6,19 +6,13 @@ namespace Bloom.Core;
 
 /// The home's 명령 block (Home's "commands"): which of Bloom's commands (Search\SystemItems.Commands) it lists, in
 /// Bloom's order. Untouched it lists every command but those that refresh, lock, restart, shut down or quit (Off);
-/// 홈 편집 takes one off (✕ on its row) or puts one on (“+ 명령 추가”), kept as the user's picks over those defaults
+/// 홈 편집 takes one off or puts one on (명령 고르기 on the block), kept as the user's picks over those defaults
 /// (Settings.HomeCommands), so a command new to Bloom shows as its default says. A command of a feature switched off in
 /// 설정 > 기능 never shows and is never offered, whatever was picked.
 internal static class HomeCommands
 {
     /// The commands left off until put on.
     public static readonly HashSet<string> Off = ["cmd:reindex", "cmd:lock", "cmd:restart", "cmd:shutdown", "cmd:quit"];
-
-    /// “+ 명령 추가” as a row (Ui\Controls\Row.AddTile): whether its cards show.
-    public sealed record Tile(bool Open);
-
-    /// A card under “+ 명령 추가” (Ui\Controls\Row.Card): the command it puts on.
-    public sealed record Card(string Id);
 
     /// Whether the block lists command `id`, its feature aside: as picked, else its default. Reading changes nothing: a
     /// pick of a command Bloom lacks is never asked for, and one that is its default reads as the default anyway.
@@ -34,12 +28,8 @@ internal static class HomeCommands
         return SystemItems.Commands.Where(e => Picked(e.Id, picks) && Features.Shows(e.Id)).ToList();
     }
 
-    /// What “+ 명령 추가” offers, in Bloom's order: the commands left off whose feature is on.
-    public static List<SysEntry> Missing()
-    {
-        var picks = Settings.Current.HomeCommands;
-        return SystemItems.Commands.Where(e => !Picked(e.Id, picks) && Features.Shows(e.Id)).ToList();
-    }
+    /// What 명령 고르기 lets one put on or off, in Bloom's order: every command whose feature is on.
+    public static List<SysEntry> Offered() => SystemItems.Commands.Where(e => Features.Shows(e.Id)).ToList();
 
     /// Command `id` on the block (`on`) or off it; a pick that is its default is not kept.
     public static void Set(string id, bool on)

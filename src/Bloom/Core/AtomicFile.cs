@@ -30,21 +30,52 @@ internal static class AtomicFile
     private const int MoveTries = 4;
     private static readonly TimeSpan MoveRetry = TimeSpan.FromMilliseconds(50);
 
-    public static void Write(string file, Action<Stream> write) => Stage(file, write, Gathered);
+    /// A backup only knows its final name after writing, when it knows whether every file could be read.
+    public static void Write(string file, Action<Stream> write, bool overwrite = true, Func<string>? destination = null)
+    {
+        Stage(file, write, Gathered, overwrite, destination);
+        SweepAbandoned(file);
+    }
+
+    /// A Save As of an existing file. Let Windows copy the file and its metadata, but never over the only
+    /// good destination: a failed read or a disk filling up part way through must leave that one intact.
+    public static void Copy(string source, string file, bool overwrite = true)
+    {
+        string staging = Staging(file);
+        File.Copy(source, staging);
+        try { Replace(staging, file, overwrite); }
+        catch
+        {
+            Clean(staging, file);
+            throw;
+        }
+        SweepAbandoned(file);
+    }
 
     /// `durable` waits until the bytes are on the disk before the rename, so a power cut right after leaves the new
     /// file whole rather than empty: for the user's own data. Caches skip it.
-    public static void WriteBytes(string file, byte[] bytes, bool durable) => Stage(file, stream =>
+    public static void WriteBytes(string file, byte[] bytes, bool durable, bool overwrite = true, Action<string>? publish = null)
+    {
+        PublishBytes(file, bytes, durable, overwrite, publish);
+        SweepAbandoned(file);
+    }
+
+    private static void PublishBytes(string file, byte[] bytes, bool durable, bool overwrite, Action<string>? publish) => Stage(file, stream =>
     {
         stream.Write(bytes);
         if (durable) stream.Flush(flushToDisk: true);
-    }, 0); // one write of the whole: nothing to gather, no buffer
+    }, 0, overwrite, publish: publish); // one write of the whole: nothing to gather, no buffer
 
     public static void WriteText(string file, string text, bool durable) => WriteBytes(file, Utf8.GetBytes(text), durable);
 
-    private static void Stage(string file, Action<FileStream> write, int bufferSize)
+    /// With a shared writer lock, leave the directory scan to SweepAbandoned after releasing the lock.
+    internal static void PublishText(string file, string text, bool durable) => PublishBytes(file, Utf8.GetBytes(text), durable, true, null);
+
+    private static string Staging(string file) => file + "." + Guid.NewGuid().ToString("N") + StagingSuffix;
+
+    private static void Stage(string file, Action<FileStream> write, int bufferSize, bool overwrite, Func<string>? destination = null, Action<string>? publish = null)
     {
-        string staging = file + "." + Guid.NewGuid().ToString("N") + StagingSuffix;
+        string staging = Staging(file);
         bool owned = false;
         try
         {
@@ -53,30 +84,32 @@ internal static class AtomicFile
                 owned = true;
                 write(stream);
             }
-            Replace(staging, file);
+            if (publish is null) Replace(staging, destination?.Invoke() ?? file, overwrite);
+            else publish(staging);
             owned = false; // it is the file now: nothing left to clean up
         }
         finally
         {
-            if (owned)
-            {
-                try { File.Delete(staging); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    Log.Error("staging cleanup " + Path.GetFileName(file), e);
-                }
-            }
+            if (owned) Clean(staging, file);
         }
-        SweepAbandoned(file);
     }
 
-    private static void Replace(string staging, string file)
+    private static void Clean(string staging, string file)
+    {
+        try { File.Delete(staging); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("staging cleanup " + Path.GetFileName(file), e);
+        }
+    }
+
+    private static void Replace(string staging, string file, bool overwrite)
     {
         for (int tried = 1; ; tried++)
         {
             try
             {
-                File.Move(staging, file, true);
+                File.Move(staging, file, overwrite);
                 return;
             }
             catch (Exception e) when (tried < MoveTries && e is IOException or UnauthorizedAccessException)
@@ -88,7 +121,7 @@ internal static class AtomicFile
 
     /// A process killed between staging and rename leaves its staging file behind, and every attempt has a name of its
     /// own, so nothing writes over it: the first write to each file in a run takes away what earlier runs left there.
-    private static void SweepAbandoned(string file)
+    internal static void SweepAbandoned(string file)
     {
         if (Swept.Count >= MaxSwept) Swept.Clear();
         if (!Swept.TryAdd(file, 0)) return;

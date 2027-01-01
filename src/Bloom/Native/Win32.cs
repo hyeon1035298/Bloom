@@ -27,6 +27,13 @@ internal static class Win32
         return GlobalMemoryStatusEx(ref m) ? (int)m.dwMemoryLoad : -1;
     }
 
+    /// The physical memory, in bytes: all of it and what is free now; null when Windows doesn't say.
+    public static (ulong Total, ulong Free)? Memory()
+    {
+        var m = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+        return GlobalMemoryStatusEx(ref m) ? (m.ullTotalPhys, m.ullAvailPhys) : null;
+    }
+
     // ── hooks and input ─────────────────────────────────────────────────────────────────────────
     public const int WH_KEYBOARD_LL = 13;
     public const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
@@ -47,6 +54,7 @@ internal static class Win32
     [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr hhk);
     [DllImport("user32.dll")] public static extern int GetMessage(out MSG msg, IntPtr hwnd, uint min, uint max);
     [DllImport("user32.dll")] public static extern bool PostThreadMessage(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
+    public const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02;
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extraInfo);
 
@@ -72,13 +80,24 @@ internal static class Win32
     [DllImport("user32.dll", EntryPoint = "SendInput")] private static extern uint SendKeyInput(uint n, KINPUT[] inputs, int size);
 
     /// Presses the keys in order and lets go in reverse (0x11, 0x56 = Ctrl+V).
-    public static void SendChord(params ushort[] vks)
+    public static void SendChord(params ushort[] vks) => Chord(vks, 0);
+
+    /// One input batch, so a new keystroke can't come between Ctrl+V and the snippet's caret.
+    /// Never flood an editor with arrow presses for an unexpectedly large selection.
+    public static void Paste(int left) => Chord([0x11, 0x56], left is > 0 and <= 256 ? left : 0);
+
+    private static void Chord(ushort[] vks, int left)
     {
-        var inputs = new KINPUT[vks.Length * 2];
+        var inputs = new KINPUT[(vks.Length + left) * 2];
         for (int i = 0; i < vks.Length; i++)
         {
             inputs[i] = new KINPUT { type = 1, ki = new KEYBDINPUT { wVk = vks[i] } };
-            inputs[^(i + 1)] = new KINPUT { type = 1, ki = new KEYBDINPUT { wVk = vks[i], dwFlags = 2 /* KEYEVENTF_KEYUP */ } };
+            inputs[vks.Length * 2 - i - 1] = new KINPUT { type = 1, ki = new KEYBDINPUT { wVk = vks[i], dwFlags = 2 /* KEYEVENTF_KEYUP */ } };
+        }
+        for (int i = vks.Length * 2; i < inputs.Length; i += 2)
+        {
+            inputs[i] = new KINPUT { type = 1, ki = new KEYBDINPUT { wVk = 0x25, dwFlags = 1 /* extended */ } };
+            inputs[i + 1] = new KINPUT { type = 1, ki = new KEYBDINPUT { wVk = 0x25, dwFlags = 3 } };
         }
         _ = SendKeyInput((uint)inputs.Length, inputs, Marshal.SizeOf<KINPUT>());
     }
@@ -95,12 +114,13 @@ internal static class Win32
     public const int WM_MOVING = 0x0216, WM_SIZING = 0x0214, WM_ENTERSIZEMOVE = 0x0231, WM_EXITSIZEMOVE = 0x0232;
     // a move or resize about to happen, its WINDOWPOS still open to change (MonitorCover)
     public const int WM_WINDOWPOSCHANGING = 0x0046;
+    public const int WM_WINDOWPOSCHANGED = 0x0047;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct WINDOWPOS { public IntPtr hwnd, hwndInsertAfter; public int x, y, cx, cy; public uint flags; }
 
     // a window's own caption buttons (DocWindow): hit-testing, and the mouse over the non-client area
-    public const int WM_NCHITTEST = 0x0084, WM_NCMOUSEMOVE = 0x00A0, WM_NCLBUTTONDOWN = 0x00A1, WM_NCLBUTTONUP = 0x00A2, WM_NCMOUSELEAVE = 0x02A2;
+    public const int WM_NCHITTEST = 0x0084, WM_NCMOUSEMOVE = 0x00A0, WM_NCLBUTTONDOWN = 0x00A1, WM_NCLBUTTONUP = 0x00A2, WM_NCRBUTTONDOWN = 0x00A4, WM_NCMOUSELEAVE = 0x02A2;
     public const int HTMAXBUTTON = 9;
     // a frame's active look (a glass window's acrylic draws only while it looks active)
     public const int WM_NCACTIVATE = 0x0086;
@@ -120,19 +140,33 @@ internal static class Win32
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hwnd);
     [DllImport("user32.dll", EntryPoint = "ShowWindow")] private static extern bool ShowWindowRaw(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll", EntryPoint = "ShowWindowAsync")] private static extern bool ShowWindowAsyncRaw(IntPtr hwnd, int cmd);
 
     /// In an unattended run the command that shows the same without activating (Unattended.ShowCommand); a maximize,
-    /// which has none, is not done.
-    public static bool ShowWindow(IntPtr hwnd, int cmd)
+    /// which has none, is not done. `wait` false: the window's own thread does it when it gets to it.
+    public static bool ShowWindow(IntPtr hwnd, int cmd, bool wait = true)
     {
-        if (!Unattended.On) return ShowWindowRaw(hwnd, cmd);
-        int quiet = Unattended.ShowCommand(cmd);
-        if (quiet != cmd && Unattended.Holds("ShowWindow " + cmd) && quiet < 0) return false;
-        return ShowWindowRaw(hwnd, quiet);
+        if (Unattended.On)
+        {
+            int quiet = Unattended.ShowCommand(cmd);
+            if (quiet != cmd && Unattended.Holds("ShowWindow " + cmd) && quiet < 0) return false;
+            cmd = quiet;
+        }
+        return wait ? ShowWindowRaw(hwnd, cmd) : ShowWindowAsyncRaw(hwnd, cmd);
     }
 
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint = "SwitchToThisWindow")] private static extern void SwitchToThisWindowRaw(IntPtr hwnd, bool restore);
+
+    /// To the front as Alt+Tab does it, restored when minimized: the window's own thread does that a moment later.
+    public static void SwitchToThisWindow(IntPtr hwnd)
+    {
+        if (!Unattended.Holds("SwitchToThisWindow")) SwitchToThisWindowRaw(hwnd, true);
+    }
+
     [DllImport("user32.dll", EntryPoint = "SetWindowPos")] private static extern bool SetWindowPosRaw(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     public static bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags) => SetWindowPosRaw(hwnd, after, x, y, cx, cy, Unattended.PosFlags(flags));
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
@@ -148,6 +182,8 @@ internal static class Win32
     [DllImport("user32.dll")] public static extern bool LockWorkStation();
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
+    [DllImport("user32.dll")] public static extern bool SetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder sb, int max);
     public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc fn, IntPtr lParam);
@@ -156,6 +192,9 @@ internal static class Win32
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextLength(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc fn, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint = "GetPropW", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr GetProp(IntPtr hwnd, string name);
+    [DllImport("user32.dll", EntryPoint = "SetPropW", CharSet = CharSet.Unicode)] public static extern bool SetProp(IntPtr hwnd, string name, IntPtr data);
+    [DllImport("user32.dll", EntryPoint = "RemovePropW", CharSet = CharSet.Unicode)] public static extern IntPtr RemoveProp(IntPtr hwnd, string name);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct LASTINPUTINFO
@@ -164,6 +203,8 @@ internal static class Win32
     }
 
     [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+    /// The clock of messages and of the ticks other programs send, milliseconds that begin anew after 49 days.
+    [DllImport("kernel32.dll")] public static extern uint GetTickCount();
     [DllImport("kernel32.dll")] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
     [DllImport("user32.dll")] public static extern int GetWindowRgnBox(IntPtr hwnd, out RECT box); // 0 no region, 1 empty, 2 or 3 a box
     public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B, WINEVENT_OUTOFCONTEXT = 0, WINEVENT_SKIPOWNPROCESS = 2;
@@ -194,17 +235,20 @@ internal static class Win32
     /// 0 when it can't be asked.
     public static long ProcessStarted(uint pid)
     {
-        IntPtr h = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, (int)pid);
-        if (h == IntPtr.Zero) return 0;
-        try
-        {
-            return GetProcessTimes(h, out long created, out _, out _, out _) ? created : 0;
-        }
-        finally
-        {
-            CloseHandle(h);
-        }
+        using var handle = HoldProcess((int)pid);
+        return ProcessStarted(handle);
     }
+
+    public static SafeProcessHandle HoldProcess(int pid) => new(OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid), ownsHandle: true);
+
+    /// A query-only handle cannot be waited on.
+    public static bool IsRunning(SafeProcessHandle process)
+    {
+        const uint StillActive = 259;
+        return !process.IsInvalid && !process.IsClosed && GetExitCodeProcess(process.DangerousGetHandle(), out uint code) && code == StillActive;
+    }
+
+    public static long ProcessStarted(SafeProcessHandle handle) => !handle.IsInvalid && GetProcessTimes(handle, out long created, out _, out _, out _) ? created : 0;
 
     /// The process at the other end of a pipe Bloom serves; null when Windows can't say.
     public static uint? PipeClient(SafePipeHandle pipe) => GetNamedPipeClientProcessId(pipe, out uint pid) ? pid : null;
@@ -257,8 +301,8 @@ internal static class Win32
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint pid);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool ProcessIdToSessionId(uint pid, out uint session);
     [DllImport("advapi32.dll", SetLastError = true, EntryPoint = "GetTokenInformation")] private static extern bool GetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length, out int returned);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr h, out long created, out long exited, out long kernel, out long user);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(SafeProcessHandle h, out long created, out long exited, out long kernel, out long user);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
 
     [DllImport("kernel32.dll")] private static extern bool AttachConsole(uint pid);
@@ -346,12 +390,22 @@ internal static class Win32
     public struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct WINDOWPLACEMENT
+    {
+        public int length, flags, showCmd;
+        public POINT ptMinPosition, ptMaxPosition;
+        public RECT rcNormalPosition;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
 
     public const uint MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2;
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromRect(ref RECT rect, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr mon, ref MONITORINFO info);
     public delegate bool MonitorEnumProc(IntPtr mon, IntPtr hdc, ref RECT rect, IntPtr data);
@@ -371,12 +425,15 @@ internal static class Win32
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")]
     public static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, ref COPYDATASTRUCT lParam, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    public static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+    public const uint SMTO_BLOCK = 0x1, SMTO_ABORTIFHUNG = 0x2, SMTO_ERRORONEXIT = 0x20;
     [DllImport("user32.dll")] public static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, uint msg, uint action, IntPtr changeInfo);
 
     // ── DWM ─────────────────────────────────────────────────────────────────────────────────────
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_BORDER_COLOR = 34,
         DWMWA_CAPTION_COLOR = 35, DWMWA_SYSTEMBACKDROP_TYPE = 38, DWMWA_TRANSITIONS_FORCEDISABLED = 3, DWMWA_CLOAK = 13,
-        DWMWA_USE_HOSTBACKDROPBRUSH = 17;
+        DWMWA_CLOAKED = 14, DWMWA_USE_HOSTBACKDROPBRUSH = 17, DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     public const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
     public const int DWMWCP_ROUND = 2, DWMSBT_NONE = 1, DWMSBT_TRANSIENTWINDOW = 3;
 
@@ -387,12 +444,27 @@ internal static class Win32
     [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS m);
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
+    /// Whether Windows keeps the window out of sight though it counts as visible (another virtual desktop, a suspended
+    /// Store app).
+    public static bool Cloaked(IntPtr hwnd) => DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
+
+    /// The window without the invisible border Windows keeps around it to resize it by; null when Windows doesn't say.
+    public static RECT? SeenBounds(IntPtr hwnd) =>
+        DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT seen, Marshal.SizeOf<RECT>()) == 0 ? seen : null;
+
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
+
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
     [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 
     /// Keeps the window out of screenshots and recordings (it still shows on the screen), so Bloom's own capture
-    /// chrome never lands in what it captures.
-    public static bool HideFromCapture(IntPtr hwnd) => SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+    /// chrome never lands in what it captures. `on` false: it is in them again.
+    public static bool HideFromCapture(IntPtr hwnd, bool on = true) => SetWindowDisplayAffinity(hwnd, on ? WDA_EXCLUDEFROMCAPTURE : 0);
+
+    /// Whether a window, of any program, is kept out of screenshots that way.
+    public static bool HiddenFromCapture(IntPtr hwnd) => GetWindowDisplayAffinity(hwnd, out uint affinity) && affinity == WDA_EXCLUDEFROMCAPTURE;
+
+    [DllImport("user32.dll")] private static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
 
     // ── raw input (the mouse wheel wherever the pointer is) ─────────────────────────────────────
     [StructLayout(LayoutKind.Sequential)]
@@ -443,11 +515,20 @@ internal static class Win32
 
     /// The program Windows opens a file type with now (".md" → its exe; ASSOCF_NONE, ASSOCSTR_EXECUTABLE, "open"); null
     /// when none is set.
-    public static string? AssocExecutable(string ext)
+    public static string? AssocExecutable(string ext) => Assoc(2 /* ASSOCSTR_EXECUTABLE */, ext, "open");
+
+    /// What Windows calls a file type (".pdf" → "Adobe Acrobat Document"); null when it has no name for it.
+    public static string? AssocKind(string ext) => Assoc(3 /* ASSOCSTR_FRIENDLYDOCNAME */, ext, null);
+
+    /// The name of the program Windows opens a file type with now; null when it would ask for one.
+    public static string? AssocApp(string ext) =>
+        AssocExecutable(ext) is { } exe && System.IO.Path.GetFileName(exe).Equals("OpenWith.exe", StringComparison.OrdinalIgnoreCase) ? null : Assoc(4 /* ASSOCSTR_FRIENDLYAPPNAME */, ext, "open");
+
+    private static string? Assoc(int what, string ext, string? verb)
     {
         uint length = 1024;
         var sb = new StringBuilder((int)length);
-        return AssocQueryString(0, 2 /* ASSOCSTR_EXECUTABLE */, ext, "open", sb, ref length) == 0 && sb.Length > 0 ? sb.ToString() : null;
+        return AssocQueryString(0, what, ext, verb, sb, ref length) == 0 && sb.Length > 0 ? sb.ToString() : null;
     }
 
     /// The process serving a named pipe (the running Bloom, to hand it the foreground).
@@ -524,6 +605,18 @@ internal static class Win32
     [DllImport("kernel32.dll")] public static extern bool QueryUnbiasedInterruptTime(out ulong unbiasedTime);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string? name);
     [DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
+    [DllImport("kernel32.dll")] private static extern bool HeapSetInformation(IntPtr heap, int informationClass, in HEAP_OPTIMIZE_RESOURCES_INFORMATION info, nuint size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HEAP_OPTIMIZE_RESOURCES_INFORMATION { public uint Version, Flags; }
+
+    /// A null handle asks Windows to decommit unused caches across the process's heaps. This is only a hint.
+    public static void OptimizeHeaps()
+    {
+        const int HeapOptimizeResources = 3;
+        var info = new HEAP_OPTIMIZE_RESOURCES_INFORMATION { Version = 1 };
+        _ = HeapSetInformation(IntPtr.Zero, HeapOptimizeResources, in info, (nuint)Marshal.SizeOf<HEAP_OPTIMIZE_RESOURCES_INFORMATION>());
+    }
     [DllImport("ole32.dll")] public static extern void CoTaskMemFree(IntPtr p);
 
     // ── power ───────────────────────────────────────────────────────────────────────────────────
@@ -612,6 +705,16 @@ internal static class Win32
         var state = new POWER_THROTTLING_STATE { Version = 1, ControlMask = ThrottleExecutionSpeed, StateMask = 0 };
         _ = SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, ref state, (uint)Marshal.SizeOf<POWER_THROTTLING_STATE>());
     }
+
+    [DllImport("kernel32.dll")] private static extern bool SetThreadPriority(IntPtr thread, int priority);
+    [DllImport("kernel32.dll")] private static extern bool GetThreadTimes(IntPtr thread, out long created, out long exited, out long kernel, out long user);
+
+    /// The calling thread ahead of every program's ordinary work, whatever the process's own priority is: for one that
+    /// only ever runs for a moment. ThreadPriority.Highest still waits behind a busy program raised above normal.
+    public static void UrgentThisThread() => SetThreadPriority(GetCurrentThread(), 15 /* THREAD_PRIORITY_TIME_CRITICAL */);
+
+    /// The processor time the calling thread has used, in milliseconds.
+    public static long ThreadCpu() => GetThreadTimes(GetCurrentThread(), out _, out _, out long kernel, out long user) ? (kernel + user) / 10_000 : 0;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PROCESS_MEMORY_COUNTERS

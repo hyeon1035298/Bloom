@@ -5,14 +5,14 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Bloom.Board.App;
 using Bloom.Board.Host;
 using Bloom.Board.WebViewer;
+using Bloom.Clip;
 using Bloom.Core;
 using Bloom.Search;
 
@@ -26,11 +26,15 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
 {
     private const double PopoverWidth = 340;
     private const double PopoverMaxHeight = 560;
+    private const double RowTall = 36, PersonTall = 48, SeatSize = 28;
+
+    /// How far a row's plane reaches past its words.
+    private const double RowBleed = 8;
 
     private readonly BoardUiState state;
     private readonly Func<string>? viewerHtmlProvider;
 
-    private readonly StackPanel body = new() { Margin = new Thickness(14, 12, 14, 14) };
+    private readonly StackPanel body = new() { Margin = new Thickness(16, 6, 16, 16) };
     private readonly Ellipse statusDot;
     private readonly TextBlock headerTitle;
 
@@ -42,7 +46,7 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
     private readonly Switch allowViewCursorSwitch = new(true);
     private readonly Switch allowViewChatSwitch = new(true);
     private readonly TextBox pinBox;
-    private readonly TextBlock pinPlaceholder;
+    private readonly SmoothBorder pinWell;
     private readonly TextBlock errorText;
 
     // Live feedback state
@@ -72,7 +76,7 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         VerticalAlignment = VerticalAlignment.Top;
         Margin = new Thickness(0, 8, 12, 0);
         BorderThickness = new Thickness(1);
-        Role = () => Radii.Menu(12);
+        Role = () => Radii.Menu;
         Visibility = Visibility.Collapsed;
 
         transportSwitch = new Segmented(
@@ -82,27 +86,21 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
             ("local", Tr("로컬 전용", "Local")),
         ], "cloudflare");
         transportSwitch.Fill();
+        transportSwitch.TakeKeyboard(arrows: true);
 
-        pinBox = new TextBox
-        {
-            FontFamily = Theme.Mono,
-            FontSize = 12.5,
-            Foreground = Theme.P.Text,
-            CaretBrush = Theme.P.Accent,
-            SelectionBrush = Theme.P.Selection,
-            SelectionOpacity = 1,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            MaxLength = 6,
-            VerticalAlignment = VerticalAlignment.Center,
-            Template = Launcher.BareTextBox(),
-        };
-        errorText = Theme.T("", 12, Theme.P.Danger, Theme.Medium, false);
-        errorText.TextWrapping = TextWrapping.Wrap;
+        pinBox = BoardPanelKit.TextInput("", multiline: false, mono: true);
+        pinBox.MaxLength = 6;
+        ClipMarks.Protect(pinBox);
+        AutomationProperties.SetName(pinBox, "PIN");
+        errorText = BoardPanelKit.Wrapped("", TextSize.Aside, Theme.P.Text);
         errorText.Visibility = Visibility.Collapsed;
 
-        pinPlaceholder = Theme.T(Tr("선택, 숫자 4–6자리", "Optional · 4–6 digits"), 12, Theme.P.TextFaint, Theme.Regular, false);
+        var pinPlaceholder = Theme.T(Tr("선택, 숫자 4~6자리", "Optional, 4 to 6 digits"), 14, Theme.P.TextFaint, Theme.Regular, false);
         pinPlaceholder.IsHitTestVisible = false;
+        var pinInner = new Grid();
+        pinInner.Children.Add(pinPlaceholder);
+        pinInner.Children.Add(pinBox);
+        pinWell = BoardPanelKit.Well(pinBox, content: pinInner);
         pinBox.TextChanged += (_, _) =>
         {
             pinPlaceholder.Visibility = pinBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -117,11 +115,10 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
 
         var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var head = new DockPanel { Margin = new Thickness(14, 10, 8, 10) };
-        var closeBtn = ToolUi.Button(G.Close, Tr("닫기", "Close"), () => state.SetSharePopoverOpen(false));
+        var head = new DockPanel { Margin = new Thickness(16, 10, 8, 6) };
+        var closeBtn = BoardPanelKit.IconButton(G.Close, Tr("닫기", "Close"), () => state.SetSharePopoverOpen(false));
         DockPanel.SetDock(closeBtn, Dock.Right);
         head.Children.Add(closeBtn);
 
@@ -130,23 +127,19 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         {
             Width = 8,
             Height = 8,
-            Fill = Theme.P.Ok,
+            Fill = Theme.P.Accent,
             Margin = new Thickness(0, 0, 7, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
-        headerTitle = Theme.T(Tr("보드 공유", "Share board"), 13, Theme.P.Text, Theme.Semi);
+        headerTitle = Theme.T(Tr("보드 공유", "Share board"), 14, Theme.P.Text, Theme.Semi);
         titleRow.Children.Add(statusDot);
         titleRow.Children.Add(headerTitle);
         head.Children.Add(titleRow);
         layout.Children.Add(head);
 
-        var line = new SmoothBorder { Height = 1, Background = Theme.P.Line };
-        Grid.SetRow(line, 1);
-        layout.Children.Add(line);
-
         var scroll = ToolUi.Scroll(body);
-        Grid.SetRow(scroll, 2);
+        Grid.SetRow(scroll, 1);
         layout.Children.Add(scroll);
         Child = layout;
 
@@ -170,14 +163,14 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
     {
         base.Restyle();
         MenuCard.Paint(this);
-        if (UiStyle.Dew) LiftDew(DewLook.For(Theme.P.Dark).Menu);
-        else LiftMenu();
+        LiftMenu();
         transportSwitch.Restyle();
         requireApprovalSwitch.Restyle();
         allowEditSwitch.Restyle();
         allowViewReviewSwitch.Restyle();
         allowViewCursorSwitch.Restyle();
         allowViewChatSwitch.Restyle();
+        pinWell.Restyle();
         if (state.SharePopoverOpen) Rebuild();
     }
 
@@ -187,7 +180,6 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         disposed = true;
         copyResetTimer.Stop();
         startCts?.Cancel();
-        startCts?.Dispose();
         startCts = null;
         state.UiModeChanged -= OnUiModeChanged;
         state.Manager.ShareStatusChanged -= OnShareStatusChanged;
@@ -206,8 +198,7 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         _ = Dispatcher.BeginInvoke(() =>
         {
             if (disposed) return;
-            if (status.State == BoardShareState.Failed && !startCancelled && !string.IsNullOrWhiteSpace(status.Error))
-                lastError = status.Error;
+            if (status.State == BoardShareState.Failed && !startCancelled) lastError ??= NotStarted; // the start itself may have said more
             if (state.SharePopoverOpen) Rebuild();
         });
     }
@@ -221,7 +212,11 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         });
     }
 
-    private void Rebuild()
+    private static string NotStarted => Tr("공유를 시작하지 못했습니다. 다시 시도하거나 다른 연결 방식을 고르세요.", "Could not start sharing. Try again or choose another connection.");
+
+    private void Rebuild() => KeptFocus.Through(body, Build);
+
+    private void Build()
     {
         DetachReusableControls();
         body.Children.Clear();
@@ -244,8 +239,7 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         Detach(allowViewReviewSwitch);
         Detach(allowViewCursorSwitch);
         Detach(allowViewChatSwitch);
-        Detach(pinBox);
-        Detach(pinPlaceholder);
+        Detach(pinWell);
         Detach(errorText);
     }
 
@@ -260,88 +254,57 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         statusDot.Visibility = Visibility.Collapsed;
         headerTitle.Text = Tr("보드 공유", "Share board");
 
-        var transportLabel = Theme.T(Tr("연결 방식", "Connection"), 11.5, Theme.P.TextFaint, Theme.Semi, false);
-        transportLabel.Margin = new Thickness(0, 0, 0, 6);
-        body.Children.Add(transportLabel);
-
+        AddHead(Tr("연결 방식", "Connection"), 0, 8);
         transportSwitch.Margin = new Thickness(0, 0, 0, 12);
         body.Children.Add(transportSwitch);
 
-        var optCard = new SmoothBorder
-        {
-            Role = () => Radii.Card(10),
-            Background = Theme.P.Card,
-            BorderBrush = Theme.P.CardLine,
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(10, 6, 10, 6),
-            Margin = new Thickness(0, 0, 0, 10),
-        };
-        var optStack = new StackPanel();
-        optStack.Children.Add(MakeSwitchRow(Tr("참가 승인 필수", "Require approval"), requireApprovalSwitch));
-        optStack.Children.Add(MakeRule());
-        optStack.Children.Add(MakeSwitchRow(Tr("편집 링크 함께 만들기", "Include edit link"), allowEditSwitch));
-        optStack.Children.Add(MakeRule());
-        optStack.Children.Add(MakeSwitchRow(Tr("보기 링크 리뷰 허용", "Allow review on view link"), allowViewReviewSwitch));
-        optStack.Children.Add(MakeRule());
-        optStack.Children.Add(MakeSwitchRow(Tr("보기 링크 커서 표시 허용", "Allow cursor on view link"), allowViewCursorSwitch));
-        optStack.Children.Add(MakeRule());
-        optStack.Children.Add(MakeSwitchRow(Tr("보기 링크 채팅 허용", "Allow chat on view link"), allowViewChatSwitch));
-        optCard.Child = optStack;
-        body.Children.Add(optCard);
+        body.Children.Add(MakeSwitchRow(Tr("참가 승인 필수", "Require approval"), requireApprovalSwitch));
+        body.Children.Add(MakeSwitchRow(Tr("편집 링크 함께 만들기", "Include edit link"), allowEditSwitch));
 
-        // Optional 4–6 digit PIN
-        var pinLabel = Theme.T(Tr("PIN 설정", "PIN"), 11.5, Theme.P.TextFaint, Theme.Semi, false);
-        pinLabel.Margin = new Thickness(0, 0, 0, 5);
-        body.Children.Add(pinLabel);
+        AddHead(Tr("보기 링크에서 허용", "Allowed with the view link"), 12, 2);
+        body.Children.Add(MakeSwitchRow(Tr("리뷰", "Review"), allowViewReviewSwitch));
+        body.Children.Add(MakeSwitchRow(Tr("커서", "Cursor"), allowViewCursorSwitch));
+        body.Children.Add(MakeSwitchRow(Tr("채팅", "Chat"), allowViewChatSwitch));
 
-        var pinInner = new Grid();
-        pinInner.Children.Add(pinPlaceholder);
-        pinInner.Children.Add(pinBox);
-        var pinWell = new SmoothBorder
-        {
-            Role = () => Radii.Control(8, 30),
-            Height = 30,
-            Background = Theme.P.Well,
-            Padding = new Thickness(10, 0, 10, 0),
-            Margin = new Thickness(0, 0, 0, 10),
-            Cursor = Cursors.IBeam,
-            Child = pinInner,
-        };
-        pinWell.MouseLeftButtonDown += (_, _) => pinBox.Focus();
+        AddHead(Tr("PIN 설정", "PIN"), 12, 8);
         body.Children.Add(pinWell);
 
+        refetchButton = null;
         if (!string.IsNullOrWhiteSpace(lastError))
         {
             errorText.Text = lastError;
-            errorText.Margin = new Thickness(0, 0, 0, 10);
+            errorText.Margin = new Thickness(0, 12, 0, 0);
             errorText.Visibility = Visibility.Visible;
             body.Children.Add(errorText);
-            if (refetchOffered)
-            {
-                refetchButton = ActionButton.Make(Tr("다시 받고 공유 시작", "Download again and share"), ButtonTone.Plain, RefetchAndShare);
-                refetchButton.Margin = new Thickness(0, 0, 0, 10);
-                refetchButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-                if (refetchButton.Child is FrameworkElement refetchChild) refetchChild.HorizontalAlignment = HorizontalAlignment.Center;
-                body.Children.Add(refetchButton);
-            }
+            if (refetchOffered) refetchButton = Step(Tr("다시 받고 공유 시작", "Download again and share"), RefetchAndShare, ButtonTone.Plain);
         }
 
-        bool busy = starting || stopping;
-        string startText = starting ? Tr("공유 시작 중...", "Starting share...") : Tr("공유 시작", "Start sharing");
-        var startBtn = ActionButton.Make(startText, ButtonTone.Accent, StartShare);
-        startBtn.Margin = new Thickness(0);
-        startBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
-        if (startBtn.Child is FrameworkElement startChild) startChild.HorizontalAlignment = HorizontalAlignment.Center;
-        startBtn.IsHitTestVisible = !busy;
-        startBtn.Opacity = busy ? 0.65 : 1.0;
-        body.Children.Add(startBtn);
+        var start = Step(starting ? Tr("공유 시작 중...", "Starting share...") : Tr("공유 시작", "Start sharing"), StartShare);
+        if (starting || stopping) BoardPanelKit.SetEnabled(start, false);
+        var steps = refetchButton is null ? ActionButton.Line(start) : ActionButton.Line(refetchButton, start);
+        steps.Margin = new Thickness(0, 16, 0, 0);
+        body.Children.Add(steps);
+    }
+
+    private static SmoothBorder Step(string label, Action click, ButtonTone tone = ButtonTone.Accent)
+    {
+        var button = (InvokeBorder)ActionButton.Step(label, click, tone);
+        button.TakeKeyboard();
+        return button;
+    }
+
+    private void AddHead(string title, double above, double below, string? extra = null)
+    {
+        var head = BoardPanelKit.Section(title, extra);
+        head.Margin = new Thickness(0, above, 0, below);
+        body.Children.Add(head);
     }
 
     private void BuildLiveView(BoardHostProcess share)
     {
         bool live = share.State == BoardShareState.Live;
         statusDot.Visibility = Visibility.Visible;
-        statusDot.Fill = live ? Theme.P.Ok : Theme.P.Warn;
+        statusDot.Fill = live ? Theme.P.Accent : Theme.P.Warn;
         headerTitle.Text = share.State switch
         {
             BoardShareState.Live => Tr("공유 중", "Sharing"),
@@ -349,35 +312,23 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
             _ => Tr("공유 시작 중...", "Starting share..."),
         };
 
-        // Origin pill (host authority only — never exposes tokens or #k= key)
-        var statusCard = new SmoothBorder
-        {
-            Role = () => Radii.Card(10),
-            Background = Theme.P.Card,
-            BorderBrush = Theme.P.CardLine,
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(10, 8, 10, 8),
-            Margin = new Thickness(0, 0, 0, 10),
-        };
-        var statusStack = new StackPanel();
+        // the host alone: the address never shows a token or the #k= key
         string originText = share.PublicOrigin is { } origin
             ? origin.GetLeftPart(UriPartial.Authority)
             : Tr("주소를 준비하는 중입니다...", "Preparing address...");
-        statusStack.Children.Add(Theme.T(originText, 12, Theme.P.Text, Theme.Medium));
-        var e2eeHint = Theme.T(Tr("종단간 암호화로 보호되며, 키는 링크에만 남습니다", "End-to-end encrypted · Key stays in link only"), 11, Theme.P.TextFaint, Theme.Regular, false);
-        e2eeHint.Margin = new Thickness(0, 3, 0, 0);
-        statusStack.Children.Add(e2eeHint);
-        statusCard.Child = statusStack;
-        body.Children.Add(statusCard);
+        body.Children.Add(Theme.T(originText, 14, Theme.P.Text));
+        var e2eeHint = BoardPanelKit.Wrapped(Tr("종단간 암호화로 보호되며, 키는 링크에만 남습니다", "End-to-end encrypted, and the key stays in the link only"), TextSize.Aside, Theme.P.TextFaint, keepWords: true);
+        e2eeHint.Margin = new Thickness(0, 3, 0, 12);
+        body.Children.Add(e2eeHint);
 
         // One-click link copy buttons
         if (live && share.ViewLink is { } viewLink)
         {
-            var copyRow = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            var copyRow = new Grid();
             copyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             if (share.EditLink is not null)
             {
-                copyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+                copyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ActionButton.Gap) });
                 copyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             }
 
@@ -401,48 +352,46 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
 
         if (pending.Count > 0)
         {
-            body.Children.Add(MakeSectionLabel(Tr("승인 대기", "Waiting room"), pending.Count));
+            AddHead(Tr("참가 대기", "Waiting to join"), 16, 2, Count(pending));
             foreach (var p in pending)
-                body.Children.Add(MakePendingPeerRow(share, p));
+            {
+                string id = p.ClientId;
+                var approve = BoardPanelKit.TextButton(Tr("수락", "Approve"), () => share.ApprovePeer(id), tone: ButtonTone.Accent);
+                BoardPanelKit.SetEnabled(approve, p.PinPassed);
+                body.Children.Add(MakePersonRow(p, p.PinPassed ? null : Tr("PIN 입력 대기 중", "Waiting for PIN"), approve, BoardPanelKit.TextButton(Tr("거절", "Reject"), () => share.RejectPeer(id))));
+            }
         }
 
-        body.Children.Add(MakeSectionLabel(Tr("참가자", "Participants"), approved.Count));
+        AddHead(Tr("참가자", "Participants"), 16, 2, Count(approved));
+        foreach (var p in approved)
+        {
+            string id = p.ClientId;
+            body.Children.Add(MakePersonRow(p, null, BoardPanelKit.TextButton(Tr("연결 끊기", "Revoke"), () => share.RevokePeer(id))));
+        }
         if (approved.Count == 0)
-        {
-            var empty = Theme.T(Tr("링크를 공유하면 참가자가 여기에 표시됩니다.", "Participants appear here once someone opens the link."), 11.5, Theme.P.TextFaint, Theme.Regular, false);
-            empty.TextWrapping = TextWrapping.Wrap;
-            empty.Margin = new Thickness(2, 2, 2, 12);
-            body.Children.Add(empty);
-        }
-        else
-        {
-            foreach (var p in approved)
-                body.Children.Add(MakeApprovedPeerRow(share, p));
-        }
+            body.Children.Add(BoardPanelKit.Wrapped(Tr("링크를 공유하면 참가자가 여기에 표시됩니다.", "Participants appear here once someone opens the link."), TextSize.Aside, Theme.P.TextFaint, keepWords: true));
 
-        var stopBtn = ActionButton.Make(Tr("공유 중지", "Stop sharing"), ButtonTone.Danger, StopShare);
-        stopBtn.Margin = new Thickness(0, 8, 0, 0);
-        stopBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
-        if (stopBtn.Child is FrameworkElement stopChild) stopChild.HorizontalAlignment = HorizontalAlignment.Center;
         // usable while the share is still starting: that is how a slow start is given up
-        stopBtn.IsHitTestVisible = !stopping && share.State != BoardShareState.Stopping;
-        stopBtn.Opacity = stopBtn.IsHitTestVisible ? 1.0 : 0.65;
-        body.Children.Add(stopBtn);
+        var stop = BoardPanelKit.TextButton(Tr("공유 중지", "Stop sharing"), StopShare);
+        BoardPanelKit.SetEnabled(stop, !stopping && share.State != BoardShareState.Stopping);
+        var steps = ActionButton.Line(stop);
+        steps.Margin = new Thickness(0, 16, 0, 0);
+        body.Children.Add(steps);
+
+        static string Count(List<WaitingClient> people) => people.Count.ToString(CultureInfo.CurrentCulture);
     }
 
     private SmoothBorder MakeCopyButton(string label, string secretLink)
     {
-        var text = Theme.Label(label, 12, Theme.P.Text, Theme.Medium, inBorder: true);
+        TextBlock? text = null;
+        var btn = BoardPanelKit.TextButton(label, Copy);
+        btn.Margin = default;
+        btn.HorizontalAlignment = HorizontalAlignment.Stretch;
+        text = (TextBlock)btn.Child;
         text.HorizontalAlignment = HorizontalAlignment.Center;
-        var btn = ButtonLook.Apply(new SmoothBorder
-        {
-            Role = () => Radii.Control(8, 30),
-            Height = 30,
-            Padding = new Thickness(10, 0, 10, 0),
-            Cursor = Cursors.Hand,
-            Child = text,
-        });
-        btn.MouseLeftButtonUp += (_, e) =>
+        return btn;
+
+        void Copy()
         {
             try
             {
@@ -451,7 +400,7 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
                     copiedLabel.Text = copiedDefaultText;
                 copiedLabel = text;
                 copiedDefaultText = label;
-                text.Text = Tr("복사됨", "Copied");
+                text!.Text = Tr("복사됨", "Copied");
                 copyResetTimer.Stop();
                 copyResetTimer.Start();
             }
@@ -459,155 +408,77 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
             {
                 Log.Error("board copy share link", ex);
             }
-            e.Handled = true;
-        };
-        return btn;
+        }
     }
 
     /// The link carries the board's key (#k=): copied marked to stay out of Windows' clipboard history, its cloud
     /// sync and clipboard monitors (Bloom's own history honours the same marks).
-    private static void CopySecret(string text)
+    private static void CopySecret(string text) => Clipboard.SetDataObject(ClipMarks.Marked(text), copy: true);
+
+    /// One person: their tile, their name over what they may do (and what they are still to do), and the buttons.
+    private static DockPanel MakePersonRow(WaitingClient person, string? still, params SmoothBorder[] actions)
     {
-        var data = new DataObject();
-        data.SetData(DataFormats.UnicodeText, text);
-        data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
-        data.SetData("CanIncludeInClipboardHistory", new MemoryStream(new byte[4]));
-        data.SetData("CanUploadToCloudClipboard", new MemoryStream(new byte[4]));
-        Clipboard.SetDataObject(data, copy: true);
-    }
+        var row = new DockPanel { Height = PersonTall };
+        var seat = BoardAvatar.Of(person.Nick, SeatSize);
+        seat.VerticalAlignment = VerticalAlignment.Center;
+        seat.Margin = new Thickness(0, 0, 10, 0);
+        DockPanel.SetDock(seat, Dock.Left);
+        row.Children.Add(seat);
 
-    private SmoothBorder MakePendingPeerRow(BoardHostProcess share, WaitingClient peer)
-    {
-        string clientId = peer.ClientId;
-        var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var topLine = new StackPanel { Orientation = Orientation.Horizontal };
-        topLine.Children.Add(Theme.T(peer.Nick, 12.5, Theme.P.Text, Theme.Semi));
-        topLine.Children.Add(MakeRoleTag(peer.Role));
-        info.Children.Add(topLine);
-        if (!peer.PinPassed)
-            info.Children.Add(Theme.T(Tr("PIN 입력 대기 중", "Waiting for PIN"), 11, Theme.P.Warn, Theme.Regular, false));
-        row.Children.Add(info);
-
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        var approve = MakeSmallButton(Tr("수락", "Approve"), accent: true, () => share.ApprovePeer(clientId));
-        approve.IsHitTestVisible = peer.PinPassed;
-        approve.Opacity = peer.PinPassed ? 1.0 : 0.4;
-        var reject = MakeSmallButton(Tr("거절", "Reject"), accent: false, () => share.RejectPeer(clientId));
-        reject.Margin = new Thickness(4, 0, 0, 0);
-        actions.Children.Add(approve);
-        actions.Children.Add(reject);
-        Grid.SetColumn(actions, 1);
-        row.Children.Add(actions);
-
-        return new SmoothBorder
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var action in actions)
         {
-            Role = () => Radii.Row(8),
-            Background = Theme.P.Card,
-            BorderBrush = Theme.P.CardLine,
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(10, 7, 8, 7),
-            Margin = new Thickness(0, 0, 0, 6),
-            Child = row,
-        };
-    }
+            action.Margin = new Thickness(ActionButton.Gap, 0, 0, 0);
+            buttons.Children.Add(action);
+        }
+        DockPanel.SetDock(buttons, Dock.Right);
+        row.Children.Add(buttons);
 
-    private SmoothBorder MakeApprovedPeerRow(BoardHostProcess share, WaitingClient peer)
-    {
-        string clientId = peer.ClientId;
-        var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var info = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        info.Children.Add(Theme.T(peer.Nick, 12.5, Theme.P.Text, Theme.Medium));
-        info.Children.Add(MakeRoleTag(peer.Role));
-        row.Children.Add(info);
-
-        var revoke = MakeSmallButton(Tr("연결 끊기", "Revoke"), accent: false, () => share.RevokePeer(clientId));
-        Grid.SetColumn(revoke, 1);
-        row.Children.Add(revoke);
-
-        return new SmoothBorder
+        var below = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 0) };
+        below.Children.Add(Theme.T(person.Role == ShareRole.Edit ? Tr("편집", "Edit") : Tr("보기", "View"), TextSize.Aside, Theme.P.TextFaint, ellipsis: false));
+        if (still is not null)
         {
-            Role = () => Radii.Row(8),
-            Background = Theme.P.Card,
-            BorderBrush = Theme.P.CardLine,
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(10, 6, 8, 6),
-            Margin = new Thickness(0, 0, 0, 5),
-            Child = row,
-        };
-    }
-
-    private static SmoothBorder MakeRoleTag(ShareRole role)
-    {
-        string text = role == ShareRole.Edit ? Tr("편집", "Edit") : Tr("보기", "View");
-        return new SmoothBorder
-        {
-            Role = () => Radii.Control(5, 18),
-            Height = 18,
-            Padding = new Thickness(6, 0, 6, 0),
-            Margin = new Thickness(6, 0, 0, 0),
-            Background = role == ShareRole.Edit ? Theme.P.AccentSoft : Theme.P.Well,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = Theme.Label(text, 10.5, Theme.P.Text, Theme.Medium, inBorder: true),
-        };
-    }
-
-    private static SmoothBorder MakeSmallButton(string label, bool accent, Action click)
-    {
-        var b = new SmoothBorder
-        {
-            Role = () => Radii.Control(6, 24),
-            Height = 24,
-            Padding = new Thickness(8, 0, 8, 0),
-            Cursor = Cursors.Hand,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = Theme.Label(label, 11.5, accent ? Theme.P.AccentInk : Theme.P.Text, Theme.Medium, inBorder: true),
-        };
-        if (accent) b.Background = Theme.P.Accent;
-        else ButtonLook.Apply(b);
-
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        return b;
-    }
-
-    private static FrameworkElement MakeSectionLabel(string title, int count)
-    {
-        var row = new DockPanel { Margin = new Thickness(2, 4, 2, 6) };
-        var countText = Theme.T(count.ToString(CultureInfo.InvariantCulture), 11, Theme.P.TextFaint, Theme.Medium, false);
-        DockPanel.SetDock(countText, Dock.Right);
-        row.Children.Add(countText);
-        row.Children.Add(Theme.T(title, 11.5, Theme.P.TextFaint, Theme.Semi, false));
+            var words = Theme.T(still, TextSize.Aside, Theme.P.TextFaint, ellipsis: false);
+            words.Margin = new Thickness(8, 0, 0, 0);
+            below.Children.Add(words);
+        }
+        var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        lines.Children.Add(Theme.T(person.Nick, TextSize.Row, Theme.P.Text));
+        lines.Children.Add(below);
+        row.Children.Add(lines);
         return row;
     }
 
-    private static Grid MakeSwitchRow(string label, Switch sw)
+    private static InvokeBorder MakeSwitchRow(string label, Switch sw)
     {
-        var row = new Grid { Height = 30, Background = Brushes.Transparent, Cursor = Cursors.Hand };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        row.Children.Add(Theme.T(label, 12.5, Theme.P.Text, Theme.Regular));
+        var line = new Grid();
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.Children.Add(Theme.T(label, TextSize.Row, Theme.P.Text));
         Grid.SetColumn(sw, 1);
-        row.Children.Add(sw);
-        row.MouseLeftButtonUp += (_, e) =>
+        line.Children.Add(sw);
+
+        InvokeBorder? row = null;
+        row = new InvokeBorder(Turn)
+        {
+            Role = () => Radii.Row,
+            Height = RowTall,
+            Padding = new Thickness(RowBleed, 0, RowBleed, 0),
+            Margin = new Thickness(-RowBleed, 0, -RowBleed, 0),
+            Child = line,
+            IsOn = () => sw.On,
+        };
+        AutomationProperties.SetName(row, label);
+        row.TakePointer(plane: true);
+        row.TakeKeyboard();
+        return row;
+
+        void Turn()
         {
             sw.On = !sw.On;
-            e.Handled = true;
-        };
-        return row;
+            InvokeBorder.Toggled(row!, sw.On);
+        }
     }
-
-    private static SmoothBorder MakeRule() => new() { Height = 1, Background = Theme.P.Rule, Margin = new Thickness(0, 2, 0, 2) };
 
     /// Cloudflare's own cloudflared in place of the refused one, then the share.
     private void RefetchAndShare()
@@ -632,7 +503,7 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         string rawPin = pinBox.Text.Trim();
         if (rawPin.Length > 0 && !WaitingRoom.IsValidPin(rawPin))
         {
-            lastError = Tr("PIN은 숫자 4–6자리만 가능합니다.", "Enter a 4–6 digit numeric PIN.");
+            lastError = Tr("PIN은 숫자 4~6자리로 입력하세요.", "Enter a PIN of 4 to 6 digits.");
             Rebuild();
             return;
         }
@@ -666,20 +537,20 @@ internal sealed class BoardSharePopover : SmoothBorder, IStyled, IDisposable
         Rebuild();
         try
         {
-            await state.Manager.StartShareAsync(state.BoardId, options, token).ConfigureAwait(true);
+            var share = await state.Manager.StartShareAsync(state.BoardId, options, token).ConfigureAwait(true);
             // given up just as it came up
-            if (token.IsCancellationRequested) await state.Manager.StopShareAsync(state.BoardId).ConfigureAwait(true);
+            if (token.IsCancellationRequested) await state.Manager.StopShareAsync(state.BoardId, share).ConfigureAwait(true);
         }
         catch (Exception e)
         {
             // Never log share links or secrets; log exception type only
-            Log.Write("[board] share start failed: " + e.GetType().Name);
             if (!token.IsCancellationRequested)
             {
+                Log.Write("[board] share start failed: " + e.GetType().Name);
                 refetchOffered = e is CloudflaredSignatureException;
                 lastError = refetchOffered
                     ? Tr("cloudflared 파일의 Cloudflare 서명이 확인되지 않아 실행하지 않았습니다. 다시 받아야 공유할 수 있습니다.", "Could not verify the Cloudflare signature on cloudflared, so it was not run. Download it again to share.")
-                    : Tr("보드 공유를 시작하지 못했습니다. 연결 방식 확인이 필요합니다.", "Could not start sharing. Check your connection option.");
+                    : NotStarted;
             }
         }
         finally

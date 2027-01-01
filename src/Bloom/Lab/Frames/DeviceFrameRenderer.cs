@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Bloom.Core;
 
 namespace Bloom.Lab;
 
@@ -57,10 +58,13 @@ internal static class DeviceFrameRenderer
     }
 
     /// How `content` sits on the screen: the part that shows and how much of the picture is cropped (Cover) or left blank (Contain: nothing cropped).
-    public static FrameFit Fit(DeviceSpec d, bool landscape, BitmapSource content, FrameOptions o)
+    public static FrameFit Fit(DeviceSpec d, bool landscape, BitmapSource content, FrameOptions o) => Fit(d, landscape, content.PixelWidth, content.PixelHeight, o);
+
+    /// Fit for a picture this many pixels large.
+    public static FrameFit Fit(DeviceSpec d, bool landscape, int width, int height, FrameOptions o)
     {
         var box = new FrameLayout(FrameDesign.For(d), d, landscape, o).ScreenBox(d);
-        return FrameFit.Compute(box.Width, box.Height, content.PixelWidth, content.PixelHeight, o.Fit);
+        return FrameFit.Compute(box.Width, box.Height, width, height, o.Fit);
     }
 
     /// The hardware's outline in output pixels (what is not transparent when the background is, shadow aside).
@@ -80,8 +84,7 @@ internal static class DeviceFrameRenderer
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
-        using var file = File.Create(path);
-        encoder.Save(file);
+        AtomicFile.Write(path, encoder.Save);
     }
 
     private static void DrawContent(DrawingContext dc, FrameDesign design, FrameLayout layout, DeviceSpec d, BitmapSource content, FrameOptions o)

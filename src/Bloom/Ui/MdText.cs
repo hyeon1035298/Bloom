@@ -82,8 +82,7 @@ internal sealed class BitmapRef(System.Windows.Media.Imaging.BitmapSource source
     public readonly int Width = width;
 }
 
-/// The view's shared settings and tools at one text size and DPI: the TextFormatter (Display mode, as every window
-/// draws), the metrics, and the run looks.
+/// The view's shared settings and tools at one text size and DPI: the TextFormatter, the metrics, and the run looks.
 internal sealed class MdEnv
 {
     public readonly TextFormatter Formatter = TextFormatter.Create(TextFormattingMode.Display);
@@ -208,7 +207,7 @@ internal sealed class MdText
     }
 
     /// The text of `spans` in a block's look: `size`, `weight` and `brush` for plain text; code in Mono at the metrics'
-    /// code size with padding each side; links in the accent; pictures (MdPictures) or, for one on the web, a link with
+    /// code size with padding each side; links in the same ink with a line under them; pictures (MdPictures) or, for one on the web, a link with
     /// its alt text, and for one that can't be shown its alt text, faint.
     public static MdText Of(List<MdSpan> spans, MdEnv env, double size, FontWeight weight, Brush brush, string? baseDir)
     {
@@ -250,7 +249,7 @@ internal sealed class MdText
                 if (src.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || src.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
                     // a picture on the web: a link with its alt text (nothing is fetched just by showing the text)
-                    Look(env.Props(Theme.Sans, w, st, size, Theme.P.AccentText, strike));
+                    Look(env.Props(Theme.Sans, w, st, size, brush, strike));
                     sb.Append(shown);
                     links.Add((at, sb.Length, new MdLink(src)));
                 }
@@ -276,8 +275,8 @@ internal sealed class MdText
             }
             bool isCode = (s.Style & MdStyle.Code) != 0;
             var look = isCode
-                ? env.Props(Theme.Mono, w, st, env.M.CodeSize, s.Link is null ? brush : Theme.P.AccentText, strike)
-                : env.Props(Theme.Sans, w, st, size, s.Link is null ? brush : Theme.P.AccentText, strike);
+                ? env.Props(Theme.Mono, w, st, env.M.CodeSize, brush, strike)
+                : env.Props(Theme.Sans, w, st, size, brush, strike);
             Look(look);
             if (isCode) sb.Append(Hangul.CodePad);
             sb.Append(s.Text);
@@ -318,6 +317,17 @@ internal sealed class MdText
         int k = Array.BinarySearch(runStarts, i);
         if (k < 0) k = ~k - 1;
         return k + 1 < runStarts.Length ? runStarts[k + 1] : Text.Length;
+    }
+
+    // WPF can shape adjacent weights from the same variable font file with the first weight's
+    // advances. Keep them in separate formatter calls, without creating a word break.
+    private int WeightEnd(int from, int to)
+    {
+        if (runStarts.Length == 1) return to;
+        int k = Array.BinarySearch(runStarts, from);
+        for (k = k < 0 ? ~k : k + 1; k < runStarts.Length && runStarts[k] < to; k++)
+            if (runProps[k].Typeface.Weight != runProps[k - 1].Typeface.Weight) return runStarts[k];
+        return to;
     }
 
     public MdPicture? PictureAt(int i)
@@ -416,7 +426,7 @@ internal sealed class MdText
             double x0 = 0;
             for (int from = seg; from < segEnd;)
             {
-                int to = segEnd;
+                int to = WeightEnd(from, segEnd);
                 if (to - from > Chunk)
                 {
                     // cut at the last place a line may break before the chunk's end
@@ -666,9 +676,23 @@ internal sealed class MdText
 
     /// The line from `s` to `e` as TextFormatter lays it out on its own (tests: against the shaped x).
     internal double FormattedWidth(MdEnv env, int s, int e)
+        => FormatRange(env, s, e, 0, null);
+
+    // Format the requested line independently of the paragraph's cached pieces and positions.
+    private double FormatRange(MdEnv env, int s, int e, double lineHeight, DrawingContext? dc)
     {
-        using var line = env.Formatter.FormatLine(new Source(this) { End = e }, s, 1e6, new MdParaProps(look, 0), null);
-        return line.WidthIncludingTrailingWhitespace;
+        var source = new Source(this);
+        var props = new MdParaProps(look, lineHeight);
+        double x = 0;
+        while (s < e)
+        {
+            source.End = WeightEnd(s, e);
+            using var line = env.Formatter.FormatLine(source, s, 1e6, props, null);
+            if (dc is not null) line.Draw(dc, new Point(x, 0), InvertAxes.None);
+            x += line.WidthIncludingTrailingWhitespace;
+            s = source.End;
+        }
+        return x;
     }
 
     /// Its pieces as drawn let go (the text went off screen).
@@ -751,9 +775,8 @@ internal sealed class MdText
             if (!aloneDrawn.TryGetValue(key, out var drawn))
             {
                 if (aloneDrawn.Count >= 256) aloneDrawn.Clear(); // lines of widths long gone
-                using var line = env.Formatter.FormatLine(new Source(this) { End = e }, s, 1e6, new MdParaProps(look, lineHeight), null);
                 var g = new DrawingGroup();
-                using (var c = g.Open()) line.Draw(c, new Point(0, 0), InvertAxes.None);
+                using (var c = g.Open()) FormatRange(env, s, e, lineHeight, c);
                 aloneDrawn[key] = drawn = g;
             }
             dc.PushTransform(new TranslateTransform(x, y + dy));

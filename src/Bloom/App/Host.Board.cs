@@ -24,6 +24,10 @@ internal sealed partial class Host
     /// How long a quit or 보드 지우기 waits for the shares and the board MCP to stop.
     private static readonly TimeSpan BoardStopWait = TimeSpan.FromSeconds(5);
 
+    /// How long a quit lets files still being copied onto a board go on. Short: Windows gives the whole of a sign-out about
+    /// five seconds, and the chats are written after the boards.
+    private static readonly TimeSpan BoardArrivalWait = TimeSpan.FromSeconds(2);
+
     /// The longest image header read for its size (a JPEG's size can sit after its metadata).
     private const int ImageHeadBytes = 1 << 20;
 
@@ -59,16 +63,16 @@ internal sealed partial class Host
         try
         {
             EcoMode.Off();
+            var page = BoardOwners.GiveUp(boardId); // before the launcher hides, which would close it
             Window?.Dismiss();
-            var window = BoardWindow.Open(Boards, boardId, BoardWebViewerAssets.GetHtml);
+            var window = BoardWindow.Open(Boards, boardId, BoardWebViewerAssets.GetHtml, page);
             Boards.Lab.Refresh(); // its lab task cards catch up with sessions that moved on while it was closed
             Log.Write("board: opened");
             return window;
         }
-        catch (Exception e) when (e is KeyNotFoundException or IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception e) when (IsOpenFailure(e))
         {
-            Log.Error("board open", e);
-            BoardFailed(Tr("보드를 열지 못했습니다. 보드 파일이 없거나 읽을 수 없습니다.", "Could not open the board. Its files are missing or unreadable."));
+            BoardNotOpened(e);
             return null;
         }
     }
@@ -76,11 +80,17 @@ internal sealed partial class Host
     /// A new board (`title`, else 새 보드), open in its window; its id, or null when it couldn't be made.
     public string? CreateAndOpenBoard(string? title = null)
     {
-        string name = string.IsNullOrWhiteSpace(title) ? Tr("새 보드", "New Board") : title.Trim();
-        BoardSession created;
+        if (NewBoardId(string.IsNullOrWhiteSpace(title) ? Tr("새 보드", "New Board") : title.Trim()) is not { } id) return null;
+        OpenBoard(id);
+        return id;
+    }
+
+    /// A board just made, not shown yet; null when it couldn't be made (said on a card).
+    private string? NewBoardId(string name)
+    {
         try
         {
-            created = Boards.Create(name);
+            return Boards.Create(name).Id;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -88,16 +98,45 @@ internal sealed partial class Host
             BoardFailed(Tr("새 보드를 만들지 못했습니다. 보드 폴더에 쓸 수 있는지 확인하세요.", "Could not create a new board. Check that the boards folder can be written to."));
             return null;
         }
-        OpenBoard(created.Id);
-        return created.Id;
     }
 
     /// The board shortcut and 보드 command: the board in front, else the latest, else a new one.
     public void OpenRecentBoard()
     {
-        if ((BoardWindow.FrontBoardId ?? LatestBoardId()) is { } id) OpenBoard(id);
+        if (RecentBoardId() is { } id) OpenBoard(id);
         else CreateAndOpenBoard();
     }
+
+    /// The rail's 보드: the board the launcher kept going, else the one the shortcut opens, in the launcher's own view. One
+    /// that a window has comes forward there.
+    public void ShowRecentBoard()
+    {
+        if ((Window.KeptBoardId ?? RecentBoardId() ?? NewBoardId(Tr("새 보드", "New Board"))) is not { } id) return;
+        try
+        {
+            EcoMode.Off();
+            Window.ShowBoard(Boards, id);
+            Boards.Lab.Refresh(); // as in OpenBoard
+            Log.Write("board: opened in the launcher");
+        }
+        catch (Exception e) when (IsOpenFailure(e))
+        {
+            BoardNotOpened(e);
+        }
+    }
+
+    /// What opening a board can fail with, and what is said then.
+    private static bool IsOpenFailure(Exception e) =>
+        e is KeyNotFoundException or IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException;
+
+    private static void BoardNotOpened(Exception e)
+    {
+        Log.Error("board open", e);
+        BoardFailed(Tr("보드를 열지 못했습니다. 보드 파일이 없거나 읽을 수 없습니다.", "Could not open the board. Its files are missing or unreadable."));
+    }
+
+    /// The board in front, else the latest; null when there is none.
+    private string? RecentBoardId() => BoardOwners.FrontBoardId ?? LatestBoardId();
 
     /// The board changed last; null when there is none.
     private string? LatestBoardId()
@@ -130,7 +169,7 @@ internal sealed partial class Host
     /// new one, to the right of what is there; the board opens with the card in view. False when it didn't go.
     public bool SendImageToBoard(string imagePath, string? boardId = null)
     {
-        string? target = boardId ?? BoardWindow.FrontBoardId ?? LatestBoardId();
+        string? target = boardId ?? RecentBoardId();
         try
         {
             target ??= Boards.Create(Tr("새 보드", "New Board")).Id;
@@ -203,11 +242,11 @@ internal sealed partial class Host
     /// A file Explorer handed over that is a .bloomboard (Host.OpenHanded).
     public static bool IsBoardPackage(string path) => path.EndsWith(BoardPackage.FileExtension, StringComparison.OrdinalIgnoreCase);
 
-    /// 설정 › 데이터's 보드 지우기: the windows close, the shares and the board MCP stop, the boards folder goes; the MCP
+    /// 설정 › 데이터's 보드 지우기: every board closes, the shares and the board MCP stop, the boards folder goes; the MCP
     /// listens again (an empty folder) while the feature is on. How many entries stayed.
     public async Task<int> ClearBoards()
     {
-        BoardWindow.CloseAll();
+        BoardOwners.CloseAll();
         await StopBoardsAsync();
         int left = await Task.Run(() => DataWipe.Delete(BoardsDir));
         SyncBoardMcp();
@@ -228,16 +267,18 @@ internal sealed partial class Host
         }, TaskScheduler.Default);
     }
 
-    /// WriteAndLetGo's step: the board windows close and the boards stop before Bloom ends.
+    /// WriteAndLetGo's step: what is on its way onto a board is placed, the boards close and stop before
+    /// Bloom ends.
     private void LetGoOfBoards()
     {
-        BoardWindow.CloseAll();
+        boards?.PlaceArrivals(BoardArrivalWait);
+        BoardOwners.CloseAll();
         StopBoardsAsync().Wait(BoardStopWait + BoardStopWait);
     }
 
-    /// board_export_frame: through the board's open window (the renderer lives there); the agent is told when none is.
+    /// board_export_frame: through the page of an open board (the renderer lives there); the agent is told when none is.
     private static Task<string> ExportBoardFrame(BoardFrameExport request, CancellationToken ct) =>
-        BoardWindow.TryExportFrameAsync(request, ct) ?? throw new BoardMcpException("Exporting needs the board open in a Bloom window.");
+        BoardOwners.TryExportFrameAsync(request, ct) ?? throw new BoardMcpException("Exporting needs the board open in a Bloom window.");
 
     /// This Bloom's author id on its boards: a random id kept outside `boards\` so clearing boards leaves 0 bytes
     /// until the user creates a board (never the PC's or the user's name, as a share shows it to its guests).

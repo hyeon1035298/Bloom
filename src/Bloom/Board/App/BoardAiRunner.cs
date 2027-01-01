@@ -132,31 +132,33 @@ internal sealed class ClaudeBoardRunner : IBoardAiRunner
     internal static BoardAiRunResult? ParseLine(string line, Action<BoardAiEvent> onEvent, Dictionary<int, string>? toolBlocks = null)
     {
         if (string.IsNullOrWhiteSpace(line)) return null;
-        if (line.Contains(ClaudeStreamJson.Marker, StringComparison.Ordinal))
+        var piece = ClaudeStreamJson.Read(line, out bool stream);
+        if (stream)
         {
-            if (ClaudeStreamJson.Read(line) is { } piece) OnPiece(piece, onEvent, toolBlocks);
+            if (piece is { } part) OnPiece(part, onEvent, toolBlocks);
             return null;
         }
         try
         {
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type)) return null;
-            if (type.GetString() == "result")
+            string? type = ClaudeStreamJson.Text(root, "type");
+            if (type == "result")
             {
-                bool error = root.TryGetProperty("is_error", out var e) && e.ValueKind == JsonValueKind.True;
+                bool error = ClaudeStreamJson.Field(root, "is_error").ValueKind == JsonValueKind.True;
                 return new BoardAiRunResult(!error, error ? AiErrors.ClaudeNoAnswer : null);
             }
-            if (type.GetString() != "assistant" || !root.TryGetProperty("message", out var message)
-                || !message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array) return null;
+            if (type != "assistant") return null;
+            var content = ClaudeStreamJson.Field(ClaudeStreamJson.Field(root, "message"), "content");
+            if (content.ValueKind != JsonValueKind.Array) return null;
             foreach (var part in content.EnumerateArray())
             {
-                string? kind = part.TryGetProperty("type", out var k) ? k.GetString() : null;
-                if (kind == "text" && part.TryGetProperty("text", out var text) && text.GetString() is { Length: > 0 } t) onEvent(new BoardAiText(t));
-                else if (kind == "tool_use" && part.TryGetProperty("name", out var name) && name.GetString() is { Length: > 0 } n) onEvent(new BoardAiToolCall(BoardAiCoordinator.ToolName(n)));
+                string? kind = ClaudeStreamJson.Text(part, "type");
+                if (kind == "text" && ClaudeStreamJson.Text(part, "text") is { Length: > 0 } t) onEvent(new BoardAiText(t));
+                else if (kind == "tool_use" && ClaudeStreamJson.Text(part, "name") is { Length: > 0 } n) onEvent(new BoardAiToolCall(BoardAiCoordinator.ToolName(n)));
             }
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or ArgumentException { InnerException: System.Text.EncoderFallbackException })
         {
             // not a stream-json line (a warning the CLI printed)
         }

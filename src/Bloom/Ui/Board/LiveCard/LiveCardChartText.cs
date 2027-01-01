@@ -10,7 +10,7 @@ namespace Bloom.Ui.Board;
 internal static class LiveCardChartText
 {
     /// Axis numbers, legend names and value labels; the words of a table body and of a row under a pie.
-    public const double Small = 10, Body = 11;
+    public const double Small = 11.5, Body = 12.5;
 
     private static readonly Typeface Face = new(Theme.Sans, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 

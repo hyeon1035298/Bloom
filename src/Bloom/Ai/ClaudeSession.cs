@@ -26,7 +26,7 @@ internal sealed class ClaudeSession : IChatSession
     private int reqCounter;
     private long turn;
     private long stopTurn = -1; // the turn a stop was asked for (Interrupt); -1 is none, as a result can come before turn 1
-    private bool ending, stopped;
+    private bool ending, wroteText;
     private readonly InputDeliveryWatchdog interruptWatch = new();
 
     public string Model { get; }
@@ -164,7 +164,7 @@ internal sealed class ClaudeSession : IChatSession
             SystemPrompt(files + "/out", pc: pc is not null, titles: Settings.Current.AiTitles),
             pc is { } tools ? JsonSerializer.SerializeToElement(tools.server) : null, PrepareMcp?.Invoke(), resume,
             ToolPermissions.Of(ToolPermissions.Claude) == ToolPermissions.Auto,
-            ClaudeCatalog.CliModel(Model, AccountHome), Effort == "fast" || !AiModels.HasEffort(Model));
+            ClaudeCatalog.CliModel(Model, AccountHome), Effort == "fast" || !AiModels.HasEffort(Model, AiAccounts.Of("claude", AccountHome)));
         return Task.Run(() =>
         {
             bool started = false;
@@ -275,7 +275,7 @@ internal sealed class ClaudeSession : IChatSession
             var pictures = images.ToArray();
             interruptWatch.Cancel();
             turn++;
-            stopped = false;
+            wroteText = false;
             Busy = true;
             LastUsed = DateTime.UtcNow;
             if (cli.Input.Enqueue(token =>
@@ -321,7 +321,7 @@ internal sealed class ClaudeSession : IChatSession
     {
         lock (gate)
         {
-            if (cli is not { } process || !Alive || !Busy) return;
+            if (cli is not { } process || !Alive || !Busy || stopTurn == turn) return;
             long version = turn;
             stopTurn = turn;
             string id = "int" + Interlocked.Increment(ref reqCounter);
@@ -333,7 +333,7 @@ internal sealed class ClaudeSession : IChatSession
                     if (!Busy || turn != version || !ReferenceEquals(cli, process)) return;
                     // Retire this process before releasing the gate: no new turn can start on it
                     // between the identity check and the (potentially slow) process-tree kill.
-                    ending = stopped = true;
+                    ending = true;
                     process.Input.Dispose();
                 }
                 process.Kill();
@@ -348,6 +348,8 @@ internal sealed class ClaudeSession : IChatSession
         interruptWatch.Cancel();
         if (Busy)
         {
+            bool stopped;
+            lock (gate) stopped = stopTurn == turn;
             Busy = false;
             string tail = p.Errors.Text().Trim();
             TurnEnded?.Invoke(false, stopped ? AiErrors.Stopped : tail.Length > 0 ? AiErrors.Tail(tail, AiErrors.ShownChars) : AiErrors.ClaudeNoAnswer);
@@ -395,7 +397,7 @@ internal sealed class ClaudeSession : IChatSession
                     string t = Str(d, "text");
                     if (t.Length > 0)
                     {
-                        sawDelta = true;
+                        wroteText = sawDelta = true;
                         TextDelta?.Invoke(t);
                     }
                 }
@@ -406,7 +408,11 @@ internal sealed class ClaudeSession : IChatSession
                     var sb = new StringBuilder();
                     foreach (var c in content.EnumerateArray())
                         if (Str(c, "type") == "text") sb.Append(Str(c, "text"));
-                    if (sb.Length > 0) AssistantText?.Invoke(sb.ToString());
+                    if (sb.Length > 0)
+                    {
+                        wroteText = true;
+                        AssistantText?.Invoke(sb.ToString());
+                    }
                 }
                 sawDelta = false;
                 break;
@@ -422,9 +428,15 @@ internal sealed class ClaudeSession : IChatSession
                 break;
             case "result":
                 interruptWatch.Cancel();
+                sawDelta = false;
                 bool stopAsked; // read before Busy lets the next turn start
-                lock (gate) stopAsked = stopTurn == turn;
-                Busy = false;
+                bool hadText;
+                lock (gate)
+                {
+                    stopAsked = stopTurn == turn;
+                    hadText = wroteText;
+                    Busy = false;
+                }
                 LastUsed = DateTime.UtcNow;
                 if (r.TryGetProperty("usage", out var u))
                     Log.Write($"claude turn: in {Num(u, "input_tokens")} · cache write {Num(u, "cache_creation_input_tokens")} · cache read {Num(u, "cache_read_input_tokens")} · out {Num(u, "output_tokens")}");
@@ -440,7 +452,12 @@ internal sealed class ClaudeSession : IChatSession
                     // other chats say it
                     TurnEnded?.Invoke(false, stopAsked ? AiErrors.Stopped : msg.Length > 0 ? AiErrors.Head(msg, AiErrors.ShownChars) : sub);
                 }
-                else TurnEnded?.Invoke(true, null);
+                else
+                {
+                    // A final-only reply. The normal stream already included the same answer.
+                    if (!hadText && Str(r, "result") is { Length: > 0 } answer) AssistantText?.Invoke(answer);
+                    TurnEnded?.Invoke(true, null);
+                }
                 break;
         }
     }

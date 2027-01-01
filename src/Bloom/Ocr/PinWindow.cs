@@ -24,6 +24,7 @@ internal sealed class PinWindow : Window
     private readonly LensShot shot; // its Lens copy on disk (Local\lens) is what 복사 and 저장 hand on
     private readonly WriteableBitmap picture; // the only copy of the pixels this window keeps
     private readonly PopupMenu menu = new();
+    private readonly SmoothBorder bar;
     private double scale = 1;
     private bool placing; // the first Place is moving the pin onto the area: a change of scale on the way is its own
 
@@ -48,14 +49,25 @@ internal sealed class PinWindow : Window
         UseLayoutRounding = true;
         var image = new Image { Source = picture, Stretch = Stretch.Fill };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-        Content = new Border
+        var frame = new Border
         {
-            BorderBrush = Theme.P.Accent,
+            BorderBrush = DrawTheme.PictureEdge,
             BorderThickness = new Thickness(1),
-            Child = image,
-            ToolTip = Tr("끌어서 옮기기 · 휠 크기 · Ctrl+휠 투명도 · 0 원래 크기 · 더블클릭 · Esc 닫기 · 오른쪽 클릭 메뉴",
-                "Drag to move · Wheel to resize · Ctrl+Wheel opacity · 0 original size · Double-click · Esc to close · Right-click menu"),
+            CornerRadius = new CornerRadius(6),
+            IsHitTestVisible = false,
         };
+        image.SizeChanged += (_, e) => image.Clip = new RectangleGeometry(new Rect(e.NewSize), 6, 6);
+        bar = Toolbar();
+        Content = new Grid { Children = { image, frame, bar } };
+        // A small pin is a reference, not a strip of buttons. Its menu and shortcuts still work.
+        bool Room() => ActualWidth >= 180 && ActualHeight >= 56;
+        void ShowBar() => bar.Visibility = Room() && (IsMouseOver || bar.IsKeyboardFocusWithin)
+            ? Visibility.Visible : Visibility.Collapsed;
+        ShowBar();
+        SizeChanged += (_, _) => ShowBar();
+        MouseEnter += (_, _) => ShowBar();
+        MouseLeave += (_, _) => ShowBar();
+        bar.IsKeyboardFocusWithinChanged += (_, _) => ShowBar();
         SourceInitialized += (_, _) =>
         {
             Glass.ToolWindow(this);
@@ -75,6 +87,7 @@ internal sealed class PinWindow : Window
         // the closed window's last frame goes first, then the picture's native buffers now rather than at some GC
         Closed += (_, _) =>
         {
+            menu.Close();
             image.Source = null;
             Dispatcher.BeginInvoke(() => ScreenGrab.LetGo(picture), System.Windows.Threading.DispatcherPriority.ContextIdle);
         };
@@ -93,16 +106,27 @@ internal sealed class PinWindow : Window
             if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) Opacity = Math.Clamp(Opacity + (e.Delta > 0 ? 0.1 : -0.1), 0.2, 1);
             else Resize(scale * (e.Delta > 0 ? 1.1 : 1 / 1.1));
         };
-        KeyDown += (_, e) =>
+        PreviewKeyDown += (_, e) =>
         {
-            if (menu.HandleKey(e.Key))
+            var key = e.Key == Key.System && e.SystemKey == Key.F10 ? Key.F10 : e.Key;
+            if (menu.HandleKey(key))
             {
                 e.Handled = true;
                 return;
             }
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            switch (e.Key)
+            switch (key)
             {
+                case Key.Apps:
+                case Key.F10 when Keyboard.Modifiers == ModifierKeys.Shift:
+                    menu.Open(Actions(), bar.IsVisible ? bar : (FrameworkElement)Content);
+                    break;
+                case Key.Tab when !ctrl && Room() && !bar.IsKeyboardFocusWithin:
+                    bar.Visibility = Visibility.Visible;
+                    bar.UpdateLayout();
+                    var direction = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? FocusNavigationDirection.Last : FocusNavigationDirection.First;
+                    if (!bar.MoveFocus(new TraversalRequest(direction))) ShowBar();
+                    break;
                 case Key.Escape:
                     Close();
                     break;
@@ -123,6 +147,50 @@ internal sealed class PinWindow : Window
             }
             e.Handled = true;
         };
+    }
+
+    private SmoothBorder Toolbar()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        Add(G.Copy, Tr("그림 복사", "Copy Image") + " (Ctrl+C)", Copy);
+        Add(G.Save, Tr("저장", "Save") + " (Ctrl+S)", Save);
+        InvokeBorder? more = null;
+        more = Add('\uE712', Tr("더보기", "More"), () => menu.Open(Actions(), more));
+        Add(G.Close, Tr("닫기", "Close") + " (Esc)", Close);
+        var plane = BarButton.Plane(row, 5);
+        KeyboardNavigation.SetTabNavigation(plane, KeyboardNavigationMode.Cycle);
+        plane.HorizontalAlignment = HorizontalAlignment.Right;
+        plane.VerticalAlignment = VerticalAlignment.Top;
+        plane.Margin = new Thickness(0, 8, 8, 0);
+        return plane;
+
+        InvokeBorder Add(char glyph, string tip, Action click)
+        {
+            var key = new InvokeBorder(click)
+            {
+                Width = 28,
+                Height = 28,
+                Role = () => Radii.Control(28),
+                ToolTip = tip,
+                Child = Theme.Glyph(glyph, 14, DrawTheme.Named),
+                Background = Brushes.Transparent,
+            };
+            key.TakePointer();
+            key.TakeKeyboard();
+            key.MouseEnter += (_, _) => key.Background = DrawTheme.Hover;
+            key.MouseLeave += (_, _) => key.Background = Brushes.Transparent;
+            row.Children.Add(key);
+            return key;
+        }
+    }
+
+    /// QA: the hover state without moving the pointer or showing the window.
+    internal FrameworkElement Sample()
+    {
+        var sample = (FrameworkElement)Content;
+        Content = null;
+        bar.Visibility = Visibility.Visible;
+        return sample;
     }
 
     private List<ActionItem> Actions()
@@ -154,7 +222,11 @@ internal sealed class PinWindow : Window
         Win32.SetWindowPos(h, Win32.HWND_TOPMOST, x, y, Math.Max(8, (int)Math.Round(area.Width * scale)), Math.Max(8, (int)Math.Round(area.Height * scale)), Win32.SWP_NOACTIVATE);
     }
 
-    private void Copy() => Launch.CopyImage(picture, shot.Png);
+    private void Copy()
+    {
+        if (shot.Png.Length == 0) Launch.CopyDrawn(picture);
+        else Launch.CopyImage(picture, shot.Png);
+    }
 
     private void Save() => _ = host.SaveCapture(shot, picture, this);
 
@@ -166,12 +238,7 @@ internal sealed class PinWindow : Window
         picture.CopyPixels(bgra, area.Width * 4, 0);
         var (px, w, h, _) = ScreenGrab.ForOcr(bgra, area.Width, area.Height);
         var r = await Ocr.Recognize(px, w, h, host.OcrLanguage());
-        if (r is null || r.Text.Trim().Length == 0)
-        {
-            Notices.Result(false, "Bloom Lens", Tr("인식된 글자 없음", "No text recognized"), null);
-            return;
-        }
-        Launch.Copy(r.Text);
-        Notices.Result(true, "Bloom Lens", Tr($"{r.Lines.Count}줄 인식·복사 완료", $"Recognized and copied {r.Lines.Count} line(s)"), null);
+        if (r is null || r.Text.Trim().Length == 0) host.NothingRead(failed: r is null);
+        else host.CopyRead(r);
     }
 }

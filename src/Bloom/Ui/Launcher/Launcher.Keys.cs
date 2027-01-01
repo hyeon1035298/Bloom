@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
@@ -12,8 +13,40 @@ namespace Bloom.Ui;
 internal sealed partial class Launcher
 {
     // ── keyboard ────────────────────────────────────────────────────────────────────────────────
+    private readonly SearchRecall recall = new();
+    private bool recalling;
+
+    /// A single stop has no previous row. Elsewhere ↑ still wraps through every block, and Ctrl+↑ recalls instead.
+    private bool Recall(Key key, ModifierKeys mods)
+    {
+        if (Mode != Mode.Root || EditsHome || key is not (Key.Up or Key.Down)) return false;
+        if (mods != ModifierKeys.Control && (mods != ModifierKeys.None || key != Key.Up || box.Text.Length != 0 ||
+            drawTo is not null || rows.Count + strips.Count > 1 || inStrip && strip!.NextLine(stripSel, -1) >= 0)) return false;
+        if (recall.Step(key == Key.Up, box.Text, box.SelectionLength) is not { } text) return false;
+        recalling = true;
+        try
+        {
+            box.Text = text;
+            box.SelectAll();
+        }
+        finally { recalling = false; }
+        return true;
+    }
+
+    /// Ctrl+Tab switches pages or categories. When there is nowhere to go it must not send the search to a chat.
+    internal static bool BoxTab(Mode mode, ModifierKeys mods, bool repeat) =>
+        mods is ModifierKeys.None or ModifierKeys.Shift && (!repeat || mode == Mode.Calendar);
+
     private void OnBoxKey(object sender, KeyEventArgs e)
     {
+        if (Hotkeys.AltGr(Keyboard.Modifiers)) return;
+        if (showInsights && (e.Key != Key.Tab || !Bloom.Core.Features.On("chat"))) return;
+        if (e.Key == Key.Tab && !BoxTab(Mode, Keyboard.Modifiers, e.IsRepeat))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (InComposer && e.Key == Key.Tab) return; // normal focus traversal through the tools
         // keys the TextBox would otherwise consume
         if (e.Key == Key.Tab && Mode == Mode.Root && PathInput.Looks(box.Text))
         {
@@ -27,54 +60,191 @@ internal sealed partial class Launcher
         }
         else if (e.Key == Key.Tab && Mode == Mode.Root && Bloom.Core.Features.On("chat"))
         {
-            // Tab: the conversation it picks up (if any); Shift+Tab: always a new one
-            bool fresh = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-            string q = box.Text.Trim();
-            if (q.Length == 0 && !fresh && QuickPending) ShowChat(thread!); // back to the answer left running
-            else if (q.Length > 0) host.Ask(q, null, fresh);
-            else host.OpenChat(fresh ? null : host.TabThread);
+            AskFromLine((Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+            e.Handled = true;
+        }
+        else if (DayRowKey(e.Key))
+        {
             e.Handled = true;
         }
         else if (e.Key == Key.Tab)
         {
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Back && box.Text.Length == 0 && Mode == Mode.Form)
-        {
-            FormBack();
+            RunTab();
             e.Handled = true;
         }
         else if (e.Key == Key.Back && box.Text.Length == 0 && Mode is not Mode.Root and not Mode.Chat)
         {
-            Go(Mode.Root);
+            if (!e.IsRepeat) Go(Mode.Root); // held to empty the line, it stays in the view
             e.Handled = true;
         }
     }
 
-    private void OnKey(object sender, KeyEventArgs e)
+    /// Tab picks up the current conversation, Shift+Tab starts a new one.
+    private void AskFromLine(bool fresh)
     {
-        var mods = Keyboard.Modifiers;
-        bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (t3Menu is { IsOpen: true })
+        string q = box.Text.Trim();
+        if (q.Length == 0 && !fresh && QuickPending) ShowChat(thread!);
+        else if (q.Length > 0) host.Ask(q, null, fresh);
+        else host.OpenChat(fresh ? null : host.TabThread);
+    }
+
+    private void BackFromList()
+    {
+        if (Mode != Mode.Root) Go(Mode.Root);
+        else if (box.Text.Length > 0) box.Clear();
+        else Dismiss();
+    }
+
+    /// The files for the file view's line and kind are still looked for: the list has the last ones, which are not what is
+    /// asked for now.
+    private bool FilesOnTheirWay => Mode == Mode.Files && work.Working;
+
+    /// Enter (`keys`: null), Shift+Enter, Ctrl+Enter, Ctrl+Shift+Enter on the chosen row; nothing while its list is the
+    /// last line's. Shift+Enter is an app's own step while it has a window open (Engine.AnewKeys), and as much a choice
+    /// for the line typed as Enter; on every other row it is Enter.
+    private void RunEnter(string? keys)
+    {
+        if (FilesOnTheirWay) return;
+        if (hosted is CalcTool calc)
         {
-            e.Handled = t3Menu.HandleKey(key, mods);
+            calc.Keep();
             return;
         }
+        if (keys == Engine.AnewKeys)
+        {
+            if (Selected is { Windows: not null } app) QueryMemory.Learn(box.Text, app.Id);
+            else keys = null;
+        }
+        RunSelected(keys);
+    }
+
+    /// Tab in a tool's list: the chosen item's own step on that key (a file goes to the AI), and in the file view with no
+    /// file chosen the words typed. Nothing while the files are on their way: neither a file of the last ones nor the
+    /// words alone are what is asked about. In the notes it goes on to the text beside the list, and in a tool that has the
+    /// list's place to its first control.
+    private void RunTab()
+    {
+        if (FilesOnTheirWay) return;
+        if (hosted is not null) StepFocus((Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+        else if (Mode == Mode.Notes) WriteNote();
+        else if (Selected is { } item && ActionsFor(item).Find(a => a.Keys == "Tab") is { } act) RunAction(act);
+        else if (Mode == Mode.Files && box.Text.Trim() is { Length: > 0 } words && Bloom.Core.Features.On("chat"))
+            host.Ask(words, null, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+    }
+
+    /// A removal can put another clip, favorite or window under the cursor. It needs another press of its own. A timer goes
+    /// with Ctrl+Backspace as well.
+    internal bool RemoveKey(Key key, ModifierKeys mods, bool repeat)
+    {
+        if (mods != ModifierKeys.Control) return false;
+        string? action = key switch
+        {
+            Key.Delete => "Ctrl+Delete",
+            Key.W => "Ctrl+W",
+            Key.Back when Selected is { MoreActions: not null } timer && timer.Id.StartsWith("timer:", StringComparison.Ordinal) => "Ctrl+Delete",
+            _ => null,
+        };
+        if (action is null) return false;
+        if (!repeat) RunSelected(action);
+        return true;
+    }
+
+    private bool pressedInNote; // the key that is down was pressed in a note's text
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        if (!e.IsRepeat) pressedInNote = WritesNote;
+        var mods = Keyboard.Modifiers;
+        if (Hotkeys.AltGr(mods)) return;
+        bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        // A key that opened or closed a menu must not also run the choice or dismiss the view underneath it, nor one that
+        // led into a note's text write there.
+        if (e.IsRepeat && (key == Key.Escape || (WritesNote ? !pressedInNote : key == Key.Enter && Mode is not (Mode.Form or Mode.Board) && !(Mode == Mode.Chat && shift))))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (pageName?.IsKeyboardFocusWithin == true)
+        {
+            if (key is Key.Enter or Key.Escape)
+            {
+                EndPageName(key == Key.Enter);
+                FocusBox();
+                e.Handled = true;
+            }
+            return;
+        }
+        if (accounts is { Naming: true }) return; // the name's own box has every key
+        if (MenuKey(key, shift, ctrl))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (PickerKey(e, key)) return;
         if (actions.IsOpen)
         {
             if (ctrl && key == Key.J) OpenTools(); // the 도구 menu again: it closes
-            else if (actions.HandleKey(key)) e.Handled = true;
+            else if (actions.HandleKey(key, e.IsRepeat)) e.Handled = true;
             if (ctrl && key == Key.J) e.Handled = true;
             return;
         }
-        if (Mode == Mode.Form && form?.Current.Keys == true && key is not Key.Enter and not Key.Escape)
+        if (Mode == Mode.Board)
         {
-            FormKeys(e); // before Ctrl+K, Ctrl+P …, which could be the shortcut being pressed in
+            BoardKey(e, key, mods);
             return;
         }
+        if (ToolKey(e, key, mods)) return;
+        if (showInsights && !InsightsGlobal(key, mods))
+        {
+            if (mods == ModifierKeys.None && InsightsKey(key)) e.Handled = true;
+            return; // let focused controls and the search field handle their own remaining keys
+        }
+        if (key == Key.Tab && ctrl && !Busy && AtHome && HomeBook.Count > 1)
+        {
+            AnotherPage(shift ? -1 : 1);
+            e.Handled = true;
+            return;
+        }
+        if (past.IsOpen && (mods & ModifierKeys.Alt) == 0 && PastKey(key, ctrl, shift)) // the earlier conversations' panel
+        {
+            e.Handled = true;
+            return;
+        }
+        if (Mode == Mode.Form && FormKey(e, key, mods)) return;
+        // Tab in the search line already opens a path or a chat. F6 reaches the other controls without
+        // giving either up. A focused button sees its own Enter before the list or the composer does.
+        if (key == Key.F6 && mods is ModifierKeys.None or ModifierKeys.Shift && Mode != Mode.Form)
+        {
+            e.Handled = true;
+            StepFocus(shift);
+            return;
+        }
+        // The question's answer box handles its own Enter and paste, not the draft in the launcher line.
+        if (Mode == Mode.Chat && e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase field && field != box)
+        {
+            if (key == Key.Escape)
+            {
+                FocusBox();
+                e.Handled = true;
+            }
+            return;
+        }
+        bool onPicker = InComposer && e.OriginalSource is PickChip;
+        if (onPicker && key == Key.Down) return;
+        if ((onPicker || TutorialParts.TakesEnter(Keyboard.FocusedElement)) && drawer?.IsKeyboardFocusWithin != true)
+        {
+            if (Hotkeys.Pressed(e) is Key.Space or Key.Enter && mods == ModifierKeys.None) return;
+            if (key == Key.Escape)
+            {
+                FocusBox();
+                e.Handled = true;
+                return;
+            }
+            if (key == Key.Tab) return;
+        }
         // Alt held: the digits of the rows Alt+1…9 run; Alt+digit runs one (AltGr is Ctrl+Alt: left to typing)
-        if ((mods & ModifierKeys.Alt) != 0 && !ctrl)
+        if ((mods & ModifierKeys.Alt) != 0 && !ctrl && !EditsHome)
         {
             if (IsAlt(key))
             {
@@ -88,27 +258,11 @@ internal sealed partial class Launcher
                 return;
             }
         }
-        if (key == Key.Escape && CancelHold()) // a home block (or a card) held goes back
+        if (!Busy && DrawerKey(e, key, ctrl)) return; // while something is held Esc puts it back first
+        if (key == Key.Escape && EditsHome) // in a form (✎ on a usage card) Esc leaves the form first
         {
             e.Handled = true;
-            return;
-        }
-        // 홈 편집's Escs act on the home only: with a line typed, Esc clears it first (below)
-        if (key == Key.Escape && HomeEditing && Mode == Mode.Root && box.Text.Length == 0 && Engine.CloseCommandCards()) // “+ 명령 추가”'s cards too
-        {
-            e.Handled = true;
-            return;
-        }
-        if (key == Key.Escape && HomeEditing && Mode == Mode.Root && box.Text.Length == 0 && addOpen is { } col) // the open cards close first
-        {
-            e.Handled = true;
-            ToggleAdd(col);
-            return;
-        }
-        if (key == Key.Escape && HomeEditing && Mode == Mode.Root && box.Text.Length == 0) // in a form (✎ on a usage card) Esc leaves the form first
-        {
-            e.Handled = true;
-            ToggleHomeEdit();
+            EditEscape();
             return;
         }
         if (ctrl && key == Key.E && Mode == Mode.Root && box.Text.Length == 0)
@@ -117,13 +271,26 @@ internal sealed partial class Launcher
             e.Handled = true;
             return;
         }
+        if (EditsHome && EditKey(key, ctrl, shift, (mods & ModifierKeys.Alt) != 0)) // Launcher.HomeEditKeys.cs
+        {
+            e.Handled = true;
+            return;
+        }
+        if (key == Key.Z && mods == ModifierKeys.Control && TryUndo())
+        {
+            e.Handled = true;
+            return;
+        }
         if (key == Key.Escape)
         {
             e.Handled = true;
-            if (Mode == Mode.Form) Go(form?.Back ?? Mode.Root);
-            else if (Mode != Mode.Root) Go(Mode.Root);
-            else if (box.Text.Length > 0) box.Clear();
-            else Dismiss();
+            BackFromList();
+            return;
+        }
+        if (key == Key.F && mods == ModifierKeys.Control && Mode == Mode.Root && !EditsHome && !Busy)
+        {
+            FocusHomeSearch();
+            e.Handled = true;
             return;
         }
         if (ctrl && key == Key.K)
@@ -132,20 +299,8 @@ internal sealed partial class Launcher
             e.Handled = true;
             return;
         }
-        if (ctrl && key == Key.OemComma)
+        if (GlobalKey(key, mods))
         {
-            host.OpenSettings();
-            e.Handled = true;
-            return;
-        }
-        // 📌, the 도구 menu, and Bloom's size (Ctrl+= bigger, Ctrl+- smaller, Ctrl+0 back to 100 %)
-        if (ctrl && key is Key.P or Key.J or Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0)
-        {
-            if (key == Key.P) SetPinned(!Pinned);
-            else if (key == Key.J) OpenTools();
-            else if (key is Key.OemPlus or Key.Add) Theme.StepScale(1);
-            else if (key is Key.OemMinus or Key.Subtract) Theme.StepScale(-1);
-            else Theme.SetScale(1);
             e.Handled = true;
             return;
         }
@@ -160,15 +315,7 @@ internal sealed partial class Launcher
             ChatKey(key, ctrl, shift, e);
             return;
         }
-        if (Mode == Mode.Form)
-        {
-            if (key == Key.Enter)
-            {
-                FormNext();
-                e.Handled = true;
-            }
-            return;
-        }
+        if (Mode == Mode.Form) return;
         // Bloom Lens: 1–9 pick the action right away
         if (Mode == Mode.Lens && box.Text.Length == 0 && !ctrl && key is >= Key.D1 and <= Key.D9 && rows.Count >= key - Key.D1 + 1)
         {
@@ -196,6 +343,17 @@ internal sealed partial class Launcher
             e.Handled = true;
             return;
         }
+        if (grids.Count > 1 && ctrl && key == Key.Tab)
+        {
+            StepGrid(shift ? -1 : 1);
+            e.Handled = true;
+            return;
+        }
+        if (!ctrl && !shift && (GridKey(key) || PlaceKey(key)))
+        {
+            e.Handled = true;
+            return;
+        }
         if (Mode == Mode.Clipboard && ctrl && key == Key.Tab)
         {
             StepClipTab(); // two tabs: either way is the other one
@@ -208,6 +366,8 @@ internal sealed partial class Launcher
             {
                 Key.Left => calDay.AddDays(ctrl ? -7 : -1),
                 Key.Right => calDay.AddDays(ctrl ? 7 : 1),
+                Key.Up when !ctrl => calDay.AddDays(-7),
+                Key.Down when !ctrl => calDay.AddDays(7),
                 Key.PageUp => calDay.AddMonths(-1),
                 Key.PageDown => calDay.AddMonths(1),
                 Key.Home => DateTime.Today,
@@ -219,6 +379,34 @@ internal sealed partial class Launcher
                 e.Handled = true;
                 return;
             }
+        }
+        // The first arrow picks an item before a level can change or Up can recall a query.
+        if (mods == ModifierKeys.None && (key == Key.Up || key is (Key.Left or Key.Right) && (box.IsKeyboardFocusWithin || shelfHost.IsKeyboardFocusWithin))
+            && StartHomeSelection())
+        {
+            e.Handled = true;
+            return;
+        }
+        if (VolumeKey(key, ctrl, shift))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (!inStrip && !ctrl && !shift && (key is Key.Left or Key.Right) && StepPart(key == Key.Right ? 1 : -1))
+        {
+            e.Handled = true;
+            return;
+        }
+        // a job on the home: the one beside it (Launcher.HomeJobs.cs)
+        if (!ctrl && !shift && (key is Key.Left or Key.Right) && StepJob(key == Key.Right ? 1 : -1))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (Recall(key, mods) || RemoveKey(key, mods, e.IsRepeat))
+        {
+            e.Handled = true;
+            return;
         }
         switch (key)
         {
@@ -236,6 +424,11 @@ internal sealed partial class Launcher
                 break;
             case Key.Right when inStrip:
                 SelectStrip(stripSel + 1);
+                e.Handled = true;
+                break;
+            case Key.Left or Key.Right when mods == ModifierKeys.None && PicksHome && !showInsights && sel >= 0
+                && (box.IsKeyboardFocusWithin || shelfHost.IsKeyboardFocusWithin):
+                // A row that has no horizontal action must not hand the arrow to WPF focus navigation.
                 e.Handled = true;
                 break;
             case >= Key.D1 and <= Key.D9 when ctrl && !shift && Mode == Mode.Root:
@@ -267,7 +460,7 @@ internal sealed partial class Launcher
                 e.Handled = true;
                 break;
             case Key.Enter:
-                RunSelected(ctrl && shift ? "Ctrl+Shift+Enter" : ctrl ? "Ctrl+Enter" : null);
+                RunEnter(ctrl && shift ? "Ctrl+Shift+Enter" : ctrl ? "Ctrl+Enter" : shift ? Engine.AnewKeys : null);
                 e.Handled = true;
                 break;
             case Key.D when ctrl:
@@ -275,16 +468,8 @@ internal sealed partial class Launcher
                 else RunSelected("Ctrl+D"); // clipboard: pin
                 e.Handled = true;
                 break;
-            case Key.Delete when ctrl:
-                RunSelected("Ctrl+Delete");
-                e.Handled = true;
-                break;
             case Key.S when ctrl:
                 RunSelected("Ctrl+S");
-                e.Handled = true;
-                break;
-            case Key.W when ctrl:
-                RunSelected("Ctrl+W"); // 창 전환: close the window
                 e.Handled = true;
                 break;
             case Key.C when ctrl && shift:
@@ -292,41 +477,64 @@ internal sealed partial class Launcher
                 e.Handled = true;
                 break;
             case Key.C when ctrl && box.SelectionLength == 0 && Selected is { } c:
-                if (c.Kind == ItemKind.Calc) c.Run?.Invoke();
-                else
+                if (c.Kind == ItemKind.Calc)
                 {
-                    var act = ActionsFor(c).FirstOrDefault(a => a.Keys == "Ctrl+Shift+C");
-                    act?.Run();
+                    c.Run?.Invoke();
+                    ShowToast(Tr("복사 완료", "Copied"));
                 }
-                if (c.Kind == ItemKind.Calc || ActionsFor(c).Any(a => a.Keys == "Ctrl+Shift+C")) ShowToast(Tr("복사 완료", "Copied"));
+                else CopySelected(ActionsFor(c));
                 e.Handled = true;
                 break;
         }
     }
 
-    /// A shortcut field in a form (Ctrl+K › 단축키 지정): the keys pressed show as the combo instead of going in as text;
-    /// Backspace clears it (and on an empty field goes back), Esc and Enter are the form's.
-    private void FormKeys(KeyEventArgs e, bool up = false)
+    /// The keys of the launcher whatever it shows: the settings, 📌, the 도구 menu, and Bloom's size (Ctrl+= bigger, Ctrl+-
+    /// smaller, Ctrl+0 back to 100 %).
+    private bool GlobalKey(Key key, ModifierKeys mods)
     {
-        Key key = Hotkeys.Pressed(e);
-        if (key is Key.Escape or Key.Tab) return;
-        e.Handled = true;
-        if ((key == Key.Snapshot) != up) return; // PrintScreen only as a key going up, the rest only going down
-        var mods = Keyboard.Modifiers;
-        if (key is Key.Back or Key.Delete && mods == ModifierKeys.None)
+        if ((mods & ModifierKeys.Control) == 0) return false;
+        switch (key)
         {
-            if (box.Text.Length == 0) FormBack();
-            else SetBox("");
-            return;
+            case Key.OemComma:
+                host.OpenSettings();
+                return true;
+            case Key.P:
+                SetPinned(!Pinned);
+                return true;
+            case Key.J:
+                OpenTools();
+                return true;
+            case Key.OemPlus or Key.Add:
+                Theme.StepScale(1);
+                return true;
+            case Key.OemMinus or Key.Subtract:
+                Theme.StepScale(-1);
+                return true;
+            case Key.D0 or Key.NumPad0:
+                Theme.SetScale(1);
+                return true;
+            default:
+                return false;
         }
-        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
-        if (Hotkeys.FromKey(key, mods) is { } combo)
+    }
+
+    /// F6 and Shift+F6: the keyboard to the next control, or the one before.
+    private void StepFocus(bool back)
+    {
+        var from = Keyboard.FocusedElement as UIElement ?? box;
+        if (!from.MoveFocus(new TraversalRequest(back ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next))) FocusBox();
+    }
+
+    /// Ctrl+C on a row: a file or folder itself, as in Explorer; of anything else what Ctrl+Shift+C copies (a link, a title).
+    private void CopySelected(List<ActionItem> actions)
+    {
+        if (actions.Find(a => a.Keys == "Ctrl+C") is { } itself)
+            itself.Run();
+        else if (actions.Find(a => a.Keys == "Ctrl+Shift+C") is { } words)
         {
-            form!.Error = null;
-            SetBox(Hotkeys.Label(combo));
+            words.Run();
+            ShowToast(Tr("복사 완료", "Copied"));
         }
-        else form!.Error = Engine.KeysHint;
-        Refresh(false);
     }
 
     private void ChatKey(Key key, bool ctrl, bool shift, KeyEventArgs e)
@@ -357,7 +565,7 @@ internal sealed partial class Launcher
                 if (PasteAttachment()) e.Handled = true;
                 break;
             case Key.L when ctrl:
-                Go(Mode.Threads);
+                OpenPast();
                 e.Handled = true;
                 break;
             case Key.M when ctrl && shift:
@@ -381,23 +589,22 @@ internal sealed partial class Launcher
                 e.Handled = true;
                 break;
             case Key.Up when box.Text.Length == 0:
-            case Key.PageUp:
+            case Key.PageUp when !InComposer || box.Text.Length == 0:
                 chat.ScrollBy(-120);
                 e.Handled = true;
                 break;
             case Key.Down when box.Text.Length == 0:
-            case Key.PageDown:
+            case Key.PageDown when !InComposer || box.Text.Length == 0:
                 chat.ScrollBy(120);
                 e.Handled = true;
                 break;
         }
     }
 
-    /// Words with line breaks pasted on the search line or in 빠른 AI keep every line, shown on one line with ↵
-    /// (FoldedLines); other views' fields take the first line as a one-line box does.
+    /// The search line folds pasted line breaks. The multiline composer keeps the actual breaks.
     private void OnBoxPaste(object sender, DataObjectPastingEventArgs e)
     {
-        if (Mode is not (Mode.Root or Mode.Chat)) return;
+        if (InComposer || Mode is not (Mode.Root or Mode.Chat)) return;
         if (e.SourceDataObject.GetData(DataFormats.UnicodeText) is not string text) return;
         if (FoldedLines.Paste(box, text)) e.CancelCommand();
     }

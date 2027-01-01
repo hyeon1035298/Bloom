@@ -126,5 +126,12 @@ case "$1" in
     python "$here/popup.py" "$T3_SHOTS/$lang-dark-t3-9-selected.png" "$T3_SHOTS/$lang-dark-t3-8-codex.png" "$T3_SHOTS/$lang-menu.png" 226 466
     python "$here/slides.py" "$out/picker-$lang.webp" "$T3_SHOTS/$lang-dark-t3-9-selected.png" "$T3_SHOTS/$lang-menu.png"
   done ;;
+1.20.0)
+  # Home, its saved layout and resizing a block, with a new demo data folder per language:
+  #   Bloom.exe --data <folder> --no-hook --no-tray --demo --lang <lang> --capture $HOME_SHOTS/<lang> --qa-set native
+  for lang in ko en; do
+    p="$HOME_SHOTS/$lang/$lang-default-dark"
+    python "$here/slides.py" "$out/home-$lang.webp" "$p-month.png" "$p-home.png" "$p-resize.png" --size 1184x700
+  done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

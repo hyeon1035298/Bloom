@@ -15,17 +15,24 @@ internal static class AddonCatalog
 {
     /// One add-on. `Repo`: owner/name on GitHub. `MinVersion`: a release before it is never taken (an older release served
     /// as the latest can't take the add-on back below it). `Names`, `Abouts`: its name and a line about it by language,
-    /// which the page shows before and after its addon.json is here (in Bloom's languages). `License`: its SPDX id;
+    /// which the page shows before and after its addon.json is here (in Bloom's languages); `Briefs`: the few words of
+    /// that line under its name in the list. `License`: its SPDX id;
     /// `Symbols`: it downloads symbol files from Microsoft the first time, about `SymbolsMb` MB (0: size not stated).
+    /// `Service`: its host injects nothing (addon.json host.kind "service"), known here before addon.json is downloaded so
+    /// the first question already says so.
     internal sealed record Entry(string Id, string Repo, string MinVersion,
         IReadOnlyDictionary<string, string>? Names = null, IReadOnlyDictionary<string, string>? Abouts = null,
-        string License = "", bool Symbols = false, int SymbolsMb = 0)
+        string License = "", bool Symbols = false, int SymbolsMb = 0, bool Service = false,
+        IReadOnlyDictionary<string, string>? Briefs = null)
     {
         /// Its name in a language: that language's, else the English one; null when the catalog names it in neither.
         public string? Title(string lang) => AddonManifest.Pick(Names, lang);
 
         /// What it does, in a language; empty when the catalog says nothing.
         public string About(string lang) => AddonManifest.Pick(Abouts, lang) ?? "";
+
+        /// The same in a few words, for its line in the list; the whole of it when the catalog has none.
+        public string Brief(string lang) => AddonManifest.Pick(Briefs, lang) ?? About(lang);
 
         /// Its repository's page.
         public string Page => "https://github.com/" + Repo;
@@ -68,7 +75,7 @@ internal static class AddonCatalog
             && name.Length > 0 && name.Trim('.').Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_');
     }
 
-    /// {"addons": [{id, repo, minVersion, name?, about?, license?, symbols?, symbolsMb?}]}, name and about as {"ko": …, "en": …}.
+    /// {"addons": [{id, repo, minVersion, name?, about?, brief?, license?, symbols?, symbolsMb?}]}, name, about and brief as {"ko": …, "en": …}.
     /// An entry with a wrong id, repo or minVersion is left out (logged); a missing or wrongly typed license, symbols or
     /// symbolsMb reads as "", false and 0. InvalidDataException when the file itself isn't such a list.
     public static IReadOnlyList<Entry> Parse(string json)
@@ -94,7 +101,7 @@ internal static class AddonCatalog
                 continue;
             }
             entries.Add(new Entry(id, repo, min, AddonManifest.LangTexts(o["name"], AddonManifest.MaxName), AddonManifest.LangTexts(o["about"], MaxAbout),
-                Text(o, "license"), Flag(o, "symbols"), Count(o, "symbolsMb")));
+                Text(o, "license"), Flag(o, "symbols"), Count(o, "symbolsMb"), Text(o, "kind") == "service", AddonManifest.LangTexts(o["brief"], MaxAbout)));
         }
         return entries;
     }

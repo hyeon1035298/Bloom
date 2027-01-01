@@ -136,7 +136,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 - You don't have to hunt through menus—just type a setting's name in the search line to jump straight to that page.
 - Pick any accent color you like and preview how readable text looks against it in both dark and light themes.
-- Choose 'Dew' in Settings › General › Appearance › Style for frosted glass windows and menus with rounded corners and a pill-shaped search bar. It works in both Light and Dark themes, and add-ons follow the same look.
+- Choose 'Dew' in Settings › Theme › Style for frosted glass windows and menus with rounded corners and a pill-shaped search bar. It works in both Light and Dark themes, and add-ons follow the same look.
 - Turning off a feature removes it cleanly from menus and shortcuts while keeping your existing saved data intact.
 - On the Data page, you can see how much space each kind of saved data uses, delete specific items, or export them as a backup.
 - With custom commands, you can bind frequently used scripts, text snippets, or chained commands (`notepad ; volume 30 ; yt lofi`) to a single keyword.
@@ -155,6 +155,7 @@ Add-ons are separate programs that you can download, verify, and run from within
 
 - Transforms the default Windows 11 taskbar into a translucent glass pill floating at the center of the screen.
 - Drag one app icon onto another on the taskbar to group them into a folder, and edit folder names and contents in Settings › Add-ons.
+- Drag a running app's icon onto the screen to move its window there. Drop it in the middle to maximize the window, or near an edge to fill that half.
 - Replaces the Start button with Bloom's flower button and displays the currently playing song in front of the system tray.
 - Displays a remaining AI usage bar on the taskbar for each of your registered accounts.
 - Turn on the auto-hide island option to hide the taskbar when idle and show a compact island bar at the top center of the screen.
@@ -210,7 +211,7 @@ Place your own add-on in `%LOCALAPPDATA%\Bloom\user-addons` and restart Bloom to
 
 | Keys | What it does |
 | --- | --- |
-| `Win` or `Alt+Space` | Open Bloom (`Win` over apps run as administrator needs Settings › General › Win key over admin apps) |
+| `Win` or `Alt+Space` | Open Bloom (`Win` over apps run as administrator needs Settings › Shortcuts › Use Win Key Over Admin Apps) |
 | `Tab` / `Shift+Tab` | Ask AI what is in the search line, in the same chat or a new one |
 | `Ctrl+K` | Everything you can do with the picked result |
 | `Ctrl+1` … `Ctrl+9` | Favorites |
@@ -218,10 +219,12 @@ Place your own add-on in `%LOCALAPPDATA%\Bloom\user-addons` and restart Bloom to
 | `Ctrl+P` | Keep the launcher on top |
 | `Ctrl+E` | Edit the home |
 | `Ctrl+,` | Settings |
+| `Ctrl+W` | Close the window (the selected one when switching windows) |
+| `Ctrl+Z` | Restore what was just deleted, or undo the last setting change |
 | `?` | In an empty search line, what Bloom understands by kind |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Bigger, smaller, 100 % |
 | `Esc` | Back, then clear the text, then close (the quick AI's answer keeps going) |
-| `Ctrl+.` | Stop the quick AI's answer |
+| `Ctrl+.` | Stop an AI answer (quick AI, AI chat, boards) |
 | `Ctrl+Alt+C` | AI chat window |
 | `Ctrl+Alt+A` | AI actions |
 | `Ctrl+Alt+L` | Bloom Lens |
@@ -254,7 +257,7 @@ For board sharing, choose between Cloudflare Quick Tunnel (random URL with no ac
 
 #### The pc tool
 
-Bloom offers one tool, `pc`, through an MCP server that only this Windows user can open on this PC (`Bloom.exe --mcp`, a named pipe). Its five groups are switched on or off in Settings › PC actions · MCP.
+Bloom offers one tool, `pc`, through an MCP server that only this Windows user can open on this PC (`Bloom.exe --mcp`, a named pipe). Its five groups are switched on or off in Settings › PC actions and MCP.
 
 - Look up apps, files (Everything), recent files, windows, timers and events, notes and custom commands. Look-ups run without asking.
 - Open apps, files and sites, run a search line such as `volume 30`, and run custom commands.
@@ -262,7 +265,7 @@ Bloom offers one tool, `pc`, through an MCP server that only this Windows user c
 - Rename, move, copy and send files to the Recycle Bin.
 - Read and write the clipboard.
 
-Everything except look-ups follows Settings › PC actions · MCP › Permissions. The default, Auto, asks on a card in the chat only when running a newly downloaded or created file or reading the clipboard; when set to Ask each time, every action is decided with the Allow, Always allow in this chat, or Decline buttons. The result stays under the answer as ✓ or ✕. When Claude chat tools are set to Auto, Claude Code runs in its auto mode (`--permission-mode auto`), so only what Claude Code asks for appears in the chat through `--permission-prompt-tool stdio`. Bloom's PC tool is always decided by Bloom. Codex and omp can't ask by themselves, so Bloom's MCP server shows the same card right before acting.
+Everything except look-ups follows Settings › PC actions and MCP › Permissions. The default, Auto, asks on a card in the chat only when running a newly downloaded or created file or reading the clipboard; when set to Ask each time, every action is decided with the Allow, Always allow in this chat, or Decline buttons. The result stays under the answer as ✓ or ✕. When Claude chat tools are set to Auto, Claude Code runs in its auto mode (`--permission-mode auto`), so only what Claude Code asks for appears in the chat through `--permission-prompt-tool stdio`. Bloom's PC tool is always decided by Bloom. Codex and omp can't ask by themselves, so Bloom's MCP server shows the same card right before acting.
 
 The tool definition adds about 250 to 500 input tokens per request, and switching groups off lowers that. Codex gets the server per chat run through `-c mcp_servers.bloom…` only. omp gets it in the chat's own `.omp/mcp.json` under `%LOCALAPPDATA%\Bloom\ai\omp-work`, and nothing is written to omp's own settings.
 
@@ -274,13 +277,13 @@ MCP servers already set up for Claude Code, Claude Desktop, Cursor, VS Code, Win
 
 AI usage comes from `claude -p /usage`, which makes no model call, and from the limit lookup of `codex app-server`, one account at a time. Added accounts keep their own folders under `%LOCALAPPDATA%\Bloom\accounts` (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`). The optional lightweight ChatGPT mode sends one HTTPS request to the endpoint Codex's own status reads, with that account's Codex sign-in. It is not an official API, and Bloom refreshes tokens only in folders it made, never in `~/.codex`. Bloom never reads Claude sign-ins.
 
-Settings › AI accounts › Write the usage to a file (off at first) writes the percentages used, the reset times, the account names you gave and each account's taskbar choices to `%LOCALAPPDATA%\Bloom\export\ai-usage.json` for other programs on this PC, such as the taskbar add-on. No e-mail or sign-in is in it.
+Settings › AI Accounts › Export Usage File (off at first) writes the percentages used, the reset times, the account names you gave and each account's taskbar choices to `%LOCALAPPDATA%\Bloom\export\ai-usage.json` for other programs on this PC, such as the taskbar add-on. No e-mail or sign-in is in it.
 
 #### Logs and token counts
 
 Work notifications read the local Claude Code and Codex logs (`~/.claude/sessions`, `~/.codex/sessions`), and the logs stay on this PC.
 
-The token blocks read the Claude Code, Codex, and Antigravity logs of every account on this PC (for Antigravity, Bloom opens conversation files in folders starting with `antigravity` under `~\.gemini` read-only and reads only token counts, models, and timestamps). Bloom keeps only hourly sums per model, effort and session in `%LOCALAPPDATA%\Bloom\tokens`, with each session's title and the name of its last folder, never the messages or full paths. The first count reads all the logs once in the background, and later counts read only what was added. Claude Code deletes its logs after 30 days, so longer spans fill up from the day Bloom started counting. The cost is what the same tokens would cost at the providers' API prices, not what you paid, and Settings › AI accounts › Edit prices opens `prices.json` to change them.
+The token blocks read the Claude Code, Codex, and Antigravity logs of every account on this PC (for Antigravity, Bloom opens conversation files in folders starting with `antigravity` under `~\.gemini` read-only and reads only token counts, models, and timestamps). Bloom keeps only hourly sums per model, effort and session in `%LOCALAPPDATA%\Bloom\tokens`, with each session's title and the name of its last folder, never the messages or full paths. The first count reads all the logs once in the background, and later counts read only what was added. Claude Code deletes its logs after 30 days, so longer spans fill up from the day Bloom started counting. The cost is what the same tokens would cost at the providers' API prices, not what you paid, and Settings › AI Accounts › Edit Price Table opens `prices.json` to change them.
 
 #### Update checks
 

@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using Bloom.Addons;
 using Bloom.App;
 using Bloom.Core;
@@ -15,8 +15,8 @@ using Bloom.Native;
 
 namespace Bloom.Ui;
 
-/// The tutorial: on a first run every page (how Bloom opens, how it looks, the browser, the home, the AIs, 디자인
-/// 실험실, the add-ons, the task notices, the keys), after an update only the pages this user has not seen. Shown once
+/// The tutorial: on a first run what sets Bloom up (how it opens, how it looks, the home, the AIs, the add-ons, the task
+/// notices) and the keys on its last page, after an update only the pages this user has not seen. Shown once
 /// (Settings.Onboarded, TutorialSeen); "Bloom 둘러보기" opens it again. Enter / → next, ← back, Esc skips; Tab goes
 /// over a page's parts and Space works the one with the keyboard. A choice is saved the moment it is made, except the
 /// home's features (written when the window closes) and the add-ons, notices and all-drives search (held in Choices until the last
@@ -27,14 +27,16 @@ internal sealed partial class OnboardingWindow : Window
     private const double ClientWidth = 640, ClientHeight = 580, PageHeight = 515, FootHeight = 64, PageWidth = 552;
 
     private readonly Host host;
-    private readonly TutorialEnv env;
+    private TutorialEnv env; // what is on this PC, with what was installed since the window opened
+    private readonly AiSetup setup; // the AI tools' rows
     private readonly List<string> ids; // the run's pages (TutorialSteps ids)
     private readonly Grid root = new() { Width = ClientWidth, Height = ClientHeight, Background = Theme.P.Solid };
     private readonly TutorialHero? hero; // the first page, when the run has it
     private readonly ScrollViewer scroll;
+    private readonly PageTurn turn = new();
     private readonly SmoothBorder line = new();
-    private readonly StackPanel petals = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel buttons = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StepMarks marks = new();
+    private readonly Border buttons = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly FrameworkElement skip;
     private SmoothBorder? back, next;
     private int step = -1;
@@ -47,6 +49,7 @@ internal sealed partial class OnboardingWindow : Window
     {
         this.host = host;
         this.env = env ?? TutorialEnv.Now;
+        setup = this.env.Setup ?? host.Setup;
         Title = Tr("Bloom 시작", "Welcome to Bloom");
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
@@ -56,9 +59,7 @@ internal sealed partial class OnboardingWindow : Window
         Background = Theme.P.Solid;
         Shots.TrackIcon(this);
 
-        var full = TutorialSteps.Full(this.env.Has);
-        ids = only is null ? full : [.. full.Where(only.Contains)];
-        if (ids.Count == 0) ids = [TutorialSteps.Keys]; // a window always has a page, and this one every PC has
+        ids = only is null ? TutorialSteps.Full(this.env.Has) : TutorialSteps.Only(only, this.env.Has);
         tools = ToolTable();
         ResetTools();
         Choices = MakeChoices();
@@ -86,8 +87,8 @@ internal sealed partial class OnboardingWindow : Window
         Grid.SetRow(line, 1);
         root.Children.Add(line);
         var foot = new Grid { Margin = new Thickness(44, 0, 28, 0) };
-        foot.Children.Add(petals);
-        skip = TutorialParts.Link(Tr("건너뛰기", "Skip"), Close, 12.5, Theme.P.TextFaint);
+        foot.Children.Add(marks);
+        skip = TutorialParts.Link(Tr("모두 건너뛰기", "Skip All"), Close, TextSize.Aside, Theme.P.TextFaint);
         skip.HorizontalAlignment = HorizontalAlignment.Center;
         skip.VerticalAlignment = VerticalAlignment.Center;
         foot.Children.Add(skip);
@@ -112,6 +113,7 @@ internal sealed partial class OnboardingWindow : Window
             hero?.Leave();
             CloseAccent();
             Theme.Changed -= OnTheme;
+            setup.Changed -= SetupChanged;
             // closing the window counts as seen, unless a restart closes it (it opens again in the new Bloom)
             if (host.Restarting) return;
             Settings.Current.MarkTutorialSeen();
@@ -120,6 +122,8 @@ internal sealed partial class OnboardingWindow : Window
         };
         if (host.Opt.Display is { } display) OpenOn(display);
         Go(0);
+        setup.Changed += SetupChanged;
+        if (!this.env.Still && ids.Contains(TutorialSteps.Ai)) _ = setup.DetectAsync();
     }
 
     public IReadOnlyList<string> StepIds => ids;
@@ -139,11 +143,7 @@ internal sealed partial class OnboardingWindow : Window
     }
 
     /// The addons and notify pages' starting state, from the settings as they are now.
-    private TutorialChoices MakeChoices()
-    {
-        var catalog = AddonHub.All.Where(a => !a.User).Select(a => a.Id).ToList();
-        return TutorialChoices.From(Settings.Current, catalog, id => AddonHub.All.Any(a => a.Id == id && a.On), ids, env);
-    }
+    private TutorialChoices MakeChoices() => TutorialChoices.From(Settings.Current, Catalog(), AddonOn, ids, env);
 
     /// The window is up and not put away: the first page's clip may play.
     private bool Showing => IsVisible && WindowState != WindowState.Minimized;
@@ -176,6 +176,8 @@ internal sealed partial class OnboardingWindow : Window
     {
         int to = Math.Clamp(i, 0, ids.Count - 1);
         bool again = to == step;
+        int before = step;
+        long began = turn.Begin(root, !again && before >= 0);
         string? was = step < 0 ? null : ids[step];
         int stop = again ? FocusedStop() : -1;
         string? role = back is { IsKeyboardFocused: true } ? "back" : next is { IsKeyboardFocused: true } ? "next" : null;
@@ -195,6 +197,7 @@ internal sealed partial class OnboardingWindow : Window
         if (hero is not null) hero.Visibility = id == TutorialSteps.Start ? Visibility.Visible : Visibility.Collapsed;
         PaintFooter();
         Caption();
+        if (!again && page.Children.Count > 0 && AutomationProperties.GetName(page.Children[0]) is { Length: > 0 } title) Announcements.Say(scroll, title, "page");
 
         if (held)
         {
@@ -204,6 +207,7 @@ internal sealed partial class OnboardingWindow : Window
             UIElement? target = role == "back" ? back : role == "next" ? next : stop >= 0 ? StopAt(stop) : null;
             if (target is null || !target.Focus()) Focus();
         }
+        turn.Show(id == TutorialSteps.Start && hero is not null ? hero : scroll, began, to - before);
         if (again || hero is null) return;
         if (id == TutorialSteps.Start)
         {
@@ -219,9 +223,7 @@ internal sealed partial class OnboardingWindow : Window
         {
             case TutorialSteps.Open: Opening(page); break;
             case TutorialSteps.Looks: Looks(page); break;
-            case TutorialSteps.Browser: BrowserPick(page); break;
             case TutorialSteps.Home: HomeTools(page); break;
-            case TutorialSteps.Columns: HomeColumnsPick(page); break;
             case TutorialSteps.Ai: Ais(page); break;
             case TutorialSteps.Lab: Lab(page); break;
             case TutorialSteps.Addons: AddonsPick(page); break;
@@ -241,8 +243,6 @@ internal sealed partial class OnboardingWindow : Window
 
     // ── the footer ──────────────────────────────────────────────────────────────────────────────
     private static readonly Brush HeroLine = HeroInk(0x12), HeroTrack = HeroInk(0x1F);
-    /// A step mark and the gap after it at most, and the room all of them have from the footer's start.
-    private const double MarkPitch = 22, MarkGap = 6, MarksRoom = 240;
 
     // the first page's light gray, thin: its hairline and step marks lie on the dark ground in both themes
     private static SolidColorBrush HeroInk(byte alpha)
@@ -260,25 +260,11 @@ internal sealed partial class OnboardingWindow : Window
         bool start = id == TutorialSteps.Start && hero is not null, last = step == ids.Count - 1, done = id == TutorialSteps.Done;
         var look = start ? hero!.Look : Theme.P;
         line.Background = start ? HeroLine : Theme.P.Line;
-        petals.Children.Clear();
-        // the step marks: Row's selection bar, lying down; shorter when there are many, so they end before 건너뛰기
-        double pitch = Math.Min(MarkPitch, Math.Floor(MarksRoom / Math.Max(1, ids.Count)));
-        for (int k = 0; k < ids.Count; k++)
-            petals.Children.Add(new Rectangle
-            {
-                Width = pitch - MarkGap,
-                Height = 3,
-                RadiusX = 1.5,
-                RadiusY = 1.5,
-                Fill = k == step ? look.Accent : start ? HeroTrack : Theme.P.EdgeStrong,
-                Margin = new Thickness(0, 0, MarkGap, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                SnapsToDevicePixels = true,
-            });
-        buttons.Children.Clear();
-        back = step > 0 ? Button(ActionButton.Make(Tr("이전", "Previous"), false, Back), Back) : null;
+        marks.Show(ids.Count, step, look.Accent, start ? HeroTrack : Theme.P.EdgeStrong, env.Still || !Motion.ByPointer);
+        back = step > 0 ? Button(ActionButton.Step(Tr("이전", "Previous"), Back, ButtonTone.Plain), Back) : null;
         string label = start ? Tr("시작하기", "Get Started") : !last ? Tr("다음", "Next") : done ? Tr("Bloom 열기", "Open Bloom") : Tr("완료", "Done");
-        next = Button(start ? ActionButton.Make(label, Next, look) : ActionButton.Make(label, true, Next), Next);
+        next = Button(start ? ActionButton.Step(label, Next, look) : ActionButton.Step(label, Next, AiWaiting ? ButtonTone.Plain : ButtonTone.Accent), Next);
+        buttons.Child = back is null ? ActionButton.Line(next) : ActionButton.Line(back, next);
         // the first page and the last of the full tour have nothing to skip to
         skip.Visibility = start || done ? Visibility.Hidden : Visibility.Visible;
     }
@@ -286,11 +272,20 @@ internal sealed partial class OnboardingWindow : Window
     private void Back() => Go(step - 1);
 
     // a footer button is a Tab stop too: Enter and Space on it run it
-    private SmoothBorder Button(SmoothBorder b, Action click)
+    private static SmoothBorder Button(SmoothBorder b, Action click)
     {
-        TutorialParts.Focusable(b, click, new CornerRadius(b.CornerRadius.TopLeft + 2), enter: true);
-        buttons.Children.Add(b);
+        TutorialParts.Focusable(b, click, Radii.Grown(b.CornerRadius, 2), enter: true);
         return b;
+    }
+
+    /// The footer again on the page shown, the keyboard staying on the button that had it.
+    private void FooterFollows()
+    {
+        bool onBack = back is { IsKeyboardFocused: true }, onNext = next is { IsKeyboardFocused: true };
+        PaintFooter();
+        root.UpdateLayout();
+        if (onBack) back?.Focus();
+        if (onNext) next?.Focus();
     }
 
     /// The title bar in the ground of the page under it: the first page's dark one, else the theme's.
@@ -422,7 +417,7 @@ internal sealed partial class OnboardingWindow : Window
         if (!host.ImportSettings(this, restartThen: "--tour")) return; // the pages' state came with it (SettingsReplaced)
         if (host.Restarting) return; // the imported language needs a new Bloom, which opens the tour again
         // what an import does not bring is what is left to choose: the add-ons and notices are this PC's
-        string to = new[] { TutorialSteps.Addons, TutorialSteps.Notify, TutorialSteps.Keys }.FirstOrDefault(ids.Contains) ?? ids[^1];
+        string to = new[] { TutorialSteps.Addons, TutorialSteps.Notify }.FirstOrDefault(ids.Contains) ?? ids[^1];
         Go(to);
     }
 

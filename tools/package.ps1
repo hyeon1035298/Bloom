@@ -1,7 +1,7 @@
 # Builds the release copy of Bloom into dist\app and checks it.
 #   framework-dependent win-x64 (needs the .NET 10 Desktop Runtime, already on this PC).
-#   -ReadyToRun precompiles the code (faster first start); it needs the crossgen2 pack from NuGet
-#   (Microsoft.NETCore.App.Crossgen2.win-x64), which is not in the local cache yet.
+#   By default precompile the methods on startup.mibc's path through the launcher (tools/profile-start.ps1).
+#   The SDK restores crossgen2 from NuGet. -ReadyToRun compiles everything; -ReadyToRun:$false skips it.
 #   -Addon <folder>[,<folder>...] puts add-on bundles (folders with addon.json) in dist\app\addons\<id>, for a local
 #   install or a test build; Bloom uses them until a later release of one is downloaded. Releases carry none
 #   (Settings > Add-ons downloads them from the latest release of each repository addons\catalog.json lists).
@@ -14,9 +14,23 @@ $proj = Join-Path $root 'src\Bloom\Bloom.csproj'
 $out = if ($Out) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out) } else { Join-Path $root 'dist\app' }
 
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
+$publish = @('publish', $proj, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $out, '-nologo', '-v', 'q')
+$startupProfile = Join-Path $PSScriptRoot 'startup.mibc'
 $r2r = if ($ReadyToRun) { 'true' } else { 'false' }
-& dotnet publish $proj -c Release -r win-x64 --self-contained false "-p:PublishReadyToRun=$r2r" -o $out -nologo -v q
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
+if (-not $PSBoundParameters.ContainsKey('ReadyToRun') -and (Test-Path -LiteralPath $startupProfile -PathType Leaf)) {
+    # Do not reuse a full ReadyToRun image from another publish. The SDK tracks the profile as an input.
+    try {
+        & dotnet @publish -p:PublishReadyToRun=true "-p:BloomStartupProfile=$startupProfile" -p:PublishReadyToRunCrossgen2ExtraArgs=--partial -p:IntermediateOutputPath=obj/startup-r2r/
+        if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
+        $r2r = 'profile'
+    } catch {
+        Write-Warning "Could not precompile the startup profile. Retrying without ReadyToRun. $_"
+    }
+}
+if ($r2r -ne 'profile') {
+    & dotnet @publish "-p:PublishReadyToRun=$r2r"
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
+}
 # the elevated Win-key helper (issue #3), NativeAOT beside Bloom.exe: needs the C++ build tools (Visual Studio's
 # "Desktop development with C++" or the Build Tools)
 & dotnet publish (Join-Path $root 'src\WinKeyHelper\WinKeyHelper.csproj') -c Release -r win-x64 -o $out -nologo -v q

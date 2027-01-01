@@ -15,6 +15,9 @@ internal sealed record T3UsageInstance(string Id, string Kind, string? Email, st
     /// T3's name for the instance ("Claude 2"): an other-PC card's name (T3OtherPc).
     public string? DisplayName { get; init; }
 
+    /// A model's own week or an optional third-party pool cannot fill the account's card by itself.
+    public bool HasCard => !Unavailable && Limits.Exists(l => l.Model is null);
+
     /// The e-mail stays out of the record's text, so no log line or debugger print of it carries it.
     public override string ToString() => $"T3UsageInstance {{ Id = {Id}, Kind = {Kind}, Linked = {Linked}, Checked = {Checked:o}, Unavailable = {Unavailable}, Limits = {Limits.Count} }}";
 }

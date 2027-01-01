@@ -44,7 +44,7 @@ internal sealed class MdBlock
     public int Level;
 
     /// Heading, paragraph, list item: the text.
-    public List<MdSpan> Spans = [];
+    public List<MdSpan> Spans => field ??= [];
 
     /// List item: its nesting (each 2 spaces of indent, a tab as 4), its marker ("•", "◦", "3.") unless it is a
     /// checklist item (Done: ticked or not), and whether it is the last of its list.
@@ -54,13 +54,13 @@ internal sealed class MdBlock
     public bool ListEnd;
 
     /// Quote: what is quoted.
-    public List<MdBlock> Children = [];
+    public List<MdBlock> Children => field ??= [];
 
     /// Fenced code: the code (lines at '\n') and its language.
     public string Code = "", Lang = "";
 
     /// Table: rows of cells (row 0 the header), each cell's text; Cols: the most cells in a row.
-    public List<List<List<MdSpan>>> Rows = [];
+    public List<List<List<MdSpan>>> Rows => field ??= [];
     public int Cols;
 }
 
@@ -72,7 +72,7 @@ internal sealed class MdBlock
 internal static class MdParser
 {
     private static readonly Regex ListItem = MarkdownText.ListItem, TaskBox = MarkdownText.TaskBox; // one rule, drawn and ticked
-    private static readonly Regex Heading = new(@"^(#{1,6})\s+(.*?)\s*#*\s*$");
+    private static readonly Regex Heading = new(@"^(#{1,6})\s+");
     private static readonly Regex RuleLine = new(@"^\s*([-*_])(\s*\1){2,}\s*$");
     private static readonly Regex TableSep = new(@"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$");
 
@@ -90,18 +90,25 @@ internal static class MdParser
 
     private sealed record Ctx(bool Document, bool Pictures);
 
+    // Parsing and laying out a quote both descend into its children. Further markers stay in the text.
+    private const int QuoteDepth = 32;
+
     /// `md` as blocks. `pictures`: a pane's (![alt](src) is a picture); a chat answer's are "!" and a link.
-    public static List<MdBlock> Parse(string md, bool document, bool pictures)
+    public static List<MdBlock> Parse(string md, bool document, bool pictures) =>
+        ParseLines(md.Replace("\r\n", "\n").Split('\n'), document, pictures);
+
+    /// The view and the stream already need these lines to match blocks against the previous drawing.
+    public static List<MdBlock> ParseLines(string[] lines, bool document, bool pictures)
     {
         var into = new List<MdBlock>();
-        Blocks(md.Replace("\r\n", "\n"), 0, new Ctx(document, pictures), into);
+        Blocks(lines, 0, new Ctx(document, pictures), into);
         return into;
     }
 
-    /// `md`'s blocks into `into`; `lineBase`: the source line md's first line is (a quote's text keeps its lines' numbers).
-    private static void Blocks(string md, int lineBase, Ctx ctx, List<MdBlock> into)
+    /// `lineBase`: the source line the first line is (a quote's text keeps its lines' numbers).
+    private static void Blocks(string[] lines, int lineBase, Ctx ctx, List<MdBlock> into, int depth = 0)
     {
-        string[] lines = md.Split('\n');
+        bool Quote(string trimmed) => depth < QuoteDepth && trimmed.StartsWith('>');
         int i = 0;
         while (i < lines.Length)
         {
@@ -132,7 +139,9 @@ internal static class MdParser
             if (h.Success)
             {
                 var b = new MdBlock { Kind = MdKind.Heading, Level = h.Groups[1].Value.Length };
-                Inline(h.Groups[2].Value, MdStyle.None, null, ctx, b.Spans);
+                // Strip the optional closing marks from the end without backtracking over a run of spaces.
+                var title = line.AsSpan(h.Length).TrimEnd().TrimEnd('#').TrimEnd();
+                Inline(title.ToString(), MdStyle.None, null, ctx, b.Spans);
                 i++;
                 Add(into, b, lineBase, start, i);
                 continue;
@@ -154,7 +163,7 @@ internal static class MdParser
                 Add(into, t, lineBase, start, i);
                 continue;
             }
-            if (trim.StartsWith('>'))
+            if (Quote(trim))
             {
                 var quote = new StringBuilder();
                 while (i < lines.Length && lines[i].TrimStart().StartsWith('>'))
@@ -165,7 +174,7 @@ internal static class MdParser
                     i++;
                 }
                 var b = new MdBlock { Kind = MdKind.Quote };
-                Blocks(quote.ToString().TrimEnd(), lineBase + start, ctx, b.Children); // one quote line per source line
+                Blocks(quote.ToString().TrimEnd().Split('\n'), lineBase + start, ctx, b.Children, depth + 1); // one quote line per source line
                 Add(into, b, lineBase, start, i);
                 continue;
             }
@@ -223,7 +232,7 @@ internal static class MdParser
             {
                 string l = lines[i];
                 string lt = l.TrimStart();
-                if (lt.Length == 0 || MarkdownText.Fence(l) is not null || Heading.IsMatch(l) || ListItem.IsMatch(l) || lt.StartsWith('>') || (lt.StartsWith('|') && i + 1 < lines.Length && TableSep.IsMatch(lines[i + 1])) || RuleLine.IsMatch(l)) break;
+                if (lt.Length == 0 || MarkdownText.Fence(l) is not null || Heading.IsMatch(l) || ListItem.IsMatch(l) || Quote(lt) || (lt.StartsWith('|') && i + 1 < lines.Length && TableSep.IsMatch(lines[i + 1])) || RuleLine.IsMatch(l)) break;
                 paraLines.Add(ctx.Document ? lt : l.TrimEnd());
                 i++;
             }
@@ -278,22 +287,29 @@ internal static class MdParser
     private static void Inline(string s, MdStyle style, MdLink? link, Ctx ctx, List<MdSpan> into)
     {
         int at = 0;
-        foreach (Match m in (ctx.Pictures ? PaneToken : Token).Matches(s))
+        var tokens = ctx.Pictures ? PaneToken : Token;
+        foreach (var token in tokens.EnumerateMatches(s))
         {
-            if (m.Index > at) Text(s[at..m.Index], style, link, into);
-            if (m.Groups["la"].Success) into.Add(new MdSpan(MdSpanKind.Picture, m.Groups["la"].Value, style, new MdLink(m.Groups["lu2"].Value), Source: m.Groups["ls"].Value));
-            else if (m.Groups["pa"].Success) into.Add(new MdSpan(MdSpanKind.Picture, m.Groups["pa"].Value, style, link, Source: m.Groups["ps"].Value));
-            else if (m.Groups["b"].Success || m.Groups["b2"].Success) Inline(m.Groups["b"].Success ? m.Groups["b"].Value : m.Groups["b2"].Value, style | MdStyle.Bold, link, ctx, into);
-            else if (m.Groups["s"].Success) Inline(m.Groups["s"].Value, style | MdStyle.Strike, link, ctx, into);
-            else if (m.Groups["c"].Success) into.Add(new MdSpan(MdSpanKind.Text, m.Groups["c"].Value.Replace('\n', ' '), style | MdStyle.Code, link)); // a line end in code: a space
-            else if (m.Groups["lt"].Success) Text(m.Groups["lt"].Value, style, new MdLink(m.Groups["lu"].Value), into); // over a line end it joins as any text
-            else if (m.Groups["u"].Success)
+            if (token.Index > at) Text(s[at..token.Index], style, link, into);
+            at = token.Index + token.Length;
+            // Only links and pictures have several parts. Plain formatting has matching delimiters:
+            // take the text between them without making a Match and all its groups for every span.
+            var value = s.AsSpan(token.Index, token.Length);
+            if (value[0] is '[' or '!')
             {
-                string u = m.Groups["u"].Value;
+                var groups = tokens.Match(s, token.Index, token.Length).Groups;
+                if (groups["la"].Success) into.Add(new MdSpan(MdSpanKind.Picture, groups["la"].Value, style, new MdLink(groups["lu2"].Value), Source: groups["ls"].Value));
+                else if (groups["pa"].Success) into.Add(new MdSpan(MdSpanKind.Picture, groups["pa"].Value, style, link, Source: groups["ps"].Value));
+                else Text(groups["lt"].Value, style, new MdLink(groups["lu"].Value), into);
+            }
+            else if (value[0] == 'h')
+            {
+                string u = value.ToString();
                 into.Add(new MdSpan(MdSpanKind.Text, Autolink(u), style, new MdLink(u), u.Length > AutolinkShown ? u : null));
             }
-            else if (m.Groups["i"].Success || m.Groups["i2"].Success) Inline(m.Groups["i"].Success ? m.Groups["i"].Value : m.Groups["i2"].Value, style | MdStyle.Italic, link, ctx, into);
-            at = m.Index + m.Length;
+            else if (value[0] == '`') into.Add(new MdSpan(MdSpanKind.Text, value[1..^1].ToString().Replace('\n', ' '), style | MdStyle.Code, link));
+            else if (value[0] == value[1]) Inline(value[2..^2].ToString(), style | (value[0] == '~' ? MdStyle.Strike : MdStyle.Bold), link, ctx, into);
+            else Inline(value[1..^1].ToString(), style | MdStyle.Italic, link, ctx, into);
         }
         if (at < s.Length) Text(s[at..], style, link, into);
     }
@@ -305,6 +321,11 @@ internal static class MdParser
     /// any other joins the lines with a space.
     private static void Text(string s, MdStyle style, MdLink? link, List<MdSpan> into)
     {
+        if (!s.Contains('\n'))
+        {
+            if (s.Length > 0) into.Add(new MdSpan(MdSpanKind.Text, s, style, link));
+            return;
+        }
         string[] parts = s.Split('\n');
         for (int k = 0; k < parts.Length; k++)
         {
@@ -420,11 +441,11 @@ internal readonly record struct MdMetrics(double Size, bool Document)
 
     public double CodeLine => Math.Round(Scaled(19));
 
-    public const double CodeLeft = 12, CodeTop = 9, CodeRight = 12, CodeBottom = 10, CodeRadius = 8, LabelSize = 11, LabelGap = 18;
+    public const double CodeLeft = 12, CodeTop = 9, CodeRight = 12, CodeBottom = 10, LabelSize = 12.5, LabelGap = 18;
 
-    /// Code's 복사 button: its label at LabelSize with 7 / 1 / 7 / 2 round it, round 5, out past the code's inside 4
+    /// Code's 복사 button: its label at LabelSize with 7 / 1 / 7 / 2 round it, out past the code's inside 4
     /// right and 2 up; 복사 완료 shows on it for CopiedFor.
-    public const double CopyPadX = 7, CopyPadTop = 1, CopyPadBottom = 2, CopyRadius = 5, CopyOutRight = 4, CopyOutTop = 2;
+    public const double CopyPadX = 7, CopyPadTop = 1, CopyPadBottom = 2, CopyOutRight = 4, CopyOutTop = 2;
 
     public static readonly TimeSpan CopiedFor = TimeSpan.FromMilliseconds(1300);
 

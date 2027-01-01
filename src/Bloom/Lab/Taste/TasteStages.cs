@@ -2,7 +2,7 @@ namespace Bloom.Lab;
 
 internal static class TasteStages
 {
-    /// The stage's name on the stage line and in 실험 채팅.
+    /// The stage's name in 작업 기록.
     public static string Name(this TasteStage stage) => stage switch
     {
         TasteStage.Measure => Tr("측정", "Measure"),

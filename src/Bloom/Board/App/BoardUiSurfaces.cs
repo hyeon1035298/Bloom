@@ -56,7 +56,8 @@ internal sealed class BoardUiSurfaces
     public async Task<BoardMcpUiResult> ApplyAsync(string boardId, string batchId, BoardMcpUiCall call, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(call);
-        var doc = manager.Snapshot(boardId);
+        var source = manager.Open(boardId);
+        var doc = source.Snapshot();
         var found = call.SurfaceId is { } asked ? Find(boardId, doc, asked, call.BoardAi) : null;
         if (call.SurfaceId is not null && found is null && call.Program is null) throw new BoardMcpException("No such surface: " + call.SurfaceId);
         if (found is not null && call.IsRead) return ReadResult(batchId, found);
@@ -77,15 +78,23 @@ internal sealed class BoardUiSurfaces
         };
         if (written.Errors.Count > 0) return empty with { Errors = written.Errors };
 
-        var images = new BoardUiImages(manager.BoardDir(boardId), download);
+        var images = new BoardUiImages(source.Dir, async (url, token) =>
+        {
+            manager.CheckCurrent(source);
+            var result = await download(url, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            manager.CheckCurrent(source);
+            return result;
+        });
         var table = await images.TableAsync(id, written.Session, found?.Images, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
+        manager.CheckCurrent(source);
         string title = call.Title ?? found?.Title ?? TitleOf(written.Session) ?? id;
 
         if (where == BoardMcpUiCall.TargetChat)
         {
             bool created = found is null;
-            manager.UiChat.Save(boardId, new BoardUiChatSurface
+            var updated = new BoardUiChatSurface
             {
                 SurfaceId = id,
                 Library = BloomBoardLibrary.Id,
@@ -94,7 +103,9 @@ internal sealed class BoardUiSurfaces
                 State = Element(written.State),
                 Images = table,
                 CreatedAt = found?.Chat?.CreatedAt ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            });
+            };
+            if (!manager.UiChat.TrySave(source, updated, found?.Chat))
+                throw new BoardMcpException($"The surface {id} changed meanwhile: read it and send again.");
             if (created) manager.Ai.AppendSurfaceLine(boardId, id, title);
             return empty with { Change = created ? BoardMcpUiResult.ChangeCreated : BoardMcpUiResult.ChangeUpdated, ImageErrors = images.Errors };
         }
@@ -126,7 +137,9 @@ internal sealed class BoardUiSurfaces
                 return [BoardUiOps.Create(session.Ops, item, batchId)];
             }
             if (card?.Ui is not { } before || card.Id != found.Card.Id) throw new BoardMcpException($"The surface {id} was deleted meanwhile.");
-            if (before.Program != found.Program) throw new BoardMcpException($"The surface {id} changed meanwhile: read it and send again.");
+            if (before.Program != found.Program || (call.Title is not null && before.Title != found.Title)
+                || (call.State is not null && call.State.Any(pair => Changed(found.State, before.State, pair.Key))))
+                throw new BoardMcpException($"The surface {id} changed meanwhile: read it and send again.");
             // the user may have filled something in since the check: the state is laid over what is stored now
             var state = call.State is null ? null : Write(before.Program, before.State, call);
             if (state is { Errors.Count: > 0 }) throw new BoardMcpException(string.Join(" ", state.Errors.Select(e => e["message"]?.GetValue<string>())));
@@ -134,10 +147,10 @@ internal sealed class BoardUiSurfaces
             if (written.Program != before.Program) ops.Add(BoardUiOps.SetProgram(session.Ops, card.Id, written.Program, batchId));
             if (state is not null && !JsonNode.DeepEquals(state.State, JsonNode.Parse(before.State.GetRawText())))
                 ops.Add(BoardUiOps.SetState(session.Ops, card.Id, Element(state.State), batchId));
-            if (title != before.Title) ops.Add(BoardUiOps.SetTitle(session.Ops, card.Id, title, batchId));
+            if (call.Title is not null && title != before.Title) ops.Add(BoardUiOps.SetTitle(session.Ops, card.Id, title, batchId));
             if (!SameTable(before.Images, table)) ops.Add(BoardUiOps.SetImages(session.Ops, card.Id, table, batchId));
             return ops;
-        });
+        }, source);
         string change = found is null ? BoardMcpUiResult.ChangeCreated : applied.Count > 0 ? BoardMcpUiResult.ChangeUpdated : BoardMcpUiResult.ChangeNone;
         return empty with { Change = change, ItemId = itemId, ImageErrors = images.Errors, BoardChanged = applied.Count > 0 };
     }
@@ -182,6 +195,10 @@ internal sealed class BoardUiSurfaces
                 else state[key] = value.DeepClone();
             }
         }
+        // A bound value must not be interpolated into a title or a picture URL before the board checks the write.
+        if (state.Count > 0 && program.Contains("Input", StringComparison.Ordinal)
+            && BoardPasswords.TryStrip(program, Element(state), out var safe))
+            state = JsonNode.Parse(safe.GetRawText())!.AsObject();
         var session = BoardUiPrograms.Open(program, state);
         // a value the call set back to its default is not stored: the card follows the default from then on
         if (call.State is not null) state = session.PersistableState();
@@ -236,6 +253,13 @@ internal sealed class BoardUiSurfaces
             foreach (var child in node.Children().Reverse()) pending.Push(child);
         }
         return null;
+    }
+
+    private static bool Changed(JsonElement earlier, JsonElement now, string key)
+    {
+        if (earlier.ValueKind != JsonValueKind.Object || now.ValueKind != JsonValueKind.Object) return !JsonElement.DeepEquals(earlier, now);
+        bool had = earlier.TryGetProperty(key, out var a), has = now.TryGetProperty(key, out var b);
+        return had != has || (had && !JsonElement.DeepEquals(a, b));
     }
 
     private static bool SameTable(IReadOnlyDictionary<string, string> a, IReadOnlyDictionary<string, string> b) =>

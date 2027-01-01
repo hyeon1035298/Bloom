@@ -228,8 +228,8 @@ internal sealed partial class ColorBook
         list.Add((Tr("이 색 → 깊게", "This Color → Deep"), Tr("같은 색의 어두운 쪽으로", "To a deeper shade of this color"), new[] { c, Oklch.Map(l - Math.Min(ToneStep, l * ShadeReach), pc, Deepened(h)) }));
         list.Add((Tr("보색 대비", "Complementary"), Tr("색상환 반대편 (180°)", "Opposite on the color wheel (180°)"), new[] { c, Turned(h + Opposite) }));
         list.Add((Tr("세 색 조화", "Triadic"), Tr("120°씩 떨어진 세 색", "Three colors spaced 120° apart"), new[] { Turned(h - 120), c, Turned(h + 120) }));
-        list.Add((Tr("노을 쪽으로", "Toward Sunset"), Tr("주황 · 분홍빛으로 번지게", "Blending into orange and pink"), new[] { c, Toward(l, pc, h, (0.72, 0.15, SunsetHue), PinkHue) }));
-        list.Add((Tr("바다 쪽으로", "Toward Ocean"), Tr("청록 · 파랑으로 번지게", "Blending into teal and blue"), new[] { c, Toward(l, pc, h, (0.62, 0.11, OceanHue), TealHue) }));
+        list.Add((Tr("노을 쪽으로", "Toward Sunset"), Tr("주황과 분홍빛으로 번지게", "Blending into orange and pink"), new[] { c, Toward(l, pc, h, (0.72, 0.15, SunsetHue), PinkHue) }));
+        list.Add((Tr("바다 쪽으로", "Toward Ocean"), Tr("청록과 파랑으로 번지게", "Blending into teal and blue"), new[] { c, Toward(l, pc, h, (0.62, 0.11, OceanHue), TealHue) }));
         list.Add((Tr("파스텔", "Pastel"), Tr("연하고 부드럽게", "Soft and gentle tones"), new[] { Oklch.Map(0.88, 0.07, h), Oklch.Map(0.87, 0.07, h + 40) }));
         return list;
     }

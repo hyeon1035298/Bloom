@@ -8,7 +8,7 @@ using System.Windows.Shapes;
 namespace Bloom.Ui;
 
 /// The small mark of something running: a faint ring with a quarter of it in `ink` going round. It turns only while on
-/// screen (a hidden or minimized window's animations still tick) and stands still where 설정 > 성능 keeps things from
+/// screen (a hidden or minimized window's animations still tick) and stands still where 설정 > 애니메이션 keeps things from
 /// moving.
 internal sealed class WorkRing : Grid
 {
@@ -16,14 +16,15 @@ internal sealed class WorkRing : Grid
 
     private readonly RotateTransform turn;
     private readonly MinimizedWatch window;
-    private bool turning;
+    private AnimationClock? turning;
 
-    public WorkRing(double size, double thickness, Brush ink)
+    /// `track`: the ink's share in the ring the quarter goes round on.
+    public WorkRing(double size, double thickness, Brush ink, double track = TrackOpacity)
     {
         Width = size;
         Height = size;
         double r = (size - thickness) / 2, c = size / 2;
-        Children.Add(new Ellipse { Stroke = ink, StrokeThickness = thickness, Opacity = TrackOpacity, Margin = new Thickness(thickness / 2) });
+        Children.Add(new Ellipse { Stroke = ink, StrokeThickness = thickness, Opacity = track }); // its stroke is inside its box, as the quarter's is
         turn = new RotateTransform(0, c, c);
         // a quarter from the top round to the right
         var quarter = new PathFigure { StartPoint = new Point(c, c - r) };
@@ -47,13 +48,7 @@ internal sealed class WorkRing : Grid
     private void Spin()
     {
         bool go = IsVisible && !window.Minimized && Motion.Moves;
-        if (go == turning) return;
-        turning = go;
-        if (!go)
-        {
-            turn.BeginAnimation(RotateTransform.AngleProperty, null);
-            return;
-        }
-        turn.BeginAnimation(RotateTransform.AngleProperty, Motion.Paced(new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(TurnMs)) { RepeatBehavior = RepeatBehavior.Forever }));
+        if (go == (turning is not null)) return;
+        Motion.Repeat(turn, RotateTransform.AngleProperty, ref turning, go ? new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(TurnMs)) : null);
     }
 }

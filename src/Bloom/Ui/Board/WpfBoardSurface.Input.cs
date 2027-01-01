@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Bloom.Board.App;
 using Bloom.Board.Core;
 using Bloom.Board.Host;
-using Bloom.Board.Mcp;
 using Bloom.Core;
+using Bloom.Search;
 
 namespace Bloom.Ui.Board;
 
@@ -23,6 +23,9 @@ internal sealed partial class WpfBoardSurface
 
     /// Screen pixels around a handle, a divider or a stroke that still hit it.
     private const double HandleHit = 6, DividerHit = 6, StrokeHit = 7, CommentHit = 16;
+
+    /// Below this the colours under a picture are too small to press.
+    private const double SwatchLeastZoom = 0.4;
 
     /// Smallest card side a resize leaves, in board units.
     private const double MinCardSide = 40;
@@ -105,7 +108,7 @@ internal sealed partial class WpfBoardSurface
         base.OnMouseDown(e);
         if (disposed || drag != DragMode.None) return;
         Focus();
-        StopFocusAnimation();
+        travel.Stop();
         Point screen = e.GetPosition(this);
         Point world = ScreenToWorld(screen);
         downScreen = lastScreen = screen;
@@ -115,7 +118,7 @@ internal sealed partial class WpfBoardSurface
 
         if (Connecting)
         {
-            swallowRightUp = e.ChangedButton == MouseButton.Right; // ending 연결하기 with the right button opens no menu
+            swallowRightUp = e.ChangedButton == MouseButton.Right; // ending 연결 with the right button opens no menu
             FinishConnect(e.ChangedButton, world);
             e.Handled = true;
             return;
@@ -298,14 +301,14 @@ internal sealed partial class WpfBoardSurface
     /// The wheel zooms about the pointer; with Shift it pans sideways, with Alt up and down.
     private void WheelBoard(MouseWheelEventArgs e)
     {
-        StopFocusAnimation();
-        if (Shift)
-            Viewport.PanX += e.Delta * 0.6;
-        else if (Alt)
-            Viewport.PanY += e.Delta * 0.6;
-        else
-            Viewport.ZoomAt(e.GetPosition(this), Viewport.Zoom * Math.Pow(1.0015, e.Delta));
-        state.NotifyViewportChanged();
+        if (Shift || Alt)
+        {
+            travel.Stop();
+            if (Shift) Viewport.PanX += e.Delta * 0.6;
+            else Viewport.PanY += e.Delta * 0.6;
+            state.NotifyViewportChanged();
+        }
+        else travel.Wheel(e.GetPosition(this), e.Delta);
         e.Handled = true;
     }
 
@@ -319,16 +322,29 @@ internal sealed partial class WpfBoardSurface
             e.Handled = key == Key.Escape;
             return;
         }
+        if (key == Key.ImeProcessed && e.ImeProcessedKey == Key.Space) key = Key.Space;
         e.Handled = HandleKey(key);
     }
 
     protected override void OnKeyUp(KeyEventArgs e)
     {
         base.OnKeyUp(e);
-        if (e.Key != Key.Space || !spaceHeld) return;
-        spaceHeld = false;
-        UpdateCursor();
+        if (!spaceHeld || (e.Key != Key.Space && e.ImeProcessedKey != Key.Space)) return;
+        ReleaseSpace();
         e.Handled = true;
+    }
+
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        // Switching windows or tabbing away sends the release to the new focus, not the board.
+        if (spaceHeld) ReleaseSpace();
+    }
+
+    private void ReleaseSpace()
+    {
+        spaceHeld = false;
+        if (!disposed) UpdateCursor();
     }
 
     protected override void OnDragEnter(DragEventArgs e)
@@ -358,14 +374,13 @@ internal sealed partial class WpfBoardSurface
         {
             if (e.Data.GetDataPresent(BoardChatDragPayload.DragFormat) && e.Data.GetData(BoardChatDragPayload.DragFormat) is BoardChatDragPayload payload)
             {
-                Focus();
-                state.DropChatMessageAt(payload, world.X, world.Y, HitItem(world)?.Id);
-                e.Effects = DragDropEffects.Copy;
+                if (payload.CanDropOn(state.BoardId)) Focus();
+                e.Effects = state.DropChatMessageAt(payload, world.X, world.Y, HitItem(world)?.Id).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
             }
             else if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } paths)
             {
                 Focus();
-                _ = ImportFilesAsync(paths, world);
+                ImportFiles(paths, world);
                 e.Effects = DragDropEffects.Copy;
             }
         }
@@ -548,8 +563,8 @@ internal sealed partial class WpfBoardSurface
         RequestOverlay();
     }
 
-    /// A double-click: a sticky or a pin comment opens for editing, a Markdown card opens in 문서 보기, any other card is
-    /// pinned or unpinned. A comment is drawn over the cards, so it is looked for first.
+    /// A double-click: a sticky, a pin comment or a frame's name opens for editing, a Markdown card opens in 문서 보기, any
+    /// other card is pinned or unpinned. A comment is drawn over the cards, so it is looked for first.
     private bool OpenAt(Point screen, Point world)
     {
         if (state.ShowMarkup && HitComment(screen) is { } comment)
@@ -570,8 +585,16 @@ internal sealed partial class WpfBoardSurface
                 state.RequestOpenInDocView(item.Id);
                 return true;
             }
-            // any other card: pinned in place, or its pin taken out (the work card's 압정, one Ctrl+Z step)
-            state.ApplyOps([state.Session.Ops.SetField(item.Id, "locked", !item.Locked, BoardOpFactory.NewBatchId())]);
+            // any other card: pinned in place, or its pin taken out (the work card's 고정, one Ctrl+Z step)
+            bool pin = !item.Locked;
+            state.ApplyOps([state.Session.Ops.SetField(item.Id, "locked", pin, BoardOpFactory.NewBatchId())]);
+            state.Tell(pin ? Tr("카드를 고정했습니다.", "Card pinned.") : Tr("카드 고정을 해제했습니다.", "Card unpinned."));
+            return true;
+        }
+        if (HitFrameTitle(world) is { } frame)
+        {
+            state.SelectFrame(frame.Id);
+            state.RequestEditFrame(frame.Id);
             return true;
         }
         return false;
@@ -632,8 +655,9 @@ internal sealed partial class WpfBoardSurface
     {
         if (!dragStarted)
         {
-            if (clickedItemId is { } clicked && clickedWasSelected && !shiftOnDown)
-                state.SetSelection([clicked], clicked);
+            if (clickedItemId is not { } clicked || shiftOnDown) return;
+            if (clickedWasSelected) state.SetSelection([clicked], clicked);
+            if (SwatchAt(downWorld) is { } hex) state.Tell(Launch.Copied(Launch.Copy(hex), Tr($"{hex} 복사 완료", $"{hex} copied")));
             return;
         }
         Vector delta = moveDelta;
@@ -869,7 +893,7 @@ internal sealed partial class WpfBoardSurface
         for (int i = doc.Stamps.Count - 1; i >= 0; i--)
         {
             var stamp = doc.Stamps[i];
-            if (!erasedStamps.Contains(stamp.Id) && StampHit(stamp, world)) changed |= erasedStamps.Add(stamp.Id);
+            if (!erasedStamps.Contains(stamp.Id) && BoardMarkupPainter.HitsStamp(stamp, world)) changed |= erasedStamps.Add(stamp.Id);
         }
         for (int i = doc.Strokes.Count - 1; i >= 0; i--)
         {
@@ -944,6 +968,7 @@ internal sealed partial class WpfBoardSurface
         state.ApplyOps(ops);
         state.SelectFrame(frame.Id);
         state.SetTool(BoardTool.Select);
+        state.RequestEditFrame(frame.Id);
     }
 
     /// A click with a placing tool: a sticky, a Markdown note or a type card (then back to Select), a stamp (the tool
@@ -1057,7 +1082,7 @@ internal sealed partial class WpfBoardSurface
         bool ctrl = Ctrl, shift = Shift;
         switch (key)
         {
-            case Key.Space:
+            case Key.Space when Keyboard.Modifiers == ModifierKeys.None:
                 if (!spaceHeld)
                 {
                     spaceHeld = true;
@@ -1065,8 +1090,7 @@ internal sealed partial class WpfBoardSurface
                 }
                 return true;
             case Key.Escape:
-                Escape();
-                return true;
+                return Escape();
             case Key.Delete or Key.Back when !ctrl:
                 if (drag == DragMode.None) DeleteSelection();
                 return true;
@@ -1085,7 +1109,7 @@ internal sealed partial class WpfBoardSurface
                 if (drag == DragMode.None) Paste(null);
                 return true;
             case Key.D0 or Key.NumPad0 when !ctrl:
-                FitToContent();
+                FitToContent(false);
                 return true;
             case Key.D1 or Key.NumPad1 when !ctrl:
                 ZoomTo(1.0);
@@ -1097,12 +1121,13 @@ internal sealed partial class WpfBoardSurface
         }
     }
 
-    private void Escape()
+    /// Ends the last thing begun; false when there is nothing to end, and the key goes on to whoever shows the board.
+    private bool Escape()
     {
         if (Connecting)
         {
             EndConnect();
-            return;
+            return true;
         }
         if (drag != DragMode.None)
         {
@@ -1110,20 +1135,22 @@ internal sealed partial class WpfBoardSurface
             if (IsMouseCaptured) ReleaseMouseCapture();
             ResetDrag();
             Invalidate();
-            return;
+            return true;
         }
         if (selectedMarkup is not null)
         {
             selectedMarkup = null;
             RequestOverlay();
-            return;
+            return true;
         }
         if (state.SelectedItemIds.Count > 0 || state.SelectedFrameId is not null || state.SelectedCommentId is not null)
         {
             state.ClearSelection();
-            return;
+            return true;
         }
+        if (state.Tool == BoardTool.Select) return false;
         state.SetTool(BoardTool.Select);
+        return true;
     }
 
     /// Arrow keys move the selected cards (and what is stuck to them) by one board unit, ten with Shift.
@@ -1155,6 +1182,9 @@ internal sealed partial class WpfBoardSurface
         return true;
     }
 
+    /// 삭제 pressed outside the board's own menu.
+    public void DeleteChosen() => DeleteSelection();
+
     /// Delete: the picked stroke or stamp, the selected comment, the selected frame (its cards stay, out of the frame),
     /// or the selected cards that are not pinned (with the links that ran to them).
     private void DeleteSelection()
@@ -1185,10 +1215,10 @@ internal sealed partial class WpfBoardSurface
         Point screen = e.GetPosition(this);
         string? target = null;
         string? hint = null;
-        if (e.Data.GetDataPresent(BoardChatDragPayload.DragFormat))
+        if (e.Data.GetDataPresent(BoardChatDragPayload.DragFormat) && e.Data.GetData(BoardChatDragPayload.DragFormat) is BoardChatDragPayload payload && payload.CanDropOn(state.BoardId))
         {
             // a live card of the chat lands where it is let go, over a card too: no card is lit for it
-            bool live = e.Data.GetData(BoardChatDragPayload.DragFormat) is BoardChatDragPayload { SurfaceId: not null };
+            bool live = payload.SurfaceId is not null;
             target = live ? null : HitItem(ScreenToWorld(screen))?.Id;
             hint = live ? DropLiveCardHint : target is null ? DropOnBoardHint : DropOnCardHint;
             e.Effects = DragDropEffects.Copy;
@@ -1220,21 +1250,20 @@ internal sealed partial class WpfBoardSurface
     }
 
     /// Dropped files: pictures (PNG, JPEG, GIF, WebP up to 200 MB) become image cards kept in the board's assets; every
-    /// other file a file pin, copied in up to 50 MB and linked where it is above. Read off the UI thread, one batch.
-    private async Task ImportFilesAsync(IReadOnlyList<string> paths, Point at)
+    /// other file a file pin, copied in up to 50 MB and linked where it is above. Read off the UI thread, one batch. Their
+    /// cards are placed also when the board is no longer the one shown.
+    private void ImportFiles(IReadOnlyList<string> paths, Point at)
     {
         string dir = state.BoardDir;
+        var copied = new List<DroppedFile>(); // under its own lock: Bloom ending places what is there while the rest is copied
+        TakeIn(Task.Run(() => ReadDroppedFiles(dir, paths, copied)), () => PlaceFiles(copied, at));
+    }
+
+    private void PlaceFiles(List<DroppedFile> copied, Point at)
+    {
         List<DroppedFile> files;
-        try
-        {
-            files = await Task.Run(() => ReadDroppedFiles(dir, paths));
-        }
-        catch (Exception e)
-        {
-            Log.Error("board file drop", e);
-            return;
-        }
-        if (disposed || files.Count == 0) return;
+        lock (copied) files = [.. copied];
+        if (files.Count == 0) return;
         long now = NowMs();
         string batch = BoardOpFactory.NewBatchId();
         var factory = state.Session.Ops;
@@ -1266,50 +1295,26 @@ internal sealed partial class WpfBoardSurface
             ops.Add(factory.UpsertItem(item, batch));
             ids.Add(item.Id);
         }
-        try
-        {
-            state.ApplyOps(ops);
-            state.SetSelection(ids, ids[0]);
-        }
-        catch (Exception e)
-        {
-            Log.Error("board file drop", e);
-        }
+        state.ApplyOps(ops);
+        state.SetSelection(ids, ids[0]);
     }
 
-    private static List<DroppedFile> ReadDroppedFiles(string boardDir, IReadOnlyList<string> paths)
+    /// Each file goes into `copied` once it is in the board's assets.
+    private static void ReadDroppedFiles(string boardDir, IReadOnlyList<string> paths, List<DroppedFile> copied)
     {
-        var files = new List<DroppedFile>();
         foreach (string path in paths)
         {
             try
             {
                 if (!File.Exists(path)) continue; // folders are left out
-                long length = new FileInfo(path).Length;
-                byte[] head = ReadHead(path, (int)Math.Min(length, 1 << 20));
-                if (length <= BoardAssets.EmbedHardMaxBytes && BoardWebImageFetcher.SniffImageExtension(head) is { } sniffed)
-                {
-                    string extension = BoardAssets.NormalizeExtension(sniffed);
-                    string sha = BoardAssets.CopyIn(boardDir, path, extension, out _);
-                    BoardWebImageFetcher.TryReadSafeDimensions(head, sniffed, out int w, out int h);
-                    files.Add(new DroppedFile(new BoardImage { AssetHash = sha, Extension = extension, OriginalWidth = w, OriginalHeight = h }, null));
-                }
-                else files.Add(new DroppedFile(null, BoardAssets.ImportFile(boardDir, path)));
+                var file = BoardPictureFile.CopyIn(boardDir, path) is { } image ? new DroppedFile(image, null) : new DroppedFile(null, BoardAssets.ImportFile(boardDir, path));
+                lock (copied) copied.Add(file);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
                 Log.Error("board file drop " + Path.GetFileName(path), e);
             }
         }
-        return files;
-    }
-
-    private static byte[] ReadHead(string path, int count)
-    {
-        var head = new byte[count];
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        stream.ReadExactly(head);
-        return head;
     }
 
     /// The card size for a picture: its aspect, the longer side `max`; 320 × 240 when its size is unknown.
@@ -1335,8 +1340,13 @@ internal sealed partial class WpfBoardSurface
         else if (hit is { Kind: BoardItemKind.Compare, Locked: false, Compare: { Mode: CompareMode.Split } split }
             && Math.Abs(world.X - (hit.X + (hit.W * split.SplitRatio))) * Viewport.Zoom <= DividerHit)
             cursor = Cursors.SizeWE;
+        else if (SwatchAt(world) is not null) cursor = Cursors.Hand;
         if (Cursor != cursor) Cursor = cursor;
     }
+
+    /// The colour under a picture that `world` is on (a press copies it), while the colours are large enough to be aimed at.
+    private string? SwatchAt(Point world) =>
+        Viewport.Zoom >= SwatchLeastZoom && HitItem(world) is { Kind: BoardItemKind.Image } card ? BoardImageStrip.HexAt(card, state.Doc, world) : null;
 
     private void SetHover(string? id)
     {
@@ -1381,9 +1391,10 @@ internal sealed partial class WpfBoardSurface
         return null;
     }
 
+    /// On the edge of the card at `screen`.
     private static Rect[] HandleRects(Rect screen)
     {
-        const double s = 8;
+        const double s = HandleSide;
         double l = screen.Left, t = screen.Top, r = screen.Right, b = screen.Bottom;
         double cx = l + (screen.Width * 0.5), cy = t + (screen.Height * 0.5);
         Rect At(double x, double y) => new(x - (s * 0.5), y - (s * 0.5), s, s);
@@ -1401,15 +1412,17 @@ internal sealed partial class WpfBoardSurface
     private static bool Contains(BoardItem item, Point world)
     {
         Rect r = ItemBounds(item);
-        Point p = world;
-        if (item.Rotation % 360 != 0)
-        {
-            double a = -item.Rotation * Math.PI / 180;
-            double cx = r.X + (r.Width * 0.5), cy = r.Y + (r.Height * 0.5);
-            double dx = world.X - cx, dy = world.Y - cy;
-            p = new Point(cx + (dx * Math.Cos(a)) - (dy * Math.Sin(a)), cy + (dx * Math.Sin(a)) + (dy * Math.Cos(a)));
-        }
-        return r.Contains(p);
+        return r.Contains(Unturned(r, item.Rotation, world));
+    }
+
+    /// `at` as a card in `card` turned by `degrees` about its middle sees it: compared with the card as if it stood straight.
+    internal static Point Unturned(Rect card, double degrees, Point at)
+    {
+        if (degrees % 360 == 0) return at;
+        double a = -degrees * Math.PI / 180;
+        double cx = card.X + (card.Width * 0.5), cy = card.Y + (card.Height * 0.5);
+        double dx = at.X - cx, dy = at.Y - cy;
+        return new Point(cx + (dx * Math.Cos(a)) - (dy * Math.Sin(a)), cy + (dx * Math.Sin(a)) + (dy * Math.Cos(a)));
     }
 
     /// The topmost frame a board point falls in.
@@ -1438,7 +1451,7 @@ internal sealed partial class WpfBoardSurface
     {
         var doc = state.Doc;
         for (int i = doc.Stamps.Count - 1; i >= 0; i--)
-            if (StampHit(doc.Stamps[i], world)) return new MarkupRef(BoardEntityKind.Stamp, doc.Stamps[i].Id);
+            if (BoardMarkupPainter.HitsStamp(doc.Stamps[i], world)) return new MarkupRef(BoardEntityKind.Stamp, doc.Stamps[i].Id);
         double tolerance = StrokeHit / Viewport.Zoom;
         for (int i = doc.Strokes.Count - 1; i >= 0; i--)
         {
@@ -1452,14 +1465,11 @@ internal sealed partial class WpfBoardSurface
     {
         var doc = state.Doc;
         if (mark.Kind == BoardEntityKind.Stamp)
-            return doc.Stamps.Find(s => s.Id == mark.Id) is { } stamp ? new Rect(stamp.X, stamp.Y, Math.Max(1, stamp.W), Math.Max(1, stamp.H)) : null;
+            return doc.Stamps.Find(s => s.Id == mark.Id) is { } stamp ? BoardMarkupPainter.StampOutline(stamp) : null;
         if (doc.Strokes.Find(s => s.Id == mark.Id) is not { } stroke) return null;
         Rect r = StrokeBounds(stroke);
         return r.IsEmpty ? null : r;
     }
-
-    private static bool StampHit(BoardStamp stamp, Point world) =>
-        new Rect(stamp.X, stamp.Y, Math.Max(1, stamp.W), Math.Max(1, stamp.H)).Contains(world);
 
     /// Board distance from a point to what a stroke draws: its outline for rectangles and ellipses, its polyline otherwise.
     private static double StrokeDistance(BoardStroke stroke, Point p)

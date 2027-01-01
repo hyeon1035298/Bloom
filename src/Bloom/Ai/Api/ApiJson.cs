@@ -11,6 +11,17 @@ internal static class ApiJson
     public static string Str(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
+    /// An empty argument list can be a valid call. Do not turn a damaged argument fragment into one.
+    public static string ArgumentText(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : throw new JsonException();
+
+    /// Some providers omit the index. A broken one must not route arguments to a different call.
+    public static int CallIndex(JsonElement e, string name, int fallback = 0)
+    {
+        if (!e.TryGetProperty(name, out var value)) return fallback;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int index) && index >= 0 ? index : throw new JsonException();
+    }
+
     /// The field as a whole number; 0 when `e` is no object or the field is missing or not one.
     public static long Num(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;

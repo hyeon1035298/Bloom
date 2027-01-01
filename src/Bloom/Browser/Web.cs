@@ -28,7 +28,12 @@ internal static class Web
         ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
     };
 
-    public static string EngineName => Array.Find(Engines, e => e.key == Settings.Current.SearchEngine).name ?? "Google";
+    private static (string key, string name, string url) Engine => Array.Find(Engines, e => e.key == Settings.Current.SearchEngine) is { key: not null } chosen ? chosen : Engines[0];
+
+    public static string EngineName => Engine.name;
+
+    /// Whether `site` is where a search goes already.
+    public static bool IsEngine(string site) => HostOf(Engine.url) == HostOf(site);
 
     private static List<InstalledBrowser>? installed;
 
@@ -91,8 +96,7 @@ internal static class Web
 
     public static void Search(string text)
     {
-        string url = (Array.Find(Engines, e => e.key == Settings.Current.SearchEngine).url ?? Engines[0].url) + Uri.EscapeDataString(text.Trim());
-        Open(url);
+        Open(Engine.url + Uri.EscapeDataString(text.Trim()));
     }
 
     /// The address Open hands on: an absolute http, https or mailto address, escaped (no spaces, quotes or backslashes);
@@ -113,7 +117,7 @@ internal static class Web
         if (Address(url) is not { } address)
         {
             Log.Write($"web: refused a link ({(Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u) ? u.Scheme + ":" : "no scheme")})");
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Notices.Result(false, Tr("Bloom · 링크", "Bloom · Link"), Tr("링크 열지 않음", "Link blocked"), Tr("http·https 주소만 열 수 있습니다", "Only http and https URLs can be opened")));
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Notices.Result(false, Tr("Bloom 링크", "Bloom link"), Tr("링크 열지 않음", "Link blocked"), Tr("http와 https 주소만 열 수 있습니다", "Only http and https URLs can be opened")));
             return;
         }
         Win32.AllowSetForegroundWindow(-1);
@@ -164,7 +168,7 @@ internal static class Web
         // a bare word with a file-like ending ("report.pdf", "setup.exe") is not a site
         string tld = t.Split('/')[0].Split(':')[0];
         tld = tld[(tld.LastIndexOf('.') + 1)..].ToLowerInvariant();
-        if (tld is "exe" or "pdf" or "txt" or "png" or "jpg" or "zip" or "lnk" or "dll" or "json" or "md" or "cs" or "js" or "ts" or "py" or "mp4" or "mp3" or "wav" or "docx" or "xlsx" or "pptx" or "psd" or "unity" or "fbx" or "blend") return null;
+        if (tld is "exe" or "pdf" or "txt" or "png" or "jpg" or "zip" or "gz" or "lnk" or "dll" or "json" or "md" or "cs" or "js" or "ts" or "py" or "mp4" or "mp3" or "wav" or "docx" or "xlsx" or "pptx" or "psd" or "unity" or "fbx" or "blend") return null;
         return (t.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) || t.StartsWith("127.", StringComparison.Ordinal) ? "http://" : "https://") + t;
     }
 }

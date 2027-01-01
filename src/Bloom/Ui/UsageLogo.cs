@@ -15,8 +15,9 @@ using Bloom.Core;
 namespace Bloom.Ui;
 
 /// An account's logo (Ai\UsageIcons.Shown) drawn small: a .png or .ico as it is, an .svg from its shapes (paths,
-/// circles, rectangles with flat fills: what a logo file holds; gradients, text and transforms are not drawn). 아이콘 색
-/// 단색 draws it in the text colour, keeping only its outline, and so does 원래 색 a logo in one grey (black, grey or
+/// circles, rectangles with flat fills: what a logo file holds; gradients, text and transforms are not drawn). A
+/// company's own logo (OfficialLogos) is one black shape, drawn in the AI's colour (Palette.Brand). 아이콘 색 단색 draws
+/// any logo in the text colour, keeping only its outline, and so does 원래 색 a picked one in one grey (black, grey or
 /// white, as a company draws its one-colour mark in the text colour of a dark page). Null when the file is gone or
 /// unreadable.
 internal static class UsageLogo
@@ -26,8 +27,10 @@ internal static class UsageLogo
     public static FrameworkElement? Of(string? file, double size)
     {
         if (file is null || Read(file) is not ({ } src, bool grey)) return null;
-        if (Settings.Current.UsageLogo != "mono" && !grey) return new Image { Source = src, Width = size, Height = size, Stretch = Stretch.Uniform };
-        return new Rectangle { Width = size, Height = size, Fill = Theme.P.Text, OpacityMask = new ImageBrush(src) { Stretch = Stretch.Uniform } };
+        bool mono = Settings.Current.UsageLogo == "mono";
+        if (!mono && !grey) return new Image { Source = src, Width = size, Height = size, Stretch = Stretch.Uniform };
+        var ink = mono ? null : Theme.P.Brand(Ai.OfficialLogos.KindOf(file));
+        return new Rectangle { Width = size, Height = size, Fill = ink ?? Theme.P.Text, OpacityMask = new ImageBrush(src) { Stretch = Stretch.Uniform } };
     }
 
     /// The account's logo, or without one a letter on a small tile (the card's mark when there is no logo).
@@ -85,8 +88,8 @@ internal static class UsageLogo
         return image;
     }
 
-    /// The most pixels a bitmap logo is kept at: the largest it is drawn is 20 (설정 > AI 계정), which at Bloom's largest
-    /// size (150%) and 400% display scaling is 120 pixels.
+    /// The most pixels a bitmap logo is kept at: the largest it is drawn is 18 (설정 > AI 계정), which at Bloom's largest
+    /// size (150%) and 400% display scaling is 108 pixels.
     private const int BitmapPixels = 128;
 
     /// Every shape, or every pixel that is more than half there, of one grey: black, grey or white, one of them.

@@ -19,6 +19,7 @@ internal sealed partial class Chats
     private void LoadGroups()
     {
         Groups.AddRange(Json.Load<List<ChatGroup>>(GroupsFile).Where(g => g.Id.Length > 0));
+        if (Json.IsBlocked(GroupsFile)) return; // a held group file does not mean the groups were deleted
         foreach (var t in Threads)
             if (t.Group is { } id && !Groups.Exists(g => g.Id == id)) t.Group = null; // its group is gone
     }

@@ -32,7 +32,8 @@ internal static class ClaudeApprovals
     internal const int MaxLine = 32 * 1024 * 1024;
 
     private static readonly TimeSpan RunCardShownWait = TimeSpan.FromSeconds(1.5); // the add-on says shown or none in this time, else Bloom's card asks
-    private static readonly HashSet<TaskCompletionSource<string>> open = new(); // the requests waiting on a card (UI thread)
+    private static readonly Dictionary<TaskCompletionSource<string>, IntPtr> open = new(); // requests and their terminal windows (UI thread)
+    private static DispatcherTimer? front;
     private static Dispatcher? ui;
     private static bool listening;
 
@@ -62,7 +63,7 @@ internal static class ClaudeApprovals
     /// Both the master switch and the approval switch return all outstanding requests to the terminal.
     internal static void CancelOpen()
     {
-        foreach (var waiting in open.ToList()) waiting.TrySetResult("");
+        foreach (var waiting in open.Keys.ToList()) waiting.TrySetResult("");
     }
 
     /// One hook run: its request in, the answer out ("allow", "deny", "answers:{…}" for AskUserQuestion, or an empty
@@ -116,13 +117,12 @@ internal static class ClaudeApprovals
         var terminal = (Tr("터미널에서 답하기", "Answer in Terminal"), (Action)Terminal);
         // AskUserQuestion: its questions and choices to pick from, in place of 허용
         var card = r.Questions is { } questions
-            ? new Notice("waiting", Tr("Claude Code · 질문", "Claude Code · Question"), questions.Count == 1 ? Tr("Claude의 질문", "Question from Claude") : Tr($"Claude의 질문 {questions.Count}개", $"{questions.Count} Questions from Claude"), about, key,
-                Click: Terminal, Gone: () => answer.TrySetResult(""), Buttons: new[] { decline, terminal }, Body: r.Body,
+            ? new Notice("waiting", "Claude Code", questions.Count == 1 ? Tr("Claude의 질문", "Question from Claude") : Tr($"Claude의 질문 {questions.Count}개", $"{questions.Count} Questions from Claude"), about, key,
+                Click: Terminal, Gone: () => answer.TrySetResult(""), Buttons: new[] { terminal, decline }, Body: r.Body, State: Ui.WaitTone.Reply,
                 Questions: new CardQuestions(questions, given => answer.TrySetResult(ClaudeApprovalHook.Answers + JsonSerializer.Serialize(given))))
-            : new Notice("waiting", Tr("Claude Code · 승인 요청", "Claude Code · Approval Request"), r.Tool, about, key, Click: Terminal, Gone: () => answer.TrySetResult(""),
-                Buttons: new[] { (Tr("허용", "Allow"), (Action)(() => answer.TrySetResult("allow"))), decline, terminal }, Body: r.Body);
-        open.Add(answer);
-        var front = Front(window, answer);
+            : new Notice("waiting", "Claude Code", r.Tool, about, key, Click: Terminal, Gone: () => answer.TrySetResult(""),
+                Buttons: new[] { terminal, decline }, ActionText: Tr("허용", "Allow"), Action: () => answer.TrySetResult("allow"), Body: r.Body, State: Ui.WaitTone.Approval);
+        Front(window, answer);
         try
         {
             Notices.BeginApproval(session, card);
@@ -133,8 +133,7 @@ internal static class ClaudeApprovals
         }
         finally
         {
-            front.Stop();
-            open.Remove(answer);
+            Closed(answer);
             Notices.Approved(session, key);
         }
     }
@@ -161,16 +160,29 @@ internal static class ClaudeApprovals
         }
     }
 
-    /// The session's window brought to the front another way: the terminal asks there (`answer` settles as "").
-    private static DispatcherTimer Front(IntPtr window, TaskCompletionSource<string> answer)
+    /// A terminal brought to the front asks there instead. All requests see the same foreground window;
+    /// a session with no terminal window needs no clock at all.
+    private static void Front(IntPtr window, TaskCompletionSource<string> answer)
     {
-        var front = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+        open.Add(answer, window);
+        if (window == IntPtr.Zero || front is not null) return;
+        front = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
         front.Tick += (_, _) =>
         {
-            if (window != IntPtr.Zero && Win32.GetForegroundWindow() == window) answer.TrySetResult("");
+            var focused = Win32.GetForegroundWindow();
+            if (focused == IntPtr.Zero) return;
+            foreach (var (waiting, terminal) in open)
+                if (terminal == focused) waiting.TrySetResult("");
         };
         front.Start();
-        return front;
+    }
+
+    private static void Closed(TaskCompletionSource<string> answer)
+    {
+        open.Remove(answer);
+        if (front is null || open.Values.Any(w => w != IntPtr.Zero)) return;
+        front.Stop();
+        front = null;
     }
 
     private static string? Folder(string? path) => string.IsNullOrEmpty(path) ? null : Path.GetFileName(path.TrimEnd('\\', '/'));

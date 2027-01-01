@@ -109,10 +109,10 @@ function inspect(it, v) {
     case "Sticky": out.push(...inspectSticky(it, hero)); break;
     case "Ui": out.push(hero(tileIcon("spark")), ...inspectUi(it)); break;
     default: {
-      const a = it.aiTask || {}, st = AI_STATUS[a.status] || AI_STATUS.Running;
+      const a = it.aiTask || {};
       const cards = (ids) => (Array.isArray(ids) ? ids : []).map((id) => v.byId.get(id)).filter(Boolean);
       const list = (label, items) => (items.length ? [section(label), h("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } }, items.map((c) => h("button.pick", { type: "button", style: { marginTop: "0", height: "28px", width: "100%" }, onclick: () => focusCard(c.id) }, h("span.cut", { style: { color: "var(--text)" } }, cardTitle(c, v)), h("span.grow"), h("span", KIND_LABEL[c.kind]))))] : []);
-      out.push(hero(tileIcon("spark")), section("상태"), kv("진행", st[0]), kv("출처", AI_SOURCE[a.sourceKind] || AI_SOURCE.Chat), a.labKind ? kv("작업", str(a.labKind)) : null,
+      out.push(hero(tileIcon("spark")), section("상태"), taskState(a), kv("출처", AI_SOURCE[a.sourceKind] || AI_SOURCE.Chat), a.labKind ? kv("작업", str(a.labKind)) : null,
         section("요약"), h("div.md", { style: { color: "var(--dim)" } }, str(a.summary) || "요약이 아직 없습니다"), ...list("읽은 카드", cards(a.sourceItemIds)), ...list("만든 카드", cards(a.resultItemIds)),
         h("div.note", "AI 작업은 호스트의 Bloom에서만 조작할 수 있습니다."));
     }

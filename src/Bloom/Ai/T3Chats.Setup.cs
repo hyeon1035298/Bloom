@@ -106,14 +106,17 @@ internal sealed partial class T3Chats
     /// same model, else the new model's default) `t` runs on. A new chat keeps them for its launch (the model also as
     /// the next new chat's, as SetModel). A thread's other options stay while its model does (fast mode, say); T3
     /// changes no permission mode through this (it keeps the thread's runtime and interaction modes). A thread that is
-    /// working takes it from its next turn: NextTurn says so. Not on Antigravity (view-only), nor a level the model
-    /// doesn't take (no-effort when it takes none known, bad-effort when not that one).
+    /// working takes it from its next turn: NextTurn says so. A message still on its way goes first (OnItsWay). Not on
+    /// Antigravity (view-only), nor a level the model doesn't take (no-effort when it takes none known, bad-effort when
+    /// not that one).
     public async Task<(T3Agent.Sent Sent, bool NextTurn)> Configure(ChatThread t, string modelId, string? effort, JsonArray? changes = null)
     {
         if (shutdown || t.T3 is not { } r) return (new(false, "failed"), false);
         if (AiModels.T3Parts(modelId) is not { } p) return (new(false, "no-model"), false);
         if (r.ViewOnly) return (new(false, T3Agent.ViewOnly), false);
         if (PickRefusal(modelId) is { } refusal) return (new(false, refusal), false);
+        foreach (var (_, send) in going.Where(x => ReferenceEquals(x.Chat, t)).ToList()) await Task.WhenAny(send); // however it ends
+        if (shutdown) return (new(false, "failed"), false);
         if (r.ThreadId is not { } id)
         {
             if (effort is not null)

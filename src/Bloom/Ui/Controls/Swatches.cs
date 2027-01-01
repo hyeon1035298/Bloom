@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -11,13 +12,26 @@ namespace Bloom.Ui;
 /// is a ring of hues round its colour.
 internal sealed class Swatches : StackPanel
 {
-    private readonly List<(string value, Border ring)> items = new();
+    private readonly List<(string value, SmoothBorder box)> items = new();
     private readonly Dictionary<string, SolidColorBrush> fills = new();
     public string Value { get; private set; }
     public event Action<string>? Picked;
 
-    public Swatches(IEnumerable<(string value, string name, Color color)> options, string value, string? rainbow = null)
+    /// One size's measures: a dot, the box its ring runs round, the room between two boxes, the colour in a rainbow.
+    private readonly record struct Measures(double Dot, double Box, double Gap, double Core);
+
+    private static readonly Measures Small = new(18, 26, 2, 8), OnLine = new(22, 34, 7, 10);
+
+    /// From the last dot's ring to its name.
+    private const double WordGap = 7;
+
+    private readonly bool onLine;
+
+    /// `onLine`: on a line of the settings: larger dots, the ring in the accent, the rainbow named beside it.
+    public Swatches(IEnumerable<(string value, string name, Color color)> options, string value, string? rainbow = null, bool onLine = false)
     {
+        this.onLine = onLine;
+        var m = !onLine ? Small : OnLine;
         Value = value;
         Orientation = Orientation.Horizontal;
         VerticalAlignment = VerticalAlignment.Center;
@@ -25,24 +39,43 @@ internal sealed class Swatches : StackPanel
         {
             var fill = new SolidColorBrush(color);
             fills[v] = fill;
-            var dot = new SmoothBorder { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = fill };
-            if (v == rainbow)
-            {
-                dot.Background = HueRing;
-                dot.Child = new SmoothBorder { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = fill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            }
-            var ring = new SmoothBorder { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(2), Child = dot, Cursor = Cursors.Hand, ToolTip = name, Margin = new Thickness(2, 0, 0, 0), Background = Brushes.Transparent };
             string vv = v;
-            ring.MouseLeftButtonUp += (_, e) =>
+            Action choose = () =>
             {
                 Set(vv);
                 Picked?.Invoke(vv);
-                e.Handled = true;
             };
-            items.Add((v, ring));
+            void Pick(object sender, MouseButtonEventArgs e)
+            {
+                choose();
+                e.Handled = true;
+            }
+            var dot = v == rainbow ? Hues(m.Dot, m.Core, fill) : Disc(m.Dot, fill);
+            var ring = new InvokeBorder(choose) { Width = m.Box, Height = m.Box, CornerRadius = new CornerRadius(m.Box / 2), BorderThickness = new Thickness(2), Child = dot, Cursor = Cursors.Hand, ToolTip = name, Margin = new Thickness(m.Gap, 0, 0, 0), Background = Brushes.Transparent };
+            ring.MouseLeftButtonUp += Pick;
+            items.Add((vv, ring));
             Children.Add(ring);
+            if (!onLine || v != rainbow) continue;
+            var word = Theme.T(name, 13, Theme.P.TextDim, ellipsis: false);
+            word.Margin = new Thickness(WordGap, 0, 0, 0);
+            word.Cursor = Cursors.Hand;
+            word.MouseLeftButtonUp += Pick;
+            Children.Add(word);
         }
         Set(value);
+    }
+
+    private static SmoothBorder Disc(double size, Brush fill) => new() { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = fill };
+
+    /// The rainbow's dot: the hues round `fill`.
+    private static SmoothBorder Hues(double size, double core, Brush fill)
+    {
+        var dot = Disc(size, HueRing);
+        var inside = Disc(core, fill);
+        inside.HorizontalAlignment = HorizontalAlignment.Center;
+        inside.VerticalAlignment = VerticalAlignment.Center;
+        dot.Child = inside;
+        return dot;
     }
 
     /// A dot's colour, changed in place (직접's while its colour is dragged).
@@ -76,7 +109,12 @@ internal sealed class Swatches : StackPanel
     public void Set(string v)
     {
         Value = v;
-        foreach (var (value, ring) in items) ring.BorderBrush = value == v ? Theme.P.Text : Brushes.Transparent;
+        var line = onLine ? Theme.P.Mark : Theme.P.Text;
+        foreach (var (value, box) in items)
+        {
+            box.BorderBrush = value == v ? line : Brushes.Transparent;
+            AutomationProperties.SetItemStatus(box, value == v ? Tr("선택됨", "Selected") : "");
+        }
     }
 
     public string Step(int delta)

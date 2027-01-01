@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -25,9 +25,13 @@ internal sealed class AddonPrefs
     private (DateTime time, long length) seen;
     private bool unread; // the last read of an existing file failed
     private bool unwritten; // the last write failed
+    private long? refusedSince;
     private Timer? timer;
 
+    private static readonly TimeSpan WriteEvery = TimeSpan.FromMilliseconds(100); // each write waits for the disk
     private static readonly TimeSpan RetryEvery = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Handover = 3 * RetryEvery;
+    private const int SharingViolation = unchecked((int)0x80070020);
 
     public AddonPrefs(string file) => this.file = file;
 
@@ -38,7 +42,7 @@ internal sealed class AddonPrefs
     {
         lock (gate)
         {
-            Fresh(false);
+            Refresh();
             JsonNode? node = now;
             foreach (string name in path) node = node is JsonObject o ? o[name] : null;
             return node?.DeepClone();
@@ -49,10 +53,10 @@ internal sealed class AddonPrefs
     {
         lock (gate)
         {
-            Fresh(false);
+            Refresh();
             pending.Add((path, value.DeepClone()));
             Put(now, path, value.DeepClone());
-            timer ??= new Timer(_ => Flush(), null, AddonValues.WriteEvery, Timeout.InfiniteTimeSpan);
+            timer ??= new Timer(_ => Flush(), null, WriteEvery, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -64,53 +68,102 @@ internal sealed class AddonPrefs
             timer?.Dispose();
             timer = null;
             if (pending.Count == 0) return;
-            Fresh(true);
-            if (unread)
-            {
-                timer = new Timer(_ => Flush(), null, RetryEvery, Timeout.InfiniteTimeSpan);
-                return;
-            }
-            string text = now.ToJsonString();
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                AtomicFile.Write(file, stream => stream.Write(Encoding.UTF8.GetBytes(text)));
+                Exception? failure;
+                using (var writer = TryLock())
+                {
+                    if (writer is null) return;
+                    failure = Fresh(true);
+                    if (failure is null)
+                    {
+                        AtomicFile.PublishText(file, now.ToJsonString(), durable: true);
+                        seen = Stamp();
+                    }
+                }
+                if (failure is not null)
+                {
+                    ReadFailed(failure);
+                    return;
+                }
                 pending.Clear();
                 unwritten = false;
-                seen = Stamp();
+                AtomicFile.SweepAbandoned(file);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (!unwritten) Log.Error("add-on prefs " + Path.GetFileName(file), e); // once per run of failures
+                StoreIssue.Report(file, writing: true);
                 unwritten = true;
-                timer = new Timer(_ => Flush(), null, RetryEvery, Timeout.InfiniteTimeSpan);
+            }
+            finally
+            {
+                if (pending.Count != 0) timer = new Timer(_ => Flush(), null, RetryEvery, Timeout.InfiniteTimeSpan);
             }
         }
     }
 
-    /// Reads the file again when it changed (`force`: always), then puts the waiting changes back on top. A missing or
-    /// empty file reads as {}. A read that fails (not JSON, not an object, locked) keeps what was read before and is tried
+    // The add-on may rename this file over its preferences. Never truncate it or delete it by name.
+    private FileStream? TryLock()
+    {
+        try { return new FileStream(file + ".tmp", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None); }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException { HResult: SharingViolation })
+        {
+            if (!InHandover()) throw;
+            return null;
+        }
+    }
+
+    // A writer may still hold either the lock or the renamed preferences. Opening the lock
+    // alone is not a successful handover: the read under it must succeed as well.
+    private bool InHandover()
+    {
+        refusedSince ??= Stopwatch.GetTimestamp();
+        return Stopwatch.GetElapsedTime(refusedSince.Value) < Handover;
+    }
+
+    private void Refresh()
+    {
+        if (Fresh(false) is { } failure) ReadFailed(failure);
+    }
+
+    private void ReadFailed(Exception failure)
+    {
+        if (failure is IOException { HResult: SharingViolation })
+        {
+            if (InHandover()) return;
+        }
+        else refusedSince = null;
+        if (!unread) Log.Error("add-on prefs " + Path.GetFileName(file), failure); // once per run of failures
+        StoreIssue.Report(file);
+        unread = true;
+    }
+
+    /// Reads the file again when it changed (`force`: always), then puts the waiting changes back on top. A missing
+    /// file reads as {}. A read that fails (not JSON, not an object, locked) keeps what was read before and is tried
     /// again on the next call; `unread` says so until a read works.
-    private void Fresh(bool force)
+    private Exception? Fresh(bool force)
     {
         var stamp = Stamp();
-        if (!force && !unread && stamp == seen) return;
+        if (!force && !unread && stamp == seen) return null;
         JsonObject read = new();
         try
         {
-            if (stamp.length > 0)
-                read = JsonNode.Parse(System.IO.File.ReadAllText(file)) as JsonObject ?? throw new JsonException("not a JSON object");
+            read = JsonNode.Parse(System.IO.File.ReadAllText(file), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject
+                ?? throw new JsonException("not a JSON object");
         }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { /* a new file */ }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            if (!unread) Log.Error("add-on prefs " + Path.GetFileName(file), e); // once per run of failures
-            unread = true;
-            return;
+            return e;
         }
+        refusedSince = null;
         unread = false;
         seen = stamp;
         foreach (var (path, value) in pending) Put(read, path, value.DeepClone());
         now = read;
+        return null;
     }
 
     private (DateTime time, long length) Stamp()

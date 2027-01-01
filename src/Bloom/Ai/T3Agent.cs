@@ -56,7 +56,11 @@ internal static class T3Agent
     private static readonly string Agent = "Bloom/" + (typeof(T3Agent).Assembly.GetName().Version?.ToString(3) ?? "0") + " run-" + Guid.NewGuid().ToString("N")[..12];
 
     /// The signed-in agent: T3's address, the agent token (memory only), its MCP session, and when to sign in again.
-    private sealed record T3Session(string Origin, string Token, string Mcp, DateTime Until);
+    private sealed record T3Session(string Origin, string Token, string Mcp, DateTime Until)
+    {
+        // Per-operation only. Even a sign-in retry must still target the same live page and thread.
+        public Func<bool>? StillCurrent { get; init; }
+    }
 
     private static volatile T3Session? current;
     private static int rpc;
@@ -83,23 +87,27 @@ internal static class T3Agent
         public bool Ok => Node is not null;
     }
 
-    /// 설정 > AI 'T3 Code 연결': off, Bloom asks T3 nothing.
-    private static bool On => Settings.Current.T3Link;
+    /// Off or recording: no sign-in and no reads of the PC's threads. A demo can still have a made-up IT3Link.
+    private static bool On => !Demo.On && Settings.Current.T3Link;
 
     /// T3 Code is on this PC with its command to sign in with, and the switch is on (it may not be running).
     public static bool Present => On && Installed();
 
-    /// T3's state as read here: the thread a session runs in (T3Threads.Thread), whether a thread is on Antigravity
-    /// (T3Threads.AntigravityThread; null: can't tell), the running T3's address (RuntimeOrigin; null: not running) and
-    /// whether T3's command is there. A test's stand-in may take their place, so a test never reaches a real T3.
-    internal static Func<string, string?> ThreadOf = T3Threads.Thread;
+    /// T3's state as read here: the thread a session runs in, anew or as last found (T3Threads.Thread, KnownThread),
+    /// whether a thread is on Antigravity (T3Threads.AntigravityThread; null: can't tell), the running T3's address
+    /// (Runtime; null: not running) and whether T3's command is there. A test's stand-in may take their place, so a
+    /// test never reaches a real T3.
+    internal static Func<string, string?> ThreadOf = T3Threads.Thread, KnownThreadOf = T3Threads.KnownThread;
     internal static Func<string, bool?> AntigravityThreadOf = T3Threads.AntigravityThread;
-    internal static Func<string?> OriginOf = RuntimeOrigin;
+    internal sealed record Server(string Origin, int Pid, DateTimeOffset Started);
+
+    internal static Func<string?> OriginOf = () => Runtime(false)?.Origin;
+    internal static Func<Server?> TaskbarServer = () => Runtime(true);
     internal static Func<bool> Installed = () => File.Exists(Cli);
 
     /// T3 runs `session` in a thread Bloom could send to and stop (T3's command is there to sign in with); never one
-    /// on Antigravity.
-    public static bool Can(string session) => Present && ThreadOf(session) is { } thread && Barred(thread) is null;
+    /// on Antigravity. What is then sent or stopped looks for the thread itself, so the thread last found does here.
+    public static bool Can(string session) => Present && KnownThreadOf(session) is { } thread && Barred(thread) is null;
 
     /// Why Bloom sends nothing to the thread `session` runs in (ViewOnly, Unchecked); null when T3 runs it in none, or
     /// in one Bloom may write to.
@@ -185,12 +193,13 @@ internal static class T3Agent
 
     /// `text` into T3's thread `thread`: the answer to a question it waits on (as each question's own words, or the
     /// choices `picks`), else a message (`clientRequestId`: T3 takes the same send once).
-    public static async Task<Sent> SayTo(string thread, string text, IReadOnlyList<IReadOnlyList<int>>? picks, string? clientRequestId, CancellationToken ct, string? requestId = null, bool legacyReply = false)
+    public static async Task<Sent> SayTo(string thread, string text, IReadOnlyList<IReadOnlyList<int>>? picks, string? clientRequestId, CancellationToken ct, string? requestId = null, bool legacyReply = false, Func<bool>? stillCurrent = null)
     {
         if (!On) return new(false, "t3-off");
         if (Barred(thread) is { } why) return new(false, why);
         if (OriginOf() is not { } origin) return new(false, "t3-off");
-        return await Sending("t3 agent", origin, s => Deliver(s, thread, text, picks, clientRequestId, requestId, legacyReply, ct), ct);
+        return await Sending("t3 agent", origin, s => Deliver(stillCurrent is null ? s : s with { StillCurrent = stillCurrent },
+            thread, text, picks, clientRequestId, requestId, legacyReply, ct), ct);
     }
 
     /// The running turn of the thread `session` runs in stopped (T3: interrupted); an idle thread is left as it is and
@@ -201,14 +210,18 @@ internal static class T3Agent
         : StopThread(thread, ct);
 
     /// The running turn of T3's thread `thread` interrupted.
-    public static async Task<Sent> StopThread(string thread, CancellationToken ct)
+    public static async Task<Sent> StopThread(string thread, CancellationToken ct, Func<bool>? stillCurrent = null, string? runId = null)
     {
         if (!On) return new(false, "t3-off");
         if (Barred(thread) is { } why) return new(false, why);
         if (OriginOf() is not { } origin) return new(false, "t3-off");
         return await Sending("t3 agent stop", origin, async s =>
         {
-            await Tool(s, "t3_thread_interrupt", new JsonObject { ["threadId"] = thread }, ct);
+            var args = new JsonObject { ["threadId"] = thread };
+            if (runId is not null) args["runId"] = runId;
+            var result = await Tool(stillCurrent is null ? s : s with { StillCurrent = stillCurrent }, "t3_thread_interrupt", args, ct);
+            if (runId is not null && (Text(result["runId"]) != runId || Text(result["status"]) != "interrupt_requested"))
+                return new Sent(false, "no-thread");
             return new Sent(true, "stopped");
         }, ct);
     }
@@ -273,12 +286,13 @@ internal static class T3Agent
 
     /// The question T3's thread `thread` waits on: its request id with T3's id and Bloom's card form of each question;
     /// null when it waits on none or T3 isn't reached.
-    public static async Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> PendingOf(string thread, CancellationToken ct)
+    public static async Task<(string RequestId, List<(string Id, CardQuestion Question)> Questions)?> PendingOf(string thread, CancellationToken ct, Func<bool>? stillCurrent = null)
     {
         if (!On || OriginOf() is not { } origin) return null;
         // only reads go out here, and Refusal bars none: nothing ends as not sent
         return await Guard("t3 agent question", () => Signed<(string, List<(string, CardQuestion)>)?>(origin, async s =>
-            await Pending(s, thread, ct) is { } read && read["requestId"]?.GetValue<string>() is { } id ? (id, Read(read)) : null, ct), _ => null);
+            await Pending(stillCurrent is null ? s : s with { StillCurrent = stillCurrent }, thread, ct) is { } read &&
+                read["requestId"]?.GetValue<string>() is { } id ? (id, Read(read)) : null, ct), _ => null);
     }
 
     /// One of T3's tools to look with (t3_thread_list, t3_thread_read, t3_project_list, orchestrator_capabilities, a
@@ -359,13 +373,13 @@ internal static class T3Agent
     private static T3Session? Usable(T3Session? s, string origin) => s is not null && s.Origin == origin && DateTime.UtcNow < s.Until ? s : null;
 
     /// The running T3's address from its runtime file (null when T3 isn't running).
-    private static string? RuntimeOrigin()
+    private static Server? Runtime(bool bindProcess)
     {
         try
         {
             string file = Path.Combine(T3Settings.UserData, "server-runtime.json");
             if (!File.Exists(file)) return null;
-            return LiveOrigin(File.ReadAllText(file));
+            return LiveServer(File.ReadAllText(file), bindProcess);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -375,22 +389,35 @@ internal static class T3Agent
 
     /// The loopback address a runtime file names, while the process it names (`pid`) runs: a T3 that was killed leaves
     /// its file behind. A file that names no process is taken as it is.
-    internal static string? LiveOrigin(string json)
+    internal static string? LiveOrigin(string json) => LiveServer(json, false)?.Origin;
+
+    // The add-on can remain open across a server restart, including one on the same port.
+    internal static Server? LiveServer(string json, bool bindProcess)
     {
-        using var doc = JsonDocument.Parse(json);
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
         var root = doc.RootElement;
-        if (root.TryGetProperty("pid", out var p) && p.ValueKind == JsonValueKind.Number && !(p.TryGetInt32(out int pid) && pid > 0 && Running(pid))) return null;
-        return root.TryGetProperty("origin", out var o) && o.ValueKind == JsonValueKind.String && Uri.TryCreate(o.GetString(), UriKind.Absolute, out var u) && u.IsLoopback
-            ? u.GetLeftPart(UriPartial.Authority) : null;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("origin", out var o) ||
+            o.ValueKind != JsonValueKind.String || !Uri.TryCreate(o.GetString(), UriKind.Absolute, out var u) ||
+            !u.IsLoopback || u.Scheme is not ("http" or "https") || u.UserInfo.Length != 0) return null;
+        int pid = 0;
+        DateTimeOffset started = default;
+        if (bindProcess && (!root.TryGetProperty("startedAt", out var at) || at.ValueKind != JsonValueKind.String ||
+            !at.TryGetDateTimeOffset(out started) || started == default)) return null;
+        if (root.TryGetProperty("pid", out var p))
+        {
+            if (p.ValueKind != JsonValueKind.Number || !p.TryGetInt32(out pid) || pid <= 0 || !Running(pid, started)) return null;
+        }
+        else if (bindProcess) return null;
+        return new Server(u.GetLeftPart(UriPartial.Authority), pid, started);
     }
 
-    /// A process with this id runs; one Bloom may not look into counts, as in T3's own check.
-    private static bool Running(int pid)
+    /// A process with this id runs; a bound visit also needs proof this is not a reused process id.
+    private static bool Running(int pid, DateTimeOffset started)
     {
         try
         {
             using var p = Process.GetProcessById(pid);
-            return !p.HasExited;
+            return !p.HasExited && (started == default || p.StartTime.ToUniversalTime() - started.UtcDateTime < TimeSpan.FromMilliseconds(1));
         }
         catch (ArgumentException)
         {
@@ -398,7 +425,7 @@ internal static class T3Agent
         }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            return true; // there, but closed to Bloom
+            return started == default; // old readers can still use T3's process-exists rule
         }
     }
 
@@ -421,6 +448,7 @@ internal static class T3Agent
         string? bootId = Str(issued.RootElement, "sessionId");
         try
         {
+            if (!On || OriginOf() != origin) throw new Off();
             var auth = new Dictionary<string, string> { ["Authorization"] = "Bearer " + boot };
             using var registered = JsonDocument.Parse(await Post(origin, "/oauth/mcp/register", Json(new JsonObject { ["client_name"] = ClientName, ["redirect_uris"] = new JsonArray(Redirect) }), null, ct));
             string client = Str(registered.RootElement, "client_id") ?? throw new InvalidOperationException("t3 registered no client");
@@ -685,6 +713,7 @@ internal static class T3Agent
     private static async Task<JsonNode> Tool(T3Session s, string name, JsonObject arguments, CancellationToken ct)
     {
         if (Refusal(name, arguments) is { } why) throw new NotSent(why);
+        if (s.StillCurrent is { } current && (s.Origin != OriginOf() || !current())) throw new NotSent("no-thread");
         var (result, _) = await Mcp(s.Origin, s.Token, s.Mcp, "tools/call", ToolCall(name, arguments), ct);
         return ToolResult(result ?? throw new InvalidOperationException(name + ": no result"), name);
     }

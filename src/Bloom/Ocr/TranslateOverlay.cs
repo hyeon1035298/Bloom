@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Bloom.Core;
 using Bloom.Native;
@@ -127,9 +126,7 @@ internal sealed class TranslateOverlay : Window
 
     public void ClearCovers() => covers.Children.Clear();
 
-    /// How long the covers take to go (the page under them is scrolling: it must show at once) and to come back.
-    private static readonly TimeSpan FadeOut = TimeSpan.FromMilliseconds(120), FadeIn = TimeSpan.FromMilliseconds(180);
-
+    private readonly MotionTrack fade = new();
     private bool faded;
 
     /// The covers faded out (kept, and placed as SetCovers says, but not seen) or back in.
@@ -137,7 +134,9 @@ internal sealed class TranslateOverlay : Window
     {
         if (faded == !shown) return;
         faded = !shown;
-        covers.BeginAnimation(OpacityProperty, new DoubleAnimation(shown ? 1 : 0, shown ? FadeIn : FadeOut));
+        double from = covers.Opacity;
+        fade.Play(covers, shown ? Motion.QuickMs : Motion.ExitMs,
+            t => covers.Opacity = shown ? from + (1 - from) * t : from * (1 - t), fade: true);
     }
 
     /// QA: how much the covers show now (0 faded out, 1 in).

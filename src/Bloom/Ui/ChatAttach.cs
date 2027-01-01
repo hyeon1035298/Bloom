@@ -18,7 +18,7 @@ internal static class ChatAttach
         int skipped = 0;
         foreach (string p in paths)
         {
-            if (!File.Exists(p) || into.Contains(p, StringComparer.OrdinalIgnoreCase) || new FileInfo(p).Length > Chats.MaxFileBytes || into.Count >= Chats.MaxFiles)
+            if (into.Count >= Chats.MaxFiles || into.Contains(p, StringComparer.OrdinalIgnoreCase) || !Fits(p))
             {
                 skipped++;
                 continue;
@@ -28,7 +28,21 @@ internal static class ChatAttach
         return skipped;
     }
 
-    public static string Skipped(int n) => Tr($"{n}개 첨부 실패 · 50 MB 이하 파일을 한 번에 {Chats.MaxFiles}개까지 선택하세요. 폴더는 첨부할 수 없습니다.", $"Failed to attach {n} file(s) · Select up to {Chats.MaxFiles} files under 50 MB each. Folders cannot be attached.");
+    // One snapshot: a file can disappear between File.Exists and a separate length lookup.
+    private static bool Fits(string path)
+    {
+        try
+        {
+            var file = new FileInfo(path);
+            return file.Exists && file.Length <= Chats.MaxFileBytes;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    public static string Skipped(int n) => Tr($"{n}개를 첨부하지 못했습니다. 50 MB 이하 파일을 한 번에 {Chats.MaxFiles}개까지 고르세요. 폴더는 첨부할 수 없습니다.", $"Could not attach {n} file(s). Select up to {Chats.MaxFiles} files under 50 MB each. Folders cannot be attached.");
 
     /// What a Ctrl+V in a conversation attaches: copied files, or a copied picture saved as a PNG first; null when the
     /// clipboard holds text (it pastes as usual) or nothing to attach.
@@ -40,18 +54,7 @@ internal static class ChatAttach
                 return System.Windows.Clipboard.GetFileDropList().Cast<string>().ToList();
             if (System.Windows.Clipboard.ContainsImage() && !System.Windows.Clipboard.ContainsText() && System.Windows.Clipboard.GetImage() is { } img)
             {
-                // to the millisecond: two pastes within one second are two files, not one written over. The milliseconds
-                // go after the translated name, whose rows are keyed to the second
-                var now = DateTime.Now;
-                string name = Tr($@"ai\paste\붙여넣은 그림 {now:HHmmss}.png", $@"ai\paste\Pasted picture {now:HHmmss}.png");
-                string file = Paths.InLocal(Path.ChangeExtension(name, null) + now.ToString("-fff", System.Globalization.CultureInfo.InvariantCulture) + ".png");
-                using (var fs = File.Create(file))
-                {
-                    var enc = new PngBitmapEncoder();
-                    enc.Frames.Add(BitmapFrame.Create(img));
-                    enc.Save(fs);
-                }
-                return new[] { file };
+                return new[] { FromPicture(img) };
             }
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException)
@@ -59,6 +62,38 @@ internal static class ChatAttach
             Log.Error("paste attachment", e);
         }
         return null;
+    }
+
+    internal static string FromPicture(BitmapSource img)
+    {
+        // to the millisecond: two pastes within one second are two files, not one written over. The milliseconds
+        // go after the translated name, whose rows are keyed to the second
+        var now = DateTime.Now;
+        string name = Tr($@"ai\paste\붙여넣은 그림 {now:HHmmss}.png", $@"ai\paste\Pasted picture {now:HHmmss}.png");
+        string file = Paths.InLocal(Path.ChangeExtension(name, null) + now.ToString("-fff", System.Globalization.CultureInfo.InvariantCulture) + ".png");
+        if (File.Exists(file)) file = Path.ChangeExtension(file, Guid.NewGuid().ToString("N") + ".png");
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(img));
+        AtomicFile.Write(file, enc.Save, overwrite: false);
+        return file;
+    }
+
+    /// A text that goes with a question (a copied one, the screen's) as a file named after it; null when it can't be written.
+    public static string? FromText(string title, string text)
+    {
+        try
+        {
+            string name = string.Concat(title.Split(Path.GetInvalidFileNameChars())).Trim();
+            string file = Paths.InLocal($@"ai\paste\{(name.Length > 40 ? name[..40] : name)} {DateTime.Now.ToString("HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture)}.txt");
+            if (File.Exists(file)) file = Path.ChangeExtension(file, Guid.NewGuid().ToString("N") + ".txt");
+            AtomicFile.WriteBytes(file, System.Text.Encoding.UTF8.GetBytes(text), durable: true, overwrite: false);
+            return file;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("text attachment", e);
+            return null;
+        }
     }
 
     /// The Windows file picker for files to send (several at once); null when cancelled.

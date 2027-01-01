@@ -6,81 +6,110 @@ using Bloom.Search;
 
 namespace Bloom.App;
 
-/// The calendar: Bloom's reminders and timers as a month (Ui\MonthView) with the picked day's list next to it.
-/// A search lists every matching one by day instead and dims the rest in the month.
+/// The calendar: Bloom's reminders and timers as a month or week with an agenda for the chosen day: what is on it,
+/// what comes after it and how to add one. A typed line lists every matching reminder by day instead and dims the rest
+/// in the month; one the timer view would understand offers to add it, on the chosen day when it names none.
 internal sealed partial class Engine
 {
+    /// How many of the reminders after the chosen day show.
+    private const int NextShown = 3;
+
     private static bool CalHit(Query q, TimerEntry e) => q.IsEmpty || Matcher.Score(q, new MatchTarget(e.Label)) > 0;
 
-    /// The month's marks: per day, one chip per reminder (its words; the time is in the list); a search dims the rest.
-    public static Dictionary<DateTime, List<Ui.DayMark>> CalendarMarks(string text)
+    /// A month's marks also cover every week that can be selected in it.
+    public static Dictionary<DateTime, List<Ui.DayMark>> CalendarMarks(string text, DateTime? month = null)
     {
         var q = new Query(text);
         var marks = new Dictionary<DateTime, List<Ui.DayMark>>();
-        foreach (var e in Timers.Waiting)
+        var shown = month ?? DateTime.Today;
+        var first = new DateTime(shown.Year, shown.Month, 1);
+        // The first and last weeks can include up to six days of the adjacent month.
+        foreach (var e in Timers.Between(Timers.Waiting, first.AddDays(-6), first.AddMonths(1).AddDays(6)))
         {
             var day = e.DueAt.Date;
             if (!marks.TryGetValue(day, out var list)) marks[day] = list = new();
-            list.Add(new Ui.DayMark(e.Label, e.Kind == "reminder", CalHit(q, e)));
+            list.Add(new Ui.DayMark(TimerWords.Marked(e), e.Kind == "reminder", CalHit(q, e), e.DueAt));
         }
-        foreach (var list in marks.Values) list.Sort((x, y) => y.Hit.CompareTo(x.Hit)); // matches stay visible in the cell
+        // Between already orders by due time. Keep that order within both groups of search results.
+        if (!q.IsEmpty)
+            foreach (var day in marks.Keys.ToArray())
+                marks[day] = marks[day].OrderByDescending(mark => mark.Hit).ToList();
         return marks;
     }
 
-    public static List<Section> CalendarView(string text, DateTime pick)
+    public List<Section> CalendarView(string text, DateTime pick)
+    {
+        var q = new Query(text);
+        return q.IsEmpty ? CalendarDay(pick.Date) : CalendarTyped(text, q, pick.Date);
+    }
+
+    private List<Section> CalendarTyped(string text, Query q, DateTime pick)
     {
         var sections = new List<Section>();
-        var q = new Query(text);
-        if (!q.IsEmpty)
+        if (TimeParse.Read(text, timerField: true, pick) is { } ask)
         {
-            // a search: every matching reminder, by day
-            var hits = Timers.Waiting.Where(e => CalHit(q, e)).ToList();
-            foreach (var g in hits.GroupBy(e => e.DueAt.Date))
-            {
-                var s = new Section(DayTitle(g.Key));
-                foreach (var e in g) s.Items.Add(FromTimer(e));
-                sections.Add(s);
-            }
-            if (hits.Count == 0) sections.Add(Info("cal:none", Tr("검색된 알림 없음", "No matching reminders"), null));
-            return sections;
+            var add = StartTimerItem(ask, true);
+            if (!ask.Passed) add.Run = () => StartAsked(ask, due => host.Window.OpenCalendar(due.Date)); // stays here, on its day
+            sections.Add(new Section(Tr("새로 시작", "Start New")) { Items = { add } });
         }
-
-        var lines = Timers.Waiting.Where(e => e.DueAt.Date == pick.Date).ToList();
-        var day1 = new Section(DayTitle(pick.Date), lines.Count > 0 ? Tr($"알림 {lines.Count}개", $"{lines.Count} reminders") : null);
-        foreach (var e in lines) day1.Items.Add(FromTimer(e));
-        if (lines.Count == 0)
-            day1.Items.Add(new ResultItem
-            {
-                Id = "cal:empty",
-                Kind = ItemKind.Info,
-                Title = Tr("이 날짜의 알림 없음", "No reminders for this date"),
-                Subtitle = Tr("검색창에 \"내일 9시 업로드 알림\"처럼 입력하세요 · ←→ 날짜 · PgUp/PgDn 달", "Type like \"Remind me to upload tomorrow at 9 AM\" in the search bar · ←→ Date · PgUp/PgDn Month"),
-                Icon = IconSpec.Of(G.Calendar),
-            });
-        sections.Add(day1);
+        var hits = Timers.Waiting.Where(e => CalHit(q, e)).ToList();
+        foreach (var g in hits.GroupBy(e => e.DueAt.Date))
+        {
+            var s = new Section(DayTitle(g.Key), DayFrom(g.Key));
+            foreach (var e in g) s.Items.Add(SoonItem(e));
+            sections.Add(s);
+        }
+        if (sections.Count == 0) sections.Add(new Section(null) { Empty = new(G.Calendar, Tr("검색된 알림 없음", "No matching reminders")) });
         return sections;
     }
 
-    private static Section Info(string id, string title, string? sub)
+    private List<Section> CalendarDay(DateTime day)
     {
-        var s = new Section(null);
-        s.Items.Add(new ResultItem { Id = id, Kind = ItemKind.Info, Title = title, Subtitle = sub, Icon = IconSpec.Of(G.Calendar) });
-        return s;
-    }
-
-    private static readonly string[] Weekdays = { Tr("일요일", "Sunday"), Tr("월요일", "Monday"), Tr("화요일", "Tuesday"), Tr("수요일", "Wednesday"), Tr("목요일", "Thursday"), Tr("금요일", "Friday"), Tr("토요일", "Saturday") };
-
-    private static string DayTitle(DateTime d)
-    {
-        int n = (int)(d - DateTime.Today).TotalDays;
-        string date = d.ToString(Tr("M월 d일 dddd", "dddd, MMM d"), Lang.Culture);
-        return n switch
+        var waiting = Timers.Waiting.SelectMany(t => t.FromDay(day, NextShown + 1)).OrderBy(t => t.Due).ToList();
+        var on = waiting.Where(e => e.DueAt.Date == day).ToList();
+        string about = on.Count switch
         {
-            0 => Tr($"오늘 · {date}", $"Today · {date}"),
-            1 => Tr($"내일 · {date}", $"Tomorrow · {date}"),
-            2 => Tr($"모레 · {date}", $"In 2 days · {date}"),
-            < 0 => Tr($"{date} · {-n}일 전", $"{date} · {-n}d ago"),
-            _ => Tr($"{date} · {n}일 뒤", $"{date} · in {n}d"),
+            0 => DayFrom(day), // the row under it says there is nothing
+            1 => Tr($"{DayFrom(day)} 알림 1개", $"{DayFrom(day)}, 1 reminder"),
+            _ => Tr($"{DayFrom(day)} 알림 {on.Count}개", $"{DayFrom(day)}, {on.Count} reminders"),
         };
+        var agenda = new Ui.DayHead(day, DayTitle(day), about, d => host.Window.PickCalendarDay(d));
+        var here = new Section(null) { Place = agenda.In };
+        if (on.Find(e => e.Kind == "timer") is { } timer)
+        {
+            here.Items.Add(Card(timer, lead: true));
+            on.Remove(timer);
+        }
+        foreach (var e in on) here.Items.Add(Card(e));
+        if (here.Items.Count == 0) here.Empty = new(G.Calendar, Tr("이 날짜의 알림 없음", "No reminders for this date"));
+        var sections = new List<Section> { here };
+
+        // Keep the two sections distinct: Enter on an empty date must not change a future reminder.
+        var next = new Section(Tr("다음 알림", "Next reminders")) { Place = agenda.After };
+        foreach (var e in waiting.Where(e => e.DueAt.Date > day).Take(NextShown)) next.Items.Add(Card(e));
+        sections.Add(next);
+        // the first takes the chosen day, the second names its own; on a day that is over the first would start nothing
+        if (Timers.Current.Items.Count == 0)
+            sections.Add(TypedSamples(Lang.En ? ["15:30 meeting", "friday 9am upload"] : ["15:30 회의", "금요일 9시 업로드"], t => Ui.ViewBoard.Under(t), plus: true, picked: day));
+        return sections;
+
+        ResultItem Card(TimerEntry entry, bool lead = false)
+        {
+            var result = lead ? TimerItem(entry) : SoonItem(entry, twoLines: false);
+            result.Data = (Func<ResultItem, Ui.Row>)(item => Ui.CalendarCard.Make(item, entry, lead, day, host.Window));
+            return result;
+        }
     }
+
+    /// "12월 22일 화요일".
+    private static string DayTitle(DateTime d) => d.ToString(Tr("M월 d일 dddd", "dddd, MMM d"), Lang.Culture);
+
+    /// Where the day is from today: "오늘", "내일", "3일 뒤", "2일 전".
+    private static string DayFrom(DateTime d) => (d - DateTime.Today).Days switch
+    {
+        0 => Tr("오늘", "Today"),
+        1 => Tr("내일", "Tomorrow"),
+        < 0 and var n => Tr($"{-n}일 전", $"{-n}d ago"),
+        var n => Tr($"{n}일 뒤", $"In {n}d"),
+    };
 }

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO;
-using System.Reflection;
+using Bloom.Core;
 
 namespace Bloom.Lab;
 
@@ -12,7 +12,7 @@ internal static class LabPrompts
     /// The prompt named `name` (its file name without .md, e.g. "image-prompt").
     public static string Get(string name) => cache.GetOrAdd(name, static n =>
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Bloom.Lab.Prompts." + n + ".md")
+        using var stream = EmbeddedFile.Open("Bloom.Lab.Prompts." + n + ".md")
             ?? throw new FileNotFoundException("Lab prompt not embedded", n + ".md");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();

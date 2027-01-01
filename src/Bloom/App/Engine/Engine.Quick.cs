@@ -17,17 +17,8 @@ internal sealed partial class Engine
         {
             sections.Add(new Section(null)
             {
-                Items =
-                {
-                    new ResultItem
-                    {
-                        Id = "quick:none",
-                        Kind = ItemKind.Info,
-                        Title = Tr("선택·복사된 글 없음", "No text selected or copied"),
-                        Subtitle = Tr($"앱에서 글을 선택하고 {Hotkeys.Label(Settings.Current.QuickHotkey)}를 누르세요. 또는 글을 복사한 뒤 다시 여세요.", $"Select text in an app and press {Hotkeys.Label(Settings.Current.QuickHotkey)}, or copy text and open again."),
-                        Icon = IconSpec.Of(G.Info),
-                    },
-                },
+                Empty = new(G.Info, Tr("선택하거나 복사한 글 없음", "No text selected or copied"),
+                    Tr($"앱에서 글을 선택하고 {Hotkeys.Label(Settings.Current.QuickHotkey)}를 누르세요. 또는 글을 복사한 뒤 다시 여세요.", $"Select text in an app and press {Hotkeys.Label(Settings.Current.QuickHotkey)}, or copy text and open again.")),
             });
             return sections;
         }
@@ -53,6 +44,18 @@ internal sealed partial class Engine
             });
             return sections;
         }
+        if (AiErrors.ToolOf(st.Error) is not null)
+        {
+            sections.Add(new Section(null)
+            {
+                Empty = new(G.Download, Tr("AI 도구 필요", "An AI tool is needed"), st.Error, Steps:
+                [
+                    new() { Title = InstallTools, Run = () => host.OpenSettings("accounts") },
+                    new() { Title = Tr("다른 동작 고르기", "Choose another action"), StayOpen = true, Run = host.CancelQuick },
+                ]),
+            });
+            return sections;
+        }
         if (st.Result is not null || st.Error is not null)
         {
             var done = new Section(st.Error is null ? Tr($"‘{st.ActionTitle}’ 결과", $"‘{st.ActionTitle}’ Result") : Tr("실패", "Failed"));
@@ -66,7 +69,7 @@ internal sealed partial class Engine
                     return d;
                 }
                 done.Items.Add(QuickRow("quick:paste", st.FromSelection ? Tr("선택한 글을 결과로 바꾸기", "Replace selected text with result") : Tr("앞의 창에 붙여넣기", "Paste into active window"), st.FromSelection ? Tr("원래 앱에 붙여넣기 (Ctrl+V)", "Paste into original app (Ctrl+V)") : null, G.Paste, host.PasteQuick, Answer, false));
-                done.Items.Add(QuickRow("quick:copy", Tr("복사", "Copy"), null, G.Copy, () => { Launch.Copy(result); host.Window.ShowToast(Tr("복사 완료", "Copied")); }, Answer, true));
+                done.Items.Add(QuickRow("quick:copy", Tr("복사", "Copy"), null, G.Copy, () => { Launch.Copy(result, st.Secret); host.Window.ShowToast(Tr("복사 완료", "Copied")); }, Answer, true));
                 done.Items.Add(QuickRow("quick:chat", Tr("채팅으로 이어 가기", "Continue in chat"), null, G.Chat, host.QuickToChat, Answer, true));
                 done.Items.Add(QuickRow("quick:again", Tr("다시 하기", "Try again"), null, G.Refresh, () => host.RunQuick(st.Action ?? "summarize", st.Custom), Answer, true));
                 done.Items.Add(QuickRow("quick:back", Tr("다른 동작 고르기", "Choose another action"), null, G.Back, host.CancelQuick, Answer, true));
@@ -82,7 +85,7 @@ internal sealed partial class Engine
 
         // the actions, filtered by what is typed; anything else typed becomes the user's own request
         var q = new Query(text);
-        var list = new Section(Tr("동작", "Action"), Tr("결과는 오른쪽에 · 원래 글은 그대로", "Preview on the right · Original text unchanged"));
+        var list = new Section(Tr("동작", "Action"), Tr("결과는 오른쪽에 표시되며 원래 글은 그대로 남습니다", "Preview on the right, original text stays unchanged"));
         if (!q.IsEmpty && !QuickActions.Known(text))
         {
             string ask = text.Trim();

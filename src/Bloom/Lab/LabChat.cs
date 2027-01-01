@@ -10,7 +10,7 @@ using Bloom.Core;
 
 namespace Bloom.Lab;
 
-/// An experiment's 실험 채팅: its steps, marks, the user's words and the replies, in order, kept in the session folder's
+/// A job's 작업 기록: its steps, marks, the user's words and the replies, in order, kept in the session folder's
 /// chat.jsonl one entry a line (a step once it ends). One per session folder (Of), so a run that goes on while its screen
 /// is hidden or the window closed writes to the same chat the screen shows when it comes back. Entries are added on any
 /// thread; Changed is raised on the UI thread. A session made before this has no file and an empty chat.
@@ -143,7 +143,22 @@ internal sealed class LabChat
     {
         lock (gate)
             if (entries.Count == 0) return;
-        Mark(Tr("다시 하기", "Run again"));
+        Mark(RunAgain);
+    }
+
+    private static string RunAgain => Tr("다시 하기", "Run again");
+
+    /// The steps of the run under way or the last one: those after its 다시 하기 mark or the user's last words.
+    public IReadOnlyList<LabChatEntry> RunSteps
+    {
+        get
+        {
+            lock (gate)
+            {
+                int from = entries.FindLastIndex(e => e.Kind == LabChatEntry.UserKind || (e.Kind == LabChatEntry.MarkKind && e.Text == RunAgain)) + 1;
+                return entries.Skip(from).Where(e => e.Kind == LabChatEntry.StepKind).ToList();
+            }
+        }
     }
 
     /// The user's words from the composer and the files sent with them.
@@ -187,17 +202,18 @@ internal sealed class LabChat
     /// while its run ended).
     private void Append(LabChatEntry entry)
     {
-        string line = JsonSerializer.Serialize(entry, LineOptions) + "\n";
+        string line = JsonSerializer.Serialize(entry, LineOptions);
         lock (gate)
         {
             if (!Directory.Exists(folder)) return;
             try
             {
-                File.AppendAllText(Path.Combine(folder, FileName), line, Utf8);
+                Json.AppendLine(Path.Combine(folder, FileName), line);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Log.Error("lab chat", e);
+                StoreIssue.Report(Path.Combine(folder, FileName), writing: true);
             }
         }
     }

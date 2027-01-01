@@ -16,7 +16,7 @@ internal static partial class Captures
         var menu = new PopupMenu().Sample(new List<ActionItem>
         {
             new() { Title = Tr("열기", "Open"), Glyph = G.App },
-            new() { Title = Tr("파일 위치 열기", "Open file location"), Glyph = G.Folder },
+            new() { Title = Tr("폴더에서 보기", "Show in folder"), Glyph = G.Folder },
             new() { Title = "" },
             new() { Title = Tr("즐겨찾기에 추가", "Add to Favorites"), Glyph = G.Star },
             new() { Title = Tr("이름 바꾸기", "Rename"), Glyph = G.Pen },
@@ -35,11 +35,11 @@ internal static partial class Captures
         }
         Line(Tr("꺼짐", "Off"), new Switch(false));
         Line(Tr("켜짐", "On"), new Switch(true));
-        Line(Tr("스타일", "Style"), new Segmented(new[] { (UiStyle.DefaultKey, Tr("기본", "Default")), (UiStyle.DewKey, Tr("이슬", "Dew")) }, UiStyle.DewKey));
+        Line(Tr("스타일", "Style"), new Segmented(new[] { (UiStyle.DefaultKey, Tr("기본", "Default")), (UiStyle.GlassKey, Tr("글래스", "Glass")) }, UiStyle.GlassKey));
         Line(Tr("크기", "Size"), new LevelSlider(40, 0, 100, v => v + "%"));
         Line(Tr("실행", "Run"), ButtonLook.Apply(new SmoothBorder
         {
-            Role = () => Radii.Control(8, 28),
+            Role = () => Radii.Control(28),
             Height = 28,
             Padding = new Thickness(12, 0, 12, 0),
             Child = Theme.Label(Tr("복사", "Copy"), 12, Theme.P.Text, Theme.Medium, inBorder: true),

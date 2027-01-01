@@ -72,8 +72,7 @@ internal static partial class Captures
                     if (!cover && id != "dark") continue;
                     s.TranslateCover = cover;
                     var area = new Ocr.ScreenRect(-31000, -31000, sw, sh);
-                    // as wide as the area, as the panel is placed under it on a screen at 100 %
-                    var tw = new Ocr.TranslateWindow(host, area, r.Text, true, new Ocr.OcrReading(r, px, scale)) { Left = -32000, Top = -32000, Width = Math.Clamp(sw, 340, 620), ShowActivated = false };
+                    var tw = new Ocr.TranslateWindow(host, area, r.Text, true, new Ocr.OcrReading(r, px, scale)) { Left = -32000, Top = -32000, ShowActivated = false };
                     tw.Show();
                     await Task.Delay(400);
                     string name = cover ? $"translate-cover-{id}" : $"translate-border-{id}";
@@ -88,6 +87,13 @@ internal static partial class Captures
                         }
                     }
                     tw.Close();
+                    if (!cover) continue;
+                    // 한 번 번역 of the same area, at the size it opens in
+                    var once = new Ocr.TranslateWindow(host, area, r.Text, false, new Ocr.OcrReading(r, px, scale)) { Left = -32000, Top = -32000, ShowActivated = false };
+                    once.Show();
+                    await Task.Delay(400);
+                    SaveTranslate(Path.Combine(dir, $"translate-once-{id}.png"), null, sw, sh, once, null);
+                    once.Close();
                 }
             }
         }

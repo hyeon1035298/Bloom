@@ -141,10 +141,12 @@ internal sealed class MdBox
     public bool Shaped;
     private MdEnv? made; // the look its texts were made at (Make); null: to be made again
     public double Width = -1, Height, MarginTop, MarginBottom;
-    public readonly List<MdPart> Parts = [];
-    private readonly List<MdDeco> back = [], front = [];
-    public readonly List<MdSpot> Spots = [];
-    private readonly List<MdBox> children = [];
+    // A file opens with a box for every block, but only the first screen needs its drawing lists yet.
+    public List<MdPart> Parts => field ??= [];
+    private List<MdDeco> Back => field ??= [];
+    private List<MdDeco> Front => field ??= [];
+    public List<MdSpot> Spots => field ??= [];
+    private readonly MdBox[] children;
     private MdText? marker, label, copy, copied;
     private Brush brush = Theme.P.Text;
     public bool Copied; // 복사 완료 shows on its button for a moment
@@ -154,7 +156,7 @@ internal sealed class MdBox
     {
         Block = block;
         Key = key;
-        foreach (var c in block.Children) children.Add(new MdBox(c, ""));
+        children = block.Kind == MdKind.Quote ? block.Children.Select(c => new MdBox(c, "")).ToArray() : [];
     }
 
     /// The block (a new reading of the same source) in place of the one it was made from: lines and first-ness may
@@ -162,7 +164,7 @@ internal sealed class MdBox
     public void Adopt(MdBlock b)
     {
         Block = b;
-        for (int k = 0; k < children.Count && k < b.Children.Count; k++) children[k].Adopt(b.Children[k]);
+        for (int k = 0; k < children.Length && k < b.Children.Count; k++) children[k].Adopt(b.Children[k]);
     }
 
     public bool IsTable => Block.Kind == MdKind.Table;
@@ -195,8 +197,10 @@ internal sealed class MdBox
     /// Whether it is drawn as `b` reads (a box ticked since it was made shows its own state): it may stand for it.
     public bool Shows(MdBlock b)
     {
-        if (Block.Done != b.Done || children.Count != b.Children.Count) return false;
-        for (int k = 0; k < children.Count; k++)
+        if (Block.Done != b.Done || Block.Kind != b.Kind) return false;
+        if (b.Kind != MdKind.Quote) return true;
+        if (children.Length != b.Children.Count) return false;
+        for (int k = 0; k < children.Length; k++)
             if (!children[k].Shows(b.Children[k])) return false;
         return true;
     }
@@ -224,9 +228,9 @@ internal sealed class MdBox
                 marker = b.Done is null ? MdText.Plain(b.Marker, env.Props(Theme.Sans, FontWeights.Normal, FontStyles.Normal, m.Size, Theme.P.TextFaint)) : null;
                 break;
             case MdKind.Code:
-                var small = env.Props(Theme.Sans, FontWeights.Medium, FontStyles.Normal, MdMetrics.LabelSize, Theme.P.TextFaint);
+                var small = env.Props(Theme.Sans, Theme.Regular, FontStyles.Normal, MdMetrics.LabelSize, Theme.P.TextFaint);
                 label = b.Lang.Length > 0 ? MdText.Plain(b.Lang, small) : null;
-                var button = env.Props(Theme.Sans, FontWeights.Medium, FontStyles.Normal, MdMetrics.LabelSize, Theme.P.TextDim);
+                var button = env.Props(Theme.Sans, Theme.Regular, FontStyles.Normal, MdMetrics.LabelSize, Theme.P.TextDim);
                 copy = MdText.Plain(Tr("복사", "Copy"), button);
                 copied = MdText.Plain(Tr("복사 완료", "Copied"), button);
                 Parts.Add(new MdPart(MdText.OfCode(b.Code, env.Props(Theme.Mono, FontWeights.Normal, FontStyles.Normal, m.CodeSize, Theme.P.Text)), m.CodeLine));
@@ -281,8 +285,8 @@ internal sealed class MdBox
     public void Arrange(MdEnv env, double width)
     {
         Width = width;
-        back.Clear();
-        front.Clear();
+        Back.Clear();
+        Front.Clear();
         Spots.Clear();
         var m = env.M;
         var b = Block;
@@ -297,7 +301,7 @@ internal sealed class MdBox
                     if (m.Document && b.Level == 1)
                     {
                         Height += m.HeadingRuleGap + 1;
-                        back.Add(new MdDeco(new Rect(0, Height - 1, width, 1), (dc, r) => dc.DrawRectangle(Theme.P.Line, null, r)));
+                        Back.Add(new MdDeco(new Rect(0, Height - 1, width, 1), (dc, r) => dc.DrawRectangle(Theme.P.Line, null, r)));
                     }
                     break;
                 }
@@ -314,7 +318,7 @@ internal sealed class MdBox
                 break;
             case MdKind.Rule:
                 Height = 1;
-                back.Add(new MdDeco(new Rect(0, 0, width, 1), (dc, r) => dc.DrawRectangle(Theme.P.Line, null, r)));
+                Back.Add(new MdDeco(new Rect(0, 0, width, 1), (dc, r) => dc.DrawRectangle(Theme.P.Line, null, r)));
                 break;
             case MdKind.Code:
                 ArrangeCode(env, width);
@@ -324,8 +328,11 @@ internal sealed class MdBox
                 break;
             case MdKind.Quote:
                 ArrangeQuote(env, width);
-                break;
+                return; // the quote takes its children's decorations
         }
+        if (Parts.Any(p => p.Text.Links.Length > 0))
+            foreach (var rect in Underlines(env, null))
+                Front.Add(new MdDeco(rect, static (dc, r) => dc.DrawRectangle(Theme.P.EdgeStrong, null, r)));
     }
 
     /// A list item: the marker (or the checklist box) in a column of its own, the text hanging beside it.
@@ -342,7 +349,7 @@ internal sealed class MdBox
         double first = p.LineHeightOf(0), dy = first - p.LineHeight;
         if (marker is { } mark)
         {
-            front.Add(new MdDeco(new Rect(indent, 0, column, first), (dc, r) => mark.DrawLine(dc, env, 0, mark.Text.Length, r.X, env.Snap(r.Y + dy), p.LineHeight, p.LineHeight)));
+            Front.Add(new MdDeco(new Rect(indent, 0, column, first), (dc, r) => mark.DrawLine(dc, env, 0, mark.Text.Length, r.X, env.Snap(r.Y + dy), p.LineHeight, p.LineHeight)));
             return;
         }
         // the box: a line of text high in the column, centred on the text's middle (as chat's)
@@ -354,7 +361,7 @@ internal sealed class MdBox
         var tickLook = env.Props(Theme.IconFont, FontWeights.Normal, FontStyles.Normal, m.TickSize, Theme.P.AccentInk);
         var tick = done ? MdText.Plain(Search.G.Check.ToString(), tickLook) : null;
         tick?.Shape(env);
-        front.Add(new MdDeco(box, (dc, r) =>
+        Front.Add(new MdDeco(box, (dc, r) =>
         {
             BoxShape(dc, env, r, done ? Theme.P.Accent : null, done ? Theme.P.Accent : Theme.P.TextFaint);
             if (tick is null) return;
@@ -393,21 +400,21 @@ internal sealed class MdBox
         p.Y = MdMetrics.CodeTop + (label is null ? 0 : MdMetrics.LabelGap);
         p.Arrange(env, Math.Max(1, width - MdMetrics.CodeLeft - MdMetrics.CodeRight));
         Height = p.Y + p.Height + MdMetrics.CodeBottom;
-        back.Add(new MdDeco(new Rect(0, 0, width, Height), (dc, r) => dc.DrawGeometry(Theme.P.Code, null, SmoothBorder.Shape(r, new CornerRadius(MdMetrics.CodeRadius)))));
+        Back.Add(new MdDeco(new Rect(0, 0, width, Height), (dc, r) => dc.DrawGeometry(Theme.P.Code, null, SmoothBorder.Shape(r, Radii.Block))));
         if (label is { } l)
         {
             var (_, lh) = env.LineOf(l.LookAt(0), 0);
-            back.Add(new MdDeco(new Rect(MdMetrics.CodeLeft, MdMetrics.CodeTop, l.Widest, lh), (dc, r) => l.DrawLine(dc, env, 0, l.Text.Length, r.X, env.Snap(r.Y), 0, lh)));
+            Back.Add(new MdDeco(new Rect(MdMetrics.CodeLeft, MdMetrics.CodeTop, l.Widest, lh), (dc, r) => l.DrawLine(dc, env, 0, l.Text.Length, r.X, env.Snap(r.Y), 0, lh)));
         }
         if (copy is null || copied is null) return;
         var (_, bh) = env.LineOf(copy.LookAt(0), 0);
         var shown = Copied ? copied : copy;
         double w = shown.Widest + 2 * MdMetrics.CopyPadX, h = bh + MdMetrics.CopyPadTop + MdMetrics.CopyPadBottom;
         var button = new Rect(width - MdMetrics.CodeRight + MdMetrics.CopyOutRight - w, MdMetrics.CodeTop - MdMetrics.CopyOutTop, w, h);
-        front.Add(new MdDeco(button, (dc, r) =>
+        Front.Add(new MdDeco(button, (dc, r) =>
         {
             var at = new Rect(env.Snap(r.X), env.Snap(r.Y), r.Width, r.Height);
-            dc.DrawGeometry(Theme.P.Key, null, SmoothBorder.Shape(at, new CornerRadius(MdMetrics.CopyRadius)));
+            dc.DrawGeometry(Theme.P.Key, null, SmoothBorder.Shape(at, Radii.Key));
             shown.DrawLine(dc, env, 0, shown.Text.Length, at.X + MdMetrics.CopyPadX, at.Y + MdMetrics.CopyPadTop, 0, bh);
         }));
         Spots.Add(new MdSpot(button, this, button));
@@ -439,8 +446,8 @@ internal sealed class MdBox
                 tallest = Math.Max(tallest, p.Height);
             }
             double row = tallest + 2 * MdMetrics.CellY + 1;
-            if (r == 0) back.Add(new MdDeco(new Rect(0, y, width, row), (dc, rect) => dc.DrawRectangle(Theme.P.Tile, null, Snapped(env, rect))));
-            back.Add(new MdDeco(new Rect(0, y + row - 1, width, 1), (dc, rect) => dc.DrawRectangle(Theme.P.Line, null, Snapped(env, rect))));
+            if (r == 0) Back.Add(new MdDeco(new Rect(0, y, width, row), (dc, rect) => dc.DrawRectangle(Theme.P.Tile, null, Snapped(env, rect))));
+            Back.Add(new MdDeco(new Rect(0, y + row - 1, width, 1), (dc, rect) => dc.DrawRectangle(Theme.P.Line, null, Snapped(env, rect))));
             y += row;
         }
         Height = y;
@@ -457,20 +464,20 @@ internal sealed class MdBox
     {
         double inner = MdMetrics.QuoteBar + MdMetrics.QuoteLeft;
         double y = MdMetrics.QuoteTop, under = 0;
-        for (int k = 0; k < children.Count; k++)
+        for (int k = 0; k < children.Length; k++)
         {
             var c = children[k];
             c.Arrange(env, Math.Max(1, width - inner));
             y += k == 0 ? c.MarginTop : Math.Max(under, c.MarginTop);
             c.Shift(inner, y); // its parts are this quote's (Make)
-            back.AddRange(c.back);
-            front.AddRange(c.front);
+            Back.AddRange(c.Back);
+            Front.AddRange(c.Front);
             Spots.AddRange(c.Spots);
             y += c.Height;
-            under = k == children.Count - 1 ? 0 : c.MarginBottom;
+            under = k == children.Length - 1 ? 0 : c.MarginBottom;
         }
         Height = y + MdMetrics.QuoteBottom;
-        back.Insert(0, new MdDeco(new Rect(0, 0, MdMetrics.QuoteBar, Height), (dc, r) => dc.DrawRectangle(Theme.P.Line, null, r)));
+        Back.Insert(0, new MdDeco(new Rect(0, 0, MdMetrics.QuoteBar, Height), (dc, r) => dc.DrawRectangle(Theme.P.Line, null, r)));
     }
 
     /// Everything in it moved by (dx, dy) (a quote placing its blocks).
@@ -481,7 +488,7 @@ internal sealed class MdBox
             p.X += dx;
             p.Y += dy;
         }
-        foreach (var d in back.Concat(front)) d.R.Offset(dx, dy);
+        foreach (var d in Back.Concat(Front)) d.R.Offset(dx, dy);
         foreach (var s in Spots)
         {
             s.R.Offset(dx, dy);
@@ -538,10 +545,10 @@ internal sealed class MdBox
     /// What lies between `from` and `to` (from its top) drawn: tints and lines, the text, then markers, boxes, buttons.
     public void Draw(DrawingContext dc, MdEnv env, double from, double to)
     {
-        foreach (var d in back)
+        foreach (var d in Back)
             if (d.R.Bottom > from && d.R.Top < to) d.Paint(dc, d.R);
         foreach (var p in Parts) p.Draw(dc, env, from, to);
-        foreach (var d in front)
+        foreach (var d in Front)
             if (d.R.Bottom > from && d.R.Top < to) d.Paint(dc, d.R);
     }
 
@@ -612,18 +619,18 @@ internal sealed class MdBox
         return null;
     }
 
-    /// Under a link's text on every line it covers: where its underline goes (hovered).
-    public IEnumerable<Rect> Underlines(MdEnv env, MdLink link)
+    /// Under a link's text on every line it covers: all links at rest, or just the hovered one.
+    public IEnumerable<Rect> Underlines(MdEnv env, MdLink? link)
     {
         foreach (var p in Parts)
             foreach (var (s, e, l) in p.Text.Links)
             {
-                if (l != link) continue;
+                if (link is not null && l != link) continue;
                 var look = p.Text.LookAt(s);
                 double baseline = env.LineOf(look, p.LineHeight).Baseline;
-                double size = look.FontRenderingEmSize, at = -look.Typeface.UnderlinePosition * size, thick = Math.Max(1 / env.Ppd, look.Typeface.UnderlineThickness * size);
+                double at = -look.Typeface.UnderlinePosition * look.FontRenderingEmSize;
                 foreach (var r in p.Rects(s, e))
-                    yield return new Rect(r.X, env.Snap(r.Bottom - p.LineHeight + baseline + at), r.Width, thick);
+                    yield return new Rect(r.X, env.Snap(r.Bottom - p.LineHeight + baseline + at), r.Width, 1);
             }
     }
 }

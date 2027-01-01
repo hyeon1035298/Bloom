@@ -4,8 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
-using Bloom.Search;
 
 namespace Bloom.Ui;
 
@@ -27,11 +25,11 @@ internal sealed record PickerItem(string Title, string? Sub = null, Func<Framewo
 /// the rows, Enter picks, Esc or a click outside closes; the window passes its keys to HandleKey while it is open.
 internal sealed class PickerMenu
 {
-    private readonly Popup popup;
+    private readonly LightPopup popup;
     private readonly SmoothBorder card;
     private readonly StackPanel list = new();
+    private readonly ScrollViewer scroller;
     private readonly List<(Row row, PickerItem item)> rows = new();
-    private readonly PointerGate pointer = new();
     private int sel = -1;
     private bool navigated;
 
@@ -40,17 +38,23 @@ internal sealed class PickerMenu
 
     public event Action? Closed;
 
-    public PickerMenu(double width)
+    public PickerMenu(double width, bool hideFromCapture = false)
     {
-        var sv = new ScrollViewer { Content = list, MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
-        card = MenuCard.Rows(sv, width: width);
-        popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.None };
+        scroller = PickerSpace.Scroller(list);
+        scroller.MaxHeight = PickerSpace.MenuLimit;
+        card = MenuCard.Rows(scroller, width: width);
+        popup = new LightPopup { Child = card };
+        // A translation menu is a separate window, but must stay out of live readings too.
+        if (hideFromCapture)
+            popup.Opened += (_, _) =>
+            {
+                if (PresentationSource.FromVisual(card) is System.Windows.Interop.HwndSource src)
+                    Native.Win32.HideFromCapture(src.Handle);
+            };
         popup.Closed += (_, _) => Closed?.Invoke();
     }
 
-    /// `above`: its bottom on the element's top (the account chip at the window's foot); else under it. Left edges meet.
-    /// A null `anchor` opens it at the mouse (a right-click menu's next step), `above` unused.
-    public void Open(IReadOnlyList<PickerItem> items, FrameworkElement? anchor, bool above, FrameworkElement? foot = null)
+    private void Fill(IReadOnlyList<PickerItem> items, FrameworkElement? foot)
     {
         navigated = false;
         list.Children.Clear();
@@ -59,60 +63,45 @@ internal sealed class PickerMenu
         {
             if (item.IsLine)
             {
-                list.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Line, Margin = new Thickness(12, 5, 12, 5) });
+                list.Children.Add(MenuLine.Rule());
                 continue;
             }
             if (item.IsSection)
             {
-                var head = Theme.T(item.Title, 11, Theme.P.TextFaint, Theme.Semi, false);
-                head.Margin = new Thickness(16, list.Children.Count == 0 ? 4 : 10, 16, 4);
-                list.Children.Add(head);
+                list.Children.Add(MenuLine.Section(item.Title));
                 continue;
             }
-            var r = new Row(null, item.Sub is null ? 36 : 46) { Margin = new Thickness(MenuCard.Inset, 0, MenuCard.Inset, 0), Opacity = item.Dim ? 0.55 : 1 };
-            var check = Theme.Glyph(G.Check, 11, Theme.P.Text);
-            check.Width = 14;
-            check.VerticalAlignment = VerticalAlignment.Center;
-            check.Margin = new Thickness(0, 0, 8, 0);
-            check.Visibility = item.Checked ? Visibility.Visible : Visibility.Hidden;
-            r.Add(check, GridLength.Auto);
-            if (item.Lead?.Invoke() is { } lead)
-            {
-                lead.Margin = new Thickness(0, 0, 10, 0);
-                lead.VerticalAlignment = VerticalAlignment.Center;
-                r.Add(lead, GridLength.Auto);
-            }
-            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            words.Children.Add(Theme.T(item.Title, 13, Theme.P.Text, Theme.Medium));
-            if (item.Sub is { Length: > 0 } sub)
-            {
-                var s = Theme.T(sub, 11, Theme.P.TextFaint);
-                s.Margin = new Thickness(0, 2, 0, 0);
-                words.Children.Add(s);
-            }
-            r.Add(words, new GridLength(1, GridUnitType.Star));
-            if (item.Tail?.Invoke() is { } tail)
-            {
-                tail.Margin = new Thickness(12, 0, 4, 0);
-                tail.VerticalAlignment = VerticalAlignment.Center;
-                r.Add(tail, GridLength.Auto);
-            }
+            var r = MenuLine.Make(list, item.Title, item.Sub, item.Lead?.Invoke(), item.Tail?.Invoke(), item.Checked);
+            if (item.Dim) r.Opacity = 0.55;
             var run = item;
             r.Clicked = () => Pick(run);
-            int at = rows.Count;
-            r.MouseEnter += (_, _) => Point(at);
             rows.Add((r, item));
             list.Children.Add(r);
         }
         if (foot is not null)
         {
-            list.Children.Add(new SmoothBorder { Height = 1, Background = Theme.P.Line, Margin = new Thickness(12, 5, 12, 3) });
+            list.Children.Add(MenuLine.Rule());
             list.Children.Add(foot);
         }
         sel = rows.FindIndex(x => x.item.Checked);
         Paint();
         if (!IsOpen) MenuCard.Open(card);
-        pointer.Reset();
+    }
+
+    /// QA: the list alone, without an open popup.
+    internal SmoothBorder Sample(IReadOnlyList<PickerItem> items)
+    {
+        Fill(items, null);
+        popup.Child = null;
+        return card;
+    }
+
+    /// `above`: its bottom on the element's top (the account chip at the window's foot); else under it. Left edges meet.
+    /// A null `anchor` opens it at the mouse (a right-click menu's next step), `above` unused.
+    public void Open(IReadOnlyList<PickerItem> items, FrameworkElement? anchor, bool above, FrameworkElement? foot = null)
+    {
+        Fill(items, foot);
+        MenuCard.Fit(card, scroller, PickerSpace.MenuLimit, anchor);
         popup.PlacementTarget = anchor;
         popup.HorizontalOffset = -MenuCard.Room.Left;
         if (anchor is null)
@@ -142,20 +131,11 @@ internal sealed class PickerMenu
         if (sel >= 0 && sel < rows.Count) rows[sel].row.BringIntoView();
     }
 
-    /// 이슬: the row under the pointer is the chosen one, filled (as ↑↓ choose); the default style lights it alone.
-    /// Not scrolled to: it is under the pointer already.
-    private void Point(int i)
-    {
-        if (!UiStyle.Dew || i == sel || !pointer.Moved) return;
-        navigated = true;
-        sel = i;
-        for (int k = 0; k < rows.Count; k++) rows[k].row.Selected = k == sel;
-    }
-
     /// Keys while it is open; everything else waits until it is closed.
     public bool HandleKey(Key key)
     {
-        if (!IsOpen || rows.Count == 0) return false;
+        if (!IsOpen) return false;
+        if (rows.Count == 0 && key is not (Key.Escape or Key.Tab)) return true;
         switch (key)
         {
             case Key.Down:
@@ -164,10 +144,10 @@ internal sealed class PickerMenu
                 sel = MenuSelection.Step(sel, rows.Count, key == Key.Down);
                 Paint();
                 break;
-            case Key.Enter when sel >= 0:
+            case Key.Enter or Key.Space when sel >= 0:
                 Pick(rows[sel].item);
                 break;
-            case Key.Escape:
+            case Key.Escape or Key.Tab:
                 Close();
                 break;
         }
@@ -178,7 +158,7 @@ internal sealed class PickerMenu
     public void Capture(string file) => Shots.Save(card, file);
 
     /// A number at a row's end, as the account list shows what is left ("62%").
-    public static TextBlock Number(string text) => Theme.T(text, 12, Theme.P.TextDim, Theme.Semi, false);
+    public static TextBlock Number(string text) => PickerSpace.Note(text);
 
     /// The faint square in front of a row: a logo file (an account's, UsageIcons.Shown), or the name's first letters
     /// (omp, an API provider).
@@ -188,6 +168,6 @@ internal sealed class PickerMenu
             ?? Theme.T(name.Length <= 3 ? name : name[..1].ToUpperInvariant(), 11, Theme.P.TextDim, Theme.Semi, false);
         inner.HorizontalAlignment = HorizontalAlignment.Center;
         inner.VerticalAlignment = VerticalAlignment.Center;
-        return new SmoothBorder { Width = size, Height = size, CornerRadius = new CornerRadius(8), Background = Theme.P.Key, Child = inner };
+        return new SmoothBorder { Width = size, Height = size, Role = () => Radii.Seat(size), Background = Theme.P.Key, Child = inner };
     }
 }

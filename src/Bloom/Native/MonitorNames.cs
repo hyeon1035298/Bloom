@@ -19,6 +19,8 @@ internal static class MonitorNames
         public int Height { get; init; }
         public double Scale { get; init; } = 1;
         public string Id { get; init; } = "";
+        /// Part of the PC, as a laptop's.
+        public bool BuiltIn { get; init; }
     }
 
     public static IReadOnlyList<Screen> Read()
@@ -46,7 +48,7 @@ internal static class MonitorNames
                 var mode = p.sourceModeIndex < modeCount && modes[p.sourceModeIndex].infoType == MODE_SOURCE ? modes[p.sourceModeIndex] : default;
                 bool primary = mode is { infoType: MODE_SOURCE, x: 0, y: 0 };
                 if (list.Exists(s => s.Number == number)) continue; // a cloned display: once
-                list.Add(new Screen(number, name, primary) { X = mode.x, Y = mode.y, Width = (int)mode.width, Height = (int)mode.height, Scale = ScaleAt(mode), Id = id });
+                list.Add(new Screen(number, name, primary) { X = mode.x, Y = mode.y, Width = (int)mode.width, Height = (int)mode.height, Scale = ScaleAt(mode), Id = id, BuiltIn = p.outputTechnology is INTERNAL or DISPLAYPORT_EMBEDDED or UDI_EMBEDDED });
             }
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
@@ -79,6 +81,7 @@ internal static class MonitorNames
     }
 
     private const uint QDC_ONLY_ACTIVE_PATHS = 2, GET_SOURCE_NAME = 1, GET_TARGET_NAME = 2, MODE_SOURCE = 1;
+    private const uint INTERNAL = 0x80000000, DISPLAYPORT_EMBEDDED = 11, UDI_EMBEDDED = 13; // DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LUID

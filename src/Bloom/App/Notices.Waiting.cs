@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Ai;
 using Bloom.Core;
+using Bloom.Ui;
 
 namespace Bloom.App;
 
@@ -45,7 +46,7 @@ internal static partial class Notices
             bool recheck = state.Card is not null;
             if (state.Card is null)
             {
-                var n = new Notice("waiting", Head(t.Tool, Tr("승인 대기", "Awaiting approval")), t.Title, Tr("승인 대기", "Awaiting approval"), t.Key, Click: Jump(t));
+                var n = new Notice("waiting", t.Tool, t.Title, t.Wants, t.Key, Click: Jump(t), State: WaitTone.Approval);
                 try
                 {
                     if (await T3Session(t.Key) is { } session && Active(state)
@@ -54,7 +55,7 @@ internal static partial class Notices
                         state.RequestId = asked.RequestId;
                         n = n with
                         {
-                            Head = Head(t.Tool, Tr("질문", "Question")),
+                            State = WaitTone.Reply,
                             Detail = null,
                             Badge = "T3",
                             Questions = new CardQuestions(asked.Items, given => _ = AnswerT3(state, session, given)),
@@ -68,7 +69,7 @@ internal static partial class Notices
                 }
                 if (!Active(state)) return;
                 state.Card = n;
-                NoticeLog.Wait(t.Key, n.Head, n.Title, n.Detail, n.Click);
+                NoticeLog.Wait(t.Key, n.LogHead, n.Title, n.Detail, n.Click, t.Tool, question: n.Questions is not null);
             }
             if (!Settings.Current.NoticeWaiting)
             {

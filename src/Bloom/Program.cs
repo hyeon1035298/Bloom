@@ -94,7 +94,8 @@ internal static class Program
             string a = args[i];
             switch (a)
             {
-                case "--data" when i + 1 < args.Length:
+                case "--data":
+                    if (i + 1 == args.Length) return 2;
                     opt.Data = args[++i];
                     break;
                 case "--capture" when i + 1 < args.Length:
@@ -240,8 +241,7 @@ internal static class Program
                     break;
             }
         }
-        if (opt.ResponsiveRounds is not null && string.IsNullOrEmpty(opt.Data)) return 2;
-        if ((opt.CaptureDir is not null || opt.GlassFile is not null || opt.ChromeDir is not null || opt.ChatFile is not null || opt.WarmFile is not null || opt.MeasureSeconds is not null || opt.SummonRounds is not null || opt.ResponsiveRounds is not null || opt.Demo) && opt.Data is null) return 2; // QA and recording never touch the real data
+        if (opt.MissingData) return 2;
         Paths.Init(opt.Data);
         if (uninstallFrom >= 0) return Uninstall(uninstallFrom, wipe);
         // the setup's Start-menu shortcut starts Bloom without arguments: that opens the launcher (the Run entry has --autostart)
@@ -365,7 +365,7 @@ internal static class Program
                 SettingsTransfer.Export(Path.GetFullPath(export), typeof(Host).Assembly.GetName().Version?.ToString(3) ?? "");
                 return 0;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
             {
                 Log.Write("export: " + e.Message);
                 return 4;
@@ -384,16 +384,28 @@ internal static class Program
         Directory.SetCurrentDirectory(Paths.Home);
 
         if (opt.Unattended) Native.Unattended.Begin(); // before any window: none of this run's takes the foreground
-        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        Native.UnusedCom.GivenBackInQuiet(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        // Only the instance staying up reads the settings. Let WPF and the handoff listeners start during the JSON read.
         var host = new Host(opt);
+        var settings = host.ReadSettings();
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Activated += (_, _) => host.Ahead.Active(true);
+        app.Deactivated += (_, _) => host.Ahead.Active(false);
         app.DispatcherUnhandledException += (_, e) =>
         {
             Log.Write("[ui] " + e.Exception);
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("fatal " + e.ExceptionObject);
-        // WPF shuts Bloom down right after this: the document windows must not stop to ask while Windows signs out
-        app.SessionEnding += (_, _) => host.EndingSession();
+        // every ending of its own leaves this line; a log that stops without it means Bloom was ended from outside
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Log.Write($"ended ({Environment.ExitCode})");
+        // WPF shuts Bloom down right after this, even when only asked (another program can send the question too): the
+        // document windows must not stop to ask while Windows signs out
+        app.SessionEnding += (_, e) =>
+        {
+            Log.Write($"session ending ({e.ReasonSessionEnding})");
+            host.EndingSession();
+        };
         // Bloom opened twice in a row: the second start waits for the show signal (above) and sets it just after this
         // start opened the launcher, which that signal must not close again. A later signal toggles the launcher.
         const int OwnOpeningGraceMs = 3000;
@@ -419,7 +431,7 @@ internal static class Program
             });
             try
             {
-                host.Start();
+                host.Start(settings.GetAwaiter().GetResult());
                 // the start opens the launcher at once (StartQueue); a key's or another start's opening waits for this to end
                 if (host.Window is { IsShowing: true }) opened = System.Diagnostics.Stopwatch.StartNew();
             }

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -9,27 +10,36 @@ using Bloom.Search;
 
 namespace Bloom.Ui;
 
-/// The composer under the conversation: one raised box with the text on top and a line of tools under it — the model
-/// chip (only the models of the chat's account and provider, ChatSides.Models), the thinking level, on a T3 thread its
-/// permission mode (shown, not changed: T3 keeps it), then 📎 and the round send key (■ while a T3 thread works).
+/// The composer: one box with the words on top and a line of tools under them, 📎 at its start, and at its end the folder
+/// and model chips (ChatWindow.Pickers) and the send key (SendKey: 정지 while an answer is made). Under a conversation, or
+/// with more room for words under the greeting of a new chat (ChatWindow.New).
 internal sealed partial class ChatWindow
 {
     private TextBox input = null!;
     private TextBlock inputHint = null!;
-    private SmoothBorder sendKey = null!, attachKey = null!;
-    private TextBlock sendIcon = null!;
-    private readonly StackPanel chips = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+    private SendKey sendKey = null!;
+    private SmoothBorder attachKey = null!;
+    private readonly Grid inputField = new(), composerTools = new();
+
+    /// Shift ↵ 줄 바꿈, at the right of the empty line.
+    private readonly StackPanel breakHint = new() { Orientation = Orientation.Horizontal, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+    private readonly ChipLine chips = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly PickerMenu picker = new(264);
 
-    /// The send key's arrow (Segoe Fluent's "Up").
-    private const char SendArrow = '';
+    /// The words' size under a conversation and on the new page, and the room they have before the box grows with them.
+    private const double WordsMost = 168;
+    private const double NewWordsSize = 15;
+    private const double WordsSize = TextSize.Row, WordsLeast = 53;
 
-    private FrameworkElement BuildComposer()
+    /// The 📎's square and icon, and the room between the parts of the tool line.
+    private const double AttachIcon = 15;
+    private const double AttachSize = 28, ToolGap = 8;
+
+    private SmoothBorder BuildComposer()
     {
         input = new TextBox
         {
             FontFamily = Theme.Sans,
-            FontSize = 13.5,
             Foreground = Theme.P.Text,
             CaretBrush = Theme.P.Accent,
             SelectionBrush = Theme.P.Selection,
@@ -38,64 +48,47 @@ internal sealed partial class ChatWindow
             BorderThickness = new Thickness(0),
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 168,
-            MinHeight = 40,
+            Margin = new Thickness(-SideFind.CaretRoom, 0, 0, 0),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(0, 2, 0, 2),
             Template = Launcher.BareTextBox(),
         };
-        inputHint = Theme.T("", 13.5, Theme.P.TextFaint);
+        inputHint = Theme.T("", WordsSize, Theme.P.TextFaint);
         inputHint.IsHitTestVisible = false;
         inputHint.VerticalAlignment = VerticalAlignment.Top;
-        inputHint.Margin = new Thickness(0, 2, 0, 0);
-        var field = new Grid { Margin = new Thickness(14, 12, 14, 4) };
-        field.Children.Add(inputHint);
-        field.Children.Add(input);
+        breakHint.Children.Add(Keys.Caps("Shift+Enter"));
+        breakHint.Children.Add(Theme.T(Tr("줄 바꿈", "New line"), 12, Theme.P.TextFaint, Theme.Regular, false));
+        ((FrameworkElement)breakHint.Children[1]).Margin = new Thickness(BreakGap, 0, 0, 0);
+        inputField.Children.Add(inputHint);
+        inputField.Children.Add(input);
+        inputField.Children.Add(breakHint);
 
-        var toolsRow = new Grid { Margin = new Thickness(8, 2, 8, 8) };
-        toolsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        toolsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        toolsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        toolsRow.Children.Add(chips);
-        attachKey = SmallButton(G.Attach, Tr("파일 · 사진 첨부 (Ctrl+O)", "Attach files or images (Ctrl+O)"), _ => PickFiles());
-        attachKey.Width = attachKey.Height = 30;
-        Grid.SetColumn(attachKey, 1);
-        toolsRow.Children.Add(attachKey);
-        sendIcon = Theme.Glyph(SendArrow, 13, Theme.P.Solid);
-        sendIcon.HorizontalAlignment = HorizontalAlignment.Center;
-        sendIcon.VerticalAlignment = VerticalAlignment.Center;
-        // a T3 thread T3 works on, nothing typed: ■, which stops its turn (PaintComposer)
-        sendKey = new SmoothBorder { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Theme.P.Text, Child = sendIcon, Cursor = Cursors.Hand, Margin = new Thickness(6, 0, 0, 0) };
-        sendKey.MouseLeftButtonUp += (_, e) =>
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
+            composerTools.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        attachKey = SmallButton(G.Attach, Tr("파일과 사진 첨부 (Ctrl+O)", "Attach files or images (Ctrl+O)"), _ => PickFiles());
+        attachKey.Role = () => Radii.Control(AttachSize);
+        ((TextBlock)attachKey.Child).FontSize = AttachIcon;
+        composerTools.Children.Add(attachKey);
+        Grid.SetColumn(chips, 1);
+        composerTools.Children.Add(chips);
+        sendKey = new SendKey(() =>
         {
-            if (T3Stops) host.Chats.Stop(thread);
+            if (sendKey.Stops) host.Chats.Stop(thread);
             else SendChat();
-            e.Handled = true;
-        };
+        }, SendKey.Small);
         Grid.SetColumn(sendKey, 2);
-        toolsRow.Children.Add(sendKey);
+        composerTools.Children.Add(sendKey);
 
-        var box = new Grid();
-        box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        box.Children.Add(t3Notice);
-        Grid.SetRow(field, 1);
-        box.Children.Add(field);
-        Grid.SetRow(toolsRow, 2);
-        box.Children.Add(toolsRow);
         var card = new SmoothBorder
         {
-            Background = Theme.P.Popup,
-            BorderBrush = Theme.P.CardLine,
+            Look = Paint,
             BorderThickness = new Thickness(1),
-            Role = () => Radii.Card(12),
-            Margin = new Thickness(24, 4, 24, 14),
-            MaxWidth = layout.Read,
-            Child = box,
+            Role = () => Radii.Field,
+            Child = new StackPanel { Children = { t3Notice, inputField, composerTools } },
             Cursor = Cursors.IBeam,
         };
+        input.IsKeyboardFocusedChanged += (_, _) => Paint(card);
         card.MouseLeftButtonDown += (_, _) => input.Focus();
+        ShapeComposer();
 
         input.TextChanged += (_, _) =>
         {
@@ -106,16 +99,58 @@ internal sealed partial class ChatWindow
                 T3.HoldProject(thread);
             }
             inputHint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowBreakHint();
+            PaintSend();
             if (input.Text.Length > 0) host.Chats.PreStart(thread); // typing: the process starts before Enter
-            if (thread.T3 is not null) PaintComposer(); // ■ while empty, the send key once something is typed
+            if (thread.T3 is not null) PaintLine(); // 정지 while empty, the arrow once something is typed
         };
         input.PreviewKeyDown += OnInputKey;
+        input.PreviewTextInput += (_, e) =>
+        {
+            // A digit from the Korean IME can come as text. Only the finished digit, never a
+            // candidate-selection keystroke, picks an answer.
+            if (e.Text is [>= '1' and <= '9'] && QuestionKey(Key.D0 + (e.Text[0] - '0'))) e.Handled = true;
+        };
         return card;
+
+        void Paint(SmoothBorder b)
+        {
+            b.Background = Theme.P.Pane;
+            b.BorderBrush = input.IsKeyboardFocused ? Theme.P.EdgeStrong : Theme.P.CardLine;
+        }
+    }
+
+    /// From the caps to their words.
+    private const double BreakGap = 8;
+
+    /// The composer's sizes for where it stands (`fresh`): larger words on a new chat's page.
+    private void ShapeComposer()
+    {
+        input.FontSize = inputHint.FontSize = fresh ? NewWordsSize : WordsSize;
+        input.MinHeight = WordsLeast;
+        input.MaxHeight = WordsMost;
+        attachKey.Width = attachKey.Height = AttachSize;
+        chips.Margin = sendKey.Margin = new Thickness(ToolGap, 0, 0, 0);
+        ShowBreakHint();
+        inputField.Margin = fresh ? new Thickness(16, 15, 11, 0) : new Thickness(14, 13, 9, 0);
+        composerTools.Margin = new Thickness(8, 0, 9, 9);
+    }
+
+    private void ShowBreakHint()
+    {
+        bool takes = thread.T3 is not { ViewOnly: true };
+        breakHint.Visibility = takes && input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnInputKey(object sender, KeyEventArgs e)
     {
+        if (App.Hotkeys.AltGr(Keyboard.Modifiers)) return;
         bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0, ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        if (QuestionKey(e.Key)) // an IME may be choosing a candidate with a number or Enter
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Enter && !shift && !ctrl)
         {
             SendChat();
@@ -128,69 +163,24 @@ internal sealed partial class ChatWindow
         }
     }
 
-    /// Ctrl+M: the model list over its chip.
-    public void PickModel()
+    /// While the conversation waits on a question and nothing is typed, a number picks the option with that number and
+    /// Enter sends what is picked.
+    private bool QuestionKey(Key key)
     {
-        if (chips.Children.OfType<FrameworkElement>().FirstOrDefault(c => c.Tag is "model") is { } chip) OpenModels(chip);
-    }
-
-    /// The chips as the chat is: a Bloom chat's model (its provider's only) and level; a T3 thread's model, its level
-    /// and permission mode as T3 holds them (ChatWindow.T3: T3Chips).
-    private void PaintChips()
-    {
-        chips.Children.Clear();
-        if (IsT3Chat)
+        if (Keyboard.Modifiers != ModifierKeys.None || input.Text.Length > 0 || files.Count > 0 || chat.Question is not { } question) return false;
+        return key switch
         {
-            T3Chips();
-            return;
-        }
-        string model = AiModels.Normalize(thread.Model);
-        chips.Children.Add(Chip(AiModels.Name(model) + T3ModelMenu.SpeedLabel(thread), ProviderLogo(model), "model", OpenModels, Tr("모델 (Ctrl+M)", "Model (Ctrl+M)")));
-        if (AiModels.HasEffort(model))
-        {
-            chips.Children.Add(ChipRule());
-            chips.Children.Add(Chip(T3ModelMenu.LevelName(Chats.EffortOf(thread)), null, "effort", OpenModels, Tr("생각 수준 (Ctrl+E)", "Thinking effort (Ctrl+E)")));
-        }
-    }
-
-    private void OpenModels(FrameworkElement chip)
-    {
-        if (IsT3Chat)
-        {
-            OpenT3Models(chip);
-            return;
-        }
-        if (t3Menu is { IsOpen: true }) { t3Menu.Cancel(); return; }
-        if (t3Menu?.Applying == true) return;
-        picker.Close();
-        var t = thread;
-        string side = ChatSides.KeyOf(t);
-        t3Menu = new T3ModelMenu(T3, t, quick: false,
-            () => IsVisible && ReferenceEquals(thread, t) && !IsT3Chat && side == ChatSides.KeyOf(t), ShowToast, Header, FocusComposer)
-        {
-            ApplyLocal = (model, level, speed) =>
-            {
-                Chats.ChooseLocal(t, model, level, speed);
-                host.Chats.PreStart(t);
-            },
+            Key.Enter => question.Send(),
+            >= Key.D1 and <= Key.D9 => question.Pick(key - Key.D0),
+            >= Key.NumPad1 and <= Key.NumPad9 => question.Pick(key - Key.NumPad0),
+            _ => false,
         };
-        t3Menu.Ended += menu => { if (ReferenceEquals(t3Menu, menu)) t3Menu = null; };
-        _ = t3Menu.Open(chips);
     }
 
-    /// A model's company logo in front of its name (Claude, ChatGPT); none for omp and API models.
-    internal static string? ProviderLogo(string model) => AiModels.Provider(model) switch
-    {
-        "claude" => OfficialLogos.For("claude"),
-        "chatgpt" => OfficialLogos.For("chatgpt"),
-        "t3" when AiModels.T3Parts(model) is { } p => T3Logo(p.Model),
-        _ => null,
-    };
+    /// A model's company logo in front of its name (Claude, ChatGPT, Gemini); none for a model of another company.
+    internal static string? ProviderLogo(string model) => AiMark.KindOf(model) is { } kind ? OfficialLogos.For(kind) : null;
 
-    private static string? T3Logo(string model) => model.Contains("claude", StringComparison.OrdinalIgnoreCase) ? OfficialLogos.For("claude")
-        : model.Contains("gpt", StringComparison.OrdinalIgnoreCase) ? OfficialLogos.For("chatgpt") : null;
-
-    /// A chip in the composer's tool line: words and ▾ with no fill until hovered or open; `open` shows its list over it.
+    /// A chip in the lab composer's tool line: words and ▾ with no fill until hovered or open; `open` shows its list over it.
     private SmoothBorder Chip(string label, string? logo, string tag, Action<FrameworkElement>? open, string? tip)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -201,11 +191,6 @@ internal sealed partial class ChatWindow
             sp.Children.Add(mark);
         }
         var t = Theme.T(label, 12, Theme.P.Text, Theme.Regular, false);
-        if (IsT3Chat)
-        {
-            t.MaxWidth = tag == "model" ? 150 : 86;
-            t.TextTrimming = TextTrimming.CharacterEllipsis;
-        }
         t.VerticalAlignment = VerticalAlignment.Center;
         sp.Children.Add(t);
         if (open is not null)
@@ -218,7 +203,7 @@ internal sealed partial class ChatWindow
         var b = new SmoothBorder
         {
             Height = 28,
-            Role = () => Radii.Control(8, 28),
+            Role = () => Radii.Control(28),
             Padding = new Thickness(9, 0, 9, 0),
             Background = Brushes.Transparent,
             Child = sp,
@@ -242,31 +227,47 @@ internal sealed partial class ChatWindow
 
     private static SmoothBorder ChipRule() => new() { Width = 1, Height = 16, Background = Theme.P.Line, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
 
-    /// What the composer shows for this chat: the chips, the send key or ■ (T3Stops), the words in the empty line. An
-    /// Antigravity thread has no line to type in nor send key: one line says it is view-only (what was typed stays).
+    /// A press of the send key stops the answer being made. A T3 thread takes words while it works, so there the key stays
+    /// the arrow once something is typed (T3Stops).
+    private bool Stops => thread.T3 is not null ? T3Stops : thread.Busy;
+
+    /// The send key is in the main colour once there is something to send.
+    private void PaintSend() => sendKey.Ready = files.Count > 0 || !string.IsNullOrWhiteSpace(input.Text);
+
+    /// What the composer shows for this chat: the chips, and the line with its keys.
     private void PaintComposer()
     {
         PaintChips();
+        PaintLine();
+    }
+
+    /// The send key or 답변 중지 (Stops), and the words in the empty line: what typing changes. An Antigravity thread has no
+    /// line to type in nor send key: one line says it is view-only (what was typed stays).
+    private void PaintLine()
+    {
         bool viewOnly = thread.T3 is { ViewOnly: true };
         input.Visibility = sendKey.Visibility = viewOnly ? Visibility.Collapsed : Visibility.Visible;
         inputHint.Visibility = viewOnly || input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowBreakHint();
+        inputHint.MinHeight = viewOnly ? WordsLeast : 0; // the box stays as tall with no line in it
         if (viewOnly)
         {
             inputHint.Text = T3Threads.ViewOnlyNote;
             attachKey.Visibility = Visibility.Collapsed;
             return;
         }
-        bool t3 = thread.T3 is not null, stop = T3Stops;
+        bool t3 = thread.T3 is not null, stop = Stops;
         PaintT3SendKey();
-        sendIcon.Text = (stop ? G.Stop : SendArrow).ToString();
-        sendIcon.FontSize = stop ? 11 : 13;
-        sendKey.ToolTip = stop ? Tr("정지 (Esc)", "Stop (Esc)") : Tr("보내기 (Enter)", "Send (Enter)");
+        sendKey.Stops = stop;
+        PaintSend();
+        sendKey.ToolTip = stop ? Tr("답변 중지 (Ctrl+.)", "Stop generating (Ctrl+.)")
+            : Tr("보내기 (Enter)", "Send (Enter)") + (t3 && thread.Busy ? "\n" + Tr("지금 진행 중인 작업에 바로 전달합니다", "Goes into the turn it is on") : "");
         attachKey.Visibility = Visibility.Visible;
-        inputHint.Text = !t3 ? Tr("메시지 입력 · Shift+Enter 줄 바꿈", "Message · Shift+Enter for a new line")
+        inputHint.Text = NewOpen ? Tr("메시지 입력", "Message")
+            : !t3 ? Tr("이어서 묻기", "Ask a follow-up")
             : thread.Messages.LastOrDefault()?.Question is not null ? Tr("질문에 답하거나 이어서 보내기", "Answer the question or send a follow-up")
-            : thread.T3!.ThreadId is null ? NewHint(thread.T3)
-            : thread.Busy ? Tr("이어서 보낼 말 · 지금 턴에 넣습니다", "Steer or add to the current turn")
-            : Tr("T3 스레드에 이어서 보내기", "Follow up in T3 thread");
+            : Tr("이어서 보내기", "Send a follow-up");
+        AutomationProperties.SetName(input, inputHint.Text);
     }
 
     /// A small labelled button with a fill (정리, the select bar's 모두 · 취소 · 삭제); `tint` colours its words and glyph.
@@ -280,17 +281,20 @@ internal sealed partial class ChatWindow
             g.Margin = new Thickness(0, 1, 6, 0);
             sp.Children.Add(g);
         }
-        sp.Children.Add(Theme.T(label, 12, tint ?? Theme.P.Text, Theme.Medium, false));
-        var b = new SmoothBorder
+        sp.Children.Add(Theme.T(label, 13, tint ?? Theme.P.Text, Theme.Regular, false));
+        var b = new InvokeBorder(click)
         {
             Background = Theme.P.Key,
-            Role = () => Radii.Control(8),
-            Padding = new Thickness(10, 5, 11, 6),
+            Role = () => Radii.Control(30),
+            Height = 30,
+            Padding = new Thickness(10, 0, 11, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
             Child = sp,
         };
-        b.MouseEnter += (_, _) => b.Background = Theme.P.Hover;
+        AutomationProperties.SetName(b, label);
+        b.TakeKeyboard();
+        b.MouseEnter += (_, _) => b.Background = Theme.P.BtnHover;
         b.MouseLeave += (_, _) => b.Background = Theme.P.Key;
         b.MouseLeftButtonUp += (_, e) =>
         {

@@ -16,19 +16,22 @@ internal sealed partial class Engine
         {
             Title = now is null ? Tr("단축키 지정…", "Assign shortcut…") : Tr($"단축키 바꾸기… ({Hotkeys.Label(now)})", $"Change shortcut… ({Hotkeys.Label(now)})"),
             Glyph = G.Keyboard,
+            Group = ActionGroup.Bloom,
             StayOpen = true,
             Run = () => host.Window.StartForm(ItemKeyForm(entry, now)),
         });
         if (now is not null)
             list.Add(new ActionItem
             {
-                Title = Tr("단축키 지우기", "Remove shortcut"),
+                Title = Tr("단축키 삭제", "Remove shortcut"),
                 Glyph = G.Delete,
+                Group = ActionGroup.Bloom,
                 StayOpen = true,
                 Run = () =>
                 {
                     ItemKeys.Set(entry, null);
                     host.ApplyHotkeys();
+                    host.Window.DataChanged(); // the list of them goes on without it
                     host.Window.ShowToast(Tr($"‘{Clip(entry.Title, 20)}’ 단축키 제거 완료", $"Removed shortcut for ‘{Clip(entry.Title, 20)}’"));
                 },
             });
@@ -37,11 +40,15 @@ internal sealed partial class Engine
 
     private FormSpec ItemKeyForm(Favorites.Entry entry, string? now)
     {
-        var f = new FormSpec { Title = Tr($"단축키 · {Clip(entry.Title, 24)}", $"Shortcut · {Clip(entry.Title, 24)}") };
+        var f = new FormSpec
+        {
+            Title = Tr($"단축키, {Clip(entry.Title, 24)}", $"Shortcut, {Clip(entry.Title, 24)}"),
+            Back = host.Window.Mode == Mode.Keys ? Mode.Keys : Mode.Root,
+        };
         f.Fields.Add(new FormField
         {
             Label = Tr("단축키", "Shortcuts"),
-            Hint = Tr("사용할 키를 누르세요 · 예: Ctrl+Alt+M · 어디서든 실행 가능", "Press a shortcut · e.g. Ctrl+Alt+M · Works anywhere"),
+            Hint = Tr("사용할 키를 누르세요 (예 Ctrl+Alt+M, 어디서든 실행 가능)", "Press a shortcut (e.g. Ctrl+Alt+M, works anywhere)"),
             Value = now is null ? "" : Hotkeys.Label(now),
             Keys = true,
             Check = v =>
@@ -60,7 +67,7 @@ internal sealed partial class Engine
             string combo = form[0];
             ItemKeys.Set(entry, combo);
             host.ApplyHotkeys();
-            host.Window.Go(Mode.Root);
+            host.Window.Go(form.Back);
             host.Window.ShowToast(host.Shortcuts?.Status("item:" + entry.Id) == "taken"
                 ? Tr($"{Hotkeys.Label(combo)}는 다른 앱에서 사용 중입니다. 다른 조합을 누르세요.", $"{Hotkeys.Label(combo)} is already in use by another app. Try another key combination.")
                 : Tr($"{Hotkeys.Label(combo)} → ‘{Clip(entry.Title, 20)}’", $"{Hotkeys.Label(combo)} → ‘{Clip(entry.Title, 20)}’"));

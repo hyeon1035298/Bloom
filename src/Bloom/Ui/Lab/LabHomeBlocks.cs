@@ -14,18 +14,18 @@ internal static class LabHomeBlocks
     public const string Lab = "lab";
     private const string KindPrefix = "lab-";
 
-    /// The latest experiments a block lists by default (홈 편집's − n + changes it).
+    /// The latest experiments a block lists by default (홈 편집 changes it).
     public const int RecentCount = 3;
 
-    /// A start button's row (a card): a new experiment of its kind.
+    /// A start button (Ui\Home\StartButton.cs): a new experiment of its kind.
     public sealed record Start(LabKind Kind);
 
     /// A kind block's drop row: files (Extract Taste: an address too) dropped on it, or pasted while it is selected, go
     /// to a new experiment of its kind.
-    public sealed record Drop(LabKind Kind);
+    public sealed record Drop(LabKind Kind, double Height = LabRow.Top, bool Seat = true);
 
-    /// What a kind block says it does, in 홈 편집's "+ 블록 추가" (its name says which experiment).
-    public static string About => Tr("끌어 놓거나 붙여 넣어 새 실험 열기, 최근 실험 표시", "Drop or paste to open a new experiment, plus recent ones");
+    /// What a kind block says it does, in 홈 편집's drawer (its name says which experiment).
+    public static string About => Tr("파일을 끌어다 놓거나 붙여넣어 새 작업을 열고, 최근 작업을 봅니다", "Drop or paste to open a new job, plus recent ones");
 
     public static string Key(LabKind kind) => KindPrefix + kind.Key();
 
@@ -40,19 +40,20 @@ internal static class LabHomeBlocks
     static LabHomeBlocks() => LabStore.Changed += () => all = null;
 
     /// The latest experiments of `kind` (null: every kind), newest first, at most `count`: those something was put in (a
-    /// 새 실험 left empty is the chat window's own, LabSideList.Untouched).
-    public static List<LabSession> Recent(LabKind? kind, int count)
+    /// 새 작업 left empty is the chat window's own, LabStore.Untouched). Without `read`, only of what was read before:
+    /// reading them also ends on disk the runs that were cut off.
+    public static List<LabSession> Recent(LabKind? kind, int count, bool read = true)
     {
-        all ??= LabStore.All();
-        return Pick(all, kind, count);
+        if (read) all ??= LabStore.All();
+        return all is null ? [] : Pick(all, kind, count);
     }
 
     /// Recent's choice among `sessions`.
     public static List<LabSession> Pick(IEnumerable<LabSession> sessions, LabKind? kind, int count) =>
-        sessions.Where(s => (kind is null || s.Kind == kind) && !LabSideList.Untouched(s)).OrderByDescending(s => s.Created).Take(Math.Max(0, count)).ToList();
+        sessions.Where(s => (kind is null || s.Kind == kind) && !LabStore.Untouched(s)).OrderByDescending(s => s.Created).Take(Math.Max(0, count)).ToList();
 
     /// A listed experiment's name, as the lab's list names it.
-    public static string Title(LabSession s) => s.Title.Length > 0 ? s.Title : Tr("제목 없는 실험", "Untitled experiment");
+    public static string Title(LabSession s) => s.Title.Length > 0 ? s.Title : Tr("제목 없는 작업", "Untitled job");
 
     /// Whether a kind block takes these dropped or pasted files: a picture (Type QA also a font, its screen tells which;
     /// Extract Taste a picture or a video).

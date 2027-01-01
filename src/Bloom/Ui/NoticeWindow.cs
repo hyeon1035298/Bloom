@@ -58,12 +58,14 @@ internal sealed class NoticeWindow : Window
             IntPtr hwnd = new WindowInteropHelper(this).Handle;
             long ex = Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE).ToInt64();
             Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, new IntPtr(ex | Win32.WS_EX_NOACTIVATE)); // a click never takes the focus
+            UnseenCards.Add(this);
         };
         SizeChanged += (_, _) => Place();
         UiStyle.Changed += Roomy;
         Closed += (_, _) => UiStyle.Changed -= Roomy;
         islandWatch.Tick += (_, _) =>
         {
+            if (watching) WatchBar(NoticeIsland.TaskbarWindow); // Explorer may have replaced the taskbar
             if (!Offscreen && NoticeIsland.Look(true) != aboveSeen) Follow(); // the island grew, came back or went
         };
         glide.Tick += (_, _) => Glide();
@@ -90,9 +92,9 @@ internal sealed class NoticeWindow : Window
 
     private static bool AtTop => NoticePlacement.AtTop(Spot.Y);
 
-    /// The room the glass card's shadow needs past what the cards have (DewCard.Extra), at the sides and at the ends.
+    /// The room the glass card's shadow needs past what the cards have (FloatCard.Extra), at the sides and at the ends.
     /// The window grows by it and Target moves it back by as much: the cards stay where they were.
-    private static Size MoreRoom => new(DewCard.Extra(CardSide), DewCard.Extra(CardEnd + StackEnd));
+    private static Size MoreRoom => new(FloatCard.Extra(CardSide), FloatCard.Extra(CardEnd + StackEnd));
 
     /// The stack's margin for the style shown (the window is placed again as its size changes).
     private void Roomy()
@@ -143,6 +145,7 @@ internal sealed class NoticeWindow : Window
         if (!IsVisible && !held) Show();
         Place();
         Enter(card);
+        if (!held && !n.Sample) Announcements.Say(this, n.Title, "notice");
         return true;
     }
 
@@ -190,6 +193,29 @@ internal sealed class NoticeWindow : Window
     {
         if (keyed.TryGetValue(key, out var card)) Dismiss(card, true);
     }
+
+    /// The card of this very notice goes, at once: what its button opens can take a picture of the screen it lies on.
+    public void Remove(Notice n)
+    {
+        if (Of(n) is { } card) Dismiss(card, false);
+    }
+
+    /// `next` in the place of the card of `n`, with a time of its own; a new card when that one is gone.
+    public void Replace(Notice n, Notice next)
+    {
+        if (Of(n) is not { } card)
+        {
+            Add(next);
+            return;
+        }
+        int at = stack.Children.IndexOf(card);
+        stack.Children.RemoveAt(at);
+        Forget(card);
+        TellGone(card);
+        stack.Children.Insert(at, Card(next));
+    }
+
+    private FrameworkElement? Of(Notice n) => stack.Children.OfType<FrameworkElement>().FirstOrDefault(c => ReferenceEquals(c.Tag, n));
 
     public void Clear()
     {
@@ -239,7 +265,7 @@ internal sealed class NoticeWindow : Window
     private Point Target(Above above)
     {
         var wa = SystemParameters.WorkArea;
-        // placed by the cards with the room they always had; 이슬's further room for the shadow hangs outside that
+        // placed by the cards with the room they have in every style; the further room a style's shadow asks for hangs outside that
         double moreX = MoreRoom.Width * scale.ScaleX, moreY = MoreRoom.Height * scale.ScaleY;
         var size = new Size(Math.Max(0, ActualWidth - (2 * moreX)), Math.Max(0, ActualHeight - (2 * moreY)));
         var (x, y) = Spot;
@@ -259,21 +285,26 @@ internal sealed class NoticeWindow : Window
         if (on)
         {
             SystemParameters.StaticPropertyChanged += OnSystem;
-            taskbar = NoticeIsland.TaskbarWindow;
-            if (taskbar != IntPtr.Zero && Win32.GetWindowThreadProcessId(taskbar, out uint pid) != 0)
-            {
-                onMoved ??= (_, _, hwnd, idObject, _, _, _) =>
-                {
-                    if (idObject == 0 && hwnd == taskbar) Follow(); // the window itself, not a part of it
-                };
-                hook = Win32.SetWinEventHook(Win32.EVENT_OBJECT_LOCATIONCHANGE, Win32.EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, onMoved, pid, 0, Win32.WINEVENT_OUTOFCONTEXT | Win32.WINEVENT_SKIPOWNPROCESS);
-            }
+            WatchBar(NoticeIsland.TaskbarWindow);
             return;
         }
         SystemParameters.StaticPropertyChanged -= OnSystem;
+        WatchBar(IntPtr.Zero);
+        glide.Stop();
+    }
+
+    private void WatchBar(IntPtr bar)
+    {
+        if (taskbar == bar) return;
+        taskbar = bar;
         if (hook != IntPtr.Zero) Win32.UnhookWinEvent(hook);
         hook = IntPtr.Zero;
-        glide.Stop();
+        if (taskbar == IntPtr.Zero || Win32.GetWindowThreadProcessId(taskbar, out uint pid) == 0) return;
+        onMoved ??= (_, _, hwnd, idObject, _, _, _) =>
+        {
+            if (idObject == 0 && hwnd == taskbar) Follow(); // the window itself, not a part of it
+        };
+        hook = Win32.SetWinEventHook(Win32.EVENT_OBJECT_LOCATIONCHANGE, Win32.EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, onMoved, pid, 0, Win32.WINEVENT_OUTOFCONTEXT | Win32.WINEVENT_SKIPOWNPROCESS);
     }
 
     private void OnSystem(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -310,13 +341,13 @@ internal sealed class NoticeWindow : Window
     /// One card as this window holds it, at the picked size, without its timer or click (the place picker's card).
     public static FrameworkElement Sheet(Notice n) => new Border
     {
-        Child = new StackPanel { Margin = new Thickness(0, StackEnd, 0, StackEnd), Children = { Face(n, out _) } },
+        Child = new StackPanel { Margin = new Thickness(0, StackEnd, 0, StackEnd), Children = { Face(n, out _, out _) } },
         LayoutTransform = new ScaleTransform(SizeScale, SizeScale),
     };
 
     private FrameworkElement Card(Notice n)
     {
-        var card = Face(n, out var reply);
+        var card = Face(n, out var reply, out var picture);
         card.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
@@ -334,18 +365,24 @@ internal sealed class NoticeWindow : Window
             card.MouseEnter += (_, _) => life.Stop();
             void Later()
             {
-                // pointed at, typed in (a reply row), or its reply being sent or kept after a send that failed
-                if (card.IsMouseOver || card.IsKeyboardFocusWithin || reply?.Holding == true) return;
+                // pointed at, typed in (a reply row), its reply being sent or kept after a send that failed, or its picture
+                // being dragged away
+                if (card.IsMouseOver || card.IsKeyboardFocusWithin || reply?.Holding == true || picture?.Holding == true) return;
                 life.Interval = TimeSpan.FromSeconds(2);
                 life.Start();
             }
             card.MouseLeave += (_, _) => Later();
             card.LostKeyboardFocus += (_, _) => Dispatcher.BeginInvoke(Later); // the focus moved on: once it settled
-            if (reply is not null)
-                reply.Released += () =>
-                {
-                    if (!held && lives.ContainsKey(card)) Later(); // still up, and not waiting out the place picker
-                };
+            void Released()
+            {
+                if (!held && lives.ContainsKey(card)) Later(); // still up, and not waiting out the place picker
+            }
+            if (reply is not null) reply.Released += Released;
+            if (picture is not null)
+            {
+                picture.Held += life.Stop;
+                picture.Released += Released;
+            }
             card.Unloaded += (_, _) => Forget(card);
             lives[card] = life;
             if (!held) life.Start(); // a card that comes while held starts its time when it shows
@@ -353,126 +390,126 @@ internal sealed class NoticeWindow : Window
         return card;
     }
 
-    /// What a card looks like: the kind's glyph, the head, title, body, detail and buttons; `replyView`, a T3 session's
-    /// line to answer it, when it has one.
-    private static SmoothBorder Face(Notice n, out NoticeReplyView? replyView)
+    /// A question supplies its own heading and controls. Everything else starts with the same two-line strip.
+    private static SmoothBorder Face(Notice n, out NoticeReplyView? replyView, out NoticePictureView? picture)
     {
-        var tint = Tint(n.Kind);
-        var icon = new SmoothBorder
-        {
-            Width = 34,
-            Height = 34,
-            CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.FromArgb(0x2E, tint.R, tint.G, tint.B)),
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 1, 12, 0),
-            Child = Theme.Glyph(Glyph(n.Kind), 17, new SolidColorBrush(tint)),
-        };
-        var text = new StackPanel();
-        var head = Theme.T(n.Head, 12, new SolidColorBrush(tint), Theme.Semi);
-        if (n.Badge is { Length: > 0 } badge)
-            text.Children.Add(new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Children =
-                {
-                    head,
-                    new SmoothBorder
-                    {
-                        Background = Theme.P.Hover,
-                        Role = () => Radii.Control(4),
-                        Padding = new Thickness(4, 0, 4, 1),
-                        Margin = new Thickness(6, 0, 0, 0),
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Child = Theme.T(badge, 9.5, Theme.P.Text, Theme.Semi),
-                    },
-                },
-            });
-        else text.Children.Add(head);
-        var title = Theme.T(n.Title, 14, Theme.P.Text, Theme.Medium); // one line each, then … (the tooltip has it all)
-        title.Margin = new Thickness(0, 3, 0, 0);
-        text.Children.Add(title);
-        // the body (an approval's command) scrolls past BodyHeight: however it wraps, the card's buttons stay on the screen
-        if (n.Body is { Length: > 0 } body && n.Questions is null)
-            text.Children.Add(new SmoothBorder
-            {
-                Background = Theme.P.Well,
-                Role = () => Radii.Card(7),
-                Padding = new Thickness(8, 5, 8, 6),
-                Margin = new Thickness(0, 6, 0, 0),
-                Child = new ScrollViewer
-                {
-                    Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap, FontFamily = Theme.Mono, FontSize = 12, LineHeight = BodyLine, Foreground = Theme.P.Text },
-                    MaxHeight = BodyHeight,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                    Focusable = false,
-                    Template = Launcher.ThinScroll(),
-                },
-            });
-        if (n.Detail is { Length: > 0 } d)
-        {
-            var detail = Theme.T(d, 12, Theme.P.TextFaint);
-            detail.Margin = new Thickness(0, 3, 0, 0);
-            text.Children.Add(detail);
-        }
-        if (n.Action is { } action && n.ActionText is { Length: > 0 } actionText)
-        {
-            var button = ToolUi.TextButton(actionText, action);
-            button.Margin = new Thickness(0, 8, 0, 0);
-            text.Children.Add(button);
-        }
-        replyView = n.Questions is null && n.Reply is { } reply ? new NoticeReplyView(reply, n.Buttons) : null; // its buttons under the line
-        if (n.Questions is { } questions) text.Children.Add(NoticeQuestionsView.Build(questions, n.Buttons)); // its buttons after 답하기
-        else if (replyView is not null) text.Children.Add(replyView);
-        else if (n.Buttons is { Count: > 0 } choices)
-        {
-            var row2 = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            foreach (var (label, run) in choices)
-            {
-                var button = ToolUi.TextButton(label, run);
-                button.Margin = new Thickness(0, 0, 6, 0);
-                row2.Children.Add(button);
-            }
-            text.Children.Add(row2);
-        }
-        var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(icon);
-        Grid.SetColumn(text, 1);
-        row.Children.Add(text);
+        picture = n.Picture is { } shown ? new NoticePictureView(shown) : null;
+        replyView = n.Questions is null && n.Reply is { } reply ? new NoticeReplyView(reply, n.Buttons) : null;
         var card = new SmoothBorder
         {
-            Background = Theme.P.Solid,
-            BorderBrush = Theme.P.PopupLine,
-            BorderThickness = new Thickness(1),
-            Role = () => Radii.Window(14),
-            Padding = new Thickness(14, 12, 16, 12),
+            Role = () => Radii.Panel,
+            Padding = n.Questions is null ? new Thickness(11, 11, 15, 11) : new Thickness(15), // with the inside rim: 12/16 or 16 all round
             Width = 330,
             Margin = new Thickness(CardSide, CardEnd, CardSide, CardEnd),
             Cursor = Cursors.Hand,
-            Child = row,
+            Child = n.Questions is null ? Contents(n, replyView, picture) : new NoticeQuestionsView(n),
             Tag = n,
-            // questions show whole on the card, and a tooltip would cover their choices (and a reply row its field)
-            ToolTip = n.Questions is not null || n.Reply is not null ? null : (n.Detail is { Length: > 0 } ? $"{n.Title}\n{n.Detail}" : n.Title) + (n.Body is { Length: > 0 } ? "\n" + n.Body : "") + (n.Click is null ? "" : "\n" + (n.Kind == "windows" ? Tr("클릭하면 Windows 알림 센터를 엽니다", "Click to open Windows Notification Center") : Tr("클릭하면 세션 창으로 이동합니다", "Click to go to session window"))),
+            // A tooltip over a question or a reply field would cover the choices or what is being typed.
+            ToolTip = n.Questions is not null || n.Reply is not null ? null : (n.Detail is { Length: > 0 } ? $"{n.Title}\n{n.Detail}" : n.Title) + (n.Body is { Length: > 0 } ? "\n" + n.Body : "") + (n.Click is null ? "" : "\n" + (n.Tip is { } tip ? tip : n.Kind == "windows" ? Tr("클릭하면 Windows 알림 센터를 엽니다", "Click to open Windows Notification Center") : Tr("클릭하면 세션 창으로 이동합니다", "Click to go to session window"))),
         };
         replyView?.Follow(card);
-        DewCard.Follow(card);
+        FloatCard.Follow(card);
         return card;
     }
 
-    /// A body's line, and the ten of them it shows before it scrolls.
-    private const double BodyLine = 16, BodyHeight = 10 * BodyLine;
-
-    /// 진행 중 · 작업 완료 in the accent, 승인 대기 in tangerine, 한도 in red, 복구 in mint.
-    public static Color Tint(string kind) => kind switch
+    private static StackPanel Contents(Notice n, NoticeReplyView? reply, NoticePictureView? picture)
     {
-        "waiting" => Accents.Swatch(Accents.Find("tangerine")!, Theme.P.Dark),
-        "limit" => Theme.P.Danger.Color,
-        "recover" => Accents.Swatch(Accents.Find("mint")!, Theme.P.Dark),
-        _ => Theme.P.Accent.Color,
-    };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(CardWords.Title(n.Title));
+        if (n.State.Length > 0 || n.Tool.Length > 0 || n.Time is not null || n.Badge is not null)
+        {
+            var ink = n.Kind switch
+            {
+                "waiting" => TaskTone.WaitingInk,
+                "start" => TaskTone.RunningInk,
+                "done" => TaskTone.DoneInk,
+                "limit" => Theme.P.Warn,
+                "recover" => Theme.P.Ok,
+                _ => Theme.P.TextDim,
+            };
+            var under = CardWords.Words(n.State, ink, n.Tool, n.Badge, n.Time);
+            under.Margin = new Thickness(0, -1, under.Margin.Right, 0);
+            words.Children.Add(under);
+        }
+        if (n.Detail is { Length: > 0 } detail)
+        {
+            var note = Theme.T(detail, TextSize.Aside, Theme.P.TextDim);
+            note.LineHeight = 18;
+            note.Margin = new Thickness(0, 4, 0, 0);
+            words.Children.Add(note);
+        }
+        var icon = ChatStrip.Tile(Mark(n));
+        var strip = new ChatStrip(icon, words, end: picture) { MinHeight = ChatStrip.Seat };
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        var all = new StackPanel { Children = { strip } };
+        // The whole request must remain readable before Allow, even when its command is many lines long.
+        if (n.Body is { Length: > 0 } body)
+        {
+            var command = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap, FontFamily = Theme.Mono, FontSize = TextSize.Aside, LineHeight = 16, Foreground = Theme.P.Text };
+            var scroll = ToolUi.Scroll(command);
+            scroll.MaxHeight = 10 * command.LineHeight;
+            all.Children.Add(new SmoothBorder
+            {
+                Background = Theme.P.Well,
+                Role = () => Radii.Raised,
+                Padding = new Thickness(8, 5, 8, 6),
+                Margin = new Thickness(CardWords.Indent, 4, 0, 0),
+                Child = scroll,
+            });
+        }
+        if (reply is not null)
+        {
+            reply.Margin = new Thickness(CardWords.Indent, 0, 0, 0);
+            all.Children.Add(reply);
+        }
+        else if (n.Buttons is { Count: > 0 } || n.Action is not null)
+        {
+            bool main = n.Kind == "waiting" && n.Action is not null;
+            var last = n.Action is { } action && n.ActionText is { Length: > 0 } label ? ActionButton.Make(label, main, () =>
+            {
+                if (n.Kind == "neutral") Notices.Drop(n);
+                action();
+            }) : null;
+            var row = Choices(n.Buttons, last: last, main: main);
+            row.Margin = new Thickness(CardWords.Indent, 10, 0, 0);
+            all.Children.Add(row);
+        }
+        return all;
+    }
+
+    private static FrameworkElement Mark(Notice n)
+    {
+        // These are tool names, not model IDs: an unrecognized model ID defaults to Claude.
+        if (n.State.Length > 0)
+        {
+            if (n.Tool.StartsWith("Claude", StringComparison.OrdinalIgnoreCase)) return AiMark.Of("claude", 18);
+            if (n.Tool.StartsWith("Codex", StringComparison.OrdinalIgnoreCase) || n.Tool.StartsWith("ChatGPT", StringComparison.OrdinalIgnoreCase))
+                return AiMark.Of("chatgpt", 18);
+        }
+        return Theme.Glyph(n.Mark ?? (n.Picture is null ? Glyph(n.Kind) : G.Camera), 17, Theme.P.TileOff);
+    }
+
+    public static Panel Choices(IReadOnlyList<(string Text, Action Run)>? buttons, SmoothBorder? first = null, SmoothBorder? last = null, bool main = false)
+    {
+        var keys = new List<SmoothBorder>();
+        if (first is not null) keys.Add(first);
+        foreach (var (label, run) in buttons ?? []) keys.Add(ActionButton.Make(label, false, run));
+        if (last is not null) keys.Add(last);
+        foreach (var key in keys)
+        {
+            // Only 252 remain beside the mark. Give a third action room before breaking the line.
+            if (first is null && keys.Count >= 3) key.Padding = new Thickness(10, 0, 10, 0);
+            ((InvokeBorder)key).TakeKeyboard();
+        }
+        if (main) return ActionButton.Line([.. keys]);
+        var row = new StepRows(right: false);
+        foreach (var key in keys)
+        {
+            key.Margin = default;
+            row.Children.Add(key);
+        }
+        return row;
+    }
 
     private static char Glyph(string kind) => kind switch
     {
@@ -481,6 +518,7 @@ internal sealed class NoticeWindow : Window
         "limit" => G.Warning,
         "recover" => G.Sync,
         "windows" => G.Bell,
+        "neutral" => G.Letters,
         _ => G.Done,
     };
 
@@ -488,11 +526,15 @@ internal sealed class NoticeWindow : Window
     {
         if (Motion.Moves)
         {
-            var move = new TranslateTransform(0, AtTop ? -10 : 10);
+            var move = new TranslateTransform();
             card.RenderTransform = move;
-            move.BeginAnimation(TranslateTransform.YProperty, Motion.Paced(new DoubleAnimation(AtTop ? -10 : 10, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut } }));
+            move.BeginAnimation(TranslateTransform.YProperty, Motion.Paced(new DoubleAnimation(AtTop ? -Motion.Step : Motion.Step, 0, TimeSpan.FromMilliseconds(Motion.EnterMs))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop,
+            }));
         }
-        if (Motion.Fades) card.BeginAnimation(OpacityProperty, Motion.Paced(new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))));
+        if (Motion.Fades) card.BeginAnimation(OpacityProperty, Motion.Paced(new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Motion.QuickMs)) { FillBehavior = FillBehavior.Stop }));
     }
 
     /// Out (faded when fades are on); the window hides with the last card.
@@ -518,7 +560,7 @@ internal sealed class NoticeWindow : Window
             return;
         }
         card.IsHitTestVisible = false;
-        var a = Motion.Paced(new DoubleAnimation(0, TimeSpan.FromMilliseconds(150)));
+        var a = Motion.Paced(new DoubleAnimation(0, TimeSpan.FromMilliseconds(Motion.ExitMs)));
         a.Completed += (_, _) => Gone();
         card.BeginAnimation(OpacityProperty, a);
     }

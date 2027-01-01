@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
 using Bloom.Core;
@@ -39,10 +38,11 @@ internal sealed class Quicklinks
     {
         saver?.Dispose();
         string file = Paths.In("quicklinks.json");
-        Current = File.Exists(file) ? Json.Load<Quicklinks>(file) : new Quicklinks { Items = Defaults() };
+        Current = Json.Load<Quicklinks>(file, out bool missing);
+        if (missing) Current.Items = Defaults();
         Index();
-        saver = Saver.ForJson(Paths.In("quicklinks.json"), () => Current);
-        if (!File.Exists(file)) saver.Touch();
+        saver = Saver.ForJson(file, () => Current);
+        if (missing) saver.Touch();
     }
 
     private static List<Quicklink> Defaults() => new()
@@ -89,6 +89,11 @@ internal sealed class Quicklinks
     {
         if (Current.Items.RemoveAll(x => x.Id == q.Id) > 0) Touch();
     }
+
+    /// The list is the built-in one: nothing added, changed or taken out.
+    public static bool AsMade() => Current.Items.Select(Written).SequenceEqual(Defaults().Select(Written));
+
+    private static (string, string, string?) Written(Quicklink q) => (q.Name, q.Url, q.Keyword);
 
     /// 설정 > 데이터 > 사이트 바로 가기: the user's own go and the built-in ones come back.
     public static void Reset()

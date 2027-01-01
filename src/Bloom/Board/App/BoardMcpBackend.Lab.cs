@@ -29,16 +29,16 @@ internal sealed partial class BoardMcpBackend
     {
         if (!Listed(boardId)) throw new BoardMcpException("No such board: " + boardId);
         var session = Finished().FirstOrDefault(s => s.Id == sessionId) ?? throw new BoardMcpException("No finished lab session with this id: " + sessionId);
-        string dir;
+        BoardSession source;
         try
         {
-            dir = manager.BoardDir(boardId);
+            source = manager.Open(boardId);
         }
         catch (KeyNotFoundException)
         {
             throw new BoardMcpException("No such board: " + boardId);
         }
-        var bundle = await Task.Run(() => LabCards.Build(session, dir), ct).ConfigureAwait(false);
+        var bundle = await Task.Run(() => LabCards.Build(session, source.Dir), ct).ConfigureAwait(false);
         if (bundle.Cards.Count == 0) throw new BoardMcpException("The lab session has no result files left to place.");
         ct.ThrowIfCancellationRequested();
         var ids = new List<string>();
@@ -47,7 +47,7 @@ internal sealed partial class BoardMcpBackend
             var (frame, cards) = LabCards.Lay(bundle, s.Snapshot());
             ids = [frame.Id, .. cards.Select(c => c.Id)];
             return LabCards.Ops(s.Ops, frame, cards, batchId);
-        });
+        }, source);
         return ids;
     }
 

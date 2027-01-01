@@ -12,8 +12,8 @@ namespace Bloom.Lab;
 
 /// One question to the user's AI for a lab experiment: pictures and text in, one answer out, no tools, nothing kept. The
 /// same four ways OneShot has (Claude Code, Codex, omp, an API model) with the pictures attached and no clip of the text.
-/// There is no time limit: a strong model writing a long file takes many minutes, and 실험 채팅 shows the call live, so
-/// only the user's 중지 ends it. With a step, what the AI thinks and writes goes to it as it comes (Claude, an API model)
+/// There is no time limit: a strong model writing a long file takes many minutes, and 작업 기록 shows the call live, so
+/// only the user's 정지 ends it. With a step, what the AI thinks and writes goes to it as it comes (Claude, an API model)
 /// or what it is doing (ChatGPT; omp says nothing until its answer), and the step ends with the call. Every call counts
 /// against the user's plan.
 internal static class LabAi
@@ -25,7 +25,7 @@ internal static class LabAi
     public const int OmpArgumentsMax = 30000;
 
     /// → (answer, null) or (null, error); (null, null) when cancelled. `images`: picture files (others and missing ones are
-    /// skipped). `step`: the 실험 채팅 step the call shows in (it ends with the call).
+    /// skipped). `step`: the 작업 기록 step the call shows in (it ends with the call).
     public static async Task<(string? text, string? error)> Ask(string system, string text, IReadOnlyList<string> images, LabAiChoice ai, CancellationToken ct, LabStep? step = null)
     {
         string? answer = null, error = null;
@@ -142,7 +142,7 @@ internal static class LabAi
             var (answer, failure) = OneShot.CodexResult(output);
             if (answer is { Length: > 0 }) return (answer.Trim(), null);
             if (failure is not null) return (null, AiErrors.Friendly(failure, true));
-            return (null, OneShot.Tail(error, "", code == 0 ? Tr("ChatGPT의 응답이 없습니다. 다시 시도하세요.", "No response from ChatGPT. Please try again.") : Tr("Codex 응답 실패 · 다시 시도하세요", "Codex response failed · Please try again"), true));
+            return (null, OneShot.Tail(error, "", code == 0 ? Tr("ChatGPT의 응답이 없습니다. 다시 시도하세요.", "No response from ChatGPT. Please try again.") : Tr("Codex가 응답하지 못했습니다. 다시 시도하세요", "Codex failed to respond. Try again"), true));
         }
         finally
         {

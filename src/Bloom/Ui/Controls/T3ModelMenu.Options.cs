@@ -1,173 +1,132 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
 using Bloom.Ai;
-using Bloom.Search;
 using Entry = Bloom.Ai.T3Catalog.Entry;
 
 namespace Bloom.Ui;
 
+/// The thinking levels of the model the plane is on, and its switches in the foot.
 internal sealed partial class T3ModelMenu
 {
+    /// T3's option ids: a tier that speeds an answer up, Claude Code's own mode, and Claude's faster answers.
+    private const string TierOption = "serviceTier", UltracodeOption = "ultracode", FastOption = "fastMode";
+
     private void PaintOptions()
     {
-        foot.Children.Clear();
+        toggles.Children.Clear();
         options.Children.Clear();
-        extra.Children.Clear();
-        if (!Local && quick && T3Chats.IsDraft(thread))
-        {
-            string? key = project ?? chats.ProjectKey(thread);
-            string name = chats.Projects.Find(p => p.Id == key)?.Title ?? Tr("폴더 없이", "No folder");
-            var line = new DockPanel();
-            var icon = Theme.Glyph(G.Folder, 13, Theme.P.TextDim);
-            icon.Margin = new Thickness(4, 0, 8, 0);
-            DockTo(line, icon, Dock.Left);
-            DockTo(line, Theme.Glyph(folders ? G.Up : G.Down, 10, Theme.P.TextDim), Dock.Right);
-            line.Children.Add(Label(name, 12));
-            foot.Children.Add(Rule(Button(line, Tr("T3 프로젝트 선택", "Choose a T3 project") + " · " + name, () =>
-            {
-                folders = !folders;
-                search.Clear();
-                Paint();
-                results.ScrollToTop();
-                Keyboard.Focus(search);
-            }, 37, folders)));
-        }
-        modelName.Text = "";
-        caption.Text = folders ? Tr("T3 프로젝트 선택", "Choose a T3 project") : Tr("모델", "Model");
-        if (folders)
-        {
-            if (rows.Count > 0 && chats.Projects.Find(p => p.Id == (string)rows[index].DataContext) is { } folder)
-            {
-                var name = Label(folder.Title);
-                name.Margin = new Thickness(8, 5, 8, 5);
-                options.Children.Add(name);
-                var path = Label(folder.Root ?? "", 12, dim: true);
-                path.Margin = new Thickness(8, 0, 8, 5);
-                path.TextWrapping = TextWrapping.Wrap;
-                options.Children.Add(path);
-            }
-            return;
-        }
-        if (shown.Count == 0) return;
+        levelsHead.Text = "";
+        if (loading || shown.Count == 0) return;
         var entry = shown[index];
-        modelName.Text = entry.Name.Replace("GPT-", "", StringComparison.Ordinal).Replace("Claude ", "", StringComparison.Ordinal).Replace('-', ' ');
-        modelName.ToolTip = entry.Provider.Name + " · " + entry.Name;
-        if (Local)
-        {
-            if (PaintLocalOptions(entry)) return;
-        }
-        else
-        {
-            var held = chats.OptionsFor(thread, entry.Id, project);
-            string? Current(T3Option option) =>
-                (chosen == entry.Id ? T3Wire.OptionValue(changes, option.Id) : null) ?? T3Wire.OptionValue(held, option.Id) ?? option.Default;
-            var effort = T3Catalog.EffortOf(entry.Model);
-            caption.Text = effort is not null ? Tr("생각 수준", "Thinking level") : Tr("모델", "Model");
-            PaintT3Options(entry, effort, Current);
-        }
-        if (entry.Model.Options.Count == 0)
-        {
-            var label = Label(entry.Provider.Name, 12, dim: true);
-            label.Margin = new Thickness(7, 5, 7, 5);
-            options.Children.Add(label);
-        }
+        bool levels = Local ? PaintLocalOptions(entry) : PaintT3Options(entry);
+        levelsHead.Text = Tr("생각 수준", "Thinking level");
+        if (!levels) options.Children.Insert(0, Said(Tr("이 모델은 생각 수준을 지원하지 않습니다.", "This model does not support thinking levels.")));
     }
 
-    private void PaintT3Options(Entry entry, T3Option? effort, Func<T3Option, string?> currentValue)
+    /// Whether the model has levels to choose from.
+    private bool PaintT3Options(Entry entry)
     {
-        if (effort is not null) Choices(entry, effort, currentValue(effort));
+        var held = chats.OptionsFor(thread, entry.Id);
+        string? Current(T3Option option) =>
+            (chosen == entry.Id ? T3Wire.OptionValue(changes, option.Id) : null) ?? T3Wire.OptionValue(held, option.Id) ?? option.Default;
+        var effort = T3Catalog.EffortOf(entry.Model);
+        if (effort is not null) Levels(effort.Values, Current(effort), effort.Default, value => Change(entry, effort, value));
         foreach (var option in entry.Model.Options)
         {
             if (option == effort || option.Values.Count == 0) continue;
-            string? value = currentValue(option);
-            if (option.Id == "serviceTier" && option.Values.Contains("priority") && option.Values.Contains("default"))
+            string? value = Current(option);
+            if (option.Id == TierOption && option.Values.Contains("priority") && option.Values.Contains("default"))
             {
-                Toggle(foot, "Fast mode", value == "priority", () => Change(entry, option, value == "priority" ? "default" : "priority"));
+                Toggle(OptionName(FastOption), value == "priority", () => Change(entry, option, value == "priority" ? "default" : "priority"));
                 if (option.Values.Contains("ultrafast"))
-                    Toggle(foot, "Ultrafast", value == "ultrafast", () => Change(entry, option, value == "ultrafast" ? "default" : "ultrafast"));
+                    Toggle("Ultrafast", value == "ultrafast", () => Change(entry, option, value == "ultrafast" ? "default" : "ultrafast"));
                 continue;
             }
             if (option.Boolean && option.Values.Count == 2)
             {
-                Toggle(option.Id == "ultracode" ? foot : extra, OptionName(option.Id), value == "true",
-                    () => Change(entry, option, value == "true" ? "false" : "true"));
+                bool on = value == "true";
+                void Flip() => Change(entry, option, on ? "false" : "true");
+                if (option.Id is UltracodeOption or FastOption) Toggle(OptionName(option.Id), on, Flip);
+                else options.Children.Add(new PickerRow(null, OptionName(option.Id), Flip).End(new Switch(on) { IsHitTestVisible = false }));
                 continue;
             }
-            if (option.Values.Count == 1)
-            {
-                var info = new StackPanel { Margin = new Thickness(12, 6, 9, 7) };
-                info.Children.Add(Label(OptionName(option.Id), 11, dim: true));
-                info.Children.Add(Label(OptionName(option.Values[0]), 13));
-                extra.Children.Add(Rule(info));
-                continue;
-            }
-            var title = Label(OptionName(option.Id), 11, dim: true);
-            title.Margin = new Thickness(7, 8, 7, 4);
-            options.Children.Add(title);
-            Choices(entry, option, value);
+            if (option.Values.Count == 1) continue; // nothing to choose: on the model's tooltip (About)
+            options.Children.Add(Said(OptionName(option.Id)));
+            foreach (string choice in option.Values)
+                Choice(OptionName(choice), value == choice, option.Default == choice, null, () => Change(entry, option, choice));
         }
+        return effort is not null;
     }
 
-    private void Choices(Entry entry, T3Option option, string? selected)
+    /// The levels as rows, each with how deep it goes among them; one that turns thinking off or leaves it to the AI has
+    /// no depth.
+    private void Levels(IReadOnlyList<string> values, string? now, string? usual, Action<string> pick)
     {
-        foreach (string value in option.Values)
-            AddChoice(OptionName(value), selected == value, option.Default == value, () => Change(entry, option, value));
+        var deep = values.Where(IsDepth).ToList();
+        foreach (string value in values)
+            Choice(AiModels.EffortName(value), value == now, value == usual, IsDepth(value) ? Depth(deep.IndexOf(value) + 1, deep.Count) : null, () => pick(value));
     }
 
-    private void AddChoice(string name, bool selected, bool recommended, Action run)
+    private static FrameworkElement Depth(int lit, int count) => new LevelBars(lit, count);
+
+    private static bool IsDepth(string level) => level is not ("fast" or "off" or "none" or AiModels.Auto);
+
+    /// How many rows a model's levels take.
+    private int LevelCount(T3CatalogModel model) =>
+        Local ? AiModels.HasEffort(model.Id, On(model.Id)) ? AiModels.Efforts(model.Id, On(model.Id)).Length : 0 : T3Catalog.EffortOf(model)?.Values.Count ?? 0;
+
+    private void Choice(string name, bool on, bool usual, FrameworkElement? depth, Action run)
     {
-        var line = new DockPanel();
-        if (selected) DockTo(line, Theme.Glyph(G.Check, 11, Theme.P.Text), Dock.Right);
-        if (recommended)
-        {
-            var hint = Label(Tr("기본", "Default"), 11, dim: true);
-            hint.Margin = new Thickness(4, 0, 4, 0);
-            DockTo(line, hint, Dock.Right);
-        }
-        line.Children.Add(Label(name));
-        options.Children.Add(Button(line, name, run));
+        var row = new PickerRow(null, name, run);
+        if (usual) row.End(PickerSpace.Note(Tr("기본", "Default")));
+        row.End(depth);
+        if (depth is LevelBars bars) row.Toned = bars.Choose;
+        row.Chosen = on;
+        options.Children.Add(row);
     }
 
-    private static void Toggle(StackPanel panel, string text, bool on, Action toggle)
-    {
-        var line = new DockPanel { Margin = new Thickness(5, 0, 5, 0) };
-        var track = new Border
-        {
-            Width = 27,
-            Height = 15,
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(2),
-            Background = on ? Theme.P.Accent : Theme.P.Track,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new Border
-            {
-                CornerRadius = new CornerRadius(6),
-                Width = 11,
-                Height = 11,
-                Background = on ? Theme.P.AccentInk : Theme.P.Text,
-                HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-            },
-        };
-        DockTo(line, track, Dock.Right);
-        line.Children.Add(Label(text));
-        var button = Button(line, text, toggle, 42);
-        string state = on ? Tr("켜짐", "On") : Tr("꺼짐", "Off");
-        string help = text == "Fast mode" ? Tr("빠름", "Fast") + " · " + state : state;
-        System.Windows.Automation.AutomationProperties.SetHelpText(button, help);
-        button.ToolTip = text + " · " + state;
-        panel.Children.Add(Rule(button));
-    }
+    private void Toggle(string name, bool on, Action toggle) => toggles.Children.Add(new PickerToggle(name, on, toggle));
 
     internal static string OptionName(string value) => value switch
     {
-        "xhigh" => "Extra High",
-        "fastMode" => "Fast mode",
+        FastOption => "Fast mode",
         "cyberAccessProgram" => "Cyber Access",
-        "serviceTier" => "Service Tier",
+        TierOption => "Service Tier",
         _ => string.Join(" ", value.Split(['_', '-'], StringSplitOptions.RemoveEmptyEntries)
             .Select(word => char.ToUpperInvariant(word[0]) + word[1..])),
     };
+
+    /// A model's name beside its AI's mark, which says the company already: "Claude Opus 5.5" → "Opus 5.5",
+    /// "GPT-6.3-Astra" → "GPT-6.3 Astra".
+    internal static string ShortName(string name)
+    {
+        const string claude = "Claude ", gpt = "GPT-";
+        if (name.StartsWith(claude, StringComparison.Ordinal) && name.Length > claude.Length) return name[claude.Length..];
+        return name.StartsWith(gpt, StringComparison.Ordinal) ? gpt + name[gpt.Length..].Replace('-', ' ') : name;
+    }
+
+    /// What the model chip of a conversation says: the model, and its thinking level (AiModels.LevelBeside) with Fast mode
+    /// when it is on.
+    internal static (string Name, string? Level) ChipWords(T3Chats t3, ChatThread? thread, string model) =>
+        (ShortName(AiModels.IsT3(model) ? t3.ModelLabel(model) : AiModels.Name(model, ChatSides.AccountFor(thread, model))),
+            WithFast(AiModels.LevelBeside(LevelOf(t3, thread, model)), thread, model));
+
+    /// The same level under a title of its own, which names every one, off and the default too; null where there is none to
+    /// say.
+    internal static string? LevelTold(T3Chats t3, ChatThread? thread, string model) =>
+        WithFast(LevelOf(t3, thread, model) is { } level ? AiModels.EffortName(level) : null, thread, model);
+
+    private static string? WithFast(string? level, ChatThread? thread, string model)
+    {
+        const string fast = "Fast";
+        return AiModels.IsT3(model) || LocalFastMode.Current(thread) is null ? level : level is null ? fast : level + " " + fast;
+    }
+
+    /// The thinking level a conversation runs `model` at; null where there is none to pick.
+    internal static string? LevelOf(T3Chats t3, ChatThread? thread, string model) =>
+        AiModels.IsT3(model) ? t3.EffortsFor(model, thread)?.Current
+        : !AiModels.HasEffort(model, ChatSides.AccountFor(thread, model)) ? null
+        : thread is null ? AiModels.DefaultEffort(model) : Chats.EffortOf(thread);
 }

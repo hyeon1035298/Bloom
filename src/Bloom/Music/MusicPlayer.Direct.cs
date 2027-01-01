@@ -11,7 +11,15 @@ namespace Bloom.Music;
 internal static partial class MusicPlayer
 {
     // ── direct playing ──────────────────────────────────────────────────────────────────────────
+    internal static DirectSession? Session { private get; set; }
+
     private static string? Reject(Track t) => AudioFiles.Reject(t.Path, !External, File.Exists);
+
+    private static void QueueChanged()
+    {
+        Session?.QueueChanged();
+        Changed?.Invoke();
+    }
 
     private static MediaPlayer Media()
     {
@@ -23,6 +31,7 @@ internal static partial class MusicPlayer
             opened = true;
             failedRun = 0;
             if (media!.NaturalDuration.HasTimeSpan) length = media.NaturalDuration.TimeSpan;
+            Session?.Opened();
             Changed?.Invoke();
         };
         media.MediaEnded += (s, _) =>
@@ -33,8 +42,9 @@ internal static partial class MusicPlayer
         {
             if (!ReferenceEquals(s, media)) return;
             var t = Queue.Current;
-            playing = paused = false;
-            if (t is not null) Skipped(new List<(Track, string)> { (t, Tr("열 수 없는 파일입니다", "Cannot open this file") + (e.ErrorException is { } ex ? " · " + ex.Message : "")) }, true);
+            playing = paused = opened = false;
+            Session?.Close();
+            if (t is not null) Skipped(new List<(Track, string)> { (t, Tr("열 수 없는 파일입니다", "Cannot open this file") + (e.ErrorException is { } ex ? ", " + ex.Message : "")) }, true);
             if (++failedRun < Queue.Items.Count) Advance(1);
             else Changed?.Invoke(); // none of them opens
         };
@@ -98,17 +108,20 @@ internal static partial class MusicPlayer
                 for (int i = start; i < Math.Min(start + 16, tracks.Count); i++) done.Add((tracks[i], AudioTags.Read(tracks[i])));
                 return done;
             });
+            var current = Queue.Current;
             bool any = false;
             foreach (var (old, now) in read)
                 if (!ReferenceEquals(old, now) && Queue.Replace(old, now)) any = true;
+            if (!ReferenceEquals(current, Queue.Current)) Session?.Tags();
             if (any) Changed?.Invoke();
         }
     }
 
     /// Stopped (the stop button, or the end of the queue): the player is closed, not kept, so Media Foundation's decoder
     /// and audio buffers go now; the next song makes a new one. A pause keeps it (the place in the song).
-    private static void StopDirect()
+    internal static void StopDirect()
     {
+        Session?.Close();
         media?.Close();
         media = null;
         playing = paused = opened = false;
@@ -121,7 +134,7 @@ internal static partial class MusicPlayer
         string title = list.Count == 1 ? list[0].track.Line : Tr($"{list.Count}곡", $"{list.Count} tracks");
         string head = passedOver ? Tr("건너뛰었습니다", "Skipped") : Tr("재생하지 않았습니다", "Not played");
         Note = list[0].reason;
-        Notices.Result(false, Tr("미니 플레이어", "Mini Player"), $"{head} · {title}", list[0].reason);
+        Notices.Result(false, Tr("미니 플레이어", "Mini Player"), $"{head}, {title}", list[0].reason);
         Changed?.Invoke();
     }
 }

@@ -55,7 +55,8 @@ internal static class HomePlayer
     /// (Windows' sessions are current, nothing to wait for).
     public static DateTime WatchStart(bool watchedBefore, DateTime now) => watchedBefore ? DateTime.MinValue : now;
 
-    /// Every change (twice a second while watched): the home drawn again only when what the block shows changed.
+    /// Every change (twice a second while watched): the home drawn again only when what the block shows changed, and in the
+    /// same frame when a press changed it (after that press is over: the button pressed is one of those drawn again).
     private static void Changed()
     {
         Sync();
@@ -63,7 +64,8 @@ internal static class HomePlayer
         string key = Now().Key;
         if (key == drawn) return;
         drawn = key;
-        later?.Invoke();
+        if (NowPlaying.Pressing) window!.Dispatcher.BeginInvoke(window.DataChanged);
+        else later?.Invoke();
     }
 
     /// What the block shows now: Bloom's song, another app's, nothing; in the recording mode a made-up song.
@@ -84,8 +86,8 @@ internal static class HomePlayer
     {
         if (now.Other is { } other)
         {
-            if (now.Cover is null && last is { Other: { } was, Cover: { } cover } && was.App == other.App && was.Title == other.Title && was.Artist == other.Artist)
-                now = now with { Cover = cover };
+            if (now is { Cover: null, CoverSettled: false } && last is { Other: { } was, Cover: { } cover } && was.SessionKey == other.SessionKey && was.Title == other.Title && was.Artist == other.Artist)
+                now = now with { Cover = cover, CoverSettled = last.CoverSettled };
             return (now, now);
         }
         if (!standsIn) return (now, null);

@@ -21,7 +21,7 @@ internal sealed partial class Engine
         var sections = new List<Section>();
         string typed = text.Trim();
         var q = new Query(typed);
-        var mine = new Section(Tr("상용구", "Snippets"), Tr($"{SnippetCount}개", $"{SnippetCount}"));
+        var mine = new Section(Tr("상용구", "Snippets"));
         foreach (var c in UserCommands.Current.Items)
         {
             if (c.Kind != SnippetKind) continue;
@@ -37,8 +37,8 @@ internal sealed partial class Engine
             Id = "snip:new",
             Kind = ItemKind.Command,
             Title = typed.Length > 0 ? Tr($"‘{Clip(typed, SnippetNameRoom)}’ 상용구로 저장", $"Save ‘{Clip(typed, SnippetNameRoom)}’ as snippet") : NewTitle(SnippetKind),
-            Subtitle = Tr("자주 쓰는 글 · Enter로 앞의 창에 붙여넣기 · {date} {time} {clipboard} {input}", "Reusable text · Press Enter to paste into active window · {date} {time} {clipboard} {input}"),
-            Icon = IconSpec.Of(G.Add, true),
+            Subtitle = Tr("자주 쓰는 문구입니다. {date} {time} {clipboard} {input}도 넣을 수 있습니다.", "Text you use often. {date} {time} {clipboard} {input} work in it too."),
+            Icon = IconSpec.Of(G.Add),
             PrimaryLabel = Tr("만들기", "Create"),
             StayOpen = true,
             Run = () => host.Window.StartForm(CommandForm(SnippetKind, null, typed.Length > 0 ? typed : null)),
@@ -52,9 +52,11 @@ internal sealed partial class Engine
     private ResultItem FromSnippet(UserCommand c)
     {
         var item = FromCommand(c, null);
-        item.Accessory = c.Keyword;
         string text = UserCommands.SnippetText(c.Body);
+        item.Subtitle = text.Replace('\n', ' ');
         item.Detail = () => TextDetail(text, Tr("상용구", "Snippets")).Add(Tr("단축어", "Keyword"), c.Keyword);
+        // the same two of its actions, whichever others 더보기 has: change it, copy it without pasting (Ctrl+Enter)
+        item.Steps = () => item.MoreActions?.Invoke() is { } all ? [.. all.Where(a => a.Title == EditTitle(SnippetKind)), .. all.Where(a => a.Keys == "Ctrl+Enter")] : [];
         // the list keeps the file's order: a row dragged to another place stays there (row ids are "my:" + the command's)
         item.MoveTo = (target, after) => UserCommands.Move(c.Id, target[(target.IndexOf(':') + 1)..], after);
         return item;

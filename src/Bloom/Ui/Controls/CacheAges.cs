@@ -4,39 +4,59 @@ using System.Collections.Generic;
 
 namespace Bloom.Ui;
 
-/// The order a cache's entries came in, for a cache that holds no more than `limit` of them: past it the oldest go,
+/// The order a cache's pictures came in. Past the entry or pixel limit the oldest go,
 /// except one asked for again since it came in, which goes to the back once instead. So what is on screen all the time
 /// stays and what was seen once ages out, without a full clear that makes everything be made again. The cache keeps
 /// its own entries; this keeps their keys. Seen may be called from any thread; Add only by the cache's one writer.
 internal sealed class CacheAges<TKey> where TKey : notnull
 {
-    private readonly Queue<TKey> order = new();
-    private readonly ConcurrentDictionary<TKey, byte> seen = new();
-    private readonly int limit;
+    // Eight MiB of 32-bit pictures per cache: over 200 file results at 96 px or 600 emoji at 56 px.
+    private const int DefaultPixels = 2 * 1024 * 1024;
+    private sealed class Entry
+    {
+        public long Pixels;
+        public volatile bool Seen;
+    }
 
-    public CacheAges(int limit) => this.limit = limit;
+    private readonly Queue<TKey> order = new();
+    private readonly ConcurrentDictionary<TKey, Entry> entries = new();
+    private readonly int limit;
+    private readonly long maxPixels;
+    private long pixels;
+
+    public CacheAges(int limit, long maxPixels = DefaultPixels) => (this.limit, this.maxPixels) = (limit, maxPixels);
 
     /// The entry was asked for: it is spared once when its turn to go comes.
     public void Seen(TKey key)
     {
-        if (!seen.ContainsKey(key)) seen.TryAdd(key, 0); // the lookup takes no lock: this is on every row drawn
+        // A late hit after eviction must not add the key back. No lock on the drawing thread.
+        if (entries.TryGetValue(key, out var entry)) entry.Seen = true;
     }
 
-    /// A new entry came in; `drop` is told each key that goes to keep the cache within its limit.
-    public void Add(TKey key, Action<TKey> drop)
+    /// A picture came in. Two queued requests can replace the same key; count only its latest picture.
+    public void Add(TKey key, Action<TKey> drop, long size = 0)
     {
-        order.Enqueue(key);
+        if (!entries.TryGetValue(key, out var entry))
+        {
+            entries[key] = entry = new Entry();
+            order.Enqueue(key);
+        }
+        pixels += size - entry.Pixels;
+        entry.Pixels = size;
         // each pass clears the marks it meets, so this ends within two rounds of the queue
-        for (int spared = 0; order.Count > limit;)
+        for (int spared = 0; order.Count > limit || pixels > maxPixels;)
         {
             TKey old = order.Dequeue();
-            if (spared < 2 * limit && seen.TryRemove(old, out _))
+            var oldest = entries[old];
+            if (spared < 2 * limit && oldest.Seen)
             {
+                oldest.Seen = false;
                 spared++;
                 order.Enqueue(old);
                 continue;
             }
-            seen.TryRemove(old, out _);
+            pixels -= oldest.Pixels;
+            entries.TryRemove(old, out _);
             drop(old);
         }
     }

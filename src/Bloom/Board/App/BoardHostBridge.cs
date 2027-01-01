@@ -131,6 +131,13 @@ internal sealed partial class BoardHostBridge : IBoardHostBridge
             if (review && role == ShareRole.View && (OpKinds.IsUpsert(op.Kind) ? existing is not null : !own)) return null;
         }
         EnsureAssetNames(op);
+        if (op.Field == BoardUiOps.StateField)
+        {
+            // A stale viewer can still send password input. Relay only the state the host accepted.
+            if (!manager.ReadOpen(BoardId, s => s.Reducer.FindItem(op.TargetId) is { DeletedAt: null, Ui: not null })) return null;
+            var applied = manager.ApplyRemote(BoardId, [op], clientId);
+            return applied.Count == 1 ? JsonSerializer.SerializeToUtf8Bytes(applied[0], BoardJson.Line) : null;
+        }
         manager.ApplyRemote(BoardId, [op], clientId);
         if (existing is null && op.Kind == OpKind.UpsertItem && op.Value?.Deserialize<BoardItem>(BoardJson.Line) is { Image: { } image } item)
             _ = Task.Run(() => StampUpload(item.Id, image, nick));

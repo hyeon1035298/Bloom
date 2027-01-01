@@ -43,6 +43,7 @@ internal static partial class Calculator
         private int i;
         private bool interesting;
         public bool IntegerLiteral;
+        public string? PriceDetail { get; private set; }
 
         public Parser(string s) => toks = Lex(s, out IntegerLiteral);
 
@@ -74,10 +75,51 @@ internal static partial class Calculator
                     i++;
                 }
             }
-            if (Peek.Type != T.End) return false;
+            if (Peek.Type != T.End)
+            {
+                if (v.Pct || !Price(v.X, unit, out value)) return false;
+                isInteresting = true;
+                return true;
+            }
             value = v.Pct ? v.X / 100 : v.X;
             isInteresting = interesting || unit is not null;
             return !double.IsNaN(value) || interesting;
+        }
+
+        // A price followed by a rate and a word. A discount gives the price to pay; tax and tip give the
+        // amount to add. The second line shows the rate and the breakdown, even at the default VAT rate.
+        private bool Price(double amount, string? unit, out double value)
+        {
+            value = 0;
+            if (!double.IsFinite(amount) || amount < 0 || unit is not null && Units.Currency(unit) is null) return false;
+            string word = toks[^1].S;
+            bool discount = word is "할인" or "off" or "discount";
+            bool vat = word is "부가세" or "부가가치세" or "vat";
+            if (!discount && !vat && word is not ("팁" or "tip")) return false;
+            double rate;
+            if (vat && i == toks.Count - 1) rate = 10;
+            else if (i == toks.Count - 3 && Peek.Type == T.Num && toks[i + 1].Is("%")) rate = Peek.Num;
+            else return false;
+            if (rate is < 0 or > 100) return false;
+            double change = amount * (rate / 100);
+            value = discount ? amount - change : change;
+            PriceDetail = $"{Format(rate)}%   {Format(amount)} {(discount ? "−" : "+")} {Format(change)} = {Format(discount ? value : amount + change)}";
+            return true;
+        }
+
+        // Only pairs of numbers and time units can follow a clock. Here "m" means minutes, not metres.
+        public TimeSpan? ClockLength()
+        {
+            if (toks.Count == 0 || toks.Count % 2 != 0) return null;
+            double seconds = 0;
+            for (int at = 0; at < toks.Count; at += 2)
+            {
+                string name = toks[at + 1].S;
+                if (toks[at].Type != T.Num || Units.Find(name is "m" or "mins" ? "min" : name == "hrs" ? "h" : name)
+                    is not { Dim: "time", Name: "h" or "min" or "s" or "d" } part) return null;
+                seconds += toks[at].Num * part.Factor;
+            }
+            return seconds <= TimeSpan.FromDays(365).TotalSeconds ? TimeSpan.FromSeconds(Math.Round(seconds)) : null;
         }
 
         private Tok Peek => i < toks.Count ? toks[i] : new Tok(T.End);
@@ -91,8 +133,14 @@ internal static partial class Calculator
                 i++;
                 interesting = true;
                 V b = Term();
-                double bx = b.Pct ? a.X * b.X / 100 : b.X;
-                a = new V { X = plus ? a.X + bx : a.X - bx };
+                // Two percentages add as percentages; only a plain amount takes a relative increase.
+                if (a.Pct && b.Pct) a.X += plus ? b.X : -b.X;
+                else
+                {
+                    double ax = a.Pct ? a.X / 100 : a.X;
+                    double bx = b.Pct ? ax * b.X / 100 : b.X;
+                    a = new V { X = plus ? ax + bx : ax - bx };
+                }
             }
             return a;
         }
@@ -246,7 +294,7 @@ internal static partial class Calculator
                     else
                     {
                         V a = Power(); // "sqrt 16"
-                        args.Add(a.X);
+                        args.Add(a.Pct ? a.X / 100 : a.X);
                     }
                     return new V { X = f(args) };
                 }
@@ -414,17 +462,21 @@ internal static partial class Calculator
         private static double ReadNumber(string s, ref int p, bool inFuncArgs)
         {
             var sb = new StringBuilder();
+            int groupStart = p;
+            bool fraction = false;
             while (p < s.Length)
             {
                 char c = s[p];
                 if (char.IsDigit(c) || c == '.')
                 {
+                    if (c == '.') fraction = true;
                     sb.Append(c);
                     p++;
                 }
-                else if (c == ',' && !inFuncArgs && IsGroup(s, p))
+                else if (c == ',' && !inFuncArgs && !fraction && p - groupStart <= 3 && IsGroup(s, p))
                 {
                     p++; // thousands separator
+                    groupStart = p;
                 }
                 else if ((c is 'e' or 'E') && p + 1 < s.Length && (char.IsDigit(s[p + 1]) || (s[p + 1] is '+' or '-' && p + 2 < s.Length && char.IsDigit(s[p + 2]))))
                 {
@@ -432,6 +484,7 @@ internal static partial class Calculator
                     p++;
                     if (s[p] is '+' or '-') sb.Append(s[p++]);
                     while (p < s.Length && char.IsDigit(s[p])) sb.Append(s[p++]);
+                    break;
                 }
                 else break;
             }
@@ -449,7 +502,9 @@ internal static partial class Calculator
         /// "3억 5천만", "1.5만", "2천" — digits with Korean place units.
         private static double ReadKorean(string s, ref int p, double first)
         {
-            double total = 0, section = 0, current = first;
+            double total = 0, section = 0;
+            double? current = first;
+            bool hasSmallUnit = false;
             while (p < s.Length)
             {
                 char u = s[p];
@@ -457,16 +512,18 @@ internal static partial class Calculator
                 double big = u switch { '만' => 1e4, '억' => 1e8, '조' => 1e12, _ => 0 };
                 if (small > 0)
                 {
-                    section += (current == 0 ? 1 : current) * small;
-                    current = 0;
+                    section += (current ?? 1) * small;
+                    hasSmallUnit = true;
+                    current = null;
                     p++;
                 }
                 else if (big > 0)
                 {
-                    section += current;
-                    current = 0;
-                    total += (section == 0 ? 1 : section) * big;
+                    section += current ?? (hasSmallUnit ? 0 : 1);
+                    current = null;
+                    total += section * big;
                     section = 0;
+                    hasSmallUnit = false;
                     p++;
                 }
                 else break;
@@ -484,7 +541,7 @@ internal static partial class Calculator
                 else if (q < s.Length && "천백십만억조".Contains(s[q])) p = q;
                 else break;
             }
-            return total + section + current;
+            return total + section + (current ?? 0);
         }
     }
 }

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Threading;
 using Bloom.App;
+using Bloom.Lab;
 
 namespace Bloom.Ui;
 
@@ -9,32 +11,90 @@ namespace Bloom.Ui;
 internal sealed partial class Launcher
 {
     private readonly List<string> attachedFiles = new();
+    private DropStrip? dropStrip;
+    private DispatcherOperation? leavingStrip;
 
     public IReadOnlyList<string> AttachedFiles => attachedFiles;
 
     private void WireAttachments()
     {
         AllowDrop = true;
-        // a program dragged out of the list and let go over the launcher goes nowhere, the home's drop rows included
-        DragEventHandler own = (_, e) =>
+        WireDragOut();
+        PreviewDragEnter += (_, e) =>
         {
-            if (!RowDragOut.Active) return;
-            e.Effects = DragDropEffects.None;
-            e.Handled = true;
+            leavingStrip?.Abort();
+            leavingStrip = null;
+            if (!RowDragOut.Active && Mode != Mode.Board && dropStrip is null && IncomingDrop.HasFiles(e.Data) && IncomingDrop.Files(e) is { } paths) ShowDropStrip(paths);
+            Refuse(e);
         };
-        PreviewDragEnter += own;
-        PreviewDragOver += own;
-        PreviewDrop += own;
+        PreviewDragOver += (_, e) => Refuse(e);
+        PreviewDragLeave += (_, _) => Leave();
+        PreviewDrop += (_, e) =>
+        {
+            Refuse(e);
+            // Keep the route to the window intact through Drop, even when animations are off.
+            if (e.Handled) HideDropStrip();
+            else Leave();
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) HideDropStrip();
+        };
         DragOver += (_, e) =>
         {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            // what the board has no use for goes nowhere
+            e.Effects = Mode != Mode.Board && IncomingDrop.HasFiles(e.Data) ? IncomingDrop.Effect(e.AllowedEffects) : DragDropEffects.None;
             e.Handled = true;
         };
         Drop += (_, e) =>
         {
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) Attach(paths);
+            e.Effects = DragDropEffects.None;
+            if (Mode != Mode.Board && IncomingDrop.Files(e) is { } paths && TakeDrop(null, paths)) e.Effects = IncomingDrop.Effect(e.AllowedEffects);
             e.Handled = true;
         };
+
+        // Crossing from one child to another raises Leave and Enter together. Esc raises only Leave.
+        void Leave()
+        {
+            if (dropStrip is not null) leavingStrip ??= Dispatcher.InvokeAsync(HideDropStrip, DispatcherPriority.Input);
+        }
+
+        // A row dragged back from this window and folders alone go nowhere, even over a home's drop row.
+        void Refuse(DragEventArgs e)
+        {
+            if (!RowDragOut.Active && dropStrip is not { FoldersOnly: true }) return;
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    private bool TakeDrop(LabKind? kind, IReadOnlyList<string> paths)
+    {
+        if (kind is { } lab)
+        {
+            var files = DropStrip.FilesIn(paths);
+            if (!DropStrip.Takes(lab, files)) return false;
+            host.SendToLab(lab, files);
+            return true;
+        }
+        int before = Mode == Mode.Chat ? attachedFiles.Count : 0;
+        Attach(paths);
+        return attachedFiles.Count > before;
+    }
+
+    internal DropStrip ShowDropStrip(IReadOnlyList<string> paths, int lit = -1)
+    {
+        dropStrip = new DropStrip(paths, TakeDrop, lit);
+        dropStrip.Enter(layout);
+        return dropStrip;
+    }
+
+    internal void HideDropStrip()
+    {
+        leavingStrip?.Abort();
+        leavingStrip = null;
+        dropStrip?.Leave(layout);
+        dropStrip = null;
     }
 
     /// Files to send with the next message; outside a conversation the last one (or a new one) opens with them.
@@ -54,6 +114,7 @@ internal sealed partial class Launcher
 
     private void AttachmentsChanged()
     {
+        HoldFolder();
         chat.ShowPending(attachedFiles, Unattach);
         UpdateChrome();
         FocusBox();

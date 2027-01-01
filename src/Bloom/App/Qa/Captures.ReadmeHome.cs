@@ -45,10 +45,10 @@ internal static partial class Captures
         w.Width = width;
         w.Height = height;
 
-        // the settings board: 일반 (the accent row with its presets), AI 계정 (the same accounts) and 데이터, dark
+        // the settings board: 테마 (the accent row with its presets), AI 계정 (the same accounts) and 데이터, dark
         var sw = new SettingsWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, ShowActivated = false };
         sw.Show();
-        foreach (string page in new[] { "general", "accounts", "data" })
+        foreach (string page in new[] { "theme", "accounts", "data" })
         {
             sw.Page(page);
             await Task.Delay(400);

@@ -16,9 +16,9 @@ namespace Bloom.App;
 internal static partial class Captures
 {
     private const int ClipFps = 15;
-    private const double ClipScale = 1.5; // the picture's pixels per DIP: words readable at half size in 바뀐 점
-    private static readonly Size ClipRoom = new(640, 400 / ClipScale);
-    private static readonly Rect ClipArea = new(40, 26, 560, 150);
+    private const double ClipScale = 1.25; // the picture's pixels per DIP: both of the bar's planes fit under the area
+    private static readonly Size ClipRoom = new(960 / ClipScale, 400 / ClipScale);
+    private static readonly Rect ClipArea = new(104, 22, 560, 150);
 
     private static async Task DrawClipScreens(Host host, Launcher w, string dir)
     {
@@ -41,12 +41,11 @@ internal static partial class Captures
             Canvas.SetLeft(image, ClipArea.X);
             Canvas.SetTop(image, ClipArea.Y);
             canvas.Children.Add(image);
-            var frame = new System.Windows.Shapes.Rectangle { Width = ClipArea.Width, Height = ClipArea.Height, Stroke = Theme.P.Accent, StrokeThickness = 1.5 };
+            var frame = new System.Windows.Shapes.Rectangle { Width = ClipArea.Width, Height = ClipArea.Height, Stroke = Ocr.DrawTheme.Brush(Ocr.DrawTheme.Capture().Accent), StrokeThickness = 1.5 };
             Canvas.SetLeft(frame, ClipArea.X);
             Canvas.SetTop(frame, ClipArea.Y);
             canvas.Children.Add(frame);
-            // a room wider than the picture keeps the bar under the area's left edge; it runs off the picture's right
-            var layer = new Ocr.DrawLayer(canvas, ClipArea, new Size(2000, ClipRoom.Height), _ => { }, new Ocr.DrawPreferences("rect", 0, 1, 1, 1), persist: _ => { });
+            var layer = new Ocr.DrawLayer(canvas, ClipArea, ClipRoom, _ => { }, new Ocr.DrawPreferences("rect", 0, 1, 1, 1), persist: _ => { }, tools: true);
             if (r > 0.02) layer.AddShapeForQa("rect", 0, a, Lerp(a, b, r));
             if (t >= lineIn) layer.UseForQa("line");
             if (q > 0.02) layer.AddShapeForQa("line", 0, c, Lerp(c, d, q));

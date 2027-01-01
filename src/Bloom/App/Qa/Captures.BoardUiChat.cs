@@ -28,8 +28,8 @@ namespace Bloom.App;
 /// lines its turn writes around it go into the AI chat's log as the turn writes them. A check box pressed in the bubble
 /// through its automation peer (the file's state read back), the chat at its width and at 520 (board-ui-9-chat,
 /// board-ui-10-chat-520), its 보드로 보내기 pressed (the card, its surface id, the line it became;
-/// board-ui-11-chat-moved), Ctrl+Z and Ctrl+Y on the move and 카드로 가기; then an external agent's card whose agent
-/// button waits (board-ui-12-waiting); and the undo notice of a batch that placed that card, with 카드로 가기 while the
+/// board-ui-11-chat-moved), Ctrl+Z and Ctrl+Y on the move and 카드로 이동; then an external agent's card whose agent
+/// button waits (board-ui-12-waiting); and the undo notice of a batch that placed that card, with 카드로 이동 while the
 /// card is out of sight (board-ui-13-undo-link). A control the renderer does not draw yet is logged as missing and its
 /// step skipped.
 internal static partial class Captures
@@ -133,14 +133,14 @@ internal static partial class Captures
         string cardId = state.PrimarySelectedId ?? "";
         var card = state.FindLiveItem(cardId);
         var kept = manager.UiChat.Find(boardId, ChatSurfaceId);
-        Rect sight = BoardPanelKit.Sight(state, chat);
-        sight.Height -= BoardToolPill.BottomReserve / state.Viewport.Zoom;
+        Rect sight = BoardPanelKit.Sight(state);
+        sight.Height -= BoardToolRow.BottomReserve / state.Viewport.Zoom;
         bool inSight = card is not null && sight.Contains(new Rect(card.X, card.Y, card.W, card.H));
         log.AppendLine($"sent to the board: card {cardId}, kind {card?.Kind}, surfaceId {card?.Ui?.SurfaceId} (same as the chat's {card?.Ui?.SurfaceId == ChatSurfaceId}), selected {state.SelectedItemIds.Count}, in sight {inSight}");
         log.AppendLine($"  state carried {(card?.Ui is { } u ? DoneFlags(JsonNode.Parse(u.State.GetRawText())) : "")}; file moved {kept?.Moved}, to the card {kept?.MovedToItemId == cardId}; line \"{panel.SurfaceForQa(ChatSurfaceId).Shape}\", view {(panel.SurfaceViewForQa(ChatSurfaceId) is null ? "gone" : "kept")}");
         Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-11-chat-moved.png"));
 
-        // Ctrl+Z takes the card back and the line says so; Ctrl+Y brings both back; 카드로 가기 selects it again
+        // Ctrl+Z takes the card back and the line says so; Ctrl+Y brings both back; 카드로 이동 selects it again
         state.Undo();
         await Task.Delay(200);
         string undone = panel.SurfaceForQa(ChatSurfaceId).Shape;
@@ -150,11 +150,11 @@ internal static partial class Captures
         await Task.Delay(200);
         log.AppendLine($"Ctrl+Z: card deleted {deleted}, line \"{undone}\", a second move {again}; Ctrl+Y: line \"{panel.SurfaceForQa(ChatSurfaceId).Shape}\"");
         state.ClearSelection();
-        Click(AllIn<Border>(panel.SurfaceForQa(ChatSurfaceId).Slot!).First(b => AutomationProperties.GetName(b) == Tr("카드로 가기", "Go to card")));
+        Click(AllIn<Border>(panel.SurfaceForQa(ChatSurfaceId).Slot!).First(b => AutomationProperties.GetName(b) == Tr("카드로 이동", "Go to the card")));
         await Task.Delay(700);
-        log.AppendLine($"카드로 가기 뒤 selected {state.PrimarySelectedId == cardId}");
+        log.AppendLine($"카드로 이동 뒤 selected {state.PrimarySelectedId == cardId}");
 
-        // an external agent's card: its agent button waits for the agent, with 응답 대기 중 and Bloom AI에게 맡기기
+        // an external agent's card: its agent button waits for the agent, with AI 응답 대기 중 and Bloom AI에게 맡기기
         state.SetChatOpen(false);
         state.ClearSelection();
         string externalId = PlaceLive(manager, boardId, PickDate(), -1000, -220, 300);
@@ -171,22 +171,22 @@ internal static partial class Captures
         Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-12-waiting.png"));
         log.AppendLine("running: not shown (the app's board AI runner is the real CLI; a turn is never started in QA)");
 
-        // the placed card out of sight: the undo notice offers 카드로 가기, which selects it and brings it into sight
+        // the placed card out of sight: the undo notice offers 카드로 이동, which selects it and brings it into sight
         await ViewAt(state, surface, new Point(900, 300), 1.0);
         state.SetChatOpen(true, BoardChatTab.Ai);
         await Task.Delay(400);
         panel.PlacedCardForQa(PlacedBatchForQa, externalId);
         await Task.Delay(300);
-        var go = AllIn<Border>(panel).Where(b => AutomationProperties.GetName(b) == Tr("카드로 가기", "Go to card")).ToList();
-        log.AppendLine($"undo notice of a card out of sight: 카드로 가기 links {go.Count}");
+        var go = AllIn<Border>(panel).Where(b => AutomationProperties.GetName(b) == Tr("카드로 이동", "Go to the card")).ToList();
+        log.AppendLine($"undo notice of a card out of sight: 카드로 이동 links {go.Count}");
         Shots.Save((FrameworkElement)window.Content, Path.Combine(dir, "board-ui-13-undo-link.png"));
         if (go.LastOrDefault() is { } link)
         {
             state.ClearSelection();
             Click(link);
             await Task.Delay(700);
-            Rect seen = BoardPanelKit.Sight(state, chat);
-            log.AppendLine($"카드로 가기 뒤 selected {state.PrimarySelectedId == externalId}, in sight {seen.IntersectsWith(new Rect(ext.X, ext.Y, ext.W, ext.H))}");
+            Rect seen = BoardPanelKit.Sight(state);
+            log.AppendLine($"카드로 이동 뒤 selected {state.PrimarySelectedId == externalId}, in sight {seen.IntersectsWith(new Rect(ext.X, ext.Y, ext.W, ext.H))}");
         }
         window.Close();
 
@@ -425,9 +425,12 @@ internal static partial class Captures
     private static string DoneFlags(JsonNode? stored) =>
         stored?[ChecklistDone] is JsonObject done ? string.Concat(ChecklistKeys.Select(k => done[k]?.GetValue<bool>() == true ? "1" : "0")) : "-";
 
-    /// A left click let go on `element`, raised as WPF raises it (no input reaches the system).
-    private static void Click(UIElement element) =>
-        element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+    /// A left press on `element` and its letting go, raised as WPF raises them (no input reaches the system).
+    private static void Click(UIElement element)
+    {
+        foreach (var part in new[] { UIElement.MouseLeftButtonDownEvent, UIElement.MouseLeftButtonUpEvent })
+            element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = part });
+    }
 
     /// An external agent's small card: two dates to pick from and a button that sends the pick to that agent.
     private static BoardUi PickDate()

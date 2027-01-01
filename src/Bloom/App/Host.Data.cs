@@ -78,6 +78,7 @@ internal sealed partial class Host
             var signOut = UsageLogin.SignOut(a);
             if (await Task.WhenAny(signOut, Task.Delay(each)) != signOut) Log.Write("ai sign-out: still running after the wait, going on");
         }
+        _ = Setup.DetectAsync(); // their tools' lines said they were signed in
         return added.Count(a => Directory.Exists(a.Home));
     }
 
@@ -85,8 +86,7 @@ internal sealed partial class Host
     /// then a new Bloom that waits for this one to end; this one quits without saving over it.
     public void RestoreDefaults(Window? owner)
     {
-        if (!DocWindow.SettleAll()) return;
-        SaveAll();
+        if (!DocWindow.SettleAll() || !SaveForRestart()) return;
         if (!Settings.WriteDefaults())
         {
             Settings.KeepCurrent();

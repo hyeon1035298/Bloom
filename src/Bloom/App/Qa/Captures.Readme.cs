@@ -32,7 +32,7 @@ internal static partial class Captures
         Shots.Scale = 1;
     }
 
-    /// The README's home-editing board: a wide launcher (two columns) in 홈 편집, with each column's "+ 블록 추가".
+    /// The README's home-editing board: a wide launcher (two columns) in 홈 편집, with the drawer under it.
     private static async Task ReadmeHomeScreens(Host host, Launcher w, string dir)
     {
         Settings.Current.Home = null;

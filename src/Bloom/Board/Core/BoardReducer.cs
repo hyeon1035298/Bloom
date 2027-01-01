@@ -31,7 +31,7 @@ internal sealed class BoardReducer
         snapshot ??= new BoardDoc();
         snapshot.Meta ??= new BoardMeta();
         BoardId = snapshot.Meta.Id ?? "";
-        baseUpdatedAt = snapshot.Meta.UpdatedAt;
+        baseUpdatedAt = Hlc.KnownMillis(snapshot.Meta.UpdatedAt);
         Load(snapshot);
     }
 
@@ -44,17 +44,31 @@ internal sealed class BoardReducer
     /// cached against it.
     public int AppliedCount => seen.Count;
 
+    /// A snapshot or log still on disk contains a password. Its next save must replace both files.
+    public bool RemovedPasswords { get; private set; }
+
     /// Folds one op in. False when its OpId was seen before or it lacks what every op needs; an op that names a field
     /// the reducer can't take (a derived or malformed one) is taken as seen and changes nothing.
-    public bool Apply(BoardOp op)
+    public bool Apply(BoardOp op) => Apply(op, out _, out _);
+
+    /// A new op can still lose every field to a newer stamp. Only a winning write supersedes an undo.
+    internal bool Apply(BoardOp op, out bool changed, out BoardOp accepted)
     {
+        changed = false;
         ArgumentNullException.ThrowIfNull(op);
+        accepted = op;
         if (!op.IsWellFormed || !seen.Add(op.OpId)) return false;
         if (op.Hlc > MaxHlc) MaxHlc = op.Hlc;
         if (entities.TryGetValue(MetaTarget, out var meta)) meta.Json = null; // its UpdatedAt follows MaxHlc
         BoardEntityKind kind = OpKinds.EntityOf(op.Kind);
         string target = kind == BoardEntityKind.Meta ? MetaTarget : op.TargetId;
         if (target == MetaTarget && kind is not (BoardEntityKind.Meta or BoardEntityKind.Unknown)) return true;
+        if (op.Kind == OpKind.UpsertItem || op.Field is BoardUiOps.PayloadField or BoardUiOps.StateField)
+        {
+            accepted = BoardPasswords.Strip(op, entities.TryGetValue(target, out var existing) ? ProgramOf(existing) : null);
+            RemovedPasswords |= !ReferenceEquals(accepted, op);
+            op = accepted;
+        }
         JsonElement value = Value(op);
         var writes = new List<(string Name, JsonElement Value)>();
         switch (op.Kind)
@@ -78,8 +92,21 @@ internal sealed class BoardReducer
                 break;
         }
         Entity entity = Get(target, kind);
-        foreach (var (name, v) in writes) Write(entity, name, op.Hlc, op.ActorId, v);
+        foreach (var (name, v) in writes) changed |= Write(entity, name, op.Hlc, op.ActorId, v);
+        if (changed && writes.Exists(w => w.Name == BoardUiOps.ProgramField)) StripPasswords(entity);
         return true;
+    }
+
+    private static string? ProgramOf(Entity entity) =>
+        Current(entity, BoardUiOps.ProgramField) is { ValueKind: JsonValueKind.String } program ? program.GetString() : null;
+
+    private void StripPasswords(Entity entity)
+    {
+        if (!entity.Fields.TryGetValue(BoardUiOps.StateField, out var state)
+            || !BoardPasswords.TryStrip(ProgramOf(entity), state.Value, out var clean)) return;
+        state.Value = clean;
+        entity.Json = null;
+        RemovedPasswords = true;
     }
 
     /// Folds ops in; returns how many were new.
@@ -240,18 +267,19 @@ internal sealed class BoardReducer
         return entity;
     }
 
-    private static void Write(Entity entity, string name, long hlc, string actor, JsonElement value)
+    private static bool Write(Entity entity, string name, long hlc, string actor, JsonElement value)
     {
         if (entity.Fields.TryGetValue(name, out var held))
         {
             int order = Hlc.Compare(hlc, actor, held.Hlc, held.Actor);
-            if (order < 0 || (order == 0 && string.CompareOrdinal(value.GetRawText(), held.Value.GetRawText()) <= 0)) return;
+            if (order < 0 || (order == 0 && string.CompareOrdinal(value.GetRawText(), held.Value.GetRawText()) <= 0)) return false;
             held.Hlc = hlc;
             held.Actor = actor;
             held.Value = value;
         }
         else entity.Fields[name] = new Register(hlc, actor, value);
         entity.Json = null;
+        return true;
     }
 
     private static bool IsDeleted(Entity entity) => entity.Fields.TryGetValue(DeletedField, out var d) && d.Value.ValueKind == JsonValueKind.True;
@@ -381,7 +409,10 @@ internal sealed class BoardReducer
             entities.TryAdd(id, entity); // a target in the lists already has its fields
         }
         foreach (var entity in entities.Values)
+        {
+            StripPasswords(entity);
             foreach (var register in entity.Fields.Values) MaxHlc = Math.Max(MaxHlc, register.Hlc);
+        }
     }
 
     private void LoadAll<T>(List<T>? list, BoardEntityKind kind, Dictionary<string, BoardClock> clocks) where T : class, IBoardEntity

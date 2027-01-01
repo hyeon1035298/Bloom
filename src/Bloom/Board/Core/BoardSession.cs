@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
+using Bloom.Core;
 
 namespace Bloom.Board.Core;
 
@@ -11,22 +11,31 @@ namespace Bloom.Board.Core;
 /// board.json, which changes nothing. Safe to call from any thread.
 internal sealed class BoardSession
 {
-    private static readonly UTF8Encoding Utf8 = new(false);
-
     private readonly object gate = new();
     private readonly BoardStore store;
-    private bool tailChecked;
+    private string snapshotHash;
+    private DateTime snapshotTime;
+    private List<BoardOp>? unlogged;
+    private bool superseded;
+    private bool passwordsOnDisk;
     private bool closed;
 
-    internal BoardSession(BoardStore store, string dir, BoardDoc doc, IReadOnlyList<BoardOp> tail, string actorId)
+    internal BoardSession(BoardStore store, string dir, BoardDoc doc, IReadOnlyList<BoardOp> tail, string actorId, string snapshotHash)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrEmpty(actorId);
         this.store = store;
         Dir = Path.GetFullPath(dir);
+        this.snapshotHash = snapshotHash;
+        snapshotTime = File.GetLastWriteTimeUtc(SnapshotPath);
         ActorId = actorId;
         Reducer = new BoardReducer(doc);
         Reducer.ApplyAll(tail);
+        if (Reducer.RemovedPasswords)
+        {
+            passwordsOnDisk = true;
+            store.NotePasswordCleanup(Id);
+        }
         PendingOps = tail.Count;
         Clock = new Hlc();
         Clock.Receive(Reducer.MaxHlc);
@@ -53,6 +62,9 @@ internal sealed class BoardSession
     /// Ops in ops.jsonl not yet in board.json.
     public int PendingOps { get; private set; }
 
+    /// A failed append must be repeatable even if another session compacts before this one can retry.
+    public bool Unsaved => unlogged is not null;
+
     public bool IsClosed
     {
         get
@@ -62,6 +74,8 @@ internal sealed class BoardSession
     }
 
     public string OpsPath => Path.Combine(Dir, BoardStore.OpsFileName);
+
+    private string SnapshotPath => Path.Combine(Dir, BoardStore.BoardFileName);
 
     /// The board as it stands, a fresh copy.
     public BoardDoc Snapshot()
@@ -88,9 +102,10 @@ internal sealed class BoardSession
                     continue;
                 }
                 if (BoardAssets.StripInboundOp(raw) is not { } clean) continue;
-                if (!Reducer.Apply(clean)) continue;
+                if (!Reducer.Apply(clean, out bool changed, out var accepted)) continue;
+                if (changed && clean.ActorId != ActorId) History.Supersede(accepted);
                 Clock.Receive(clean.Hlc);
-                applied.Add(clean);
+                applied.Add(accepted);
             }
             Persist(applied);
             return applied;
@@ -138,7 +153,7 @@ internal sealed class BoardSession
         lock (gate)
         {
             ThrowIfClosed();
-            Compact();
+            Compact(requested: true);
         }
     }
 
@@ -148,46 +163,128 @@ internal sealed class BoardSession
         lock (gate)
         {
             if (closed) return;
-            if (PendingOps > 0) Compact();
+            // The manager releases this opening even on an I/O error. Its copy workers must
+            // not publish into a later opening of the same folder.
             closed = true;
+            if (PendingOps > 0 || Unsaved || passwordsOnDisk) Compact();
         }
     }
 
     private void Persist(List<BoardOp> ops)
     {
         if (ops.Count == 0) return;
-        var text = new StringBuilder();
-        if (!tailChecked)
+        if (unlogged is null) unlogged = ops;
+        else unlogged.AddRange(ops);
+        using (var stream = new FileStream(OpsPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
         {
-            tailChecked = true;
-            if (EndsCut()) text.Append('\n'); // a line a crash cut short stays on its own line
+            var stamp = File.GetLastWriteTimeUtc(SnapshotPath);
+            if (stamp != snapshotTime)
+            {
+                CheckBoard();
+                snapshotTime = stamp;
+            }
+            // Another writer may have stopped partway through a line since our last append.
+            Json.AppendLine(stream, string.Join('\n', unlogged.ConvertAll(BoardJson.OpLine)));
         }
-        foreach (var op in ops) text.Append(BoardJson.OpLine(op)).Append('\n');
-        byte[] bytes = Utf8.GetBytes(text.ToString());
-        using (var stream = new FileStream(OpsPath, FileMode.Append, FileAccess.Write, FileShare.Read))
-            stream.Write(bytes, 0, bytes.Length); // one write per call, so a crash cuts at most the last line
-        PendingOps += ops.Count;
+        PendingOps += unlogged.Count;
+        unlogged = null;
+        if (superseded) return;
         if (PendingOps >= store.CompactionThreshold) Compact();
+        else if (passwordsOnDisk)
+            try { Compact(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The edit itself is in the log. The next one tries to write the old values out again.
+                Bloom.Core.Log.Error("board password cleanup", e);
+            }
     }
 
-    /// The log doesn't end in a line break.
-    private bool EndsCut()
+    /// An append can follow another snapshot of this board, never one of a different board.
+    private void CheckBoard()
     {
-        var info = new FileInfo(OpsPath);
-        if (!info.Exists || info.Length == 0) return false;
-        using var stream = new FileStream(OpsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        stream.Seek(-1, SeekOrigin.End);
-        return stream.ReadByte() != '\n';
+        try { _ = BoardStore.ReadDoc(Dir, Id); }
+        catch (InvalidDataException e) { throw new IOException("The board changed on disk.", e); }
     }
 
-    private void Compact()
+    private void Compact(bool requested = false)
     {
-        BoardDoc doc = Reducer.Snapshot();
-        BoardStore.WriteDoc(Dir, doc);
-        if (File.Exists(OpsPath)) File.WriteAllBytes(OpsPath, Array.Empty<byte>());
-        PendingOps = 0;
-        tailChecked = true;
+        BoardDoc doc;
+        // Serialize snapshot publishers even if a backup denies all access to the log. The
+        // separate log handle excludes new appends only when the tail can actually be folded.
+        using (Json.ReadRetrying(() => new FileStream(SnapshotPath + ".saving", FileMode.CreateNew, FileAccess.Write,
+                   FileShare.None, 1, FileOptions.DeleteOnClose)))
+        using (var log = LogForSnapshot())
+        {
+            if (BoardAssets.HashFile(SnapshotPath) != snapshotHash)
+            {
+                // A different snapshot won. Never replace it with a stale view, nor truncate its
+                // log. On this same board only, leave any missed edits for the next opening.
+                CheckBoard();
+                superseded = true;
+                if (unlogged is not null)
+                {
+                    if (log?.CanWrite != true) throw new IOException("The board log is held.");
+                    Json.AppendLine(log, string.Join('\n', unlogged.ConvertAll(BoardJson.OpLine)));
+                    log.Flush(flushToDisk: true);
+                    PendingOps += unlogged.Count;
+                    unlogged = null;
+                }
+                if (requested) throw new IOException("The board changed on disk.");
+                return;
+            }
+            if (log is not null)
+            {
+                foreach (var op in BoardStore.ReadOps(Dir, preserveBroken: true))
+                {
+                    if (!Reducer.Apply(op, out bool changed, out var accepted)) continue;
+                    if (changed) History.Supersede(accepted);
+                    Clock.Receive(op.Hlc);
+                }
+            }
+            doc = Reducer.Snapshot();
+            snapshotHash = BoardStore.WriteDoc(Dir, doc, snapshotHash);
+            snapshotTime = File.GetLastWriteTimeUtc(SnapshotPath);
+            superseded = false;
+            unlogged = null;
+            if (log?.CanWrite == true)
+            {
+                log.SetLength(0);
+                passwordsOnDisk = false;
+            }
+            PendingOps = 0;
+        }
         store.UpdateIndex(doc, Dir);
+    }
+
+    private FileStream? LogForSnapshot()
+    {
+        try { return Json.ReadRetrying(HoldLog); }
+        catch (Exception e) when (closed && (Unsaved || passwordsOnDisk) && e is IOException or UnauthorizedAccessException)
+        {
+            // A final edit exists only in memory. Save it against the unchanged snapshot but
+            // leave the entire unread log in place for replay, including any other writer's ops.
+            return null;
+        }
+    }
+
+    private FileStream HoldLog()
+    {
+        try { return new FileStream(OpsPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A backup can let us exclude writers without letting us truncate. Still save edits
+            // that never made it into the log; replaying the same ops on the snapshot is safe.
+            return new FileStream(OpsPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+    }
+
+    internal void PublishAsset(Action publish)
+    {
+        lock (gate)
+        {
+            ThrowIfClosed();
+            publish();
+        }
     }
 
     private void ThrowIfClosed() => ObjectDisposedException.ThrowIf(closed, this);

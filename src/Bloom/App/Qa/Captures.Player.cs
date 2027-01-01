@@ -68,10 +68,6 @@ internal static partial class Captures
         string one = Path.Combine(audio, File.Exists(Path.Combine(audio, "a.wav")) ? "a.wav" : "bloom-test-silence-1.wav");
         string two = Path.Combine(audio, File.Exists(Path.Combine(audio, "b.wav")) ? "b.wav" : "bloom-test-silence-2.wav");
 
-        log.AppendLine("media sessions Windows lists (read only):");
-        foreach (var s in await MediaSession.AllAsync())
-            log.AppendLine($"  {s.App} | {s.Status} | {s.Artist} — {s.Title} | position {s.Position:g} / {s.Length:g} | toggle={s.CanToggle} next={s.CanNext} previous={s.CanPrevious} stop={s.CanStop}");
-
         // direct: the file opens, plays and the next one follows
         Settings.Current.PlayerMode = PlayerWays.Direct;
         MusicPlayer.ModeChanged();
@@ -80,6 +76,13 @@ internal static partial class Captures
         var first = MusicPlayer.Position;
         await Task.Delay(1200);
         log.AppendLine($"direct: opened={MusicPlayer.CanSeek} length={MusicPlayer.Length.TotalSeconds:F1}s position {first.TotalSeconds:F2}s → {MusicPlayer.Position.TotalSeconds:F2}s playing={MusicPlayer.IsPlaying} volume={MusicPlayer.Volume}");
+        log.AppendLine("media sessions Windows lists during direct playback (read only):");
+        foreach (var s in await MediaSession.AllAsync())
+        {
+            bool direct = MediaSession.Matches(PlayerWays.Direct, s.App);
+            using var cover = direct ? await MediaSession.ThumbnailAsync(s) : null;
+            log.AppendLine($"  {s.App} | {s.Status} | {(direct ? $"{s.Artist} — {s.Title} ({s.Album}) cover={cover is not null}" : "")} | position {s.Position:g} / {s.Length:g} | toggle={s.CanToggle} next={s.CanNext} previous={s.CanPrevious} stop={s.CanStop}");
+        }
         MusicPlayer.Enqueue(two);
         log.AppendLine($"direct: queue {MusicPlayer.Queue.Items.Count} songs; ogg reject = {AudioFiles.Reject(Path.Combine(audio, "x.ogg"), true, _ => true)}; missing file reject = {AudioFiles.Reject(Path.Combine(audio, "missing.flac"), true, File.Exists)}");
         MusicPlayer.Toggle();
@@ -159,6 +162,7 @@ internal static partial class Captures
         if (host.Tools.Find("player")?.Tool is PlayerTool shown)
         {
             Theme.Apply("dark");
+            log.AppendLine($"direct: shown as another app={OtherApps.Sessions.Any(s => MediaSession.Matches(PlayerWays.Direct, s.App))}");
             shown.ShowTab("lists");
             await Task.Delay(300);
             await Group(host, w, dir, "dark-p1b-player-lists");

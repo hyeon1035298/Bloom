@@ -11,19 +11,21 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// One card: its kind (start | done | waiting | limit | recover), the small line over it ("Claude Code · 작업 완료"),
-/// what it is about, a line under that, and a key for a card that stays until its state ends (승인 대기). Action is the
-/// button under the card; Click is what a click on the card itself does before it closes (a turn's card: go to its
-/// session window). Gone runs when the card leaves for any reason; Buttons are a row of choices (an approval's 허용 · 거절);
-/// Body is text shown whole, wrapped (what an approval would allow); Sample marks a made-up card of 미리 보기. Questions
-/// are shown in place of Body, to answer on the card (AskUserQuestion), with Buttons after their 답하기. Badge is a small
-/// tag after the head ("T3": a T3 Code session's card). Reply opens a row to type in when the card is pointed at (a T3
-/// session's 진행 중: words into its turn), Buttons beside it; it answers with what came of the words.
-internal sealed record Notice(string Kind, string Head, string Title, string? Detail, string? Key = null, string? ActionText = null, Action? Action = null, Action? Click = null,
+/// A floating card. Tool, State and Time are separate words below its title. The inbox keeps one searchable name.
+/// A keyed card stays until its wait ends. Gone also runs when it leaves without an answer, so the terminal can ask.
+/// Body is shown in full before approval. Questions take its place and send all answers together. A T3 turn can have
+/// a reply field. Buttons are its other choices; Action is the one step in an approval's accent.
+internal sealed record Notice(string Kind, string Tool, string Title, string? Detail, string? Key = null, string? ActionText = null, Action? Action = null, Action? Click = null,
     Action? Gone = null, IReadOnlyList<(string Text, Action Run)>? Buttons = null, string? Body = null, bool Sample = false, CardQuestions? Questions = null,
-    string? Badge = null, Func<string, Task<(bool Ok, string Note)>>? Reply = null);
+    string? Badge = null, Func<string, Task<(bool Ok, string Note)>>? Reply = null, NoticePicture? Picture = null, char? Mark = null, string? Tip = null, string State = "", string? Time = null)
+{
+    public string LogHead => State.Length == 0 ? Tool : Tool.Length == 0 ? State : $"{Tool}, {State}";
 
-/// 알림: Claude Code and Codex turns (ClaudeWatch, CodexWatch — 진행 중, 작업 완료, 승인 대기) and the plan limits
+    /// The inbox says Open, not the name of a button such as Retry.
+    public Action? LogOpen => Click ?? Action;
+}
+
+/// 알림: Claude Code, Codex, pi and omp turns (진행 중, 작업 완료, 승인 대기) and the plan limits
 /// (AiUsage — 한도 임박 · 소진, 한도 복구) as cards (NoticeWindow) with a sound each (Chimes). Every kind has its switch
 /// in 설정 > 알림, and all of it stops with the main one. What is already true when watching starts (a turn already
 /// running, a limit already low) is taken in silently, so a restart never repeats old news.
@@ -35,12 +37,18 @@ internal static partial class Notices
     // 작업 완료 needs a turn that took a while
     private static readonly TimeSpan StartDelay = TimeSpan.FromSeconds(4), HeadlessStartDelay = TimeSpan.FromSeconds(15), ShortestDone = TimeSpan.FromSeconds(10);
     private const double LowLeft = 20; // 한도 임박 at this much (%) left
-    // a look every 2 s while a turn runs or one changed in the last 30 s, every 4 s when all is quiet (a new turn's 진행 중
-    // waits StartDelay anyway, and the turn is then a running one)
+    // Keep reading open logs: a writer can hold a file open without reporting changes. Between turns
+    // Windows wakes us; the long tick checks for a new account or a lost subscription.
     private static readonly TimeSpan Brisk = TimeSpan.FromSeconds(2), Calm = TimeSpan.FromSeconds(4), Settling = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Safety = TimeSpan.FromMinutes(1), Saving = TimeSpan.FromMinutes(2), Burst = TimeSpan.FromMilliseconds(150);
 
     private static readonly ClaudeWatch claude = new();
     private static readonly CodexWatch codex = new();
+    private static readonly PiWatch pi = new();
+    // A failed pi or omp turn leaves the active list and may resume with the same start time.
+    // Keep only receipts for popups actually shown, not prompts, titles or task objects.
+    private const int RecentStarts = 256;
+    private static readonly Queue<(string Key, DateTime Since)> announced = new();
     private static readonly List<(AgentTask Turn, TimeSpan Took)> finished = new(); // collected during one Poll, consumed on the UI thread
     private static int watchVersion;
     private static readonly Dictionary<string, DispatcherTimer> starting = new(); // 진행 중 waits a moment: quick turns stay quiet
@@ -48,22 +56,36 @@ internal static partial class Notices
     private static readonly Dictionary<string, int> approving = new(); // a session's key → its approval cards open now (ClaudeApprovals)
     private static Dictionary<string, AgentTask> last = new();
     private static DispatcherTimer? tick;
+    private static SessionChanges? listening;
+    private static long lookAt, probeAt;
+    private static bool signalled;
     private static NoticeWindow? window;
     private static bool first = true, polling, holding;
-    private static DateTime lastChange; // a turn started, ended, or began or stopped waiting (UTC)
-    private static volatile bool limitsDirty = true; // new usage numbers: the limits are compared on the next look
+    private static DateTime lastChange; // a turn changed or a write woke the reader (UTC)
+    private static bool limitsDirty = true;
     private static DateTime nextReset = DateTime.MaxValue; // the soonest reset ahead: a passed one reads as 0 % from then
 
     /// QA measuring runs: cards stay off-screen and make no sound.
     public static bool Quiet;
 
-    /// Host, once (not in QA runs): a look every 2 seconds while 알림 is on.
+    /// One clock for session reads, new usage numbers and the next reset.
     public static void Start(Dispatcher ui)
     {
         claude.Finished += (t, took) => finished.Add((t, took));
         codex.Finished += (t, took) => finished.Add((t, took));
-        AiUsage.Updated += () => limitsDirty = true;
-        tick = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = Brisk };
+        pi.Finished += (t, took) => finished.Add((t, took));
+        AiUsage.Updated += () => ui.BeginInvoke(() =>
+        {
+            limitsDirty = true;
+            if (!first) Arm();
+        });
+        Native.SystemEffects.ClockChanged += Wake;
+        ui.ShutdownStarted += (_, _) =>
+        {
+            Native.SystemEffects.ClockChanged -= Wake;
+            StopWatching();
+        };
+        tick = new DispatcherTimer(DispatcherPriority.Background, ui);
         tick.Tick += async (_, _) => await Look();
         Apply();
     }
@@ -72,13 +94,18 @@ internal static partial class Notices
     public static void Apply()
     {
         if (tick is null) return;
-        tick.IsEnabled = Settings.Current.Notices;
-        if (Settings.Current.Notices) return;
-        watchVersion++;
+        if (Settings.Current.Notices)
+        {
+            lookAt = Environment.TickCount64 + (long)Brisk.TotalMilliseconds;
+            Arm();
+            return;
+        }
+        StopWatching();
         ClaudeApprovals.CancelOpen();
         waits.Clear();
         foreach (var t in starting.Values) t.Stop();
         starting.Clear();
+        announced.Clear();
         levels.Clear();
         limitsDirty = true; // on again: what is true then is taken in silently
         last = new();
@@ -88,6 +115,32 @@ internal static partial class Notices
         ActiveChanged?.Invoke();
     }
 
+    private static void StopWatching()
+    {
+        watchVersion++;
+        tick?.Stop();
+        listening?.Dispose();
+        listening = null;
+        signalled = false;
+    }
+
+    private static void Wake()
+    {
+        if (!Settings.Current.Notices || signalled) return;
+        signalled = true;
+        lookAt = Math.Min(lookAt, Environment.TickCount64 + (long)Burst.TotalMilliseconds);
+        Arm();
+    }
+
+    private static void Arm()
+    {
+        if (tick is null || polling || !Settings.Current.Notices || tick.Dispatcher.HasShutdownStarted) return;
+        double wait = Math.Min(lookAt, listening is null ? long.MaxValue : probeAt) - Environment.TickCount64;
+        if (!first) wait = limitsDirty ? 1 : Math.Min(wait, (nextReset - DateTime.Now).TotalMilliseconds);
+        tick.Interval = TimeSpan.FromMilliseconds(Math.Max(1, wait));
+        tick.Start();
+    }
+
     /// 미리 보기 (설정 > 알림, and after a position or size change): a made-up card of each kind switched on, in place of
     /// the made-up ones shown before; real cards on screen stay.
     public static void Preview(bool one = false)
@@ -95,12 +148,12 @@ internal static partial class Notices
         var s = Settings.Current;
         var all = new (bool on, Notice n)[]
         {
-            (s.NoticeStart, new Notice("start", Tr("Claude Code · 진행 중", "Claude Code · In Progress"), Tr("알림 미리 보기", "Notification Preview"), Tr("현재 작업 표시", "Shows current task"), Sample: true)),
-            (s.NoticeDone, new Notice("done", Tr("Codex · 작업 완료", "Codex · Task Completed"), Tr("알림 미리 보기", "Notification Preview"), Tr("소요 시간 3분", "Duration: 3m"), Sample: true)),
-            (s.NoticeWaiting, new Notice("waiting", Tr("Claude Code · 승인 대기", "Claude Code · Waiting for Approval"), Tr("알림 미리 보기", "Notification Preview"), Tr("승인 대기 · 클릭하여 세션으로 이동", "Waiting for approval · Click to go to session"), Click: () => { }, Sample: true)), // no session behind a preview: the click only closes it
-            (s.NoticeLimit, new Notice("limit", Tr("Claude · 한도 임박", "Claude · Limit Almost Reached"), Tr("주간 한도 18% 남음", "18% of weekly limit remaining"), Tr("2일 뒤 초기화", "Resets in 2 days"), Sample: true)),
-            (s.NoticeWindows, new Notice("windows", Tr("메일", "Mail"), Tr("알림 미리 보기", "Notification Preview"), Tr("다른 앱의 Windows 알림 · 클릭하면 알림 센터", "Windows notifications from other apps · Click to open Notification Center"), Click: () => { }, Sample: true)),
-            (s.NoticeRecover, new Notice("recover", Tr("ChatGPT · 한도 복구", "ChatGPT · Limit Reset"), Tr("5시간 한도 초기화 완료", "5-hour limit has reset"), null, Sample: true)),
+            (s.NoticeStart, new Notice("start", "Claude Code", Tr("알림 미리 보기", "Notification Preview"), Tr("현재 작업 표시", "Shows current task"), Sample: true, State: TaskTone.Running)),
+            (s.NoticeDone, new Notice("done", "Codex", Tr("알림 미리 보기", "Notification Preview"), null, Sample: true, State: TaskTone.Done, Time: Tr("소요 시간 3분", "Duration: 3m"))),
+            (s.NoticeWaiting, new Notice("waiting", "Claude Code", Tr("알림 미리 보기", "Notification Preview"), Tr("승인 대기 중, 클릭하면 세션으로 이동합니다", "Waiting for approval. Click to open session"), Click: () => { }, Sample: true, State: WaitTone.Approval)), // no session behind a preview: the click only closes it
+            (s.NoticeLimit, new Notice("limit", "Claude", Tr("주간 한도 18% 남음", "18% of weekly limit remaining"), null, Sample: true, State: Tr("한도 임박", "Limit almost reached"), Time: Tr("2일 뒤 초기화", "Resets in 2 days"))),
+            (s.NoticeWindows, new Notice("windows", Tr("메일", "Mail"), Tr("알림 미리 보기", "Notification Preview"), Tr("다른 앱의 Windows 알림, 클릭하면 알림 센터가 열립니다", "Windows notifications from other apps. Click to open Notification Center"), Click: () => { }, Sample: true)),
+            (s.NoticeRecover, new Notice("recover", "ChatGPT", Tr("5시간 한도 초기화 완료", "5-hour limit has reset"), null, Sample: true, State: Tr("한도 복구", "Limit reset"))),
         };
         var shown = all.Where(x => x.on).Select(x => x.n).ToList();
         if (shown.Count == 0) shown.Add(all[1].n);
@@ -138,33 +191,81 @@ internal static partial class Notices
 
     private static async Task Look()
     {
-        if (polling) return;
+        if (tick is null || polling) return;
+        tick.Stop();
         polling = true;
         int version = watchVersion;
+        SessionChanges? next = null;
         try
         {
+            if (!first && (limitsDirty || DateTime.Now >= nextReset)) Limits();
+            if (Environment.TickCount64 < lookAt)
+            {
+                if (listening is null || Environment.TickCount64 < probeAt) return;
+                probeAt = Environment.TickCount64 + (long)Calm.TotalMilliseconds;
+                bool changed = await Task.Run(() => codex.HasWrites() || pi.HasWrites());
+                if (version != watchVersion || !Settings.Current.Notices) return;
+                if (probeAt <= Environment.TickCount64) probeAt = Environment.TickCount64 + (long)Calm.TotalMilliseconds;
+                if (!changed) return;
+                signalled = true;
+            }
+            listening?.Dispose();
+            listening = null;
+            bool discover = signalled;
+            signalled = false;
+            // Even a stream of writes to ignored logs must not keep rearming the watchers.
+            if (discover) lastChange = DateTime.UtcNow;
+            bool quiet = last.Count == 0 && DateTime.UtcNow - lastChange >= Settling;
+            if (quiet)
+            {
+                var ui = tick.Dispatcher;
+                next = new SessionChanges(() => ui.BeginInvoke(() => { if (version == watchVersion) Wake(); }));
+            }
+            long started = Environment.TickCount64;
+            lookAt = started + (long)Brisk.TotalMilliseconds;
             var now = await Task.Run(() =>
             {
-                var list = claude.Poll();
-                list.AddRange(codex.Poll());
+                var list = claude.Poll(next);
+                list.AddRange(codex.Poll(next, discover));
+                list.AddRange(pi.Poll(next, discover));
                 return list;
             });
             if (version != watchVersion || !Settings.Current.Notices) return;
             if (!first)
-                foreach (var (turn, took) in finished) _ = Done(turn, took, version);
+                foreach (var (turn, took) in finished) Done(turn, took, version);
             Compare(now);
-            // the numbers change only with a look at the usage or when a reset time passes
-            if (limitsDirty || DateTime.Now >= nextReset.AddMinutes(-1)) Limits();
-            Pace();
+            if (limitsDirty || DateTime.Now >= nextReset) Limits();
+            if (!signalled && last.Count == 0 && quiet)
+            {
+                var wait = Calm;
+                if (next is { Ready: true })
+                {
+                    listening = next;
+                    next = null;
+                    probeAt = codex.HasLogs || pi.HasLogs ? Math.Max(started + (long)Calm.TotalMilliseconds, Environment.TickCount64 + 1) : long.MaxValue;
+                    wait = Native.SystemEffects.SavingPower || UserBusy() ? Saving : Safety;
+                    // A newly added account isn't covered by the existing watches. Don't move its
+                    // two-minute check back by another quiet interval when a turn just ended.
+                    var homes = TimeSpan.FromTicks(Math.Min(pi.UntilHomes.Ticks, Math.Min(claude.UntilHomes.Ticks, codex.UntilHomes.Ticks)));
+                    if (homes < wait) wait = homes < Brisk ? Brisk : homes;
+                }
+                lookAt = started + (long)wait.TotalMilliseconds;
+            }
+            // A slow or offline folder must not turn the clock into a tight loop.
+            if (!signalled && lookAt <= Environment.TickCount64)
+                lookAt = Environment.TickCount64 + (long)Brisk.TotalMilliseconds;
         }
         catch (Exception e)
         {
+            lookAt = Environment.TickCount64 + (long)Brisk.TotalMilliseconds;
             Log.Error("notices", e);
         }
         finally
         {
+            next?.Dispose();
             finished.Clear();
             polling = false;
+            Arm();
         }
     }
 
@@ -206,6 +307,12 @@ internal static partial class Notices
                 if (!first && !approving.ContainsKey(t.Key)) BeginWait(t);
             }
             else if (!t.Waiting && before?.Waiting == true) Settled(t.Key);
+            else if (t.Waiting && before!.Wants != t.Wants && !approving.ContainsKey(t.Key))
+            {
+                // one yes was given and the next is asked for between two looks: a card of its own, for what it asks now
+                Settled(t.Key);
+                BeginWait(t);
+            }
             else if (t.Waiting && waits.TryGetValue(t.Key, out var pending)) _ = RouteWait(pending);
         }
         foreach (var key in previous.Keys.Where(k => !last.ContainsKey(k)))
@@ -217,14 +324,6 @@ internal static partial class Notices
         first = false;
         if (changed) TurnsChanged?.Invoke();
         if (changed || updated) ActiveChanged?.Invoke();
-    }
-
-    /// The next look's distance: Brisk while a turn runs or settles, Calm otherwise.
-    private static void Pace()
-    {
-        if (tick is null) return;
-        var want = last.Count > 0 || DateTime.UtcNow - lastChange < Settling ? Brisk : Calm;
-        if (tick.Interval != want) tick.Interval = want;
     }
 
     /// A wait (or the turn) ended: its card goes, and 알림 센터's waiting line with it.
@@ -244,20 +343,33 @@ internal static partial class Notices
         {
             if (starting.GetValueOrDefault(t.Key) != wait) return;
             Cancel(t.Key);
-            if (!Still(t, version, out _) || await RunCardLink.Shows(t, "start")) return;
             if (!Still(t, version, out _)) return;
             string? t3 = await T3Session(t.Key);
             if (!Still(t, version, out var now)) return;
-            var n = new Notice("start", Head(now.Tool, Tr("진행 중", "In progress")), now.Title, now.Prompt is { } p ? $"“{p}”" : null, Click: Jump(now));
-            Show(t3 is null ? n : n with { Badge = "T3", Reply = words => Said(t3, words), Buttons = T3Buttons(now, t3) });
+            var n = new Notice("start", now.Tool, now.Title, now.Prompt is { } p ? $"“{p}”" : null, Click: Jump(now), State: TaskTone.Running);
+            if (Show(t3 is null ? n : n with { Badge = "T3", Reply = words => Said(t3, words), Buttons = T3Buttons(now, t3) }))
+                RememberStart(now);
         };
         starting[t.Key] = wait;
         wait.Start();
     }
 
+    private static void RememberStart(AgentTask t)
+    {
+        if (t.Tool is not (PiFolder.Pi or PiFolder.Omp)) return;
+        if (announced.Count == RecentStarts) announced.Dequeue();
+        announced.Enqueue((t.Key, t.Since));
+    }
+
     private static bool Still(AgentTask t, int version, out AgentTask now) =>
-        last.TryGetValue(t.Key, out now!) && version == watchVersion && Settings.Current.Notices && Settings.Current.NoticeStart
-        && SameTurn(t, now) && !now.Waiting && !approving.ContainsKey(t.Key);
+        last.TryGetValue(t.Key, out now!) && ProgressAllowed(version) && Settings.Current.NoticeStart
+        && SameTurn(t, now) && !now.Waiting && !approving.ContainsKey(t.Key)
+        && !announced.Contains((t.Key, t.Since));
+
+    // One source of progress while the card host is ready, including folded and headless turns.
+    // A wait still needs a receipt for that exact turn, so a question is never lost.
+    private static bool ProgressAllowed(int version) =>
+        version == watchVersion && Settings.Current.Notices && !RunCardLink.CanConfirm;
 
     // ---- a session T3 Code runs: words, answers and 정지 on its cards (T3Agent; 설정 > AI 'T3 Code 연결') ----
 
@@ -323,7 +435,7 @@ internal static partial class Notices
             T3Agent.NewQuestion => T3Chats.QuestionChanged,
             T3Agent.ViewOnly => T3Threads.ViewOnlyNote,
             T3Agent.Unchecked => T3Threads.UncheckedNote,
-            _ => Tr("보내지 못했어요", "Failed to send"),
+            _ => Tr("보내지 못했습니다", "Could not send"),
         };
 
     private static void Cancel(string key)
@@ -331,15 +443,14 @@ internal static partial class Notices
         if (starting.Remove(key, out var t)) t.Stop();
     }
 
-    private static async Task Done(AgentTask t, TimeSpan took, int version)
+    private static void Done(AgentTask t, TimeSpan took, int version)
     {
         Cancel(t.Key);
         Settled(t.Key);
         if (!Settings.Current.Notices || took < ShortestDone) return;
-        var n = new Notice("done", Head(t.Tool, Tr("작업 완료", "Completed")), t.Title, Tr($"소요 시간 {Span(took)}", $"Duration: {Span(took)}"), Click: Jump(t));
-        NoticeLog.Add(true, n.Head, n.Title, n.Detail, null, open: n.Click);
-        if (!Settings.Current.NoticeDone || await RunCardLink.Shows(t, "done")) return;
-        if (version == watchVersion && Settings.Current.Notices && Settings.Current.NoticeDone) Show(n);
+        var n = new Notice("done", t.Tool, t.Title, null, Click: Jump(t), State: TaskTone.Done, Time: Tr($"소요 시간 {Span(took)}", $"Duration: {Span(took)}"));
+        NoticeLog.Add(true, Head(t.Tool, Tr("작업 완료", "Completed")), n.Title, n.Time, null, open: n.Click);
+        if (ProgressAllowed(version) && Settings.Current.NoticeDone) Show(n);
     }
 
     /// A 디자인 실험실 run that ended while the AI chat window wasn't in front (ChatWindow): 작업 완료 or 실패 (with the
@@ -349,7 +460,7 @@ internal static partial class Notices
         QaResults?.Add((ok ? "✓ " : "✕ ") + title);
         if (!Settings.Current.Notices) return;
         string detail = !ok && error is { Length: > 0 } e ? e : Tr($"소요 시간 {Span(took)}", $"Duration: {Span(took)}");
-        Card(Settings.Current.NoticeDone, new Notice(ok ? "done" : "limit", Head(Tr("디자인 실험실", "Design Lab"), ok ? Tr("작업 완료", "Completed") : Tr("실패", "Failed")), title, detail, Click: open), ok);
+        Card(Settings.Current.NoticeDone, new Notice(ok ? "done" : "limit", Tr("디자인 실험실", "Design Lab"), title, ok ? null : detail, Click: open, State: ok ? Tr("작업 완료", "Completed") : Tr("실패", "Failed"), Time: ok ? detail : null), ok);
     }
 
     /// The click of a turn's card: to the window its CLI runs in, or with 카드를 누르면 at 작업표시줄 AI 패널 to its chat
@@ -391,6 +502,7 @@ internal static partial class Notices
     private static void Limits()
     {
         limitsDirty = false;
+        nextReset = DateTime.MaxValue;
         var s = Settings.Current;
         var all = AiUsage.Accounts;
         var soonest = DateTime.MaxValue;
@@ -408,13 +520,13 @@ internal static partial class Notices
                 if (level == 0)
                 {
                     if (before.resets is { } r && DateTime.Now >= r.AddMinutes(-1))
-                        Card(s.NoticeRecover, new Notice("recover", Head(who, Tr("한도 복구", "Limit reset")), Tr($"{l.Title} 한도 초기화 완료", $"{l.Title} limit has reset"), null), true);
+                        Card(s.NoticeRecover, new Notice("recover", who, Tr($"{l.Title} 한도 초기화 완료", $"{l.Title} limit has reset"), null, State: Tr("한도 복구", "Limit reset")), true);
                     continue;
                 }
                 if (level < before.level) continue;
                 Card(s.NoticeLimit, level == 2
-                    ? new Notice("limit", Head(who, Tr("한도 소진", "Limit Reached")), Tr($"{l.Title} 한도 소진", $"{l.Title} limit reached"), ResetsIn(l))
-                    : new Notice("limit", Head(who, Tr("한도 임박", "Limit almost reached")), Tr($"{l.Title} 한도 {Math.Round(left)}% 남음", $"{Math.Round(left)}% of {l.Title} limit remaining"), ResetsIn(l)), false);
+                    ? new Notice("limit", who, Tr($"{l.Title} 한도 소진", $"{l.Title} limit reached"), null, State: Tr("한도 소진", "Limit Reached"), Time: ResetsIn(l))
+                    : new Notice("limit", who, Tr($"{l.Title} 한도 {Math.Round(left)}% 남음", $"{Math.Round(left)}% of {l.Title} limit remaining"), null, State: Tr("한도 임박", "Limit almost reached"), Time: ResetsIn(l)), false);
             }
         nextReset = soonest;
     }
@@ -422,7 +534,7 @@ internal static partial class Notices
     /// A card of a kind with its own switch in 설정 > 알림 (`on`); 알림 센터 keeps it either way (`ok`: how it reads there).
     private static void Card(bool on, Notice n, bool ok)
     {
-        NoticeLog.Add(ok, n.Head, n.Title, n.Detail, null, open: n.Click);
+        NoticeLog.Add(ok, n.LogHead, n.Title, n.Detail ?? n.Time, null, open: n.Click);
         if (on) Show(n);
     }
 
@@ -430,17 +542,21 @@ internal static partial class Notices
     private static string? ResetsIn(UsageLimit l) => l.Resets is { } at && at > DateTime.Now ? Tr($"{Span(at - DateTime.Now)} 뒤 초기화", $"Resets in {Span(at - DateTime.Now)}") : null;
 
     /// The account as the cards name it: "Claude Ultra", and whose when one kind has several.
-    private static string Who(UsageAccount a, List<UsageAccount> all) => (a.Plan is { Length: > 0 } plan ? $"{a.Name} {plan}" : a.Name) + (AiUsage.Who(a, all) is { } whose ? $" · {whose}" : "");
+    private static string Who(UsageAccount a, List<UsageAccount> all) => (a.Plan is { Length: > 0 } plan ? $"{a.Name} {plan}" : a.Name) + (AiUsage.Who(a, all) is { } whose ? $", {whose}" : "");
 
     /// The end of something the user started in Bloom (a hidden 내 명령 script, a chain with skipped lines, a file moved
     /// or copied): shown whether or not 작업 알림 is on, as it answers the user's own action.
     /// `click`: what a click on the card itself does (an AI command's result: its chat). `keep`: 알림 센터 keeps it too
-    /// (내 명령's results, with the chat `thread` an AI command's answer went into).
-    public static void Result(bool ok, string head, string title, string? detail, string? actionText = null, Action? action = null, Action? click = null, bool keep = false, string? thread = null)
+    /// (내 명령's results, with the chat `thread` an AI command's answer went into). False when no card could show (Done).
+    /// A neutral result (ok null) invites another try without sounding a failure. In 조용한 시간 one that is kept waits in
+    /// 알림 센터; the others show, as nothing else tells them.
+    public static bool Result(bool? ok, string head, string title, string? detail, string? actionText = null, Action? action = null, Action? click = null, bool keep = false, string? thread = null)
     {
-        QaResults?.Add((ok ? "✓ " : "✕ ") + title + (detail is null ? "" : " · " + detail));
-        if (keep) NoticeLog.Add(ok, head, title, detail, thread, open: thread is null ? action : null);
-        Show(new Notice(ok ? "done" : "limit", head, title, detail, ActionText: actionText, Action: action, Click: click));
+        QaResults?.Add((ok switch { true => "✓ ", false => "✕ ", null => "" }) + title + (detail is null ? "" : ", " + detail));
+        string kind = ok switch { true => "done", false => "limit", null => "neutral" };
+        var card = new Notice(kind, head, title, detail, ActionText: actionText, Action: action, Click: click);
+        if (keep) NoticeLog.Add(ok != false, head, title, detail, thread, open: thread is null ? card.LogOpen : null);
+        return Show(card, sound: ok.HasValue, answers: !keep);
     }
 
     /// QA runs (`--qa-set datawipe`): the result cards' lines, in order.
@@ -449,6 +565,9 @@ internal static partial class Notices
     /// QA runs: the cards shown now, as a picture.
     internal static void CaptureForQa(string file) => window?.Capture(file);
 
+    /// QA runs, where nothing is watched: these are the turns the home shows.
+    internal static void TurnsForQa(params AgentTask[] turns) => last = turns.ToDictionary(t => t.Key);
+
     /// A new Bloom is downloaded (Updates): it goes in at the next start, or now with 다시 시작해서 업데이트 (the same as
     /// 설정 > 정보's); a card without a sound.
     public static void UpdateReady(string version)
@@ -456,7 +575,7 @@ internal static partial class Notices
         var choices = new List<(string Text, Action Run)>();
         if (UpdateNow is { } now) choices.Add((Tr("다시 시작해서 업데이트", "Restart to update"), now));
         if (OpenUpdates is { } open) choices.Add((Tr("업데이트 설정", "Update Settings"), open));
-        Show(new Notice("done", Tr("Bloom · 업데이트", "Bloom · Update"), Tr($"새 버전 {version} 다운로드 완료", $"New version {version} downloaded"),
+        Show(new Notice("done", Tr("Bloom 업데이트", "Bloom update"), Tr($"새 버전 {version} 다운로드 완료", $"New version {version} downloaded"),
             Tr("다음 실행 시 적용", "Will be applied on next launch"), Buttons: choices), sound: false);
     }
 
@@ -473,18 +592,32 @@ internal static partial class Notices
     /// (a full-screen app in front): a card meant to show once waits for another time.
     public static bool Done(string head, string title, string? detail, IReadOnlyList<(string Text, Action Run)> buttons)
     {
-        QaResults?.Add("✓ " + title + (detail is null ? "" : " · " + detail));
-        return Show(new Notice("done", head, title, detail, Buttons: buttons));
+        QaResults?.Add("✓ " + title + (detail is null ? "" : ", " + detail));
+        return Show(new Notice("done", head, title, detail, Buttons: buttons), answers: true);
     }
 
-    public static void Ask(string what, Action? action = null) => Show(new Notice("waiting", Tr("Bloom AI · 승인 대기", "Bloom AI · Waiting for Approval"), what, Tr("허용 또는 거절을 선택하세요", "Choose Allow or Deny"), ActionText: Tr("AI 채팅 열기", "Open AI Chat"), Action: action));
+    /// The end of something the user started, on a card made by who did it (Bloom Lens): as Result, it shows whether or
+    /// not 작업 알림 is on, and false means that no card could.
+    public static bool Own(Notice n)
+    {
+        QaResults?.Add((n.Kind == "done" ? "✓ " : "✕ ") + n.Title + (n.Detail is null ? "" : ", " + n.Detail));
+        return Show(n, answers: true);
+    }
+
+    /// The card goes: one of its buttons did what it was for.
+    public static void Drop(Notice n) => window?.Remove(n);
+
+    /// The card says something else, in its place.
+    public static void Replace(Notice n, Notice next) => window?.Replace(n, next);
+
+    public static void Ask(string what, Action? action = null) => Show(new Notice("waiting", "Bloom AI", what, Tr("허용 또는 거절을 선택하세요", "Choose Allow or Deny"), ActionText: Tr("AI 채팅 열기", "Open AI Chat"), Action: action, State: WaitTone.Approval));
 
     /// Own the wait through both the Run Card attempt and any fallback to Bloom. No second generic wait card.
     public static void BeginApproval(string session, Notice n)
     {
         approving[session] = approving.GetValueOrDefault(session) + 1;
         Settled(session);
-        if (n.Key is { } key) NoticeLog.Wait(key, n.Head, n.Title, n.Detail ?? n.Body, n.Click);
+        if (n.Key is { } key) NoticeLog.Wait(key, n.LogHead, n.Title, n.Detail ?? n.Body, n.Click, "Claude Code", question: n.Questions is not null);
     }
 
     public static bool Approval(Notice n) => CardsAllowed && Show(n, asked: true);
@@ -497,10 +630,14 @@ internal static partial class Notices
         Settled(key);
     }
 
-    /// A card (and its sound) — not over a full-screen game or presentation, unless asked for (미리 보기).
-    private static bool Show(Notice n, bool sound = true, bool asked = false)
+    /// Whether 조용한 시간 keeps a card away: all but one that waits for an answer (승인 대기) and 미리 보기's.
+    internal static bool Hushed(Notice n, DateTime at) => n.Kind != "waiting" && !n.Sample && QuietHours.Now(at);
+
+    /// A card (and its sound) — not over a full-screen game or presentation, unless asked for (미리 보기). `answers`: it
+    /// says how something the user just did went, which 조용한 시간 lets through.
+    private static bool Show(Notice n, bool sound = true, bool asked = false, bool answers = false)
     {
-        if (!asked && !Quiet && UserBusy()) return false;
+        if (!asked && !Quiet && UserBusy() || !answers && Hushed(n, DateTime.Now)) return false;
         if (window is null)
         {
             window = new NoticeWindow { Offscreen = Quiet };
@@ -511,7 +648,7 @@ internal static partial class Notices
         return stayed;
     }
 
-    private static string Head(string who, string what) => $"{who} · {what}";
+    private static string Head(string who, string what) => $"{who}, {what}";
 
     /// "40초", "12분", "3시간 5분", "2일 4시간".
     public static string Span(TimeSpan t)

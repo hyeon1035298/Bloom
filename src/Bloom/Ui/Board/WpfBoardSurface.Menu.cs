@@ -35,7 +35,7 @@ internal sealed partial class WpfBoardSurface
         else if (HitFrameTitle(world) is { } frame)
         {
             state.SelectFrame(frame.Id);
-            menu.OpenForDelete(DeleteSelection);
+            menu.OpenForDelete(DeleteSelection, rename: () => state.RequestEditFrame(frame.Id));
         }
         else if (state.ShowMarkup && HitMarkup(world) is { } mark)
         {

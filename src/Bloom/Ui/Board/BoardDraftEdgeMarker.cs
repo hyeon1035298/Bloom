@@ -20,7 +20,7 @@ internal sealed class BoardDraftEdgeMarker : FrameworkElement
     public const int MaxTitle = 16;
 
     private const double PadStart = 10, PadEnd = 9, Gap = 6, DotRadius = 2.5, ArrowWidth = 10;
-    private const double TitleSize = 11.5, StateSize = 11, ArrowSize = 9;
+    private const double TitleSize = 12, StateSize = 12, ArrowSize = 9;
 
     /// Chevrons toward the card: right, left, down, up (Segoe Fluent Icons).
     private const char ArrowRight = '', ArrowLeft = '', ArrowDown = '', ArrowUp = '';
@@ -49,7 +49,7 @@ internal sealed class BoardDraftEdgeMarker : FrameworkElement
             value ??= "";
             if (value == title) return;
             title = value;
-            AutomationProperties.SetName(this, Tr($"{Shown(value)} 작성 중, 카드로 가기", $"Writing {Shown(value)}, go to card"));
+            AutomationProperties.SetName(this, Tr($"{Shown(value)} 작성 중, 카드로 이동", $"Writing {Shown(value)}, go to the card"));
             InvalidateMeasure();
             InvalidateVisual();
         }

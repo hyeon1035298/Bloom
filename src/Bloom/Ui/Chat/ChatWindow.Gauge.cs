@@ -19,16 +19,6 @@ internal sealed partial class ChatWindow
         if (ReferenceEquals(t, thread)) Gauge();
     }
 
-    /// The numbers' colour: faint, a caution colour from 70 %, red from 90 %.
-    private static Brush GaugeTint(double percent) => percent >= 90 ? Theme.P.Danger : percent >= 70 ? CautionBrush() : Theme.P.TextDim;
-
-    private static Brush CautionBrush()
-    {
-        var b = new SolidColorBrush(Theme.P.Dark ? Color.FromRgb(0xE8, 0xB0, 0x4A) : Color.FromRgb(0xB0, 0x6A, 0x00));
-        b.Freeze();
-        return b;
-    }
-
     /// Rebuilds only when what it shows changed (it is called on every streamed word). On every omp chat — before omp has
     /// told its numbers in this run (a chat opened after a restart, a new one) the numbers read "—" until the next answer.
     private void Gauge()
@@ -42,12 +32,12 @@ internal sealed partial class ChatWindow
         gaugeBox.Children.Clear();
         if (!omp) return;
         var numbers = usage is { } u
-            ? Theme.T(u.Gauge, 12, GaugeTint(u.Percent), Theme.Medium, false)
-            : Theme.T("— / —", 12, Theme.P.TextFaint, Theme.Medium, false);
+            ? Theme.T(u.Gauge, TextSize.Aside, GaugeLimits.OfContext(u.Percent).Ink() ?? Theme.P.TextDim, Theme.Regular, false)
+            : Theme.T("— / —", TextSize.Aside, Theme.P.TextOnFrame, Theme.Regular, false);
         numbers.VerticalAlignment = VerticalAlignment.Center;
         numbers.ToolTip = usage is { } v
-            ? Tr($"모델이 기억하는 대화 {v.Percent:0.#}% · 대화가 길어지면 omp가 스스로 요약합니다", $"Context used: {v.Percent:0.#}% · omp automatically compacts the chat when it gets long")
-            : Tr("모델이 기억하는 대화의 양 — 다음 답이 끝나면 표시됩니다 · 대화가 길어지면 omp가 스스로 요약합니다", "Context usage — shown after the next reply finishes · omp automatically compacts long chats");
+            ? Tr($"모델이 기억하는 대화 {v.Percent:0.#}%. 대화가 길어지면 omp가 스스로 요약합니다", $"Context used {v.Percent:0.#}%. omp automatically compacts the chat when it gets long")
+            : Tr("모델이 기억하는 대화의 양은 다음 답이 끝나면 표시됩니다. 대화가 길어지면 omp가 스스로 요약합니다", "Context usage appears after the next reply finishes. omp automatically compacts long chats");
         gaugeBox.Children.Add(numbers);
         if (thread.Messages.Count == 0) return; // nothing to tidy in a new chat
         var tidy = TextButton(G.Refresh, tidying ? Tr("정리 중…", "Compacting…") : Tr("정리", "Compact"), () =>
@@ -56,8 +46,12 @@ internal sealed partial class ChatWindow
             if (!host.Chats.Compact(thread)) ShowToast(Tr("지금은 정리할 수 없습니다", "Cannot compact right now"));
         });
         tidy.Margin = new Thickness(8, 0, 0, 0);
-        tidy.ToolTip = Tr("대화 앞부분을 요약해 모델이 기억하는 분량을 줄입니다 — 화면의 대화 기록은 그대로입니다 (답하는 중에는 사용할 수 없습니다)", "Summarizes earlier messages to free up model context — on-screen chat history stays intact (unavailable while replying)");
-        if (busy || tidying) tidy.Opacity = 0.45;
+        tidy.ToolTip = Tr("대화 앞부분을 요약해 모델이 기억하는 분량을 줄입니다. 화면의 대화 기록은 그대로입니다 (답하는 중에는 사용할 수 없습니다)", "Summarizes earlier messages to free up model context. On-screen chat history stays intact (unavailable while replying)");
+        if (busy || tidying)
+        {
+            tidy.IsEnabled = false;
+            tidy.Opacity = 0.45;
+        }
         gaugeBox.Children.Add(tidy);
     }
 }

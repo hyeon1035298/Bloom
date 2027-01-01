@@ -24,6 +24,18 @@ internal static class ProblemReport
     /// A letter, digit or underscore: a name inside a longer word is not the name.
     private const string WordChar = @"[\p{L}\p{N}_]";
 
+    // A proxy address in a diagnostic can include a login. Strip it before the mail pass
+    // treats part of the address as an e-mail and loses the boundary of the login.
+    // Made only for a text that can hold one: this kind of expression leaves some 5 MB behind, and Mask also
+    // looks at the name of every account on the home as Bloom starts.
+    private static class UrlLogin
+    {
+        private static readonly Regex Found = new(@"\b([a-z][a-z0-9+.\-]*://|(?:https?|all)_proxy[ \t]*[:=][ \t]*)[^/?#\s""<>\\]*@",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
+
+        public static string Drop(string text) => Found.Replace(text, "$1");
+    }
+
     /// The report, masked. Its labels are English: the one reading it is the developer.
     public static string Build()
     {
@@ -61,6 +73,7 @@ internal static class ProblemReport
     /// placeholders. One pass over the text, so a placeholder is never matched again (a user named "user").
     internal static string Mask(string text, string profile, string user, string machine)
     {
+        if (text.Contains("://", StringComparison.Ordinal) || text.Contains("_proxy", StringComparison.OrdinalIgnoreCase)) text = UrlLogin.Drop(text);
         // the local part as mail allows it: the plain characters (an apostrophe or a slash too) or a quoted name
         var parts = new List<string> { @"(?<email>(?:""[^""\r\n]+""|[\w.!#$%&'*+/=?^`{|}~\-]+)@[\w\-]+(?:\.[\w\-]+)+)" };
         if (profile.Length > 0)
@@ -82,7 +95,7 @@ internal static class ProblemReport
     /// long for an address, and what is in the address is sent to GitHub as soon as the page opens.
     public static string IssueUrl()
     {
-        string title = Tr($"문제 보고 · Bloom {ReleaseNotes.Current}", $"Bug Report · Bloom {ReleaseNotes.Current}");
+        string title = Tr($"문제 보고, Bloom {ReleaseNotes.Current}", $"Bug report, Bloom {ReleaseNotes.Current}");
         string body = Tr("무슨 일이 있었는지 적고, 복사한 진단 정보를 아래에 붙여넣으세요 (Ctrl+V).", "Describe what happened and paste the copied diagnostic info below (Ctrl+V).") + "\n\n";
         return $"{Updates.Repo}/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}";
     }

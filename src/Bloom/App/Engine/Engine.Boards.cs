@@ -33,8 +33,8 @@ internal sealed partial class Engine
             Id = "board:join",
             Kind = ItemKind.Command,
             Title = Tr("공유 보드 참가", "Join shared board"),
-            Subtitle = Tr($"{Browser.Web.HostOf(link.Origin) ?? link.Origin} · 브라우저의 보드 뷰어에서 열림", $"{Browser.Web.HostOf(link.Origin) ?? link.Origin} · Opens in the browser's board viewer"), // never the key or the token
-            Icon = IconSpec.Of(G.Board, true),
+            Subtitle = Tr($"{Browser.Web.HostOf(link.Origin) ?? link.Origin}, 브라우저의 보드 뷰어에서 열립니다", $"{Browser.Web.HostOf(link.Origin) ?? link.Origin}, opens in the browser's board viewer"), // never the key or the token
+            Icon = IconSpec.Of(G.Board),
             PrimaryLabel = Tr("참가", "Join"),
             Run = () => host.OpenBoardShareUrl(line),
         });
@@ -59,14 +59,20 @@ internal sealed partial class Engine
         return s;
     }
 
-    /// The home's 보드 block: the latest boards as rows (as many as set), 새 보드 last, so a block switched on never goes.
+    /// The latest boards, or a way to start the first one.
     private Section BoardsBlock(HomeWidget w)
     {
         var all = host.Boards.List();
-        int rows = Home.Count(w);
-        var s = new Section(Home.Name(w.Key), all.Count > rows ? Tr($"{all.Count}개", $"{all.Count}") : null);
-        foreach (var b in all.Take(rows)) s.Items.Add(BoardRow(b));
-        s.Items.Add(NewBoardItem(""));
+        var s = new Section(Home.Name(w.Key));
+        foreach (var b in all.Take(Ui.DayList.Limit))
+        {
+            var row = BoardRow(b);
+            row.Tip = row.Subtitle;
+            row.Subtitle = null;
+            row.Accessory = Ago(DateTimeOffset.FromUnixTimeMilliseconds(b.UpdatedAt).LocalDateTime);
+            s.Items.Add(row);
+        }
+        if (s.Items.Count == 0) s.Items.Add(NewBoardItem(""));
         return s;
     }
 
@@ -80,8 +86,8 @@ internal sealed partial class Engine
             Id = "board:" + id,
             Kind = ItemKind.Command,
             Title = b.Title.Length > 0 ? b.Title : Tr("제목 없는 보드", "Untitled board"),
-            Subtitle = Tr($"카드 {b.ItemCount}개 · {when}", $"{b.ItemCount} cards · {when}"),
-            Icon = IconSpec.Of(G.Board, true),
+            Subtitle = Tr($"카드 {b.ItemCount}개, {when}", $"{b.ItemCount} cards, {when}"),
+            Icon = IconSpec.Of(G.Board),
             PrimaryLabel = Tr("열기", "Open"),
             Run = () => host.OpenBoard(id),
         };
@@ -94,7 +100,7 @@ internal sealed partial class Engine
         Kind = ItemKind.Command,
         Title = title.Length > 0 ? Tr($"새 보드 ‘{title}’ 만들기", $"Create new board: {title}") : Tr("새 보드 만들기", "Create new board"),
         Subtitle = Tr("Enter로 만들고 보드 창에서 열기", "Press Enter to create and open in a board window"),
-        Icon = IconSpec.Of(G.Add, true),
+        Icon = IconSpec.Of(G.Add),
         PrimaryLabel = Tr("만들기", "Create"),
         Run = () => host.CreateAndOpenBoard(title.Length > 0 ? title : null),
     };

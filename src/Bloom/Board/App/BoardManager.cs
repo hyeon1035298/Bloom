@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -108,12 +107,18 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         lock (gate) return open.ContainsKey(boardId);
     }
 
+    /// The board is on its way down (CloseAsync waits for its share to stop): nothing can be asked of it any more.
+    public bool IsClosing(string boardId)
+    {
+        lock (gate) return closing.Contains(boardId);
+    }
+
     /// A new, empty board, open.
     public BoardSession Create(string title, string? folder = null)
     {
-        ThrowIfDisposed();
         lock (gate)
         {
+            ThrowIfDisposed();
             var session = Store.CreateBoard(title, ActorId, folder);
             open[session.Id] = new OpenBoard(session);
             return session;
@@ -162,7 +167,7 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(ops);
         var entry = Entry(boardId);
         List<BoardOp> applied;
-        lock (entry.Gate) applied = entry.Session.AppendLocal(ops);
+        lock (entry.Gate) applied = entry.Protect(entry.Session.AppendLocal(ops));
         Publish(boardId, BoardChangeSource.Local, applied, null);
         return applied;
     }
@@ -172,7 +177,7 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
     {
         var entry = Entry(boardId);
         List<BoardOp> applied;
-        lock (entry.Gate) applied = entry.Session.Undo();
+        lock (entry.Gate) applied = entry.Protect(entry.Session.Undo());
         Publish(boardId, BoardChangeSource.Undo, applied, null);
         return applied;
     }
@@ -182,7 +187,7 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
     {
         var entry = Entry(boardId);
         List<BoardOp> applied;
-        lock (entry.Gate) applied = entry.Session.Redo();
+        lock (entry.Gate) applied = entry.Protect(entry.Session.Redo());
         Publish(boardId, BoardChangeSource.Redo, applied, null);
         return applied;
     }
@@ -195,7 +200,7 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(ops);
         var entry = OpenEntry(boardId);
         List<BoardOp> applied;
-        lock (entry.Gate) applied = entry.Session.AppendOps(ops);
+        lock (entry.Gate) applied = entry.Protect(entry.Session.AppendOps(ops));
         Publish(boardId, BoardChangeSource.Remote, applied, origin);
         return applied;
     }
@@ -225,31 +230,12 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         return applied;
     }
 
-    /// Deletes a listed board: its share and AI stop, it leaves the index, and a board kept in boards\<id> moves to
-    /// boards\.trash (a folder the user picked is only unlisted). False when there is no such board.
-    public async Task<bool> DeleteBoardAsync(string boardId)
-    {
-        ThrowIfDisposed();
-        if (!BoardStore.IsValidId(boardId) || Store.Find(boardId) is not { } listed) return false;
-        string dir = Store.BoardDir(boardId);
-        await CloseAsync(boardId).ConfigureAwait(false);
-        Store.Unlist(boardId);
-        if (listed.LinkedPath is null && Directory.Exists(dir))
-        {
-            string trash = Path.Combine(Store.RootDir, TrashFolder);
-            Directory.CreateDirectory(trash);
-            string stamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
-            Directory.Move(dir, Path.Combine(trash, boardId + "-" + stamp));
-        }
-        return true;
-    }
-
     /// The board MCP starts listening on McpPipeName (a second call does nothing).
     public void StartMcp()
     {
-        ThrowIfDisposed();
         lock (gate)
         {
+            ThrowIfDisposed();
             if (mcpHost is not null) return;
             mcpHost = new BoardMcpHost(new BoardMcpHandler(McpPolicy), McpPipeName);
             mcpHost.Start();
@@ -277,13 +263,14 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
 
     /// Ops made inside the board's lock from its current state and applied as one MCP batch (the agent's call): on the
     /// Ctrl+Z stack under `batchId` and kept for UndoAiBatch. `build` throws BoardMcpException before anything changes.
-    internal IReadOnlyList<BoardOp> ApplyAiBatch(string boardId, string batchId, Func<BoardSession, IReadOnlyList<BoardOp>> build)
+    internal IReadOnlyList<BoardOp> ApplyAiBatch(string boardId, string batchId, Func<BoardSession, IReadOnlyList<BoardOp>> build, BoardSession? expected = null)
     {
-        var entry = Entry(boardId);
+        var entry = expected is null ? Entry(boardId) : CurrentEntry(expected);
         List<BoardOp> applied;
         lock (entry.Gate)
         {
             var session = entry.Session;
+            if (session.IsClosed) throw new BoardMcpException("The board was closed.");
             var ops = build(session);
             if (ops.Count == 0) return [];
             // the state before the batch: the inverse of the last op goes first. The writers all hold entry.Gate, so the
@@ -340,13 +327,15 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
     /// opened again meanwhile) and KeyNotFoundException for one the store doesn't list.
     private OpenBoard Entry(string boardId)
     {
-        ThrowIfDisposed();
         lock (gate)
         {
+            ThrowIfDisposed();
             if (closing.Contains(boardId)) throw new ObjectDisposedException(nameof(BoardManager), "The board is closing.");
             if (open.TryGetValue(boardId, out var entry)) return entry;
             if (!BoardStore.IsValidId(boardId) || Store.Find(boardId) is null) throw new KeyNotFoundException("No board with this id is listed.");
-            entry = new OpenBoard(Store.OpenBoard(boardId, ActorId));
+            var session = Store.OpenBoard(boardId, ActorId);
+            Ai.SettleCards(session); // under this lock: a turn that ends now either is seen here or finds the board open
+            entry = new OpenBoard(session);
             open[boardId] = entry;
             return entry;
         }
@@ -363,6 +352,12 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         ThrowIfDisposed();
         return TryEntry(boardId) ?? throw new KeyNotFoundException("The board is not open.");
     }
+
+    /// An MCP download belongs to one opening of a board, not the next one with the same id.
+    private OpenBoard CurrentEntry(BoardSession source) =>
+        TryEntry(source.Id) is { } entry && entry.Session == source ? entry : throw new BoardMcpException("The board was closed.");
+
+    internal void CheckCurrent(BoardSession source) => CurrentEntry(source);
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
 
@@ -438,6 +433,16 @@ internal sealed partial class BoardManager : IDisposable, IAsyncDisposable
         public object Gate { get; } = new();
 
         public Dictionary<string, List<BoardOp>> AiBatches { get; } = new(StringComparer.Ordinal);
+
+        /// A notice bypasses the ordinary stack. Retire the whole shortcut if it could take a later
+        /// user or guest edit with it; unrelated batches and normal step-by-step undo stay available.
+        public List<BoardOp> Protect(List<BoardOp> edits)
+        {
+            if (edits.Count == 0 || AiBatches.Count == 0) return edits;
+            foreach (var (id, inverse) in AiBatches)
+                if (inverse.Exists(back => edits.Exists(edit => BoardUndoStack.Conflicts(back, edit)))) AiBatches.Remove(id);
+            return edits;
+        }
 
         /// A later call of the same batch is taken back before the earlier ones.
         public void Remember(string batchId, List<BoardOp> inverse)

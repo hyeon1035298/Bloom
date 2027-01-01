@@ -21,7 +21,7 @@ internal static class DataWipe
         string full = Trim(Path.GetFullPath(path));
         foreach (string root in new[] { Paths.Data, Paths.Local })
         {
-            if (root.Length == 0 || !Paths.Deletable(root)) continue;
+            if (root.Length == 0 || !Paths.Deletable(root) || IsLink(root)) continue;
             string top = Trim(Path.GetFullPath(root));
             if (!full.StartsWith(top + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
             for (string? up = Path.GetDirectoryName(full); up is not null && up.Length > top.Length; up = Path.GetDirectoryName(up))
@@ -87,14 +87,14 @@ internal static class DataWipe
 
     /// The reset and the uninstall: a whole data folder (Paths.Deletable only, asked once before anything goes), links
     /// inside it unlinked, tried again while a file still closes → whether it is gone.
-    public static bool DeleteRoot(string dir, int attempts = 10) => Paths.Deletable(dir) && Retried(new DirectoryInfo(dir), attempts);
+    public static bool DeleteRoot(string dir, int attempts = 10) => Paths.Deletable(dir) && !IsLink(dir) && Retried(new DirectoryInfo(dir), attempts);
 
     /// The folder `name` right inside the data folder `root` (Paths.Deletable's rule) goes as DeleteRoot's do; a link
     /// there is unlinked. For a step that runs before Paths knows its folders (the setup's uninstall hook) → whether it
     /// is gone (also when it was never there).
     public static bool DeleteIn(string root, string name, int attempts = 10)
     {
-        if (!Paths.Deletable(root) || name.Length == 0 || name != Path.GetFileName(name) || IsLink(root)) return false;
+        if (!Paths.Deletable(root) || name.TrimEnd(' ', '.').Length == 0 || name != Path.GetFileName(name) || IsLink(root)) return false;
         var info = new DirectoryInfo(Path.Combine(root, name));
         return IsLink(info) ? Unlink(info.FullName) == 0 : Retried(info, attempts);
     }
@@ -103,6 +103,7 @@ internal static class DataWipe
     {
         for (int i = 0; i < attempts && info.Exists; i++)
         {
+            if (IsLink(info)) return false;
             if (DeleteTree(info) == 0) return true;
             System.Threading.Thread.Sleep(300);
             info.Refresh();
@@ -226,22 +227,26 @@ internal static class DataParts
             else yield return Path.Combine(home, "projects");
     }
 
-    /// Copies of settings files made before an import (backups\) and files a failed read set aside (*.broken).
+    /// Copies of settings files made before an import (in backups\, beside AutoBackup's folder, which is not one of them)
+    /// and files a failed read set aside (*.broken).
     public static IEnumerable<string> Backups()
     {
-        yield return Paths.In("backups");
+        foreach (string copy in Found(Paths.In("backups"), Directory.GetFileSystemEntries))
+            if (!string.Equals(copy, AutoBackup.Folder, StringComparison.OrdinalIgnoreCase)) yield return copy;
         foreach (string dir in new[] { Paths.Data, Paths.Local, Paths.In("chats") })
+            foreach (string broken in Found(dir, d => Directory.GetFiles(d, "*.broken"))) yield return broken;
+    }
+
+    /// What `find` finds in `dir`; nothing when it is missing or can't be read.
+    private static string[] Found(string dir, Func<string, string[]> find)
+    {
+        try
         {
-            string[] broken;
-            try
-            {
-                broken = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.broken") : Array.Empty<string>();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-            foreach (string f in broken) yield return f;
+            return Directory.Exists(dir) ? find(dir) : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
         }
     }
 
@@ -257,17 +262,7 @@ internal static class DataParts
         yield return L("update-tried.txt");
         yield return L("tutorial");
         yield return L(@"export\ai-usage.json");
-        string ai = L("ai");
-        string[] top;
-        try
-        {
-            top = Directory.Exists(ai) ? Directory.GetFiles(ai) : Array.Empty<string>();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            yield break;
-        }
-        foreach (string f in top)
+        foreach (string f in Found(L("ai"), Directory.GetFiles))
             if (!string.Equals(Path.GetFileName(f), ".keep", StringComparison.Ordinal)) yield return f;
     }
 }

@@ -7,7 +7,8 @@ namespace Bloom.Ai;
 /// (Title: the session's name, else what was asked), what was asked last (Prompt), since when. Headless: run by a
 /// program (`claude -p`, `codex exec`) rather than typed in a session — often a few seconds' check by some tool.
 /// Pid: the CLI's process, when known — a click on its notice goes to the window it runs in (SessionWindow).
-internal sealed record AgentTask(string Key, string Tool, string Title, string? Prompt, bool Waiting, DateTime Since, bool Headless = false, int? Pid = null);
+/// Wants: what a waiting turn asks a yes for, when its record tells (WaitWords).
+internal sealed record AgentTask(string Key, string Tool, string Title, string? Prompt, bool Waiting, DateTime Since, bool Headless = false, int? Pid = null, string? Wants = null);
 
 /// What ClaudeWatch and CodexWatch share.
 internal static partial class AgentText

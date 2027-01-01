@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Bloom.Core;
 using Bloom.Search;
 
@@ -21,26 +22,27 @@ internal sealed partial class Engine
             Kind = ItemKind.Group,
             Title = g.Title,
             Subtitle = kids.Count == 0 ? Tr("비어 있음", "Empty") : string.Join(", ", kids.Take(3).Select(k => k.Title)) + (kids.Count > 3 ? Tr($" 외 {kids.Count - 3}개", $" and {kids.Count - 3} more") : ""),
-            Accessory = Tr($"폴더 · {kids.Count}개", $"Folder · {kids.Count} items"),
+            Accessory = Tr($"폴더, {kids.Count}개", $"Folder, {kids.Count} items"),
             Icon = own ?? IconSpec.Of(G.Folder),
             Data = own is null ? kids : null, // FavStrip draws the small icons only when the folder has no icon of its own
             PrimaryLabel = Tr("폴더 열기", "Open Folder"),
             StayOpen = true,
             Run = () => host.Window.OpenGroup(g.Id),
         };
-        item.MoreActions = () => GroupActions(g, kids);
+        item.MoreActions = () => GroupActions(g);
         return item;
     }
 
-    private List<ActionItem> GroupActions(Favorites.Entry g, List<ResultItem> kids)
+    private List<ActionItem> GroupActions(Favorites.Entry g)
     {
         var list = new List<ActionItem>();
-        list.Add(new ActionItem { Title = Tr("폴더 이름 바꾸기", "Rename folder"), Glyph = G.Settings, StayOpen = true, Run = () => host.Window.StartForm(GroupForm(g, null)) });
-        list.Add(new ActionItem { Title = Tr("아이콘 바꾸기…", "Change icon…"), Glyph = G.Palette, StayOpen = true, Run = () => host.Window.PickGroupIcon(g.Id) });
+        list.Add(new ActionItem { Title = Tr("폴더 이름 바꾸기", "Rename folder"), Glyph = RenameGlyph, Group = ActionGroup.Item, StayOpen = true, Run = () => host.Window.StartForm(GroupForm(g, null)) });
+        list.Add(new ActionItem { Title = Tr("아이콘 바꾸기…", "Change icon…"), Glyph = G.Palette, Group = ActionGroup.Item, StayOpen = true, Run = () => host.Window.PickGroupIcon(g.Id) });
         list.Add(new ActionItem
         {
             Title = Tr("폴더 풀기 (안의 항목은 즐겨찾기 줄로)", "Ungroup folder (move items to favorites bar)"),
             Glyph = G.Folder,
+            Group = ActionGroup.Item,
             StayOpen = true,
             Run = () =>
             {
@@ -50,23 +52,23 @@ internal sealed partial class Engine
         });
         list.Add(new ActionItem
         {
-            Title = Tr("폴더 지우기 (안의 항목도 즐겨찾기에서 제외됩니다)", "Delete folder (also removes items from favorites)"),
+            Title = Tr("폴더 삭제 (안의 항목도 즐겨찾기에서 제외됩니다)", "Delete folder (also removes items from favorites)"),
             Glyph = G.Delete,
             Danger = true,
             StayOpen = true,
-            Run = () => host.Window.Confirm(Tr($"‘{g.Title}’ 폴더와 항목 {kids.Count}개를 즐겨찾기에서 제거합니다. 앱은 유지됩니다.", $"Remove folder '{g.Title}' and {kids.Count} items from favorites. The apps themselves will not be uninstalled."), new ActionItem
-            {
-                Title = Tr("지우기", "Clear"),
-                Keys = "Enter",
-                Glyph = G.Delete,
-                Danger = true,
-                StayOpen = true,
-                Run = () =>
+            Run = () => host.Window.Confirm(Tr($"‘{g.Title}’ 폴더를 즐겨찾기에서 삭제합니다", $"Delete folder ‘{g.Title}’ from favorites?"),
+                Tr($"안에 있는 항목 {g.Items?.Count ?? 0}개도 즐겨찾기에서 빠지고 앱은 그대로 남습니다.", $"Its {g.Items?.Count ?? 0} items leave favorites too, the apps stay installed."), new ActionItem
                 {
-                    Favorites.DeleteGroup(g.Id, false);
-                    host.Window.Go(Mode.Root);
-                },
-            }),
+                    Title = Tr("삭제", "Delete"),
+                    Glyph = G.Delete,
+                    Danger = true,
+                    StayOpen = true,
+                    Run = () =>
+                    {
+                        Favorites.DeleteGroup(g.Id, false);
+                        host.Window.Go(Mode.Root);
+                    },
+                }),
         });
         return list;
     }
@@ -79,15 +81,26 @@ internal sealed partial class Engine
         ('\uE774', Tr("웹", "Web")), ('\uE8BD', Tr("대화", "Chat")), ('\uE734', Tr("별", "Star")), ('\uEB51', Tr("하트", "Heart")),
     };
 
-    /// A folder's own icon: "glyph:E714" → that glyph on a rose tile; a picture → its thumbnail; a program
-    /// or .ico → its icon; null / missing file → null (the small icons of what is inside).
-    public static IconSpec? GroupIcon(string? icon)
+    // The entry owns its path string. Replacing it drops the probe with it, even while an old drive wakes.
+    private readonly ConditionalWeakTable<string, BackgroundSnapshot<string?>> groupIcons = new();
+
+    /// A folder's own icon: "glyph:E714" → that glyph; a picture → its thumbnail; a program or .ico → its icon.
+    /// Until the file is found the folder shows its usual fallback, as it does for a missing file.
+    private IconSpec? GroupIcon(string? icon)
     {
         if (string.IsNullOrEmpty(icon)) return null;
         if (icon.StartsWith("glyph:", StringComparison.Ordinal) && int.TryParse(icon[6..], System.Globalization.NumberStyles.HexNumber, null, out int code))
-            return IconSpec.Of((char)code, true);
-        if (!System.IO.File.Exists(icon)) return null;
+            return IconSpec.Of((char)code);
+        if (groupIcons.GetValue(icon, Probe).Read() is null) return null;
         return Search.Detail.IsPicture(icon) ? IconSpec.Thumb(icon) : IconSpec.Shell(icon);
+
+        BackgroundSnapshot<string?> Probe(string path)
+        {
+            // Returning the same reference on later checks avoids another redraw for an unchanged file.
+            var probe = new BackgroundSnapshot<string?>(null, () => System.IO.File.Exists(path) ? path : null, 5000, "favorite icon");
+            probe.Updated += () => host.Window?.Dispatcher.BeginInvoke(host.Window.DataChanged);
+            return probe;
+        }
     }
 
     /// The folder's list: its items with their own actions plus the folder's.
@@ -97,7 +110,7 @@ internal sealed partial class Engine
         if (Favorites.Group(groupId) is not { } g)
         {
             var gone = new Section(null);
-            gone.Items.Add(new ResultItem { Id = "group:gone", Kind = ItemKind.Info, Title = Tr("폴더 없음", "No folders"), Icon = IconSpec.Of(G.Info) });
+            gone.Empty = new(G.Folder, Tr("폴더 없음", "No folders"));
             sections.Add(gone);
             return sections;
         }
@@ -115,23 +128,17 @@ internal sealed partial class Engine
                 list.Add(new ActionItem { Title = Tr("위로", "Move Up"), Keys = "Ctrl+Shift+Up", Glyph = G.Up, StayOpen = true, Run = () => { Favorites.MoveInGroup(groupId, id, -1); host.Window.Refresh(true); } });
                 list.Add(new ActionItem { Title = Tr("아래로", "Move Down"), Keys = "Ctrl+Shift+Down", Glyph = G.Down, StayOpen = true, Run = () => { Favorites.MoveInGroup(groupId, id, 1); host.Window.Refresh(true); } });
                 list.Add(new ActionItem { Title = Tr("즐겨찾기 줄로 꺼내기", "Move out to favorites bar"), Glyph = G.Up, StayOpen = true, Run = () => { Favorites.TakeOut(groupId, id); host.Window.Refresh(false); } });
-                list.Add(new ActionItem { Title = Tr("이 폴더에서 빼기", "Remove from this folder"), Keys = "Ctrl+Delete", Glyph = G.Delete, Danger = true, StayOpen = true, Run = () => { Favorites.Remove(id); host.Window.Refresh(false); } });
+                list.Add(new ActionItem { Title = Tr("이 폴더에서 빼기", "Remove from this folder"), Keys = "Ctrl+Delete", Glyph = G.Delete, Group = ActionGroup.Away, StayOpen = true, Run = () => { var back = Favorites.Remove(id); host.Window.Refresh(false); host.Window.ShowUndo(Tr("즐겨찾기에서 제거 완료", "Removed from Favorites"), back); } });
                 return list;
             };
             kids.Add(item);
         }
-        var s = new Section(g.Title, Tr($"{(g.Items?.Count ?? 0)}개 · 검색 결과에서 Ctrl+K → 폴더에 넣기", $"{(g.Items?.Count ?? 0)} items · Press Ctrl+K on a search result → Add to folder"));
+        var s = new Section(g.Title, Tr($"{(g.Items?.Count ?? 0)}개", $"{(g.Items?.Count ?? 0)}"));
         foreach (var k in kids) s.Items.Add(k);
         if (kids.Count == 0)
-            s.Items.Add(new ResultItem
-            {
-                Id = "group:empty",
-                Kind = ItemKind.Info,
-                Title = q.IsEmpty ? Tr("비어 있음", "Empty") : Tr("검색 결과 없음", "No results found"),
-                Subtitle = Tr("앱을 검색하고 Ctrl+K → ‘즐겨찾기 폴더에 넣기’를 선택하세요", "Search for an app, press Ctrl+K, and select 'Add to favorites folder'"),
-                Icon = IconSpec.Of(G.Info),
-                MoreActions = () => GroupActions(g, kids),
-            });
+            s.Empty = new(G.Folder, q.IsEmpty ? Tr("비어 있음", "Empty") : Tr("검색 결과 없음", "No results found"),
+                Tr("앱을 검색하고 Ctrl+K → ‘즐겨찾기 폴더에 넣기’를 선택하세요.", "Search for an app, press Ctrl+K, and select 'Add to favorites folder'."),
+                Steps: [new() { Title = Tr("더보기", "More"), Keys = "Ctrl+K", StayOpen = true, Run = () => host.Window.Choose(g.Title, GroupActions(g)) }]);
         sections.Add(s);
         return sections;
     }
@@ -143,7 +150,7 @@ internal sealed partial class Engine
         f.Fields.Add(new FormField
         {
             Label = Tr("이름", "Name"),
-            Hint = Tr("폴더 이름 — 예) 영상 편집, 디자인", "Folder name — e.g. Video Editing, Design"),
+            Hint = Tr("예) 영상 편집", "e.g. Video Editing"),
             Value = existing?.Title ?? "",
             Check = v => v.Trim().Length > 0 ? (v.Trim(), null) : (null, Tr("이름을 입력하세요", "Enter a name")),
         });

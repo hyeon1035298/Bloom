@@ -41,6 +41,13 @@ internal enum BoardChatTab
     Team,
 }
 
+/// What the window's left side lists: every board, or what is on the open one.
+internal enum BoardSideTab
+{
+    Boards,
+    Outline,
+}
+
 /// A remote peer's live cursor in board world coordinates.
 internal sealed record BoardRemoteCursor(string PeerId, string Nick, string ColorHex, double WorldX, double WorldY, long UpdatedMs);
 
@@ -58,9 +65,13 @@ internal sealed record BoardChatDragPayload(
     bool FromAi,
     string? SourceUrl = null,
     string? MentionItemId = null,
-    string? SurfaceId = null)
+    string? SurfaceId = null,
+    string? SourceBoardId = null)
 {
     public const string DragFormat = "Bloom.Board.ChatMessage";
+
+    // A surface id is local to one chat. A text bubble carries its own contents.
+    public bool CanDropOn(string boardId) => SurfaceId is null || SourceBoardId == boardId;
 }
 
 /// Pan/zoom math between screen (DIPs inside the surface) and board world coordinates.
@@ -75,7 +86,12 @@ internal sealed class BoardViewport
 
     public double Zoom { get; private set; } = 1.0;
 
-    public void SetZoom(double zoom) => Zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
+    /// How far this view zooms out and in: a board's limits unless what it shows needs others.
+    public double Least { get; set; } = MinZoom;
+
+    public double Most { get; set; } = MaxZoom;
+
+    public void SetZoom(double zoom) => Zoom = Math.Clamp(zoom, Least, Most);
 
     public Point ScreenToWorld(Point screen) => new((screen.X - PanX) / Zoom, (screen.Y - PanY) / Zoom);
 
@@ -95,7 +111,7 @@ internal sealed class BoardViewport
 
     public void ZoomAt(Point screenAnchor, double newZoom)
     {
-        double clamped = Math.Clamp(newZoom, MinZoom, MaxZoom);
+        double clamped = Math.Clamp(newZoom, Least, Most);
         if (Math.Abs(clamped - Zoom) < 0.0001) return;
         Point worldBefore = ScreenToWorld(screenAnchor);
         Zoom = clamped;
@@ -103,38 +119,37 @@ internal sealed class BoardViewport
         PanY = screenAnchor.Y - (worldBefore.Y * Zoom);
     }
 
-    public void FitRect(Rect worldBounds, Size viewSize, double padding = 56)
+    /// `worldBounds` whole and in the middle of `area`, the part of the view (screen) that nothing floats over; an empty
+    /// board's origin there at 100%.
+    public void FitRect(Rect worldBounds, Rect area)
     {
-        if (viewSize.Width <= padding * 2 || viewSize.Height <= padding * 2) return;
+        if (area.IsEmpty || area.Width < 1 || area.Height < 1) return;
+        var middle = new Point(area.X + (area.Width * 0.5), area.Y + (area.Height * 0.5));
         if (worldBounds.IsEmpty || worldBounds.Width <= 1 || worldBounds.Height <= 1)
         {
             Zoom = 1.0;
-            PanX = viewSize.Width * 0.5;
-            PanY = viewSize.Height * 0.5;
+            PanX = middle.X;
+            PanY = middle.Y;
             return;
         }
-        double sx = (viewSize.Width - (padding * 2)) / worldBounds.Width;
-        double sy = (viewSize.Height - (padding * 2)) / worldBounds.Height;
-        Zoom = Math.Clamp(Math.Min(sx, sy), MinZoom, 2.0);
-        PanX = (viewSize.Width * 0.5) - ((worldBounds.X + (worldBounds.Width * 0.5)) * Zoom);
-        PanY = (viewSize.Height * 0.5) - ((worldBounds.Y + (worldBounds.Height * 0.5)) * Zoom);
+        Zoom = Math.Clamp(Math.Min(area.Width / worldBounds.Width, area.Height / worldBounds.Height), MinZoom, 2.0);
+        PanX = middle.X - ((worldBounds.X + (worldBounds.Width * 0.5)) * Zoom);
+        PanY = middle.Y - ((worldBounds.Y + (worldBounds.Height * 0.5)) * Zoom);
     }
 }
 
-/// Colour tokens derived from Theme.P for pure WPF DrawingVisual board rendering (never pure #FFFFFF or #000000).
+/// Freeze the theme into colours for the board and its background thumbnail painters.
 internal sealed record BoardCanvasColors(
     bool Dark,
     Color Ground,
     Color DotGrid,
     Color CardBg,
     Color CardBorder,
-    Color CardHeaderBg,
     Color Text,
     Color TextDim,
     Color TextFaint,
     Color Accent,
     Color AccentSoft,
-    Color AccentChipText,
     Color PeerBadgeBg,
     Color PeerBadgeText,
     Color SelectionFill,
@@ -148,58 +163,43 @@ internal sealed record BoardCanvasColors(
 {
     public static BoardCanvasColors FromTheme()
     {
-        bool dark = Theme.P.Dark;
-        Color acc = Theme.P.Accent.Color;
-        if (dark)
+        var ink = Theme.P;
+        Color acc = ink.ContrastTheme ? ink.Main.Color : ink.Accent.Color;
+        Color ground = ink.ContrastTheme ? ink.Solid.Color : Layered.Over(ink.Solid.Color, ink.Workspace.Color);
+        Color paper = ink.ContrastTheme ? ground : Layered.Over(ground, ink.Paper.Color);
+        // The board and its thumbnails are opaque canvases. A transparent page fill
+        // would put the card on the exact same surface as its dot grid.
+        if (!ink.ContrastTheme && UiStyle.Liquid)
         {
-            return new BoardCanvasColors(
-                Dark: true,
-                Ground: UiStyle.Dew ? Color.FromRgb(0x16, 0x16, 0x1A) : Color.FromRgb(0x18, 0x18, 0x1B),
-                DotGrid: Color.FromArgb(0x2A, 0xA8, 0xA8, 0xB8),
-                CardBg: Color.FromRgb(0x21, 0x21, 0x26),
-                CardBorder: Color.FromArgb(0x2A, 0xEC, 0xED, 0xEE),
-                CardHeaderBg: Color.FromRgb(0x27, 0x27, 0x2D),
-                Text: Color.FromRgb(0xEC, 0xED, 0xEE),
-                TextDim: Color.FromRgb(0xCD, 0xCD, 0xD5),
-                TextFaint: Color.FromRgb(0xA6, 0xA6, 0xB2),
-                Accent: acc,
-                AccentSoft: Color.FromArgb(0x28, acc.R, acc.G, acc.B),
-                AccentChipText: Color.FromRgb(0xFF, 0x99, 0xB5),
-                PeerBadgeBg: Color.FromRgb(0x1F, 0x6F, 0xB0),
-                PeerBadgeText: Color.FromRgb(0xFA, 0xFA, 0xFA),
-                SelectionFill: Color.FromArgb(0x24, acc.R, acc.G, acc.B),
-                SelectionStroke: acc,
-                FrameBg: Color.FromArgb(0x14, 0xD4, 0xD4, 0xDC),
-                FrameBorder: Color.FromArgb(0x38, 0xD4, 0xD4, 0xDC),
-                LinkStroke: Color.FromArgb(0x88, 0xB4, 0xB4, 0xC4),
-                Ok: Color.FromRgb(0x17, 0xC9, 0x64),
-                Warn: Color.FromRgb(0xE8, 0xA8, 0x38),
-                Danger: Color.FromRgb(0xF4, 0x6B, 0x70));
+            if (ink.Dark) paper = BoardPaintKit.Mix(ground, ink.Text.Color, .095);
+            else
+            {
+                paper = Colors.White;
+                ground = BoardPaintKit.Mix(paper, ink.Text.Color, .075);
+            }
         }
-
+        Color text = ink.Text.Color;
         return new BoardCanvasColors(
-            Dark: false,
-            Ground: UiStyle.Dew ? Color.FromRgb(0xF6, 0xF6, 0xF8) : Color.FromRgb(0xF3, 0xF3, 0xF6),
-            DotGrid: Color.FromArgb(0x36, 0x68, 0x68, 0x78),
-            CardBg: Color.FromRgb(0xFA, 0xFA, 0xFB),
-            CardBorder: Color.FromArgb(0x26, 0x18, 0x18, 0x1B),
-            CardHeaderBg: Color.FromRgb(0xF0, 0xF0, 0xF4),
-            Text: Color.FromRgb(0x1B, 0x1B, 0x1F),
-            TextDim: Color.FromRgb(0x46, 0x46, 0x52),
-            TextFaint: Color.FromRgb(0x64, 0x64, 0x72),
+            Dark: ink.Dark,
+            Ground: ground,
+            DotGrid: BoardPaintKit.Alpha(text, ink.ContrastTheme ? (byte)0x60 : (byte)0x1C),
+            CardBg: paper,
+            CardBorder: ink.ContrastTheme ? text : ink.CardLine.Color,
+            Text: text,
+            TextDim: ink.TextDim.Color,
+            TextFaint: ink.TextFaint.Color,
             Accent: acc,
-            AccentSoft: Color.FromArgb(0x1F, acc.R, acc.G, acc.B),
-            AccentChipText: Color.FromRgb(0xA8, 0x24, 0x51),
-            PeerBadgeBg: Color.FromRgb(0x1F, 0x6F, 0xB0),
-            PeerBadgeText: Color.FromRgb(0xFA, 0xFA, 0xFA),
-            SelectionFill: Color.FromArgb(0x1C, acc.R, acc.G, acc.B),
+            AccentSoft: ink.AccentSoft.Color,
+            PeerBadgeBg: ink.Main.Color,
+            PeerBadgeText: ink.MainInk.Color,
+            SelectionFill: BoardPaintKit.Alpha(acc, 0x20),
             SelectionStroke: acc,
-            FrameBg: Color.FromArgb(0x12, 0x48, 0x48, 0x58),
-            FrameBorder: Color.FromArgb(0x34, 0x48, 0x48, 0x58),
-            LinkStroke: Color.FromArgb(0x90, 0x58, 0x58, 0x68),
-            Ok: Color.FromRgb(0x0E, 0x79, 0x3C),
-            Warn: Color.FromRgb(0x9A, 0x57, 0x08),
-            Danger: Color.FromRgb(0xC6, 0x28, 0x28));
+            FrameBg: BoardPaintKit.Alpha(text, 0x09),
+            FrameBorder: ink.Edge.Color,
+            LinkStroke: ink.ContrastTheme ? text : BoardPaintKit.Mix(ground, acc, 0.56),
+            Ok: ink.Ok.Color,
+            Warn: ink.Warn.Color,
+            Danger: ink.Danger.Color);
     }
 }
 
@@ -212,8 +212,6 @@ internal interface IBoardImageProvider
 /// Renders one BoardItem card onto a WPF DrawingContext (implemented by W2-B2).
 internal interface IBoardCardPainter
 {
-    double HeaderHeight { get; }
-
     void DrawCard(
         DrawingContext dc,
         BoardItem item,
@@ -324,6 +322,10 @@ internal sealed class BoardUiState
 
     public BoardSession Session { get; }
 
+    /// The manager closed the board or is closing it (the board deleted): it takes no more edits and shows as it last
+    /// stood. Asking the manager for it would throw, or open the board again.
+    private bool Gone => Session.IsClosed || Manager.IsClosing(BoardId);
+
     public BoardDoc Doc { get; private set; }
 
     public BoardViewport Viewport { get; } = new();
@@ -338,24 +340,72 @@ internal sealed class BoardUiState
 
     public BoardTool Tool { get; private set; } = BoardTool.Select;
 
-    public string ActiveStrokeColorHex { get; set; } = "#E5484D";
+    private string penHex = BoardInks.Pen, highlighterHex = BoardInks.Highlighter, shapeHex = BoardInks.Shape;
+    private double strokeWidth = BoardInks.Widths[1];
+    private string stampKind = "approve";
+    private StickyColor stickyColor = StickyColor.Amber;
 
-    public double ActiveStrokeWidth { get; set; } = 3.0;
+    /// The colour the tool in hand draws in.
+    public string ActiveStrokeColorHex
+    {
+        get => StrokeHexOf(Tool);
+        set
+        {
+            if (Tool == BoardTool.Pen) SetInk(ref penHex, value);
+            else if (Tool == BoardTool.Highlighter) SetInk(ref highlighterHex, value);
+            else SetInk(ref shapeHex, value);
+        }
+    }
 
-    public string ActiveStampKind { get; set; } = "approve";
+    /// The pen, the highlighter and the shapes each keep a colour of their own.
+    public string StrokeHexOf(BoardTool tool) => tool switch
+    {
+        BoardTool.Pen => penHex,
+        BoardTool.Highlighter => highlighterHex,
+        _ => shapeHex,
+    };
 
-    public StickyColor ActiveStickyColor { get; set; } = StickyColor.Amber;
+    public double ActiveStrokeWidth
+    {
+        get => strokeWidth;
+        set => SetInk(ref strokeWidth, value);
+    }
+
+    public string ActiveStampKind
+    {
+        get => stampKind;
+        set => SetInk(ref stampKind, value);
+    }
+
+    public StickyColor ActiveStickyColor
+    {
+        get => stickyColor;
+        set => SetInk(ref stickyColor, value);
+    }
+
+    /// What a tool draws with changed: its colour, its width, the stamp.
+    public event Action? InkChanged;
+
+    private void SetInk<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        InkChanged?.Invoke();
+    }
 
     public bool ShowMarkup { get; private set; } = true;
 
     public BoardViewMode ViewMode { get; private set; } = BoardViewMode.Board;
 
-    /// The chat window over the board's right edge is open (the 채팅 button in the header).
+    /// The chat column at the window's right is open (AI and 팀원 in the bottom row).
     public bool ChatOpen { get; private set; }
 
     public BoardChatTab ChatTab { get; private set; } = BoardChatTab.Ai;
 
-    public bool OutlineOpen { get; private set; }
+    private int aiUnread, teamUnread;
+
+    /// The board's view as it is laid out now (DIPs); empty until then. The surface keeps it.
+    public Size ViewSize { get; set; }
 
     public bool SharePopoverOpen { get; private set; }
 
@@ -377,6 +427,9 @@ internal sealed class BoardUiState
 
     public event Action<string>? EditItemRequested;
 
+    /// A frame's name is to be typed.
+    public event Action<string>? EditFrameRequested;
+
     public event Action<string>? EditCommentRequested;
 
     public event Action<string>? OpenInDocViewRequested;
@@ -385,6 +438,11 @@ internal sealed class BoardUiState
     public event Action<BoardNotice>? NoticePosted;
 
     public void PostNotice(BoardNotice notice) => NoticePosted?.Invoke(notice);
+
+    /// A few words on what was just done, for the line over the board's foot (BoardToast).
+    public event Action<string>? Told;
+
+    public void Tell(string words) => Told?.Invoke(words);
 
     /// The cards sent with AI에게 보내기: the AI chat's context until its next turn is sent or the user clears it,
     /// whatever is selected meanwhile. Empty: the selection goes along instead.
@@ -397,6 +455,7 @@ internal sealed class BoardUiState
 
     public void RefreshSnapshot()
     {
+        if (Gone) return;
         Doc = Manager.Snapshot(BoardId);
         if (PrimarySelectedId is not null && !Doc.Items.Any(i => i.Id == PrimarySelectedId && i.DeletedAt is null))
         {
@@ -432,8 +491,33 @@ internal sealed class BoardUiState
     public BoardItem? FindLiveItem(string? id) =>
         string.IsNullOrEmpty(id) ? null : Doc.Items.FirstOrDefault(i => i.Id == id && i.DeletedAt is null);
 
+    /// The selected card when it is one picture alone: a line over it stands in for its work card (BoardImageLine). A
+    /// picture card without a picture, as a file from elsewhere may hold, has nothing for that line.
+    public BoardItem? LonePicture =>
+        selectedItemIds.Count == 1 && FindLiveItem(PrimarySelectedId) is { Kind: BoardItemKind.Image, Image: not null } picture ? picture : null;
+
+    /// The line over a picture was asked for the rest, its work card. Until another card is selected.
+    public bool WorkCardAsked { get; private set; }
+
+    public event Action? WorkCardAskedChanged;
+
+    public void SetWorkCardAsked(bool asked)
+    {
+        if (WorkCardAsked == asked) return;
+        WorkCardAsked = asked;
+        WorkCardAskedChanged?.Invoke();
+    }
+
     /// The cards selected; their work card shows beside them (BoardWorkCardFloat).
     public void SetSelection(IEnumerable<string> itemIds, string? primaryId = null)
+    {
+        string? before = PrimarySelectedId;
+        SelectCards(itemIds, primaryId);
+        if (before != PrimarySelectedId) WorkCardAsked = false; // before anyone is told of the new selection
+        SelectionChanged?.Invoke();
+    }
+
+    private void SelectCards(IEnumerable<string> itemIds, string? primaryId)
     {
         selectedItemIds.Clear();
         foreach (string id in itemIds)
@@ -443,7 +527,6 @@ internal sealed class BoardUiState
             : selectedItemIds.FirstOrDefault();
         SelectedFrameId = null;
         SelectedCommentId = null;
-        SelectionChanged?.Invoke();
     }
 
     public void ClearSelection()
@@ -451,6 +534,7 @@ internal sealed class BoardUiState
         if (selectedItemIds.Count == 0 && SelectedFrameId is null && SelectedCommentId is null) return;
         selectedItemIds.Clear();
         PrimarySelectedId = null;
+        WorkCardAsked = false;
         SelectedFrameId = null;
         SelectedCommentId = null;
         SelectionChanged?.Invoke();
@@ -495,7 +579,7 @@ internal sealed class BoardUiState
         UiModeChanged?.Invoke();
     }
 
-    /// The chat window opened or closed, on `tab` when one is given.
+    /// The chat column opened or closed, on `tab` when one is given.
     public void SetChatOpen(bool open, BoardChatTab? tab = null)
     {
         bool changed = ChatOpen != open;
@@ -508,19 +592,38 @@ internal sealed class BoardUiState
         if (changed) UiModeChanged?.Invoke();
     }
 
-    public void SetOutlineOpen(bool open)
+    /// AI or 팀원 in the bottom row: its conversation opened, the open one's button closes the column.
+    public void ToggleChat(BoardChatTab tab) => SetChatOpen(!ChatOpen || ChatTab != tab, tab);
+
+    /// Messages that came in on a conversation while it was not looked at.
+    public int UnreadOf(BoardChatTab tab) => tab == BoardChatTab.Ai ? aiUnread : teamUnread;
+
+    public event Action? UnreadChanged;
+
+    public void SetUnread(BoardChatTab tab, int count)
     {
-        if (OutlineOpen == open) return;
-        OutlineOpen = open;
-        if (open) SharePopoverOpen = false;
-        UiModeChanged?.Invoke();
+        ref int kept = ref (tab == BoardChatTab.Ai ? ref aiUnread : ref teamUnread);
+        if (kept == count) return;
+        kept = count;
+        UnreadChanged?.Invoke();
+    }
+
+    /// The Markdown card the document view shows; null: the overview document.
+    public string? DocItemId { get; private set; }
+
+    public event Action? DocItemChanged;
+
+    public void SetDocItem(string? itemId)
+    {
+        if (DocItemId == itemId) return;
+        DocItemId = itemId;
+        DocItemChanged?.Invoke();
     }
 
     public void SetSharePopoverOpen(bool open)
     {
         if (SharePopoverOpen == open) return;
         SharePopoverOpen = open;
-        if (open) OutlineOpen = false;
         UiModeChanged?.Invoke();
     }
 
@@ -529,6 +632,8 @@ internal sealed class BoardUiState
     public void RequestFocusItem(string itemId) => FocusItemRequested?.Invoke(itemId);
 
     public void RequestEditItem(string itemId) => EditItemRequested?.Invoke(itemId);
+
+    public void RequestEditFrame(string frameId) => EditFrameRequested?.Invoke(frameId);
 
     public void RequestEditComment(string commentId) => EditCommentRequested?.Invoke(commentId);
 
@@ -561,8 +666,7 @@ internal sealed class BoardUiState
 
     public void ApplyOps(IReadOnlyList<BoardOp> ops)
     {
-        // a session the manager closed (the board deleted) takes no more edits: applying one would open the board again
-        if (ops.Count == 0 || Session.IsClosed) return;
+        if (ops.Count == 0 || Gone) return;
         ApplyingOwnOps = true;
         try
         {
@@ -577,12 +681,14 @@ internal sealed class BoardUiState
 
     public void Undo()
     {
+        if (Gone) return;
         Manager.Undo(BoardId);
         RefreshSnapshot();
     }
 
     public void Redo()
     {
+        if (Gone) return;
         Manager.Redo(BoardId);
         RefreshSnapshot();
     }
@@ -595,6 +701,7 @@ internal sealed class BoardUiState
     public string DropChatMessageAt(BoardChatDragPayload payload, double worldX, double worldY, string? targetItemId = null)
     {
         ArgumentNullException.ThrowIfNull(payload);
+        if (!payload.CanDropOn(BoardId)) return "";
         if (payload.SurfaceId is { } surfaceId) return MoveChatSurfaceAt(surfaceId, worldX, worldY) ?? "";
         string text = (payload.Text ?? "").Trim();
         if (text.Length == 0) return "";
@@ -645,7 +752,7 @@ internal sealed class BoardUiState
         sticky.Z = NextZ();
         sticky.Sticky!.Text = string.IsNullOrWhiteSpace(payload.Author) || payload.FromAi
             ? text
-            : $"{text}\n— {payload.Author}";
+            : $"{text}\n{payload.Author}";
         sticky.Sticky.ColorSlot = payload.FromAi ? StickyColor.Sky : ActiveStickyColor;
         ApplyOps([Session.Ops.UpsertItem(sticky, batch)]);
         SetSelection([sticky.Id], sticky.Id);
@@ -657,7 +764,7 @@ internal sealed class BoardUiState
     /// The card's id; null when the surface is gone or was moved already.
     public string? MoveChatSurfaceAt(string surfaceId, double worldX, double worldY)
     {
-        if (Session.IsClosed) return null;
+        if (Gone) return null;
         string? id;
         ApplyingOwnOps = true;
         try
@@ -673,13 +780,22 @@ internal sealed class BoardUiState
         return id;
     }
 
+    /// The upright box round the board's cards, turned ones as they lie, and its frames; empty for a board with neither.
     public static Rect ComputeContentBounds(BoardDoc doc)
     {
         Rect bounds = Rect.Empty;
         foreach (var item in doc.Items)
         {
             if (item.DeletedAt is not null) continue;
-            bounds.Union(new Rect(item.X, item.Y, Math.Max(40, item.W), Math.Max(40, item.H)));
+            var card = new Rect(item.X, item.Y, Math.Max(40, item.W), Math.Max(40, item.H));
+            if (item.Rotation % 360 != 0)
+            {
+                Rect drawn = WpfBoardSurface.ItemBounds(item); // it turns about this one's middle
+                var turn = Matrix.Identity;
+                turn.RotateAt(item.Rotation, drawn.X + (drawn.Width / 2), drawn.Y + (drawn.Height / 2));
+                card.Transform(turn);
+            }
+            bounds.Union(card);
         }
         foreach (var frame in doc.Frames)
             bounds.Union(new Rect(frame.X, frame.Y, Math.Max(80, frame.W), Math.Max(80, frame.H)));

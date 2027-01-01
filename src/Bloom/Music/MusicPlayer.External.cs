@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Core;
 
@@ -13,26 +14,40 @@ namespace Bloom.Music;
 internal static partial class MusicPlayer
 {
     // ── another player ──────────────────────────────────────────────────────────────────────────
-    /// Sends one request to the player and asks again how it stands a moment later (it needs that long to answer).
-    private static async Task Run(PlayerOp op, string? file)
+    /// Shows what comes of a request (AppSong), sends it to the player and asks again how it stands a moment later (it needs
+    /// that long to answer). `t`: the song to play or to add.
+    private static async Task Run(PlayerOp op, Track? t)
     {
         string way = Way;
+        string? file = t is null ? null : AudioFiles.Resolve(t.Path);
+        var now = DateTime.UtcNow;
+        var undo = op == PlayerOp.Play && t is not null ? ex?.Open(t.Title, t.Artist, now) : ex?.Press(op, now);
+        int version = playerVersion;
+        Changed?.Invoke();
         bool ok = way == PlayerWays.Jriver ? await JriverRun(op, file) : await CommandRun(way, op, file);
+        if (version != playerVersion) return;
         if (ok)
         {
             Note = null;
             if (way != PlayerWays.Jriver) Guess(op);
         }
+        else undo?.Invoke();
         Changed?.Invoke();
         await Task.Delay(600);
-        await Poll();
+        if (version == playerVersion) await Poll();
     }
 
     /// What a player that does not say whether it plays (MusicBee) is taken to do after a command of ours.
-    private static void Guess(PlayerOp op)
-    {
+    private static void Guess(PlayerOp op) =>
         exPlaying = op switch { PlayerOp.Toggle => !exPlaying, PlayerOp.Stop => false, PlayerOp.Add => exPlaying, _ => true };
-        exAt = DateTime.UtcNow;
+
+    /// What the player said of its song; null: none, which the one on outlives while another is on its way.
+    private static void Said(MediaNow? answer)
+    {
+        var now = DateTime.UtcNow;
+        if (answer is null) ex = ex?.IsOpening(now) == true ? ex : null;
+        else if (ex is null) ex = new(answer);
+        else ex.Take(answer, now);
     }
 
     private static string Name => PlayerWays.NameOf(Way);
@@ -45,14 +60,11 @@ internal static partial class MusicPlayer
         return found.Length > 0;
     }
 
-    /// The player program's path (the settings', the running one's, the usual folders'), or null.
-    public static string? FindExe(string way) => FindExe(way, ExeSetting(way));
-
     /// The path set in 설정 > 도구 > 미니 플레이어 (read on the UI thread, where the settings live).
     private static string? ExeSetting(string way) => way == PlayerWays.MusicBee ? Settings.Current.MusicBeePath : Settings.Current.FoobarPath;
 
     /// FindExe with the setting already read: it reads the running program's module, so off the UI thread.
-    private static string? FindExe(string way, string? setting)
+    internal static string? FindExe(string way, string? setting)
     {
         string? running = null;
         foreach (var p in Process.GetProcessesByName(PlayerExe.ProcessName(way)))
@@ -72,15 +84,20 @@ internal static partial class MusicPlayer
     /// foobar2000 and MusicBee: a button of the player's Windows media session when it has one, else the program's command line.
     private static async Task<bool> CommandRun(string way, PlayerOp op, string? file)
     {
+        int version = playerVersion;
         bool open = op is PlayerOp.Play or PlayerOp.Add; // the others are for a player that is on
         if (!open)
         {
-            if (!await Task.Run(() => IsRunning(way)))
+            bool running = await Task.Run(() => IsRunning(way));
+            if (version != playerVersion) return false;
+            if (!running)
             {
-                Note = Tr($"{Name}이(가) 꺼져 있습니다 — 곡을 선택하면 함께 실행됩니다", $"{Name} is not running — selecting a track will launch it");
+                Note = Tr($"{Name}이(가) 꺼져 있습니다. 곡을 선택하면 함께 실행됩니다", $"{Name} is not running. Selecting a track will launch it");
                 return false;
             }
-            if (await MediaSession.ControlAsync(way, op))
+            bool sent = await MediaSession.ControlAsync(way, op);
+            if (version != playerVersion) return false;
+            if (sent)
             {
                 Via = "media session";
                 return true;
@@ -88,9 +105,10 @@ internal static partial class MusicPlayer
         }
         string? setting = ExeSetting(way);
         string? exe = await Task.Run(() => FindExe(way, setting));
+        if (version != playerVersion) return false;
         if (exe is null)
         {
-            Note = Tr($"{Name}을(를) 찾을 수 없습니다 — 설정 > 도구 > 미니 플레이어에서 실행 파일 경로를 지정하세요", $"Could not find {Name} — set the executable path in Settings > Tools > Mini Player");
+            Note = Tr($"{Name}을(를) 찾을 수 없습니다. 설정 > 도구 > 미니 플레이어에서 실행 파일 경로를 지정하세요", $"Could not find {Name}. Set the executable path in Settings > Tools > Mini Player");
             return false;
         }
         if (PlayerCommands.Args(way, op, file) is not { } args) return false;
@@ -103,12 +121,14 @@ internal static partial class MusicPlayer
                 foreach (string a in args) start.ArgumentList.Add(a);
                 Bloom.Ai.ChildProcess.Spawn(start)?.Dispose();
             });
+            if (version != playerVersion) return false;
             Via = "command line";
             return true;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            Note = Tr($"{Name}을(를) 실행하지 못했습니다 · {e.Message}", $"Could not launch {Name} · {e.Message}");
+            if (version != playerVersion) return false;
+            Note = Tr($"{Name}을(를) 실행하지 못했습니다, {e.Message}", $"Could not launch {Name}, {e.Message}");
             Log.Write("player: " + e.Message);
             return false;
         }
@@ -117,8 +137,9 @@ internal static partial class MusicPlayer
     /// Asks the player how it stands (the song, the state) and keeps the answer for the view.
     public static async Task Poll()
     {
-        if (!External || polling) return;
-        polling = true;
+        int version = playerVersion;
+        if (!External || polling == version) return;
+        polling = version;
         string way = Way;
         try
         {
@@ -127,58 +148,63 @@ internal static partial class MusicPlayer
         }
         finally
         {
-            polling = false;
+            if (polling == version) polling = null;
         }
-        Changed?.Invoke();
+        if (version == playerVersion) Changed?.Invoke();
     }
 
     /// foobar2000 and MusicBee: the song and the state from the media session; MusicBee has none, its window's title names the song.
     private static async Task SessionPoll(string way)
     {
+        int version = playerVersion;
         var s = await MediaSession.ReadAsync(way);
-        if (way != Way) return; // the way was changed meanwhile
+        if (version != playerVersion || way != Way) return;
         if (s is not null)
         {
             Note = null;
-            exHas = s.Title.Length > 0;
-            exTitle = s.Title;
-            exArtist = s.Artist;
-            exPlaying = s.Status == MediaStatus.Playing;
-            exPosition = s.Position;
-            exLength = s.Length;
-            exAt = DateTime.UtcNow;
+            exPlaying = s.Playing;
+            Said(s.Title.Length > 0 ? s : null);
             return;
         }
         string title = way == PlayerWays.MusicBee ? await Task.Run(() => PlayerWindow.MusicBeeTitle()) : "";
-        if (way != Way) return;
+        if (version != playerVersion || way != Way) return;
         if (title.Length > 0)
         {
             Note = null;
-            exHas = true;
-            exTitle = title;
-            exArtist = "";
-            exPosition = exLength = TimeSpan.Zero;
+            Said(Titled(way, title, "", exPlaying) with { At = DateTime.MaxValue }); // it tells no time, so none runs
             return;
         }
         bool running = await Task.Run(() => IsRunning(way));
-        if (way != Way) return;
-        exHas = false;
+        if (version != playerVersion || way != Way) return;
         exPlaying = running && exPlaying; // a player that does not say whether it plays: what we sent holds while it is on (it is starting)
-        exTitle = exArtist = "";
-        exPosition = exLength = TimeSpan.Zero;
+        Said(null);
         Note = running ? Tr($"{Name}에서 현재 곡 정보를 가져올 수 없습니다", $"{Name} is not reporting the current track") : Tr($"{Name}이(가) 꺼져 있습니다", $"{Name} is not running");
     }
 
+    /// A player's song as one of Windows' sessions would tell it. Its buttons are always there: the player says no itself.
+    private static MediaNow Titled(string way, string title, string artist, bool plays) =>
+        new(way, title, artist, plays ? MediaStatus.Playing : MediaStatus.Paused, TimeSpan.Zero, TimeSpan.Zero, true, true, true, true);
+
     // ── JRiver (MCWS) ───────────────────────────────────────────────────────────────────────────
+    internal const int MaxMcwsBytes = 1024 * 1024;
+    private static CancellationTokenSource? jrRequests;
+
+    private static void CancelJriver()
+    {
+        var old = jrRequests;
+        jrRequests = null;
+        old?.Cancel();
+        old?.Dispose();
+    }
+
     private static HttpClient Http() => http ??= new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
 
     /// The Authorization header's value: the user and the stored password (DPAPI, ApiKeys), read once until the settings change.
-    private static string? JriverAuth()
+    private static Task<string?> JriverAuth()
     {
-        if (jrAuthRead) return jrAuth;
-        jrAuth = Mcws.Basic(Settings.Current.JriverUser, ApiKeys.Get(JriverKey));
-        jrAuthRead = true;
-        return jrAuth;
+        // The UI owns the cache. A worker finishing after a change cannot fill it again.
+        string user = Settings.Current.JriverUser;
+        return jrAuth ??= Task.Run(() => Mcws.Basic(user, ApiKeys.Get(JriverKey)));
     }
 
     /// The name the JRiver password is stored under in ApiKeys.
@@ -187,50 +213,64 @@ internal static partial class MusicPlayer
     /// The answer's text, or null with the note saying why (JRiver off, a wrong user, a refusal).
     private static async Task<string?> JriverGet(Func<string, string> url)
     {
+        int version = playerVersion;
         if (Mcws.Base(Settings.Current.JriverAddress) is not { } baseUrl)
         {
-            Note = Tr("JRiver 주소가 올바르지 않습니다 — 설정 > 도구 > 미니 플레이어", "Invalid JRiver address — Settings > Tools > Mini Player");
+            Note = Tr("JRiver 주소가 올바르지 않습니다 (설정 > 도구 > 미니 플레이어)", "Invalid JRiver address (Settings > Tools > Mini Player)");
             return null;
         }
-        string? auth = await Task.Run(JriverAuth);
+        string? auth = await JriverAuth();
+        if (version != playerVersion) return null;
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, url(baseUrl));
             if (auth is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Basic", auth);
-            using var res = await Http().SendAsync(req);
-            if (res.StatusCode == HttpStatusCode.Unauthorized)
+            var ct = (jrRequests ??= new()).Token;
+            var (status, answer) = await HttpReply.ReadAsync(Http(), req, MaxMcwsBytes, ct);
+            if (version != playerVersion) return null;
+            if (status == HttpStatusCode.Unauthorized)
             {
-                Note = Tr("JRiver 사용자 이름 또는 비밀번호가 올바르지 않습니다 — 설정 > 도구 > 미니 플레이어", "JRiver rejected the username or password — Settings > Tools > Mini Player");
+                Note = Tr("JRiver 사용자 이름 또는 비밀번호가 올바르지 않습니다 (설정 > 도구 > 미니 플레이어)", "JRiver rejected the username or password (Settings > Tools > Mini Player)");
                 return null;
             }
-            if (!res.IsSuccessStatusCode)
+            if (answer is null)
             {
-                Note = Tr($"JRiver에서 요청을 거부했습니다 (HTTP {(int)res.StatusCode})", $"JRiver rejected the request (HTTP {(int)res.StatusCode})");
+                Note = Tr($"JRiver에서 요청을 거부했습니다 (HTTP {(int)status})", $"JRiver rejected the request (HTTP {(int)status})");
                 return null;
             }
-            return await res.Content.ReadAsStringAsync();
+            return answer;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
         {
-            Note = Tr("JRiver에 연결할 수 없습니다 — JRiver와 웹 서비스(Media Network)가 켜져 있는지 확인하세요", "Cannot reach JRiver — is JRiver running with Web Service (Media Network) enabled?");
+            if (version != playerVersion) return null;
+            if (Note != UnreadableMcws) Log.Write("JRiver: reply too large");
+            Note = UnreadableMcws;
+            return null;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException)
+        {
+            if (version != playerVersion) return null;
+            Note = Tr("JRiver에 연결할 수 없습니다. JRiver와 웹 서비스(Media Network)가 켜져 있는지 확인하세요", "Cannot reach JRiver. Make sure JRiver is running with Web Service (Media Network) enabled");
             return null;
         }
     }
 
     private static async Task<bool> JriverRun(PlayerOp op, string? file)
     {
+        // No later step of a multi-request command belongs to a different player.
+        int version = playerVersion;
         int start = -1; // Play: the place the new song takes in Playing Now
         if (op == PlayerOp.Play)
         {
-            if (await JriverGet(b => Mcws.Url(b, "Playback/Info")) is not { } infoBody) return false;
+            if (await JriverGet(b => Mcws.Url(b, "Playback/Info")) is not { } infoBody || version != playerVersion) return false;
             var info = Mcws.ParseInfo(infoBody);
             start = info.Tracks == 0 ? 0 : info.Index + 1;
             if (info.Tracks == 0) op = PlayerOp.Add; // an empty list: it goes in, and is the first
         }
-        if (await JriverGet(b => Mcws.Request(b, op, file)) is not { } body) return false;
+        if (await JriverGet(b => Mcws.Request(b, op, file)) is not { } body || version != playerVersion) return false;
         if (Mcws.Accepted(body) && start >= 0)
         {
-            if (await JriverGet(b => Mcws.PlayByIndex(b, start)) is not { } playBody) return false;
+            if (await JriverGet(b => Mcws.PlayByIndex(b, start)) is not { } playBody || version != playerVersion) return false;
             body = playBody;
         }
         if (Mcws.Accepted(body))
@@ -242,23 +282,20 @@ internal static partial class MusicPlayer
         return false;
     }
 
+    private static string UnreadableMcws => Tr("JRiver의 응답을 읽지 못했습니다", "Could not read the response from JRiver");
+
     private static async Task JriverPoll()
     {
-        if (await JriverGet(b => Mcws.Url(b, "Playback/Info")) is not { } body || Way != PlayerWays.Jriver)
+        int version = playerVersion;
+        string? body = await JriverGet(b => Mcws.Url(b, "Playback/Info"));
+        if (version != playerVersion || Way != PlayerWays.Jriver) return;
+        if (body is null)
         {
-            exHas = exPlaying = false;
-            exTitle = exArtist = "";
-            exPosition = exLength = TimeSpan.Zero;
+            Said(null);
             return;
         }
         var info = Mcws.ParseInfo(body);
-        Note = info.Ok ? null : Tr("JRiver의 응답을 읽지 못했습니다", "Could not read the response from JRiver");
-        exHas = info.Has;
-        exPlaying = info.Playing;
-        exTitle = info.Title;
-        exArtist = info.Artist;
-        exPosition = info.Position;
-        exLength = info.Length;
-        exAt = DateTime.UtcNow;
+        Note = info.Ok ? null : UnreadableMcws;
+        Said(info.Has ? Titled(PlayerWays.Jriver, info.Title, info.Artist, info.Playing) with { Position = info.Position, Length = info.Length } : null);
     }
 }

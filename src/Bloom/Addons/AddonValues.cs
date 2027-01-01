@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -12,10 +13,10 @@ namespace Bloom.Addons;
 
 /// The values the user changed for an add-on, as one flat map ("group.key" → number, true/false, text): kept with
 /// Bloom's settings (the user's file) and written for the runtime (values.json), which reads it again on each change.
-/// A value back at its default is dropped, so the runtime falls back to its own default for it. A run of changes (a
-/// slider being dragged) is written to values.json at most ten times a second, and to the user's file, which is waited
-/// on until it is on the disk, once the run stops. A setting the schema puts in a file of the add-on's own
-/// (its window's settings) is read from and written to that file instead (AddonPrefs), default or not.
+/// A value back at its default is dropped, so the runtime falls back to its own default for it. A change goes to
+/// values.json at once, those of a run (a slider being dragged) at most once each WriteEvery, and to the user's file,
+/// which is waited on until it is on the disk, once the run stops. A setting the schema puts in a file of the add-on's
+/// own (its window's settings) is read from and written to that file instead (AddonPrefs), default or not.
 internal sealed class AddonValues
 {
     private readonly string userFile, valuesFile;
@@ -24,35 +25,100 @@ internal sealed class AddonValues
     private readonly object writeGate = new(); // Flush's, outside `gate`: Set never waits on a write
     private readonly Dictionary<string, AddonPrefs> files = new(StringComparer.OrdinalIgnoreCase);
     private JsonObject map = new();
+    private readonly HashSet<string> changed = new();
+    private bool unread;
     private Timer? pending, settle;
+    private long written; // when a write last took the values
+    private readonly Action<AddonValues>? taskbarChanged;
+    private TaskbarMode.Route published;
 
-    public static readonly TimeSpan WriteEvery = TimeSpan.FromMilliseconds(100);
+    /// Between two writes of values.json while a run of changes goes on: a drag looks smooth on the taskbar, and an
+    /// add-on is not made to read its settings again for every step of it.
+    public static readonly TimeSpan WriteEvery = TimeSpan.FromMilliseconds(50);
+
+    /// A change waits this long for the ones made with it (a finished look, an undo), so they go out in one write. A
+    /// timer tick that cuts it short only sends the rest with the next one.
+    private static readonly TimeSpan Together = TimeSpan.FromMilliseconds(10);
 
     /// How long after the last change the user's file is written: once a run of changes has stopped, so the wait for the
     /// disk comes once and not with each of values.json's writes.
     public static readonly TimeSpan SaveAfter = TimeSpan.FromMilliseconds(400);
 
-    public AddonValues(string userFile, string valuesFile, AddonSchema schema)
+    public AddonValues(string userFile, string valuesFile, AddonSchema schema, Action<AddonValues>? taskbarChanged = null)
     {
         this.userFile = userFile;
         this.valuesFile = valuesFile;
         this.schema = schema;
+        if (taskbarChanged is not null && TaskbarMode.Supported(schema)) this.taskbarChanged = taskbarChanged;
         Reload();
+    }
+
+    internal TaskbarMode.Route TaskbarRoute
+    {
+        get { lock (gate) return TaskbarMode.Read(schema, map); }
+    }
+
+    /// Only the snapshot that reached both files can be used for a host switch.
+    internal TaskbarMode.Route PublishedTaskbar
+    {
+        get { lock (writeGate) return published; }
+    }
+
+    /// At startup the runtime copy may be missing or stale. Serialize its repair with the two write timers.
+    internal TaskbarMode.Route PrepareTaskbar()
+    {
+        lock (writeGate)
+        {
+            Flush();
+            lock (gate)
+                if (changed.Count != 0 && TaskbarRoute != published) throw new IOException("Taskbar choice not saved");
+            var read = Read(userFile) ?? throw new IOException("Taskbar settings unavailable");
+            if (!AddonHub.WriteValues(valuesFile, read)) throw new IOException("Taskbar values unavailable");
+            return published = TaskbarMode.Read(schema, read);
+        }
     }
 
     /// Read again from the user's file.
     public void Reload()
     {
-        JsonObject read = new();
+        lock (writeGate)
+        {
+            var read = Read(userFile);
+            lock (gate)
+            {
+                unread = read is null;
+                if (read is not null)
+                {
+                    if (taskbarChanged is not null) published = TaskbarMode.Read(schema, read);
+                    Merge(read);
+                }
+            }
+        }
+    }
+
+    // Missing is a fresh install; a locked or damaged file must not seed either file with defaults.
+    internal static JsonObject? Read(string file, bool retry = false)
+    {
         try
         {
-            if (File.Exists(userFile) && JsonNode.Parse(File.ReadAllText(userFile)) is JsonObject o) read = o;
+            return JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject
+                ?? throw new JsonException("not a JSON object");
         }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new(); }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            Log.Error("add-on values", e);
+            if (!retry) Log.Error("add-on values", e);
+            StoreIssue.Report(file);
+            return null;
         }
-        lock (gate) map = read;
+    }
+
+    private void Merge(JsonObject read)
+    {
+        foreach (string key in changed)
+            if (map[key] is { } value) read[key] = value.DeepClone();
+            else read.Remove(key);
+        map = read;
     }
 
     /// The value set, else the schema's default.
@@ -160,10 +226,53 @@ internal sealed class AddonValues
         {
             if (schema[key] is { } item && Same(item, value)) map.Remove(key);
             else map[key] = value;
-            pending ??= new Timer(_ => Write(user: false), null, WriteEvery, Timeout.InfiniteTimeSpan);
-            settle ??= new Timer(_ => Flush(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            settle.Change(SaveAfter, Timeout.InfiniteTimeSpan);
+            WriteSoon(key);
         }
+    }
+
+    /// Both files are written once the changes stop, values.json meanwhile too. Under `gate`.
+    private void WriteSoon(string key)
+    {
+        changed.Add(key);
+        if (pending is null)
+        {
+            var rest = WriteEvery - Stopwatch.GetElapsedTime(written);
+            pending = new Timer(_ => Write(user: false), null, rest > Together ? rest : Together, Timeout.InfiniteTimeSpan);
+        }
+        settle ??= new Timer(_ => Flush(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        settle.Change(SaveAfter, Timeout.InfiniteTimeSpan);
+    }
+
+    /// Each of `keys` as it is set now (null: not set, so its default), for Restore.
+    public IReadOnlyDictionary<string, JsonNode?> Save(IEnumerable<string> keys) => keys.Distinct().ToDictionary(k => k, Raw);
+
+    /// Puts saved values back; false when they all were as they are.
+    public bool Restore(IReadOnlyDictionary<string, JsonNode?> saved)
+    {
+        bool any = false;
+        foreach (var (key, value) in saved)
+        {
+            if (JsonNode.DeepEquals(Raw(key), value)) continue;
+            any = true;
+            if (InFile(key) is { } own)
+            {
+                Prefs(own).Set([own.Field!], value ?? own.Default);
+                continue;
+            }
+            lock (gate)
+            {
+                if (value is null) map.Remove(key);
+                else map[key] = value.DeepClone();
+                WriteSoon(key);
+            }
+        }
+        return any;
+    }
+
+    private JsonNode? Raw(string key)
+    {
+        if (InFile(key) is { } own) return Prefs(own).Get(own.Field!);
+        lock (gate) return map[key]?.DeepClone();
     }
 
     /// A value equal to the default (a switch's 0/1 against true/false too).
@@ -187,15 +296,41 @@ internal sealed class AddonValues
             AddonPrefs[] own;
             lock (gate) own = files.Values.ToArray();
             foreach (var p in own) p.Flush();
+            lock (gate)
+            {
+                if (changed.Count == 0 || !user && unread) return;
+                // A launch choice must never reach the live file as a slider preview.
+                if (!user && taskbarChanged is not null && TaskbarRoute != published) user = true;
+            }
+            // Re-read at the end of the run, not at slider frequency. The file may have become readable or
+            // been changed elsewhere. Overlay only keys changed here, including resets to their default.
+            var read = user ? Read(userFile, retry: unread) : null;
             string text;
+            string[] saving = [];
+            var route = published;
             lock (gate)
             {
                 pending?.Dispose();
                 pending = null;
+                written = Stopwatch.GetTimestamp();
                 if (user)
                 {
                     settle?.Dispose();
                     settle = null;
+                    unread = read is null;
+                    if (read is null)
+                    {
+                        Retry();
+                        return;
+                    }
+                    Merge(read);
+                    saving = changed.ToArray();
+                    changed.Clear();
+                }
+                if (taskbarChanged is not null)
+                {
+                    route = TaskbarRoute;
+                    if (!user && route != published) return; // changed since the first lock; the settle timer will flush
                 }
                 text = AddonHub.ValuesText(map);
             }
@@ -215,7 +350,23 @@ internal sealed class AddonValues
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     Log.Error("add-on values " + Path.GetFileName(file), e);
+                    StoreIssue.Report(file, writing: true);
+                    if (user)
+                        lock (gate)
+                        {
+                            changed.UnionWith(saving);
+                            Retry();
+                        }
+                    if (taskbarChanged is not null) return;
                 }
+            if (user && taskbarChanged is not null && published != route)
+            {
+                published = route;
+                taskbarChanged(this);
+            }
         }
     }
+
+    private void Retry() =>
+        settle ??= new Timer(_ => Flush(), null, TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan);
 }

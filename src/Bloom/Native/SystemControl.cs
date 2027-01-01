@@ -42,6 +42,9 @@ internal static unsafe class SystemControl
         }
     }
 
+    /// Null: Windows has no record of it.
+    public static IDisposable? WatchDarkMode(Action changed) => RegistryWatch.Open(Personalize, changed);
+
     // ── Explorer ────────────────────────────────────────────────────────────────────────────────
     private const string Advanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 
@@ -68,7 +71,7 @@ internal static unsafe class SystemControl
     public static bool SetExtensions(bool show) => SetExplorer("HideFileExt", show ? 0 : 1);
 
     /// The taskbar's own auto-hide, like the switch in 설정 > 개인 설정 > 작업 표시줄 > 작업 표시줄 동작.
-    public static bool TaskbarAutoHide
+    internal static bool TaskbarAutoHide
     {
         get
         {
@@ -77,7 +80,7 @@ internal static unsafe class SystemControl
         }
     }
 
-    public static bool SetTaskbarAutoHide(bool on)
+    internal static bool SetTaskbarAutoHide(bool on)
     {
         var data = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
         uint state = (uint)SHAppBarMessage(AbmGetState, ref data);
@@ -107,100 +110,57 @@ internal static unsafe class SystemControl
         _ = SendMessageTimeout(new IntPtr(0xFFFF), 0x001A /* WM_SETTINGCHANGE */, IntPtr.Zero, area, 0x2 /* SMTO_ABORTIFHUNG */, 300, out _);
 
     // ── sound ───────────────────────────────────────────────────────────────────────────────────
-    private static readonly Guid IID_IAudioEndpointVolume = new("5CDF2C82-841E-4546-9722-0CF74078229A");
-
-    private static IAudioEndpointVolume? Endpoint(int flow)
-    {
-        try
-        {
-            var en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-            if (en.GetDefaultAudioEndpoint(flow, 1 /* eMultimedia */, out var dev) != 0 || dev is null) return null;
-            Guid iid = IID_IAudioEndpointVolume;
-            return dev.Activate(ref iid, 1 /* CLSCTX_INPROC_SERVER */, IntPtr.Zero, out object o) == 0 ? o as IAudioEndpointVolume : null;
-        }
-        catch (Exception e) when (e is COMException or InvalidCastException)
-        {
-            Core.Log.Error("audio", e);
-            return null;
-        }
-    }
-
     /// 0 … 100, or null without an output device.
     public static int? Volume
     {
         get
         {
-            var v = Endpoint(0);
+            var v = CoreAudio.Endpoint(mic: false);
             return v is not null && v.GetMasterVolumeLevelScalar(out float f) == 0 ? (int)Math.Round(f * 100) : null;
         }
     }
 
     public static bool SetVolume(int percent)
     {
-        var v = Endpoint(0);
+        var v = CoreAudio.Endpoint(mic: false);
         if (v is null) return false;
         Guid ctx = Guid.Empty;
         if (percent > 0) _ = v.SetMute(0, ref ctx);
         return v.SetMasterVolumeLevelScalar(Math.Clamp(percent, 0, 100) / 100f, ref ctx) == 0;
     }
 
-    /// Output (render) or the microphone (capture); null without that device.
-    public static bool? Muted(bool mic)
-    {
-        var v = Endpoint(mic ? 1 : 0);
-        return v is not null && v.GetMute(out int m) == 0 ? m != 0 : null;
-    }
+    /// Output (render) or the microphone (capture), the one for calls too; null without that device.
+    public static bool? Muted(bool mic) => CoreAudio.Muted(CoreAudio.Endpoints(mic));
 
-    public static bool SetMuted(bool mic, bool muted)
-    {
-        var v = Endpoint(mic ? 1 : 0);
-        Guid ctx = Guid.Empty;
-        return v is not null && v.SetMute(muted ? 1 : 0, ref ctx) == 0;
-    }
+    public static bool SetMuted(bool mic, bool muted) => CoreAudio.SetMuted(CoreAudio.Endpoints(mic), muted);
 
-    public sealed record AudioDevice(string Id, string Name, bool Default);
-
-    /// The active output devices, the default one marked.
-    public static List<AudioDevice> Outputs()
+    public sealed record AudioDevice(string Id, string Name, bool Default)
     {
-        var list = new List<AudioDevice>();
-        try
+        /// It is reached over Bluetooth.
+        public bool Bluetooth { get; init; }
+
+        /// Windows names a device by what it is, with what it is part of in brackets after that ("Speakers (USB Audio)"): the
+        /// two apart, or the whole name alone.
+        public (string What, string? Of) Parts
         {
-            var en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-            string? def = en.GetDefaultAudioEndpoint(0, 1, out var d) == 0 && d is not null && d.GetId(out string did) == 0 ? did : null;
-            if (en.EnumAudioEndpoints(0, 1 /* DEVICE_STATE_ACTIVE */, out var all) != 0 || all is null) return list;
-            _ = all.GetCount(out uint n);
-            for (uint i = 0; i < n; i++)
+            get
             {
-                if (all.Item(i, out var dev) != 0 || dev is null || dev.GetId(out string id) != 0) continue;
-                list.Add(new AudioDevice(id, FriendlyName(dev) ?? id, id == def));
+                int open = Name.EndsWith(')') ? Name.Length : 0;
+                for (int depth = 0; open > 0;)
+                {
+                    char c = Name[--open];
+                    if (c == ')') depth++;
+                    else if (c == '(' && --depth == 0) break;
+                }
+                string what = Name[..open].TrimEnd();
+                return what.Length == 0 ? (Name, null) : (what, Name[(open + 1)..^1]);
             }
         }
-        catch (Exception e) when (e is COMException or InvalidCastException)
-        {
-            Core.Log.Error("audio devices", e);
-        }
-        return list;
     }
 
-    private static string? FriendlyName(IMMDevice dev)
-    {
-        if (dev.OpenPropertyStore(0 /* STGM_READ */, out var store) != 0 || store is null) return null;
-        var key = new PropertyKey("a45c254e-df1c-4efd-8020-67d146a850e0", 14); // PKEY_Device_FriendlyName
-        if (store.GetValue(ref key, out var pv) != 0) return null;
-        try
-        {
-            return pv.Vt == 31 /* VT_LPWSTR */ ? Marshal.PtrToStringUni(pv.Pointer) : null;
-        }
-        finally
-        {
-            _ = PropertyStore.PropVariantClear(ref pv);
-        }
-    }
-
-    /// Makes `id` the default output for every role (console, multimedia, communications) — the same
-    /// undocumented IPolicyConfig the Windows sound panel uses.
-    public static bool SetDefaultOutput(string id)
+    /// Makes `id` the default output or microphone, whichever it is, for every role (console, multimedia,
+    /// communications) — the same undocumented IPolicyConfig the Windows sound panel uses.
+    public static bool SetDefaultDevice(string id)
     {
         try
         {
@@ -216,14 +176,30 @@ internal static unsafe class SystemControl
         }
     }
 
+    /// Whether this Windows still has the interface SetDefaultDevice needs; where not, its sound settings choose.
+    public static bool CanSetDefaultDevice()
+    {
+        try
+        {
+            return (IPolicyConfig)new PolicyConfigClient() is not null;
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException)
+        {
+            return false;
+        }
+    }
+
     // ── radios ──────────────────────────────────────────────────────────────────────────────────
     private static readonly Guid IID_IRadioStatics = new("5fb6a12e-67cb-46ae-aae9-65919f86eff4");
 
     public const int Wifi = 1, Bluetooth = 3; // Windows.Devices.Radios.RadioKind
+    internal const int RadioMost = 3000; // ms a radio has to follow its switch
 
     /// The radio's state: true = on, false = off, null = no such radio (or it can't be read).
     public static Task<bool?> Radio(int kind) => OnMta(() => WithRadio(kind, r => (bool?)(GetInt(r, First + 3) == 1)), null, "radio");
 
+    /// False: it was refused, or the radio is still as it was. Windows allows it first and switches a moment later: whoever
+    /// read the radio before that would see the old state again.
     public static Task<bool> SetRadio(int kind, bool on) => OnMta(() => WithRadio(kind, r =>
     {
         IntPtr op;
@@ -233,13 +209,31 @@ internal static unsafe class SystemControl
             if (!Await(op, 8000)) return false;
             int access; // IAsyncOperation<RadioAccessStatus>.GetResults: 1 = allowed
             Check(((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)Slot(op, First + 2))(op, &access));
-            return access == 1;
+            var wanted = on ? RadioState.On : RadioState.Off;
+            return access == 1 && Eventually.Is(() => StateOf(r) == wanted, RadioMost, 100);
         }
         finally
         {
             Marshal.Release(op);
         }
     }), false, "radio set");
+
+    /// The same with what keeps it from being switched. Blocks.
+    public static RadioState RadioStands(int kind) => WithRadio(kind, StateOf);
+
+    private static RadioState StateOf(IntPtr radio) => GetInt(radio, First + 3) switch // get_State
+    {
+        1 => RadioState.On,
+        2 => RadioState.Off,
+        _ => RadioState.Blocked,
+    };
+
+    /// Tells, on a thread of Windows', each time the radio's switch turns. Null: the PC has no such radio now, and one that
+    /// comes later is not told. Blocks.
+    public static IDisposable? WatchRadio(int kind, Action turned) => WithRadio(kind, radio =>
+        new WinRtSubscription(radio, First + 1, First + 2, RadioStateChanged, (_, _) => turned()));
+
+    private static readonly Guid RadioStateChanged = new("fc6aa329-b586-5ebb-9e85-3f6b84ebdf18"); // TypedEventHandler<Radio, Object>
 
     private static T? WithRadio<T>(int kind, Func<IntPtr, T> use)
     {
@@ -271,52 +265,23 @@ internal static unsafe class SystemControl
 
     public static bool EmptyRecycleBin() => SHEmptyRecycleBin(IntPtr.Zero, null, 0x1 | 0x2 | 0x4 /* no confirmation, progress, sound */) is 0 or unchecked((int)0x8000FFFF) /* already empty */;
 
-    // ── interop ─────────────────────────────────────────────────────────────────────────────────
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-    private class MMDeviceEnumerator;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RecycleInfo
+    {
+        public uint Size;
+        public long Bytes, Items;
+    }
 
+    /// Walks the bin on every drive. Never ask from the UI thread.
+    public static long? RecycleBytes()
+    {
+        var info = new RecycleInfo { Size = (uint)sizeof(RecycleInfo) };
+        return SHQueryRecycleBin(null, ref info) == 0 ? info.Bytes : null;
+    }
+
+    // ── interop ─────────────────────────────────────────────────────────────────────────────────
     [ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")]
     private class PolicyConfigClient;
-
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceEnumerator
-    {
-        [PreserveSig] int EnumAudioEndpoints(int flow, int stateMask, out IMMDeviceCollection devices);
-        [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
-    }
-
-    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceCollection
-    {
-        [PreserveSig] int GetCount(out uint count);
-        [PreserveSig] int Item(uint index, out IMMDevice device);
-    }
-
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDevice
-    {
-        [PreserveSig] int Activate(ref Guid iid, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
-        [PreserveSig] int OpenPropertyStore(int access, out IPropertyStore store);
-        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
-    }
-
-    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioEndpointVolume
-    {
-        [PreserveSig] int RegisterControlChangeNotify(IntPtr notify);
-        [PreserveSig] int UnregisterControlChangeNotify(IntPtr notify);
-        [PreserveSig] int GetChannelCount(out uint count);
-        [PreserveSig] int SetMasterVolumeLevel(float db, ref Guid context);
-        [PreserveSig] int SetMasterVolumeLevelScalar(float level, ref Guid context);
-        [PreserveSig] int GetMasterVolumeLevel(out float db);
-        [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
-        [PreserveSig] int SetChannelVolumeLevel(uint channel, float db, ref Guid context);
-        [PreserveSig] int SetChannelVolumeLevelScalar(uint channel, float level, ref Guid context);
-        [PreserveSig] int GetChannelVolumeLevel(uint channel, out float db);
-        [PreserveSig] int GetChannelVolumeLevelScalar(uint channel, out float level);
-        [PreserveSig] int SetMute(int mute, ref Guid context);
-        [PreserveSig] int GetMute(out int mute);
-    }
 
     [ComImport, Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IPolicyConfig
@@ -334,6 +299,8 @@ internal static unsafe class SystemControl
         [PreserveSig] int SetPropertyValue();
         [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
     }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHQueryRecycleBin(string? root, ref RecycleInfo info);
 
     private const uint AbmGetState = 4, AbmSetState = 10, AbsAutoHide = 1;
 

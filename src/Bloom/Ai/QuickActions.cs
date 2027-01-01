@@ -15,7 +15,7 @@ internal static class QuickActions
     {
         new("summarize", "요약하기", "Summarize", '', "summarize summary tldr 요약 줄이기 정리", "Summarize the text concisely: a short paragraph, or 3–5 bullet points when it has several separate points."),
         new("translate", "번역하기", "Translate", '', "translate translation 번역 영어 한국어 일본어", ""), // the target comes from the translation settings
-        new("fix", "맞춤법 · 문법 고치기", "Spelling · Grammar", '', "fix spelling grammar proofread typo 맞춤법 문법 오타 띄어쓰기 고치기 교정", "Fix spelling, grammar, spacing and punctuation only. Change nothing else — not the wording, not the tone."),
+        new("fix", "맞춤법과 문법 고치기", "Fix spelling and grammar", '', "fix spelling grammar proofread typo 맞춤법 문법 오타 띄어쓰기 고치기 교정", "Fix spelling, grammar, spacing and punctuation only. Change nothing else — not the wording, not the tone."),
         new("improve", "자연스럽게 다듬기", "Polish Writing", '', "improve rewrite polish better 다듬기 자연스럽게 고쳐쓰기 윤문", "Rewrite the text so it reads naturally and clearly, keeping its meaning, language and tone."),
         new("shorter", "짧게 줄이기", "Make Shorter", '', "shorter shorten concise 짧게 줄이기 간결", "Make it about half as long, keeping the key points and the tone."),
         new("longer", "자세히 늘리기", "Expand Details", '', "longer expand elaborate 길게 늘리기 자세히", "Expand it with more detail and explanation, keeping the tone and language."),

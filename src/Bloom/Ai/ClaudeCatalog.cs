@@ -21,7 +21,7 @@ internal static class ClaudeCatalog
     private static readonly object Gate = new();
     private static Dictionary<string, ClaudeModel[]> lists = new(); // the published snapshot, by account id
     private static readonly HashSet<string> asked = new(); // accounts asked this run
-    private static readonly Dictionary<string, long> generations = new(); // Forget moves an account's on: a read under way publishes nothing
+    private static readonly Dictionary<string, long> generations = new(); // a sign-in or removal retires earlier reads
     private static bool started;
     private static Task loading = Task.CompletedTask;
     private static Task saving = Task.CompletedTask;
@@ -52,7 +52,7 @@ internal static class ClaudeCatalog
         {
             var next = new Dictionary<string, ClaudeModel[]>(lists); // this run's reads stand over the file's
             foreach (var (id, models) in saved)
-                if (!next.ContainsKey(id) && models?.Where(Valid).ToArray() is { Length: > 0 } usable) next[id] = usable;
+                if (!generations.ContainsKey(id) && !next.ContainsKey(id) && models?.Where(Valid).ToArray() is { Length: > 0 } usable) next[id] = usable;
             lists = next;
         }
         Updated?.Invoke();
@@ -62,7 +62,7 @@ internal static class ClaudeCatalog
     private static bool Valid(ClaudeModel? m) => m is { Value.Length: > 0, Resolved: not null, DisplayName: not null, Description: not null, Levels: not null };
 
     /// The account signed in (설정 > AI 계정): its list is read again, whether or not it was this run.
-    public static void SignedIn(AiAccount account) => Ask(account, again: true);
+    public static void SignedIn(AiAccount account) => _ = Ask(account, again: true);
 
     /// The account left: its list goes, and a read under way for it publishes nothing.
     public static void Forget(string accountId)
@@ -79,32 +79,37 @@ internal static class ClaudeCatalog
     }
 
     /// Asks the account's Claude Code on a worker, once a run unless `again`.
-    private static void Ask(AiAccount account, bool again)
+    internal static Task Ask(AiAccount account, bool again)
     {
-        if (Demo.On || account.Kind != "claude") return;
+        if (Demo.On || account.Kind != "claude") return Task.CompletedTask;
         long generation;
         lock (Gate)
         {
-            if (!started || !asked.Add(account.Id) && !again) return;
+            if (!started || !asked.Add(account.Id) && !again) return Task.CompletedTask;
             generation = generations.GetValueOrDefault(account.Id);
+            if (again)
+            {
+                generations[account.Id] = ++generation;
+                // A different plan may now use the same folder. Offer aliases until it names its models.
+                lists = lists.Where(e => e.Key != account.Id).ToDictionary(e => e.Key, e => e.Value);
+            }
         }
         string id = account.Id;
         string? home = account.Home, custom = Settings.Current.ClaudePath;
         var read = Reader ?? ((exe, h) => ClaudeModelQuery.ReadAsync(exe, OneShot.WorkDir(), h, CancellationToken.None));
-        _ = Task.Run(async () =>
+        return Task.Run(async () =>
         {
             await loading;
-            if (ClaudeSession.FindCli(custom) is not { } exe) return;
-            var models = await read(exe, home);
-            if (models is not { Length: > 0 })
-            {
-                Log.Write("claude models: none listed for an account");
-                return;
-            }
+            var models = ClaudeSession.FindCli(custom) is { } exe ? await read(exe, home) : null;
             lock (Gate)
             {
                 if (generations.GetValueOrDefault(id) != generation) return;
-                lists = new Dictionary<string, ClaudeModel[]>(lists) { [id] = models };
+                if (models is { Length: > 0 }) lists = new Dictionary<string, ClaudeModel[]>(lists) { [id] = models };
+                else
+                {
+                    Log.Write("claude models: none listed for an account");
+                    if (!again) return; // a normal refresh can still use the same account's saved list
+                }
                 Save();
             }
             Updated?.Invoke();
@@ -131,7 +136,7 @@ internal static class ClaudeCatalog
     {
         if (Demo.On) return null;
         account ??= AiAccounts.Chat("claude");
-        Ask(account, again: false);
+        _ = Ask(account, again: false);
         lock (Gate) return lists.TryGetValue(account.Id, out var list) ? list : null;
     }
 
@@ -146,16 +151,12 @@ internal static class ClaudeCatalog
             ?? list[0];
     }
 
-    /// The account whose folder `home` is (null: Claude Code's own, the default account).
-    public static AiAccount AccountOf(string? home) =>
-        AiAccounts.All.Find(a => a.Kind == "claude" && a.Home == home) ?? AiAccounts.Find(AiAccounts.DefaultClaude)!;
-
     /// What --model gets for `value` on the account in `home`: null to name none, so the CLI runs the account's own
     /// default ("default", or a model the account no longer lists); else the listed value, or `value` itself until the
     /// list is in.
     public static string? CliModel(string value, string? home)
     {
-        if (Find(value, AccountOf(home)) is not { } m) return value == ClaudeModel.Default ? null : value;
+        if (Find(value, AiAccounts.Of("claude", home)) is not { } m) return value == ClaudeModel.Default ? null : value;
         return m.IsDefault ? null : m.Value;
     }
 

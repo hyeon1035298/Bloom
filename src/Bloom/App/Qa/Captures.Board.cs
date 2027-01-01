@@ -156,8 +156,8 @@ internal static partial class Captures
         Shots.Save(sheet, file);
     }
 
-    /// Where the work card is: shown or not, the side of the selected cards it took, its box, and whether it keeps
-    /// clear of the chat window.
+    /// Where the work card is: shown or not (a picture alone has its line instead), the side of the selected cards it
+    /// took, its box, and whether it keeps clear of the chat column.
     private static string FloatPlace(BoardWindow window)
     {
         var card = window.WorkCardForQa;

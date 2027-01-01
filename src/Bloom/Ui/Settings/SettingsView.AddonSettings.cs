@@ -25,9 +25,6 @@ internal sealed partial class SettingsView
     /// The add-on whose page is being drawn: AddonEasy's and AddonPictures' entries are its.
     private string easyAddon = "";
 
-    /// 실행 중에서 고르기's list while it is open.
-    private PopupMenu? running;
-
     /// Whether the add-on's page has settings to draw.
     private static bool HasSettings(Addon addon) =>
         addon.Schema is { } schema && schema.Groups.SelectMany(g => g.Items).Any(i => !Followed.Contains(i.Key));
@@ -46,9 +43,9 @@ internal sealed partial class SettingsView
             var items = group.Items.Where(i => !Followed.Contains(i.Key)).ToList();
             if (items.Count == 0) continue;
             string title = AddonEasy.Group(group) ?? group.Name.Shown;
-            // a list says what it is for under the group's name (its lines are its entries)
+            // a list says what it is for with the pointer on the group's name (its lines are its entries)
             string? note = AddonEasy.GroupNote(group) ?? group.About?.Shown ?? items.FirstOrDefault(i => i.Type == "list")?.About?.Shown;
-            Header(title, note is { Length: > 0 } ? note : null);
+            Header(title, tip: note is { Length: > 0 } ? note : null);
             if (AddonEasy.Folded(group))
             {
                 FoldedGroup(group.Id, items, schema, v, title, filter);
@@ -75,7 +72,7 @@ internal sealed partial class SettingsView
         if (!all)
         {
             int monitors = items.Where(i => i.Type == "records").Sum(i => v.Records(i.Key).Count);
-            string words = monitors > 0 ? Tr($"자세히 · 모니터 {monitors}대", $"Details · {monitors} monitors") : Tr($"자세히 · {items.Count}개", $"Details · {items.Count}");
+            string words = monitors > 0 ? Tr($"자세히, 모니터 {monitors}대", $"More, {monitors} monitors") : Tr($"자세히, {items.Count}개", $"More, {items.Count}");
             Disclose(words, null, open, () =>
             {
                 if (!unfolded.Remove(key)) unfolded.Add(key);
@@ -98,13 +95,13 @@ internal sealed partial class SettingsView
         switch (easyAddon, key)
         {
             case ("brightness", "taskbar.number"):
-                Block(AddonPreviews.Brightness(v), filter, false);
+                Block(() => AddonPreviews.Brightness(v), filter);
                 break;
             case ("brightness", "idle.minutes") when v.Bool("idle.on"):
-                Block(AddonPreviews.Idle(v), filter, true);
+                Block(() => AddonPreviews.Idle(v), filter);
                 break;
             case ("keep-awake", "awake.display"):
-                Block(AddonPreviews.Coffee(v), filter, false);
+                Block(() => AddonPreviews.Coffee(v), filter);
                 break;
             case ("alt-tab-per-monitor", "monitor.winAltTabLocation"):
                 WinSame(v, filter);
@@ -123,7 +120,7 @@ internal sealed partial class SettingsView
                     break;
                 case ("memory-clean", "auto.percent", _):
                     int now = AddonPreviews.MemoryNow();
-                    SchemaRow(schema, v, key, filter, easy: easy, mark: now, sub: now >= 0 ? Tr($"세로 눈금이 지금 사용량 {now}%입니다", $"The vertical mark shows current usage at {now}%") : null);
+                    SchemaRow(schema, v, key, filter, easy: easy, mark: now, sub: now >= 0 ? Hover(Tr($"세로 눈금이 지금 사용량 {now}%입니다", $"The vertical mark shows current usage at {now}%"), Tr($"지금 {now}%", $"{now}% now")) : (LineWords?)null);
                     break;
                 case ("run-card", "card.monitor", _):
                     if (!RunCardMonitor(item, v, filter)) SchemaRow(schema, v, key, filter, rebuild: true, easy: easy);
@@ -173,9 +170,9 @@ internal sealed partial class SettingsView
     private void WinSame(AddonValues v, string filter)
     {
         string title = Tr("Win+Alt+Tab도 같게", "Use for Win+Alt+Tab too");
-        string sub = Tr("끄면 Win+Alt+Tab을 따로 정합니다", "Turn off to configure Win+Alt+Tab separately");
+        var sub = Hover(Tr("끄면 Win+Alt+Tab을 따로 정합니다", "Turn off to configure Win+Alt+Tab separately"));
         if (Record(title, sub, filter)) return;
-        var sw = Toggle(AddonEasy.SameWin(v), on =>
+        var sw = Toggle(AddonEasy.SameWin(v), Kept(title, AddonEasy.SameWin(v), on =>
         {
             AddonEasy.WinApart = !on;
             if (on)
@@ -184,7 +181,7 @@ internal sealed partial class SettingsView
                 v.Set("monitor.winAltTabWindows", v.Text("monitor.altTabWindows"));
             }
             Dispatcher.BeginInvoke(RebuildInPlace);
-        }, out var t);
+        }, alone: true), out var t);
         var caps = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         void Combo(string combo)
         {
@@ -200,7 +197,7 @@ internal sealed partial class SettingsView
         same.Margin = new Thickness(8, 0, 5, 0);
         caps.Children.Add(same);
         Combo("Alt+Tab");
-        Place(title, sub, () => Line(title, sub, sw, folding && filter.Length > 0, filter.Length == 0 ? caps : null), t, null, filter);
+        Place(title, sub, () => Line(title, sub.Shown, sw, folding && filter.Length > 0, filter.Length == 0 ? caps : null), t, null, filter);
     }
 
     /// 정리 세기: the seven kinds of memory the add-on can clean, as three steps and 직접 (the chips, set in under it).
@@ -210,13 +207,13 @@ internal sealed partial class SettingsView
         int bits = v.Int(key);
         string now = AddonEasy.CustomAreas ? "custom" : AddonEasy.Strengths.FirstOrDefault(s => s.bits == bits).key ?? "custom";
         string title = Tr("정리 세기", "Cleanup Level");
-        string sub = now switch
+        var sub = Hover(now switch
         {
             "light" => Tr("가볍게: 프로그램이 쥐고만 있는 메모리를 비웁니다", "Light: Frees idle memory held by apps"),
             "normal" => Tr("보통: 프로그램과 캐시의 남는 메모리를 비웁니다", "Normal: Frees spare memory from apps and cache"),
             "strong" => Tr("강하게: 일곱 가지를 모두 비웁니다. 잠깐 멈칫할 수 있습니다", "Deep: Clears all seven areas. May briefly pause the system"),
             _ => Tr("직접: 정리할 곳을 아래에서 고릅니다", "Custom: Choose which areas to clean below"),
-        };
+        });
         var steps = new[] { ("light", Tr("가볍게", "Gentle")), ("normal", Tr("보통", "Normal")), ("strong", Tr("강하게", "Deep")), ("custom", Tr("직접", "Custom")) };
         var pictures = steps.Select(o => AddonPictures.Option(schema, "clean.strength", o.Item1)).ToArray();
         // how many of the seven kinds the value cleans, a square each (its name on the pointer)
@@ -250,7 +247,7 @@ internal sealed partial class SettingsView
     private void AddonFlags(AddonSetting item, AddonValues v, string filter, string? ownTitle = null)
     {
         string key = item.Key, title = ownTitle ?? item.Name.Shown;
-        string? sub = ownTitle is null ? item.About?.Shown : null;
+        var sub = Hover(ownTitle is null ? item.About?.Shown : null);
         int bits = v.Int(key);
         var chips = new List<(string label, bool on, Action<bool> set)>();
         foreach (var o in item.Options)
@@ -269,9 +266,7 @@ internal sealed partial class SettingsView
             };
             chips.Add((o.Name.Shown, (bits & bit) != 0, set));
         }
-        string names = string.Join(", ", chips.Select(c => c.label));
-        string? shown = collected is null && filter.Length == 0 ? sub : sub is null ? names : $"{sub} · {names}";
-        Place(title, shown, () => Line(title, shown, null, folding && filter.Length > 0, filter.Length == 0 ? Chips(chips) : null), null, null, filter);
+        ChipLine(title, sub, chips, null, filter);
     }
 
     /// A list of names: a line per entry with 지우기, then a field that adds one (Enter); a list of programs also picks
@@ -283,9 +278,10 @@ internal sealed partial class SettingsView
         foreach (string entry in list)
         {
             string e = entry;
+            var line = Here(e);
             void Remove()
             {
-                v.SetList(key, v.List(key).Where(x => x != e));
+                History.Change(line, () => v.SetList(key, v.List(key).Where(x => x != e)));
                 Dispatcher.BeginInvoke(RebuildInPlace);
             }
             Add(e, null, RowButton(Tr("지우기", "Clear"), Remove), null, null, filter);
@@ -301,52 +297,18 @@ internal sealed partial class SettingsView
         string? suffix = item.Suffix;
         if (suffix == ".exe")
         {
-            string pickTitle = Tr("실행 중에서 고르기", "Pick from Running Apps");
-            FrameworkElement? button = null;
-            void Pick()
-            {
-                running?.Close();
-                var taken = v.List(key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-                var windowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // a program with a window of its own
-                // processes with a visible, unowned top-level window (what Process.MainWindowHandle looks for), in one
-                // pass: MainWindowHandle walks every window again for each process it is asked about
-                var shown = new HashSet<uint>();
-                Native.Win32.EnumWindows((h, _) =>
+            var at = Here(title);
+            RunningRow(title, Unsaid(Tr("실행 중인 프로그램에서 고르거나, 아래에 이름을 입력하세요", "Pick from running apps or enter a name below")), filter,
+                p => ListEntry(p.ProcessName + ".exe", suffix), () => v.List(key), n =>
                 {
-                    if (Native.Win32.IsWindowVisible(h) && Native.Win32.GetWindow(h, 4 /* GW_OWNER */) == IntPtr.Zero
-                        && Native.Win32.GetWindowThreadProcessId(h, out uint pid) != 0) shown.Add(pid);
-                    return true;
-                }, IntPtr.Zero);
-                foreach (var p in System.Diagnostics.Process.GetProcesses())
-                    using (p)
-                    {
-                        string exe = ListEntry(p.ProcessName + ".exe", suffix);
-                        if (exe.Length == 0 || p.SessionId == 0 || taken.Contains(exe)) continue;
-                        names.Add(exe);
-                        if (shown.Contains((uint)p.Id)) windowed.Add(exe);
-                    }
-                // the programs one sees first (stable sort: each part stays by name), then the background ones
-                var items = names.OrderBy(n => !windowed.Contains(n)).Take(40).Select(n => new ActionItem
-                {
-                    Title = n,
-                    Glyph = G.App,
-                    Run = () =>
-                    {
-                        if (!v.List(key).Contains(n)) v.SetList(key, v.List(key).Append(n));
-                        Dispatcher.BeginInvoke(RebuildInPlace);
-                    },
-                }).ToList();
-                if (items.Count == 0) return;
-                running = new PopupMenu();
-                running.Open(items, button);
-            }
-            button = RowButton(pickTitle, Pick);
-            Add(title, Tr("실행 중인 프로그램에서 고르거나, 아래에 이름을 입력하세요", "Pick from running apps or enter a name below"), button, Pick, null, filter);
+                    if (!v.List(key).Contains(n)) History.Change(at, () => v.SetList(key, v.List(key).Append(n)));
+                    Dispatcher.BeginInvoke(RebuildInPlace);
+                }, most: 40);
         }
-        string sub = suffix is null
-            ? Tr("이름을 입력하고 Enter를 누릅니다", "Enter a name and press Enter")
-            : Tr($"{suffix}로 끝나는 파일 이름을 입력하고 Enter를 누릅니다", $"Enter a file name ending with {suffix} and press Enter");
+        // with a suffix the empty field shows what a name looks like
+        var sub = suffix is null
+            ? Hover(Tr("이름을 입력하고 Enter를 누릅니다", "Enter a name and press Enter"))
+            : Unsaid(Tr($"{suffix}로 끝나는 파일 이름을 입력하고 Enter를 누릅니다", $"Enter a file name ending with {suffix} and press Enter"));
         Field(suffix == ".exe" ? Tr("이름으로 더하기", "Add by Name") : title, sub, "", suffix is null ? "" : "name" + suffix, x =>
         {
             string entryName = ListEntry(x, suffix);
@@ -377,9 +339,8 @@ internal sealed partial class SettingsView
         string key = item.Key, title = easy?.Title ?? item.Name.Shown;
         var (mods, vk) = v.Key(key);
         string combo = Hotkeys.Combo(mods, vk);
-        // with no key, what the key would do, as Bloom's own lines say it (its 지정 says the rest)
-        string? sub = easy?.Sub is { } own ? own.Length > 0 ? own : null
-            : item.About?.Shown ?? (combo == "off" ? null : Tr("클릭하여 다른 조합을 누르고, Delete로 지웁니다", "Click and press another key combination, or press Delete to clear"));
+        var sub = Hover(easy?.Sub ?? item.About?.Shown ?? (combo == "off" ? null
+            : Tr("클릭하여 다른 조합을 누르고, Delete로 지웁니다", "Click and press another key combination, or press Delete to clear")));
         if (Record(title, sub, filter)) return;
         var keys = new KeyRecorder(combo)
         {
@@ -388,12 +349,12 @@ internal sealed partial class SettingsView
             Check = c => host.Shortcuts?.Owner(c) is not null ? Tr("Bloom에서 사용 중인 키", "Shortcut already used by Bloom") : null,
             Caps = true,
         };
-        keys.Picked += c =>
+        keys.Picked += Kept<string>(title, combo, c =>
         {
             if (c == "off") v.SetKey(key, 0, 0);
             else if (Hotkeys.Parse(c) is { } k) v.SetKey(key, k.mods, k.vk);
             Dispatcher.BeginInvoke(RebuildInPlace);
-        };
+        });
         Add(title, sub, keys, keys.Start, null, filter);
     }
 
@@ -405,7 +366,7 @@ internal sealed partial class SettingsView
         var records = v.Records(key);
         if (records.Count == 0)
         {
-            Add(item.Name.Shown, Tr("애드온이 한 번 실행되면 여기에 보입니다", "Appears here once the add-on has run"), null, null, null, filter);
+            Add(item.Name.Shown, Tr("애드온을 한 번 켜면 나옵니다", "Appears here once the add-on has run"), null, null, null, filter);
             return;
         }
         var lo = item.Fields.FirstOrDefault(f => f.Key == "lo" && f.Type == "int");
@@ -420,7 +381,7 @@ internal sealed partial class SettingsView
             {
                 if (lo is not null && hi is not null && (f == lo || f == hi)) continue;
                 var (fieldName, unit) = f.Split();
-                string? sub = f.About?.Shown;
+                var sub = Hover(f.About?.Shown);
                 string field = f.Key;
                 if (f.Type == "bool")
                 {
@@ -448,10 +409,15 @@ internal sealed partial class SettingsView
         string sub = Tr($"밝기 0은 실제 {low}%, 100은 실제 {high}%입니다", $"Brightness 0 maps to {low}%, and 100 maps to {high}%");
         if (Record(title, sub, filter)) return;
         var range = new RangeSlider(low, high, min, max, 1, (a, b) => $"{a}–{b}%");
+        range.Call(lo.Split().name, hi.Split().name);
+        var at = Here(title);
         range.Picked += (a, b) =>
         {
-            v.SetRecord(key, id, lo.Key, JsonValue.Create(a));
-            v.SetRecord(key, id, hi.Key, JsonValue.Create(b));
+            History.Change(at, () =>
+            {
+                v.SetRecord(key, id, lo.Key, JsonValue.Create(a));
+                v.SetRecord(key, id, hi.Key, JsonValue.Create(b));
+            });
             Dispatcher.BeginInvoke(RebuildInPlace);
         };
         Add(title, sub, range, null, null, filter);

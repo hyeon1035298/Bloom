@@ -3,7 +3,7 @@
 <p align="center">Windows 启动器。在搜索栏输入想做的事，按 Enter 立即打开，或者按 Tab 直接问 AI。</p>
 
 <p align="center">
-  <a href="#下载">下载</a> | <a href="#功能">功能</a> | <a href="#加载项">加载项</a> | <a href="#快捷键">快捷键</a> | <a href="#关于-ai-功能">AI 与隐私</a> | <a href="README.md">English</a> | <a href="README.ko.md">한국어</a> | <a href="README.ja.md">日本語</a>
+  <a href="#下载">下载</a> | <a href="#功能">功能</a> | <a href="#插件">插件</a> | <a href="#快捷键">快捷键</a> | <a href="#关于-ai-功能">AI 与隐私</a> | <a href="README.md">English</a> | <a href="README.ko.md">한국어</a> | <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
@@ -136,25 +136,26 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 
 - 不用在设置菜单里一层层翻找，直接在搜索栏输入设置项名称就能直达对应页面。
 - 可以随心挑选喜欢的强调色，并同时预览它在深色和浅色主题下的文字对比度。
-- 在设置 › 常规 › 外观 › 风格中选择“晨露”，窗口和菜单会变为圆角磨砂玻璃效果，搜索栏也会变成胶囊造型。同时支持浅色和深色主题，插件也会采用同样的外观。
+- 在设置 › 主题 › 风格中选择“晨露”，窗口和菜单会变为圆角磨砂玻璃效果，搜索栏也会变成胶囊造型。同时支持浅色和深色主题，插件也会采用同样的外观。
 - 关掉不用的功能后，它会从菜单和快捷键中干净地移除，而此前保存的数据会完好保留。
 - 在数据页面可以查看各类已保存数据占用的空间，按需单独清除或导出为备份文件。
 - 在自定义命令中，可以把常用的脚本、文本片段或串联起来的一组命令（`notepad ; volume 30 ; yt lofi`）绑定到一个关键词上，一键执行。
 - 界面语言可在 English、한국어、日本語、简体中文 之间切换。
 - 点击问题报告会自动隐去日志中的用户名和邮箱地址，将日志复制到剪贴板并打开 GitHub issue 页面。Bloom 绝不会私自向外发送任何数据。
 
-## 加载项
+## 插件
 
-<img src="docs/media/zh/addons.webp" alt="设置 › 加载项 中的任务栏文件夹编辑器和胶囊任务栏预览">
+<img src="docs/media/zh/addons.webp" alt="设置 › 插件 中的任务栏文件夹编辑器和胶囊任务栏预览">
 
-加载项是可以在 Bloom 内下载、校验并运行的独立程序。加载项的代码不包含在 Bloom 本体中，目前提供的 6 个官方加载项均采用 GPL-3.0 许可证，在各自的独立仓库中开源。
+插件是可以在 Bloom 内下载、校验并运行的独立程序。插件的代码不包含在 Bloom 本体中，目前提供的 6 个官方插件均采用 GPL-3.0 许可证，在各自的独立仓库中开源。
 
 ### 任务栏（PillTaskbar）
 
 <img src="docs/media/zh/addon-taskbar.webp" alt="顶部的岛展开成胶囊任务栏，打开文件夹并启动里面的应用">
 
 - 将 Windows 11 默认任务栏变成悬浮在屏幕中央的半透明玻璃胶囊造型。
-- 在任务栏上把一个应用图标拖到另一个图标上就能建好文件夹，并可在 设置 › 加载项 中编辑文件夹名称和内容。
+- 在任务栏上把一个应用图标拖到另一个图标上就能建好文件夹，并可在 设置 › 插件 中编辑文件夹名称和内容。
+- 将正在运行的应用图标拖放到屏幕上，窗口就会移到该位置。放到中央可最大化窗口，靠近边缘则占满那一侧半屏。
 - 开始按钮会变成 Bloom 的花朵按钮，系统托盘前方则会显示当前正在播放的音乐。
 - 可以为每个已添加的账户在任务栏上并排显示一条 AI 剩余用量条。
 - 开启自动隐藏岛后，平时任务栏会自动收起，并在屏幕顶部中央显示一个小巧的岛条。
@@ -194,23 +195,23 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 - Claude Code 会话运行期间，每个会话都会在屏幕一侧浮起一个小胶囊，显示正在做的事和已用时间。鼠标悬停后会展开成卡片，显示当前是第几步以及最近的步骤。
 - 收到批准请求或 Claude 的提问时，卡片会自动展开，不用切回终端，直接在卡片里就能批准或选择回答。
 
-### 加载项的安装方式
+### 插件的安装方式
 
-- 在 设置 › 加载项 中点一下按钮即可轻松下载。
-- 只有当下载的文件与各加载项 GitHub 发布版本中列出的 SHA-256 值完全一致时才会安装。
-- 新下载的加载项默认处于关闭状态，开启前会先向你说明它的具体作用。
-- 每次开启加载项以及启动 Bloom 时，都会检查是否有新版本。
-- 万一某个加载项引起问题，只需在启动 Bloom 时按住 Shift 键，当次运行就会跳过所有加载项。
+- 在 设置 › 插件 中点一下按钮即可轻松下载。
+- 只有当下载的文件与各插件 GitHub 发布版本中列出的 SHA-256 值完全一致时才会安装。
+- 新下载的插件默认处于关闭状态，开启前会先向你说明它的具体作用。
+- 每次开启插件以及启动 Bloom 时，都会检查是否有新版本。
+- 万一某个插件引起问题，只需在启动 Bloom 时按住 Shift 键，当次运行就会跳过所有插件。
 
-### 自己的加载项
+### 自己的插件
 
-把自制的加载项放进 `%LOCALAPPDATA%\Bloom\user-addons` 文件夹并重启 Bloom，它就会出现在 设置 › 加载项 列表中。初始同样为关闭状态，运行时会根据 `addon.json` 中的 SHA-256 哈希校验文件是否被篡改。
+把自制的插件放进 `%LOCALAPPDATA%\Bloom\user-addons` 文件夹并重启 Bloom，它就会出现在 设置 › 插件 列表中。初始同样为关闭状态，运行时会根据 `addon.json` 中的 SHA-256 哈希校验文件是否被篡改。
 
 ## 快捷键
 
 | 按键 | 作用 |
 | --- | --- |
-| `Win` 或 `Alt+Space` | 打开 Bloom（要在以管理员身份运行的应用上用 `Win`，需开启 设置 › 常规 › 在管理员应用上也使用 Win 键） |
+| `Win` 或 `Alt+Space` | 打开 Bloom（要在以管理员身份运行的应用上用 `Win`，需开启 设置 › 快捷键 › 在管理员应用上方也使用 Win 键） |
 | `Tab` / `Shift+Tab` | 把搜索栏中的内容问 AI，在同一个聊天或新聊天中 |
 | `Ctrl+K` | 所选结果能做的所有事 |
 | `Ctrl+1` … `Ctrl+9` | 收藏 |
@@ -218,10 +219,12 @@ irm https://raw.githubusercontent.com/hyeon1035298/Bloom/main/install.ps1 | iex
 | `Ctrl+P` | 让启动器保持在最上层 |
 | `Ctrl+E` | 编辑主页 |
 | `Ctrl+,` | 设置 |
+| `Ctrl+W` | 关闭窗口（在窗口切换中关闭所选窗口） |
+| `Ctrl+Z` | 恢复刚删除的项目或撤销刚更改的设置 |
 | `?` | 在空搜索栏中按类别列出 Bloom 能理解的输入 |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | 放大、缩小、100 % |
 | `Esc` | 返回，再清除输入，再关闭（快速 AI 的回答会继续） |
-| `Ctrl+.` | 停止快速 AI 的回答 |
+| `Ctrl+.` | 停止 AI 回答（快速 AI、AI 聊天、画板） |
 | `Ctrl+Alt+C` | AI 聊天窗口 |
 | `Ctrl+Alt+A` | AI 操作 |
 | `Ctrl+Alt+L` | Bloom Lens |
@@ -254,7 +257,7 @@ Bloom 的 AI 使用本机已安装并登录的官方 CLI，或你添加的 API �
 
 #### pc 工具
 
-Bloom 通过一个只有本机当前 Windows 用户能打开的 MCP 服务器（`Bloom.exe --mcp`，命名管道）提供一个工具 `pc`。它的 5 个分组可以在 设置 › 电脑操作 · MCP 中分别开关。
+Bloom 通过一个只有本机当前 Windows 用户能打开的 MCP 服务器（`Bloom.exe --mcp`，命名管道）提供一个工具 `pc`。它的 5 个分组可以在 设置 › 电脑操作与 MCP 中分别开关。
 
 - 查询应用、文件（Everything）、最近的文件、窗口、计时器和日程、笔记以及自定义命令。查询无需确认。
 - 打开应用、文件和网站，运行 `volume 30` 这样的搜索栏输入，运行自定义命令。
@@ -262,7 +265,7 @@ Bloom 通过一个只有本机当前 Windows 用户能打开的 MCP 服务器（
 - 重命名、移动、复制文件，以及把文件移到回收站。
 - 读取和写入剪贴板。
 
-除查询外的所有操作均遵循 设置 › 电脑操作 · MCP › 权限。默认的“自动”仅在运行新下载或创建的文件以及读取剪贴板时通过聊天中的卡片询问；设为“每次询问”时，所有操作都通过“允许”“在此对话中始终允许”“拒绝”按钮决定。结果会以 ✓ 或 ✕ 留在回答下方。当 Claude 对话工具设为“自动”时，会以 Claude Code 的自动模式（`--permission-mode auto`）运行，只有 Claude Code 询问的操作才会通过 `--permission-prompt-tool stdio` 显示在聊天中。Bloom 的 PC 工具始终由 Bloom 自行判断。Codex 和 omp 无法自行询问，所以由 Bloom 的 MCP 服务器在执行前显示同样的卡片。
+除查询外的所有操作均遵循 设置 › 电脑操作与 MCP › 权限。默认的“自动”仅在运行新下载或创建的文件以及读取剪贴板时通过聊天中的卡片询问；设为“每次询问”时，所有操作都通过“允许”“在此对话中始终允许”“拒绝”按钮决定。结果会以 ✓ 或 ✕ 留在回答下方。当 Claude 对话工具设为“自动”时，会以 Claude Code 的自动模式（`--permission-mode auto`）运行，只有 Claude Code 询问的操作才会通过 `--permission-prompt-tool stdio` 显示在聊天中。Bloom 的 PC 工具始终由 Bloom 自行判断。Codex 和 omp 无法自行询问，所以由 Bloom 的 MCP 服务器在执行前显示同样的卡片。
 
 工具定义每次请求约增加 250 到 500 个输入 token，关闭分组可以减少。Codex 只在每次聊天运行时通过 `-c mcp_servers.bloom…` 获得这个服务器。omp 则写在 `%LOCALAPPDATA%\Bloom\ai\omp-work` 下该聊天自己的 `.omp/mcp.json` 中，不会写入 omp 自身的设置。
 
@@ -274,13 +277,13 @@ Bloom 通过一个只有本机当前 Windows 用户能打开的 MCP 服务器（
 
 AI 用量来自 `claude -p /usage`（不调用模型）和 `codex app-server` 的额度查询，每次查询一个账户。添加的账户在 `%LOCALAPPDATA%\Bloom\accounts` 下有各自的文件夹（`CLAUDE_CONFIG_DIR` 或 `CODEX_HOME`）。可选的 ChatGPT 轻量方式会用该账户的 Codex 登录，向 Codex 自己的状态页读取的地址发送一次 HTTPS 请求。这不是官方 API，Bloom 只在自己创建的文件夹中刷新令牌，从不在 `~/.codex` 中刷新。Bloom 从不读取 Claude 的登录信息。
 
-设置 › AI 账户 › 将用量写入文件（默认关闭）会把已用百分比、重置时间、你起的账户名称和每个账户的任务栏选项写入 `%LOCALAPPDATA%\Bloom\export\ai-usage.json`，供本机其他程序读取，比如任务栏加载项。其中不含电子邮件地址和登录信息。
+设置 › AI 账户 › 导出用量文件（默认关闭）会把已用百分比、重置时间、你起的账户名称和每个账户的任务栏选项写入 `%LOCALAPPDATA%\Bloom\export\ai-usage.json`，供本机其他程序读取，比如任务栏插件。其中不含电子邮件地址和登录信息。
 
 #### 日志和 token 统计
 
 工作通知读取本机的 Claude Code 和 Codex 日志（`~/.claude/sessions`、`~/.codex/sessions`），日志不会离开本机。
 
-token 区块读取本机所有账户的 Claude Code、Codex 和 Antigravity 日志（Antigravity 读取 `~\.gemini` 下以 `antigravity` 开头的文件夹中的对话文件，以只读方式打开，只读取 token 数、模型和时间）。Bloom 只在 `%LOCALAPPDATA%\Bloom\tokens` 中保存按模型、effort 和会话的每小时合计，以及每个会话的标题和最后一级文件夹名，从不保存消息内容和完整路径。第一次统计在后台把所有日志读一遍，之后只读新增的部分。Claude Code 会删除 30 天前的日志，所以更长的时间范围从 Bloom 开始统计的那天起逐渐填满。金额是同样的 token 按各家 API 价格计算的结果，不是你实际支付的费用。设置 › AI 账户 › 编辑价格表 会打开 `prices.json`，可以修改价格。
+token 区块读取本机所有账户的 Claude Code、Codex 和 Antigravity 日志（Antigravity 读取 `~\.gemini` 下以 `antigravity` 开头的文件夹中的对话文件，以只读方式打开，只读取 token 数、模型和时间）。Bloom 只在 `%LOCALAPPDATA%\Bloom\tokens` 中保存按模型、effort 和会话的每小时合计，以及每个会话的标题和最后一级文件夹名，从不保存消息内容和完整路径。第一次统计在后台把所有日志读一遍，之后只读新增的部分。Claude Code 会删除 30 天前的日志，所以更长的时间范围从 Bloom 开始统计的那天起逐渐填满。金额是同样的 token 按各家 API 价格计算的结果，不是你实际支付的费用。设置 › AI 账户 › 修改价格表 会打开 `prices.json`，可以修改价格。
 
 #### 检查更新
 
@@ -304,7 +307,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom，开�
 
 数据保存在 `%APPDATA%\Bloom` 和 `%LOCALAPPDATA%\Bloom`。开发时，`Bloom.exe --data <文件夹>` 使用另一个数据文件夹，`--lang ko|en` 固定界面语言。自动更新只适用于安装程序版本，用 `tools\install.ps1` 生成的副本需要手动更新。
 
-发布时，提高 `src/Bloom/Bloom.csproj` 中的 `<Version>`，在 `CHANGELOG.md` 的 `## <Version>` 下写明变更，推送后在 GitHub 运行 Actions › Release › Run workflow。它会下载并校验 `addons/catalog.json` 中的每个加载项，完成构建后用 [Velopack](https://velopack.io) 打包安装程序和更新包，并以 `v<Version>` 发布。如果有加载项未通过校验，就不会发布。
+发布时，提高 `src/Bloom/Bloom.csproj` 中的 `<Version>`，在 `CHANGELOG.md` 的 `## <Version>` 下写明变更，推送后在 GitHub 运行 Actions › Release › Run workflow。它会下载并校验 `addons/catalog.json` 中的每个插件，完成构建后用 [Velopack](https://velopack.io) 打包安装程序和更新包，并以 `v<Version>` 发布。如果有插件未通过校验，就不会发布。
 
 </details>
 
@@ -321,7 +324,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom，开�
 | `App/Engine/` | 搜索栏显示的内容，从根搜索和主页区块到各个视图（文件、剪贴板、日历、计时器、颜色） |
 | `App/Mcp/` | MCP 服务器、中继和 `pc` 工具 |
 | `App/Qa/` | 屏幕外截图 QA（`--capture <文件夹> --qa-set <集合> --data <文件夹> --lang en`） |
-| `Addons/` | 作为独立程序运行的加载项。固定的目录和下载（`AddonCatalog`、`AddonDownload`）、`addon.json` 校验（`AddonManifest`）、经过哈希校验的运行副本（`AddonStore`）、宿主进程的启动和停止（`AddonRunner`）以及共用名称（`AddonProtocol`）。Bloom 从不加载加载项的代码 |
+| `Addons/` | 作为独立程序运行的插件。固定的目录和下载（`AddonCatalog`、`AddonDownload`）、`addon.json` 校验（`AddonManifest`）、经过哈希校验的运行副本（`AddonStore`）、宿主进程的启动和停止（`AddonRunner`）以及共用名称（`AddonProtocol`）。Bloom 从不加载插件的代码 |
 | `Core/` | 保存的数据（设置、收藏、使用记录、学习、计时器、笔记、颜色）、JSON 存储、韩语搜索、匹配、界面语言（`Lang`） |
 | `Search/` | 应用列表、计算器（计算、单位、货币）、Everything、已打开的窗口、最近的文件、表情符号和符号、系统项目、自定义命令、结果模型 |
 | `Ai/` | Claude Code、Codex 和 omp 的 CLI 会话与聊天、一次性提问、翻译、AI 操作、用量（`AiUsage`）、工作日志（`ClaudeWatch`、`CodexWatch`） |
@@ -334,7 +337,7 @@ powershell -File tools\install.ps1   # → %LOCALAPPDATA%\Programs\Bloom，开�
 | `Native/` | Win32 调用（仅 System32 的 DLL）、WinRT 调用、系统开关（`SystemControl`）、与资源管理器相同的文件操作（`ShellFiles`） |
 | `Ui/Launcher/` | 启动器窗口，所有视图的标签、提示和结果都在 `Launcher.ViewSpecs.cs` 中 |
 | `Ui/Chat/`、`Ui/Player/` | AI 聊天窗口和迷你播放器窗口 |
-| `Ui/Settings/` | 设置窗口，包括加载项页面和任务栏文件夹编辑器 |
+| `Ui/Settings/` | 设置窗口，包括插件页面和任务栏文件夹编辑器 |
 | `Ui/Tools/` | 工具窗口、它们的摆放、附着和吸附（`ToolDock`），以及笔记、计时器、计算器和剪贴板 |
 | `Ui/Controls/`、`Ui/Theme/` | 共用控件（G2 圆角的 `SmoothBorder`、`Dropdown`、`PopupMenu`、`AccentPicker`）和主题（动画在 `Motion`） |
 
@@ -359,7 +362,7 @@ Bloom 采用 MIT 许可证，详见 [LICENSE](LICENSE)。
 
 汇率数据来自 [Rates By Exchange Rate API](https://www.exchangerate-api.com)。
 
-任务栏加载项 PillTaskbar（[源代码](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)）和按显示器 Alt+Tab 加载项（[源代码](https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon)）是采用 GPL-3.0 的独立程序，Bloom 本身仍采用 MIT。
+任务栏插件 PillTaskbar（[源代码](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)）和按显示器 Alt+Tab 插件（[源代码](https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon)）是采用 GPL-3.0 的独立程序，Bloom 本身仍采用 MIT。
 
 Bloom 安装包内含 voidtools 签名的原版 Everything 1.4 ([voidtools.com](https://www.voidtools.com/))，未经修改。当已安装的 Everything 未运行时，Bloom 会使用它来搜索文件。Everything 是 voidtools 提供的独立程序，采用 MIT 许可证，其内置的 PCRE 库采用 BSD-3-Clause 许可证。完整许可证文本位于 Bloom 安装目录中的 `Everything\License.txt` 以及 [third_party/Everything](third_party/Everything)。
 

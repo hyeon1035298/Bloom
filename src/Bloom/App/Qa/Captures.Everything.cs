@@ -103,7 +103,7 @@ internal static partial class Captures
             EverythingProcess(embedded.Instance, log);
 
             host.AllDrivesForQa = true; // the button as an account that can approve sees it
-            foreach (string key in new[] { UiStyle.DefaultKey, UiStyle.DewKey })
+            foreach (string key in DrawnStyles)
             {
                 // the settings window's search box takes the keyboard when it loads, and a run started from the app in
                 // front may come to the front with it: the window is one that is never activated and opens only while

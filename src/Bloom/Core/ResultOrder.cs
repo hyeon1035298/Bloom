@@ -25,12 +25,12 @@ internal static class ResultOrder
 
     /// Whether a filter of 설정 finds the group's lines: by the group's name only, never by a section's own name ("파일",
     /// "북마크": those find the settings that switch them). Matched from its start or a word's start, or anywhere from two
-    /// letters on, as the launcher's settings search starts at two: one letter inside a word is chance ("색" is in 검색).
+    /// letters on, as the launcher's settings search starts at two (Query.OneLetter).
     public static bool FoundBy(string filter)
     {
         var q = new Query(filter);
         int score = Matcher.Score(q, new MatchTarget(GroupTitle));
-        return score >= Matcher.AtStart || score > 0 && q.Compact.Length >= 2;
+        return score >= Matcher.AtStart || score > 0 && !q.OneLetter;
     }
 
     /// A section's name as the list shows it and what it holds (설정's line).

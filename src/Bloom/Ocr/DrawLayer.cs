@@ -7,102 +7,104 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Bloom.App;
-using Bloom.Search;
-using Bloom.Ui;
 
 namespace Bloom.Ocr;
 
 using Change = (System.Windows.Ink.StrokeCollection added, System.Windows.Ink.StrokeCollection removed); // one undo step
 
-/// 화면 캡처's pen and highlighter: ink over the picked area on the frozen screen, with a bar of tools beside it
-/// (펜 P · 형광펜 H · 직선 L · 사각형 R · 지우개 E · colours 1–4 · three sizes · Ctrl+Z / Ctrl+Y) and where the picture goes next
-/// (고정 · AI · 팔레트 · 저장 · 녹화 · 복사 Enter). The tool, colour and size last used are kept in the settings.
+/// 화면 캡처: ink over the picked area on the frozen screen, with the bar beside it (DrawBar), and
+/// its keys (a letter per tool · colours 1–4 · Ctrl+Z / Ctrl+Y · 복사 Enter · 저장 Ctrl+S). The tool,
+/// colour and size last used are kept in the settings. The ink lies on the screen, not on the area: the area can be
+/// changed under it (Follow), what is outside is cut off and comes back when the area grows over it again.
 internal sealed class DrawLayer
 {
-    private static readonly Color[] Inks = { Color.FromRgb(0xFF, 0x4D, 0x4F), Color.FromRgb(0xFF, 0xD4, 0x3B), Color.FromRgb(0x3B, 0x82, 0xF6), Color.FromRgb(0x22, 0xC5, 0x5E) };
+    internal static readonly Color[] Inks = { Color.FromRgb(0xFF, 0x4D, 0x4F), Color.FromRgb(0xFF, 0xD4, 0x3B), Color.FromRgb(0x3B, 0x82, 0xF6), Color.FromRgb(0x22, 0xC5, 0x5E) };
     private static readonly double[] PenSizes = { 2, 4, 7 }, MarkSizes = { 12, 20, 30 };
-    private static string[] ColorNames => new[] { Tr("빨강", "Red"), Tr("노랑", "Yellow"), Tr("파랑", "Blue"), Tr("초록", "Green") }; // the colour picker's names
-    private static readonly Brush BarFill = Frozen(Color.FromArgb(0xF5, 0x27, 0x27, 0x2A)), BarLine = Frozen(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
-        Bright = Frozen(Color.FromRgb(0xEC, 0xED, 0xEE)), Dim = Frozen(Color.FromRgb(0xA1, 0xA1, 0xAA)), Hover = Frozen(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
-        On = Frozen(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
 
-    public static string Hint => Tr("펜 P · 형광펜 H · 지우개 E · Enter 복사 · Esc 취소", "Pen P · Highlighter H · Eraser E · Enter Copy · Esc Cancel");
-
-    private readonly InkCanvas ink;
-    private readonly Size area; // the picked area in DIPs
+    private readonly Canvas canvas;
+    private readonly BitmapSource? desktop;
+    private readonly Point offset;
+    private readonly bool wasCovered;
+    private readonly InkCanvas ink; // as large as the overlay, seen only inside the area
+    private readonly DrawBar bar;
     private readonly Action<string> done;
     private DrawPreferences preferences;
     private readonly Action<DrawPreferences> persist;
-    private readonly Brush accent, accentInk, accentSoft;
     private readonly List<Change> undo = new(), redo = new();
-    private readonly Dictionary<string, SmoothBorder> tools = new();
-    private readonly List<SmoothBorder> swatches = new(), sizes = new();
-    private bool replaying;
-    private Point? shapeFrom; // 직선 · 사각형: where the drag started (DIPs in the area)
+    private readonly List<MosaicStroke> covers = new();
+    private Rect area; // the picked area in DIPs of the overlay
+    private string inUse = "pen"; // the tool, or the eraser
+    private bool replaying, drew;
+    private Point? shapeFrom; // where the drag started
     private Stroke? shaping; // the shape being dragged, once it has moved
+    private System.Windows.Shapes.Rectangle? covering; // a solid preview until the button comes up
 
-    /// Ink over `sel` (DIPs on `canvas`), the bar below it (above, or inside, when the screen ends), off the boxes in
-    /// `keepOff` (the hint, the island) where one of those places is clear of them. `done` gets what to do with the
-    /// picture: capture (copy) · pin · ask · palette · save · saveas.
+    /// Ink over `sel` (DIPs on `canvas`, which is `room` large), and the bar beside it, off the boxes in `keepOff` (the
+    /// island) where a place is clear of them. `done` gets what to do with the picture: capture (copy) · text · translate ·
+    /// ask · pin · palette · save · saveas · record, or nothing to give up. `tools`: the drawing tools show from the start.
     public DrawLayer(Canvas canvas, Rect sel, Size room, Action<string> done,
         DrawPreferences? preferences = null, DrawTheme? theme = null, Action<DrawPreferences>? persist = null,
-        IReadOnlyList<Rect>? keepOff = null)
+        IReadOnlyList<Rect>? keepOff = null, bool tools = false, BitmapSource? desktop = null, Point offset = default, bool wasCovered = false)
     {
-        area = sel.Size;
-        this.done = done;
+        (this.canvas, this.done) = (canvas, done);
+        (this.desktop, this.offset, this.wasCovered) = (desktop, offset, wasCovered);
         this.preferences = preferences ?? DrawPreferences.Capture();
         this.persist = persist ?? (p => p.Save());
-        var colors = theme ?? DrawTheme.Capture();
-        accent = DrawTheme.Brush(colors.Accent);
-        accentInk = DrawTheme.Brush(colors.AccentInk);
-        accentSoft = DrawTheme.Brush(colors.AccentSoft);
-        ink = new InkCanvas { Width = sel.Width, Height = sel.Height, Background = Brushes.Transparent, ClipToBounds = true };
-        ink.Strokes.StrokesChanged += (_, e) =>
-        {
-            if (replaying) return;
-            undo.Add((e.Added, e.Removed));
-            redo.Clear();
-        };
+        ink = new InkCanvas { Background = Brushes.Transparent };
+        ink.Strokes.StrokesChanged += (_, e) => Changed(e);
         ink.MouseLeftButtonDown += (_, e) => ShapeStart(e);
         ink.MouseMove += (_, e) => ShapeMove(e);
         ink.MouseLeftButtonUp += (_, e) => ShapeEnd(e);
-        Canvas.SetLeft(ink, sel.X);
-        Canvas.SetTop(ink, sel.Y);
+        ink.LostMouseCapture += (_, _) => EndDrag();
         canvas.Children.Add(ink);
-        ink.Loaded += (_, _) => Use(InHand); // the pen cursor again at the scale of the monitor it is shown on
+        ink.Loaded += (_, _) => Take(InHand); // the pen cursor again at the scale of the monitor it is shown on
 
-        var bar = Bar();
-        canvas.Children.Add(bar);
-        bar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var (x, y) = BarAt(sel, room, bar.DesiredSize, keepOff ?? []);
-        Canvas.SetLeft(bar, x);
-        Canvas.SetTop(bar, y);
-        Use(InHand);
+        bar = new DrawBar(canvas, this, theme ?? DrawTheme.Capture(), this.preferences.QuickSave);
+        Follow(sel, room, keepOff ?? [], true);
+        Take(InHand);
+        if (tools || this.preferences.ToolsOpen) bar.Turn(true);
     }
 
-    /// The bar's place: below the area, above it, or inside its bottom, the first that fits the room and is clear of
-    /// `keepOff`; when none is clear, the first that fits, as before there was anything to keep off.
-    internal static (double x, double y) BarAt(Rect sel, Size room, Size bar, IReadOnlyList<Rect> keepOff)
+    /// Something is drawn, inside the area or not.
+    public bool Drawn => ink.Strokes.Count > 0;
+
+    /// While the drag is unfinished the keyboard must not move or export the area under it.
+    public bool Dragging => shapeFrom is not null;
+
+    public bool Covered => wasCovered || covers.Count != 0;
+
+    /// Where the bar is (DIPs), with room for its tools.
+    public Rect Bar => bar.Box;
+
+    /// The first stroke, or a press on the bar: who draws or picks what to do needs no hint any more.
+    public event Action? Used;
+
+    public void Know() => Used?.Invoke();
+
+    /// The area is now `sel`, and the overlay `room` large: it grows to its monitor after an area laid from the start got
+    /// its ink. The bar is away while the area is dragged, and beside it again once it is `settled`.
+    public void Follow(Rect sel, Size room, IReadOnlyList<Rect> keepOff, bool settled)
     {
-        double x = Math.Clamp(sel.X, 8, Math.Max(8, room.Width - bar.Width - 8));
-        double inside = Math.Max(8, sel.Bottom - 10 - bar.Height);
-        var places = new[] { sel.Bottom + 10, sel.Top - 10 - bar.Height, inside };
-        bool Fits(double y) => y == inside || (y >= 8 && y + bar.Height <= room.Height - 8);
-        bool Clear(double y)
-        {
-            var box = new Rect(x, y, bar.Width, bar.Height);
-            foreach (var k in keepOff)
-                if (k.IntersectsWith(box)) return false;
-            return true;
-        }
-        foreach (double y in places)
-            if (Fits(y) && Clear(y)) return (x, y);
-        foreach (double y in places)
-            if (Fits(y)) return (x, y);
-        return (x, inside);
+        area = sel;
+        (ink.Width, ink.Height) = (room.Width, room.Height);
+        var seen = Rect.Intersect(sel, new Rect(room));
+        var clip = new RectangleGeometry(seen.IsEmpty ? new Rect(0, 0, 0, 0) : seen);
+        clip.Freeze();
+        ink.Clip = clip;
+        bar.Show(settled);
+        if (settled) bar.Place(sel, room, keepOff);
     }
 
-    /// The overlay's keys while drawing (Esc stays with the overlay: it cancels).
+    /// The ink and the bar gone from the overlay: the area is on another monitor now.
+    public void Remove()
+    {
+        canvas.Children.Remove(ink);
+        bar.Remove();
+    }
+
+    public void Finish(string then) => done(then);
+
+    /// The overlay's keys while drawing (Esc and the arrow keys stay with the overlay: it cancels, and moves the area).
     public bool HandleKey(KeyEventArgs e)
     {
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
@@ -117,40 +119,58 @@ internal sealed class DrawLayer
                 done((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? "saveas" : "save");
                 return true;
             case Key.Z when ctrl:
-                Step(undo, redo, true);
+                Undo();
                 return true;
             case Key.Y when ctrl:
-                Step(redo, undo, false);
+                Redo();
                 return true;
             case Key.P when !ctrl:
-                Use("pen");
-                return true;
+                return ByKey("pen");
             case Key.H when !ctrl:
-                Use("mark");
-                return true;
+                return ByKey("mark");
             case Key.L when !ctrl:
-                Use("line");
-                return true;
+                return ByKey("line");
             case Key.R when !ctrl:
-                Use("rect");
-                return true;
+                return ByKey("rect");
+            case Key.A when !ctrl:
+                return ByKey("arrow");
+            case Key.M when !ctrl:
+                return ByKey("mosaic");
+            case Key.N when !ctrl:
+                return ByKey("number");
             case Key.E when !ctrl:
-                Use("erase");
-                return true;
+                return ByKey("erase");
             case >= Key.D1 and <= Key.D4 when !ctrl:
-                Pick(key - Key.D1, null);
-                return true;
+                return ByKey(null, key - Key.D1);
             case >= Key.NumPad1 and <= Key.NumPad4 when !ctrl:
-                Pick(key - Key.NumPad1, null);
-                return true;
+                return ByKey(null, key - Key.NumPad1);
         }
         return false;
     }
 
-    /// The picked pixels (BGRA, `width` × `height` physical px) with the ink drawn in; the same array when nothing was drawn.
-    public byte[] Merge(byte[] bgra, int width, int height)
+    /// A tool or a colour taken by its key: the tools show, so what is in hand is seen.
+    private bool ByKey(string? tool, int color = 0)
+    {
+        if (tool is not null) Use(tool);
+        else if (inUse != "mosaic") Pick(color, null);
+        bar.Turn(true);
+        return true;
+    }
+
+    public PickedArea FinishPick(ScreenRect rect, byte[] bgra, string? then) =>
+        new(rect, Merge(bgra, rect.Width, rect.Height, then), then, Covered);
+
+    /// The picked pixels, with covers burnt in before any other ink. The OCR skips that other
+    /// ink, never a cover. Don't change the input: it might be a previous capture drawn on again.
+    public byte[] Merge(byte[] bgra, int width, int height, string? then = null)
     {
         if (ink.Strokes.Count == 0) return bgra; // a plain capture costs nothing extra
+        if (covers.Count != 0)
+        {
+            bgra = (byte[])bgra.Clone();
+            foreach (var mask in covers) mask.Cover(bgra, width, height, area);
+        }
+        if (then is "text" or "translate" || ink.Strokes.Count == covers.Count) return bgra;
         // opaque screen pixels are the same bytes premultiplied, and WPF draws Pbgra32 as it is (no converted copy)
         var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, bgra, width * 4);
         var dv = new DrawingVisual();
@@ -158,45 +178,74 @@ internal sealed class DrawLayer
         {
             dc.DrawImage(picture, new Rect(0, 0, width, height));
             dc.PushTransform(new ScaleTransform(width / area.Width, height / area.Height));
+            dc.PushTransform(new TranslateTransform(-area.X, -area.Y));
             ink.Strokes.Draw(dc);
         }
         var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         rtb.Render(dv);
-        var px = new byte[width * height * 4];
+        var px = covers.Count == 0 ? new byte[width * height * 4] : bgra; // reuse the private covered copy
         rtb.CopyPixels(px, width * 4, 0); // the picture is opaque, so premultiplied = straight
         return px;
     }
 
-    /// QA: a stroke through `points` (DIPs inside the area) as if drawn with the pen or the highlighter.
+    /// QA: a stroke through `points` (DIPs inside the area), or a number at the first point.
     public void AddForQa(string tool, int color, params Point[] points)
     {
         Use(tool);
         Pick(color, null);
-        ink.Strokes.Add(new Stroke(new StylusPointCollection(points), ink.DefaultDrawingAttributes.Clone()));
+        if (tool == "number") AddNumber(points[0] + (Vector)area.TopLeft);
+        else AddInside(points);
     }
 
-    /// QA: a 직선 or 사각형 from `a` to `b` (DIPs inside the area), as if dragged.
+    /// QA: a shape from `a` to `b` (DIPs inside the area), as if dragged.
     public void AddShapeForQa(string tool, int color, Point a, Point b)
     {
         Use(tool);
+        if (tool == "mosaic")
+        {
+            Cover(new Rect(a + (Vector)area.TopLeft, b + (Vector)area.TopLeft));
+            return;
+        }
         Pick(color, null);
-        ink.Strokes.Add(new Stroke(new StylusPointCollection(ShapePoints(tool, a, b, false)), ink.DefaultDrawingAttributes.Clone()));
+        AddInside(ShapePoints(tool, a, b, false, ink.DefaultDrawingAttributes.Width));
     }
+
+    private void AddInside(Point[] points) =>
+        ink.Strokes.Add(new Stroke(new StylusPointCollection(Array.ConvertAll(points, p => p + (Vector)area.TopLeft)), ink.DefaultDrawingAttributes.Clone()));
 
     /// QA: `tool` in hand, as its key or button picks it.
     public void UseForQa(string tool) => Use(tool);
 
-    /// The tool in hand: the pen, the highlighter, 직선 or 사각형, or the last of those before the eraser.
-    private string InHand => preferences.Tool is "mark" or "line" or "rect" ? preferences.Tool : "pen";
+    /// The tool in hand, or the last drawing tool before the eraser.
+    private string InHand => Marking || IsShape(preferences.Tool) ? preferences.Tool : "pen";
 
     /// The highlighter is in hand (its own colour and size); every other tool takes the pen's.
     private bool Marking => preferences.Tool == "mark";
 
-    private static bool IsShape(string tool) => tool is "line" or "rect";
+    private static bool IsShape(string tool) => tool is "line" or "rect" or "arrow" or "number" or "mosaic";
 
-    private void Use(string tool)
+    /// 그리기: the tools shown or folded, and left that way for the next capture.
+    public void TurnTools()
     {
-        var s = preferences;
+        bar.Turn(!bar.Open);
+        preferences = preferences with { ToolsOpen = bar.Open };
+        persist(preferences);
+    }
+
+    /// `tool` in hand, or the eraser; kept for the next capture.
+    public void Use(string tool)
+    {
+        if (tool != "erase" && preferences.Tool != tool)
+        {
+            preferences = preferences with { Tool = tool };
+            persist(preferences);
+        }
+        Take(tool);
+    }
+
+    private void Take(string tool)
+    {
+        inUse = tool;
         if (tool == "erase")
         {
             ink.EditingMode = InkCanvasEditingMode.EraseByStroke;
@@ -206,17 +255,11 @@ internal sealed class DrawLayer
         else
         {
             bool mark = tool == "mark", shape = IsShape(tool);
-            if (s.Tool != tool)
-            {
-                preferences = s = s with { Tool = tool };
-                persist(s);
-            }
-            int c = Math.Clamp(mark ? s.MarkColor : s.PenColor, 0, Inks.Length - 1);
-            int z = Math.Clamp(mark ? s.MarkSize : s.PenSize, 0, 2);
-            double w = (mark ? MarkSizes : PenSizes)[z];
+            var (color, size) = ColorAndSize;
+            double w = (mark ? MarkSizes : PenSizes)[size];
             ink.DefaultDrawingAttributes = new DrawingAttributes
             {
-                Color = Inks[c],
+                Color = Inks[color],
                 IsHighlighter = mark,
                 StylusTip = mark ? StylusTip.Rectangle : StylusTip.Ellipse,
                 Width = mark ? w * 0.4 : w,
@@ -228,37 +271,55 @@ internal sealed class DrawLayer
             ink.EditingMode = shape ? InkCanvasEditingMode.None : InkCanvasEditingMode.Ink;
             // the shapes keep the cross; the pen and the highlighter show a pen in their ink, the same at every size
             ink.UseCustomCursor = true;
-            ink.Cursor = shape ? Cursors.Cross : PenCursor.For(Inks[c], mark, VisualTreeHelper.GetDpi(ink).DpiScaleX);
-            for (int i = 0; i < swatches.Count; i++) swatches[i].BorderBrush = i == c ? Bright : Brushes.Transparent;
-            for (int i = 0; i < sizes.Count; i++) Mark(sizes[i], i == z);
+            ink.Cursor = shape ? Cursors.Cross : PenCursor.For(Inks[color], mark, VisualTreeHelper.GetDpi(ink).DpiScaleX);
         }
-        foreach (var (key, button) in tools) Mark(button, key == tool, true);
+        bar.Tell();
+    }
+
+    /// The colour (0–3) and size (0–2) of the tool in hand.
+    private (int color, int size) ColorAndSize =>
+        (Math.Clamp(Marking ? preferences.MarkColor : preferences.PenColor, 0, Inks.Length - 1), Math.Clamp(Marking ? preferences.MarkSize : preferences.PenSize, 0, PenSizes.Length - 1));
+
+    /// Shows on the tools what is in hand, and whether there is a step to take back or to do again.
+    public void Tell(DrawTools tools)
+    {
+        var (color, size) = ColorAndSize;
+        tools.Show(inUse, color, size);
+        tools.Can(undo.Count > 0, redo.Count > 0);
     }
 
     /// A colour (0–3) and/or a size (0–2) for the tool in hand (the highlighter's own, else the pen's); from the eraser
     /// it goes back to that tool.
-    private void Pick(int? color, int? size)
+    public void Pick(int? color, int? size)
     {
         var s = preferences;
-        if (Marking)
-        {
-            preferences = s with { MarkColor = color ?? s.MarkColor, MarkSize = size ?? s.MarkSize };
-        }
-        else
-        {
-            preferences = s with { PenColor = color ?? s.PenColor, PenSize = size ?? s.PenSize };
-        }
+        preferences = Marking ? s with { MarkColor = color ?? s.MarkColor, MarkSize = size ?? s.MarkSize } : s with { PenColor = color ?? s.PenColor, PenSize = size ?? s.PenSize };
         persist(preferences);
         Use(InHand);
     }
 
-    // ── 직선 · 사각형 ──────────────────────────────────────────────────────────────────────────────
-    // Pressed, the shape starts at the pointer; once dragged past a few DIPs it is one stroke (one undo step) whose
-    // points follow the pointer; let go, it stays. A click without a drag draws nothing.
+    // ── shapes ───────────────────────────────────────────────────────────────────────────────────
 
+    // Taking the last number back frees it. Erasing an earlier one leaves the others as written.
+    private void AddNumber(Point at)
+    {
+        int last = 0;
+        foreach (var stroke in ink.Strokes)
+            if (stroke is StepStroke step) last = Math.Max(last, step.Number);
+        ink.Strokes.Add(new StepStroke(at, ink.DefaultDrawingAttributes, last + 1));
+    }
+
+    // A number takes a click. The other shapes follow the pointer after the first few DIPs of
+    // a drag, keeping one stroke and one undo step all the way to the button coming up.
     private void ShapeStart(MouseButtonEventArgs e)
     {
         if (ink.EditingMode != InkCanvasEditingMode.None) return;
+        if (inUse == "number")
+        {
+            AddNumber(e.GetPosition(ink));
+            e.Handled = true;
+            return;
+        }
         shapeFrom = e.GetPosition(ink);
         ink.CaptureMouse();
         e.Handled = true;
@@ -268,8 +329,24 @@ internal sealed class DrawLayer
     {
         if (shapeFrom is not { } a) return;
         var at = e.GetPosition(ink);
-        var b = new Point(Math.Clamp(at.X, 0, area.Width), Math.Clamp(at.Y, 0, area.Height));
-        var points = new StylusPointCollection(ShapePoints(preferences.Tool, a, b, (Keyboard.Modifiers & ModifierKeys.Shift) != 0));
+        var b = new Point(Math.Clamp(at.X, area.Left, area.Right), Math.Clamp(at.Y, area.Top, area.Bottom));
+        if (inUse == "mosaic")
+        {
+            // The drag is cheap even over a large area. Read the frozen pixels only once, on release.
+            if (covering is null)
+            {
+                if ((b - a).Length < 3) return;
+                covering = new System.Windows.Shapes.Rectangle { Fill = DrawTheme.Chosen, IsHitTestVisible = false };
+                ink.Children.Add(covering);
+            }
+            var box = new Rect(a, b);
+            (covering.Width, covering.Height) = (box.Width, box.Height);
+            InkCanvas.SetLeft(covering, box.X);
+            InkCanvas.SetTop(covering, box.Y);
+            e.Handled = true;
+            return;
+        }
+        var points = new StylusPointCollection(ShapePoints(inUse, a, b, (Keyboard.Modifiers & ModifierKeys.Shift) != 0, ink.DefaultDrawingAttributes.Width));
         if (shaping is null)
         {
             if ((b - a).Length < 3) return;
@@ -284,18 +361,33 @@ internal sealed class DrawLayer
     {
         if (shapeFrom is null) return;
         ShapeMove(e);
-        shapeFrom = null;
-        shaping = null;
+        if (covering is { } rect)
+            Cover(new Rect(InkCanvas.GetLeft(rect), InkCanvas.GetTop(rect), rect.Width, rect.Height));
+        EndDrag();
         ink.ReleaseMouseCapture();
         e.Handled = true;
     }
 
-    /// A shape's points (DIPs) from `a` to `b`: a straight line's two, or a rectangle's corners, closed. `even` (Shift):
-    /// the line turned to the nearest multiple of 45°, the rectangle a square.
-    internal static Point[] ShapePoints(string tool, Point a, Point b, bool even)
+    private void Cover(Rect box)
+    {
+        if (box.Width < DrawingAttributes.MinWidth || box.Height < DrawingAttributes.MinHeight) return;
+        // Use the overlay that owns the selection coordinates, not the ink newly added to it.
+        ink.Strokes.Add(new MosaicStroke(box, desktop, offset, VisualTreeHelper.GetDpi(canvas).DpiScaleX, undo.Count));
+    }
+
+    private void EndDrag()
+    {
+        if (covering is not null) ink.Children.Remove(covering);
+        covering = null;
+        shapeFrom = null;
+        shaping = null;
+    }
+
+    /// Shift turns a line or arrow to the nearest multiple of 45°, a rectangle into a square.
+    internal static Point[] ShapePoints(string tool, Point a, Point b, bool even, double width = 0)
     {
         var d = b - a;
-        if (tool == "line")
+        if (tool is "line" or "arrow")
         {
             if (even)
             {
@@ -303,7 +395,14 @@ internal sealed class DrawLayer
                 var along = new Vector(Math.Round(Math.Cos(angle), 12), Math.Round(Math.Sin(angle), 12));
                 b = a + along * (d * along); // the pointer projected onto that direction
             }
-            return new[] { a, b };
+            if (tool == "line" || a == b) return [a, b];
+            // Return to the tip between wings so the eraser takes the whole arrow at once.
+            var back = a - b;
+            double wing = Math.Min(Math.Max(10, 4 * width), 0.4 * back.Length);
+            back.Normalize();
+            var side = new Vector(-back.Y, back.X) * (wing / 2);
+            var middle = b + back * (wing * Math.Sqrt(3) / 2);
+            return [a, b, middle + side, b, middle - side];
         }
         if (even)
         {
@@ -312,6 +411,41 @@ internal sealed class DrawLayer
         }
         return new[] { a, new Point(b.X, a.Y), b, new Point(a.X, b.Y), a };
     }
+
+    // ── undo and redo ───────────────────────────────────────────────────────────────────────────
+
+    /// A stroke was drawn or erased by hand: one step to take back. The first one opens the tools, for this capture only.
+    private void Changed(StrokeCollectionChangedEventArgs e)
+    {
+        foreach (var stroke in e.Removed)
+            if (stroke is MosaicStroke removed)
+            {
+                covers.Remove(removed);
+                ink.Children.Remove(removed.Preview);
+            }
+        foreach (var stroke in e.Added)
+            if (stroke is MosaicStroke added)
+            {
+                int index = covers.FindIndex(c => c.Order > added.Order);
+                if (index < 0) index = covers.Count;
+                covers.Insert(index, added);
+                ink.Children.Insert(index, added.Preview);
+            }
+        if (replaying) return;
+        undo.Add((e.Added, e.Removed));
+        redo.Clear();
+        if (!drew)
+        {
+            drew = true;
+            if (!bar.Open) bar.Turn(true);
+            Know();
+        }
+        bar.Tell();
+    }
+
+    public void Undo() => Step(undo, redo, true);
+
+    public void Redo() => Step(redo, undo, false);
 
     private void Step(List<Change> from, List<Change> to, bool back)
     {
@@ -329,174 +463,6 @@ internal sealed class DrawLayer
             replaying = false;
         }
         to.Add((added, removed));
-    }
-
-    // ── the bar ─────────────────────────────────────────────────────────────────────────────────
-    private SmoothBorder Bar()
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        tools["pen"] = Button(row, G.Pen, Tr("펜", "Pen"), Tr("펜 (P)", "Pen (P)"), () => Use("pen"));
-        tools["mark"] = Button(row, G.Highlight, Tr("형광펜", "Highlighter"), Tr("형광펜 (H)", "Highlighter (H)"), () => Use("mark"));
-        // no Segoe Fluent glyph draws these two, so they are drawn here, in the glyphs' size and weight
-        var lineIcon = new System.Windows.Shapes.Line { X1 = 2, Y1 = 13, X2 = 13, Y2 = 2, StrokeThickness = 1.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Width = 15, Height = 15 };
-        tools["line"] = Hit(row, lineIcon, null, Tr("직선 (L) · Shift로 45° 단위", "Line (L) · Shift for 45° steps"), () => Use("line"));
-        var rectIcon = new System.Windows.Shapes.Rectangle { Width = 14, Height = 11, StrokeThickness = 1.4, RadiusX = 2, RadiusY = 2 };
-        tools["rect"] = Hit(row, rectIcon, null, Tr("사각형 (R) · Shift로 정사각형", "Rectangle (R) · Shift for a square"), () => Use("rect"));
-        tools["erase"] = Button(row, G.Erase, null, Tr("지우개 (E) · 그은 선을 통째로 지웁니다", "Eraser (E) · Erases entire strokes"), () => Use("erase"));
-        Separator(row);
-        for (int i = 0; i < Inks.Length; i++)
-        {
-            int c = i;
-            var dot = new SmoothBorder
-            {
-                Width = 22,
-                Height = 22,
-                CornerRadius = new CornerRadius(11),
-                BorderThickness = new Thickness(2),
-                BorderBrush = Brushes.Transparent,
-                Padding = new Thickness(2),
-                Child = new SmoothBorder { Background = Frozen(Inks[c]), CornerRadius = new CornerRadius(7) },
-            };
-            swatches.Add(dot);
-            Hit(row, dot, null, $"{ColorNames[c]} ({c + 1})", () => Pick(c, null));
-        }
-        Separator(row);
-        for (int i = 0; i < 3; i++)
-        {
-            int z = i;
-            var line = new SmoothBorder { Width = 16, Height = PenSizes[z], CornerRadius = new CornerRadius(3.5), Background = Dim };
-            sizes.Add(Hit(row, line, null, new[] { Tr("가는 선", "Thin"), Tr("보통 선", "Medium line"), Tr("굵은 선", "Thick") }[z], () => Pick(null, z)));
-        }
-        Separator(row);
-        Button(row, G.Undo, null, Tr("되돌리기 (Ctrl+Z)", "Undo (Ctrl+Z)"), () => Step(undo, redo, true));
-        Button(row, G.Redo, null, Tr("다시 하기 (Ctrl+Y)", "Redo (Ctrl+Y)"), () => Step(redo, undo, false));
-        Separator(row);
-        Button(row, G.Pin, null, Tr("화면에 고정", "Pin to Screen"), () => done("pin"));
-        Hit(row, Theme.Sparkle(15, Dim), null, Tr("AI에게 묻기", "Ask AI"), () => done("ask")); // Bloom Lens' own words
-        Button(row, G.Palette, null, Tr("컬러 팔레트 만들기 · 그린 내용 포함", "Create Color Palette · Including drawings"), () => done("palette"));
-        if (preferences.QuickSave)
-        {
-            Button(row, G.Save, null, Tr("바로 저장", "Save Now") + " (Ctrl+S)", () => done("save"));
-            Button(row, G.SaveAs, null, Tr("다른 이름으로 저장…", "Save As…") + " (Ctrl+Shift+S)", () => done("saveas"));
-        }
-        else Button(row, G.Save, null, Tr("그림 저장…", "Save Image…") + " (Ctrl+S)", () => done("save"));
-        Button(row, G.Video, null, Tr("화면 녹화 · 이 영역을 영상으로 녹화합니다", "Record Screen · Record this area as a video"), () => done("record"));
-        var copy = new SmoothBorder
-        {
-            Background = accent,
-            CornerRadius = Radii.Control(8, 32),
-            Padding = new Thickness(12, 0, 12, 0),
-            Height = 32,
-            Margin = new Thickness(4, 0, 2, 0),
-            Cursor = Cursors.Hand,
-        };
-        var label = new StackPanel { Orientation = Orientation.Horizontal };
-        label.Children.Add(Theme.T(Tr("복사", "Copy"), 13, accentInk, Theme.Medium, false));
-        var key = Theme.T("Enter", 11.5, accentInk, null, false);
-        key.Opacity = 0.62;
-        key.Margin = new Thickness(8, 1, 0, 0);
-        label.Children.Add(key);
-        copy.Child = label;
-        copy.MouseLeftButtonUp += (_, e) =>
-        {
-            done("capture");
-            e.Handled = true;
-        };
-        row.Children.Add(copy);
-        Button(row, G.Close, null, Tr("취소 (Esc)", "Cancel (Esc)"), () => done(""));
-        return new SmoothBorder
-        {
-            Background = BarFill,
-            BorderBrush = BarLine,
-            BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Card(12),
-            Padding = new Thickness(5),
-            Child = row,
-            Cursor = Cursors.Arrow,
-        };
-    }
-
-    private static SmoothBorder Button(Panel row, char glyph, string? label, string tip, Action click)
-    {
-        FrameworkElement content = Theme.Glyph(glyph, 15, Dim);
-        if (label is not null)
-        {
-            var p = new StackPanel { Orientation = Orientation.Horizontal };
-            p.Children.Add(content);
-            var t = Theme.T(label, 13, Dim, null, false);
-            t.Margin = new Thickness(6, 0, 0, 0);
-            p.Children.Add(t);
-            content = p;
-        }
-        return Hit(row, content, label, tip, click);
-    }
-
-    private static SmoothBorder Hit(Panel row, FrameworkElement content, string? label, string tip, Action click)
-    {
-        content.HorizontalAlignment = HorizontalAlignment.Center;
-        content.VerticalAlignment = VerticalAlignment.Center;
-        var b = new SmoothBorder
-        {
-            MinWidth = 32,
-            Height = 32,
-            CornerRadius = Radii.Control(8, 32),
-            Padding = new Thickness(label is null ? 0 : 9, 0, label is null ? 0 : 10, 0),
-            Background = Brushes.Transparent,
-            Child = content,
-            ToolTip = tip,
-            Cursor = Cursors.Hand,
-        };
-        b.MouseEnter += (_, _) =>
-        {
-            if (b.Tag is not true) b.Background = Hover;
-        };
-        b.MouseLeave += (_, _) =>
-        {
-            if (b.Tag is not true) b.Background = Brushes.Transparent;
-        };
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        row.Children.Add(b);
-        return b;
-    }
-
-    /// A button shown as chosen: the accent for the tools, a lighter tile for the sizes.
-    private void Mark(SmoothBorder b, bool on, bool accented = false)
-    {
-        b.Tag = on;
-        b.Background = on ? (accented ? accentSoft : On) : Brushes.Transparent;
-        var fg = on ? (accented ? accent : Bright) : Dim;
-        Tint(b.Child, fg);
-    }
-
-    private static void Tint(object? child, Brush fg)
-    {
-        switch (child)
-        {
-            case TextBlock t:
-                t.Foreground = fg;
-                break;
-            case Panel p:
-                foreach (var c in p.Children) Tint(c, fg);
-                break;
-            case Border { Child: null } line: // a size button's line
-                line.Background = fg;
-                break;
-            case System.Windows.Shapes.Shape shape: // 직선 · 사각형's icons
-                shape.Stroke = fg;
-                break;
-        }
-    }
-
-    private static void Separator(Panel row) => row.Children.Add(new Border { Width = 1, Height = 20, Margin = new Thickness(6, 0, 6, 0), Background = BarLine });
-
-    private static SolidColorBrush Frozen(Color c)
-    {
-        var b = new SolidColorBrush(c);
-        b.Freeze();
-        return b;
+        bar.Tell();
     }
 }

@@ -13,16 +13,102 @@ using Bloom.Ui;
 
 namespace Bloom.App;
 
-/// `--qa-set labchat`: 실험 채팅 beside a started experiment, fed made-up pieces (no AI asked), at 1440 × 900 off-screen:
-/// a step thinking and writing live, a step that has had no output yet, the run done with its steps folded and a
-/// follow-up with its reply, the steps opened, a follow-up whose step failed (open with its error), the session opened
-/// again with its chat read back from chat.jsonl, and a window too narrow for the chat (folded away, then opened from
-/// 채팅). Captures `<lang>-lcN-*.png`; checks in labchat.txt (each line ends ok or FAIL).
+/// `--qa-set labchat`: a job running and its 작업 기록, fed made-up pieces (no AI asked), at 1440 × 900 off-screen: the
+/// steps in the right column while one writes live, the history open over the canvas, a step that has had no output yet,
+/// the run done with its steps folded and a follow-up with its reply, the steps opened, a follow-up whose step failed
+/// (open with its error), the session opened again with its history read back from chat.jsonl, a narrow window, and a job
+/// that failed with nothing to show. Captures `<lang>-lcN-*.png`; checks in labchat.txt (each line ends ok or FAIL).
 internal static partial class Captures
 {
     private const double LabChatWindowWidth = 1440, LabChatWindowHeight = 900, LabChatNarrowWidth = 1060;
 
-    private static async Task LabChatScreens(Host host, Launcher w, string dir)
+    private static Task LabChatScreens(Host host, Launcher w, string dir) => LabHistory(host, dir, "dark", "");
+
+    /// One studio run: an empty list, the four example jobs, search and the same made-up history in every look.
+    private static async Task LabStudioScreens(Host host, Launcher w, string dir)
+    {
+        string was = Settings.Current.UiStyle;
+        try
+        {
+            foreach (var (style, theme) in DrawnLooks)
+            {
+                Settings.Current.UiStyle = style;
+                UiStyle.RaiseChanged();
+                await LabWindow(host, dir, theme, async (cw, cap) =>
+                {
+                    cw.StudioForQa.ShowHome(false);
+                    await cap($"home-empty-{style}-{theme}");
+                });
+            }
+            await LabKindScreens(host, w, dir);
+            foreach (var (style, theme) in DrawnLooks)
+            {
+                Settings.Current.UiStyle = style;
+                UiStyle.RaiseChanged();
+                await LabWindow(host, dir, theme, async (cw, cap) =>
+                {
+                    cw.StudioForQa.ShowHome(false);
+                    await cap($"home-{style}-{theme}");
+                    cw.Width = LabNarrow;
+                    await cap($"home-narrow-{style}-{theme}");
+                    var find = AllIn<TextBox>(cw.StudioForQa).First(b => b.IsVisible && !b.IsReadOnly);
+                    find.Text = "Ribbon";
+                    await cap($"home-one-{style}-{theme}");
+                    find.Text = "missing";
+                    await cap($"home-none-{style}-{theme}");
+                    cw.OpenSessionForQa(LabStore.All().First(s => s.Kind == LabKind.ImagePrompt));
+                    await cap($"image-prompt-narrow-{style}-{theme}");
+                });
+            }
+            foreach (var (style, theme) in DrawnLooks)
+            {
+                Settings.Current.UiStyle = style;
+                UiStyle.RaiseChanged();
+                await LabHistory(host, dir, theme, $"-{style}-{theme}");
+            }
+        }
+        finally
+        {
+            Settings.Current.UiStyle = was;
+            UiStyle.RaiseChanged();
+            Theme.Apply("dark");
+        }
+    }
+
+    /// The long corrections label beside a count, all four tool names and the canvas controls at the least width.
+    private static async Task LabStudioFitScreens(Host host, Launcher w, string dir)
+    {
+        string was = Settings.Current.UiStyle;
+        try
+        {
+            var prompt = KindResult(LabKind.ImagePrompt);
+            foreach (var (style, theme) in DrawnLooks)
+            {
+                Settings.Current.UiStyle = style;
+                UiStyle.RaiseChanged();
+                await LabWindow(host, dir, theme, async (cw, cap) =>
+                {
+                    cw.NewExperiment(LabKind.TypeQa);
+                    ((TypeQaLabView)cw.LabViewForQa!).FormForQa();
+                    await cap($"type-qa-form-{style}-{theme}");
+                    cw.Width = LabNarrow;
+                    await cap($"type-qa-narrow-{style}-{theme}");
+                    cw.StudioForQa.ShowHome(false);
+                    await cap($"home-narrow-{style}-{theme}");
+                    cw.OpenSessionForQa(prompt);
+                    await cap($"image-prompt-narrow-{style}-{theme}");
+                });
+            }
+        }
+        finally
+        {
+            Settings.Current.UiStyle = was;
+            UiStyle.RaiseChanged();
+            Theme.Apply("dark");
+        }
+    }
+
+    private static async Task LabHistory(Host host, string dir, string theme, string tail)
     {
         string l = En ? "en" : "ko";
         var log = new StringBuilder();
@@ -31,7 +117,7 @@ internal static partial class Captures
         Settings.Current.LabOn = true;
         Settings.Save();
         Settings.Flush();
-        Theme.Apply("dark");
+        Theme.Apply(theme);
 
         var s = LabStore.New(LabKind.Taste);
         s.Title = "example.com";
@@ -44,7 +130,7 @@ internal static partial class Captures
         async Task Cap(string name)
         {
             await Task.Delay(500);
-            await cw.Dispatcher.InvokeAsync(() => cw.Capture(Path.Combine(dir, $"{l}-{name}.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            await cw.Dispatcher.InvokeAsync(() => cw.Capture(Path.Combine(dir, $"{l}-{name}{tail}.png")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
         var view = new QaChatView(s, cw);
         cw.ShowViewForQa(view);
@@ -68,7 +154,10 @@ internal static partial class Captures
             foreach (string line in QaCanvasLines()) write.Text(line + "\n");
         });
         await Cap("lc1-running");
-        Check("running: the chat beside the screen, the composer at its foot", cw.LabChatForQa is (true, true, true));
+        Check("running: the history closed, the ask line over the canvas", cw.StudioForQa is { HistoryOpen: false, AsksForQa: true });
+        cw.ToggleLabChatForQa();
+        await Cap("lc1-running-history");
+        Check("running: the history open with the ask line", cw.StudioForQa is { HistoryOpen: true, AsksForQa: true });
 
         // 쓰기 done, 검사 found three, 1회차 of 고치기 with no output yet
         write.End(LabStatus.Done);
@@ -110,27 +199,37 @@ internal static partial class Captures
         LabChat.Forget(s.Folder);
         var saved = LabStore.All().First(x => x.Id == s.Id);
         cw.OpenSessionForQa(saved);
+        Check("another job opened: its history is closed", !cw.StudioForQa.HistoryOpen);
+        cw.ToggleLabChatForQa();
         await Cap("lc6-reopened");
         var after = LabChat.Of(saved).Entries;
         Check("reopened: the same entries in the same order", after.Count == before.Count && after.Select(e => e.Kind + e.Name + e.Text + e.End).SequenceEqual(before.Select(e => e.Kind + e.Name + e.Text + e.End)));
         Check("reopened: the failed step keeps its error", after.Any(e => e.End == LabStatus.Failed && e.Error == error));
         log.AppendLine($"chat.jsonl lines: {File.ReadAllLines(Path.Combine(s.Folder, LabChat.FileName)).Length}, entries: {after.Count}");
 
-        // a narrow window: the chat folds away, 채팅 on the bar opens it over the screen
+        // the least window the lab is laid out for: the columns are narrower, the history still opens and closes
         cw.Width = LabChatNarrowWidth;
-        await Cap("lc7-narrow");
-        Check("narrow: the chat folded away, the composer under the screen", cw.LabChatForQa is (false, false, false));
-        Check("narrow: 채팅 on the bar", cw.LabBarForQa.Contains(Tr("채팅", "Chat")));
+        await Cap("lc7-narrow-history");
         cw.ToggleLabChatForQa();
-        await Cap("lc8-narrow-open");
-        Check("narrow, 채팅 pressed: the chat over the screen with the composer", cw.LabChatForQa is (false, true, true));
-        cw.ToggleLabChatForQa();
+        Check("narrow: the history closed", !cw.StudioForQa.HistoryOpen);
+        await Cap("lc8-narrow");
+
+        // a job whose run failed with nothing to show: no ask line, its history still opens
         cw.Width = LabChatWindowWidth;
-        await Task.Delay(400);
-        Check("wide again: beside the screen", cw.LabChatForQa is (true, true, true));
+        var empty = LabStore.New(LabKind.ImagePrompt);
+        empty.Title = "poster.png";
+        empty.Status = LabStatus.Failed;
+        empty.Error = error;
+        LabStore.Save(empty);
+        LabChat.Of(empty).Begin(Tr("분석", "Analyze"), empty.Ai).End(LabStatus.Failed, error);
+        cw.OpenSessionForQa(empty);
+        await Cap("lc9-no-result");
+        Check("failed with nothing to show: the history's key without the ask line", cw.StudioForQa is { AsksForQa: false, OffersHistoryForQa: true });
+        cw.ToggleLabChatForQa();
+        await Cap("lc10-no-result-history");
 
         cw.Close();
-        await File.WriteAllTextAsync(Path.Combine(dir, "labchat.txt"), log.ToString());
+        await File.WriteAllTextAsync(Path.Combine(dir, $"labchat{tail}.txt"), log.ToString());
     }
 
     /// The canvas an AI writes for Extract Taste, a few dozen lines of it.
@@ -167,27 +266,33 @@ internal static partial class Captures
         yield return "  </section>";
     }
 
-    /// A started lab screen for 실험 채팅's QA: the working panel while its run "runs", a line once it ended.
+    /// A started lab screen for 작업 기록's QA: the steps in the right column while its run "runs", the name once it ended.
     private sealed class QaChatView : LabView
     {
-        private readonly LabWorkingPanel working = new() { Margin = new Thickness(0, 120, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        private readonly StudioStage stage = new();
+        private readonly StudioProps page = new();
+        private readonly StudioProgress steps;
         private bool running = true;
 
         public QaChatView(LabSession session, ILabHost host) : base(session, host)
         {
-            Children.Add(working);
-            working.Show(null, DateTime.Now.AddSeconds(-233));
+            Children.Add(stage);
+            steps = new StudioProgress(session);
+            StudioPages.Running(page, steps, Stop);
             Host.Saved(Session);
         }
 
         public override bool Busy => running;
 
+        public override StudioStage Stage => stage;
+
+        public override FrameworkElement Properties => page;
+
         public void End()
         {
             running = false;
-            working.Rest();
-            Children.Clear();
-            Children.Add(new TextBlock { Text = Session.Title, Margin = new Thickness(32), Foreground = Theme.P.TextDim });
+            steps.Let();
+            page.Clear().Title(Session.Title);
             Session.Status = LabStatus.Done;
             Host.Saved(Session);
         }

@@ -8,9 +8,8 @@ namespace Bloom.Ui;
 
 /// A maximize button a window draws itself that Windows still takes for one: Windows' hit test over it answers
 /// HTMAXBUTTON, so Windows 11 shows its snap layouts there, and its hover and click come as non-client mouse messages.
-/// A click is a press and a release both on it: a press that ends or moves elsewhere is no click. The default style's
-/// maximize button (WindowButtons: a document window's head, the settings and AI chat windows), and 이슬's green button
-/// on the settings and AI chat windows (TrafficLights).
+/// A click is a press and a release both on it: a press that ends or moves elsewhere is no click. It is the maximize button
+/// of WindowButtons (a document window's head, the settings and AI chat windows).
 internal sealed class SnapMaxButton
 {
     private readonly Window window;
@@ -35,7 +34,9 @@ internal sealed class SnapMaxButton
     public void Attach()
     {
         Detach();
-        source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+        IntPtr hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return; // closed since this was asked for
+        source = HwndSource.FromHwnd(hwnd);
         source?.AddHook(WndProc);
     }
 

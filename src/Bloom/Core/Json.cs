@@ -1,9 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 
 namespace Bloom.Core;
@@ -16,7 +18,83 @@ internal static class Json
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        TypeInfoResolver = StoreTypes.Resolver,
     };
+
+    internal static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
+
+    // An explicit null for a non-null property would otherwise survive loading and fail when the store is used.
+    internal static readonly JsonSerializerOptions StoreOptions = new(Options)
+    {
+        RespectNullableAnnotations = true,
+        AllowDuplicateProperties = false,
+        Converters = { new StoredDouble() },
+        TypeInfoResolver = StoreTypes.Resolver.WithAddedModifier(CheckEntries),
+    };
+
+    // Nullable annotations stop at a collection's boundary. Lists of store entries and lookup tables also need
+    // real entries: a null in the middle would otherwise fail the first time e.g. a note or a shortcut is used.
+    internal static void CheckEntries(JsonTypeInfo info)
+    {
+        foreach (var property in info.Properties)
+        {
+            var type = property.PropertyType;
+            // Unknown settings are kept as raw JSON. A broken string in one is not decoded until the
+            // next save, so check that these fields alone can be written before accepting the file.
+            if (property.IsExtensionData && property.Get is { } get)
+                info.OnDeserialized += owner =>
+                {
+                    if (get(owner) is Dictionary<string, JsonElement> { Count: > 0 } extra)
+                        JsonSerializer.Serialize(Stream.Null, extra, Options);
+                };
+            // ColorBook.Cleaned salvages valid colours and shares from partly filled palettes itself.
+            if ((info.Type == typeof(ColorBook) || info.Type == typeof(SavedPalette)) && type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
+            {
+                property.IsSetNullable = true;
+                continue;
+            }
+            // An unrelated object or a renamed list must not silently turn into an empty, writable store.
+            if (property.Name == "items" && (info.Type == typeof(Notes) || info.Type == typeof(Timers) ||
+                info.Type == typeof(Favorites) || info.Type == typeof(AppNames) || info.Type == typeof(HiddenResults) ||
+                info.Type == typeof(Usage) || info.Type == typeof(Search.Quicklinks) || info.Type == typeof(Search.UserCommands) ||
+                info.Type == typeof(Clip.ClipFile)) || property.Name == "lines" && info.Type == typeof(QueryMemory) ||
+                property.Name == "others" && info.Type == typeof(HomeBook.Book))
+                property.IsRequired = true;
+            if (property.Set is not { } set || !type.IsGenericType || type.GenericTypeArguments[^1].IsValueType) continue;
+            if (type.GetGenericTypeDefinition() == typeof(List<>) && type != typeof(List<HomeWidget>))
+                property.Set = (owner, value) =>
+                {
+                    if (value is IList list && list.Contains(null)) throw new JsonException("null list entry");
+                    set(owner, value);
+                };
+            else if (type.GetGenericTypeDefinition() == typeof(Dictionary<,>))
+                property.Set = (owner, value) =>
+                {
+                    if (value is IDictionary map)
+                        foreach (object? entry in map.Values)
+                            if (entry is null) throw new JsonException("null dictionary entry");
+                    set(owner, value);
+                };
+        }
+    }
+
+    /// One complete record after a crash-cut tail. Check and append on the same handle, with no second writer.
+    internal static void AppendLine(string file, string line)
+    {
+        using var stream = new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+        AppendLine(stream, line);
+    }
+
+    internal static void AppendLine(FileStream stream, string line)
+    {
+        bool cut = false;
+        if (stream.Length > 0)
+        {
+            stream.Seek(-1, SeekOrigin.End);
+            cut = stream.ReadByte() != '\n';
+        }
+        stream.Write(Encoding.UTF8.GetBytes((cut ? "\n" : "") + line + "\n"));
+    }
 
     /// A read that fails because another program holds the file (antivirus, a sync client) is tried again a moment later.
     private const int ReadTries = 5;
@@ -31,21 +109,20 @@ internal static class Json
 
     /// The file's value; defaults when it is missing, broken (a .broken copy is kept, and the defaults may be saved over
     /// it) or can't be read (then nothing is saved over it until a later Load reads it).
-    public static T Load<T>(string file) where T : new()
+    public static T Load<T>(string file) where T : new() => Load<T>(file, out _);
+
+    internal static T Load<T>(string file, out bool missing) where T : new()
     {
+        missing = false;
         string path = Path.GetFullPath(file);
         byte[] bytes;
         try
         {
-            if (!File.Exists(path))
-            {
-                Unblock(path);
-                return new T();
-            }
             bytes = ReadRetrying(() => File.ReadAllBytes(path));
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
+            missing = true;
             Unblock(path);
             return new T();
         }
@@ -54,37 +131,74 @@ internal static class Json
             Block(path, e);
             return new T();
         }
-        Unblock(path);
         try
         {
-            return Deserialize<T>(bytes) ?? new T();
+            T value = Deserialize<T>(bytes, StoreOptions, out bool damaged) ?? throw new JsonException("null store");
+            if (value is IList list && list.Contains(null)) throw new JsonException("null list entry");
+            if (value is IDictionary map)
+                foreach (object? entry in map.Values)
+                    if (entry is null) throw new JsonException("null dictionary entry");
+            if (damaged && !StoreIssue.KeepBroken(path))
+            {
+                Block(path, new JsonException("damaged text"));
+                return value;
+            }
+            Unblock(path);
+            return value;
         }
-        catch (Exception e)
+        catch (JsonException e)
         {
             Log.Error("json load " + Path.GetFileName(file), e);
-            try
-            {
-                File.Copy(file, file + ".broken", true);
-            }
-            catch
-            {
-                /* keep going with defaults */
-            }
+            if (StoreIssue.KeepBroken(path)) Unblock(path);
+            else Block(path, e);
         }
+        catch (Exception e) { Block(path, e); } // not known to be bad data
         return new T();
+    }
+
+    /// Times kept as Unix milliseconds must also be displayable as dates.
+    internal static void CheckTime(long time)
+    {
+        if (time < DateTimeOffset.MinValue.ToUnixTimeMilliseconds() || time > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
+            throw new JsonException("time outside the calendar");
     }
 
     /// The JSON read from the file's bytes as they are (no text made of them first). A file that isn't plain UTF-8 (a
     /// UTF-16 or UTF-32 mark, broken bytes) is read as File.ReadAllText reads it: decoded by its mark, broken bytes
     /// replaced.
-    internal static T? Deserialize<T>(byte[] bytes)
+    internal static T? Deserialize<T>(byte[] bytes, JsonSerializerOptions? options = null) => Deserialize<T>(bytes, options, out _);
+
+    internal static T? Deserialize<T>(byte[] bytes, JsonSerializerOptions? options, out bool damaged)
     {
         ReadOnlySpan<byte> json = bytes;
         if (json.StartsWith(Utf8Mark)) json = json[Utf8Mark.Length..];
-        if (!json.StartsWith(Utf16LeMark) && !json.StartsWith(Utf16BeMark) && !json.StartsWith(Utf32BeMark) && System.Text.Unicode.Utf8.IsValid(json))
-            return JsonSerializer.Deserialize<T>(json, Options);
+        damaged = false;
+        if (json.StartsWith(Utf16LeMark) || json.StartsWith(Utf16BeMark) || json.StartsWith(Utf32BeMark))
+        {
+            try { return JsonSerializer.Deserialize<T>(ReadMarked(bytes), options ?? Options); }
+            catch (DecoderFallbackException) { /* salvage the text below, keeping the original */ }
+        }
+        else if (System.Text.Unicode.Utf8.IsValid(json)) return JsonSerializer.Deserialize<T>(json, options ?? Options);
+        damaged = true;
         using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return JsonSerializer.Deserialize<T>(reader.ReadToEnd(), Options);
+        return JsonSerializer.Deserialize<T>(reader.ReadToEnd(), options ?? Options);
+    }
+
+    private static string ReadMarked(byte[] bytes) => ReadStrictText(() => new MemoryStream(bytes));
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
+
+    // A UTF-16 or UTF-32 mark makes StreamReader switch to a forgiving decoder. Reopen only
+    // those streams with the same encoding but no substitution, including non-seekable zip entries.
+    internal static string ReadStrictText(Func<Stream> open)
+    {
+        using var reader = new StreamReader(open(), StrictUtf8);
+        _ = reader.Peek();
+        if (ReferenceEquals(reader.CurrentEncoding, StrictUtf8)) return reader.ReadToEnd();
+        var strict = (Encoding)reader.CurrentEncoding.Clone();
+        strict.DecoderFallback = DecoderFallback.ExceptionFallback;
+        using var marked = new StreamReader(open(), strict, detectEncodingFromByteOrderMarks: false);
+        return marked.ReadToEnd();
     }
 
     private static ReadOnlySpan<byte> Utf8Mark => [0xEF, 0xBB, 0xBF];
@@ -119,6 +233,7 @@ internal static class Json
             Blocked[path] = false;
         }
         Log.Error("json load " + Path.GetFileName(path) + ", not saving over it", e);
+        StoreIssue.Report(path);
     }
 
     private static void Unblock(string path)
@@ -148,14 +263,13 @@ internal static class Json
         }
         catch (Exception e)
         {
-            Log.Error("json save " + Path.GetFileName(file), e);
+            WriteFailed(file, e);
             return false;
         }
     }
 
     /// Save for a Saver: true when the file was written or another try can't help, so the saver stops trying. A file
-    /// that did not read at start waits for a new Load, and a value that can't be made into JSON fails the same way
-    /// every time (logged once per change). The value is made into JSON under the store's `gate` and written outside it,
+    /// that did not read at start waits for a new Load. The value is made into JSON under the store's gate and written outside it,
     /// so the store's readers don't wait for the disk; the saver runs one write at a time, so they land in order.
     internal static bool SaveSettled<T>(string file, T value, object gate)
     {
@@ -166,8 +280,8 @@ internal static class Json
         }
         catch (Exception e)
         {
-            Log.Error("json save " + Path.GetFileName(file), e);
-            return true;
+            WriteFailed(file, e);
+            return false;
         }
         return TrySaveBytes(file, json) || IsBlocked(file);
     }
@@ -180,6 +294,21 @@ internal static class Json
     {
         string path = Path.GetFullPath(file);
         lock (Blocked) return Blocked.ContainsKey(path);
+    }
+
+    /// An export or import must not use an older file after a failed flush.
+    internal static bool Unwritten(string file)
+    {
+        lock (Failing) return Failing.Contains(Path.GetFullPath(file));
+    }
+
+    internal static void WriteFailed(string file, Exception e)
+    {
+        string path = Path.GetFullPath(file);
+        lock (Failing)
+            if (!Failing.Add(path)) return;
+        Log.Error("json save " + Path.GetFileName(path), e);
+        StoreIssue.Report(path, writing: true);
     }
 
     /// SaveText that tells whether the file was written: false when it was refused (see Load) or the write failed.
@@ -199,9 +328,7 @@ internal static class Json
         }
         catch (Exception e)
         {
-            bool first;
-            lock (Failing) first = Failing.Add(path);
-            if (first) Log.Error("json save " + Path.GetFileName(file), e);
+            WriteFailed(path, e);
             return false;
         }
         lock (Failing) Failing.Remove(path);

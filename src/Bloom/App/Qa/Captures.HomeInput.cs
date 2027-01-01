@@ -15,11 +15,12 @@ namespace Bloom.App;
 
 /// `--qa-set homeinput`: 홈 편집 by real input. The launcher shows on the screen (`--display=<n>`, else the primary one)
 /// and SendInput moves the mouse, presses its button and the keys as a hand would, for some seconds (the cursor goes
-/// back after): blocks dragged by ≡, by the title and by the header's empty part, a drag with the list refreshed
-/// midway, one taken back by Esc, the title clicked (fold), the tools clicked, "+ 블록 추가" opened, a card clicked and
-/// one dragged into place, then the tile and a card reached by ↓ and Enter. Each step's outcome in homeinput.txt
-/// (ok / FAIL), pictures of the drags midway. Input goes out only while the launcher has the foreground (else the run
-/// stops sending: it would land in another app); the button and the cursor go back whatever happens.
+/// back after): blocks dragged by their middle, by the title and by the header's empty part, a drag with the list
+/// refreshed midway, one taken back by Esc, the title clicked (fold), a block chosen and made lower by its lower edge, a
+/// tile of the drawer clicked and one dragged into place, one reached by Tab and put in by Enter, then a block chosen,
+/// taken off and brought back by the keys. Each step's outcome in homeinput.txt (ok / FAIL), pictures of the drags midway.
+/// Input goes out only while the launcher has the foreground (else the run stops sending: it would land in another app);
+/// the button and the cursor go back whatever happens.
 internal static partial class Captures
 {
     /// The window real input is for: none goes out while another has the foreground.
@@ -53,13 +54,12 @@ internal static partial class Captures
         void Check(bool ok, string what) => log.AppendLine((ok ? "ok    " : "FAIL  ") + what);
         // the blocks as they show: a column's, top to bottom (one column: all of them in the left)
         string Column(bool right) => string.Join(" ", w.HomeForQa.Children.OfType<FrameworkElement>()
-            .Where(e => e.Tag is string && (VisualTreeHelper.GetOffset(e).X > 0) == right).OrderBy(e => VisualTreeHelper.GetOffset(e).Y).Select(e => (string)e.Tag));
+            .Where(e => e.Tag is string && (w.HomeForQa.Sheet!.Shown[(string)e.Tag]!.Value.X > 0) == right).OrderBy(e => VisualTreeHelper.GetOffset(e).Y).Select(e => (string)e.Tag));
         string Left() => Column(false);
         string Right() => Column(true);
         string Shown() => $"{Left()} | {Right()}";
         static bool Titled(FrameworkElement e, string text) => e is System.Windows.Controls.TextBlock { Text: var t } && t == text;
-        Row? RowOf(string id) => Descendants(w.HomeForQa).OfType<Row>().FirstOrDefault(r => r.Item?.Id == id);
-        bool AnyCard() => Descendants(w.HomeForQa).OfType<Row>().Any(r => r.Item?.Id.StartsWith("home:card:", StringComparison.Ordinal) == true);
+        DrawerTile? First() => w.DrawerForQa?.Row.Tiles.FirstOrDefault(t => Home.Of(t.Id) is { On: false });
         Settings.Current.Home = null;
         Theme.Apply("dark");
         Timers.Add("timer", Tr("집중", "Focus"), DateTime.Now.AddMinutes(25));
@@ -77,7 +77,7 @@ internal static partial class Captures
         w.ToggleHomeEdit();
         await Task.Delay(700);
         var grid = w.HomeForQa;
-        bool two = grid.Count > 1;
+        bool two = grid.Sheet!.Shown.Places.Any(p => p.X > 0);
         log.AppendLine($"window {w.ActualWidth:0}x{w.ActualHeight:0} dip, home {(two ? "two columns" : "one column")}");
         log.AppendLine($"start: {Shown()}");
         // a column's top and end on the screen (one column: the home's); off the window too, the held mouse goes on
@@ -86,14 +86,12 @@ internal static partial class Captures
         bool StartsWith(string key, bool right) => (two ? right ? Right() : Left() : Left()).StartsWith(key, StringComparison.Ordinal);
         bool EndsWith(string key, bool right) => (two ? right ? Right() : Left() : Left() + " " + Right()).Trim().EndsWith(key, StringComparison.Ordinal);
 
-        // the ≡ handle: "이번 주" to the top (two columns: of the right one)
-        var grip = await Spot(grid, "week", e => e.ToolTip as string == Tr("끌어서 옮기기", "Drag to move"));
-        Check(grip is not null, "≡ found on 이번 주");
-        if (grip is { } g)
+        // by its middle, where a day would be pressed otherwise: "이번 주" to the top (two columns: of the right one)
+        if (Block(grid, "week") is { } week)
         {
-            await RealDrag(g, Top(true), () => Snap(w, dir, "real-01-grip-midway"));
-            log.AppendLine($"after ≡: {Shown()}");
-            Check(StartsWith("week", true), "≡ drag moved 이번 주 to the top");
+            await RealDrag(await Reach(week, new Point(week.ActualWidth / 2, week.ActualHeight / 2)), Top(true), () => Snap(w, dir, "real-01-middle-midway"));
+            log.AppendLine($"after the first drag: {Shown()}");
+            Check(StartsWith("week", true), "a drag by its middle moved 이번 주 to the top");
         }
 
         // by its title: "최근 사용" to the left column's end (one column: the top)
@@ -105,7 +103,7 @@ internal static partial class Captures
         }
         else Check(false, "최근 사용's title found");
 
-        // by the header's empty part (between the title and the tools): "명령" to the left column's top
+        // by the header's empty part (after the title): "명령" to the left column's top
         if (Block(grid, "commands") is { } commands)
         {
             await RealDrag(await Reach(commands, new Point(commands.ActualWidth * 0.45, 16)), Top(false), () => Snap(w, dir, "real-03-header-midway"));
@@ -115,7 +113,7 @@ internal static partial class Captures
 
         // the list refreshed while a block is held (new data: here a timer added; the clipboard, AI usage … alike):
         // the drag goes on, the refresh comes after it
-        if (await Spot(grid, "timers", e => Titled(e, Tr("타이머 · 알림", "Timers · Reminders"))) is { } held)
+        if (await Spot(grid, "timers", e => Titled(e, Tr("타이머와 알림", "Timers and reminders"))) is { } held)
         {
             var to = two ? End(true) : Top(false);
             await RealDrag(held, to, async () =>
@@ -153,68 +151,73 @@ internal static partial class Captures
             Check(!Home.Of("recent")!.Collapsed, "… and opens it again");
         }
 
-        // the tools keep their clicks: ▲ on the left column's second block, + on 최근 사용's rows
-        string second = Left().Split(' ')[1];
-        if (await Spot(grid, second, e => e.ToolTip as string == Tr("위로", "Move Up")) is { } up)
-        {
-            await RealClick(up);
-            Check(StartsWith(second, false), $"▲ moved {second} up");
-        }
+        // a click on what is in the block chooses it; its lower edge shows as many rows as it is dragged over
         int rowsWere = Home.Count(Home.Of("recent")!);
-        if (await Spot(grid, "recent", e => e.ToolTip as string == Tr("개수 늘리기", "Show more")) is { } more)
+        if (Block(grid, "recent") is { } recent)
         {
-            await RealClick(more);
-            Check(Home.Count(Home.Of("recent")!) == rowsWere + 1, "+ shows one more row");
+            await RealClick(await Reach(recent, new Point(recent.ActualWidth / 2, recent.ActualHeight - 24)));
+            Check(w.ChosenForQa?.Key == "recent" && w.IsVisible, "a click on a row chooses 최근 사용 and opens nothing");
+            if (w.MarksForQa?.Outline is { ShownForQa: { Box: { IsEmpty: false } around, Low: true } } outline)
+            {
+                var edge = outline.PointToScreen(new Point(around.X + around.Width / 2, around.Bottom - 8));
+                await RealDrag(edge, edge + new Vector(0, -44), () => Snap(w, dir, "real-08-edge-midway"));
+                Check(Home.Count(Home.Of("recent")!) < rowsWere, "the lower edge dragged up shows fewer rows");
+            }
+            else Check(false, "최근 사용's lower edge found");
         }
 
-        // "+ 블록 추가": the tile opens its cards
-        if (RowOf(Launcher.TileId(grid.Count - 1)) is { } tile)
+        // a tile of the drawer clicked: its block on the home
+        w.FoldDrawerForQa(false);
+        await Snap(w, dir, "real-05-drawer");
+        if (First() is { } tile)
         {
             await RealClick(await Reach(tile, new Point(tile.ActualWidth / 2, tile.ActualHeight / 2)));
-            Check(AnyCard(), "the tile opens the cards");
-            await Snap(w, dir, "real-05-picker");
+            Check(Home.IsOn(tile.Id), $"a tile clicked: {tile.Id} on");
         }
-        else Check(false, "the tile found");
+        else Check(false, "a hidden block's tile found");
 
-        // a card clicked: its block at that column's end (one column: the home's end)
-        string first = Home.Hidden()[0].Key;
-        if (RowOf("home:card:" + first) is { } card)
+        // a tile dragged to the left column's top (one column: the home's top)
+        if (First() is { } dragged)
         {
-            await RealClick(await Reach(card, new Point(card.ActualWidth / 2, card.ActualHeight / 2)));
-            var order = Home.Order();
-            Check(Home.IsOn(first) && (two ? order.FindLast(x => x.Right is true)! : order[^1]).Key == first, $"a card clicked: {first} on, at the end");
+            await RealDrag(await Reach(dragged, new Point(dragged.ActualWidth / 3, dragged.ActualHeight / 2)), Top(false), () => Snap(w, dir, "real-06-tile-midway"));
+            Check(Home.IsOn(dragged.Id) && Left().Split(' ')[0] == dragged.Id, $"a tile dragged: {dragged.Id} on, at the left column's top");
+            log.AppendLine($"after the tiles: {Shown()}");
         }
 
-        // a card dragged to the left column's top (one column: the home's top)
-        string next = Home.Hidden()[0].Key;
-        if (RowOf("home:card:" + next) is { } dragged)
-        {
-            await RealDrag(await Reach(dragged, new Point(dragged.ActualWidth / 3, dragged.ActualHeight / 2)), Top(false), () => Snap(w, dir, "real-06-card-midway"));
-            Check(Home.IsOn(next) && Home.Order().Find(x => x.Right is false)!.Key == next, $"a card dragged: {next} on, at the left column's top");
-            log.AppendLine($"after the cards: {Shown()}");
-        }
-
-        // keys: Esc closes the cards, ↓ reaches the tile, Enter opens it on the first card, Enter adds that one
-        RealKey(0x1B);
-        await Task.Delay(400);
-        Check(!AnyCard() && w.HomeEditing, "Esc closes the cards (still editing)");
-        for (int i = 0; i < 60 && w.Selected?.Id != Launcher.TileId(grid.Count - 1); i++)
-        {
-            RealKey(0x28); // ↓
-            await Task.Delay(60);
-        }
-        Check(w.Selected?.Id == Launcher.TileId(grid.Count - 1), "↓ reaches the tile");
-        string last = Home.Hidden()[0].Key;
+        // keys: Tab goes to the drawer, Enter puts the tile in, Tab goes back
+        w.ChooseForQa(w.BlocksForQa[^1][0]);
+        RealKey(0x09); // Tab
+        await Task.Delay(200);
+        var chosen = w.DrawerForQa?.Row is { Focused: >= 0 and var at } row ? row.Tiles[at] : null;
+        Check(chosen is not null, "Tab reaches a tile");
         RealKey(0x0D); // Enter
         await Task.Delay(500);
-        Check(w.Selected?.Id == "home:card:" + last, "Enter on the tile opens it, its first card selected");
-        RealKey(0x0D);
+        Check(chosen is not null && Home.IsOn(chosen.Id) && w.ChosenForQa?.Key == chosen.Id, $"Enter on the tile adds {chosen?.Id}, chosen");
+        RealKey(0x09);
+        await Task.Delay(200);
+        Check(w.DrawerForQa?.IsKeyboardFocusWithin == false, "Tab goes back to the home");
+
+        w.FoldDrawerForQa(true);
+        // Esc lets go of the chosen block, ↓ chooses one, Delete takes it off, Ctrl+Z has it back
+        RealKey(0x1B);
+        await Task.Delay(400);
+        Check(w.ChosenForQa is null && w.HomeEditing, "Esc lets go of the block (still editing)");
+        RealKey(0x28); // ↓
+        await Task.Delay(400);
+        string? chose = w.ChosenForQa?.Key;
+        Check(chose is not null, $"↓ chooses the first block: {chose}");
+        string kept = Shown();
+        RealKey(0x2E); // Delete
         await Task.Delay(500);
-        Check(Home.IsOn(last), $"Enter on the card adds {last}");
-        bool says = Descendants(grid).OfType<System.Windows.Controls.TextBlock>().Any(x => x.Text == Tr("숨긴 블록 없음 · 블록의 ✕로 숨기면 여기서 다시 추가할 수 있습니다", "No hidden blocks · Blocks hidden via ✕ can be re-added here"));
-        Check(Home.Hidden().Count > 0 || (RowOf(Launcher.TileId(grid.Count - 1)) is null && says), "nothing hidden: the tile says so, no row to stop on");
+        Check(chose is not null && !Home.IsOn(chose), $"Delete takes {chose} off");
+        Foreground();
+        Win32.SendChord(0x11, 0x5A); // Ctrl+Z
+        await Task.Delay(500);
+        Check(Shown() == kept && w.ChosenForQa?.Key == chose, "Ctrl+Z has it back in its place, chosen");
         await Snap(w, dir, "real-07-after-keys");
 
+        RealKey(0x1B);
+        await Task.Delay(400);
         RealKey(0x1B);
         await Task.Delay(400);
         Check(!w.HomeEditing && w.IsVisible, "Esc ends 홈 편집");

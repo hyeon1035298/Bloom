@@ -6,10 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Threading;
 using Bloom.Native;
-using Bloom.Search;
 using Bloom.Ui;
 
 namespace Bloom.Ocr;
@@ -20,18 +18,14 @@ namespace Bloom.Ocr;
 /// Drawn like the other menus (PickerMenu), and left out of screen captures like the window it belongs to.
 internal sealed class LanguageMenu
 {
-    private const double Width = 240;
+    private const double Width = 264;
 
-    /// Room for 자동 and every language under the title without a scroll bar (a longer list scrolls).
-    private const double ListHeight = 400;
-
-    private readonly Popup popup;
+    private readonly LightPopup popup;
     private readonly SmoothBorder card;
     private readonly TextBox search;
-    private readonly TextBlock hint;
     private readonly StackPanel list = new();
+    private readonly ScrollViewer scroller;
     private readonly List<(Row row, OcrLanguage lang)> rows = new();
-    private readonly PointerGate pointer = new();
     private string title = "", current = OcrLanguages.Auto;
     private string? autoNote;
     private Action<string>? picked;
@@ -43,57 +37,14 @@ internal sealed class LanguageMenu
 
     public LanguageMenu()
     {
-        search = new TextBox
-        {
-            FontFamily = Theme.Sans,
-            FontSize = 12.5,
-            Foreground = Theme.P.Text,
-            CaretBrush = Theme.P.Accent,
-            SelectionBrush = Theme.P.Selection,
-            SelectionOpacity = 1,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Template = Launcher.BareTextBox(),
-        };
-        hint = Theme.T(Tr("언어 검색", "Search languages"), 12.5, Theme.P.TextFaint, Theme.Regular, false);
-        hint.IsHitTestVisible = false;
-        hint.VerticalAlignment = VerticalAlignment.Center;
-        var field = new Grid();
-        field.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var glass = Theme.Glyph(G.Search, 11, Theme.P.TextFaint);
-        glass.VerticalAlignment = VerticalAlignment.Center;
-        glass.Margin = new Thickness(0, 0, 8, 0);
-        field.Children.Add(glass);
-        var words = new Grid();
-        words.Children.Add(hint);
-        words.Children.Add(search);
-        Grid.SetColumn(words, 1);
-        field.Children.Add(words);
-        var well = new SmoothBorder
-        {
-            Background = Theme.P.Well,
-            BorderBrush = Theme.P.Accent,
-            BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Control(7),
-            Padding = new Thickness(10, 6, 10, 7),
-            Margin = new Thickness(MenuCard.Inset, 0, MenuCard.Inset, 6),
-            Cursor = Cursors.IBeam,
-            Child = field,
-        };
-        search.TextChanged += (_, _) =>
-        {
-            hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            Fill();
-        };
+        var field = MenuLine.Search(Tr("언어 검색", "Search languages"), out search);
+        search.TextChanged += (_, _) => Fill();
         search.PreviewKeyDown += (_, e) => e.Handled = HandleKey(e.Key);
-        var sv = new ScrollViewer { Content = list, MaxHeight = ListHeight, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Template = Launcher.ThinScroll() };
-        var stack = new StackPanel();
-        stack.Children.Add(well);
-        stack.Children.Add(sv);
-        card = MenuCard.Rows(stack, width: Width);
-        popup = new Popup { Child = card, AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.None };
+        scroller = PickerSpace.Scroller(list);
+        scroller.MaxHeight = PickerSpace.MenuLimit;
+        var stack = new StackPanel { Children = { field, scroller } };
+        card = MenuCard.Make(stack, new Thickness(0, 0, 0, MenuCard.Inset), width: Width);
+        popup = new LightPopup { Child = card };
         popup.Opened += (_, _) =>
         {
             // the popup is a window of its own: out of captures too, and the keyboard in its search line
@@ -123,7 +74,7 @@ internal sealed class LanguageMenu
     public void Open(FrameworkElement anchor, string title, string current, string? autoNote, Action<string> pick)
     {
         Set(title, current, autoNote, pick, "");
-        pointer.Reset();
+        MenuCard.Fit(card, scroller, PickerSpace.MenuLimit, anchor);
         popup.PlacementTarget = anchor;
         popup.Placement = PlacementMode.Bottom;
         popup.HorizontalOffset = -MenuCard.Room.Left;
@@ -155,9 +106,7 @@ internal sealed class LanguageMenu
         foreach (var l in found) Add(l);
         if (typed && found.Count == 0)
         {
-            var none = Theme.T(Tr("맞는 언어 없음", "No matching language"), 12, Theme.P.TextFaint, Theme.Regular, false);
-            none.Margin = new Thickness(16, 6, 16, 6);
-            list.Children.Add(none);
+            Section(Tr("맞는 언어 없음", "No matching language"));
         }
         if (typed && !found.Any(l => l.Tag == current) && Matches("").FirstOrDefault(l => l.Tag == current) is { } now)
         {
@@ -168,38 +117,15 @@ internal sealed class LanguageMenu
         Paint();
     }
 
-    private void Section(string text)
-    {
-        var head = Theme.T(text, 11, Theme.P.TextFaint, Theme.Semi, false);
-        head.Margin = new Thickness(16, list.Children.Count == 0 ? 2 : 8, 16, 4);
-        list.Children.Add(head);
-    }
+    private void Section(string text) => list.Children.Add(MenuLine.Section(text));
 
     private void Add(OcrLanguage l)
     {
-        var r = new Row(null, 32) { Margin = new Thickness(MenuCard.Inset, 0, MenuCard.Inset, 0) };
-        var check = Theme.Glyph(G.Check, 11, Theme.P.Text);
-        check.Width = 14;
-        check.VerticalAlignment = VerticalAlignment.Center;
-        check.Margin = new Thickness(0, 0, 8, 0);
-        check.Visibility = l.Tag == current ? Visibility.Visible : Visibility.Hidden;
-        r.Add(check, GridLength.Auto);
-        var name = Theme.T(l.Name, 12.5, Theme.P.Text, Theme.Medium);
-        name.VerticalAlignment = VerticalAlignment.Center;
-        r.Add(name, new GridLength(1, GridUnitType.Star));
         // the English name beside one in another language (it is searched too); 자동's note
         string? tail = l.Tag == OcrLanguages.Auto ? autoNote : l.English != l.Name ? l.English : null;
-        if (tail is { Length: > 0 })
-        {
-            var t = Theme.T(tail, 11, Theme.P.TextFaint, Theme.Regular, false);
-            t.VerticalAlignment = VerticalAlignment.Center;
-            t.Margin = new Thickness(10, 0, 0, 0);
-            r.Add(t, GridLength.Auto);
-        }
+        var r = MenuLine.Make(list, l.Name, check: l.Tag == current, note: tail);
         string tag = l.Tag;
         r.Clicked = () => Pick(tag);
-        int at = rows.Count;
-        r.MouseEnter += (_, _) => Point(at);
         rows.Add((r, l));
         list.Children.Add(r);
     }
@@ -214,14 +140,6 @@ internal sealed class LanguageMenu
     {
         for (int i = 0; i < rows.Count; i++) rows[i].row.Selected = i == sel;
         if (sel >= 0 && sel < rows.Count) rows[sel].row.BringIntoView();
-    }
-
-    /// 이슬: the row under the pointer is the chosen one (as ↑↓ choose); the default style lights it alone.
-    private void Point(int i)
-    {
-        if (!UiStyle.Dew || i == sel || !pointer.Moved) return;
-        sel = i;
-        for (int k = 0; k < rows.Count; k++) rows[k].row.Selected = k == sel;
     }
 
     /// The keys typed in the search line that move, pick or close; true when one of them was.
@@ -249,7 +167,6 @@ internal sealed class LanguageMenu
     public SmoothBorder Sample(string title, string current, string? autoNote, string query)
     {
         Set(title, current, autoNote, null, query);
-        hint.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         popup.Child = null;
         return card;
     }

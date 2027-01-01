@@ -237,11 +237,16 @@ internal sealed class SpaceScanner
     private void List(SpaceDir dir, BlockingCollection<SpaceDir> queue, List<Entry> files)
     {
         files.Clear();
+        int count = 0;
+        long total = 0;
+        string? single = null;
         var opts = new EnumerationOptions { IgnoreInaccessible = false, RecurseSubdirectories = false, AttributesToSkip = 0, ReturnSpecialDirectories = false };
         // folders are made right here; files come back as (name, size)
         var entries = new FileSystemEnumerable<Entry>(dir.Path, (ref FileSystemEntry e) =>
         {
-            if (!e.IsDirectory) return new Entry(e.FileName.ToString(), e.Length);
+            // Only a file large enough to keep needs a name and a place in the sort. The first small
+            // file needs a name too until we know whether it stands alone.
+            if (!e.IsDirectory) return new Entry(count == 0 || e.Length >= KeepAtLeast ? e.FileName.ToString() : "", e.Length);
             if ((e.Attributes & FileAttributes.ReparsePoint) == 0) return new Entry(e.FileName.ToString(), -1);
             return new Entry("", -2); // junction / symlink: its target is counted where it really is
         }, opts);
@@ -255,24 +260,30 @@ internal sealed class SpaceScanner
                 Interlocked.Increment(ref pending);
                 queue.Add(child);
             }
-            else if (e.Size >= 0) files.Add(e);
+            else if (e.Size >= 0)
+            {
+                total += e.Size;
+                if (++count == 1) single = e.Name;
+                if (e.Size >= KeepAtLeast) files.Add(e);
+            }
         }
-        long total = 0;
-        foreach (var f in files) total += f.Size;
-        files.Sort((a, b) => b.Size.CompareTo(a.Size));
-        int keep = 0;
-        while (keep < files.Count && (files[keep].Size >= KeepAbove || (keep < KeepFiles && files[keep].Size >= KeepAtLeast))) keep++;
-        if (keep < files.Count && files.Count > 1)
+        if (count == 1) dir.Add(new SpaceNode(single!, dir, total));
+        else if (count > 1)
         {
-            long rest = 0;
-            for (int i = keep; i < files.Count; i++) rest += files[i].Size;
-            dir.Hidden = files.Count - keep;
-            dir.RestSize = rest;
-            for (int i = 0; i < keep; i++) dir.Add(new SpaceNode(files[i].Name, dir, files[i].Size));
+            files.Sort((a, b) => b.Size.CompareTo(a.Size));
+            long shown = 0;
+            int keep = 0;
+            foreach (var f in files)
+            {
+                if (keep >= KeepFiles && f.Size < KeepAbove) break;
+                dir.Add(new SpaceNode(f.Name, dir, f.Size));
+                shown += f.Size;
+                keep++;
+            }
+            dir.Hidden = count - keep;
+            dir.RestSize = total - shown;
         }
-        else
-            foreach (var f in files) dir.Add(new SpaceNode(f.Name, dir, f.Size)); // one small file alone stays itself
-        dir.Grow(total, files.Count);
+        dir.Grow(total, count);
     }
 
     /// The drives worth showing: fixed and removable ones that are ready. The type comes first, so a network or an empty

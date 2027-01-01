@@ -36,12 +36,14 @@ internal static class T3Link
             started = true;
         }
         _ = Task.Run(() => AddonPipe.Serve(Pipe, "t3 pipe", Take, stop.Token));
+        TaskbarPipe.Start(stop.Token);
     }
 
     /// Bloom quits: the add-ons see the pipe close now, not when the process is gone.
     public static void Stop()
     {
         stop.Cancel();
+        TaskbarPipe.Reset();
         RunCardPeer[] all;
         lock (gate)
         {

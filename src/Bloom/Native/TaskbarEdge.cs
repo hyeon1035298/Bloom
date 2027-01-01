@@ -17,10 +17,18 @@ internal static class TaskbarEdge
 
     public static bool AtTop(IntPtr monitor)
     {
-        var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
-        if (!Win32.GetMonitorInfo(monitor, ref info)) return false;
-        IntPtr bar = (info.dwFlags & PrimaryMonitor) != 0 ? Win32.FindWindow("Shell_TrayWnd", null) : Secondary(monitor);
+        IntPtr bar = WindowOn(monitor, out var info);
         return bar != IntPtr.Zero && Win32.GetWindowRect(bar, out var r) && Top(r, info.rcMonitor);
+    }
+
+    /// The window of a monitor's taskbar; zero when it has none.
+    public static IntPtr WindowOn(IntPtr monitor) => WindowOn(monitor, out _);
+
+    private static IntPtr WindowOn(IntPtr monitor, out Win32.MONITORINFO info)
+    {
+        info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
+        if (!Win32.GetMonitorInfo(monitor, ref info)) return IntPtr.Zero;
+        return (info.dwFlags & PrimaryMonitor) != 0 ? Win32.FindWindow("Shell_TrayWnd", null) : Secondary(monitor);
     }
 
     /// The monitor a settings page shows (MonitorNames), by its middle; the main one when there is none.
@@ -31,7 +39,14 @@ internal static class TaskbarEdge
     private static IntPtr Secondary(IntPtr monitor)
     {
         for (IntPtr w = IntPtr.Zero; (w = Win32.FindWindowEx(IntPtr.Zero, w, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero;)
-            if (Win32.MonitorFromWindow(w, Win32.MONITOR_DEFAULTTONEAREST) == monitor) return w;
+            if (MonitorOf(w) == monitor) return w;
         return IntPtr.Zero;
     }
+
+    /// Explorer keeps a taskbar's monitor on its window. Where the window is comes second: a hidden one lies mostly on the
+    /// monitor past its edge, if there is one.
+    private static IntPtr MonitorOf(IntPtr taskbar) =>
+        DeclaredMonitor(taskbar) is var kept && kept != IntPtr.Zero ? kept : Win32.MonitorFromWindow(taskbar, Win32.MONITOR_DEFAULTTONEAREST);
+
+    internal static IntPtr DeclaredMonitor(IntPtr taskbar) => Win32.GetProp(taskbar, "TaskbarMonitor");
 }

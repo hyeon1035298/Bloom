@@ -28,13 +28,14 @@ internal static class AudioTags
             string title = PropertyStore.Text(store, Title), artist = PropertyStore.Text(store, Artist), album = PropertyStore.Text(store, Album);
             if (artist.Length == 0) artist = PropertyStore.Text(store, AlbumArtist);
             ulong ticks = PropertyStore.Number(store, Duration) ?? 0;
+            double seconds = ticks / (double)TimeSpan.TicksPerSecond;
             if (title.Length == 0 && artist.Length == 0 && album.Length == 0 && ticks == 0) return t;
             return t with
             {
                 Title = title.Length > 0 ? title : t.Title,
                 Artist = artist.Length > 0 ? artist : t.Artist,
                 Album = album.Length > 0 ? album : t.Album,
-                Duration = ticks > 0 ? ticks / 1e7 : t.Duration,
+                Duration = Track.ValidDuration(seconds) ? seconds : t.Duration,
             };
         }
         catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException or IOException)

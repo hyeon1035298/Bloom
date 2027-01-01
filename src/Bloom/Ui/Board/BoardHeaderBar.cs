@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Shell;
 using Bloom.Board.App;
@@ -14,38 +14,61 @@ using Bloom.Search;
 
 namespace Bloom.Ui.Board;
 
-/// Minimal 40px top header for BoardWindow: window controls (Dew traffic lights / Default window buttons),
-/// outline toggle, inline-editable board title, [보드 | 문서] view switch, undo/redo, markup/share toggles,
-/// live participant chips, and the more-actions menu. The chat toggle is the tool pill's last button.
+/// The head over the open board: its name (a click edits it), 보드 | 문서, undo and redo, and at the right the zoom with
+/// 맞춤, 공유 and 더보기. The window or the launcher lays buttons of its own over the head's ends, and SetRoom keeps clear
+/// of them. When the room gets short 공유 loses its word and 맞춤 stays in the zoom's menu, then undo and redo move into
+/// 더보기; where the rest does not fit either, the name goes too (F2 and 더보기 still open it), then the zoom.
 internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
 {
-    public const double BarHeight = 40;
+    /// The head's height, which the window's buttons and the side's head stand in the middle of.
+    public const double BarHeight = 50;
 
     private const char ShareGlyph = '\uE72D';
     private const char MoreGlyph = '\uE712';
-    private const double PillHeight = 26;
+    private const double TitleHeight = 32, TitlePad = 8, TitleMax = 280, TitleMin = 48;
+    private const double IconSide = 28, ButtonHeight = 28, UndoGap = 12;
+    private const double LeadPad = 12, TailPad = 12;
+
+    /// The size of the head's bare words (Words).
+    internal const double WordSize = TextSize.Aside;
+
+    /// The room between those buttons under which things step back (Crowding).
+    private const double ShortRoom = 590, TightRoom = 500;
+
+    /// Under this room the buttons over the head's ends lose their words first.
+    public const double LeastRoom = 360;
+
+    private enum Crowding
+    {
+        None,
+        Short,
+        Tight,
+        Nameless,
+        Least,
+    }
 
     private readonly BoardUiState state;
-    private readonly Action onNewBoard;
-    private readonly Action<string> onSwitchBoard;
-    private readonly Action onExportPackage;
-    private readonly Action onImportPackage;
-    private readonly Action onOpenFolder;
+    private readonly BoardHeaderActions actions;
 
-    private readonly SmoothBorder outlineButton;
-    private readonly TextBlock outlineGlyph;
-    private readonly SmoothBorder titleDisplay;
+    private readonly StackPanel left;
+    private readonly StackPanel right;
+    private readonly InvokeBorder titleDisplay;
     private readonly TextBlock titleText;
     private readonly SmoothBorder titleEditorWrap;
     private readonly TextBox titleBox;
+
+    /// 보드 | 문서, and the choice it shows.
     private readonly Segmented viewSwitch;
+    private string shownView;
+
     private readonly SmoothBorder undoButton;
     private readonly SmoothBorder redoButton;
 
-    private readonly StackPanel peerChips = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-    private readonly SmoothBorder markupButton;
-    private readonly TextBlock markupGlyph;
-    private readonly TextBlock markupLabel;
+    private readonly StackPanel zoomGroup;
+    private readonly SmoothBorder zoomButton;
+    private readonly TextBlock zoomText;
+    private readonly PartLine zoomDivider;
+    private readonly SmoothBorder fitButton;
     private readonly SmoothBorder shareButton;
     private readonly Ellipse shareDot;
     private readonly TextBlock shareGlyph;
@@ -55,141 +78,89 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
     private readonly SmoothBorder moreButton;
 
     private readonly PopupMenu moreMenu = new();
-    private readonly PopupMenu switchMenu = new();
+    private readonly PopupMenu zoomMenu = new();
 
-    private bool editingTitle;
+    private double leadRoom, tailRoom;
+    private int shownPercent = -1;
+    private Crowding crowding;
+    private bool editingTitle, titleByKeyboard;
     private bool disposed;
 
-    public BoardHeaderBar(
-        BoardUiState state,
-        DewWindowChrome chrome,
-        Action onNewBoard,
-        Action<string> onSwitchBoard,
-        Action onExportPackage,
-        Action onImportPackage,
-        Action onOpenFolder)
+    /// What opens and closes the share card.
+    public FrameworkElement ShareButton => shareButton;
+
+    public BoardHeaderBar(BoardUiState state, BoardHeaderActions actions)
     {
         ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(chrome);
+        ArgumentNullException.ThrowIfNull(actions);
         this.state = state;
-        this.onNewBoard = onNewBoard;
-        this.onSwitchBoard = onSwitchBoard;
-        this.onExportPackage = onExportPackage;
-        this.onImportPackage = onImportPackage;
-        this.onOpenFolder = onOpenFolder;
+        this.actions = actions;
 
         Height = BarHeight;
-        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        // Left group: Dew traffic lights, outline toggle, inline title, [보드 | 문서], undo/redo
-        var left = new StackPanel
+        left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        titleText = Theme.Label(DisplayTitle(), TextSize.Row, Theme.P.Text, Theme.Semi, ellipsis: true, inBorder: true);
+        titleText.MaxWidth = TitleMax;
+        titleDisplay = new InvokeBorder(BeginTitleEdit)
         {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(10, 0, 8, 0),
-        };
-
-        chrome.Lights.VerticalAlignment = VerticalAlignment.Center;
-        chrome.Lights.Margin = new Thickness(2, 0, 10, 0);
-        left.Children.Add(chrome.Lights);
-
-        outlineGlyph = Theme.Glyph(G.Grip, 12, Theme.P.TextDim);
-        outlineButton = MakeIconPill(outlineGlyph, Tr("목차", "Outline"), () => state.SetOutlineOpen(!state.OutlineOpen));
-        outlineButton.Margin = new Thickness(0, 0, 6, 0);
-        left.Children.Add(outlineButton);
-
-        titleText = Theme.T(DisplayTitle(), 13, Theme.P.Text, Theme.Semi);
-        titleText.MaxWidth = 220;
-        titleDisplay = new SmoothBorder
-        {
-            Role = () => Radii.Control(6, PillHeight),
-            Height = PillHeight,
-            Padding = new Thickness(8, 0, 8, 0),
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            ToolTip = Tr("클릭하여 보드 이름 편집", "Click to rename board"),
+            Role = () => Radii.Control(TitleHeight),
+            Height = TitleHeight,
+            Padding = new Thickness(TitlePad, 0, TitlePad, 0),
+            ToolTip = Tr("이름 바꾸기", "Rename"),
             Child = titleText,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        titleDisplay.MouseEnter += (_, _) => titleDisplay.Background = Theme.P.Hover;
-        titleDisplay.MouseLeave += (_, _) => titleDisplay.Background = Brushes.Transparent;
-        titleDisplay.MouseLeftButtonUp += (_, e) =>
-        {
-            BeginTitleEdit();
-            e.Handled = true;
-        };
+        titleDisplay.TakePointer(plane: true);
+        titleDisplay.TakeKeyboard();
         WindowChrome.SetIsHitTestVisibleInChrome(titleDisplay, true);
         left.Children.Add(titleDisplay);
 
-        titleBox = new TextBox
-        {
-            FontFamily = Theme.Sans,
-            FontSize = 13,
-            FontWeight = Theme.Semi,
-            Foreground = Theme.P.Text,
-            CaretBrush = Theme.P.Accent,
-            SelectionBrush = Theme.P.Selection,
-            SelectionOpacity = 1,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
-            MinWidth = 110,
-            MaxWidth = 220,
-            Template = Launcher.BareTextBox(),
-        };
+        titleBox = BoardPanelKit.TextInput("", multiline: false);
+        titleBox.FontSize = TextSize.Row;
+        titleBox.FontWeight = Theme.Semi;
+        titleBox.MinWidth = 110;
+        titleBox.MaxWidth = TitleMax;
+        AutomationProperties.SetName(titleBox, Tr("보드 이름", "Board name"));
         titleBox.KeyDown += OnTitleKeyDown;
         titleBox.LostKeyboardFocus += (_, _) => CommitTitleEdit();
-        titleEditorWrap = new SmoothBorder
-        {
-            Role = () => Radii.Control(6, PillHeight),
-            Height = PillHeight,
-            Padding = new Thickness(8, 0, 8, 0),
-            Background = Theme.P.Well,
-            BorderBrush = Theme.P.Accent,
-            BorderThickness = new Thickness(1),
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-            Child = titleBox,
-        };
+        titleEditorWrap = BoardPanelKit.Well(titleBox);
+        titleEditorWrap.Height = TitleHeight;
+        double pad = TitlePad - titleEditorWrap.BorderThickness.Left; // the words stay where they were
+        titleEditorWrap.Padding = new Thickness(pad, 0, pad, 0);
+        titleEditorWrap.VerticalAlignment = VerticalAlignment.Center;
+        titleEditorWrap.Visibility = Visibility.Collapsed;
         WindowChrome.SetIsHitTestVisibleInChrome(titleEditorWrap, true);
+        OutsidePress.Closes(titleEditorWrap, CommitTitleEdit, OutsideClick.GoesFirst);
         left.Children.Add(titleEditorWrap);
 
-        viewSwitch = new Segmented(
-            [("board", Tr("보드", "Board")), ("document", Tr("문서", "Document"))],
-            state.ViewMode == BoardViewMode.Document ? "document" : "board");
-        viewSwitch.Margin = new Thickness(8, 0, 0, 0);
-        viewSwitch.Picked += v => state.SetViewMode(v == "document" ? BoardViewMode.Document : BoardViewMode.Board);
-        WindowChrome.SetIsHitTestVisibleInChrome(viewSwitch, true);
+        shownView = WantedView;
+        viewSwitch = MakeSwitch();
         left.Children.Add(viewSwitch);
 
-        left.Children.Add(MakeDivider());
-
-        undoButton = MakeIconPill(Theme.Glyph(G.Undo, 11.5, Theme.P.TextDim), Tr("실행 취소 (Ctrl+Z)", "Undo (Ctrl+Z)"), () => state.Undo());
-        redoButton = MakeIconPill(Theme.Glyph(G.Redo, 11.5, Theme.P.TextDim), Tr("다시 실행 (Ctrl+Y)", "Redo (Ctrl+Y)"), () => state.Redo());
-        redoButton.Margin = new Thickness(2, 0, 0, 0);
+        undoButton = Icon(G.Undo, Tr("실행 취소 (Ctrl+Z)", "Undo (Ctrl+Z)"), () => state.Undo());
+        undoButton.Margin = new Thickness(UndoGap, 0, 0, 0);
+        redoButton = Icon(G.Redo, Tr("다시 실행 (Ctrl+Y)", "Redo (Ctrl+Y)"), () => state.Redo());
         left.Children.Add(undoButton);
         left.Children.Add(redoButton);
-
         Children.Add(left);
 
-        // Right group: peer chips, markup, share, more, Default window buttons
-        var right = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 6, 0),
-        };
+        right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
-        right.Children.Add(peerChips);
-
-        markupGlyph = Theme.Glyph(G.View, 12, Theme.P.TextDim);
-        markupLabel = Theme.Label(Tr("마크업", "Markup"), 12, Theme.P.Text, Theme.Medium, inBorder: true);
-        markupButton = MakeTogglePill(markupGlyph, markupLabel, Tr("마크업 표시 전환", "Toggle markup visibility"),
-            () => state.SetShowMarkup(!state.ShowMarkup));
-        markupButton.Margin = new Thickness(0, 0, 6, 0);
-        right.Children.Add(markupButton);
+        zoomText = Theme.Label("", WordSize, Theme.P.TextDim, inBorder: true);
+        zoomText.MinWidth = 33; // two and three figures alike: nothing beside it moves while the board is zoomed
+        zoomText.TextAlignment = TextAlignment.Right;
+        var chevron = Theme.Glyph(G.ChevronDown, 9, Theme.P.TextFaint);
+        chevron.Margin = new Thickness(8, 1, 0, 0);
+        zoomButton = Words(Tr("확대와 축소", "Zoom"), OpenZoomMenu, zoomText, chevron);
+        zoomDivider = new PartLine(upright: true) { Height = 20, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 5, 0) };
+        fitButton = Words(Tr("보드 전체 맞춤 (Ctrl+1)", "Fit the whole board (Ctrl+1)"), actions.FitView, Theme.Label(Tr("맞춤", "Fit"), WordSize, Theme.P.TextDim, inBorder: true));
+        zoomGroup = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 0) };
+        zoomGroup.Children.Add(zoomButton);
+        zoomGroup.Children.Add(zoomDivider);
+        zoomGroup.Children.Add(fitButton);
+        right.Children.Add(zoomGroup);
 
         shareDot = new Ellipse
         {
@@ -197,21 +168,21 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
             Height = 7,
             Fill = Theme.P.Ok,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 0),
+            Margin = new Thickness(0, 0, 7, 0),
             Visibility = Visibility.Collapsed,
         };
-        shareGlyph = Theme.Glyph(ShareGlyph, 12, Theme.P.TextDim);
-        shareGlyph.Margin = new Thickness(0, 0, 5, 0);
-        shareLabel = Theme.Label(Tr("공유", "Share"), 12, Theme.P.Text, Theme.Medium, inBorder: true);
-        pendingBadgeText = Theme.Label("", 10.5, Theme.P.AccentInk, Theme.Semi, inBorder: true);
+        shareGlyph = Theme.Glyph(ShareGlyph, 13, Theme.P.Text);
+        shareLabel = Theme.Label(Tr("공유", "Share"), WordSize, Theme.P.Text, inBorder: true);
+        shareLabel.Margin = new Thickness(7, 0, 0, 0);
+        pendingBadgeText = Theme.Label("", 12, Theme.P.MainInk, Theme.Semi, inBorder: true);
         pendingBadge = new SmoothBorder
         {
-            Role = () => Radii.Control(8, 16),
-            Height = 16,
-            MinWidth = 16,
+            Role = () => Radii.Control(18),
+            Height = 18,
+            MinWidth = 18,
             Padding = new Thickness(5, 0, 5, 0),
             Margin = new Thickness(6, 0, 0, 0),
-            Background = Theme.P.Accent,
+            Background = Theme.P.Main,
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
             Child = pendingBadgeText,
@@ -221,49 +192,80 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
         shareRow.Children.Add(shareGlyph);
         shareRow.Children.Add(shareLabel);
         shareRow.Children.Add(pendingBadge);
-        shareButton = new SmoothBorder
+        Action toggleShare = () => state.SetSharePopoverOpen(!state.SharePopoverOpen);
+        var share = new InvokeBorder(toggleShare)
         {
-            Role = () => Radii.Control(7, PillHeight),
-            Height = PillHeight,
-            Padding = new Thickness(10, 0, 10, 0),
-            Margin = new Thickness(0, 0, 6, 0),
-            BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
+            Role = () => Radii.Control(ButtonHeight),
+            Height = ButtonHeight,
+            Padding = new Thickness(12, 0, 13, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = Tr("보드 공유 및 대기실", "Share board & waiting room"),
             Child = shareRow,
         };
-        shareButton.MouseEnter += (_, _) => PaintShareButton(hover: true);
-        shareButton.MouseLeave += (_, _) => PaintShareButton(hover: false);
-        shareButton.MouseLeftButtonUp += (_, e) =>
-        {
-            state.SetSharePopoverOpen(!state.SharePopoverOpen);
-            e.Handled = true;
-        };
-        WindowChrome.SetIsHitTestVisibleInChrome(shareButton, true);
-        right.Children.Add(shareButton);
+        shareButton = share;
+        AutomationProperties.SetName(share, Tr("공유", "Share"));
+        ButtonPress.On(share, PaintShareButton);
+        share.TakePointer();
+        share.TakeKeyboard();
+        WindowChrome.SetIsHitTestVisibleInChrome(share, true);
+        right.Children.Add(share);
 
-        moreButton = MakeIconPill(Theme.Glyph(MoreGlyph, 12, Theme.P.TextDim), Tr("더보기", "More actions"), OpenMoreMenu);
-        moreButton.Margin = new Thickness(0, 0, 4, 0);
+        moreButton = Icon(MoreGlyph, Tr("더보기", "More"), OpenMoreMenu);
         right.Children.Add(moreButton);
-
-        chrome.Buttons.Margin = new Thickness(2, 0, 0, 0);
-        right.Children.Add(chrome.Buttons);
-
-        SetColumn(right, 2);
+        SetColumn(right, 1);
         Children.Add(right);
 
         state.SnapshotChanged += SyncAll;
         state.UiModeChanged += SyncAll;
+        state.ViewportChanged += SyncZoom;
         state.Manager.ShareStatusChanged += OnShareStatusChanged;
         state.Manager.SharePeersChanged += OnSharePeersChanged;
+        SizeChanged += OnSized;
+        right.SizeChanged += OnSized;
 
+        moreButton.Margin = new Thickness(4, 0, 0, 0);
+        SetRoom(0, 0);
         SyncAll();
+    }
+
+    private string WantedView => state.ViewMode == BoardViewMode.Document ? "document" : "board";
+
+    /// 보드 | 문서.
+    private Segmented MakeSwitch()
+    {
+        (string Key, string Words)[] views = [("board", Tr("보드", "Board")), ("document", Tr("문서", "Document"))];
+        void Pick(string view)
+        {
+            shownView = view;
+            state.SetViewMode(view == "document" ? BoardViewMode.Document : BoardViewMode.Board);
+        }
+        var made = new Segmented(views, shownView, form: SegmentedForm.Well) { Margin = new Thickness(8, 0, 0, 0) };
+        made.TakeKeyboard(arrows: true);
+        made.Picked += Pick;
+        WindowChrome.SetIsHitTestVisibleInChrome(made, true);
+        return made;
+    }
+
+    /// Buttons that are not the head's own take this much of its left and right end.
+    public void SetRoom(double lead, double tail)
+    {
+        (leadRoom, tailRoom) = (lead, tail);
+        left.Margin = new Thickness(LeadPad + lead, 0, 8, 0);
+        right.Margin = new Thickness(0, 0, TailPad + tail, 0);
+        FitRoom();
+    }
+
+    /// QA: the room between the buttons over its ends, what stepped back in it, and the room its own two groups take.
+    internal string RoomForQa => $"head room {ActualWidth - leadRoom - tailRoom:0} ({crowding}), its own {left.ActualWidth + right.ActualWidth + 8 + LeadPad + TailPad:0}";
+
+    public void CloseMenus()
+    {
+        moreMenu.Close();
+        zoomMenu.Close();
     }
 
     public bool HandleKey(Key key)
     {
-        if (switchMenu.IsOpen) return switchMenu.HandleKey(key);
+        if (zoomMenu.IsOpen) return zoomMenu.HandleKey(key);
         if (moreMenu.IsOpen) return moreMenu.HandleKey(key);
         return false;
     }
@@ -276,6 +278,7 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
 
     public void Restyle()
     {
+        moreButton.Restyle();
         viewSwitch.Restyle();
         SyncAll();
     }
@@ -284,26 +287,23 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
     {
         if (disposed) return;
         disposed = true;
-        moreMenu.Close();
-        switchMenu.Close();
+        CloseMenus();
+        SizeChanged -= OnSized;
+        right.SizeChanged -= OnSized;
         state.SnapshotChanged -= SyncAll;
         state.UiModeChanged -= SyncAll;
+        state.ViewportChanged -= SyncZoom;
         state.Manager.ShareStatusChanged -= OnShareStatusChanged;
         state.Manager.SharePeersChanged -= OnSharePeersChanged;
     }
 
-    private void OnShareStatusChanged(BoardShareStatus status)
-    {
-        if (disposed || status.BoardId != state.BoardId) return;
-        _ = Dispatcher.BeginInvoke(() =>
-        {
-            if (!disposed) SyncAll();
-        });
-    }
+    private void OnShareStatusChanged(BoardShareStatus status) => SyncSoon(status.BoardId);
 
-    private void OnSharePeersChanged(BoardSharePeers peers)
+    private void OnSharePeersChanged(BoardSharePeers peers) => SyncSoon(peers.BoardId);
+
+    private void SyncSoon(string boardId)
     {
-        if (disposed || peers.BoardId != state.BoardId) return;
+        if (disposed || boardId != state.BoardId) return;
         _ = Dispatcher.BeginInvoke(() =>
         {
             if (!disposed) SyncAll();
@@ -314,21 +314,82 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
     {
         if (!editingTitle) titleText.Text = DisplayTitle();
 
-        string wantView = state.ViewMode == BoardViewMode.Document ? "document" : "board";
-        if (viewSwitch.Value != wantView) viewSwitch.Set(wantView);
+        if (shownView != WantedView)
+        {
+            shownView = WantedView;
+            viewSwitch.Set(shownView);
+        }
 
-        bool canUndo = state.Session.History.CanUndo;
-        bool canRedo = state.Session.History.CanRedo;
-        undoButton.Opacity = canUndo ? 1.0 : 0.35;
-        undoButton.IsHitTestVisible = canUndo;
-        redoButton.Opacity = canRedo ? 1.0 : 0.35;
-        redoButton.IsHitTestVisible = canRedo;
-
-        PaintIconActive(outlineButton, outlineGlyph, state.OutlineOpen);
-        PaintTogglePill(markupButton, markupGlyph, markupLabel, state.ShowMarkup, hover: false);
-        PaintShareButton(hover: false);
-        RebuildPeerChips();
+        BoardPanelKit.SetEnabled(undoButton, state.Session.History.CanUndo);
+        BoardPanelKit.SetEnabled(redoButton, state.Session.History.CanRedo);
+        PaintShareButton(shareButton.IsMouseOver);
+        SyncZoom();
+        FitRoom();
     }
+
+    private void SyncZoom()
+    {
+        int percent = (int)Math.Round(state.Viewport.Zoom * 100);
+        if (percent == shownPercent) return;
+        shownPercent = percent;
+        zoomText.Text = percent.ToString(CultureInfo.InvariantCulture) + "%";
+    }
+
+    // ── the room ────────────────────────────────────────────────────────────────────────────────
+
+    private void OnSized(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) FitRoom();
+    }
+
+    /// What steps back at this width, and the name cut to what is left between the two groups.
+    private void FitRoom()
+    {
+        if (disposed || ActualWidth < 1) return;
+        double room = ActualWidth - leadRoom - tailRoom;
+        crowding = room < TightRoom ? Crowding.Tight : room < ShortRoom ? Crowding.Short : Crowding.None;
+        zoomGroup.Visibility = Shown(state.ViewMode == BoardViewMode.Board);
+        fitButton.Visibility = zoomDivider.Visibility = shareLabel.Visibility = Shown(crowding == Crowding.None);
+        undoButton.Visibility = redoButton.Visibility = Shown(crowding < Crowding.Tight);
+        viewSwitch.Visibility = Visibility.Visible;
+        titleDisplay.Visibility = Shown(!editingTitle);
+        if (crowding == Crowding.Tight) StepBackFurther();
+
+        double free = FreeRoom() - (crowding < Crowding.Tight ? (IconSide * 2) + UndoGap : 0) - (TitlePad * 2);
+        double max = Math.Floor(Math.Clamp(free, TitleMin, TitleMax));
+        if (titleText.MaxWidth != max) titleText.MaxWidth = max;
+        titleBox.MaxWidth = Math.Max(titleBox.MinWidth, max);
+    }
+
+    /// What the switch and the right group leave of the head, measured: the words are as long as the language makes them.
+    private double FreeRoom() => ActualWidth - left.Margin.Left - left.Margin.Right - NaturalWidth.Of(viewSwitch) - NaturalWidth.Of(right);
+
+    /// The name, then the zoom go where there is still not room for them. The name being typed over needs more: where the
+    /// head has too little for it the switch steps aside meanwhile, then the zoom.
+    private void StepBackFurther()
+    {
+        double name = (TitlePad * 2) + TitleMin;
+        if (!editingTitle) name = Math.Min(name, NaturalWidth.Of(titleDisplay));
+        double free = FreeRoom();
+        if (free < name)
+        {
+            crowding = Crowding.Nameless;
+            titleDisplay.Visibility = Visibility.Collapsed;
+        }
+        if (editingTitle)
+        {
+            name = (TitlePad * 2) + titleBox.MinWidth;
+            if (free < name) viewSwitch.Visibility = Visibility.Collapsed;
+        }
+        else if (crowding == Crowding.Nameless) name = 0;
+        if (FreeRoom() >= name) return;
+        crowding = Crowding.Least;
+        zoomGroup.Visibility = Visibility.Collapsed;
+    }
+
+    private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+
+    // ── the name ────────────────────────────────────────────────────────────────────────────────
 
     private string DisplayTitle()
     {
@@ -336,12 +397,14 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
         return raw.Length > 0 ? raw : Tr("이름 없는 보드", "Untitled Board");
     }
 
-    private void BeginTitleEdit()
+    public void BeginTitleEdit()
     {
+        if (editingTitle) return;
         editingTitle = true;
+        titleByKeyboard = titleDisplay.IsKeyboardFocused;
         titleBox.Text = state.Doc.Meta.Title ?? "";
-        titleDisplay.Visibility = Visibility.Collapsed;
         titleEditorWrap.Visibility = Visibility.Visible;
+        FitRoom();
         titleBox.Focus();
         Keyboard.Focus(titleBox);
         titleBox.SelectAll();
@@ -349,25 +412,18 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
 
     private void OnTitleKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter)
-        {
-            CommitTitleEdit();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Escape)
-        {
-            CancelTitleEdit();
-            e.Handled = true;
-        }
+        if (e.Key == Key.Enter) CommitTitleEdit();
+        else if (e.Key == Key.Escape) CancelTitleEdit();
+        else return;
+        if (titleByKeyboard) titleDisplay.Focus(); // back where the keyboard was
+        e.Handled = true;
     }
 
     private void CommitTitleEdit()
     {
         if (!editingTitle) return;
-        editingTitle = false;
         string next = titleBox.Text.Trim();
-        titleEditorWrap.Visibility = Visibility.Collapsed;
-        titleDisplay.Visibility = Visibility.Visible;
+        EndTitleEdit();
         string current = (state.Doc.Meta.Title ?? "").Trim();
         if (next.Length > 0 && !string.Equals(next, current, StringComparison.Ordinal))
             state.ApplyOps([state.Session.Ops.SetTitle(next)]);
@@ -377,38 +433,18 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
     private void CancelTitleEdit()
     {
         if (!editingTitle) return;
-        editingTitle = false;
-        titleEditorWrap.Visibility = Visibility.Collapsed;
-        titleDisplay.Visibility = Visibility.Visible;
+        EndTitleEdit();
         titleText.Text = DisplayTitle();
     }
 
-    private void PaintIconActive(SmoothBorder button, TextBlock glyph, bool active)
+    private void EndTitleEdit()
     {
-        button.Background = active ? Theme.P.Selected : Brushes.Transparent;
-        glyph.Foreground = active ? Theme.P.Text : Theme.P.TextDim;
+        editingTitle = false;
+        titleEditorWrap.Visibility = Visibility.Collapsed;
+        FitRoom();
     }
 
-    private void PaintTogglePill(SmoothBorder pill, TextBlock glyph, TextBlock label, bool active, bool hover)
-    {
-        if (active)
-        {
-            pill.Background = hover
-                ? (UiStyle.Dew ? Theme.P.Dew.CtlHover : Theme.P.BtnHover)
-                : (UiStyle.Dew ? Theme.P.Dew.Ctl : Theme.P.Selected);
-            pill.BorderBrush = Theme.P.Dark ? Theme.P.CardLine : Theme.P.BtnEdge;
-            pill.TopLine = Theme.P.Dark ? Theme.P.Hilite : null;
-            glyph.Foreground = Theme.P.Text;
-            label.Foreground = Theme.P.Text;
-            return;
-        }
-
-        pill.Background = hover ? Theme.P.Hover : Brushes.Transparent;
-        pill.BorderBrush = Brushes.Transparent;
-        pill.TopLine = null;
-        glyph.Foreground = Theme.P.TextDim;
-        label.Foreground = Theme.P.TextDim;
-    }
+    // ── 공유 ────────────────────────────────────────────────────────────────────────────────────
 
     private void PaintShareButton(bool hover)
     {
@@ -417,217 +453,99 @@ internal sealed class BoardHeaderBar : Grid, IStyled, IDisposable
         int pending = share?.Peers.Count(p => p.State == AdmissionState.Pending) ?? 0;
 
         shareDot.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
-        shareGlyph.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
-        shareDot.Fill = share?.State == BoardShareState.Starting ? Theme.P.Warn : Theme.P.Ok;
+        shareDot.Fill = share?.State == BoardShareState.Starting ? Theme.P.Warn : Theme.P.Accent;
+        pendingBadgeText.Text = pending.ToString(CultureInfo.InvariantCulture);
+        pendingBadge.Visibility = pending > 0 ? Visibility.Visible : Visibility.Collapsed;
+        shareButton.ToolTip = ShareTip(share);
 
-        if (pending > 0)
-        {
-            pendingBadgeText.Text = pending.ToString();
-            pendingBadge.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            pendingBadge.Visibility = Visibility.Collapsed;
-        }
-
-        bool held = live || state.SharePopoverOpen;
-        if (held)
-        {
-            // Accessible held pill style in both Light and Dark themes (high-contrast text on neutral held surface)
-            shareButton.Background = hover
-                ? (UiStyle.Dew ? Theme.P.Dew.CtlHover : Theme.P.BtnHover)
-                : (Theme.P.Dark
-                    ? (UiStyle.Dew ? Theme.P.Dew.Ctl : Theme.P.Btn)
-                    : (UiStyle.Dew ? Theme.P.Dew.SegOn : Theme.P.Btn));
-            shareButton.BorderBrush = Theme.P.Dark ? Theme.P.CardLine : Theme.P.BtnEdge;
-            shareButton.TopLine = Theme.P.Dark ? Theme.P.Hilite : null;
-            shareButton.BottomLine = Theme.P.Dark ? null : Theme.P.BtnBottom;
-            shareGlyph.Foreground = Theme.P.Text;
-            shareLabel.Foreground = Theme.P.Text;
-            return;
-        }
-
-        shareButton.Background = hover ? Theme.P.Hover : Brushes.Transparent;
-        shareButton.BorderBrush = Brushes.Transparent;
-        shareButton.TopLine = null;
-        shareButton.BottomLine = null;
-        shareGlyph.Foreground = Theme.P.TextDim;
-        shareLabel.Foreground = Theme.P.TextDim;
+        bool held = hover || state.SharePopoverOpen;
+        bool glass = FramePiece.Dress(shareButton, held);
+        bool primary = !glass && !live && pending == 0;
+        shareGlyph.Foreground = shareLabel.Foreground = primary ? Theme.P.MainInk : Theme.P.Text;
+        if (!glass) shareButton.Background = primary ? (held ? Theme.P.MainOver : Theme.P.Main) : (held ? Theme.P.BtnHover : Theme.P.Tile);
     }
 
-    private void RebuildPeerChips()
+    private static string ShareTip(BoardHostProcess? share)
     {
-        peerChips.Children.Clear();
-        BoardHostProcess? share = state.Manager.GetShare(state.BoardId);
-        if (share is not { IsLive: true })
-        {
-            peerChips.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        var approved = share.Peers.Where(p => p.State == AdmissionState.Approved).ToList();
-        if (approved.Count == 0)
-        {
-            peerChips.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        peerChips.Visibility = Visibility.Visible;
-        peerChips.Children.Add(MakePeerChip(state.LocalNick, Theme.P.Dark ? Color.FromRgb(0x6D, 0x4C, 0xB3) : Color.FromRgb(0x5B, 0x3D, 0xA1)));
-
-        int shown = Math.Min(3, approved.Count);
-        for (int i = 0; i < shown; i++)
-        {
-            Color bg = Theme.P.Dark ? Color.FromRgb(0x2F, 0x7F, 0xC0) : Color.FromRgb(0x1F, 0x6F, 0xB0);
-            peerChips.Children.Add(MakePeerChip(approved[i].Nick, bg));
-        }
-
-        if (approved.Count > shown)
-        {
-            peerChips.Children.Add(MakePeerChip("+" + (approved.Count - shown), Theme.P.Dark ? Color.FromRgb(0x3F, 0x3F, 0x46) : Color.FromRgb(0x52, 0x52, 0x5B)));
-        }
+        if (share is not { IsLive: true }) return Tr("보드 공유와 대기실", "Share the board and see who is waiting");
+        var here = share.Peers.Where(p => p.State == AdmissionState.Approved).Select(p => p.Nick).ToList();
+        return here.Count == 0 ? Tr("공유 중입니다", "Sharing") : Tr("함께 보는 사람 ", "Here now ") + string.Join(", ", here);
     }
 
-    private static SmoothBorder MakePeerChip(string name, Color bg)
-    {
-        string shortLabel = ShortNick(name);
-        var fill = new SolidColorBrush(bg);
-        fill.Freeze();
-        return new SmoothBorder
-        {
-            CornerRadius = new CornerRadius(11),
-            Height = 22,
-            MinWidth = 22,
-            Padding = new Thickness(6, 0, 6, 0),
-            Margin = new Thickness(0, 0, 3, 0),
-            Background = fill,
-            ToolTip = name,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = Theme.Label(shortLabel, 10.5, Palette.OffWhiteBrush, Theme.Semi, inBorder: true),
-        };
-    }
+    // ── the menus ───────────────────────────────────────────────────────────────────────────────
 
-    private static string ShortNick(string name)
-    {
-        string trimmed = (name ?? "").Trim();
-        if (trimmed.Length == 0) return "?";
-        // two characters as a reader counts them: an emoji is never cut in half
-        var info = new StringInfo(trimmed);
-        return info.LengthInTextElements <= 2 ? trimmed : info.SubstringByTextElements(0, 2);
-    }
+    private void OpenZoomMenu() => zoomMenu.Open(ZoomItems(), zoomButton);
 
-    private void OpenMoreMenu()
+    private List<ActionItem> ZoomItems()
     {
-        var items = new List<ActionItem>
-        {
-            new() { Glyph = G.Add, Title = Tr("새 보드", "New board"), Run = onNewBoard },
-            new() { Glyph = G.Tab, Title = Tr("보드 전환", "Switch board"), Run = OpenSwitchBoardMenu },
+        const double Step = 1.25;
+        double zoom = state.Viewport.Zoom;
+        return
+        [
+            new() { Title = Tr("확대", "Zoom in"), Run = () => actions.ZoomTo(zoom * Step) },
+            new() { Title = Tr("축소", "Zoom out"), Run = () => actions.ZoomTo(zoom / Step) },
             new() { Title = "" },
-            new() { Glyph = G.Save, Title = Tr(".bloomboard 내보내기", "Export .bloomboard"), Run = onExportPackage },
-            new() { Glyph = G.Import, Title = Tr(".bloomboard 불러오기", "Import .bloomboard"), Run = onImportPackage },
-            new() { Title = "" },
-            new() { Glyph = G.Folder, Title = Tr("보드 폴더 열기", "Open board folder"), Run = onOpenFolder },
-        };
-        moreMenu.Open(items, moreButton);
+            new() { Title = Tr("100%로 보기", "Zoom to 100%"), Note = "Ctrl+0", Run = () => actions.ZoomTo(1) },
+            new() { Title = Tr("보드 전체 맞춤", "Fit the whole board"), Note = "Ctrl+1", Run = actions.FitView },
+        ];
     }
 
-    private void OpenSwitchBoardMenu()
+    private void OpenMoreMenu() => moreMenu.Open(MoreItems(), moreButton);
+
+    /// 더보기, with what stepped back into it at its start.
+    internal List<ActionItem> MoreItems()
     {
-        var boards = state.Manager.List();
         var items = new List<ActionItem>();
-        foreach (var entry in boards)
+        if (crowding >= Crowding.Nameless) items.Add(new() { Glyph = G.Pen, Title = Tr("이름 바꾸기", "Rename"), Note = "F2", Run = BeginTitleEdit });
+        if (crowding >= Crowding.Tight)
         {
-            string id = entry.Id;
-            bool current = string.Equals(id, state.BoardId, StringComparison.Ordinal);
-            string title = string.IsNullOrWhiteSpace(entry.Title) ? Tr("이름 없는 보드", "Untitled Board") : entry.Title;
-            items.Add(new ActionItem
-            {
-                Glyph = current ? G.Check : G.Page,
-                Title = title,
-                Run = () =>
-                {
-                    if (!current) onSwitchBoard(id);
-                },
-            });
+            items.Add(new() { Glyph = G.Undo, Title = Tr("실행 취소", "Undo"), Run = () => state.Undo() });
+            items.Add(new() { Glyph = G.Redo, Title = Tr("다시 실행", "Redo"), Run = () => state.Redo() });
+            items.Add(new() { Title = "" });
         }
-
-        if (items.Count == 0)
+        if (crowding == Crowding.Least && state.ViewMode == BoardViewMode.Board) items.AddRange([.. ZoomItems(), new() { Title = "" }]);
+        items.Add(new()
         {
-            items.Add(new ActionItem
-            {
-                Glyph = G.Add,
-                Title = Tr("새 보드 만들기", "Create new board"),
-                Run = onNewBoard,
-            });
-        }
-
-        switchMenu.Open(items, moreButton);
+            Glyph = state.ShowMarkup ? G.Hide : G.View,
+            Title = state.ShowMarkup ? Tr("그림과 코멘트 숨기기", "Hide drawings and comments") : Tr("그림과 코멘트 보이기", "Show drawings and comments"),
+            Run = () => state.SetShowMarkup(!state.ShowMarkup),
+        });
+        items.Add(new() { Title = "" });
+        items.Add(new() { Glyph = G.Add, Title = Tr("새 보드", "New board"), Run = actions.NewBoard });
+        items.Add(new() { Glyph = G.Save, Title = Tr("파일로 내보내기", "Export to a file"), Run = actions.Export });
+        items.Add(new() { Glyph = G.Import, Title = Tr("파일에서 불러오기", "Import from a file"), Run = actions.Import });
+        items.Add(new() { Glyph = G.Folder, Title = Tr("폴더 열기", "Open folder"), Run = actions.OpenFolder });
+        return items;
     }
 
-    private static SmoothBorder MakeIconPill(TextBlock glyph, string tip, Action click)
+    // ── the pieces ──────────────────────────────────────────────────────────────────────────────
+
+    /// A button of the head with an icon alone; the head is the band that drags the window, so its buttons are told apart.
+    internal static SmoothBorder Icon(char glyph, string tip, Action click, double glyphSize = 13)
     {
-        var b = new SmoothBorder
-        {
-            Role = () => Radii.Control(6, PillHeight),
-            Width = PillHeight,
-            Height = PillHeight,
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            ToolTip = tip,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = glyph,
-        };
-        b.MouseEnter += (_, _) =>
-        {
-            if (b.Background == Brushes.Transparent) b.Background = Theme.P.Hover;
-        };
-        b.MouseLeave += (_, _) =>
-        {
-            if (b.Background == Theme.P.Hover) b.Background = Brushes.Transparent;
-        };
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        WindowChrome.SetIsHitTestVisibleInChrome(b, true);
-        return b;
+        var button = BoardPanelKit.IconButton(glyph, tip, click, IconSide, glyphSize);
+        WindowChrome.SetIsHitTestVisibleInChrome(button, true);
+        return button;
     }
 
-    private SmoothBorder MakeTogglePill(TextBlock glyph, TextBlock label, string tip, Action click)
+    /// Bare words that press: lit only under the pointer.
+    internal static SmoothBorder Words(string tip, Action click, params UIElement[] content)
     {
-        glyph.Margin = new Thickness(0, 0, 5, 0);
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        row.Children.Add(glyph);
-        row.Children.Add(label);
-        var b = new SmoothBorder
+        foreach (var piece in content) row.Children.Add(piece);
+        var button = new InvokeBorder(click)
         {
-            Role = () => Radii.Control(7, PillHeight),
-            Height = PillHeight,
-            Padding = new Thickness(9, 0, 10, 0),
-            BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
-            VerticalAlignment = VerticalAlignment.Center,
+            Role = () => Radii.Control(ButtonHeight),
+            Height = ButtonHeight,
+            Padding = new Thickness(9, 0, 9, 0),
             ToolTip = tip,
+            VerticalAlignment = VerticalAlignment.Center,
             Child = row,
         };
-        b.MouseEnter += (_, _) => PaintTogglePill(b, glyph, label, state.ShowMarkup, hover: true);
-        b.MouseLeave += (_, _) => PaintTogglePill(b, glyph, label, state.ShowMarkup, hover: false);
-        b.MouseLeftButtonUp += (_, e) =>
-        {
-            click();
-            e.Handled = true;
-        };
-        WindowChrome.SetIsHitTestVisibleInChrome(b, true);
-        return b;
+        AutomationProperties.SetName(button, tip);
+        button.TakePointer(plane: true);
+        button.TakeKeyboard();
+        WindowChrome.SetIsHitTestVisibleInChrome(button, true);
+        return button;
     }
-
-    private static SmoothBorder MakeDivider() => new()
-    {
-        Width = 1,
-        Height = 16,
-        Background = Theme.P.Line,
-        Margin = new Thickness(8, 0, 8, 0),
-        VerticalAlignment = VerticalAlignment.Center,
-    };
 }

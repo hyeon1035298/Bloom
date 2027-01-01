@@ -98,7 +98,11 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
         // pictures it drew stay with its blocks, so it draws them again when shown
         IsVisibleChanged += (_, _) =>
         {
-            if (IsVisible) MdPictures.Open(this);
+            if (IsVisible)
+            {
+                MdPictures.Open(this);
+                Schedule();
+            }
             else MdPictures.Closed(this);
         };
         edge.Tick += (_, _) => Carry();
@@ -126,7 +130,7 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
         if (md != lastMd || document != lastDocument)
         {
             lastLines = md.Replace("\r\n", "\n").Split('\n');
-            lastBlocks = MdParser.Parse(md, document, true);
+            lastBlocks = MdParser.ParseLines(lastLines, document, true);
             lastMd = md;
             lastDocument = document;
         }
@@ -300,6 +304,7 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
     protected override Size ArrangeOverride(Size final)
     {
         bool resized = final != viewport;
+        bool newLook = env is null;
         viewport = final;
         Env();
         double room = Math.Max(1, final.Width - SideLeft - SideRight);
@@ -316,7 +321,9 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
         Near();
         Realize();
         ScrollOwner?.InvalidateScrollInfo();
-        Schedule();
+        // Scrolling through a settled document changes no widths or words. A fresh scan would
+        // walk even the blocks thousands of lines away on every turn of the wheel.
+        if (newLook || resized) Schedule();
         if (shown.IsRunning && column > 0)
         {
             ShowToDrawnMs = shown.Elapsed.TotalMilliseconds;
@@ -410,10 +417,11 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
             p.Asked = true;
             MdPictures.Read(p, Dispatcher, () =>
             {
-                if (!boxes.Contains(b)) return;
+                if (!indexOf.ContainsKey(b)) return;
                 b.Invalidate(); // missing: its alt text instead; there: its room
                 Forget(b);
                 InvalidateArrange();
+                Schedule();
             });
         }
     }
@@ -515,8 +523,12 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
             if (p.Ready && p.Width > 0)
                 MdPictures.Decode(p, p.Width * (env?.Ppd ?? 1), Dispatcher, () =>
                 {
-                    if (!boxes.Contains(b)) return;
-                    if (p.Missing) b.Invalidate();
+                    if (!indexOf.ContainsKey(b)) return;
+                    if (p.Missing)
+                    {
+                        b.Invalidate();
+                        Schedule();
+                    }
                     Forget(b);
                     InvalidateArrange();
                 });
@@ -537,7 +549,7 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
     public double VerticalOffset => offset;
     public ScrollViewer? ScrollOwner { get; set; }
 
-    /// One line of the keys' scrolling, and a wheel notch's three (as the list this view replaced scrolled).
+    /// One line of the keys' scrolling. The wheel respects Windows' line count and one-screen setting.
     private const double LinePx = 16;
 
     public void LineUp() => SetVerticalOffset(offset - LinePx);
@@ -548,8 +560,9 @@ internal sealed partial class MdSurface : FrameworkElement, IScrollInfo
     public void PageDown() => SetVerticalOffset(offset + viewport.Height);
     public void PageLeft() { }
     public void PageRight() { }
-    public void MouseWheelUp() => SetVerticalOffset(offset - SystemParameters.WheelScrollLines * LinePx);
-    public void MouseWheelDown() => SetVerticalOffset(offset + SystemParameters.WheelScrollLines * LinePx);
+    public void MouseWheelUp() => Wheel(Mouse.MouseWheelDeltaForOneLine);
+    public void MouseWheelDown() => Wheel(-Mouse.MouseWheelDeltaForOneLine);
+    internal void Wheel(int delta) => SetVerticalOffset(offset + ScrollGlide.Distance(delta, SystemParameters.WheelScrollLines, viewport.Height));
     public void MouseWheelLeft() { }
     public void MouseWheelRight() { }
     public void SetHorizontalOffset(double o) { }

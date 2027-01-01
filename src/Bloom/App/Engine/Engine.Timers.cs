@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows.Media;
 using Bloom.Core;
 using Bloom.Search;
+using Bloom.Ui;
 
 namespace Bloom.App;
 
@@ -11,76 +12,132 @@ namespace Bloom.App;
 internal sealed partial class Engine
 {
     // ── timers ──────────────────────────────────────────────────────────────────────────────────
-    /// "10분 타이머 시작" / "15:30 알림: 회의" for a line the parser understood.
+    /// "10분 타이머 시작" / "1월 1일 (금) 15:00 알림, 회의" for a line the parser understood; a time that is over starts nothing.
     public ResultItem StartTimerItem(TimerAsk ask, bool stay)
     {
+        if (ask.Passed)
+            return new ResultItem
+            {
+                Id = "timer:passed",
+                Kind = ItemKind.Info,
+                Title = Tr("지난 시각입니다", "That time has passed"),
+                Subtitle = Tr("다가올 시각을 입력하세요", "Type a time that is still ahead"),
+                Accessory = Timers.WhenText(ask.Due),
+                Icon = IconSpec.Of(G.Info),
+                PrimaryLabel = "",
+                Data = ask,
+            };
         bool timer = ask.Kind == "timer";
-        string title = timer
-            ? ask.Label.EndsWith(Tr("타이머", "Timer"), StringComparison.OrdinalIgnoreCase) ? Tr($"{ask.Label} 시작", $"Start {ask.Label}") : Tr($"{Timers.DurationText(ask.Length ?? TimeSpan.Zero)} 타이머 시작 · {ask.Label}", $"Start {Timers.DurationText(ask.Length ?? TimeSpan.Zero)} timer · {ask.Label}")
-            : ask.Length is { } len ? Tr($"{Timers.DurationText(len)} 뒤 알림 · {ask.Label}", $"Remind in {Timers.DurationText(len)} · {ask.Label}") : Tr($"{Timers.WhenText(ask.Due)} 알림 · {ask.Label}", $"Remind at {Timers.WhenText(ask.Due)} · {ask.Label}");
+        string title = ask.Repeat is not null ? ask.Label : timer
+            ? ask.Label.EndsWith(Tr("타이머", "Timer"), StringComparison.OrdinalIgnoreCase) ? Tr($"{ask.Label} 시작", $"Start {ask.Label}") : Tr($"{Timers.DurationText(ask.Length ?? TimeSpan.Zero)} 타이머 시작, {ask.Label}", $"Start {Timers.DurationText(ask.Length ?? TimeSpan.Zero)} timer, {ask.Label}")
+            : ask.Length is { } len ? Tr($"{Timers.DurationText(len)} 뒤 알림, {ask.Label}", $"Remind in {Timers.DurationText(len)}, {ask.Label}") : Tr($"{Timers.WhenText(ask.Due)} 알림, {ask.Label}", $"Remind at {Timers.WhenText(ask.Due)}, {ask.Label}");
         return new ResultItem
         {
             Id = "timer:start",
             Kind = ItemKind.Command,
             Title = title,
-            Subtitle = timer ? Tr($"{Timers.WhenText(ask.Due)} 종료", $"Ends at {Timers.WhenText(ask.Due)}") : ask.Length is null ? Tr($"{Timers.LeftText(ask.Due - DateTime.Now)} 남음", $"{Timers.LeftText(ask.Due - DateTime.Now)} left") : Tr($"{Timers.WhenText(ask.Due)} 알림", $"Reminder at {Timers.WhenText(ask.Due)}"),
-            Icon = IconSpec.Of(timer ? G.Stopwatch : G.Calendar, true),
+            Subtitle = ask.Repeat is { } repeat ? TimerWords.Next(repeat, ask.Due)
+                : timer ? Tr($"{Timers.WhenText(ask.Due)} 종료", $"Ends at {Timers.WhenText(ask.Due)}") : ask.Length is null ? ClockAbout(ask.Due) : Tr($"{Timers.WhenText(ask.Due)} 알림", $"Reminder at {Timers.WhenText(ask.Due)}"),
+            Icon = IconSpec.Of(timer ? G.Stopwatch : G.Calendar),
             PrimaryLabel = Tr("시작", "Start"),
             StayOpen = stay,
-            Run = () =>
-            {
-                // a length counts from the moment Enter is pressed, not from when the line was typed
-                var due = ask.Length is { } l ? DateTime.Now + l : ask.Due;
-                Timers.Add(ask.Kind, ask.Label, due);
-                if (stay) host.Window.Go(Mode.Timers);
-                host.Window.ShowToast(timer ? Tr($"타이머 시작 · {Timers.WhenText(due)} 종료", $"Timer started · Ends at {Timers.WhenText(due)}") : Tr($"{Timers.WhenText(due)} 알림 설정됨", $"Reminder set for {Timers.WhenText(due)}"));
-            },
+            Data = ask,
+            Run = () => StartAsked(ask, stay ? _ => host.Window.Go(Mode.Timers) : null),
         };
     }
 
-    public static ResultItem FromTimer(TimerEntry e) => new()
+    /// Under a reminder at a clock time: how long it is until then. With "오늘" and "내일", which the title says, it names
+    /// the day too: after midnight they are easily taken for the ones before.
+    private static string ClockAbout(DateTime due)
     {
-        Id = "timer:" + e.Id,
-        Kind = ItemKind.Command,
-        Title = e.Label,
-        Subtitle = (e.Kind == "timer" ? Tr($"타이머 · {Timers.WhenText(e.DueAt)}", $"Timer · {Timers.WhenText(e.DueAt)}") : Tr($"알림 · {Timers.WhenText(e.DueAt)}", $"Reminder · {Timers.WhenText(e.DueAt)}")),
-        Live = () => Timers.LeftText(e.Left),
-        Icon = IconSpec.Of(e.Kind == "timer" ? G.Stopwatch : G.Calendar, true),
-        PrimaryLabel = Tr("5분 더", "+5 min"),
-        StayOpen = true,
-        Run = () => Timers.Extend(e.Id, TimeSpan.FromMinutes(5)),
-        MoreActions = () => new List<ActionItem>
-        {
-            new() { Title = Tr("1분 더", "+1 min"), Glyph = G.Add, StayOpen = true, Run = () => Timers.Extend(e.Id, TimeSpan.FromMinutes(1)) },
-            new() { Title = Tr("취소", "Cancel"), Glyph = G.Delete, Danger = true, StayOpen = true, Run = () => Timers.Remove(e.Id) },
-        },
-    };
+        string left = Timers.LeftText(due.ToUniversalTime() - DateTime.UtcNow);
+        string until = Tr($"{left} 남음", $"{left} left");
+        return (due.Date - DateTime.Today).Days is 0 or 1 ? $"{DayTitle(due)}, {until}" : until;
+    }
 
-    public List<Section> TimersView(string text)
+    /// Starts what the line asked for; `then` with when it comes due (the view to show), before the toast.
+    private void StartAsked(TimerAsk ask, Action<DateTime>? then)
     {
-        var sections = new List<Section>();
-        string t = text.Trim();
-        if (t.Length > 0)
+        var due = ask.StartDue;
+        Timers.Add(ask.Kind, ask.Label, due, ask.Repeat);
+        then?.Invoke(due);
+        host.Window.ShowToast(TimerWords.Started(ask, due));
+    }
+
+    private ResultItem TimerItem(TimerEntry e) => FromTimer(e, CancelTimer);
+
+    private void CancelTimer(TimerEntry e) => host.Window.ShowUndo(Tr("취소됨", "Cancelled"), Timers.Remove(e.Id));
+
+    /// `cancel`: how it goes (null: without a word).
+    public static ResultItem FromTimer(TimerEntry e, Action<TimerEntry>? cancel = null)
+    {
+        cancel ??= gone => Timers.Remove(gone.Id);
+        bool timer = e.Kind == "timer", paused = e.PausedLeft is not null;
+        // A reminder on a later day must not move just because Enter was pressed on it.
+        bool extend = !e.Projected && (timer || e.Left < TimeSpan.FromHours(1));
+        string more = Tr("5분 더", "+5 min");
+        void Extend() => Timers.Extend(e, TimeSpan.FromMinutes(5));
+        List<ActionItem> Actions()
         {
-            // in this view a bare length or time is enough: "10분", "15:30 회의" (as in the 타이머 · 알림 tool)
-            var ask = TimeParse.Read(t, timerField: true);
-            var s = new Section(Tr("새로 시작", "Start New"));
-            if (ask is not null) s.Items.Add(StartTimerItem(ask, true));
-            else s.Items.Add(new ResultItem { Id = "timer:help", Kind = ItemKind.Info, Title = Tr("시간 인식 실패 · ‘10분’ 또는 ‘오후 3시 회의’처럼 입력하세요", "Could not recognize time · Try ‘10m’ or ‘3pm meeting’"), Subtitle = Tr("예: 10분 · 1시간 30분 · 15:30 회의 · 내일 9시 업로드", "e.g. 10m · 1h 30m · 15:30 meeting · tomorrow 9am upload"), Icon = IconSpec.Of(G.Info), PrimaryLabel = "" });
-            sections.Add(s);
+            var actions = new List<ActionItem>();
+            if (!e.Projected)
+            {
+                if (!extend) actions.Add(new() { Title = more, Glyph = G.Add, StayOpen = true, Run = Extend });
+                if (timer) actions.Add(PauseTimer(e));
+                actions.Add(new() { Title = Tr("1분 더", "+1 min"), Glyph = G.Add, StayOpen = true, Run = () => Timers.Extend(e, TimeSpan.FromMinutes(1)) });
+            }
+            actions.Add(new() { Title = e.Repeat is null ? Tr("취소", "Cancel") : TimerWords.StopRepeat, Keys = "Ctrl+Delete", Glyph = G.Delete, Group = ActionGroup.Away, StayOpen = true, Run = () => cancel(e) });
+            return actions;
         }
-        else
+        return new ResultItem
         {
-            var quick = new Section(Tr("바로 시작", "Quick Start"), Tr("또는 \"25분 집중\", \"6시 퇴근 알림\"처럼 적기", "Or type e.g. \"25m focus\" or \"6pm leave work\""));
-            foreach (int m in new[] { 5, 10, 25, 60 })
-                quick.Items.Add(StartTimerItem(new TimerAsk("timer", TimeSpan.FromMinutes(m), DateTime.Now.AddMinutes(m), Tr($"{Timers.DurationText(TimeSpan.FromMinutes(m))} 타이머", $"{Timers.DurationText(TimeSpan.FromMinutes(m))} timer")), true));
-            for (int i = 0; i < quick.Items.Count; i++) quick.Items[i].Id = "timer:quick" + i;
-            sections.Add(quick);
+            Id = e.Projected ? $"timer:{e.Id}:{e.Due}" : "timer:" + e.Id,
+            Kind = ItemKind.Command,
+            Title = e.Label,
+            Subtitle = e.Repeat is not null ? TimerWords.When(e) : paused ? Tr("타이머", "Timer") + Tr(" (멈춤)", " (Paused)")
+                : timer ? Tr($"타이머, {Timers.WhenText(e.DueAt)}", $"Timer, {Timers.WhenText(e.DueAt)}") : Tr($"알림, {Timers.WhenText(e.DueAt)}", $"Reminder, {Timers.WhenText(e.DueAt)}"),
+            Live = () => Timers.LeftText(e.Left),
+            Icon = IconSpec.Of(timer ? G.Stopwatch : G.Calendar),
+            PrimaryLabel = extend ? more : "",
+            StayOpen = true,
+            Run = extend ? Extend : null,
+            MoreActions = Actions,
+        };
+    }
+
+    private static ActionItem PauseTimer(TimerEntry e)
+    {
+        bool paused = e.PausedLeft is not null;
+        return new ActionItem
+        {
+            Title = paused ? Tr("계속", "Resume") : Tr("일시 정지", "Pause"),
+            Glyph = paused ? Music.PlayerGlyph.Play : Music.PlayerGlyph.Pause,
+            StayOpen = true,
+            Run = () => Timers.SetPaused(e.Id, !paused),
+        };
+    }
+
+    public List<Section> TimersView(string text) => text.Trim() is { Length: > 0 } typed ? TimersTyped(typed) : TimersBoard();
+
+    /// What the typed line would start, over what waits already.
+    private List<Section> TimersTyped(string typed)
+    {
+        // in this view a bare length, day or time is enough: "10분", "금요일 3시 회의" (as in the 타이머 · 알림 tool)
+        var ask = TimeParse.Read(typed, timerField: true);
+        bool small = host.Window.StageSmall;
+        string title = Tr("새로 시작", "Start New");
+        var start = new Section(title) { Place = TimerPlace.Under(title, small, first: true) };
+        start.Items.Add(ask is not null ? StartTimerItem(ask, true) : new ResultItem { Id = "timer:help", Kind = ItemKind.Info, Title = Tr("시간을 읽지 못했습니다", "Could not read a time"), Subtitle = Tr("10분, 금요일 3시 회의처럼 입력하세요", "Type something like 10m or friday 3pm meeting"), Icon = IconSpec.Of(G.Info), PrimaryLabel = "" });
+        string active = Tr("진행 중", "In progress");
+        var waiting = new Section(active) { Place = TimerPlace.Under(active, small, rows: TimerRow.Sheet) };
+        foreach (var e in Timers.WithPaused)
+        {
+            var item = SoonItem(e, twoLines: false);
+            item.Data = (Func<ResultItem, Row>)(x => TimerRow.Make(x, small));
+            waiting.Items.Add(item);
         }
-        var waiting = new Section(Tr("진행 중", "In progress"), Tr("Enter 5분 더 · Ctrl+K 취소", "Enter +5 min · Ctrl+K Cancel"));
-        foreach (var e in Timers.Waiting) waiting.Items.Add(FromTimer(e));
-        if (waiting.Items.Count > 0) sections.Insert(t.Length > 0 ? 1 : 0, waiting);
-        return sections;
+        if (waiting.Items.Count == 0) return [start];
+        return [start, waiting];
     }
 
     // ── colours ─────────────────────────────────────────────────────────────────────────────────
@@ -111,6 +168,7 @@ internal sealed partial class Engine
             Subtitle = ColorBook.Name(c),
             Icon = IconSpec.Swatch(new SolidColorBrush(c)),
             PrimaryLabel = Tr("HEX 복사", "Copy HEX"),
+            PrimaryGlyph = G.Copy,
             Run = () => Search.Launch.Copy(ColorCodes.Hex(c)),
             Detail = () => ColorDetail(c, label),
             MoreActions = () =>
@@ -144,6 +202,7 @@ internal sealed partial class Engine
             Accessory = hexes,
             Icon = IconSpec.Bar(ColorBook.Brush(stops)),
             PrimaryLabel = Tr("CSS 복사", "Copy CSS"),
+            PrimaryGlyph = G.Copy,
             Run = () => Search.Launch.Copy(css),
             Detail = () => new Search.Detail { Fill = ColorBook.Brush(stops), Show = new ColorShow { Label = name, Stops = stops, Own = own, OwnLabel = ownLabel } },
             MoreActions = () =>
@@ -159,12 +218,12 @@ internal sealed partial class Engine
     public List<Section> ColorView(string text)
     {
         var typed = ColorBook.Parse(text) ?? ColorWords.Find(text)?.Color;
-        var pickItem = new ResultItem { Id = "color:pick", Kind = ItemKind.Command, Title = Tr("화면에서 색 찍기", "Pick color from screen"), Subtitle = Tr("돋보기로 한 픽셀까지 · 방향키로 미세 이동", "Pixel-accurate magnifier · Arrow keys to nudge"), Icon = IconSpec.Of(G.Eyedrop, true), PrimaryLabel = Tr("찍기", "Pick"), Run = () => host.StartColor() };
+        var pickItem = new ResultItem { Id = "color:pick", Kind = ItemKind.Command, Title = Tr("화면에서 색 찍기", "Pick color from screen"), Subtitle = Tr("돋보기로 한 픽셀까지 맞추고 방향키로 미세 이동", "Pixel-accurate magnifier, arrow keys to nudge"), Icon = IconSpec.Of(G.Eyedrop), PrimaryLabel = Tr("찍기", "Pick"), Run = () => host.StartColor() };
         if ((typed ?? ColorBook.Now) is not { } c)
         {
             var empty = new Section(Tr("컬러 피커", "Color Picker"));
             empty.Items.Add(pickItem);
-            empty.Items.Add(new ResultItem { Id = "color:help", Kind = ItemKind.Info, Title = Tr("색 코드 입력 가능", "Enter a color code"), Subtitle = "#ff5a8a · rgb(255, 90, 138) · hsl(342, 100%, 68%)", Icon = IconSpec.Of(G.Info), PrimaryLabel = "" });
+            empty.Items.Add(new ResultItem { Id = "color:help", Kind = ItemKind.Info, Title = Tr("색 코드 입력 가능", "Enter a color code"), Subtitle = "#ff5a8a, rgb(255, 90, 138), hsl(342, 100%, 68%)", Icon = IconSpec.Of(G.Info), PrimaryLabel = "" });
             var none = new List<Section> { empty };
             if (SavedPalettes(null, 4) is { } palettes) none.Add(palettes);
             return none;
@@ -200,7 +259,7 @@ internal sealed partial class Engine
         sections.Add(now);
         sections.AddRange(Suggestions(c, label));
 
-        var recent = new Section(Tr("최근 색", "Recent Colors"), Tr("Enter HEX 복사", "Enter to copy HEX"));
+        var recent = new Section(Tr("최근 색", "Recent Colors"));
         foreach (string hex in ColorBook.Current.Recent.Skip(typed is null ? 1 : 0).Take(RecentShown))
             if (ColorBook.Parse(hex) is { } rc)
             {
@@ -218,7 +277,7 @@ internal sealed partial class Engine
     private List<Section> Suggestions(Color c, string? ownLabel = null)
     {
         string key = ColorBook.Hex(c);
-        var grads = new Section(Tr("그라데이션 추천", "Suggested Gradients"), Tr("Enter CSS 복사", "Enter to copy CSS"));
+        var grads = new Section(Tr("그라데이션 추천", "Suggested Gradients"));
         int n = 0;
         foreach (var (name, about, stops) in ColorBook.Suggest(c)) grads.Items.Add(GradientItem($"grad:{key}:{n++}", name, about, stops, c, ownLabel));
         var sections = new List<Section> { grads };
@@ -242,7 +301,7 @@ internal sealed partial class Engine
     {
         if (ColorBook.Parse(text) is not { } c) return null;
         var item = FromColor(c, "color:typed:" + ColorBook.Hex(c));
-        item.Subtitle = $"{ColorBook.Name(c)} · {ColorBook.Rgb(c)}";
+        item.Subtitle = $"{ColorBook.Name(c)}, {ColorBook.Rgb(c)}";
         item.PrimaryLabel = Tr("색 보기", "View color");
         item.StayOpen = true;
         item.Run = () => host.ShowColor(c);

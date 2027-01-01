@@ -1,9 +1,5 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using Bloom.Ai;
 using Bloom.Search;
 
@@ -37,7 +33,7 @@ internal sealed partial class ChatWindow
                 Glyph = G.NewWindow,
                 Run = () =>
                 {
-                    if (!T3Threads.OpenThread(row.Id)) ShowToast(Tr("T3를 열지 못했어요", "Could not open T3"));
+                    if (!T3Threads.OpenThread(row.Id)) ShowToast(Tr("T3를 열지 못했습니다", "Could not open T3"));
                 },
             },
         };
@@ -49,7 +45,7 @@ internal sealed partial class ChatWindow
         var sent = await T3.Organize(row.Id, action);
         if (!sent.Ok) ShowToast(T3Chats.ManageNote(sent));
         else if (sent.How == "settle-later") ShowToast(Tr("지금 답변이 끝나면 정리됩니다", "Settles when the current turn ends"));
-        else if (action == "archive") ShowToast(Tr("보관했습니다 · T3에서 되돌릴 수 있습니다", "Archived · You can restore it in T3"));
+        else if (action == "archive") ShowToast(Tr("보관했습니다. T3에서 되돌릴 수 있습니다", "Archived. You can restore it in T3"));
         if (thread.T3?.ThreadId == row.Id) Header();
     }
 
@@ -60,60 +56,22 @@ internal sealed partial class ChatWindow
     }
 
     /// The name of a T3 thread being changed on its row: Enter keeps it (T3 is asked), Esc or an empty name leaves it.
-    private SmoothBorder T3RenameBox(T3Row row, string name)
+    private NameBox T3RenameBox(T3Row row, string name)
     {
-        var box = new TextBox
+        var box = new NameBox(name, T3NameMost, (keep, typed) =>
         {
-            Text = name,
-            FontFamily = Theme.Sans,
-            FontSize = 13,
-            Foreground = Theme.P.Text,
-            CaretBrush = Theme.P.Accent,
-            SelectionBrush = Theme.P.Selection,
-            SelectionOpacity = 1,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(0),
-            MaxLength = 120,
-            Template = Launcher.BareTextBox(),
-        };
-        bool done = false;
-        void End(bool keep)
-        {
-            if (done) return;
-            done = true;
             renaming = null;
             t3Renaming = null;
-            string title = box.Text.Trim();
+            string title = typed.Trim();
             BuildList();
             if (keep && title.Length > 0 && title != name) _ = RenameT3(row, title);
-        }
-        box.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key is not (Key.Enter or Key.Escape)) return;
-            End(e.Key == Key.Enter);
-            e.Handled = true;
-        };
-        box.LostKeyboardFocus += (_, _) => End(true);
-        Dispatcher.BeginInvoke(() =>
-        {
-            box.Focus();
-            box.SelectAll();
-        }, System.Windows.Threading.DispatcherPriority.Loaded);
-        renaming = box; // the list isn't drawn again while it is typed in
-        return new SmoothBorder
-        {
-            Child = box,
-            Background = Theme.P.Card,
-            BorderBrush = Theme.P.Accent,
-            BorderThickness = new Thickness(1),
-            CornerRadius = Radii.Control(6),
-            Padding = new Thickness(4, 2, 6, 3),
-            Margin = new Thickness(-5, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        });
+        renaming = box.Box; // the list isn't drawn again while it is typed in
+        return box;
     }
+
+    /// A thread's name is this long at most.
+    private const int T3NameMost = 120;
 
     private async Task RenameT3(T3Row row, string title)
     {

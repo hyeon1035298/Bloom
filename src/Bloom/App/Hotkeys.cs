@@ -13,15 +13,18 @@ internal sealed class Hotkeys : IDisposable
 {
     private readonly HwndSource window;
     private readonly Dictionary<int, Action> actions = new();
-    private readonly Dictionary<string, (int id, string status, string combo)> byName = new();
-    private int nextId = 0x200;
+    private readonly Dictionary<string, Bound> byName = new();
+    private readonly record struct Bound(int Id, string Status, string Combo, Action Pressed); // Id 0: not registered
+    private const int FirstId = 0x200, LastId = 0xBFFF;
+    private int nextId = FirstId;
+    private bool paused;
 
     public Hotkeys()
     {
         window = new HwndSource(new HwndSourceParameters("BloomHotkeys") { ParentWindow = Win32.HWND_MESSAGE, Width = 0, Height = 0, WindowStyle = 0 });
         window.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
         {
-            if (msg == (int)Win32.WM_HOTKEY && actions.TryGetValue((int)w.ToInt64(), out var a))
+            if (msg == (int)Win32.WM_HOTKEY && !paused && actions.TryGetValue((int)w.ToInt64(), out var a))
             {
                 EcoMode.Off(); // whatever the shortcut opens is made at full speed; Host turns it on again once all hides
                 a();
@@ -36,59 +39,79 @@ internal sealed class Hotkeys : IDisposable
     {
         if (byName.TryGetValue(name, out var old))
         {
-            if (!paused.Remove(old.id)) Win32.UnregisterHotKey(window.Handle, old.id);
-            actions.Remove(old.id);
+            if (!paused && old.Id != 0) Win32.UnregisterHotKey(window.Handle, old.Id);
+            actions.Remove(old.Id);
             byName.Remove(name);
         }
         if (Parse(combo) is not { } k)
         {
-            byName[name] = (0, "off", "off");
+            byName[name] = new(0, "off", "off", pressed);
             return;
         }
-        int id = nextId++;
-        bool ok = Win32.RegisterHotKey(window.Handle, id, k.mods | Win32.MOD_NOREPEAT, k.vk);
+        int id = TakeId(ref nextId, actions);
+        bool ok = id != 0 && (paused || Win32.RegisterHotKey(window.Handle, id, k.mods | Win32.MOD_NOREPEAT, k.vk));
         if (ok) actions[id] = pressed;
-        byName[name] = (ok ? id : 0, ok ? "ok" : "taken", combo);
+        byName[name] = new(ok ? id : 0, ok ? "ok" : "taken", combo, pressed);
     }
 
-    private readonly HashSet<int> paused = new(); // ids let go while a shortcut is pressed in
+    /// A shortcut taken by another program may be tried for days. Stay within the application range
+    /// even then, avoiding ids still in use (including while paused).
+    internal static int TakeId(ref int next, Dictionary<int, Action> taken)
+    {
+        for (int left = taken.Count; left >= 0; left--)
+        {
+            int id = next;
+            next = id == LastId ? FirstId : id + 1;
+            if (!taken.ContainsKey(id)) return id;
+        }
+        return 0;
+    }
+
+    /// Asks Windows once more for the shortcuts another app had: Windows does not tell when that app lets go of them. Not
+    /// while Bloom has let go of its own (Pause).
+    public void AskAgain()
+    {
+        if (paused) return;
+        foreach (var (name, bound) in byName.ToList())
+            if (bound.Status == "taken") Set(name, bound.Combo, bound.Pressed);
+    }
 
     /// While a shortcut is being pressed in (KeyRecorder), Bloom lets go of its own so a combo it holds reaches the
     /// window instead of running; afterwards they are taken again (one another app grabbed meanwhile reads as taken).
     public void Pause(bool on)
     {
-        if (on == paused.Count > 0) return;
-        foreach (var (name, (id, _, combo)) in new List<KeyValuePair<string, (int id, string status, string combo)>>(byName))
+        if (on == paused) return;
+        paused = on; // a refresh can replace all the shortcuts while the recorder still has focus
+        foreach (var (name, bound) in byName.ToList())
         {
-            if (on && id != 0)
-            {
-                Win32.UnregisterHotKey(window.Handle, id);
-                paused.Add(id);
-            }
-            else if (!on && paused.Contains(id) && (Parse(combo) is not { } k || !Win32.RegisterHotKey(window.Handle, id, k.mods | Win32.MOD_NOREPEAT, k.vk)))
+            var (id, _, combo, _) = bound;
+            if (id == 0) continue;
+            if (on) Win32.UnregisterHotKey(window.Handle, id);
+            else if (Parse(combo) is not { } k || !Win32.RegisterHotKey(window.Handle, id, k.mods | Win32.MOD_NOREPEAT, k.vk))
             {
                 actions.Remove(id);
-                byName[name] = (0, "taken", combo);
+                byName[name] = bound with { Id = 0, Status = "taken" };
             }
         }
-        if (!on) paused.Clear();
     }
 
-    public string Status(string name) => byName.TryGetValue(name, out var s) ? s.status : "off";
+    public string Status(string name) => byName.TryGetValue(name, out var s) ? s.Status : "off";
 
     /// The name holding `combo` in Bloom (registered or wanted), or null.
     public string? Owner(string combo)
     {
-        foreach (var (name, (_, status, c)) in byName)
-            if (status != "off" && c == combo) return name;
+        foreach (var (name, bound) in byName)
+            if (bound.Status != "off" && bound.Combo == combo) return name;
         return null;
     }
 
-    /// Lets go of every name starting with `prefix` that `keep` doesn't list (item shortcuts that were taken off).
-    public void Drop(string prefix, ICollection<string> keep)
+    /// Free the old set before taking the new one: two commands may have exchanged keys.
+    public void Clear()
     {
-        foreach (string name in new List<string>(byName.Keys))
-            if (name.StartsWith(prefix, StringComparison.Ordinal) && !keep.Contains(name)) Set(name, "off", () => { });
+        if (!paused)
+            foreach (int id in actions.Keys) Win32.UnregisterHotKey(window.Handle, id);
+        actions.Clear();
+        byName.Clear();
     }
 
     /// "Ctrl + Alt + M", "alt+shift+f5", "컨트롤+알트+M", "PrtSc" → "ctrl+alt+m" (modifiers in one order); null when it
@@ -96,7 +119,10 @@ internal sealed class Hotkeys : IDisposable
     public static string? Normal(string typed)
     {
         var parts = new List<string>();
-        foreach (string raw in typed.ToLowerInvariant().Replace(" ", "", StringComparison.Ordinal).Split('+', StringSplitOptions.RemoveEmptyEntries))
+        string input = typed.ToLowerInvariant().Replace(" ", "", StringComparison.Ordinal);
+        // An item's editor opens with the key caps. The last + in Num + isn't a separator.
+        if (input.EndsWith("num+", StringComparison.Ordinal)) input = input[..^1] + "plus";
+        foreach (string raw in input.Split('+', StringSplitOptions.RemoveEmptyEntries))
             parts.Add(raw switch
             {
                 "control" or "ctl" or "컨트롤" => "ctrl",
@@ -111,6 +137,14 @@ internal sealed class Hotkeys : IDisposable
                 "pgdn" => "pagedown",
                 "escape" => "esc",
                 "return" => "enter",
+                "↑" => "up",
+                "↓" => "down",
+                "←" => "left",
+                "→" => "right",
+                "num*" => "numtimes",
+                "num-" => "numminus",
+                "num/" => "numslash",
+                "num." => "numdot",
                 _ => raw,
             });
         string[] order = { "ctrl", "alt", "shift", "win" };
@@ -135,6 +169,9 @@ internal sealed class Hotkeys : IDisposable
         parts.Add(k);
         return string.Join("+", parts);
     }
+
+    /// AltGr reaches WPF as Ctrl+Alt. Leave it to typing, except in a recorder or an explicitly registered shortcut.
+    internal static bool AltGr(ModifierKeys mods) => (mods & (ModifierKeys.Control | ModifierKeys.Alt)) == (ModifierKeys.Control | ModifierKeys.Alt);
 
     /// The key a key event is really about (Alt combos come as System, the IME's as ImeProcessed). PrintScreen reaches
     /// WPF only as a key going up, so a shortcut being pressed in takes it there (and only there, never twice).
@@ -199,8 +236,7 @@ internal sealed class Hotkeys : IDisposable
 
     public void Dispose()
     {
-        foreach (var (_, (id, _, _)) in byName)
-            if (id != 0) Win32.UnregisterHotKey(window.Handle, id);
+        Clear();
         window.Dispose();
     }
 }

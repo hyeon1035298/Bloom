@@ -1,5 +1,5 @@
 {
-  "about": "Add-ons Settings > Add-ons can download. Built into Bloom.dll. Each is a separate program from its own GitHub repository (repo, owner/name): Bloom reads bloom-addon.json from that repository's latest release ({id, version, zip, sha256, size, minBloom}), downloads the zip it names from the same release, and installs it only when the zip matches that sha256 and size and its addon.json has this id, that version and that minBloom. A release is taken only when its version is later than the one Bloom has and not before minVersion (so an older release can't be served in place of the newest), and only when this Bloom is at least its minBloom. name and about ({\"ko\": …, \"en\": …, \"ja\": …, \"zh\": …}) are what its line on that page shows, before and after it is downloaded; the taskbar add-on (pill-taskbar) has its own line and needs neither. license (its SPDX id, as its addon.json gives it), symbols (it downloads symbol files from Microsoft the first time it is turned on) and symbolsMb (about how many MB, 0 when not stated) are what Bloom says before it turns one on. The release workflow reads every entry's latest release the same way and refuses to release while one has no valid bloom-addon.json.",
+  "about": "Add-ons Settings > Add-ons can download. Built into Bloom.dll. Each is a separate program from its own GitHub repository (repo, owner/name): Bloom reads bloom-addon.json from that repository's latest release ({id, version, zip, sha256, size, minBloom}), downloads the zip it names from the same release, and installs it only when the zip matches that sha256 and size and its addon.json has this id, that version and that minBloom. A release is taken only when its version is later than the one Bloom has and not before minVersion (so an older release can't be served in place of the newest), and only when this Bloom is at least its minBloom. name and about ({\"ko\": …, \"en\": …, \"ja\": …, \"zh\": …}) are its name on that page and what it says about it, before and after it is downloaded, brief the few words of that under its name in the list (about, when there is none); the taskbar add-on (pill-taskbar) has its own line and needs none of them. license (its SPDX id, as its addon.json gives it), symbols (it downloads symbol files from Microsoft the first time it is turned on) and symbolsMb (about how many MB, 0 when not stated) are what Bloom says before it turns one on. The release workflow reads every entry's latest release the same way and refuses to release while one has no valid bloom-addon.json.",
   "addons": [
     {
       "id": "pill-taskbar",
@@ -22,7 +22,8 @@
         "en": "Alt+Tab shows only the windows on the monitor under the cursor",
         "ja": "Alt+Tab にカーソルのあるモニターのウィンドウだけが表示されます",
         "zh": "Alt+Tab 只显示光标所在显示器上的窗口"
-      }
+      },
+      "brief": { "ko": "커서가 있는 모니터의 창만 보기", "en": "Show only windows on the monitor under the cursor", "ja": "カーソルがあるモニターのウィンドウだけを表示", "zh": "仅显示光标所在显示器的窗口" }
     },
     {
       "id": "memory-clean",
@@ -37,7 +38,8 @@
         "en": "Shows memory use next to the taskbar clock, frees memory and ends programs",
         "ja": "タスクバーの時計の横でメモリ使用率を表示し、メモリを空けて、プログラムを終了します",
         "zh": "在任务栏时钟旁显示内存使用率，释放内存并结束程序"
-      }
+      },
+      "brief": { "ko": "시계 옆에서 메모리를 보고 비우기", "en": "See and free memory next to the clock", "ja": "時計の横でメモリを確認して解放", "zh": "在时钟旁查看并释放内存" }
     },
     {
       "id": "brightness",
@@ -52,7 +54,8 @@
         "en": "Sets each monitor's brightness from the taskbar, with hotkeys and dimming when idle",
         "ja": "タスクバーからモニターごとに明るさを合わせ、ショートカットと待機時の減光も使えます",
         "zh": "在任务栏为每台显示器调节亮度，支持快捷键和空闲时调暗"
-      }
+      },
+      "brief": { "ko": "모니터마다 밝기 맞추기", "en": "Set each monitor's brightness", "ja": "モニターごとに明るさを調整", "zh": "分别调节每台显示器的亮度" }
     },
     {
       "id": "keep-awake",
@@ -67,7 +70,8 @@
         "en": "A coffee cup on the taskbar keeps the computer and the screen awake",
         "ja": "タスクバーのコーヒーカップで PC と画面がスリープしないように保ちます",
         "zh": "任务栏上的咖啡杯让电脑和屏幕保持唤醒"
-      }
+      },
+      "brief": { "ko": "PC와 화면이 잠들지 않게 하기", "en": "Keep the PC and screen awake", "ja": "PC と画面がスリープしないようにする", "zh": "防止电脑和屏幕休眠" }
     },
     {
       "id": "run-card",
@@ -82,7 +86,8 @@
         "en": "Shows current tasks and steps as cards for each Claude Code session, and lets you answer approvals and questions right from the card",
         "ja": "Claude Codeのセッションごとに現在の作業とステップをカードで表示し、承認や質問にカードから直接応答できます",
         "zh": "为每个 Claude Code 会话以卡片显示当前任务与步骤，并可直接在卡片中回复审批和提问"
-      }
+      },
+      "brief": { "ko": "AI 작업을 카드로 보고 바로 답하기", "en": "See AI tasks as cards and answer right there", "ja": "AI の作業をカードで見てその場で返信", "zh": "以卡片查看 AI 任务并直接回复" }
     }
   ]
 }

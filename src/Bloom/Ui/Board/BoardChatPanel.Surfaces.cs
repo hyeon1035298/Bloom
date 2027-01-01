@@ -17,19 +17,17 @@ using Bloom.Search;
 namespace Bloom.Ui.Board;
 
 /// The AI tab's live cards: a line of the board AI's that points to a surface (BoardUiChatStore.SurfaceIdOf) holds a
-/// slot, filled with an AI bubble around a LiveCardView of the surface's file while it lives in the chat, or with one
-/// line (보드로 보냄 and 카드로 가기) once it moved to the board. Input writes the file (BoardUiChatStore.WriteState: this
+/// slot, filled with a plane around a LiveCardView of the surface's file while it lives in the chat, or with one
+/// line (보드로 보냄 and 카드로 이동) once it moved to the board. Input writes the file (BoardUiChatStore.WriteState: this
 /// PC only, never the board's undo); an agent button starts a board AI turn (BoardUiEvents.SendFromChat) and every agent
 /// button here is locked while one runs on the board. The views outlive a redraw of the feed (a new width, a new
 /// theme) so what is typed stays; they go with the pane.
 internal sealed partial class BoardChatPanel
 {
-    /// A live card's bubble is the row less its 보드로 보내기 button (24 and its gap) and room for the thin scroll bar.
-    private const double SurfaceSendRoom = 36;
     private const double MinSurfaceWidth = 240;
 
-    /// Around a live card's view in its bubble: the bubble gives the room, the title line sits right above.
-    private static readonly Thickness SurfaceViewPadding = new(0, 6, 0, 1);
+    /// Around a live card's view on its plane: the plane gives the room, the title line sits right above.
+    private static readonly Thickness SurfaceViewPadding = new(0, 0, 0, 1);
 
     private readonly Dictionary<string, ChatSurface> surfaces = new(StringComparer.Ordinal);
 
@@ -37,7 +35,6 @@ internal sealed partial class BoardChatPanel
     private readonly Dictionary<string, string> placedCards = new(StringComparer.Ordinal);
     private readonly BoardLodCache? pictures;
     private LiveCardKit? surfaceKit;
-    private double surfaceWidth = MinSurfaceWidth;
 
     /// What the chat's live cards draw with, made with the first of them; QA swaps its Shell for a recorder.
     internal LiveCardKit SurfaceKit => surfaceKit ??= new LiveCardKit();
@@ -120,7 +117,7 @@ internal sealed partial class BoardChatPanel
         { } live => "live " + live.Title,
     };
 
-    /// The slot filled anew (the view taken out of the bubble it was in, which is dropped).
+    /// The slot filled anew (the view taken out of the plane it was on, which is dropped).
     private void Fill(ChatSurface entry)
     {
         entry.Shape = ShapeOf(entry);
@@ -140,80 +137,36 @@ internal sealed partial class BoardChatPanel
         else if (view.Parent is Decorator decorator) decorator.Child = null;
     }
 
-    /// The AI bubble as wide as the row allows, its title line the handle that drags it onto the board, and its
-    /// 보드로 보내기 button beside it.
-    private StackPanel LiveRow(string surfaceId, BoardUiChatSurface kept, LiveCardView view)
+    /// The live card across the row, its title line the handle that drags it onto the board, its 보드로 보내기 button over
+    /// the line's end.
+    private Grid LiveRow(string surfaceId, BoardUiChatSurface kept, LiveCardView view)
     {
-        var title = Theme.T(kept.Title.Length > 0 ? kept.Title : Tr("라이브 카드", "Live card"), 11.5, Theme.P.TextDim, Theme.Medium);
-        var handle = new Border { Child = title, Background = Brushes.Transparent };
+        var handle = BoardChatLook.CardTitle(BoardChatLook.CardName(TitleOf(kept.Title)), BoardPanelKit.Pill(Tr("라이브", "Live"), Theme.P.Text, Theme.P.Tile));
         var body = new StackPanel();
         body.Children.Add(handle);
         body.Children.Add(view);
-        var bubble = Bubble(body, mine: false);
-        bubble.Width = surfaceWidth;
-        bubble.MaxWidth = surfaceWidth;
-        var payload = new BoardChatDragPayload(BoardAiCoordinator.UiMessagePrefix + surfaceId, "AI", kept.Title, FromAi: true, SurfaceId: surfaceId);
+        var payload = new BoardChatDragPayload(BoardAiCoordinator.UiMessagePrefix + surfaceId, "AI", kept.Title, FromAi: true, SurfaceId: surfaceId, SourceBoardId: boardId);
         MakeDraggable(handle, payload);
-        return BubbleRow(bubble, payload, mine: false);
+        return Sendable(BoardChatLook.Card(body, roomWidth), payload, mine: false, top: 6, right: 10);
     }
 
-    /// A surface sent to the board: one line, its title, 보드로 보냄 and 카드로 가기 (the card selected and brought into
+    /// A surface sent to the board: one line, its title, 보드로 보냄 and 카드로 이동 (the card selected and brought into
     /// sight), or a plain note once that card is no longer on the board.
-    private SmoothBorder MovedLine(BoardUiChatSurface kept)
+    private StackPanel MovedLine(BoardUiChatSurface kept)
     {
-        var icon = Theme.Glyph(G.Board, 11, Theme.P.TextDim);
-        icon.Margin = new Thickness(0, 1, 7, 0);
-        icon.VerticalAlignment = VerticalAlignment.Top;
-        DockPanel.SetDock(icon, Dock.Left);
-        var line = new DockPanel { LastChildFill = true };
-        line.Children.Add(icon);
-        if (kept.MovedToItemId is { } cardId && state.FindLiveItem(cardId) is not null)
-        {
-            var words = new WrapPanel();
-            if (kept.Title.Length > 0)
-            {
-                var name = Theme.T(kept.Title, 12, Theme.P.Text, Theme.Medium);
-                name.Margin = new Thickness(0, 0, 6, 0);
-                words.Children.Add(name);
-            }
-            var said = Theme.T(Tr("보드로 보냄", "Sent to board"), 12, Theme.P.TextDim, Theme.Regular, false);
-            said.Margin = new Thickness(0, 0, 10, 0);
-            words.Children.Add(said);
-            words.Children.Add(GoToCard(cardId));
-            line.Children.Add(words);
-        }
-        else
-        {
-            line.Children.Add(BoardPanelKit.Wrapped(Tr("보드로 보낸 카드가 삭제되었습니다.", "The card sent to the board was deleted."), 12, Theme.P.TextDim, keepWords: true));
-        }
-        // in the live bubble's place, as wide as it may be
-        var bubble = Bubble(line, mine: false);
-        bubble.MaxWidth = surfaceWidth;
-        bubble.HorizontalAlignment = HorizontalAlignment.Left;
-        return bubble;
+        if (kept.MovedToItemId is not { } cardId || state.FindLiveItem(cardId) is null)
+            return BoardChatLook.Notice(G.Board, Tr("보드로 보낸 카드가 삭제되었습니다.", "The card sent to the board was deleted."), []);
+        return BoardChatLook.Notice(G.Board, (kept.Title + " " + Tr("보드로 보냄", "Sent to board")).TrimStart(), [GoToCard(cardId)]);
     }
 
-    /// 카드로 가기: the card selected and brought into sight, as a mention chip does. A button to UI Automation too.
-    private Border GoToCard(string cardId)
+    /// 카드로 이동: the card selected and brought into sight, as a press on a card a message names does.
+    private SmoothBorder GoToCard(string cardId)
     {
-        string label = Tr("카드로 가기", "Go to card");
-        var link = new InvokeBorder(() => state.RequestFocusItem(cardId))
-        {
-            Child = Theme.T(label, 12, Theme.P.AccentText, Theme.Medium, false),
-            Background = Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            ToolTip = label,
-        };
-        AutomationProperties.SetName(link, label);
-        link.MouseLeftButtonUp += (_, e) =>
-        {
-            state.RequestFocusItem(cardId);
-            e.Handled = true;
-        };
-        return link;
+        string label = Tr("카드로 이동", "Go to the card");
+        return BoardChatLook.Link(label, label, () => state.RequestFocusItem(cardId));
     }
 
-    /// The live card an AI batch placed on the board (null when it placed none), for its undo notice's 카드로 가기.
+    /// The live card an AI batch placed on the board (null when it placed none), for its undo notice's 카드로 이동.
     private static string? PlacedCardOf(BoardAiUndo e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -227,13 +180,11 @@ internal sealed partial class BoardChatPanel
         Render(ai, keepPlace: true);
     }
 
-    /// The live card an undo notice's batch placed, when it is still on the board and out of sight now.
-    private string? PlacedOutOfSight(BoardChatMessage notice)
-    {
-        if (BoardAiCoordinator.BatchIdOf(notice) is not { } batch || !placedCards.TryGetValue(batch, out string? cardId)) return null;
-        if (state.FindLiveItem(cardId) is not { } card) return null;
-        return BoardPanelKit.Sight(state, this).IntersectsWith(new Rect(card.X, card.Y, card.W, card.H)) ? null : cardId;
-    }
+    /// The live card an undo notice's batch placed, while it is still on the board.
+    private string? PlacedCard(BoardChatMessage notice) =>
+        BoardAiCoordinator.BatchIdOf(notice) is { } batch && placedCards.TryGetValue(batch, out string? cardId) && state.FindLiveItem(cardId) is not null
+            ? cardId
+            : null;
 
     /// 보드로 보내기 of a live card: what is typed in it written first, then the card made at the free place in sight
     /// nearest the middle of the board in sight (at the middle itself when there is none), selected.
@@ -244,13 +195,13 @@ internal sealed partial class BoardChatPanel
         // the card is as tall as the bubble's content at the least (it is wider, and pads a little more)
         double shown = surfaces.TryGetValue(surfaceId, out var entry) ? entry.View?.ActualHeight ?? 0 : 0;
         double h = Math.Max(BoardUiSurfaces.DefaultHeight, shown + BoardPlacement.CardHeader + BoardPlacement.Gap);
-        // in sight means clear of the tool pills too, which float over the board's foot
-        Rect sight = BoardPanelKit.Sight(state, this);
-        sight.Height = Math.Max(0, sight.Height - (BoardToolPill.BottomReserve / state.Viewport.Zoom));
-        Point near = BoardPanelKit.SendTarget(state, this, sendCount++);
+        // in sight means clear of the bottom row too, which floats over the board's foot
+        Rect sight = BoardPanelKit.Sight(state);
+        sight.Height = Math.Max(0, sight.Height - (BoardToolRow.BottomReserve / state.Viewport.Zoom));
+        Point near = BoardPanelKit.SendTarget(state, sendCount++);
         var (x, y) = BoardPlacement.FreeNear(state.Doc, (sight.X, sight.Y, sight.Width, sight.Height), W, h) ?? (near.X, near.Y);
         if (state.MoveChatSurfaceAt(surfaceId, x, y) is null)
-            Note(ai, Tr("보드로 보내지 못했습니다. 다시 시도가 필요합니다.", "Could not send it to the board. Please try again."));
+            Note(ai, Tr("보드로 보내지 못했습니다. 다시 시도하세요.", "Could not send it to the board. Please try again."));
     }
 
     private void FlushSurface(string surfaceId)
@@ -336,6 +287,8 @@ internal sealed partial class BoardChatPanel
     private void OnBoardChanged()
     {
         if (disposed) return;
+        if ((state.AiContextIds.Count > 0 ? state.AiContextIds.Count : state.SelectedItemIds.Count) == 1)
+            context.Sync(); // the card may have been renamed without a change of selection
         foreach (var entry in surfaces.Values)
             if (entry.Kept is { Moved: true } && ShapeOf(entry) != entry.Shape) Fill(entry);
     }

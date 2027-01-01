@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Windows.Input;
 using Bloom.App;
+using Bloom.Search;
 
 namespace Bloom.Ui;
 
@@ -26,9 +27,11 @@ internal sealed partial class Launcher
 
     private void ShowNumbers(bool on)
     {
+        past.ShowNumbers(on); // the chat's own, on its panel while that is open
         if (!on && !numbersShown) return;
         on &= NumbersApply;
         numbersShown = on;
+        ShowGridNumbers(on);
         var numbered = on ? NumberedRowIndexes() : new List<int>();
         for (int i = 0; i < rows.Count; i++)
         {
@@ -52,9 +55,9 @@ internal sealed partial class Launcher
         }, System.Windows.Threading.DispatcherPriority.ContextIdle);
     }
 
-    /// A row Alt+digit can run: one that runs something and draws its cells, where its key cap goes (the calculator's
-    /// card has Enter and its own copy buttons instead).
-    private static bool Numbered(Row r) => r.Selectable && r.ShowsCells && r.Item?.Run is not null;
+    /// A row Alt+digit can run: one that runs something and has a place for its key cap (the calculator's card has Enter
+    /// and its own copy buttons instead).
+    private bool Numbered(Row r) => r.Selectable && r.TakesNumber && r.Item is { Run: not null };
 
     /// QA: the digits shown (or not) without a real Alt.
     public int ShowNumbersForQa(bool on)
@@ -68,9 +71,21 @@ internal sealed partial class Launcher
     /// Alt+digit: runs that row. True when the key was Alt+1…9 here (a digit with no row is swallowed too).
     private bool RunNumbered(Key key)
     {
+        if (past.IsOpen && key is >= Key.D1 and <= Key.D9)
+        {
+            past.RunNumber(key - Key.D1 + 1);
+            return true;
+        }
         if (key is < Key.D1 or > Key.D9 || !NumbersApply) return false;
+        if (FilesOnTheirWay) return true; // as Enter: the rows are the last line's, or of the view before
         var numbered = NumberedRowIndexes();
         int n = key - Key.D1;
+        if (grids.Count > 0)
+        {
+            ShowNumbers(false);
+            RunNumberedCell(n);
+            return true;
+        }
         if (n >= numbered.Count) return true;
         ShowNumbers(false);
         Select(numbered[n], false);
