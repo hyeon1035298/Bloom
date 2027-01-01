@@ -862,7 +862,7 @@ Window Layout	窗口布局
 Move	移动
 Turn off	关闭
 Turn On	开启
-On	已开启
+On	开
 1 display connected	仅连接了 1 台显示器
 No window to arrange	没有可排列的窗口
 Save as note: {0}	记为笔记：{0}
@@ -4866,7 +4866,8 @@ Windows will ask for permission once when turned on	开启时 Windows 会请求�
 Other shortcuts like Win+E still work as usual. You can change these later in Settings under Shortcuts.	Win+E 等其他快捷键仍可正常使用，之后可在设置的快捷键中更改。
 Changes apply right away. You can change them later in Settings under Theme.	选择后会立即生效，之后可在设置的主题中更改。
 System follows Windows	系统会跟随 Windows 设置
-Quick site links	网站快捷方式
+Search sites by keyword	用关键词搜索网站
+10-minute timer	10 分钟计时器
 Reuse copied items	重用复制内容
 Reminders on calendar	日历查看提醒
 Select screen & ask	框选屏幕提问

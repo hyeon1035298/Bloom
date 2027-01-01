@@ -120,10 +120,10 @@ internal sealed partial class OnboardingWindow
     // file search and the AI chat start on only where what they need was found
     private Tool[] ToolTable() =>
     [
-        new("cmd:quicklinks", Tr("사이트 바로 가기", "Quick site links"), true),
+        new("cmd:quicklinks", Tr("단축어로 사이트 검색", "Search sites by keyword"), true),
         new("cmd:files", Tr("이름으로 찾기", "Find by name"), env.Everything),
         new("cmd:clipboard", Tr("복사한 것 다시 쓰기", "Reuse copied items"), true),
-        new("cmd:timer", Tr("10분 타이머", "10 min timer"), true),
+        new("cmd:timer", Tr("10분 타이머", "10-minute timer"), true),
         new("cmd:calendar", Tr("알림을 달력으로", "Reminders on calendar"), true),
         new("cmd:lens", Tr("화면 골라 묻기", "Select screen & ask"), true),
         new("cmd:space", Tr("디스크 정리", "Disk cleanup"), true),
