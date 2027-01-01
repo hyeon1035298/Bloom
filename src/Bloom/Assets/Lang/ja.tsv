@@ -386,7 +386,7 @@ Chat has been deleted	会話が削除されました
 Use for AI Chat	AI チャットで使用
 Installed	インストール済み
 Sign in to use it for AI chat and translation.	ログインすると AI チャットと翻訳に使えます。
-Ready to use	使用準備
+Ready to use	準備ができました
 It is ready for AI chat and translation.	AI チャットと翻訳に使えます。
 Could not finish setup	セットアップを完了できませんでした
 Color Picker	カラーピッカー
@@ -565,7 +565,7 @@ Copied at	コピー日時
 From {0}, {1}	{0}から {1}
 Color	色
 Characters	文字数
-{0:#,0}	{0:#,0}文字
+{0:#,0}	{0:#,0}
 Lines	行数
 Copy only	コピーのみ
 Unpin	ピン留め解除
@@ -2485,6 +2485,7 @@ This folder is empty	このフォルダーは空です
 Select Folder	フォルダーを選択
 Rescan (F5)	再読み込み (F5)
 Up (Backspace)	上へ (Backspace)
+Go up	上へ
 Rescan	再スキャン
 The folder was not found.	フォルダーが見つかりませんでした。
 Scanning	読み込み中
@@ -2535,7 +2536,7 @@ Snooze 5 min	5 分後に再通知
 Dismiss	通知を閉じる
 Restore the backup from {0}. Settings, favorites, custom commands, and usage history change to what they were then. Notes also return to what they were, and notes written since then remain. Deleted AI chats return without their attachments.	{0} のバックアップから復元します。設定、お気に入り、カスタムコマンド、使用履歴はその時点の内容に戻ります。メモも当時の内容に戻り、その後に書いたメモは残ります。削除した AI チャットは添付ファイルなしで戻ります。
 The current state is backed up first, so you can come back to it.	現在の状態を先にバックアップするため、後から戻すことができます。
-Restore	元のサイズに戻す
+Restore	復元
 Unchanged.	変更ありません。
 Overwrite	上書き
 Keep Data	データを保持
@@ -2851,7 +2852,7 @@ AI added {0} items.	AIが{0}件追加しました。
 Live card passwords excluded	ライブカードのパスワードは除外
 Saved passwords are not shared and are removed when the board is saved.	保存済みのパスワードは共有されず、ボードを保存するときに削除されます。
 Could not save. Close again to close without saving.	保存できませんでした。もう一度閉じると、保存せずに閉じます。
-Type	種類
+Typography	フォント
 From the frame	フレームから
 From the selection	選択範囲から
 Seed color	シードカラー
@@ -2997,7 +2998,7 @@ Pick from installed fonts	インストール済みフォントから選ぶ
 Sample text	サンプル文
 Values	数値
 Line height	行間
-Tracking	トラッキング
+Letter spacing	字間
 Missing glyphs	不足文字チェック
 Type a sample to check for missing glyphs.	サンプル文を入力すると不足文字を確認できます。
 Choose a font to check for missing glyphs.	フォントを選ぶと不足文字を確認できます。
@@ -3254,7 +3255,7 @@ Today's tokens	今日のトークン
 30-day tokens	30日トークン
 Total tokens	合計トークン
 Turn on token usage in Home to see the breakdown.	内訳を見るには、ホームでトークン使用量をオンにしてください。
-left	左
+remaining	残り
 used	使用済み
 Plan	プラン
 Click to switch model group	クリックしてモデルグループを切り替え
@@ -3325,6 +3326,7 @@ Solid	単色
 Padding	余白
 Orientation	向き
 The room round the device, 0 to {0}% of its width	端末まわりの余白、端末幅の0〜{0}%
+Type	種類
 Placement	配置
 Effect	効果
 Ask again	もう一度取得
@@ -3895,7 +3897,7 @@ Brightness Range	明るさの範囲
 Brightness 0 maps to {0}%, and 100 maps to {1}%	明るさ 0 は実際の {0}%、100 は実際の {1}% です
 All add-ons	アドオン一覧
 Turns the taskbar into a centered pill shape	タスクバーを中央のピル型に変えます
-A centered, pill-shaped taskbar	中央に並ぶカプセル型のタスクバー
+A centered, pill-shaped taskbar	中央に並ぶピル型のタスクバー
 Turn on this add-on to see its settings here	オンにするとこのアドオンの設定がここに表示されます
 Turn on the taskbar add-on first	先にタスクバーアドオンをオンにしてください
 Custom add-on	手動で追加したアドオン

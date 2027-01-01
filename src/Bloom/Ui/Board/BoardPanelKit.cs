@@ -307,7 +307,7 @@ internal static class BoardPanelKit
     internal static string KindWord(BoardItemKind kind) => kind switch
     {
         BoardItemKind.ColorToken => Tr("컬러", "Color"),
-        BoardItemKind.Typo => Tr("타이포", "Type"),
+        BoardItemKind.Typo => Tr("타이포", "Typography"),
         _ => KindLabel(kind),
     };
 

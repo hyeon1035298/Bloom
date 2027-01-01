@@ -211,7 +211,7 @@ internal sealed partial class UsageDetail : DockPanel
         lines.Children.Add(Pair(main.Label, main.Resets, 20));
         var row = new DockPanel { Height = 41, Margin = new Thickness(0, 4, 0, Within) };
         bool left = Settings.Current.UsageLeft;
-        string remaining = Tr("남음", "left"), used = Tr("사용", "used");
+        string remaining = Tr("남음", "remaining"), used = Tr("사용", "used");
         var other = Theme.Label((100 - Math.Round(main.Share * 100)).ToString("0", Lang.Culture) + "% " + (left ? used : remaining), 13, p.TextDim, Theme.Medium);
         other.Height = 23;
         other.VerticalAlignment = VerticalAlignment.Bottom;

@@ -12,7 +12,7 @@ internal static class TypeQaCheckName
         "I3" => Tr("크기", "Size"),
         "I5" => Tr("획 굵기", "Stroke weight"),
         "I6" => Tr("버전 대조", "Version diff"),
-        "I7" => Tr("자간", "Spacing"),
+        "I7" => Tr("자간", "Letter spacing"),
         "I8" => Tr("기준선", "Baseline"),
         "K1" => Tr("좌우 여백", "Side bearings"),
         "K2" => Tr("공백 폭", "Space widths"),

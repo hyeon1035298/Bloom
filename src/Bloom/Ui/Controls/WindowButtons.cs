@@ -62,6 +62,6 @@ internal sealed class WindowButtons : StackPanel
     {
         bool max = window.WindowState == WindowState.Maximized;
         ((TextBlock)Zoom.Child).Text = (max ? RestoreGlyph : MaximizeGlyph).ToString();
-        Zoom.ToolTip = max ? Tr("이전 크기로", "Restore") : Tr("최대화", "Maximize");
+        Zoom.ToolTip = max ? Tr("이전 크기로", "Restore Size") : Tr("최대화", "Maximize");
     }
 }

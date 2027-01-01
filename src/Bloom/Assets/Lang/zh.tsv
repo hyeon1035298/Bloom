@@ -386,7 +386,7 @@ Chat has been deleted	对话已被删除
 Use for AI Chat	用于 AI 聊天
 Installed	已安装
 Sign in to use it for AI chat and translation.	登录后即可用于 AI 聊天和翻译。
-Ready to use	使用准备
+Ready to use	准备好了
 It is ready for AI chat and translation.	现已可用于 AI 聊天和翻译。
 Could not finish setup	未能完成设置
 Color Picker	取色器
@@ -565,7 +565,7 @@ Copied at	复制时间
 From {0}, {1}	来自 {0}，{1}
 Color	颜色
 Characters	字数
-{0:#,0}	{0:#,0}字
+{0:#,0}	{0:#,0}
 Lines	行数
 Copy only	仅复制
 Unpin	取消固定
@@ -2478,13 +2478,14 @@ Same time as here	与本地时间相同
 Audio	音频
 Programs	程序
 Other	其他
-{0} free	剩余 {0} 个
+{0} free	剩余 {0}
 Free {0} / {1} ({2:0%})	可用空间 {0} / {1} ({2:0%})
 Large files	大文件
 This folder is empty	此文件夹为空
 Select Folder	选择文件夹
 Rescan (F5)	重新扫描 (F5)
 Up (Backspace)	向上 (Backspace)
+Go up	向上
 Rescan	重新扫描
 The folder was not found.	找不到该文件夹。
 Scanning	正在扫描
@@ -2851,7 +2852,7 @@ AI added {0} items.	AI 添加了 {0} 项。
 Live card passwords excluded	互动卡片密码已排除
 Saved passwords are not shared and are removed when the board is saved.	已保存的密码不会共享，保存画板时会删除。
 Could not save. Close again to close without saving.	保存失败。再次关闭将不保存，直接关闭。
-Type	类型
+Typography	字体
 From the frame	来自画框
 From the selection	来自所选内容
 Seed color	种子色
@@ -2997,7 +2998,7 @@ Pick from installed fonts	从已安装字体中选择
 Sample text	示例文本
 Values	数值
 Line height	行高
-Tracking	分轨录音
+Letter spacing	字距
 Missing glyphs	缺失字符检查
 Type a sample to check for missing glyphs.	输入示例文本即可检查缺失字符。
 Choose a font to check for missing glyphs.	选择字体即可检查缺失字符。
@@ -3254,7 +3255,7 @@ Today's tokens	今日 Token
 30-day tokens	30 天 Token
 Total tokens	总计 Token
 Turn on token usage in Home to see the breakdown.	在首页开启 Token 用量即可查看明细。
-left	左
+remaining	剩余
 used	已用
 Plan	套餐
 Click to switch model group	点击切换模型分组
@@ -3325,6 +3326,7 @@ Solid	纯色
 Padding	留白
 Orientation	方向
 The room round the device, 0 to {0}% of its width	设备周围的留白，为设备宽度的 0~{0}%
+Type	类型
 Placement	位置
 Effect	效果
 Ask again	重新获取

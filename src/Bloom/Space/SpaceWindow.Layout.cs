@@ -239,7 +239,7 @@ internal sealed partial class SpaceWindow
             keys.Children.Add(hint);
         }
         Hint(Tr("폴더 열기", "Open Folder"), "Enter");
-        Hint(Tr("위로", "Up"), "Backspace");
+        Hint(Tr("위로", "Go up"), "Backspace");
         Hint(Tr("다시 재기", "Rescan"), "F5");
         var foot = new DockPanel { Height = 40, Margin = new Thickness(20, 0, 20, 0) };
         DockPanel.SetDock(keys, Dock.Right);

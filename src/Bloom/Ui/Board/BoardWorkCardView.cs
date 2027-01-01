@@ -773,7 +773,7 @@ internal sealed partial class BoardWorkCardView : Border, IDisposable
             (v, batch) => Ops.SetField(id, "typo.fontSize", (double)v, batch))));
         Add(Labeled(Tr("줄 높이", "Line height"), BoundSlider(id, (int)Math.Round(typo.LineHeight * 100), 60, 300, v => (v / 100.0).ToString("0.00", CultureInfo.CurrentCulture),
             (v, batch) => Ops.SetField(id, "typo.lineHeight", v / 100.0, batch))));
-        Add(Labeled(Tr("자간", "Tracking"), BoundSlider(id, (int)Math.Round(typo.LetterSpacing), -20, 60, v => v.ToString(CultureInfo.CurrentCulture) + "px",
+        Add(Labeled(Tr("자간", "Letter spacing"), BoundSlider(id, (int)Math.Round(typo.LetterSpacing), -20, 60, v => v.ToString(CultureInfo.CurrentCulture) + "px",
             (v, batch) => Ops.SetField(id, "typo.letterSpacing", (double)v, batch))));
 
         Add(BoardPanelKit.Section(Tr("빠진 글자 검사", "Missing glyphs")));

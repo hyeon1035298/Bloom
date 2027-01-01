@@ -122,7 +122,7 @@ internal sealed class DayClock : Grid
             var culture = CultureInfo.CurrentCulture;
             bool twelve = culture.DateTimeFormat.ShortTimePattern.Contains('h');
             digits!.Text = now.ToString(twelve ? "h:mm" : "HH:mm", culture);
-            suffix!.Text = twelve ? "\u2002" + now.ToString("tt", culture) : "";
+            suffix!.Text = twelve ? "\u2002" + now.ToString("tt", Lang.Culture) : "";
         }
         if (date == now.Date) return;
         date = now.Date;
