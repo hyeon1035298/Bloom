@@ -123,6 +123,7 @@ internal sealed partial class Chats
             }
             if (ok && s is T3Session { QuickQuestion: true }) T3.WaitForQuickAnswer(t);
             Finish(t, m, ok, err);
+            if (s is T3Session { EndWhenDone: true }) EndSession(t);
         });
         // omp's numbers (how full the model's memory is) and its tidying of it, as a line under the answer, kept with it
         if (s is IContextGauge gauge)

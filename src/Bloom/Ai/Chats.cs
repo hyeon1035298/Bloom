@@ -224,13 +224,16 @@ internal sealed partial class Chats
     /// UI thread; a CLI session started or ended (the chat window's live marks), or the accounts changed (AccountsChanged).
     public event Action? SessionsChanged;
 
-    /// Every open CLI session ends (a switch that changes how sessions start); the conversations stay.
+    /// Every open CLI session ends (a switch that changes how sessions start); the conversations stay. One T3 runs goes
+    /// on: T3 starts its sessions its own way.
     public void EndAll()
     {
         CancelPending();
         foreach (string id in warm.Keys.ToList()) DropWarm(id);
-        foreach (var t in Threads.Where(t => IsLive(t) || preparing.ContainsKey(t.Id) || finishing.ContainsKey(t.Id)).ToList()) EndSession(t);
+        foreach (var t in Threads.Where(t => !RunsInT3(t) && (IsLive(t) || preparing.ContainsKey(t.Id) || finishing.ContainsKey(t.Id))).ToList()) EndSession(t);
     }
+
+    private bool RunsInT3(ChatThread t) => preparing.TryGetValue(t.Id, out var pending) ? AiModels.IsT3(pending.Sent.Model) : sessions.GetValueOrDefault(t.Id) is T3Session;
 
     /// The account signs out and its folder goes: the sessions that run on it end, whichever account new chats use.
     public void EndOn(string account)
@@ -258,9 +261,16 @@ internal sealed partial class Chats
     }
 
     /// 세션 종료: the conversation's CLI process ends now (an answer being written stops); the conversation stays and its
-    /// next message resumes the session by id.
+    /// next message resumes the session by id. An answer T3 writes has to stop there: until T3 has ended the turn it shows
+    /// as being written, and the session ends after it (Wire).
     public void EndSession(ChatThread t)
     {
+        if (sessions.GetValueOrDefault(t.Id) is T3Session { Busy: true } remote)
+        {
+            remote.EndWhenDone = true;
+            remote.Interrupt();
+            return;
+        }
         bool collectFiles = !preparing.TryGetValue(t.Id, out var preparation) || preparation.Sending;
         CancelPreStart(t);
         // an answer already in, still being finished (its files, or the question about saving them), ends as its turn did
@@ -1111,6 +1121,7 @@ internal sealed partial class Chats
         usages.Remove(t.Id);
         compacting.Remove(t.Id);
         runsOn.Remove(t.Id);
+        if (s is T3Session { Busy: true } remote) remote.Interrupt(); // else T3 would go on with a conversation that is gone
         try { s?.Dispose(); }
         finally { released.TrySetResult(); }
         if (removed) SessionsChanged?.Invoke();
@@ -1193,6 +1204,7 @@ internal sealed partial class Chats
         preparing.Clear();
         foreach (var pending in finishing.Values) _ = pending.Cancellation.CancelAsync();
         finishing.Clear();
+        var inT3 = sessions.Where(pair => pair.Value is T3Session { Running: true }).Select(pair => pair.Key).ToHashSet(); // answered on without Bloom
         foreach (var s in sessions.Values) s.Dispose();
         sessions.Clear();
         if (save)
@@ -1201,7 +1213,7 @@ internal sealed partial class Chats
                 if (t.Busy)
                 {
                     if (leads.Remove(t.Id, out var lead)) t.Messages[^1].Text += lead.Flush();
-                    Complete(t, t.Messages[^1], false, AiErrors.Stopped);
+                    Complete(t, t.Messages[^1], false, inT3.Contains(t.Id) ? AiErrors.LeftInT3 : AiErrors.Stopped);
                 }
         }
         store.CloseAsync(retryWrites: save).GetAwaiter().GetResult(); // explicit shutdown durability; the store worker never calls the UI

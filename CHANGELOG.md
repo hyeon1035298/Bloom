@@ -38,6 +38,7 @@ Each release on GitHub shows its section from this file (the workflow looks for 
 - Fixed: Reduced brief block misplacement when opening Home.
 - Fixed: The window switcher no longer stops responding to the mouse, and its close button always shows.
 - Fixed: Copy text in Bloom Lens no longer shows an error window or takes up to a minute on some PCs.
+- Fixed: Clicking End session in AI chat now also stops the reply in T3 Code.
 
 ### 한국어
 
@@ -75,6 +76,7 @@ Each release on GitHub shows its section from this file (the workflow looks for 
 - 고침: 홈을 열 때 블록이 잠깐 잘못된 위치에 보이던 현상을 줄였습니다.
 - 고침: 창 전환기가 마우스에 반응하지 않고 닫기 버튼도 나오지 않던 문제를 고쳤습니다.
 - 고침: 일부 PC에서 Bloom Lens 글자 복사를 쓸 때 오류 창이 뜨고 길게는 1분을 기다려야 하던 문제를 고쳤습니다.
+- 고침: AI 채팅에서 세션 종료를 눌러도 T3 Code에서 답변이 계속되던 문제를 고쳤습니다.
 
 ## 1.19.0
 

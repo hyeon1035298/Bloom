@@ -18,7 +18,7 @@ namespace Bloom.Ai;
 /// Stock T3's stream follows the reply. MCP reads confirm its state, and take over when there is no stream.
 /// A question T3 asks (user_input) ends the
 /// turn with the question written out; the next message goes back as its answer. Pictures go up through T3's upload path
-/// (T3Chats.Files). 정지 interrupts the thread's turn. 빠른 AI's thread is archived in T3 when its turn ends
+/// (T3Chats.Files). 정지 and 세션 종료 interrupt the thread's turn. 빠른 AI's thread is archived in T3 when its turn ends
 /// (ArchiveWhenDone); the window's stays in T3's list, to go on with there. The session id is T3's thread id, so a later
 /// session of the chat goes on in the same thread. With the switch off, or T3 not reached, nothing is sent anywhere:
 /// the send ends with why (never Bloom's own CLIs instead). Events come on a worker thread.
@@ -82,6 +82,9 @@ internal sealed class T3Session : IChatSession
     public bool ArchiveWhenDone { get; set; }
     public bool QuickQuestion => ArchiveWhenDone && answering;
 
+    /// 세션 종료 while T3 answers: the chat ends the session with the turn (Chats.EndSession).
+    public bool EndWhenDone { get; set; }
+
     public T3Session(string model, string effort, IT3Link link, Func<string> titleOf, Func<(string? ProjectId, T3Project? Project)> projectOf)
     {
         Model = model;
@@ -105,6 +108,8 @@ internal sealed class T3Session : IChatSession
     public string Effort { get; }
     public string? SessionId => thread;
     public bool Busy => busy;
+    /// T3 has the message and answers it, with no stop asked for.
+    public bool Running => busy && submitted && !stopping;
     public bool Alive => !disposed;
     public DateTime LastUsed { get; private set; } = DateTime.UtcNow;
 
@@ -174,7 +179,7 @@ internal sealed class T3Session : IChatSession
     {
         if (disposed) return;
         disposed = true;
-        life.Cancel(); // the reads stop; T3 runs its turn on (the window's T3 side shows it)
+        life.Cancel(); // the reads stop; T3 runs its turn on, unless Interrupt came first (the window's T3 side shows it)
         life.Dispose();
     }
 

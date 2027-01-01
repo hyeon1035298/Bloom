@@ -11,6 +11,7 @@ internal static class AiErrors
 {
     public static string Stopped => Tr("답변 중지됨", "Response stopped");
     public static string SessionEnded => Tr("세션 종료, 답변 중지됨", "Session ended, response stopped");
+    public static string LeftInT3 => Tr("답변을 받는 중에 Bloom이 꺼졌습니다. T3 Code에서 스레드를 확인하세요.", "Bloom closed before the reply finished. Check the thread in T3 Code.");
     public static string ClaudeMissing => Tr("Claude Code가 이 PC에 없습니다. 설정 > AI 계정에서 설치하세요.", "Claude Code is not on this PC. Install it in Settings > AI Accounts.");
     public static string CodexMissing => Tr("ChatGPT에 필요한 Codex가 이 PC에 없습니다. 설정 > AI 계정에서 설치하세요.", "Codex, which ChatGPT needs, is not on this PC. Install it in Settings > AI Accounts.");
     public static string OmpMissing => Tr("omp가 이 PC에 없습니다. 설정 > AI 계정에서 설치하거나 AI 채팅에서 경로를 지정하세요.", "omp is not on this PC. Install it in Settings > AI Accounts or set its path in AI Chat.");

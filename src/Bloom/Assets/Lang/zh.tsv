@@ -3,6 +3,7 @@ Bloom was not ready within 30 seconds	Bloom 未能在 30 秒内就绪
 Bloom couldn't start. Try opening it again.	Bloom 无法启动，请重新打开试试。
 Response stopped	已停止回答
 Session ended, response stopped	会话已结束，已停止回答
+Bloom closed before the reply finished. Check the thread in T3 Code.	Bloom 在回复完成前退出了。请在 T3 Code 中查看线程。
 Claude Code is not on this PC. Install it in Settings > AI Accounts.	此电脑未安装 Claude Code。请在“设置 > AI 账户”中安装。
 Codex, which ChatGPT needs, is not on this PC. Install it in Settings > AI Accounts.	此电脑未安装 ChatGPT 所需的 Codex。请在“设置 > AI 账户”中安装。
 omp is not on this PC. Install it in Settings > AI Accounts or set its path in AI Chat.	此电脑未安装 omp。请在“设置 > AI 账户”中安装，或在 AI 聊天中指定路径。

@@ -3,6 +3,7 @@ Bloom was not ready within 30 seconds	Bloom が 30 秒以内に準備完了に�
 Bloom couldn't start. Try opening it again.	Bloomを起動できませんでした。もう一度開いてみてください。
 Response stopped	回答を停止しました
 Session ended, response stopped	セッション終了、回答を停止しました
+Bloom closed before the reply finished. Check the thread in T3 Code.	返答の途中で Bloom が終了しました。T3 Code でスレッドを確認してください。
 Claude Code is not on this PC. Install it in Settings > AI Accounts.	Claude Code がこの PC にありません。設定 > AI アカウントからインストールしてください。
 Codex, which ChatGPT needs, is not on this PC. Install it in Settings > AI Accounts.	ChatGPT に必要な Codex がこの PC にありません。設定 > AI アカウントからインストールしてください。
 omp is not on this PC. Install it in Settings > AI Accounts or set its path in AI Chat.	omp がこの PC にありません。設定 > AI アカウントからインストールするか、AI チャットでパスを指定してください。
