@@ -402,11 +402,13 @@ internal sealed partial class SettingsView
     /// stands for ('\0' for none).
     private static FrameworkElement Chips(List<(string label, bool on, Action<bool> set)> chips, List<char>? glyphs = null)
     {
-        var wrap = new WrapPanel { Margin = new Thickness(0, 8, 0, -6) };
+        const double gap = 6;
+        // as far from the line's end as its title is from the start
+        var wrap = new WrapPanel { Margin = new Thickness(0, 8, 0, WordsEnds - gap) };
         int i = 0;
         foreach (var (label, on, set) in chips)
         {
-            var key = new ToggleKey(label, on, glyphs?[i++] ?? default) { Margin = new Thickness(0, 0, 6, 6) };
+            var key = new ToggleKey(label, on, glyphs?[i++] ?? default) { Margin = new Thickness(0, 0, gap, gap) };
             TutorialParts.TabStop(key, Radii.Grown(key.CornerRadius, 2));
             TutorialParts.Keys(key, key.Toggle, enter: true);
             key.Changed += v =>

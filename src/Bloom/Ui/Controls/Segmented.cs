@@ -29,7 +29,7 @@ internal sealed class Segmented : SmoothBorder
     private readonly SegmentedForm form;
     private readonly ChoicePlate plate = new();
     private SmoothBorder? chosen, down, hover;
-    private Brush Ground => P.ContrastTheme ? P.Main : Own ? P.Raised : Bare && !Chips ? P.Selected : P.SegOn;
+    private Brush Ground => P.ContrastTheme ? P.Main : Own ? P.Raised : Chips ? P.TileOn : Bare ? P.Selected : P.SegOn;
     private bool travel;
     public string Value { get; private set; }
     public event Action<string>? Picked;
