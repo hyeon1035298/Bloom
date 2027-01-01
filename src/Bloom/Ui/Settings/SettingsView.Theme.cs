@@ -97,6 +97,7 @@ internal sealed partial class SettingsView
         Choice(Tr("글자와 창 크기", "Text and Window Size"), Hover(Tr("런처, 도구 창, AI 채팅, 설정 창을 함께 조절합니다 (런처에서 Ctrl+= / Ctrl+- / Ctrl+0)", "Scales Launcher, tool windows, AI chat, and Settings together (Ctrl+= / Ctrl+- / Ctrl+0 in Launcher)")),
             Theme.Scales.Select(x => (x.ToString(inv), $"{x * 100:0}%")).ToArray(), Theme.Scale.ToString(inv), v => Theme.SetScale(double.Parse(v, inv)), filter);
         string sizeTitle = Tr("런처 창 크기", "Launcher Window Size");
+        int wide = s.HomeSidebarHidden ? s.Width : Math.Max(s.Width, Launcher.SidebarFrom); // as wide as the open sidebar has it
         var at = Here(sizeTitle);
         void ResetSize()
         {
@@ -108,7 +109,7 @@ internal sealed partial class SettingsView
         var reset = ToolUi.TextButton(Tr("기본 크기로 되돌리기", "Reset to Default Size"), ResetSize);
         reset.VerticalAlignment = VerticalAlignment.Center;
         Add(sizeTitle,
-            Hover(Tr($"지금 {s.Width} × {s.Height}, 기본 {Settings.DefaultWidth} × {Settings.DefaultHeight}. 런처의 가장자리나 모서리를 끌어서 바꿉니다", $"Current {s.Width} × {s.Height}, default {Settings.DefaultWidth} × {Settings.DefaultHeight}. Drag the edges or corners of Launcher to resize"), $"{s.Width} × {s.Height}"),
+            Hover(Tr($"지금 {wide} × {s.Height}, 기본 {Settings.DefaultWidth} × {Settings.DefaultHeight}. 런처의 가장자리나 모서리를 끌어서 바꿉니다", $"Current {wide} × {s.Height}, default {Settings.DefaultWidth} × {Settings.DefaultHeight}. Drag the edges or corners of Launcher to resize"), $"{wide} × {s.Height}"),
             reset, ResetSize, null, filter);
         Choice(Tr("미니앱 제목", "Mini app titles"), Unsaid(Tr("제목 크기를 바꿔도 버튼과 내용 위치는 바뀌지 않습니다.", "Changing the title size keeps buttons and content in place.")),
             [("none", Tr("숨김", "Hidden")), ("small", Tr("작게", "Small")), ("large", Tr("크게", "Large"))],

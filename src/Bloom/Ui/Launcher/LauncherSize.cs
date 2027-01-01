@@ -35,4 +35,12 @@ internal static class LauncherSize
         int y = spot is { } p ? Math.Clamp(p.Y, work.Top, work.Bottom - h) : work.Top + (int)((work.Bottom - work.Top - h) * 0.3);
         return (x, y, w, h);
     }
+
+    /// The left edge of a launcher at `left`, `from` wide, once it is `to` wide (physical pixels): where it is, or where it was dragged (`spot`)
+    /// if only the end of the screen has held it back from there, and as far back as it needs to fit.
+    internal static int Left(int left, int from, int to, Win32.RECT work, int? spot)
+    {
+        int own = spot is { } at && left == Math.Clamp(at, work.Left, Math.Max(work.Left, work.Right - from)) ? at : left;
+        return Math.Clamp(own, work.Left, work.Right - to);
+    }
 }

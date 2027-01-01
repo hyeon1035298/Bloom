@@ -124,9 +124,15 @@ internal sealed partial class Launcher
             return false;
         }
         makingRoom = open;
-        SizeAcross(to, fromLeft: true);
-        UpdateLayout();
-        makingRoom = false;
+        try
+        {
+            SizeAcross(to, fromLeft: true);
+            UpdateLayout();
+        }
+        finally
+        {
+            makingRoom = false;
+        }
         KeepRoom();
         host.Tools.Layout();
         return true;

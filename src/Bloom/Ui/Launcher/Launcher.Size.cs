@@ -107,18 +107,26 @@ internal sealed partial class Launcher
 
     /// The least width by hand in `work` (dip at 100 %): what the open sidebar needs, where there is room for it.
     private static int LeastWidth(Win32.RECT work, double scale) =>
-        Settings.Current.HomeSidebarHidden || (work.Right - work.Left) / scale < SidebarFrom ? LauncherSize.MinWidth : SidebarFrom;
+        Settings.Current.HomeSidebarHidden || !RailFitsIn(work, scale) ? LauncherSize.MinWidth : SidebarFrom;
+
+    private static bool RailFitsIn(Win32.RECT work, double scale) => (work.Right - work.Left) / scale >= SidebarFrom;
 
     /// The window `width` wide (dip at 100 %, no less than it can be) about its middle, or from its left edge on, kept inside the work area;
-    /// one off every screen (QA's pictures) keeps its left edge.
+    /// one off every screen (QA's pictures) keeps its left edge. From its left edge on, the place it was dragged to stays what it was.
     private void SizeAcross(int width, bool fromLeft = false)
     {
         if (Handle == IntPtr.Zero || ScreenOf(OwnMonitor()) is not var (work, scale) || !Win32.GetWindowRect(Handle, out var r)) return;
         int px = LauncherSize.Fit(Math.Max(width, LeastWidth(work, scale)), Settings.Current.Height, scale, work).width;
         bool onScreen = r.Right > work.Left && r.Left < work.Right && r.Bottom > work.Top && r.Top < work.Bottom;
-        int x = onScreen ? Math.Clamp(fromLeft ? r.Left : (r.Left + r.Right - px) / 2, work.Left, work.Right - px) : r.Left;
+        int x = r.Left;
+        if (onScreen && fromLeft)
+        {
+            if (pushed is { } was && x == was.To) x = was.From; // the home's panel gets its room anew after this (KeepRoom)
+            x = LauncherSize.Left(x, r.Right - r.Left, px, work, movedTo?.X);
+        }
+        else if (onScreen) x = Math.Clamp((r.Left + r.Right - px) / 2, work.Left, work.Right - px);
         PutAt(new ScreenRect(x, r.Top, px, r.Bottom - r.Top), work, scale);
-        if (movedTo is not null) movedTo = new Win32.POINT { X = x, Y = r.Top };
+        if (!fromLeft && movedTo is not null) movedTo = new Win32.POINT { X = x, Y = r.Top };
     }
 
     private void PutAt(ScreenRect place, Win32.RECT work, double scale, uint order = 0)
@@ -126,8 +134,9 @@ internal sealed partial class Launcher
         placing = place;
         try
         {
-            HoldLeast(work, scale);
+            HoldLeast(work, scale, raise: false);
             Win32.SetWindowPos(Handle, Win32.HWND_TOPMOST, place.X, place.Y, place.Width, place.Height, Win32.SWP_NOACTIVATE | order);
+            HoldLeast(work, scale);
         }
         finally
         {
@@ -135,16 +144,18 @@ internal sealed partial class Launcher
         }
     }
 
-    /// How small the window can be made by hand in `work`, and whether the sidebar has room there.
-    private void HoldLeast(Win32.RECT work, double scale)
+    /// How small the window can be made by hand in `work`, and whether the sidebar has room there. Before the window is put in its place
+    /// nothing is raised: a least size above the one it has would size it first.
+    private void HoldLeast(Win32.RECT work, double scale, bool raise = true)
     {
         double dpi = scale / Theme.Scale;
         // A smaller remote desktop may not have room for the usual minimum. Restore it on a larger one.
-        MinWidth = Math.Min(LeastWidth(work, scale) * Theme.Scale, Math.Floor((work.Right - work.Left) / dpi));
-        MinHeight = Math.Min(LauncherSize.MinHeight * Theme.Scale, Math.Floor((work.Bottom - work.Top) / dpi));
-        bool had = across >= SidebarFrom;
-        across = (work.Right - work.Left) / scale;
-        if (had != across >= SidebarFrom) SyncWorkspace();
+        double wide = Math.Min(LeastWidth(work, scale) * Theme.Scale, Math.Floor((work.Right - work.Left) / dpi));
+        double high = Math.Min(LauncherSize.MinHeight * Theme.Scale, Math.Floor((work.Bottom - work.Top) / dpi));
+        (MinWidth, MinHeight) = raise ? (wide, high) : (Math.Min(MinWidth, wide), Math.Min(MinHeight, high));
+        bool had = railFits;
+        railFits = RailFitsIn(work, scale);
+        if (railFits != had) SyncWorkspace();
     }
 
     /// 설정 > 테마 > 런처 창 크기: the default size again.

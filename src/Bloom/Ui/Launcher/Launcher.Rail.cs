@@ -23,7 +23,7 @@ internal sealed partial class Launcher
     private RailEntries? railItems; // what railList scrolls
     private InvokeBorder? railAdd; // the + at the end of the 도구 heading
     private readonly ContentControl railAccount = new() { Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private (string Account, string Title, string Counted, string Detail, string Tip, double Share, Fullness Level, int Theme)? railReading;
+    private (string Account, string Title, string Counted, string Detail, string Tip, double Share, Fullness Level, int Theme, double Wide)? railReading;
 
     /// `title`: the name is that of the card it heads.
     private static InvokeBorder WorkspaceButton(char glyph, string name, Action invoke, bool caption = false,
@@ -266,10 +266,7 @@ internal sealed partial class Launcher
         railAccount.Visibility = Visibility.Visible;
         string percent = page.Main.Percent + "%  ", counted = percent + page.Counted;
         string detailText = string.Join("   ", page.Others.Take(2).Select(l => l.Short + " " + l.Percent + "%"));
-        // Where the rail is too narrow for both, the figure only says which limit it is of, as those under it do, and the name stays whole.
-        bool whole = TextWidth.Of(first.Title, TextSize.Note, Theme.Medium) + TextWidth.Of(counted, TextSize.Small, Theme.Medium) <= railHost.Width - RailCardSides;
-        string figureText = whole ? counted : percent + page.Main.Short;
-        var reading = (first.Key, first.Title, figureText, detailText, first.Tip, page.Main.Share, page.Main.Level, Theme.Changes);
+        var reading = (first.Key, first.Title, counted, detailText, first.Tip, page.Main.Share, page.Main.Level, Theme.Changes, railHost.Width);
         if (railReading == reading) return;
         railReading = reading;
         var p = Theme.P;
@@ -281,7 +278,9 @@ internal sealed partial class Launcher
         heading.Children.Add(chevron);
         if (detailText.Length > 0)
         {
-            var figure = Theme.Label(figureText, TextSize.Small, p.TextDim, Theme.Medium, ellipsis: true);
+            // Where the rail is too narrow for both, the figure only says which limit it is of, as those under it do, and the name stays whole.
+            bool whole = TextWidth.Of(first.Title, TextSize.Note, Theme.Medium) + TextWidth.Of(counted, TextSize.Small, Theme.Medium) <= railHost.Width - RailCardSides;
+            var figure = Theme.Label(whole ? counted : percent + page.Main.Short, TextSize.Small, p.TextDim, Theme.Medium, ellipsis: true);
             figure.MaxWidth = 130;
             figure.Margin = new Thickness(6, 0, 0, 0);
             DockPanel.SetDock(figure, Dock.Right);

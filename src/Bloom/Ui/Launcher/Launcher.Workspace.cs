@@ -29,8 +29,8 @@ internal sealed partial class Launcher
     internal static double SidebarWidth(double width) => width < SidebarFrom - FrameRoom ? 0
         : Math.Clamp(Math.Min(width - PageForThree, Math.Round(width * .23)), RailNarrow, RailWide);
 
-    /// How wide the work area is that the launcher was last put on (dip at 100 %).
-    private double across = double.PositiveInfinity;
+    /// The screen the launcher was last put on has room for the sidebar.
+    private bool railFits = true;
     private static double PageInset => UiStyle.Liquid ? 8 : 0;
     private readonly Grid workspace = new();
     private readonly SmoothBorder workspaceBack = new() { IsHitTestVisible = false };
@@ -141,7 +141,7 @@ internal sealed partial class Launcher
         bool wide = width >= WideThreshold && height >= 440;
         double room = SidebarWidth(width);
         // In a window too narrow for the rail its button widens that (MakeRoomForRail), on any screen wide enough.
-        bool can = room > 0 || across >= SidebarFrom;
+        bool can = room > 0 || railFits;
         double rail = Settings.Current.HomeSidebarHidden ? 0 : room;
         // Keep an identical viewport when edit mode starts. Otherwise the cards move as soon
         // as a handle is pressed and a saved width no longer matches the preview.

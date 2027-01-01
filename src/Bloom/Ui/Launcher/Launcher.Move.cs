@@ -40,6 +40,8 @@ internal sealed partial class Launcher
         Win32.GetWindowRect(Handle, out var r);
         // a press that let go where it was (DragMove returns at once) moved nothing: the launcher keeps following the mouse
         if (r.Left != was.Left || r.Top != was.Top) movedTo = new Win32.POINT { X = r.Left, Y = r.Top };
+        // onto a screen that has no room for the sidebar, or off it: of one with the same scale there is no word from Windows (Refit)
+        if (ScreenOf(OwnMonitor()) is var (work, scale) && RailFitsIn(work, scale) != railFits) PlaceOn(OwnMonitor(), true);
         host.Tools.Layout();
         FocusBox();
     }

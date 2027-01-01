@@ -15,7 +15,7 @@ namespace Bloom.App;
 internal static partial class Captures
 {
     /// `--qa-set railtools`: 메모, 계산기, 단축키 and 미니 플레이어 opened from the sidebar in the launcher itself, in three looks;
-    /// then searched, written in and with nothing kept, and in a launcher too small for the sidebar.
+    /// then searched, written in and with nothing kept, in a narrow launcher, and in the least one, which has no sidebar.
     private static async Task RailToolScreens(Host host, Launcher w, string dir)
     {
         if (!host.Opt.Demo) throw new InvalidOperationException("Use --demo for the sidebar scenes.");
@@ -80,11 +80,13 @@ internal static partial class Captures
             await Typed("keys", "화면", "more-3-keys-found");
             await Typed("calc", "", "more-4-calc-empty");
 
-            foreach (var (name, wide, high) in new[] { ("middle-", 960, 640), ("least-", 600, 360) })
+            foreach (var (name, wide, high, rail) in new[] { ("middle-", 960, 640, true), ("least-", LauncherSize.MinWidth, LauncherSize.MinHeight, false) })
             {
+                s.HomeSidebarHidden = !rail;
                 await Look(UiStyle.DefaultKey, "dark", wide, high);
-                await AllTools(name, rail: false);
+                await AllTools(name, rail);
             }
+            s.HomeSidebarHidden = false;
 
             await Look(UiStyle.DefaultKey, "dark", 1291, 1010);
             foreach (var note in Notes.Ordered.ToList()) Notes.Delete(note);
