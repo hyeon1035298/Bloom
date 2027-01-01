@@ -446,10 +446,14 @@ internal sealed class MdText
         Shaped = true;
     }
 
-    /// The pieces cut again: at each place inside a word a line may break where the two sides' ink comes within 3 device
-    /// pixels (a "/" before a letter in code: no clip between them would hold, CutAt), so a line ending there ends a
-    /// piece; and to about DrawPiece characters each, where a line may break (else between clusters), so a line on screen
-    /// draws only the few it lies in, not all of a long paragraph clipped.
+    /// The room a clip edge keeps to the ink on each side, in device pixels: a glyph drawn in Display mode sits on its
+    /// pixel and its hinted strokes may reach past its outline (Consolas), up to two pixels beyond what its bearings say.
+    private const int Clear = 2;
+
+    /// The pieces cut again: at each place inside a word a line may break where the two sides' ink leaves no pixel that
+    /// is clear of both (a "/" before a letter in code: no clip between them would hold, CutAt), so a line ending there
+    /// ends a piece; and to about DrawPiece characters each, where a line may break (else between clusters), so a line on
+    /// screen draws only the few it lies in, not all of a long paragraph clipped.
     private void Split(double ppd)
     {
         var shaped = pieces.ToArray();
@@ -472,7 +476,7 @@ internal sealed class MdText
     {
         int k = Opportunities[j];
         float r = cuts[2 * j], l = cuts[2 * j + 1];
-        return !char.IsWhiteSpace(Text[k - 1]) && !float.IsNaN(r) && !float.IsNaN(l) && (l - r) * ppd < 3;
+        return !char.IsWhiteSpace(Text[k - 1]) && !float.IsNaN(r) && !float.IsNaN(l) && (l - r) * ppd < 2 * Clear + 1;
     }
 
     private void BySize(int start, int to)
@@ -528,16 +532,16 @@ internal sealed class MdText
 
     private static int GlyphOf(IList<ushort>? map, int c, int count) => map is null ? Math.Min(c, count) : map[c];
 
-    /// A clip edge for a line that starts (`keepAfter`) or ends at the break `k` inside a word: on a device pixel at
-    /// least a pixel clear of the ink on both sides (InkAtCuts; a glyph drawn in Display mode sits on its pixel), as near the other line's ink as that allows so the
-    /// line's own overhang shows; NaN where the two come closer (kerning, overhang). `shift` takes X to the drawing's x.
+    /// A clip edge for a line that starts (`keepAfter`) or ends at the break `k` inside a word: on a device pixel Clear
+    /// of the ink on both sides (InkAtCuts), as near the other line's ink as that allows so the line's own overhang
+    /// shows; NaN where the two come closer (kerning, overhang). `shift` takes X to the drawing's x.
     private double CutAt(int k, double shift, double ppd, bool keepAfter)
     {
         int i = Array.BinarySearch(Opportunities, k);
         if (i < 0) return double.NaN; // a word longer than the line, broken between clusters
         float r = cuts[2 * i], l = cuts[2 * i + 1];
         if (float.IsNaN(r) || float.IsNaN(l)) return double.NaN;
-        double a = Math.Ceiling((r + shift) * ppd + 1), b = Math.Floor((l + shift) * ppd - 1);
+        double a = Math.Ceiling((r + shift) * ppd + Clear), b = Math.Floor((l + shift) * ppd - Clear);
         return a > b ? double.NaN : (keepAfter ? a : b) / ppd;
     }
 
