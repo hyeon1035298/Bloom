@@ -119,7 +119,7 @@ internal sealed partial class Launcher
         if (editHint is null || editKeys is null) return;
         string words = EditWords(), keys = EditKeysWords();
         if (editHint.Text != words) editHint.Text = words;
-        HeadEnd.SetGives(editHint, Busy ? 0 : 2);
+        HeadEnd.SetGives(editHint, inHand is { GivenUp: false } ? 0 : 2);
         if (editKeys.Text != keys) editKeys.Text = keys;
         editKeys.Visibility = keys.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         FitFooter();

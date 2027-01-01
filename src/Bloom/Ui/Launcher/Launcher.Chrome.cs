@@ -316,7 +316,7 @@ internal sealed partial class Launcher
     /// the home is edited the pages' names keep theirs, but for the words about what is in the hand.
     private void FitFooter()
     {
-        double start = HomeEditing && !Busy && pageStrip is { IsVisible: true } s ? Math.Min(s.ExtentWidth, PagesRoom) + s.Margin.Left + s.Margin.Right : footContext.Margin.Left;
+        double start = HomeEditing && inHand is not { GivenUp: false } && pageStrip is { IsVisible: true } s ? Math.Min(s.ExtentWidth, PagesRoom) + s.Margin.Left + s.Margin.Right : footContext.Margin.Left;
         footRight.MaxWidth = Math.Max(0, foot.ActualWidth - footStart.ActualWidth - start);
     }
 
