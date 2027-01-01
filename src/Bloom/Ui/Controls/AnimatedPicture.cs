@@ -16,7 +16,7 @@ namespace Bloom.Ui;
 /// premultiplied one would need a converter made for every frame or the pixels multiplied here, on the UI thread.
 internal sealed class AnimatedPicture : Image
 {
-    /// The moment of the loop shown while it doesn't play (0–1): most pictures show their point a little before the middle.
+    /// That moment of the loop (0–1): most pictures show their point a little before the middle.
     private const double Still = 0.45;
 
     private readonly BitmapDecoder decoder;
@@ -35,7 +35,8 @@ internal sealed class AnimatedPicture : Image
         var first = decoder.Frames[0];
         canvas = new WriteableBitmap(first.PixelWidth, first.PixelHeight, 96, 96, PixelFormats.Bgra32, null);
         window = new MinimizedWatch(this, Run);
-        Show(StillFrame());
+        // one that is going to play begins at its start: the codec puts every frame before the one asked for together first
+        Show(Motion.Moves ? 0 : StillFrame());
         Source = canvas;
         Stretch = Stretch.Uniform;
         StretchDirection = StretchDirection.DownOnly;

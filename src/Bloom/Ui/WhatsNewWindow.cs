@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Shell;
+using System.Windows.Threading;
 using Bloom.App;
 using Bloom.Core;
 using Bloom.Search;
@@ -16,8 +17,8 @@ using Bloom.Search;
 namespace Bloom.Ui;
 
 /// 바뀐 점: the first start after an update (ReleaseNotes.JustUpdated) and 설정 › 정보 show a version's notes from
-/// GitHub, selectable like a chat answer (Markdown → ReadText); the list at the top picks another version, whose notes
-/// come when it is picked.
+/// GitHub, what is written between two pictures selectable like a chat answer (Markdown.Pieces); the list at the top
+/// picks another version, whose notes come when it is picked.
 /// 확인 (Enter / Esc) closes it; GitHub에서 보기 opens the release page. It doesn't take the focus when it comes up on its
 /// own. The notes' pictures (![alt](address)) come from their GitHub address one after another from the top down, while
 /// their alt text holds the place, and stay that text when they can't be had. A picture's link to
@@ -108,8 +109,23 @@ internal sealed class WhatsNewWindow : SheetWindow
         }
         notes ??= Tr("변경 기록을 불러오지 못했습니다. 인터넷 연결을 확인하거나 GitHub에서 보세요.", "Could not load release notes. Check your internet connection or view them on GitHub.");
         var pictures = new List<(Border Place, Uri Url, MdSpan Span)>();
-        scroll.Content = Markdown.Render(notes, Open, picture: span => Picture(span, pictures));
+        var page = new StackPanel();
+        KeyboardNavigation.SetTabNavigation(page, KeyboardNavigationMode.Once); // all the text is one stop
+        scroll.Content = page;
         scroll.ScrollToTop();
+        foreach (var piece in Markdown.Pieces(notes, Open, span => Picture(span, pictures)))
+        {
+            if (piece.Parent is null) page.Children.Add(piece); // else more of the text already there
+            if (page.DesiredSize.Height < scroll.MaxHeight)
+            {
+                // what the window shows at first goes in at once, or it would be seen growing
+                page.Measure(new Size(Math.Min(Wide, MaxWidth) - 2 * Pad, double.PositiveInfinity));
+                continue;
+            }
+            // the rest a piece at a time: all of a long version's notes at once would hold up typing for a second
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (cut.IsCancellationRequested) return;
+        }
         foreach (var (place, url, span) in pictures)
         {
             await Load(place, url, span, cut);

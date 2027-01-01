@@ -11,7 +11,8 @@ namespace Bloom.Ui;
 /// right advances the dialog, and a destructive action has the left edge to itself.
 internal abstract class SheetWindow : Window
 {
-    private const double Pad = 24, HeadingHeight = 30;
+    protected const double Pad = 24;
+    private const double HeadingHeight = 30;
 
     /// Of the room over the choices, what lies in the part that scrolls: a focus ring round its last field is whole there.
     private const double RingRoom = 6;

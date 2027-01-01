@@ -20,33 +20,61 @@ namespace Bloom.Ui;
 internal static partial class Markdown
 {
     /// One rendering's settings, handed down the blocks. `wide`: the look across the launcher's width, else the usual.
-    private sealed class Ctx(Action<string> openLink, MdMetrics m, Func<MdSpan, FrameworkElement?>? picture, bool wide)
+    private sealed class Ctx(Action<string> openLink, MdMetrics m, bool wide)
     {
         public readonly Action<string> OpenLink = openLink;
         public readonly MdMetrics M = m;
-        public readonly Func<MdSpan, FrameworkElement?>? Picture = picture;
         public readonly bool Wide = wide;
         public double Size => M.Size;
         public double After => Wide ? WideAnswer.After : M.After;
         public (double Top, double Bottom) AroundCode => Wide ? (WideAnswer.CodeAbove, WideAnswer.CodeBelow) : M.Around;
     }
 
-    /// The whole answer as one selectable document: drag across paragraphs, lists and tables to copy. With `picture`
-    /// (바뀐 점), ![alt](src) is a picture: a paragraph that is one picture alone is the element `picture` makes of it (its
-    /// link, [![alt](src)](url), in the span), and any other picture, or one it makes nothing of, its alt text.
+    /// The whole answer as one selectable document: drag across paragraphs, lists and tables to copy.
     /// With `stream` (an answer still being written), the document it keeps comes back with only its changed blocks
     /// made again (Stream). `wide`: drawn across the launcher's width, at that look's own size.
-    public static ReadText Render(string md, Action<string> openLink, double size = 14, Func<MdSpan, FrameworkElement?>? picture = null, MarkdownStream? stream = null, bool wide = false)
+    public static ReadText Render(string md, Action<string> openLink, double size = 14, MarkdownStream? stream = null, bool wide = false)
     {
         if (wide) size = WideAnswer.TextSize;
-        var ctx = new Ctx(openLink, new MdMetrics(size, false), picture, wide);
+        var ctx = new Ctx(openLink, new MdMetrics(size, false), wide);
         if (stream is not null) return Stream(md, ctx, stream);
-        var blocks = MdParser.Parse(md, false, picture is not null);
+        var blocks = MdParser.Parse(md, false, false);
         var doc = ReadText.Doc(size);
         if (wide) doc.Foreground = Theme.P.TextStill;
         Blocks(blocks, ctx, doc.Blocks);
         if (doc.Blocks.LastBlock is { } last) last.Margin = new Thickness(last.Margin.Left, last.Margin.Top, last.Margin.Right, 0);
         return new ReadText(doc);
+    }
+
+    /// The same in pieces to put one under another (바뀐 점), each made when it is asked for: a paragraph that is one
+    /// picture, ![alt](src), is the element `picture` makes of it (its link, [![alt](src)](url), in the span), and what is
+    /// written between two of those is one document, where any other picture, or one `picture` makes nothing of, is its alt
+    /// text. In one document for all, a picture's place that grows when the picture comes would have all the text after it
+    /// laid out again. A long document comes a few blocks at a time, the same one again with more in it: only what is new
+    /// is laid out then.
+    public static IEnumerable<FrameworkElement> Pieces(string md, Action<string> openLink, Func<MdSpan, FrameworkElement?> picture, double size = 14)
+    {
+        const int Few = 4; // laid out well within a tenth of a second
+        static MdSpan? Alone(MdBlock b) => b.Kind == MdKind.Paragraph && b.Spans is [{ Kind: MdSpanKind.Picture } only] ? only : null;
+        var ctx = new Ctx(openLink, new MdMetrics(size, false), false);
+        var blocks = MdParser.Parse(md, false, true);
+        ReadText? text = null;
+        for (int i = 0, few; i < blocks.Count; i += few)
+        {
+            few = 1;
+            if (Alone(blocks[i]) is { } span && picture(span) is { } shown)
+            {
+                // a document leaves out the room under its last block
+                shown.Margin = new Thickness(0, text?.Document.Blocks.LastBlock.Margin.Bottom ?? 0, 0, ctx.After * 1.5);
+                text = null;
+                yield return shown;
+                continue;
+            }
+            while (few < Few && i + few < blocks.Count && Alone(blocks[i + few]) is null) few++;
+            text ??= new ReadText(ReadText.Doc(size));
+            Blocks(blocks.GetRange(i, few), ctx, text.Document.Blocks);
+            yield return text;
+        }
     }
 
     /// An answer that grows with every few words: its kept document, rebuilt from the first top-level block whose Key
@@ -67,7 +95,7 @@ internal static partial class Markdown
         if (s.Keys.Count == 0 || !md.StartsWith(s.Source, StringComparison.Ordinal)) s.Kept = s.Start = 0;
         s.Source = md;
         string[] lines = md[s.Start..].Split('\n');
-        var blocks = MdParser.ParseLines(lines, false, ctx.Picture is not null);
+        var blocks = MdParser.ParseLines(lines, false, false);
         if (s.Kept > 0) blocks[0].First = false;
         bool growing = lines[^1].Length > 0; // its last line is
         var doc = s.View.Document;
@@ -91,7 +119,7 @@ internal static partial class Markdown
         {
             // not one block each after all: the whole answer anew, this time and every time after
             doc.Blocks.Clear();
-            Blocks(MdParser.Parse(md, false, ctx.Picture is not null), ctx, doc.Blocks, growing);
+            Blocks(MdParser.Parse(md, false, false), ctx, doc.Blocks, growing);
             s.Keys.Clear();
         }
         else
@@ -167,9 +195,6 @@ internal static partial class Markdown
                     item.Margin = new Thickness(item.Margin.Left, 0, 0, m.ItemAfter(b.ListEnd));
                     Inline(b.Spans, item.Inlines, ctx);
                     into.Add(item);
-                    break;
-                case MdKind.Paragraph when b.Spans is [{ Kind: MdSpanKind.Picture } only] && ctx.Picture?.Invoke(only) is { } shown:
-                    into.Add(new BlockUIContainer(shown) { Margin = new Thickness(0, m.After / 2, 0, m.After * 1.5) });
                     break;
                 default:
                     var para = ReadText.Paragraph(ctx.Size, Theme.Regular);
