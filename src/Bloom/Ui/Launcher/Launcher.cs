@@ -60,6 +60,7 @@ internal sealed partial class Launcher : Window, IChatHost
     private readonly ToastCard toast = new() { Margin = new Thickness(24, 0, 24, 12) }; // as wide as the body allows, whatever its size
 
     // footer
+    private readonly StackPanel footStart;
     private readonly TextBlock footContext;
     private readonly Grid footActions = new();
     private readonly HeadEnd footRight = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
@@ -247,7 +248,7 @@ internal sealed partial class Launcher : Window, IChatHost
         foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var footStart = new StackPanel { Orientation = Orientation.Horizontal, Children = { footMark, shelfHost } };
+        footStart = new StackPanel { Orientation = Orientation.Horizontal, Children = { footMark, shelfHost } };
         foot.Children.Add(footStart);
         footContext = Theme.T("Bloom", 13, Theme.P.TextDim);
         Grid.SetColumn(footContext, 1);
@@ -256,8 +257,6 @@ internal sealed partial class Launcher : Window, IChatHost
         footRight.SetResourceReference(VisibilityProperty, ActionPanel.ResultHints);
         footActions.Children.Add(footRight);
         foot.Children.Add(footActions);
-        // an Auto column would let the hints go on past the window's side: told their room, the least of them give way
-        void FitFooter() => footRight.MaxWidth = Math.Max(0, foot.ActualWidth - footStart.ActualWidth - footContext.Margin.Left);
         foot.SizeChanged += (_, _) => FitFooter();
         footStart.SizeChanged += (_, _) => FitFooter();
         Grid.SetRow(foot, 4);

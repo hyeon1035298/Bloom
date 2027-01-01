@@ -122,6 +122,7 @@ internal sealed partial class Launcher
         HeadEnd.SetGives(editHint, Busy ? 0 : 2);
         if (editKeys.Text != keys) editKeys.Text = keys;
         editKeys.Visibility = keys.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        FitFooter();
     }
 
     /// The line's own words: nothing to type into while the home is edited, so no caret and no text cursor.

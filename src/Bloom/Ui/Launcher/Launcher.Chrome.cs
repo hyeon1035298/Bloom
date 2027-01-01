@@ -312,6 +312,14 @@ internal sealed partial class Launcher
 
     private static string ClipText(string s, int n) => s.Length > n ? s[..n] + "…" : s;
 
+    /// An Auto column would let the hints go on past the window's side: told their room, the least of them give way. While
+    /// the home is edited the pages' names keep theirs, but for the words about what is in the hand.
+    private void FitFooter()
+    {
+        double start = HomeEditing && !Busy && pageStrip is { IsVisible: true } s ? Math.Min(s.ExtentWidth, PagesRoom) + s.Margin.Left + s.Margin.Right : footContext.Margin.Left;
+        footRight.MaxWidth = Math.Max(0, foot.ActualWidth - footStart.ActualWidth - start);
+    }
+
     /// A footer hint (KeyHint), a gap after the one before it; with `click` the pair is a button too
     /// (중지), whose lit plane goes past it on both sides. `gives`: its turn to go where the footer has no room for all
     /// (HeadEnd), 1 first; 0 stays.

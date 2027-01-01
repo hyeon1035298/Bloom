@@ -14,6 +14,9 @@ namespace Bloom.Ui;
 /// Names beside the flower. The home in settings is always the first one.
 internal sealed partial class Launcher
 {
+    /// What the names take of a narrow footer at most; they scroll in it.
+    private const double PagesRoom = 240;
+
     private ScrollViewer? pageStrip;
     private HomeBook.Book? tabsOf;
     private bool pageEditing;
@@ -86,6 +89,8 @@ internal sealed partial class Launcher
                 pageStrip.ScrollToHorizontalOffset(pageStrip.HorizontalOffset - e.Delta);
                 e.Handled = true;
             };
+            pageStrip.ScrollChanged += (_, _) => FitFooter();
+            pageStrip.IsVisibleChanged += (_, _) => FitFooter();
             Grid.SetColumn(pageStrip, 1);
             foot.Children.Add(pageStrip);
         }
@@ -148,7 +153,7 @@ internal sealed partial class Launcher
             Background = Theme.P.Btn,
             BorderBrush = Theme.P.Accent,
             MaxLength = 48,
-            Width = Math.Min(240, pageStrip.ActualWidth),
+            Width = Math.Min(PagesRoom, pageStrip.ActualWidth),
             VerticalContentAlignment = VerticalAlignment.Center,
         };
         pageName = field;
