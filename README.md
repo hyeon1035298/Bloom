@@ -97,8 +97,8 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 - When the search line is empty, the home view appears below it with your favorites, AI usage, this week's schedule, timers, notes, and media player.
 - The AI usage block shows how much of your 5-hour and weekly quota is left for each Claude and ChatGPT account. You can add multiple accounts and monitor them side by side.
 - The token block counts your local Claude Code, Codex, and Antigravity usage logs on this PC and estimates what those tokens would cost at standard API rates. It is off by default and can be turned on whenever you need it.
-- Press Ctrl+E to rearrange blocks on the home view, hide ones you don't need, or bring them back.
-- In Edit Home (Ctrl+E), split the home into 1, 2, or 3 columns and add Design Lab blocks that start an experiment when you drop or paste a file on them.
+- Press Ctrl+E to open Edit Home. Drag blocks from the panel beside the launcher, drag between blocks to resize them, or start from one of 6 ready-made Home layouts.
+- Drop or paste a file onto the Design Lab block to start an experiment right away.
 
 ### Bloom Lens and the color picker
 
@@ -118,7 +118,7 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 - Place a tool window near the launcher and it snaps to the side like a magnet to move together; pull it away to float it as an independent window.
 - Notes support Markdown, and you can also jot one down without opening the window by typing `note buy milk` in the search line.
 - Clipboard history (Ctrl+Alt+V) keeps track of text, images, and files you've copied so you can reuse them anytime.
-- Press Ctrl+P to keep the launcher pinned on top of other windows, and use Ctrl+= / Ctrl+- to scale the launcher size between 80% and 150%.
+- Press Ctrl+P to keep the launcher pinned on top of other windows, and use Ctrl+= / Ctrl+- to scale the launcher size between 80% and 225%.
 
 ### Bloom Space Cleaner
 
@@ -132,11 +132,11 @@ Run design experiments with your AI subscription in the 'Lab' tab of the AI chat
 
 <img src="docs/media/en/settings.webp" alt="General settings with the theme and accent color, and the Data page listing what Bloom keeps by size">
 
-<img src="docs/media/en/dew.webp" alt="Launcher and Settings windows with the Dew style in Dark and Light themes">
+<img src="docs/media/en/look.webp" alt="Launcher switching through Default, Glass, and Liquid Glass as accent color and window transparency change">
 
 - You don't have to hunt through menus—just type a setting's name in the search line to jump straight to that page.
 - Pick any accent color you like and preview how readable text looks against it in both dark and light themes.
-- Choose 'Dew' in Settings › Theme › Style for frosted glass windows and menus with rounded corners and a pill-shaped search bar. It works in both Light and Dark themes, and add-ons follow the same look.
+- Pick Default, Glass, or Liquid Glass in Settings › Theme › Style. Window and card transparency can be set separately, both light and dark themes work, and add-ons follow the same look.
 - Turning off a feature removes it cleanly from menus and shortcuts while keeping your existing saved data intact.
 - On the Data page, you can see how much space each kind of saved data uses, delete specific items, or export them as a backup.
 - With custom commands, you can bind frequently used scripts, text snippets, or chained commands (`notepad ; volume 30 ; yt lofi`) to a single keyword.
@@ -151,15 +151,15 @@ Add-ons are separate programs that you can download, verify, and run from within
 
 ### Taskbar (PillTaskbar)
 
-<img src="docs/media/en/addon-taskbar.webp" alt="The island at the top opens into the pill taskbar, a folder opens and the app in it starts">
+<img src="docs/media/en/addon-taskbar.webp" alt="Pulling an app out of a taskbar folder and dragging a running app onto the screen to fill the left half and full screen">
 
-- Transforms the default Windows 11 taskbar into a translucent glass pill floating at the center of the screen.
-- Drag one app icon onto another on the taskbar to group them into a folder, and edit folder names and contents in Settings › Add-ons.
+- A translucent, pill-shaped taskbar floating in the middle of the screen. It runs as its own program without adding code to File Explorer, restarts on its own if it stops, and brings back the Windows taskbar if it keeps stopping.
+- Drag one taskbar app icon onto another to group them into a folder, and drag apps straight from one folder to another. Edit folder names and items in Settings › Add-ons.
 - Drag a running app's icon onto the screen to move its window there. Drop it in the middle to maximize the window, or near an edge to fill that half.
 - Replaces the Start button with Bloom's flower button and displays the currently playing song in front of the system tray.
 - Displays a remaining AI usage bar on the taskbar for each of your registered accounts.
 - Turn on the auto-hide island option to hide the taskbar when idle and show a compact island bar at the top center of the screen.
-- On first launch, it downloads the required symbol files (about 70 MB) once from Microsoft's symbol server.
+- To style the Windows taskbar as before, choose Compatibility mode in Settings › Add-ons › Taskbar. The first time it turns on, it downloads symbol files (about 70 MB) once from the Microsoft symbol server.
 
 ### Alt+Tab per monitor
 
@@ -178,7 +178,7 @@ When you use multiple monitors, pressing Alt+Tab opens the window switcher on th
 
 <img src="docs/media/en/addon-brightness.webp" alt="The monitor next to the clock opens its window, one slider moves both monitors, and the wheel over it turns them down">
 
-- A monitor icon next to the clock shows the brightness. One slider moves every monitor, and the wheel over the icon changes it too.
+- The monitor icon next to the clock shows the brightness. One slider adjusts all monitors together, and on the standalone taskbar you can also scroll over the icon.
 - Change the brightness with hotkeys, and dim the screen when you are away.
 
 ### Coffee
@@ -201,6 +201,7 @@ When you use multiple monitors, pressing Alt+Tab opens the window switcher on th
 - Bloom installs the downloaded file only if it matches the SHA-256 value listed in its GitHub release.
 - Newly downloaded add-ons start turned off, and turning one on first explains what the program does.
 - Bloom checks for updates to your add-ons when you turn them on and whenever Bloom starts.
+- On the Windows taskbar, the Memory Clean, Monitor Brightness, and Coffee icons appear in the notification area. If they are inside hidden icons, drag them next to the clock.
 - If an add-on ever causes an issue, hold Shift while starting Bloom to skip all add-ons for that session.
 
 ### Your own add-ons

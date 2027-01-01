@@ -82,7 +82,7 @@ internal static class GlassFrame
     public static void Paint(Window w, SmoothBorder frame)
     {
         IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
-        var fill = hwnd != IntPtr.Zero ? WindowGlass.Apply(w, Theme.P.Dark, Theme.Acrylic, (x, y, zoomed) => WindowGlass.Whole(hwnd, x, y, zoomed, Radii.Small)) : SheetFill.Solid;
+        var fill = hwnd != IntPtr.Zero ? WindowGlass.Apply(w, Theme.P.Dark, Theme.Acrylic, (x, y, zoomed) => WindowGlass.Whole(hwnd, x, y, zoomed, Radii.Small)) : SheetPaint.Alone;
         SheetPaint.Piece(frame, fill, Radii.Small);
     }
 }

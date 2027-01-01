@@ -128,7 +128,7 @@ internal static partial class Captures
         var note = state.Doc.Items.FirstOrDefault(i => i.DeletedAt is null && i.Kind == BoardItemKind.Markdown);
         if (note is null)
         {
-            PutText(state, Tr("촬영 준비", "Shoot prep"), "## " + Tr("할 일\n- [x] 콘셉트 보드 확정\n- [x] 모델 섭외\n- [ ] 소품 목록 정리\n\n비 오는 날의 **따뜻한 색**을 찾습니다. 우산, 장화, 젖은 길 위의 꽃잎이 중심입니다.", "To do\n- [x] Settle the concept board\n- [x] Book the model\n- [ ] List the props\n\nWe look for the **warm colours** of a rainy day, in umbrellas, boots and petals on a wet road."), 1400, 0, 320, 300);
+            PutText(state, Tr("촬영 준비", "Shoot prep"), "## " + Tr("할 일\n- [x] 콘셉트 보드 확정\n- [x] 모델 섭외\n- [ ] 소품 목록 정리\n\n비 오는 날의 **따뜻한 색**을 찾습니다. 우산, 장화, 젖은 길 위의 꽃잎이 중심입니다.", "To do\n- [x] Settle the concept board\n- [x] Book the model\n- [ ] List the props\n\nWe look for the **warm colors** of a rainy day, in umbrellas, boots and petals on a wet road."), 1400, 0, 320, 300);
             note = state.Doc.Items.First(i => i.DeletedAt is null && i.Kind == BoardItemKind.Markdown);
         }
         state.SetViewMode(BoardViewMode.Document);

@@ -19,11 +19,15 @@ namespace Bloom.Ui;
 /// GitHub, selectable like a chat answer (Markdown → ReadText); the list at the top picks another version, whose notes
 /// come when it is picked.
 /// 확인 (Enter / Esc) closes it; GitHub에서 보기 opens the release page. It doesn't take the focus when it comes up on its
-/// own. The notes' pictures (![alt](address)) come from their GitHub address while their alt text holds the place, and
-/// stay that text when they can't be had. A picture's link to bloom://settings/<page> opens that settings page.
+/// own. The notes' pictures (![alt](address)) come from their GitHub address one after another from the top down, while
+/// their alt text holds the place, and stay that text when they can't be had. A picture's link to
+/// bloom://settings/<page> opens that settings page.
 internal sealed class WhatsNewWindow : SheetWindow
 {
     private const string SettingsLink = "bloom://settings/";
+
+    /// Wide and high enough for a picture of a whole window with its words still to be read.
+    private const double Wide = 880, NotesHigh = 620;
 
     /// The heading, the line under it and the buttons, with the room round them: the notes scroll, not the window.
     private const double AroundNotes = 200;
@@ -36,7 +40,7 @@ internal sealed class WhatsNewWindow : SheetWindow
 
     /// `versions`: ReleaseNotes.Versions' list, null when it couldn't be had (the window says so).
     public WhatsNewWindow(string current, List<string>? versions, Action<string>? openSettings = null)
-        : base(null, "", Tr("이번 버전의 변경 사항", "What's new in this version"))
+        : base(null, "", Tr("이번 버전의 변경 사항", "What's new in this version"), Wide)
     {
         this.current = current;
         listed = versions is not null;
@@ -58,7 +62,7 @@ internal sealed class WhatsNewWindow : SheetWindow
         }
         scroll = new ScrollViewer
         {
-            MaxHeight = Math.Min(420, Math.Max(120, Most - AroundNotes)),
+            MaxHeight = Math.Min(NotesHigh, Math.Max(120, Most - AroundNotes)),
             Margin = new Thickness(0, 16, 0, 0),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -79,8 +83,10 @@ internal sealed class WhatsNewWindow : SheetWindow
         Closed += (_, _) => shown?.Cancel();
     }
 
-    /// QA: another version's notes, as the list at the top picks them.
+    /// QA: a version's notes with their pictures, as the list at the top picks them, and what they scroll in.
     public Task ShowForQa(string version) => Show(version);
+
+    public ScrollViewer NotesForQa => scroll;
 
     /// `version`'s notes in place of the shown ones, fetched now (or this run's copy).
     private async Task Show(string version)
@@ -101,8 +107,14 @@ internal sealed class WhatsNewWindow : SheetWindow
             if (cut.IsCancellationRequested) return; // another version was picked meanwhile, or the window closed
         }
         notes ??= Tr("변경 기록을 불러오지 못했습니다. 인터넷 연결을 확인하거나 GitHub에서 보세요.", "Could not load release notes. Check your internet connection or view them on GitHub.");
-        scroll.Content = Markdown.Render(notes, Open, picture: span => Picture(span, cut));
+        var pictures = new List<(Border Place, Uri Url, MdSpan Span)>();
+        scroll.Content = Markdown.Render(notes, Open, picture: span => Picture(span, pictures));
         scroll.ScrollToTop();
+        foreach (var (place, url, span) in pictures)
+        {
+            await Load(place, url, span, cut);
+            if (cut.IsCancellationRequested) return;
+        }
     }
 
     private void Open(string link)
@@ -112,15 +124,16 @@ internal sealed class WhatsNewWindow : SheetWindow
         else openSettings?.Invoke(link[SettingsLink.Length..]);
     }
 
-    /// The picture `span` names: its alt text in its place until it has come from its https address (it stays that
-    /// text when it can't be had or read). Null for a picture with no such address (the notes show its alt text).
-    private FrameworkElement? Picture(MdSpan span, CancellationToken cut)
+    /// The place of the picture `span` names, with its alt text until it has come (it stays that text when it can't be had
+    /// or read). Null for a picture with no https address, nor one beside the notes (the notes show its alt text).
+    private static FrameworkElement? Picture(MdSpan span, List<(Border Place, Uri Url, MdSpan Span)> pictures)
     {
-        if (!Uri.TryCreate(span.Source, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps) return null;
+        if (!Uri.TryCreate(span.Source, UriKind.Absolute, out var url)
+            || url.Scheme != Uri.UriSchemeHttps && !url.AbsoluteUri.StartsWith(ReleaseNotes.Base, StringComparison.Ordinal)) return null;
         var alt = Theme.T(span.Text, TextSize.Aside, Theme.P.TextFaint, Theme.Regular, false);
         alt.TextWrapping = TextWrapping.Wrap;
         var place = new Border { Child = alt };
-        _ = Load(place, url, span, cut);
+        pictures.Add((place, url, span));
         return place;
     }
 
@@ -144,7 +157,7 @@ internal sealed class WhatsNewWindow : SheetWindow
         {
             picture = new AnimatedPicture(bytes) { ToolTip = span.Text.Length > 0 ? span.Text : null };
         }
-        catch (Exception e) when (e is NotSupportedException or FileFormatException or System.Runtime.InteropServices.COMException)
+        catch (Exception e) when (e is NotSupportedException or IOException or FileFormatException or System.Runtime.InteropServices.COMException)
         {
             Log.Error("whatsnew picture", e);
             return;
@@ -158,6 +171,12 @@ internal sealed class WhatsNewWindow : SheetWindow
                 e.Handled = true;
             };
         }
+        // what is read under it stays where it is
+        double tall = scroll.ExtentHeight;
+        bool passed = place.TranslatePoint(new Point(0, place.ActualHeight), scroll).Y <= 0;
         place.Child = picture;
+        if (!passed) return;
+        scroll.UpdateLayout();
+        scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scroll.ExtentHeight - tall);
     }
 }

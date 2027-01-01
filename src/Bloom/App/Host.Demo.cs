@@ -15,7 +15,19 @@ internal sealed partial class Host
     private static readonly (double Hour, double Week, double Fable)[] DemoClaude = { (32, 47, 18), (64, 71, 40), (8, 22, 5) };
 
     /// The apps the recording mode and the README pictures search: the browsers and the tools Windows comes with.
-    public static bool WindowsOwn(Search.AppEntry a) => a.Name is "Google Chrome" or "Microsoft Edge" or "Microsoft Store" or "메모장" or "Notepad" or "계산기" or "Calculator" or "그림판" or "Paint" or "캡처 도구" or "Snipping Tool" or "파일 탐색기" or "File Explorer";
+    private static readonly (string Ko, string En)[] OwnApps =
+    [
+        ("Google Chrome", "Google Chrome"), ("Microsoft Edge", "Microsoft Edge"), ("Microsoft Store", "Microsoft Store"), ("메모장", "Notepad"),
+        ("계산기", "Calculator"), ("그림판", "Paint"), ("캡처 도구", "Snipping Tool"), ("파일 탐색기", "File Explorer"),
+    ];
+
+    /// Whether `a` is one of them. In an English picture it has its English name, whatever language this PC's Windows is in.
+    public static bool WindowsOwn(Search.AppEntry a)
+    {
+        int at = Array.FindIndex(OwnApps, n => a.Name == n.Ko || a.Name == n.En);
+        if (at >= 0 && Lang.En) a.Name = OwnApps[at].En;
+        return at >= 0;
+    }
 
     /// `--demo` (Core.Demo): the recording mode, set up once the services exist. The settings that would show this PC
     /// go off, a first start's favourites and a few sample clipboard entries come in (only while the data folder has

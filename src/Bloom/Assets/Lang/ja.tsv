@@ -1318,10 +1318,10 @@ Comparing the colours of the three options	3案の色を見比べています
 Made three options	案を3枚作りました
 Shoot checklist	撮影チェックリスト
 - [x] Settle the concept board\n- [x] Book the model\n- [x] Book the place\n- [ ] List the props\n- [ ] Share the shot order	- [x] コンセプトボード決定\n- [x] モデル手配\n- [x] 場所の予約\n- [ ] 小道具リスト作成\n- [ ] 撮影スケジュール共有
-To do\nWe look for the **warm colours** of a rainy day, in umbrellas, boots and petals on a wet road.\n- [x] Borrow umbrellas\n- [ ] Choose boots	やること\n雨の日の**温かな色**を探します。傘や長靴、濡れた道の花びらが中心です。\n- [x] 傘を借りる\n- [ ] 長靴を選ぶ
+To do\nWe look for the **warm colors** of a rainy day, in umbrellas, boots and petals on a wet road.\n- [x] Borrow umbrellas\n- [ ] Choose boots	やること\n雨の日の**温かな色**を探します。傘や長靴、濡れた道の花びらが中心です。\n- [x] 傘を借りる\n- [ ] 長靴を選ぶ
 Me	自分
 Shoot prep	撮影準備
-To do\n- [x] Settle the concept board\n- [x] Book the model\n- [ ] List the props\n\nWe look for the **warm colours** of a rainy day, in umbrellas, boots and petals on a wet road.	やること\n- [x] コンセプトボード決定\n- [x] モデル手配\n- [ ] 小道具リスト作成\n\n雨の日の**温かな色**を探します。傘や長靴、濡れた道の花びらが中心です。
+To do\n- [x] Settle the concept board\n- [x] Book the model\n- [ ] List the props\n\nWe look for the **warm colors** of a rainy day, in umbrellas, boots and petals on a wet road.	やること\n- [x] コンセプトボード決定\n- [x] モデル手配\n- [ ] 小道具リスト作成\n\n雨の日の**温かな色**を探します。傘や長靴、濡れた道の花びらが中心です。
 List what to get ready before the shoot	撮影前に準備することをまとめて
 Here are five things. Check them off as you go.	5つにまとめました。チェックしながら使ってください。
 The boots in option B catch the eye first	B案の長靴の色が一番に目を引きます
@@ -1428,7 +1428,7 @@ Put a checklist on the right too	チェックリストも右側に置いて
 Flip horizontal	左右反転
 Original	元
 Mention a card	カードをメンション
-Colours	カラー
+Colors	色
 Portfolio	ポートフォリオ整理
 Logo options	ロゴ候補
 To bring	持ち物
@@ -1462,6 +1462,21 @@ Server log notes	サーバーログの整理
 \n\n- **03:12** timeouts start\n- **03:40** retries pile up\n- **04:05** back to normal	\n\n- **03:12** タイムアウト発生\n- **03:40** リトライが集中\n- **04:05** 通常水準に戻る
 Find when the errors piled up in log {0}	{0} 番目のログでエラーが集中した時間帯を探して
 Most errors fall between 3 and 4 am, when the backup runs.	午前 3 時から 4 時の間にエラーが最も多く、定期バックアップの時間と重なっています。
+Outline	目次
+Edit Home	ホームを編集
+Add blocks	ブロック追加
+Ready-made homes	すぐ使えるホーム
+Show or hide pens, colors, and sizes	ペン、色、太さの表示を切り替えます
+Arrow (A), Shift for 45° steps	矢印 (A)、Shift で 45° 単位
+Number (N), each click adds the next	番号 (N)、クリックごとに次の番号を追加
+Mosaic (M), drag over what to hide	モザイク (M)、隠したい場所をドラッグ
+Glass	ガラス
+Liquid Glass	リキッドグラス
+Queue	再生キュー
+Other Apps	他のアプリ
+Back	戻る
+Connect	線でつなぐ
+Cumulative	累計
 saved captures	保存したキャプチャ
 Save captures right away	キャプチャをすぐ保存
 Taskbar position	タスクバーの位置
@@ -1645,7 +1660,6 @@ meeting	会議
 3pm meeting	3時 会議
 2020-05-05 3pm picnic	2020年5月5日 3時 ピクニック
 File Explorer	エクスプローラー
-Glass	ガラス
 Display	ディスプレイ
 days until christmas	days until christmas
 Where can we go this weekend if it rains	今週末に雨が降ったらどこへ行けばいいですか
@@ -2133,7 +2147,6 @@ Direct Playback	直接再生
 Full screen	画面全体
 Drag a corner to resize, drag outside to pick again	角をドラッグしてサイズ変更、外をドラッグして選び直し
 Esc to cancel	Esc でキャンセル
-Show or hide pens, colors, and sizes	ペン、色、太さの表示を切り替えます
 Save Now	すぐ保存
 Save As	別名保存
 Save As…	名前を付けて保存…
@@ -2146,9 +2159,6 @@ Pen (P)	ペン (P)
 Highlighter (H)	蛍光ペン (H)
 Line (L), Shift for 45° steps	直線 (L)、Shift で 45° 刻み
 Rectangle (R), Shift for a square	四角形 (R)、Shift で正方形
-Arrow (A), Shift for 45° steps	矢印 (A)、Shift で 45° 単位
-Mosaic (M), drag over what to hide	モザイク (M)、隠したい場所をドラッグ
-Number (N), each click adds the next	番号 (N)、クリックごとに次の番号を追加
 Eraser (E), erases entire strokes	消しゴム (E)、引いた線を丸ごと消去します
 Thin	細線
 Medium line	標準
@@ -2366,7 +2376,6 @@ Typing	入力
 Network & internet	ネットワークとインターネット
 Proxy	プロキシ
 Mobile hotspot	モバイル ホットスポット
-Colors	色
 Themes	テーマ
 Lock screen	ロック画面
 Taskbar	タスクバー
@@ -2755,7 +2764,6 @@ Could not clear the conversation. Please try again.	会話を消去できませ�
 Could not load the earlier conversation.	以前の会話を読み込めませんでした。
 Show earlier messages	以前のメッセージを表示
 Could not add the image. Choose a PNG, JPEG, GIF or WebP file.	画像を追加できませんでした。PNG、JPEG、GIF、または WebP ファイルを選んでください。
-Connect	線でつなぐ
 Disconnect	線を外す
 Combine into a compare card	比較カードにまとめる
 Save as image	画像として保存
@@ -2895,7 +2903,6 @@ Participants appear here once someone opens the link.	リンクを開いた参�
 Stop sharing	共有を停止
 Enter a PIN of 4 to 6 digits.	PIN は 4〜6 桁の数字で入力してください。
 Could not verify the Cloudflare signature on cloudflared, so it was not run. Download it again to share.	cloudflared ファイルの Cloudflare 署名を確認できなかったため、実行しませんでした。共有するには再ダウンロードしてください。
-Outline	目次
 Fold	折りたたむ
 Deleted {0}	{0} を削除
 Approved	承認
@@ -3220,11 +3227,9 @@ This model does not support thinking levels.	このモデルは思考レベル�
 Find a model	モデルを検索
 Remaining	残り
 Applies from the next turn	次の応答から適用されます
-Edit Home	ホームを編集
 Finish editing (Esc, Ctrl+E)	編集を完了 (Esc、Ctrl+E)
 This block	このブロック
 Whole Home	ホーム全体
-Add blocks	ブロック追加
 Answer	回答
 Nothing playing	再生中の曲なし
 Click to open mini player	クリックでミニプレーヤーを開きます
@@ -3235,7 +3240,6 @@ Open Mini Player	ミニプレーヤーを開く
 No reminders	リマインダーなし
 Enter adds 5 minutes. Cancel is under Ctrl+K	Enterで5分延長します。キャンセルはCtrl+Kにあります
 Estimated cost	換算額
-Cumulative	累計
 Daily	日別
 Token activity	トークン使用状況
 Estimate only, not a bill	参考用の換算額で、実際の請求ではありません。
@@ -3552,7 +3556,6 @@ Session ended and new chat started. Chat history is kept	セッションを終�
 Unloads chat memory and opens a new chat. Chat history is kept.	チャットのメモリを解放し、新しいチャットを開きます。チャット履歴は保持されます。
 Quick AI replying	クイック AI 回答中
 Quick AI reply ready	クイック AI 回答完了
-Back	戻る
 Next field	次の項目
 Reorder or hide Home blocks (Ctrl+E)	ホーム画面のブロック並び替えと非表示 (Ctrl+E)
 Choose another type	別の種類を選ぶ
@@ -3582,7 +3585,6 @@ Nothing is selected when blocks differ. To change just one, click that block	ブ
 Tidy up	整頓
 Close the gaps	すき間を詰める
 There are no gaps to close	すき間はありません
-Ready-made homes	すぐ使えるホーム
 Lab	ラボ
 Point to preview above, click to apply	カーソルを合わせると上にプレビューが出て、クリックで変わります
 Click to add, or drag it where you want	クリックで追加でき、ドラッグで好きな場所に置けます
@@ -3723,7 +3725,6 @@ Collapse (Esc)	折りたたむ (Esc)
 Name to save queue as playlist	再生キューを保存する名前
 No other apps playing	再生中の他のアプリはありません
 Play audio in Spotify or a browser to see it here	Spotify やブラウザーで再生すると、ここに表示されます
-Queue	再生キュー
 Playing in {0}	{0} で再生中
 View queue in {0}	再生キューは {0} で確認してください
 Find a file to play	再生するファイルを探してください
@@ -3740,7 +3741,6 @@ Playback position	再生位置
 Play or pause (Space)	再生と一時停止 (Space)
 Previous Track (restarts track if past 3s)	前の曲 (3 秒以上再生した場合は先頭へ)
 Playlists	プレイリスト
-Other Apps	他のアプリ
 Clear Queue (keeps current track)	キューを空にする (現在の曲は残す)
 Sound settings	サウンド設定
 Volume {0}	音量 {0}
@@ -4517,7 +4517,6 @@ Click a position to move the card there. Preview updates as you adjust margins a
 Pick from Running Apps	実行中から選ぶ
 Install {0} and Sign In	{0} のインストールとログイン
 Change how Bloom looks. Liquid Glass puts charts and text on one surface and brings controls forward.	Bloom の見た目を変えます。リキッドグラスはグラフと文字をひとつの面にまとめ、操作ボタンを手前に浮かべます。
-Liquid Glass	リキッドグラス
 Taskbar Appearance	タスクバーの外観
 Taskbar Size and Spacing	タスクバーのサイズと間隔
 Hidden Island	非表示アイランド
@@ -4868,8 +4867,8 @@ Other shortcuts like Win+E still work as usual. You can change these later in Se
 Changes apply right away. You can change them later in Settings under Theme.	選ぶとすぐに反映されます。後から設定のテーマで変更できます。
 System follows Windows	システムは Windows の設定に合わせます
 Search sites by keyword	キーワードでサイト検索
-10-minute timer	10分タイマー
 Reuse copied items	コピー履歴を使う
+10-minute timer	10分タイマー
 Reminders on calendar	通知をカレンダーで
 Select screen & ask	画面を選んで質問
 Disk cleanup	ディスク整理

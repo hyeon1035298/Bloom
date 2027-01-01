@@ -1318,10 +1318,10 @@ Comparing the colours of the three options	正在对比三个方案的配色
 Made three options	做了三个方案
 Shoot checklist	拍摄准备清单
 - [x] Settle the concept board\n- [x] Book the model\n- [x] Book the place\n- [ ] List the props\n- [ ] Share the shot order	- [x] 确定概念画板\n- [x] 预约模特\n- [x] 预订场地\n- [ ] 整理道具清单\n- [ ] 共享拍摄顺序表
-To do\nWe look for the **warm colours** of a rainy day, in umbrellas, boots and petals on a wet road.\n- [x] Borrow umbrellas\n- [ ] Choose boots	待办\n寻找雨天里的**暖色调**，重点在雨伞、雨靴和湿润路面上的花瓣。\n- [x] 借雨伞\n- [ ] 选雨靴
+To do\nWe look for the **warm colors** of a rainy day, in umbrellas, boots and petals on a wet road.\n- [x] Borrow umbrellas\n- [ ] Choose boots	待办\n寻找雨天里的**暖色调**，重点在雨伞、雨靴和湿润路面上的花瓣。\n- [x] 借雨伞\n- [ ] 选雨靴
 Me	我
 Shoot prep	拍摄准备
-To do\n- [x] Settle the concept board\n- [x] Book the model\n- [ ] List the props\n\nWe look for the **warm colours** of a rainy day, in umbrellas, boots and petals on a wet road.	待办\n- [x] 确定概念画板\n- [x] 预约模特\n- [ ] 整理道具清单\n\n寻找雨天里的**暖色调**，重点在雨伞、雨靴和湿润路面上的花瓣。
+To do\n- [x] Settle the concept board\n- [x] Book the model\n- [ ] List the props\n\nWe look for the **warm colors** of a rainy day, in umbrellas, boots and petals on a wet road.	待办\n- [x] 确定概念画板\n- [x] 预约模特\n- [ ] 整理道具清单\n\n寻找雨天里的**暖色调**，重点在雨伞、雨靴和湿润路面上的花瓣。
 List what to get ready before the shoot	帮我整理一下拍摄前要准备的事
 Here are five things. Check them off as you go.	整理了五项，边做边勾选就行。
 The boots in option B catch the eye first	方案 B 里的雨靴颜色最先吸引视线
@@ -1428,7 +1428,7 @@ Put a checklist on the right too	在右侧也放一份清单
 Flip horizontal	水平翻转
 Original	原图
 Mention a card	提及卡片
-Colours	配色
+Colors	颜色
 Portfolio	作品集整理
 Logo options	标志备选
 To bring	携带物品
@@ -1462,6 +1462,21 @@ Server log notes	服务器日志整理
 \n\n- **03:12** timeouts start\n- **03:40** retries pile up\n- **04:05** back to normal	\n\n- **03:12** 开始超时\n- **03:40** 重试堆积\n- **04:05** 恢复正常
 Find when the errors piled up in log {0}	找出第 {0} 份日志中错误集中的时段
 Most errors fall between 3 and 4 am, when the backup runs.	凌晨 3 点到 4 点错误最多，正好与定时备份的时间重合。
+Outline	大纲
+Edit Home	编辑主页
+Add blocks	添加区块
+Ready-made homes	现成主页
+Show or hide pens, colors, and sizes	展开或收起画笔、颜色和粗细
+Arrow (A), Shift for 45° steps	箭头 (A)，按住 Shift 以 45° 步进
+Number (N), each click adds the next	编号 (N)，每点击一次依次递增
+Mosaic (M), drag over what to hide	马赛克 (M)，拖动遮盖区域
+Glass	玻璃
+Liquid Glass	液态玻璃
+Queue	播放队列
+Other Apps	其他应用
+Back	上一步
+Connect	连线
+Cumulative	累计
 saved captures	已保存的截图
 Save captures right away	直接保存截图
 Taskbar position	任务栏位置
@@ -1645,7 +1660,6 @@ meeting	会议
 3pm meeting	3 点开会
 2020-05-05 3pm picnic	2020年5月5日 3 点野餐
 File Explorer	文件资源管理器
-Glass	玻璃
 Display	显示
 days until christmas	days until christmas
 Where can we go this weekend if it rains	这周末如果下雨去哪里合适
@@ -2133,7 +2147,6 @@ Direct Playback	直接播放
 Full screen	全屏
 Drag a corner to resize, drag outside to pick again	拖动边角调整大小，拖动外部重新选择
 Esc to cancel	按 Esc 取消
-Show or hide pens, colors, and sizes	展开或收起画笔、颜色和粗细
 Save Now	直接保存
 Save As	另存为
 Save As…	另存为…
@@ -2146,9 +2159,6 @@ Pen (P)	画笔 (P)
 Highlighter (H)	荧光笔 (H)
 Line (L), Shift for 45° steps	直线 (L)，按 Shift 以 45° 为单位
 Rectangle (R), Shift for a square	矩形 (R)，按 Shift 画正方形
-Arrow (A), Shift for 45° steps	箭头 (A)，按住 Shift 以 45° 步进
-Mosaic (M), drag over what to hide	马赛克 (M)，拖动遮盖区域
-Number (N), each click adds the next	编号 (N)，每点击一次依次递增
 Eraser (E), erases entire strokes	橡皮擦 (E)，整条擦除所画线条
 Thin	细线
 Medium line	中线
@@ -2366,7 +2376,6 @@ Typing	输入
 Network & internet	网络和 Internet
 Proxy	代理
 Mobile hotspot	移动热点
-Colors	颜色
 Themes	主题
 Lock screen	锁屏界面
 Taskbar	任务栏
@@ -2755,7 +2764,6 @@ Could not clear the conversation. Please try again.	无法清空对话，请重�
 Could not load the earlier conversation.	无法加载更早的对话。
 Show earlier messages	查看更早的消息
 Could not add the image. Choose a PNG, JPEG, GIF or WebP file.	无法添加图片。请选择 PNG、JPEG、GIF 或 WebP 文件。
-Connect	连线
 Disconnect	断开连线
 Combine into a compare card	合并为对比卡片
 Save as image	保存为图像
@@ -2895,7 +2903,6 @@ Participants appear here once someone opens the link.	有人打开链接后，�
 Stop sharing	停止共享
 Enter a PIN of 4 to 6 digits.	请输入 4 至 6 位数字 PIN。
 Could not verify the Cloudflare signature on cloudflared, so it was not run. Download it again to share.	无法验证 cloudflared 文件的 Cloudflare 签名，因此未运行。重新下载后即可共享。
-Outline	大纲
 Fold	折叠
 Deleted {0}	已删除 {0}
 Approved	通过
@@ -3220,11 +3227,9 @@ This model does not support thinking levels.	此模型不支持调节思考深�
 Find a model	查找模型
 Remaining	剩余
 Applies from the next turn	下次回复起生效
-Edit Home	编辑主页
 Finish editing (Esc, Ctrl+E)	完成编辑 (Esc、Ctrl+E)
 This block	当前区块
 Whole Home	整个主页
-Add blocks	添加区块
 Answer	回答
 Nothing playing	暂无播放曲目
 Click to open mini player	点击打开迷你播放器
@@ -3235,7 +3240,6 @@ Open Mini Player	打开迷你播放器
 No reminders	无提醒
 Enter adds 5 minutes. Cancel is under Ctrl+K	按 Enter 增加 5 分钟，按 Ctrl+K 可取消
 Estimated cost	折算费用
-Cumulative	累计
 Daily	每日
 Token activity	Token 活动
 Estimate only, not a bill	仅供参考，并非实际账单
@@ -3552,7 +3556,6 @@ Session ended and new chat started. Chat history is kept	会话已结束并开�
 Unloads chat memory and opens a new chat. Chat history is kept.	释放对话内存并打开新对话。聊天记录会保留。
 Quick AI replying	快速 AI 正在回答
 Quick AI reply ready	快速 AI 回答完成
-Back	上一步
 Next field	下一项
 Reorder or hide Home blocks (Ctrl+E)	调整主页区块顺序与隐藏 (Ctrl+E)
 Choose another type	选择其他类型
@@ -3582,7 +3585,6 @@ Nothing is selected when blocks differ. To change just one, click that block	各
 Tidy up	整理
 Close the gaps	消除空隙
 There are no gaps to close	当前没有空隙
-Ready-made homes	现成主页
 Lab	实验室
 Point to preview above, click to apply	悬停可在上方预览，点击即可应用
 Click to add, or drag it where you want	点击添加，或拖到想要的位置
@@ -3723,7 +3725,6 @@ Collapse (Esc)	收起 (Esc)
 Name to save queue as playlist	保存播放队列的名称
 No other apps playing	暂无其他正在播放的应用
 Play audio in Spotify or a browser to see it here	在 Spotify 或浏览器中播放音频即可显示
-Queue	播放队列
 Playing in {0}	正在 {0} 中播放
 View queue in {0}	在 {0} 中查看播放队列
 Find a file to play	查找要播放的文件
@@ -3740,7 +3741,6 @@ Playback position	播放位置
 Play or pause (Space)	播放或暂停 (Space)
 Previous Track (restarts track if past 3s)	上一曲 (播放超过 3 秒则从头播放)
 Playlists	播放列表
-Other Apps	其他应用
 Clear Queue (keeps current track)	清空队列 (保留当前曲目)
 Sound settings	声音设置
 Volume {0}	音量 {0}
@@ -4517,7 +4517,6 @@ Click a position to move the card there. Preview updates as you adjust margins a
 Pick from Running Apps	从运行中的程序选择
 Install {0} and Sign In	安装 {0} 并登录
 Change how Bloom looks. Liquid Glass puts charts and text on one surface and brings controls forward.	更改 Bloom 的外观。液态玻璃将图表和文字放在同一层，让操作按钮浮在前方。
-Liquid Glass	液态玻璃
 Taskbar Appearance	任务栏外观
 Taskbar Size and Spacing	任务栏大小与间距
 Hidden Island	隐藏灵动岛
@@ -4868,8 +4867,8 @@ Other shortcuts like Win+E still work as usual. You can change these later in Se
 Changes apply right away. You can change them later in Settings under Theme.	选择后会立即生效，之后可在设置的主题中更改。
 System follows Windows	系统会跟随 Windows 设置
 Search sites by keyword	用关键词搜索网站
-10-minute timer	10 分钟计时器
 Reuse copied items	重用复制内容
+10-minute timer	10 分钟计时器
 Reminders on calendar	日历查看提醒
 Select screen & ask	框选屏幕提问
 Disk cleanup	清理磁盘空间

@@ -407,6 +407,46 @@ body { font-family: "Wanted Sans Variable", "Wanted Sans", "Pretendard", "Malgun
 .pn__slot { flex: none; display: grid; place-items: center; overflow: visible; width: calc(38 * var(--room, 0) * var(--u)); height: calc(38 * var(--u)); }
 .pn__slot .pn__app { width: calc(25 * var(--u)); height: calc(25 * var(--u)); opacity: var(--in, 0); transform: translateY(calc((1 - var(--in, 0)) * -8 * var(--u))); }
 .pn__slot .pn__app svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
+/* ---------- standalone: the add-on's own taskbar: an app goes from a folder onto the bar, running apps to the screen ---------- */
+/* Pieces (assets/standalone), at 150 %, all drawn by PillTaskbar itself with made-up apps:
+   bar.webp    the bar, one drawing under the other: own/src's Pill drawn once every 40 ms with a made-up monitor of
+               1184 x 700 and a clock set by hand, each different drawing kept once (SA.bar says when and where).
+               Only the 0.28 s in which the apps move apart are in between two of its layouts; the bar itself changes at once.
+   card.webp, cells.webp   the open folder from tools/panel-host.cpp over wall.webp, and its second cell under the pointer,
+               pressed and empty. It opens as the real flyout was measured: seen after 83 ms, 8 units up in 250 ms.
+   plate.png   the corners and sides of own/src/place_plate.cpp's plate.
+   Made here: the wallpaper, the windows and their way to a place, the pointer, and the blur behind the glass. The card
+   and the plate go in 0.1 s, in the app at once. The folder is at 100 % (folders.popupScale).
+   Pack the frames with pack.py --quality 88: below that the plate's blur leaves traces on the dark windows. */
+.sa { background: #1b1d27; }
+.sa, .sa * { corner-shape: round; }
+.sa__world { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
+.sa__world > *, .sa__world img { position: absolute; }
+.sa__world img { display: block; max-width: none; }
+.sa__win { overflow: hidden; border-radius: 12px; background: #1d1e24; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.11), 0 18px 44px rgba(0, 0, 0, 0.42); color: #d9dae0; }
+.sa__top { position: absolute; left: 0; right: 0; top: 0; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; background: #25262d; font-size: 16px; font-weight: 500; white-space: nowrap; }
+.sa__top img { position: static; width: 26px; height: 26px; }
+.sa__top svg { width: 126px; height: 46px; margin-left: auto; flex: none; fill: none; stroke: #a9abb5; stroke-width: 1.4; }
+.sa__doc { left: 42px; top: 78px; width: 500px; white-space: nowrap; font-size: 17px; line-height: 33px; color: #c3c5ce; }
+.sa__doc b { display: block; margin-bottom: 14px; font-size: 27px; line-height: 38px; font-weight: 650; color: #f1f1f3; }
+.sa__doc i { display: inline-block; width: 15px; height: 15px; margin-right: 12px; vertical-align: -2px; border: 1.5px solid #7b7e8b; border-radius: 4px; }
+.sa__doc i.is-done { border-color: #8ac4ff; background: #8ac4ff; }
+.sa__code { font-variation-settings: "wght" 350; left: 24px; top: 66px; margin: 0; white-space: pre; font: 16px/27px "Cascadia Mono", Consolas, "Malgun Gothic", monospace; color: #c9ccd6; }
+.sa__code s { text-decoration: none; color: #646877; margin-right: 22px; }
+.sa__code u { text-decoration: none; color: #b79df0; }
+.sa__code b { font-weight: 400; color: #8ac4ff; }
+.sa__code i { font-style: normal; color: #9fcf9b; }
+.sa__code em { font-style: normal; color: #7c8090; }
+.sa__plate { border: 40px solid transparent; border-image: url(assets/standalone/plate.png) 40 fill / 40px stretch; }
+.sa__blur { border-radius: 18px; backdrop-filter: blur(30px); }
+.sa__glass { top: 619px; height: 78px; border-radius: 29.46px; backdrop-filter: blur(30px) saturate(1.25); }
+.sa__bar { top: 619px; height: 78px; overflow: hidden; }
+.sa__cards { left: 0; top: 0; width: 1184px; height: 619px; overflow: hidden; }
+.sa__card { left: 187px; top: 427px; width: 513px; height: 252px; }
+.sa__cell { overflow: hidden; width: 88px; height: 88px; }
+.sa__ring { left: 0; top: 0; border: 2px solid #8ac4ff; border-radius: 50%; }
+.sa__ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #8ac4ff; opacity: 0.244; }
+.sa__cur { left: 0; top: 0; width: 40px; height: 40px; overflow: visible; }
 </style>
 </head>
 <body>
@@ -1383,6 +1423,159 @@ scenes.pin = {
       const cy = at([[0, 176], [0.3, 176], [take - 0.2, P.icon.cy], [take, P.icon.cy], [over, P.slot.cy], [drop + 0.3, P.slot.cy], [4.4, 170], [6.2, 170], [7.0, 176]], t);
       set(ghost, { on: at(held, t), gx: cx, gy: cy });
       point(cur, cx, cy, at(press, t));
+    };
+  },
+};
+
+// 1184 × 700 px. PillTaskbar's own bar on a made-up desktop: an app goes out of a folder and onto the bar, a running app
+// to the left half of the screen, another over all of it. The pieces are told of beside .sa above.
+const SAW = (words => words[new URLSearchParams(location.search).get('lang')] ?? words.ko)({
+  ko: { doc: '여름 여행 계획', docApp: '문서', todo: ['기차표 예매', '숙소 확인', '첫째 날: 바다와 시장', '둘째 날: 산책로와 전망대', '돌아오는 길에 들를 곳 고르기', '가져갈 것: 우산, 충전기, 필름'],
+    code: '코드', say: '오늘 날씨를 한 줄로', rain: '우산을 챙기세요', sun: '맑아요' },
+  en: { doc: 'Summer trip plan', docApp: 'Notes', todo: ['Book the train', 'Confirm the rooms', 'Day one: the beach and the market', 'Day two: the trail and the lookout', 'Pick a stop for the way home', 'Bring: umbrella, charger, film'],
+    code: 'Code', say: 'Today’s weather in one line', rain: 'Take an umbrella', sun: 'Clear skies' },
+  ja: { doc: '夏の旅行計画', docApp: 'メモ', todo: ['列車を予約', '宿を確認', '1日目: 海と市場', '2日目: 遊歩道と展望台', '帰り道に寄る場所を決める', '持ち物: 傘、充電器、フィルム'],
+    code: 'コード', say: '今日の天気を一行で', rain: '傘をお持ちください', sun: '晴れです' },
+  zh: { doc: '夏日旅行计划', docApp: '笔记', todo: ['预订火车票', '确认住宿', '第一天: 海边和市场', '第二天: 步道和观景台', '挑个回程顺路去的地方', '要带: 雨伞、充电器、胶卷'],
+    code: '代码', say: '用一句话说今天天气', rain: '记得带伞', sun: '晴朗' },
+});
+const SA = {
+  // [frame, drawing, left edge], a frame is 40 ms
+  bar: [[0,0,115],[26,1,115],[27,2,115],[28,3,115],[36,4,115],[37,5,115],[39,6,115],[40,7,115],[41,3,115],[52,8,115],[53,9,115],[54,0,115],[94,10,115],[95,11,113],[96,12,108],[97,13,100],[98,14,91],[99,15,85],[100,16,82],[101,17,81],[102,18,81],[112,19,81],[113,20,81],[114,21,81],[116,22,81],[117,23,81],[118,24,81],[124,25,81],[125,26,81],[126,27,81],[134,28,81],[135,29,81],[136,30,81],[137,31,81],[162,32,81],[163,33,81],[164,34,81],[165,35,81],[166,36,81],[191,37,81],[192,38,81],[193,39,81],[199,40,81],[200,41,81],[201,42,81],[211,43,81],[212,44,81],[213,45,81],[214,46,81],[238,47,81],[239,48,81],[240,49,81],[241,50,81],[242,51,81]],
+  // where a press holds and where it lets go
+  open: 1.52, take: 2.55, drop: 3.75, hold: [5.05, 8.05], put: [6.45, 9.5],
+  x: [[0, 640], [0.5, 640], [1.2, 443], [1.85, 443], [2.35, 400], [2.7, 400], [3.45, 340], [4.25, 340], [4.75, 202], [5.05, 202], [5.85, 196], [7.15, 196], [7.7, 271], [8.05, 271], [9.0, 592], [10.2, 592], [10.9, 640]],
+  y: [[0, 452], [0.5, 452], [1.2, 658], [1.85, 658], [2.35, 554], [2.7, 554], [3.45, 656], [4.25, 656], [4.75, 658], [5.05, 658], [5.85, 322], [7.15, 322], [7.7, 658], [8.05, 658], [9.0, 330], [10.2, 330], [10.9, 452]],
+  press: [1.4, 2.55, 4.9, 7.9],
+};
+scenes.standalone = {
+  dur: 12.2,
+  build(s) {
+    const W = 1184, H = 700, WORK = 616, FPS = 25, A = 'assets/standalone/';
+    s.classList.add('sa');
+    s.style.width = W + 'px';
+    s.style.height = H + 'px';
+    const keys = '<svg viewBox="0 0 126 46"><path d="M15 23.5h11M57.5 18h11v11h-11zM99.5 18l11 11M110.5 18l-11 11"/></svg>';
+    const code = [
+      `<em>// ${SAW.say}</em>`,
+      `<u>import</u> { sky } <u>from</u> <i>'./sky.js'</i>;`,
+      ``,
+      `<u>export async function</u> <b>today</b>(city) {`,
+      `  <u>const</u> now = <u>await</u> sky.<b>read</b>(city);`,
+      `  <u>if</u> (now.rain > 0.5)`,
+      `    <u>return</u> <i>'${SAW.rain}'</i>;`,
+      `  <u>return</u> <i>\`\${now.high}° ${SAW.sun}\`</i>;`,
+      `}`,
+      ``,
+      `<b>today</b>(<i>'Busan'</i>).<b>then</b>(show);`,
+    ].map((l, i) => `<s>${String(i + 1).padStart(2)}</s>${l}`).join('\n');
+    const world = `
+      <img src="${A}wall.webp" width="${W}" height="${H}" alt="">
+      <div class="sa__win" data-w="0"><div class="sa__top"><img src="assets/document.svg" alt="">${SAW.docApp}${keys}</div>
+        <div class="sa__doc" style="position:absolute"><b>${SAW.doc}</b>${SAW.todo.map((x, i) => `<div><i class="${i < 2 ? 'is-done' : ''}"></i>${x}</div>`).join('')}</div></div>
+      <div class="sa__win" data-w="1"><div class="sa__top"><img src="assets/code.svg" alt="">${SAW.code}${keys}</div>
+        <pre class="sa__code" style="position:absolute">${code}</pre></div>
+      <div class="sa__blur"></div><div class="sa__plate"></div>
+      <div class="sa__glass"></div>
+      <div class="sa__bar"><img src="${A}bar.webp" alt=""></div>
+      <div class="sa__cards"><div class="sa__card" style="position:absolute"><img src="${A}card.webp" alt=""><div class="sa__cell" data-c="still" style="position:absolute;left:170px;top:82px"><img src="${A}cells.webp" alt=""></div></div>
+        <div class="sa__cell" data-c="held" style="position:absolute;clip-path:inset(3.5px round 18px)"><img src="${A}cells.webp" alt=""></div></div>
+      <img class="sa__icon" src="${A}photo.png" alt="">
+      <img class="sa__icon2" src="assets/document.svg" width="48" height="48" alt="">
+      <img class="sa__icon3" src="assets/code.svg" width="48" height="48" alt="">
+      <i class="sa__ring"></i>
+      <svg class="sa__cur"><path transform="scale(1.15)" d="M0,0 L0,17 L4.2,13.2 L7,19.6 L9.8,18.4 L7.1,12.2 L12.6,12.2 Z" fill="#F4F4F5" stroke="#202024" stroke-width="1.13" stroke-linejoin="round"/></svg>`;
+    // cubic-bezier(.25, .9, .3, 1), the bar's own ease
+    const soft = x => {
+      if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
+      let a = 0, b = 1, m = 0.5;
+      const c = (p, q, v) => 3 * (1 - v) ** 2 * v * p + 3 * (1 - v) * v * v * q + v ** 3;
+      for (let i = 0; i < 24; i++) { m = (a + b) / 2; if (c(0.25, 0.3, m) < x) a = m; else b = m; }
+      return c(0.9, 1, m);
+    };
+    const X = t => at(SA.x, t), Y = t => at(SA.y, t);
+    // window_place::ZoneAt and PlaceIn: the middle half of the screen is for all of it, else the nearest side's half
+    const place = (x, y) => {
+      const dx = x / W - 0.5, dy = y / H - 0.5;
+      if (Math.abs(dx) <= 0.25 && Math.abs(dy) <= 0.25) return [0, 0, W, WORK];
+      if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? [0, 0, W / 2, WORK] : [W / 2, 0, W / 2, WORK];
+      return dy < 0 ? [0, 0, W, WORK / 2] : [0, WORK / 2, W, WORK / 2];
+    };
+    const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+    // what the plate shows while an app is held off the bar (36 px past it), [since, place] for every change
+    const plates = SA.hold.map((from, i) => {
+      const list = [];
+      for (let f = Math.ceil(from * FPS), t; (t = f / FPS) < SA.put[i]; f++) {
+        if (Y(t) >= 583) continue;
+        const p = place(X(t), Y(t));
+        if (!list.length || list.at(-1)[1].join() !== p.join()) list.push([t, p]);
+      }
+      return list;
+    });
+    const doc = [[70, 54, 590, 400], [0, 0, W / 2, WORK]], src = [[498, 128, 616, 412], [0, 0, W, WORK]];
+
+    const make = root => {
+      root.innerHTML = world;
+      const q = sel => root.querySelector(sel);
+      const wins = root.querySelectorAll('.sa__win'), plate = q('.sa__plate'), blur = q('.sa__blur'), glass = q('.sa__glass'), bar = q('.sa__bar'), sheet = bar.firstChild;
+      const card = q('.sa__card'), still = q('[data-c=still]'), held = q('[data-c=held]'), ring = q('.sa__ring'), cur = q('.sa__cur');
+      const icon = q('.sa__icon'), apps = [q('.sa__icon2'), q('.sa__icon3')];
+      const css = (el, v) => Object.assign(el.style, v);
+      const rect = (el, r) => css(el, { left: r[0] + 'px', top: r[1] + 'px', width: r[2] + 'px', height: r[3] + 'px' });
+      const carry = (el, x, y, on, scale = 1) => css(el, { left: x - 24 + 'px', top: y - 24 + 'px', opacity: on, scale });
+      return t => {
+        const x = X(t), y = Y(t), f = Math.round(t * FPS);
+        // windows: each goes to the place its plate showed
+        const go = i => E.io2(Math.min(1, Math.max(0, (t - SA.put[i]) / 0.36)));
+        rect(wins[0], mix(doc[0], doc[1], go(0)));
+        rect(wins[1], mix(src[0], src[1], go(1)));
+        const docFront = t >= SA.put[0] && t < SA.put[1];
+        css(wins[0], { zIndex: docFront ? 1 : 0 });
+        css(wins[1], { zIndex: docFront ? 0 : 1, borderRadius: 12 * (1 - go(1)) + 'px' });
+        // the bar
+        const now = SA.bar.findLast(r => r[0] <= f), wide = W - 2 * now[2] + (now[2] === 115 ? -1 : 0);
+        css(bar, { left: now[2] + 'px', width: wide + 'px' });
+        css(glass, { left: now[2] + 'px', width: wide + 'px' });
+        sheet.style.top = -78 * now[1] + 'px';
+        // the folder's card
+        const up = t - SA.open, out = t - SA.drop, off = y > 617.5;
+        css(card, { opacity: up < 0 ? 0 : Math.min(1, up / 0.083) * (1 - Math.min(1, Math.max(0, out / 0.1))), translate: `0 ${12 * (1 - Math.min(1, Math.max(0, up / 0.25))) ** 3}px` });
+        const grabbed = t > 2.7, over = t > 2.14;
+        still.style.visibility = over ? '' : 'hidden';
+        still.firstChild.style.left = -88 * (grabbed ? 2 : t >= SA.take ? 1 : 0) + 'px';
+        css(held, { left: x - 43.5 + 'px', top: y - 44.5 + 'px', visibility: grabbed && !off && out < 0 ? '' : 'hidden', opacity: 0.85 });
+        held.firstChild.style.left = '-88px';
+        const fly = Math.min(1, Math.max(0, out / 0.25)), e = 1 - (1 - fly) ** 3;
+        carry(icon, x, y + 2 * e, grabbed && off ? 0.85 * (1 - e) : 0, 1 - 0.2 * e);
+        // an app held over the screen, and where its window would go
+        let on = 0;
+        plates.forEach((list, i) => {
+          const live = list.length && t >= list[0][0] - 1e-6 && t < SA.put[i] + 0.08;
+          carry(apps[i], x, y, live && t < SA.put[i] - 1e-6 ? 0.85 : 0);
+          if (!live) return;
+          let r = list[0][1];
+          list.forEach(([since, to], n) => { if (n && t >= since - 1e-6) r = mix(r, to, soft((t - since) / 0.16)); });
+          rect(plate, r);
+          rect(blur, [r[0] + 12, r[1] + 12, r[2] - 24, r[3] - 24]);
+          on = soft((t - list[0][0] + 1 / FPS) / 0.16) * (1 - Math.max(0, (t - SA.put[i]) / 0.08));
+        });
+        for (const el of [blur, plate]) css(el, { opacity: on, zIndex: 2, visibility: on > 0 ? '' : 'hidden' });
+        [glass, bar, card.parentNode, icon, ...apps, ring, cur].forEach((el, i) => { el.style.zIndex = 3 + i; });
+        // the pointer, and the ring of a press
+        cur.style.translate = `${x}px ${y}px`;
+        const p = SA.press.findLast(v => v <= t + 1e-6), k = p === undefined ? 1 : Math.min(1, (t - p) / 0.36), r = 7 + 14 * k;
+        css(ring, { left: X(p ?? 0) - r + 'px', top: Y(p ?? 0) - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px', opacity: 0.9 * (1 - k) });
+      };
+    };
+    s.innerHTML = '<div class="sa__world"></div><div class="sa__world"></div>';
+    const [main, first] = s.children;
+    const seek = make(main), rest = make(first);
+    return t => {
+      seek(t);
+      rest(0);
+      const back = at([[11.9, 0], [12.2, 1]], t);
+      first.style.opacity = back;
+      first.style.visibility = back ? '' : 'hidden';
     };
   },
 };

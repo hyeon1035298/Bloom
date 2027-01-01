@@ -184,7 +184,7 @@ internal static partial class Captures
         Put(state, BoardItemKind.AiTask, new Rect(644, 1220, 300, 110), item => (item.AiTask!.SourceKind, item.AiTask.Status, item.AiTask.Summary) = (AiTaskSource.Chat, AiTaskStatus.Running, Tr("후보 세 장의 색을 비교하고 있습니다", "Comparing the colours of the three options")));
         Put(state, BoardItemKind.AiTask, new Rect(644, 1346, 300, 104), item => (item.AiTask!.SourceKind, item.AiTask.Status, item.AiTask.Summary) = (AiTaskSource.Lab, AiTaskStatus.Done, Tr("시안 세 장을 만들었습니다", "Made three options")));
         PutText(state, Tr("촬영 준비 체크리스트", "Shoot checklist"), Tr("- [x] 콘셉트 보드 확정\n- [x] 모델 섭외\n- [x] 장소 예약\n- [ ] 소품 목록 정리\n- [ ] 촬영 순서표 공유", "- [x] Settle the concept board\n- [x] Book the model\n- [x] Book the place\n- [ ] List the props\n- [ ] Share the shot order"), 964, 980, 300, 260);
-        PutText(state, "", "## " + Tr("할 일\n비 오는 날의 **따뜻한 색**을 찾습니다. 우산, 장화, 젖은 길 위의 꽃잎이 중심입니다.\n- [x] 우산 빌리기\n- [ ] 장화 고르기", "To do\nWe look for the **warm colours** of a rainy day, in umbrellas, boots and petals on a wet road.\n- [x] Borrow umbrellas\n- [ ] Choose boots"), 964, 1260, 300, 190);
+        PutText(state, "", "## " + Tr("할 일\n비 오는 날의 **따뜻한 색**을 찾습니다. 우산, 장화, 젖은 길 위의 꽃잎이 중심입니다.\n- [x] 우산 빌리기\n- [ ] 장화 고르기", "To do\nWe look for the **warm colors** of a rainy day, in umbrellas, boots and petals on a wet road.\n- [x] Borrow umbrellas\n- [ ] Choose boots"), 964, 1260, 300, 190);
         return state.Doc.Items.Last(i => i.Kind == BoardItemKind.Markdown).Id;
     }
 

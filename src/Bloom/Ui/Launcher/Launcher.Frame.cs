@@ -111,7 +111,7 @@ internal sealed partial class Launcher
     private void PaintGlass()
     {
         bool real = !Capturing && Handle != IntPtr.Zero;
-        var fill = real ? WindowGlass.Apply(this, Theme.P.Dark, Theme.Acrylic, Sheet) : SheetFill.Solid;
+        var fill = real ? WindowGlass.Apply(this, Theme.P.Dark, Theme.Acrylic, Sheet) : SheetPaint.Alone;
         SheetPaint.Piece(frame, fill, Radii.Window);
         workspaceGlass = fill == SheetFill.None;
         // A native rim is drawn outside WPF, but takes the same space as the fallback rim.

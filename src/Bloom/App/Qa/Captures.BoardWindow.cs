@@ -297,7 +297,7 @@ internal static partial class Captures
     {
         (string Title, Action<BoardUiState> Fill)[] boards =
         [
-            (Tr("색 모음", "Colours"), state =>
+            (Tr("색 모음", "Colors"), state =>
             {
                 StickyColor[] tints = [StickyColor.Rose, StickyColor.Amber, StickyColor.Mint, StickyColor.Sky, StickyColor.Lavender, StickyColor.Rose];
                 for (int i = 0; i < tints.Length; i++) PutNote(state, "", tints[i], i % 3 * 220, i / 3 * 220);
@@ -331,7 +331,7 @@ internal static partial class Captures
     {
         string first = PutPicture(state, photo, 0, 0, 360, 300);
         string note = PutNote(state, Tr("로고 크기 확인\n포스터에서는 조금 더 작게", "Check the logo size\nA little smaller on the poster"), StickyColor.Amber, 440, 30);
-        PutText(state, Tr("촬영 준비 체크리스트", "Shoot checklist"), "## " + Tr("할 일\n- [x] 콘셉트 보드 확정\n- [x] 모델 섭외\n- [ ] 소품 목록 정리\n\n비 오는 날의 **따뜻한 색**을 찾습니다. 우산, 장화, 젖은 길 위의 꽃잎이 중심입니다.", "To do\n- [x] Settle the concept board\n- [x] Book the model\n- [ ] List the props\n\nWe look for the **warm colours** of a rainy day, in umbrellas, boots and petals on a wet road."), 700, 0, 320, 300);
+        PutText(state, Tr("촬영 준비 체크리스트", "Shoot checklist"), "## " + Tr("할 일\n- [x] 콘셉트 보드 확정\n- [x] 모델 섭외\n- [ ] 소품 목록 정리\n\n비 오는 날의 **따뜻한 색**을 찾습니다. 우산, 장화, 젖은 길 위의 꽃잎이 중심입니다.", "To do\n- [x] Settle the concept board\n- [x] Book the model\n- [ ] List the props\n\nWe look for the **warm colors** of a rainy day, in umbrellas, boots and petals on a wet road."), 700, 0, 320, 300);
         new BoardCardMaker(state).ColorToken();
         state.ApplyOps([Moved(state, state.PrimarySelectedId!, 1060, 0, 340, 200, 0, state.NextZ())]);
         var frame = new BoardFrame { Id = BoardOpFactory.NewId(), Title = Tr("후보", "Options"), X = 0, Y = 360, W = 820, H = 300, CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };

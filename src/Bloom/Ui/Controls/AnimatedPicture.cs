@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace Bloom.Ui;
 
-/// An animated WebP (바뀐 점's pictures), played while it is on screen. Windows' WebP codec hands out every frame
+/// An animated WebP (바뀐 점's pictures), played while it is on screen and not scrolled away. Windows' WebP codec hands out every frame
 /// already put together on the whole picture but not how long each one shows, so the times are read from the file's
 /// ANMF chunks. One frame is decoded at a time into one bitmap: a long loop holds no more memory than a still. With
 /// animations off it shows one moment of the loop and plays while the pointer is on it (as AddonArt does).
@@ -25,6 +25,7 @@ internal sealed class AnimatedPicture : Image
     private readonly MinimizedWatch window;
     private int frame = -1;
     private DispatcherTimer? timer;
+    private ScrollViewer? page; // what it scrolls in
     private bool pointed;
 
     public AnimatedPicture(byte[] webp)
@@ -40,9 +41,13 @@ internal sealed class AnimatedPicture : Image
         StretchDirection = StretchDirection.DownOnly;
         HorizontalAlignment = HorizontalAlignment.Left;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-        SizeChanged += (_, _) => Clip = new RectangleGeometry(new Rect(RenderSize), 10, 10);
-        Loaded += (_, _) => Run();
-        Unloaded += (_, _) => Run();
+        SizeChanged += (_, _) =>
+        {
+            Clip = new RectangleGeometry(new Rect(RenderSize), 10, 10);
+            Run();
+        };
+        Loaded += (_, _) => In(Page());
+        Unloaded += (_, _) => In(null);
         IsVisibleChanged += (_, _) => Run();
         MouseEnter += (_, _) => Point(true);
         MouseLeave += (_, _) => Point(false);
@@ -107,6 +112,27 @@ internal sealed class AnimatedPicture : Image
         }
     }
 
+    private ScrollViewer? Page()
+    {
+        for (DependencyObject? over = this; over is not null; over = VisualTreeHelper.GetParent(over))
+            if (over is ScrollViewer scroll) return scroll;
+        return null;
+    }
+
+    private void In(ScrollViewer? scroll)
+    {
+        if (page is not null) page.ScrollChanged -= Scrolled;
+        page = scroll;
+        if (page is not null) page.ScrollChanged += Scrolled;
+        Run();
+    }
+
+    private void Scrolled(object sender, ScrollChangedEventArgs e) => Run();
+
+    /// Some of it is in the part of the page that shows.
+    private bool InSight => page is null || page.IsAncestorOf(this)
+        && TransformToAncestor(page).TransformBounds(new Rect(RenderSize)) is var box && box.Bottom > 0 && box.Top < page.ActualHeight;
+
     private void Point(bool on)
     {
         if (pointed == on) return;
@@ -114,11 +140,11 @@ internal sealed class AnimatedPicture : Image
         Run();
     }
 
-    /// Plays while on screen (its window not minimized) and things may move (or it is pointed at); otherwise stops on
-    /// its still moment.
+    /// Plays while on screen (its window not minimized, the page not scrolled past it) and things may move (or it is
+    /// pointed at); otherwise stops on its still moment.
     private void Run()
     {
-        bool moves = Motion.Moves, go = IsLoaded && IsVisible && !window.Minimized && times.Length > 1 && (moves || pointed);
+        bool moves = Motion.Moves, go = IsLoaded && IsVisible && !window.Minimized && times.Length > 1 && (moves || pointed) && InSight;
         if (go && timer is null)
         {
             if (!moves) Show(0); // pointed at with animations off: from the start each time

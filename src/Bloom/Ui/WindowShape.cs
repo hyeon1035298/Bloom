@@ -52,7 +52,7 @@ internal sealed class WindowShape
         if (!on) Enter(hwnd);
         // QA pictures (an off-screen window, WPF's drawing only) and a broken glass: the window draws its own surface
         bool offscreen = OnMonitor.Offstage(w.Left);
-        Fill = offscreen ? SheetFill.Solid : WindowGlass.Apply(w, Theme.P.Dark, Theme.Acrylic, (x, y, zoomed) => WindowGlass.Whole(hwnd, x, y, zoomed, Radii.Window));
+        Fill = offscreen ? SheetPaint.Alone : WindowGlass.Apply(w, Theme.P.Dark, Theme.Acrylic, (x, y, zoomed) => WindowGlass.Whole(hwnd, x, y, zoomed, Radii.Window));
         Fit();
     }
 

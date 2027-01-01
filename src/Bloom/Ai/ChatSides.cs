@@ -25,7 +25,7 @@ internal static class ChatSides
                 bool usable = AiAccounts.SignedIn(a) && !AiUsage.Failed(a.Id);
                 list.Add(new ChatSide(kind + ":" + a.Id, kind, a.Id, Demo.On ? KindName(kind) : AiAccounts.Label(a), usable ? Plan(a) : AiAccounts.NeedsSignIn(a, false), usable, UsageIcons.Shown(a)));
             }
-        if (OmpCli.FindCli() is not null) list.Add(new ChatSide("omp", "omp", null, "omp", null, true, null));
+        if (!Demo.On && OmpCli.FindCli() is not null) list.Add(new ChatSide("omp", "omp", null, "omp", null, true, null));
         foreach (var p in ApiProviders.All.Where(p => ApiKeys.Has(p.Id)))
             list.Add(new ChatSide("api:" + p.Id, "api", null, p.Name, Tr("API 키", "API key"), ApiCatalog.Models(p.Id).Count > 0, null));
         return list;

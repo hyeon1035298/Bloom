@@ -323,7 +323,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// The room over a page's first group, over the next ones, over a second card of one group, and under a group's title.
     private double FirstGap => compact ? 12 : 36;
     private double GroupGap => compact ? 20 : 36;
-    private const double TitleGap = 10, CardGap = 8;
+    private const double TitleGap = 10, CardGap = 8, HeadHeight = 22;
 
     /// A group's title in from its card's edge.
     private const double TitleInset = 0;
@@ -493,8 +493,10 @@ internal sealed partial class SettingsView : ScrollViewer
         bool repeated = first && groupNote is null && groupButton is null && current is "theme" or "addons";
         OnDensity(small =>
         {
-            head.Visibility = small && repeated ? Visibility.Collapsed : Visibility.Visible;
-            head.Margin = new Thickness(Side + TitleInset, first ? FirstGap : GroupGap, Side, TitleGap);
+            bool named = !(small && repeated); // the page's head right above says the same; its room stays over the card
+            title.Visibility = named ? Visibility.Visible : Visibility.Collapsed;
+            head.MinHeight = named ? HeadHeight : 0;
+            head.Margin = new Thickness(Side + TitleInset, first ? FirstGap : GroupGap, Side, named ? TitleGap : 0);
         });
         cardTop = 0;
         stack.Children.Add(head);
@@ -504,7 +506,7 @@ internal sealed partial class SettingsView : ScrollViewer
     /// A title over a card, `top` under what is above it: a word about it beside or under it, a text button at its end.
     private static DockPanel HeadLine(FrameworkElement title, string? note, (string text, Action click)? button, double top)
     {
-        var head = new DockPanel { MinHeight = 22, Margin = new Thickness(Side + TitleInset, top, Side, TitleGap) };
+        var head = new DockPanel { MinHeight = HeadHeight, Margin = new Thickness(Side + TitleInset, top, Side, TitleGap) };
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         if (button is { } press)
         {

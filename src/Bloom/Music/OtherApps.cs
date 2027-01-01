@@ -80,11 +80,13 @@ internal static class OtherApps
 
     /// QA pictures and tests: a made-up app's song, which stays until Forget, and how that app answers a press (null: it
     /// takes it).
-    public static void SetForQa(MediaNow song, Func<Task<bool>>? press = null)
+    public static void SetForQa(MediaNow song, Func<Task<bool>>? press = null) => SetForQa([song], press);
+
+    public static void SetForQa(IReadOnlyList<MediaNow> songs, Func<Task<bool>>? press = null)
     {
         Forget();
         madeUp = press ?? (() => Task.FromResult(true));
-        Songs.Take(new[] { song }, DateTime.UtcNow);
+        Songs.Take(songs, DateTime.UtcNow);
     }
 
     /// The mini player closed: no song is held (the pictures neither).

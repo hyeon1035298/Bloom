@@ -30,7 +30,7 @@ internal sealed class SystemStage : IDisposable
         Pages.Show(page);
         view = new SystemView(new SystemContext(Pages, Pc, new PopupMenu(), () => { }, _ => { }, () => { }));
         frame = new SmoothBorder { Child = new AdornerDecorator { Child = view }, Height = high ?? double.NaN }; // the focus rings of the head and the foot are in the picture too
-        SheetPaint.Piece(frame, SheetFill.Solid, Radii.Small);
+        SheetPaint.Piece(frame, SheetPaint.Alone, Radii.Small);
         room.Children.Add(frame);
         window = new Window { WindowStyle = WindowStyle.None, ShowActivated = false, ShowInTaskbar = false, Left = -32000, Top = -32000, Width = SystemLines.Width, Height = SystemLines.Width, UseLayoutRounding = true, Content = room };
         TextOptions.SetTextFormattingMode(window, TextFormattingMode.Display);

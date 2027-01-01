@@ -31,7 +31,7 @@ internal static class WindowGlass
     public static SheetFill Apply(Window w, bool dark, bool acrylic, Func<int, int, bool, SheetShape> shape, Color? ground = null)
     {
         IntPtr hwnd = new WindowInteropHelper(w).Handle;
-        if (hwnd == IntPtr.Zero) return SheetFill.Solid;
+        if (hwnd == IntPtr.Zero || SheetPaint.GlassUnder) return SheetPaint.Alone;
         int v = dark ? 1 : 0;
         _ = Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_USE_IMMERSIVE_DARK_MODE, ref v, 4);
         int corner = DWMWCP_DONOTROUND;

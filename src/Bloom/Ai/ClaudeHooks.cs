@@ -58,7 +58,7 @@ internal static class ClaudeHooks
         }
         try
         {
-            string file = SettingsFile;
+            string file = Real(SettingsFile);
             byte[]? old = File.Exists(file) ? File.ReadAllBytes(file) : null;
             bool bom = old is [0xEF, 0xBB, 0xBF, ..];
             string? text = old is null ? null : Utf8.GetString(old, bom ? 3 : 0, old.Length - (bom ? 3 : 0));
@@ -101,6 +101,10 @@ internal static class ClaudeHooks
             Turn.ReleaseMutex();
         }
     }
+
+    /// The file itself, or the one it links to (a dotfiles folder, one file for several accounts): written there, the
+    /// link stays a link.
+    private static string Real(string file) => new FileInfo(file).LinkTarget is null ? file : File.ResolveLinkTarget(file, returnFinalTarget: true)!.FullName;
 
     /// settings.json's text with the entries for `args` taken out and, with `exe`, one put back for it; null when the
     /// text is that already. A file that isn't a JSON object, or whose hooks aren't where Claude Code keeps them, throws.

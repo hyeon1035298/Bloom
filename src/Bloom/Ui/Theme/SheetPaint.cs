@@ -12,6 +12,12 @@ internal static class SheetPaint
     /// QA: a window is drawn without its ground, so that its picture can be laid over a blurred screen, as on the glass.
     private static readonly bool Clear = Environment.GetEnvironmentVariable("BLOOM_QA_CLEAR") == "1";
 
+    /// QA: a picture draws the glass under its windows itself (ClipStage), so they leave their ground and rim out.
+    public static bool GlassUnder { get; set; }
+
+    /// What is left to a window that no glass's own window can lie under.
+    public static SheetFill Alone => GlassUnder ? SheetFill.None : SheetFill.Solid;
+
     /// The ground of a window whose sheet no glass draws.
     public static Brush Ground => Clear ? Brushes.Transparent : Theme.P.Solid;
 

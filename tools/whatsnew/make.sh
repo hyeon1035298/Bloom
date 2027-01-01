@@ -126,12 +126,15 @@ case "$1" in
     python "$here/popup.py" "$T3_SHOTS/$lang-dark-t3-9-selected.png" "$T3_SHOTS/$lang-dark-t3-8-codex.png" "$T3_SHOTS/$lang-menu.png" 226 466
     python "$here/slides.py" "$out/picker-$lang.webp" "$T3_SHOTS/$lang-dark-t3-9-selected.png" "$T3_SHOTS/$lang-menu.png"
   done ;;
-1.20.0)
-  # Home, its saved layout and resizing a block, with a new demo data folder per language:
-  #   Bloom.exe --data <folder> --no-hook --no-tray --demo --lang <lang> --capture $HOME_SHOTS/<lang> --qa-set native
+2.0.0)
+  # the taskbar, and eleven scenes of the app itself: take their frames first, each with a new data folder, on a quiet desktop,
+  #   BLOOM_QA_GLASS_BACK=tools/whatsnew/assets/desktop/quiet.jpg (petals.jpg for clip-look, whose windows get clearer) \
+  #     Bloom.exe --data <empty folder> --no-hook --no-tray --demo --lang <lang> --capture $CLIPS --qa-set clip-<scene>
   for lang in ko en; do
-    p="$HOME_SHOTS/$lang/$lang-default-dark"
-    python "$here/slides.py" "$out/home-$lang.webp" "$p-month.png" "$p-home.png" "$p-resize.png" --size 1184x700
+    node "$here/capture.mjs" standalone "$out/taskbar-$lang.webp" --lang $lang --quality 88
+    for scene in home homes side look chat search system usage board lens player; do
+      python "$here/pack.py" "$CLIPS/$scene-$lang" "$out/$scene-$lang.webp" --width 1184
+    done
   done ;;
 *) echo "no pictures listed for $1"; exit 2 ;;
 esac

@@ -1,5 +1,5 @@
 // Takes a scene of scenes.html frame by frame and packs it into an animated WebP (pack.py).
-//   node tools/whatsnew/capture.mjs <scene> <out.webp> [--fps 25] [--lang ko|en]
+//   node tools/whatsnew/capture.mjs <scene> <out.webp> [--fps 25] [--lang ko|en] [--quality 82]   (standalone in ja and zh too)
 //   node tools/whatsnew/capture.mjs <scene> <out.png> --at 1.5,3.2   (stills of those moments)
 // Needs puppeteer-core (found as an npm package, or at PUPPETEER_CORE) and a Chrome (CHROME, or puppeteer's own cache)
 // and Python with Pillow.
@@ -90,6 +90,6 @@ if (stills) {
   await rm(dir, { recursive: true, force: true });
   process.exit(0);
 }
-const py = spawnSync('python', [join(here, 'pack.py'), dir, out], { stdio: 'inherit' });
+const py = spawnSync('python', [join(here, 'pack.py'), dir, out, ...(flag('--quality') ? ['--quality', flag('--quality')] : [])], { stdio: 'inherit' });
 await rm(dir, { recursive: true, force: true });
 process.exit(py.status ?? 1);

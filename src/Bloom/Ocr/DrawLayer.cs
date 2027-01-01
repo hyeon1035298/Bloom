@@ -216,6 +216,14 @@ internal sealed class DrawLayer
     /// QA: `tool` in hand, as its key or button picks it.
     public void UseForQa(string tool) => Use(tool);
 
+    /// QA: the shape in hand dragged from `a` to `b` (DIPs inside the area), the button let go there or still down.
+    public void DragForQa(Point a, Point b, bool let)
+    {
+        shapeFrom = a + (Vector)area.TopLeft;
+        Pull(shapeFrom.Value, b + (Vector)area.TopLeft);
+        if (let) LetGo();
+    }
+
     /// The tool in hand, or the last drawing tool before the eraser.
     private string InHand => Marking || IsShape(preferences.Tool) ? preferences.Tool : "pen";
 
@@ -327,15 +335,19 @@ internal sealed class DrawLayer
 
     private void ShapeMove(MouseEventArgs e)
     {
-        if (shapeFrom is not { } a) return;
-        var at = e.GetPosition(ink);
+        if (shapeFrom is { } a && Pull(a, e.GetPosition(ink))) e.Handled = true;
+    }
+
+    /// The shape in hand drawn from `a` to `at`. False for the first few DIPs, which are no drag yet.
+    private bool Pull(Point a, Point at)
+    {
         var b = new Point(Math.Clamp(at.X, area.Left, area.Right), Math.Clamp(at.Y, area.Top, area.Bottom));
         if (inUse == "mosaic")
         {
             // The drag is cheap even over a large area. Read the frozen pixels only once, on release.
             if (covering is null)
             {
-                if ((b - a).Length < 3) return;
+                if ((b - a).Length < 3) return false;
                 covering = new System.Windows.Shapes.Rectangle { Fill = DrawTheme.Chosen, IsHitTestVisible = false };
                 ink.Children.Add(covering);
             }
@@ -343,29 +355,33 @@ internal sealed class DrawLayer
             (covering.Width, covering.Height) = (box.Width, box.Height);
             InkCanvas.SetLeft(covering, box.X);
             InkCanvas.SetTop(covering, box.Y);
-            e.Handled = true;
-            return;
+            return true;
         }
         var points = new StylusPointCollection(ShapePoints(inUse, a, b, (Keyboard.Modifiers & ModifierKeys.Shift) != 0, ink.DefaultDrawingAttributes.Width));
         if (shaping is null)
         {
-            if ((b - a).Length < 3) return;
+            if ((b - a).Length < 3) return false;
             shaping = new Stroke(points, ink.DefaultDrawingAttributes.Clone());
             ink.Strokes.Add(shaping);
         }
         else shaping.StylusPoints = points;
-        e.Handled = true;
+        return true;
     }
 
     private void ShapeEnd(MouseButtonEventArgs e)
     {
         if (shapeFrom is null) return;
         ShapeMove(e);
+        LetGo();
+        ink.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void LetGo()
+    {
         if (covering is { } rect)
             Cover(new Rect(InkCanvas.GetLeft(rect), InkCanvas.GetTop(rect), rect.Width, rect.Height));
         EndDrag();
-        ink.ReleaseMouseCapture();
-        e.Handled = true;
     }
 
     private void Cover(Rect box)

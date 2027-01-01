@@ -40,7 +40,7 @@ internal abstract class SheetWindow : Window
         WindowStyle = WindowStyle.None;
         WindowChrome.GetWindowChrome(this)!.CaptionHeight = Pad + HeadingHeight;
         // on a low screen the words scroll and the choices stay in sight
-        if (OnMonitor.Room(Owner ?? this) is { } room) MaxHeight = Most = room.Height;
+        if (OnMonitor.Room(Owner ?? this) is { } room) (MaxWidth, MaxHeight) = (room.Width, Most = room.Height);
         var words = PickerSpace.Scroller(Body);
         Body.Margin = new Thickness(Pad);
         all.Children.Add(words);
@@ -66,7 +66,7 @@ internal abstract class SheetWindow : Window
     private void Paint()
     {
         var handle = new WindowInteropHelper(this).Handle;
-        var fill = OnMonitor.Offstage(Left) ? SheetFill.Solid : WindowGlass.Apply(this, Theme.P.Dark, false,
+        var fill = OnMonitor.Offstage(Left) ? SheetPaint.Alone : WindowGlass.Apply(this, Theme.P.Dark, false,
             (w, h, zoomed) => WindowGlass.Whole(handle, w, h, zoomed, Radii.Small));
         SheetPaint.Piece(sheet, fill, Radii.Small);
     }
