@@ -233,11 +233,10 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
   background: var(--color-bg-2);
   box-shadow: 0 0 0 1px var(--color-line-2), 0 0 80px -10px var(--color-glow), 0 40px 120px -40px var(--color-shade);
 }
-.screens { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius-frame); overflow: hidden; background: var(--color-surface); }
-.screens img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.5s var(--ease-out); }
-.screens img.is-on { opacity: 1; }
+.screens { position: relative; aspect-ratio: 1184 / 700; border-radius: var(--radius-frame); overflow: hidden; background: var(--color-surface); }
+.screens img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; visibility: hidden; transition: opacity 0.5s var(--ease-out), visibility 0.5s; }
+.screens img.is-on { opacity: 1; visibility: visible; }
 .screens img, .ask__shot img { filter: grayscale(1); }
-.screens img[data-fill] { object-fit: cover; object-position: top left; }
 
 @media (max-width: 640px) { .show .live { position: relative; left: auto; bottom: auto; width: auto; margin-top: 8px; } }
 .live {
@@ -282,6 +281,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .pair { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .pair__j { font-size: 22px; color: var(--color-muted); }
 .pair .cap { font-size: 20px; }
+@media (max-width: 420px) { .ko__pairs { gap: 6px; } .pair .cap { min-width: 36px; } }
 .ko__out { font-size: clamp(40px, 5.6vw, 64px); font-weight: 680; letter-spacing: -0.03em; line-height: 1.1; }
 .ko__out .l { display: inline-block; }
 .ko__note { color: var(--color-muted); font-size: 15px; max-width: 36ch; }
@@ -347,7 +347,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .mini code { font-family: var(--font-mono); font-size: 13px; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini__btns { display: flex; gap: 8px; }
 .mini__btns i { font-style: normal; padding: 4px 12px; border-radius: calc(8px * var(--k)); border: 1px solid var(--color-line-2); font-size: 13px; }
-.mini__btns i:first-child { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); font-weight: 600; }
+.mini__btns i:last-child { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); font-weight: 600; }
 .mini__chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .mini__chips i { font-style: normal; padding: 4px 12px; border-radius: calc(999px * var(--k)); background: var(--color-raised); color: var(--color-text); font-size: 13px; }
 .mini__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-text); box-shadow: 0 0 10px 2px var(--color-glow); flex: none; }
@@ -360,11 +360,12 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 @media (max-width: 640px) { .link__does { grid-template-columns: minmax(0, 1fr); } }
 
 .ask__shot { margin-top: 48px; padding: 8px; }
+.shot { display: block; width: 100%; height: auto; border-radius: calc(var(--radius-card) - calc(8px * var(--k))); }
 .space__shot { margin-top: 48px; }
 .space__screen { aspect-ratio: 16 / 10; border-radius: var(--radius-frame); overflow: hidden; background: var(--color-surface); }
 .space__screen img { display: block; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1); }
 .ask__view {
-  --cx: 518; --cy: 178; --cw: 1024; --ch: 500;
+  --cx: 176; --cy: 28; --cw: 1248; --ch: 460;
   position: relative; overflow: hidden; aspect-ratio: var(--cw) / var(--ch);
   border-radius: calc(var(--radius-card) - calc(8px * var(--k)));
 }
@@ -373,7 +374,7 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
   width: calc(1600 / var(--cw) * 100%);
   transform: translate(calc(var(--cx) / -16 * 1%), calc(var(--cy) / -10 * 1%));
 }
-@media (max-width: 640px) { .ask__view { --cx: 548; --cy: 366; --cw: 520; --ch: 290; } }
+@media (max-width: 640px) { .ask__view { --cx: 262; --cy: 190; --cw: 520; --ch: 240; } }
 
 .lens__grid { margin-top: 56px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
 .lens__screen { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius-frame); overflow: hidden; background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-line-2); }
@@ -474,24 +475,19 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
 .addon__pic { margin: -16px -16px 24px; aspect-ratio: 960 / 400; overflow: hidden; border-radius: calc(var(--radius-card) - 16px); background: var(--color-bg-2); box-shadow: 0 0 0 1px var(--color-line); }
 .addon__pic img { display: block; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1); }
 .addons__note { margin-top: 24px; text-align: center; font-size: 14px; color: var(--color-faint); }
-@media (max-width: 1000px) { .addons__row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .addon { grid-column: auto; } }
+.addons__row .addon:nth-child(-n+2) { grid-column: span 3; }
+@media (max-width: 1000px) { .addons__row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .addon, .addons__row .addon:nth-child(-n+2) { grid-column: auto; } }
 @media (max-width: 760px) { .addons__row { grid-template-columns: minmax(0, 1fr); } }
 
 .pics { margin-top: var(--gap); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
 .head + .pics { margin-top: 48px; }
-.pics--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pics .addon { grid-column: auto; }
 .addon__pic { aspect-ratio: var(--ar, 960 / 400); }
-.addon__pic--low { background: var(--color-surface-2); }
-.addon__pic--low img {
-  object-fit: contain; object-position: 50% 100%;
-  -webkit-mask-image: linear-gradient(var(--color-transparent) 9%, var(--color-dust) 15%);
-  mask-image: linear-gradient(var(--color-transparent) 9%, var(--color-dust) 15%);
-}
 .addon--wide { margin-top: var(--gap); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px clamp(32px, 4vw, 48px); align-items: start; }
 .lens .addon--wide { margin-top: 48px; }
+.lens .addon--wide + .addon--wide { margin-top: var(--gap); }
 .addon--wide .addon__pic { margin-right: 0; }
-.addon--wide .lines { padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+.addon--wide .lines { align-self: center; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
 .addon--wide .lines li { display: block; padding: 20px 0; }
 .addon--wide .lines li:nth-child(-n+2) { padding-top: 0; }
 .addon--wide .lines li:nth-last-child(-n+2) { padding-bottom: 0; border-bottom: 0; }
@@ -501,18 +497,18 @@ h1 .winkey, h2 .winkey { width: 0.7em; vertical-align: baseline; margin-right: 0
   .srch .addon--wide .lines li:nth-child(2) { padding: 20px 0 0; border-bottom: 0; }
   .srch .addon--wide .lines li:nth-child(3) { padding: 0 0 20px; border-bottom: 1px solid var(--color-line); }
 }
-.style .ask__view { --cx: 96; --cy: 88; --cw: 1416; --ch: 840; }
 .facts { margin-top: var(--gap); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
 .facts--2 { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.facts--3 { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .facts .node small, .addon--wide .lines small { margin-top: 4px; font-size: 14px; }
 .addon p, .facts .node small, .addon--wide .lines small, .does small, .dock__label { text-wrap: pretty; }
 .nav__end .btn { white-space: nowrap; }
 @media (min-width: 761px) and (max-width: 1000px) {
-  .pics--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pics--3 .addon:last-child { grid-column: 1 / -1; display: grid; grid-template: 1fr auto auto 1fr / repeat(2, minmax(0, 1fr)); column-gap: calc(var(--gap) + 64px); }
-  .pics--3 .addon:last-child .addon__pic { grid-row: 1 / -1; margin-bottom: -16px; }
-  .pics--3 .addon:last-child h3 { grid-area: 2 / 2; }
-  .pics--3 .addon:last-child p { grid-area: 3 / 2; }
+  .addons__row .addon:last-child { grid-column: 1 / -1; display: grid; grid-template: 1fr auto auto auto 1fr / repeat(2, minmax(0, 1fr)); column-gap: calc(var(--gap) + 64px); }
+  .addons__row .addon:last-child .addon__pic { grid-row: 1 / -1; margin-bottom: -16px; }
+  .addons__row .addon:last-child h3 { grid-area: 2 / 2; }
+  .addons__row .addon:last-child p { grid-area: 3 / 2; }
+  .addons__row .addon:last-child a { grid-area: 4 / 2; justify-self: start; }
 }
 @media (max-width: 960px) {
   .facts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -685,7 +681,8 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 <header class="nav">
   <div class="nav__bar">
     <a class="brand" href="#top" aria-label="Bloom のトップへ"><img src="../assets/mark.png" alt="" width="28" height="28">Bloom</a>
-    <nav class="nav__links" id="nav-links" aria-label="ページ内移動"><a href="#quick">クイック AI</a> <a href="#ai">AI 連携</a> <a href="#lens">Bloom Lens</a> <a href="#usage">使用量</a> <a href="#search">検索欄</a> <a href="#addons">アドオン</a></nav>
+    <nav class="nav__links" id="nav-links" aria-label="ページ内移動">
+      <a href="#home">ホーム</a><a href="#quick">クイック AI</a> <a href="#ai">AI 連携</a> <a href="#lens">Bloom Lens</a> <a href="#usage">使用量</a> <a href="#search">検索欄</a> <a href="#addons">アドオン</a></nav>
     <button class="nav__menu" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="メニュー"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button>
     <div class="nav__end"><div class="lang">
   <button class="lang__btn" type="button" aria-expanded="false" aria-controls="lang-menu" aria-label="Language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg><span>JA</span></button>
@@ -703,12 +700,12 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
  <div class="opening">
 
   <div class="scatter" aria-hidden="true">
-    <div class="float" style="--w:260px;left:6%;top:18%"><div class="float__in" style="--d:.6"><div class="float__card" style="--src:url(../assets/ja/float-0.webp);--ar:520/128;--bs:100%;--bp:0% 0%"></div></div></div>
-    <div class="float" data-wide="" style="--w:300px;left:18%;top:11%"><div class="float__in" style="--d:.42"><div class="float__card" style="--src:url(../assets/ja/float-1.webp);--ar:600/82;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" style="--w:260px;left:6%;top:20%"><div class="float__in" style="--d:.6"><div class="float__card" style="--src:url(../assets/ja/float-0.webp);--ar:520/93;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" data-wide="" style="--w:340px;left:14%;top:11%"><div class="float__in" style="--d:.42"><div class="float__card" style="--src:url(../assets/ja/float-1.webp);--ar:680/56;--bs:100%;--bp:0% 0%"></div></div></div>
     <div class="float" data-wide="" style="--w:220px;left:2%;top:42%"><div class="float__in" style="--d:.28"><div class="float__card" style="--src:url(../assets/ja/float-2.webp);--ar:440/276;--bs:100%;--bp:0% 0%"></div></div></div>
-    <div class="float" data-wide="" style="--w:420px;left:4%;top:70%"><div class="float__in" style="--d:.82"><div class="float__card" style="--src:url(../assets/ja/float-3.webp);--ar:840/127;--bs:100%;--bp:0% 0%"></div></div></div>
-    <div class="float" style="--w:340px;right:3%;top:15%"><div class="float__in" style="--d:.9"><div class="float__card" style="--src:url(../assets/ja/float-4.webp);--ar:680/401;--bs:100%;--bp:0% 0%"></div></div></div>
-    <div class="float" data-wide="" style="--w:280px;right:8%;top:52%"><div class="float__in" style="--d:.5"><div class="float__card" style="--src:url(../assets/ja/float-5.webp);--ar:560/75;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" data-wide="" style="--w:360px;left:4%;top:68%"><div class="float__in" style="--d:.82"><div class="float__card" style="--src:url(../assets/ja/float-3.webp);--ar:720/256;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" style="--w:340px;right:3%;top:15%"><div class="float__in" style="--d:.9"><div class="float__card" style="--src:url(../assets/ja/float-4.webp);--ar:680/371;--bs:100%;--bp:0% 0%"></div></div></div>
+    <div class="float" data-wide="" style="--w:280px;right:5%;top:52%"><div class="float__in" style="--d:.5"><div class="float__card" style="--src:url(../assets/ja/float-5.webp);--ar:560/120;--bs:100%;--bp:0% 0%"></div></div></div>
     <div class="float" data-wide="" style="--w:250px;right:1%;top:69%"><div class="float__in" style="--d:.32"><div class="float__card" style="--src:url(../assets/ja/float-6.webp);--ar:500/284;--bs:100%;--bp:0% 0%"></div></div></div>
   </div>
 
@@ -746,14 +743,11 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
 
   <section class="show" id="screens" aria-labelledby="show-title">
     <div class="wrap">
-      <h2 id="show-title" class="head">ひとつのランチャーにすべてを凝縮。<span>ホーム画面、ツールウィンドウ、ウィンドウ配置、設定まで 1 か所に</span></h2>
+      <h2 id="show-title" class="head">ひとつのランチャーにすべてを凝縮。<span>ホーム画面、サイドバー、ツールウィンドウ、ウィンドウ配置、設定まで 1 か所に</span></h2>
       <div class="show__frame">
         <div class="screens">
-          <img class="is-on" data-fill="" data-screen="home" src="../assets/ja/home.webp" srcset="../assets/ja/home-1000.webp 1000w, ../assets/ja/home.webp 1560w" sizes="(max-width: 1100px) 92vw, 1040px" width="1560" height="975" alt="2列に分かれた Bloom のホーム画面。左側に AI の使用量カード、プレーヤー、ツールボタン、今週のカレンダー、コマンド一覧があり、右側にトークン使用量、トークングラフ、セッション別の使用量、モデル別の使用量が並んでいます" fetchpriority="high">
-          <img data-screen="tools" src="../assets/ja/tools.webp" srcset="../assets/ja/tools-1000.webp 1000w, ../assets/ja/tools.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="ランチャーの横にくっついたメモウィンドウと、その下の電卓ウィンドウ" loading="lazy">
-          <img data-screen="more" src="../assets/ja/more.webp" srcset="../assets/ja/more-1000.webp 1000w, ../assets/ja/more.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="ウィンドウ配置の一覧と、パス、日付、世界時計、アプリインストールの入力例" loading="lazy">
-          <img data-screen="settings" src="../assets/ja/settings.webp" srcset="../assets/ja/settings-1000.webp 1000w, ../assets/ja/settings.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="1000" alt="設定の一般ページとデータページ" loading="lazy">
-        </div>
+          <img class="is-on" data-screen="home" src="../assets/ja/home.webp" srcset="../assets/ja/home-1000.webp 1000w, ../assets/ja/home.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="946" alt="4 つの AI アカウントの使用量、タイマー、プレーヤー、1 か月のトークングラフ、今週の予定が 1 画面に並ぶホーム" loading="lazy"><img data-screen="side" src="../assets/clips/side-en.webp" width="1184" height="700" alt="ランチャー左のサイドバーからクイック AI、ボード、メモを順に開き、電卓を追加して開く画面" loading="lazy"><img data-screen="tools" src="../assets/ja/tools.webp" srcset="../assets/ja/tools-1000.webp 1000w, ../assets/ja/tools.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="946" alt="固定したランチャーの右にメモ、その下に電卓が付いた様子" loading="lazy"><img data-screen="more" src="../assets/ja/more.webp" srcset="../assets/ja/more-1000.webp 1000w, ../assets/ja/more.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="946" alt="5.9 ft を 179.832 cm に換算した結果と、ウィンドウをモニターの左半分に置くウィンドウ配置の一覧" loading="lazy">
+          <img data-screen="settings" src="../assets/ja/settings.webp" srcset="../assets/ja/settings-1000.webp 1000w, ../assets/ja/settings.webp 1600w" sizes="(max-width: 1100px) 92vw, 1040px" width="1600" height="946" alt="スタイルとアクセントカラーを選ぶテーマページと、Bloom が保存している内容とサイズを表示するデータページ" loading="lazy"></div>
         <div class="live" role="group" aria-label="検索欄の例">
           <div class="live__item">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
@@ -764,39 +758,55 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       </div>
       <div class="dock-wrap">
         <div class="dock" role="group" aria-label="画面を選ぶ">
-          <button type="button" aria-pressed="true" data-show="home" data-label="<b>ホーム。</b>残りの AI の使用量やトークン、今週の予定、よく使うツールを1列、2列、3列に分けてひと目で確認" aria-label="ホーム" title="ホーム">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"></path><path d="M10 20v-6h4v6"></path></svg>
+          <button type="button" aria-pressed="true" data-show="home" data-label="<b>ホーム。</b>残りの AI の使用量とトークン、今週の予定、タイマー、プレーヤーを好きな場所に並べてひと目で確認" aria-label="ホーム" title="ホーム"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"></path><path d="M10 20v-6h4v6"></path></svg>
+          </button>
+          <button type="button" aria-pressed="false" data-show="side" data-label="<b>サイドバー。</b>クイック AI、ボード、メモ、電卓を新しいウィンドウなしでランチャー内からすぐに開く" aria-label="サイドバー" title="サイドバー">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
           </button>
           <button type="button" aria-pressed="false" data-show="tools" data-label="&lt;b&gt;ツールウィンドウ。&lt;/b&gt;ランチャーの横に磁石のようにくっついて一緒に動くメモ、タイマー、電卓、クリップボード履歴" aria-label="ツールウィンドウ" title="ツールウィンドウ">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="11" height="16" rx="2"></rect><rect x="16" y="4" width="5" height="9" rx="1.5"></rect></svg>
           </button>
-          <button type="button" aria-pressed="false" data-show="more" data-label="&lt;b&gt;パス、ウィンドウ配置、日付。&lt;/b&gt;left half、in 100 days、install vlc のように入力してすぐ実行" aria-label="パス、ウィンドウ配置、日付" title="パス、ウィンドウ配置、日付">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M12 5v14"></path></svg>
+          <button type="button" aria-pressed="false" data-show="more" data-label="<b>ウィンドウ配置と計算。</b>left half、5.9 ft to cm、in 100 days、install vlc のように入力してすぐ実行" aria-label="ウィンドウ配置と計算" title="ウィンドウ配置と計算"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M12 5v14"></path></svg>
           </button>
-          <button type="button" aria-pressed="false" data-show="settings" data-label="<b>設定。</b>スタイルやアクセントカラー、サイズ、アニメーション、保存データをまとめて管理" aria-label="設定" title="設定">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg>
+          <button type="button" aria-pressed="false" data-show="settings" data-label="<b>設定。</b>スタイル、アクセントカラー、透明度、サイズ、保存済みデータを 1 か所で管理" aria-label="設定" title="設定"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg>
           </button>
         </div>
-        <p class="dock__label" aria-live="polite" data-dock-label=""><b>ホーム。</b>残りの AI の使用量やトークン、今週の予定、よく使うツールを1列、2列、3列に分けてひと目で確認</p>
+        <p class="dock__label" aria-live="polite" data-dock-label=""><b>ホーム。</b> 残りの AI の使用量とトークン、今週の予定、タイマー、プレーヤーを好きな場所に並べてひと目で確認</p>
       </div>
     </div>
   </section>
  </div>
 
-  <section class="sec style" id="style" aria-labelledby="style-title">
+  <section class="sec" id="home" aria-labelledby="home-title">
     <div class="wrap">
-      <h2 id="style-title" class="head">ウィンドウとメニューを、すりガラスに。<span>「朝露」スタイルに切り替えると、ランチャーや設定、メニュー、アドオンがまとめて変わります。</span></h2>
-      <div class="card ask__shot">
-        <div class="ask__view">
-          <img src="../assets/ja/dew.webp" srcset="../assets/ja/dew-1000.webp 1000w, ../assets/ja/dew.webp 1600w" sizes="(max-width: 1100px) 104vw, 1230px" width="1600" height="1000" alt="朝露スタイルのダークテーマとライトテーマで表示したランチャーと設定ウィンドウ" loading="lazy">
+      <h2 id="home-title" class="head">ホームを思い通りに整える。<span>ブロックをドラッグして配置し、ブロックの間をドラッグしてサイズを調整したり、すぐ使えるホームから選んで始めたりできます。</span></h2>
+      <div class="card ask__shot"><img class="shot" src="../assets/clips/home-en.webp" width="1184" height="624" alt="ホームを編集でブロックの間をドラッグしてサイズを変え、ブロックを動かし、横のパネルから新しいブロックをドラッグして追加する画面" loading="lazy"></div>
+      <div class="card addon addon--wide">
+        <div>
+          <div class="addon__pic" style="--ar:960/532"><img src="../assets/clips/homes-en.webp" width="960" height="532" alt="すぐ使えるホームを順にプレビューして 1 つ選ぶ画面" loading="lazy"></div>
+          <h3>すぐ使えるホームから始める</h3>
         </div>
+        <ul class="lines">
+          <li><b>6 つのすぐ使えるホーム</b><small>カーソルを合わせるとホームにすぐプレビュー表示され、クリックするとそのまま切り替わります。</small></li>
+          <li><b>18 種類の PC 機能</b><small>Wi-Fi、音量、明るさ、キャプチャ、デバイスバッテリーなどの機能をブロックとして置いてすぐ使えます。</small></li>
+          <li><b>複数ページと重ねたブロック</b><small>ホームを複数ページに分けたり、同じ場所にブロックを重ねてめくったりできます。</small></li>
+          <li><b>元に戻す</b><small>Ctrl+Z で 1 つずつ元に戻すことも、編集前のホームへ戻すこともできます。</small></li>
+        </ul>
       </div>
+      <p class="sec__note">ホームを編集は Ctrl+E で開きます。ブロックを動かしたり外したりすると、下のブロックがサイズそのままに上がって空きを埋めます。</p>
+    </div>
+  </section>
+
+  <section class="sec" id="style" aria-labelledby="style-title"><div class="wrap">
+      <h2 id="style-title" class="head">ウィンドウもメニューも好みの見た目に。<span>デフォルト、ガラス、リキッドグラスから選ぶと、ランチャーや設定、メニュー、アドオンの見た目がまとめて変わります。</span></h2>
+      <div class="card ask__shot">
+        <img class="shot" src="../assets/clips/look-en.webp" width="1184" height="710" alt="ランチャーがデフォルト、ガラス、リキッドグラスへと順に切り替わり、アクセントカラーとウィンドウの透明度が変わる画面" loading="lazy"></div>
       <div class="facts">
-        <div class="node"><b>すりガラスとピル型の検索バー</b><small>ウィンドウとメニューは角丸のすりガラスになり、検索バーはピル型に変わります。</small></div>
-        <div class="node"><b>ライトテーマとダークテーマ</b><small>どちらのテーマでも使え、選んだ行はアクセントカラーで塗りつぶされます。</small></div>
-        <div class="node"><b>アドオンも同じ外観</b><small>タスクバー、モニターごとの Alt+Tab、タスクカードといったアドオンも同じガラス調に揃います。</small></div>
+        <div class="node"><b>リキッドグラス</b><small>新しく加わったスタイルです。ウィンドウの透明度は 100% まで上げられ、カードの透明度も別に決められます。</small></div>
+        <div class="node"><b>ライトテーマとダークテーマ</b><small>どちらのテーマも使え、アクセントカラーを選ぶと文字が読みやすいかコントラストも一緒に表示されます。</small></div>
+        <div class="node"><b>アドオンも同じ外観</b><small>タスクバー、モニターごとの Alt+Tab、タスクカードなどのアドオンも選んだスタイルに揃います。</small></div>
       </div>
-      <p class="sec__note">設定 › 一般 › 外観 › スタイルから選べます。デフォルトスタイルのウィンドウにも同じガラス効果が使われます。</p>
+      <p class="sec__note">設定 › テーマ › スタイルから選べます。文字とウィンドウのサイズは 80% から 225% まで変えられます。</p>
     </div>
   </section>
 
@@ -812,7 +822,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <p class="qa__who"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"></path></svg>クイック AI、Claude Sonnet</p>
           <p class="qa__a" data-qa-a="">deadline は締め切りや期限を意味します。<em>The report deadline is Friday at 3 PM.</em> のように使い、レポートの締め切りは金曜日の午後 3 時という意味になります。</p>
         </div>
-        <div class="qa__foot"><span data-qa-hint=""><span class="keys"><span class="cap" data-qa-tab="">Tab</span></span>聞く</span> <span data-qa-hint=""><span class="keys"><kbd class="kbd">Shift</kbd><kbd class="kbd">Tab</kbd></span>新しいチャットで聞く</span> <span data-qa-hint=""><span class="keys"><kbd class="kbd">Esc</kbd></span>ホームへ、裏で回答を継続</span> <span data-qa-hint=""><span class="keys"><kbd class="kbd">Ctrl</kbd><kbd class="kbd">.</kbd></span>止める</span></div>
+        <div class="qa__foot"><span data-qa-hint=""><span class="keys"><span class="cap" data-qa-tab="">Tab</span></span>聞く</span> <span data-qa-hint=""><span class="keys"><kbd class="kbd">Shift</kbd><kbd class="kbd">Tab</kbd></span>新しいチャットで聞く</span> <span data-qa-hint=""><span class="keys"><kbd class="kbd">Esc</kbd></span>ホームへ、裏で回答を継続</span> <span data-qa-hint=""><span class="keys"><kbd class="kbd">Ctrl</kbd><kbd class="kbd">.</kbd></span>応答を停止</span></div>
       </div>
       <p class="sec__note">デモ画面の質問と回答の表示例</p>
     </div>
@@ -839,7 +849,7 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
             <div class="card does">
               <div class="mini" aria-hidden="true">
                 <p class="mini__row"><span>移動</span><code>quote_1007.pdf → Documents</code></p>
-                <p class="mini__btns"><i>許可</i><i>常に許可</i><i>拒否</i></p>
+                <p class="mini__btns"><i>拒否</i><i>常に許可</i><i>許可</i></p>
               </div>
               <b>PC の操作</b><small>ファイルの整理やアプリの起動、確認が必要な操作は先に確認してから実行</small>
             </div>
@@ -862,12 +872,27 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
                 <p class="mini__row"><span class="mini__who"><i class="mini__dot"></i><strong>Claude&nbsp;Code</strong></span><span>承認待ち</span></p>
                 <p class="mini__row"><span class="mini__who"><strong>Codex</strong></span><span>完了</span></p>
               </div>
-              <b>作業通知</b><small>Claude&nbsp;Code と Codex の開始・完了・承認待ち・上限接近を通知</small>
+              <b>タスク通知</b><small>Claude&nbsp;Code と Codex の開始・完了・承認待ち・上限接近を通知</small>
             </div>
           </div>
         </div>
       </div>
+    
+      <p class="sec__note">Claude&nbsp;Code、Codex、omp は Bloom の中からインストールしてログインできます。</p>
     </div>
+  </section>
+
+  <section class="sec" id="chat" aria-labelledby="chat-title">
+    <div class="wrap">
+      <h2 id="chat-title" class="head">長めの作業は AI チャットウィンドウで。<span>実行中のコマンドや変更されたファイルをカードで確認しながら、途中のチャットをいつでも続けられます。</span></h2>
+      <div class="card ask__shot"><img class="shot" src="../assets/clips/chat-en.webp" width="1184" height="748" alt="新しいチャット画面から質問を送り、実行中のコマンドや変更されたファイルがカードで表示される AI チャットウィンドウ" loading="lazy"></div>
+      <div class="facts facts--2">
+        <div class="node"><b>作業の流れが見えるチャット</b><small>実行中のコマンドとかかった時間、AI が編集や作成したファイルがカードで表示されます。終わった作業は 1 行に折りたたまれます。</small></div>
+        <div class="node"><b>チャットの横に並べて確認</b><small>作業履歴やファイルをチャットの横に開いたまま一緒に確認できます。</small></div>
+        <div class="node"><b>アカウントを切り替え</b><small>使用中のアカウントと残りの使用量が左下に表示され、クリックすると別のアカウントに切り替えられます。</small></div>
+        <div class="node"><b>モデルと過去のチャットを検索</b><small>モデルは名前で、過去のチャットは内容から探せます。</small></div>
+      </div>
+      <p class="sec__note">AI チャットウィンドウは Ctrl+Alt+C で開きます。</p></div>
   </section>
 
   <section class="sec ask" id="ask" aria-labelledby="ask-title">
@@ -875,22 +900,35 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       <h2 id="ask-title" class="head">AI でワークフローを最適化。<span>ファイル整理からメモ、タイマー、予定まで、いろいろな PC 作業をまとめて任せられます。</span></h2>
       <div class="card ask__shot">
         <div class="ask__view">
-          <img src="../assets/ja/ai.webp" srcset="../assets/ja/ai-1000.webp 1000w, ../assets/ja/ai.webp 1600w" sizes="(max-width: 640px) 270vw, (max-width: 1100px) 141vw, 1600px" width="1600" height="1000" alt="見積書 PDF をドキュメントフォルダーに移す前に許可と拒否を尋ねる承認カード" loading="lazy">
-        </div>
+          <img src="../assets/ja/ai.webp" srcset="../assets/ja/ai-1000.webp 1000w, ../assets/ja/ai.webp 1600w" sizes="(max-width: 640px) 285vw, (max-width: 1100px) 118vw, 1520px" width="1600" height="1000" alt="見積書 PDF をドキュメントフォルダーに移す前に許可と拒否を尋ねる承認カード" loading="lazy"></div>
       </div>
       <div class="pics">
         <div class="card addon">
-          <div class="addon__pic"><img src="../assets/clips/question-en.webp" width="960" height="400" alt="ターミナルの Claude Code が 2 つの質問を出し、Bloom の通知カードでクリックして答えると回答がターミナルに送られる様子" loading="lazy"></div>
+          <div class="addon__pic" style="--ar:1200/750"><img src="../assets/ja/question.webp" width="1200" height="750" alt="Claude&nbsp;Code からの質問が、選択肢と自由入力欄付きの通知カードで表示された様子" loading="lazy"></div>
           <h3>質問にはカードからすぐ回答</h3>
-          <p>設定 › 作業通知で「通知カードから承認」をオンにすると、Claude&nbsp;Code の承認リクエストや質問が通知カードに表示されます。選択肢を選ぶか答えを直接入力すると、そのまま Claude&nbsp;Code に伝わります。</p>
+          <p>設定 › タスク通知で「通知カードから承認」をオンにすると、Claude&nbsp;Code の承認リクエストや質問が通知カードに表示されます。選択肢を選ぶか答えを直接入力すると、そのまま Claude&nbsp;Code に伝わります。</p>
         </div>
         <div class="card addon">
-          <div class="addon__pic"><img src="../assets/clips/auto-en.webp" width="960" height="400" alt="「自動」では、PC の操作が新しくダウンロードまたは作成したファイルを実行するときだけ先に確認する様子" loading="lazy"></div>
+          <div class="addon__pic" style="--ar:1200/750"><img src="../assets/ja/rights.webp" width="1200" height="750" alt="ファイル、コマンド、PC 操作ごとに自動、毎回確認する、常に許可、使用しないから選べる設定の権限一覧" loading="lazy"></div>
           <h3>確認は本当に必要なときだけ</h3>
           <p>PC 操作権限のデフォルト「自動」では、ファイルの整理やアプリの起動などはすぐ実行し、新しくダウンロードまたは作成したファイルを実行するときとクリップボードを読むときだけ先に確認します。「毎回確認する」に変えると、上の画面のように操作ごとに承認カードが出ます。</p>
         </div>
       </div>
       <p class="sec__note">API キーは Windows が暗号化し、この PC 内にのみ保管されます。</p>
+    </div>
+  </section>
+
+  <section class="sec" id="board" aria-labelledby="board-title">
+    <div class="wrap">
+      <h2 id="board-title" class="head">ボードに集めれば AI が整理します。<span>画像、色、メモを 1 か所に集め、表やチャートは AI がライブカードとして作ります。</span></h2>
+      <div class="card ask__shot"><img class="shot" src="../assets/clips/board-en.webp" width="1184" height="756" alt="ボード一覧からボードを選んで開き、右の AI チャットに整理を任せる画面" loading="lazy"></div>
+      <div class="facts facts--2">
+        <div class="node"><b>ボードとドキュメント</b><small>カードを自由に置いて線でつなぐボードとしても、同じ内容を文章で読み書きするドキュメントとしても見られます。</small></div>
+        <div class="node"><b>ライブカード</b><small>AI に頼むと、チェックリスト、入力欄、ボタン、表、チャートが入ったカードを作ってボードに置きます。AI が変えた内容はまとめて元に戻せます。</small></div>
+        <div class="node"><b>描いて比較</b><small>ペン、マーカー、図形、スタンプでカードの上に書き込んだり、画像 2 枚を選んで比較カードにまとめたりできます。</small></div>
+        <div class="node"><b>リンクで共有</b><small>リンクを受け取った人はブラウザーでボードを見ながらコメント、スタンプ、付箋を残せます。待機リストで承認した人だけが入室できます。</small></div>
+      </div>
+      <p class="sec__note">検索欄に board と入力すると開きます。ボードの AI は Claude&nbsp;Code で動きます。</p>
     </div>
   </section>
 
@@ -936,8 +974,20 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
         <ul class="lines">
           <li><b>重ねて表示</b><small>重ねて表示（D）がオンのときは、元の文字を背景色で隠してその位置に翻訳を表示します。</small></li>
           <li><b>リアルタイム翻訳</b><small>読み取っている範囲を赤い枠で示し、画面の中で変わった部分だけを再翻訳します。</small></li>
-          <li><b>翻訳方法</b><small>翻訳ウィンドウの先頭にあるボタンから、AI と Google レンズを切り替えられます。Google レンズを選ぶと、アカウントにログインせずに選択範囲の画面画像を Google に送信します。</small></li>
+          <li><b>翻訳方法</b><small>翻訳ウィンドウで AI か Google レンズを選べます。Google レンズを選ぶと、ログインなしで選択範囲の画像を Google に送ります。</small></li>
           <li><b>独自の OCRエンジン</b><small>韓国語、日本語、中国語など画面上の文字をより正確に読み取ります。認識言語が「自動」なら、複数の言語が混ざった画面でも自動で判別して読み取ります。</small></li>
+        </ul>
+      </div>
+      <div class="card addon addon--wide">
+        <div>
+          <div class="addon__pic" style="--ar:920/560"><img src="../assets/clips/lens-en.webp" width="920" height="560" alt="ウィンドウをクリックしてキャプチャ範囲を決め、矢印、番号、モザイクを入れてコピーする画面" loading="lazy"></div>
+          <h3>撮ってすぐ書き込む</h3>
+        </div>
+        <ul class="lines">
+          <li><b>ウィンドウだけキャプチャ</b><small>ウィンドウをクリックするとそのウィンドウだけを選べます。選んだ範囲は角をドラッグして微調整できます。</small></li>
+          <li><b>矢印、番号、モザイク</b><small>見せたい場所は矢印と番号で示し、隠したい場所はモザイクで覆えます。</small></li>
+          <li><b>キャプチャ後のカード</b><small>描く、画面に固定、フォルダーで表示を選べます。文字をコピーした場合は、そのまま翻訳したり AI に質問したりできます。</small></li>
+          <li><b>最近のキャプチャ</b><small>最近のキャプチャをまとめて見返し、再利用できます。</small></li>
         </ul>
       </div>
       <p class="sec__note">デモ画面の表示例です。<span class="only-fine"> 数字キーを実際に押してみてください。</span></p>
@@ -979,6 +1029,18 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
           <p class="chart__axis"><span>30日前</span><span>今日</span></p>
         </div>
       </div>
+      <div class="card addon addon--wide">
+        <div>
+          <div class="addon__pic" style="--ar:960/642"><img src="../assets/clips/usage-en.webp" width="960" height="642" alt="AI の使用量でアカウントごとの上限を確認し、トークングラフを日別と累計で切り替える画面" loading="lazy"></div>
+          <h3>上限とトークン履歴を 1 か所に</h3>
+        </div>
+        <ul class="lines">
+          <li><b>アカウントごとの上限</b><small>ホームに複数アカウントを 1 行ずつ、または横に並べて置き、それぞれの上限をゲージで確認できます。</small></li>
+          <li><b>日別、週間、累計</b><small>トークンの履歴を 3 種類のグラフで切り替えながら見られます。</small></li>
+          <li><b>並び順と名前</b><small>アカウントをドラッグして並び替え、ダブルクリックで名前を変えられます。</small></li>
+          <li><b>色でわかる上限</b><small>80% から黄色、90% から赤色で表示されます。</small></li>
+        </ul>
+      </div>
       <p class="sec__note">上の数値はデモ用の例であり、実際の請求額ではなく同じトークンを API 料金で計算した参考額です。<br>トークンブロックはデフォルトでオフです。オンにすると、この PC に残っている Claude&nbsp;Code、Codex、Antigravity の使用履歴だけを集計し、会話の内容は保存しません。<br>AI の使用量ブロックには Claude と ChatGPT のアカウントごとの上限が表示され、Antigravity CLI にログインしていれば Gemini の使用量カードも一緒に見えます。</p>
     </div>
   </section>
@@ -1007,47 +1069,56 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       </div>
       <div class="card addon addon--wide">
         <div>
-          <div class="addon__pic" style="--ar:760/476"><img src="../assets/clips/find-en.webp" width="760" height="476" alt="n とスペースを入力すると Naver のショートカットが Naver のアイコン付きで表示され、リリースノートと入力すると Chrome のブックマークが見つかり、Alt を押すと結果の横に 1 から 5 までの番号が表示される様子" loading="lazy"></div>
-          <h3>ブックマークもファイルも同じ検索欄から</h3>
+          <div class="addon__pic" style="--ar:960/608"><img src="../assets/clips/search-en.webp" width="960" height="608" alt="検索でアプリを選んで開いているウィンドウをプレビューし、続けて設定を探して消費税を計算する画面" loading="lazy"></div>
+          <h3>選ぶと横にプレビュー</h3>
         </div>
         <ul class="lines">
-          <li><b>ブックマーク</b><small>Chrome、Edge、Whale などの Chromium ブラウザーのブックマークが、サイトのアイコンと一緒に検索結果に表示されます。</small></li>
+          <li><b>アプリとウィンドウ</b><small>アプリを選ぶと、開いているウィンドウと最近開いたファイルが表示されます。すでに開いているアプリは Enter でそのウィンドウに切り替え、Shift+Enter で新しいウィンドウを開きます。</small></li>
           <li><b>ファイル検索</b><small>voidtools の Everything が Bloom に組み込まれているため、別途インストールしなくてもファイル名ですぐに探せます。最初はユーザーフォルダーだけを探し、「全ドライブを高速検索」を押して管理者承認を一度済ませると、PC の固定 NTFS ドライブ全体を探せます。</small></li>
+          <li><b>ブックマーク</b><small>Chrome、Edge、Whale などの Chromium ブラウザーのブックマークが、サイトのアイコンと一緒に検索結果に表示されます。</small></li>
           <li><b>番号ですぐ起動</b><small>Alt+1 から Alt+9 で上位の結果をすぐ起動できます。Alt を押している間、各結果の横に番号が表示されます。</small></li>
-          <li><b>検索結果の並び順</b><small>設定 › ランチャー › 検索結果の並び順で、ランチャーに表示される結果グループの順番をドラッグして変えられます。</small></li>
         </ul>
       </div>
-      <p class="sec__note">空の検索欄に ? とだけ入力してみてください。Bloom がわかる表現を種類別に一覧表示します。</p>
+      <p class="sec__note">空の検索欄に ? とだけ入力してみてください。Bloom がわかる表現を種類別に一覧表示します。<br>検索結果の並び順は、設定 › ランチャー › 検索結果の並び順でドラッグして変えられます。</p>
     </div>
   </section>
 
   <section class="sec more" id="more" aria-labelledby="more-title">
     <div class="wrap">
-      <h2 id="more-title" class="head">もっと軽く、もっと快適に。<span>バックグラウンドの負荷は軽く、よく使う文章や通知はもっと身近に</span></h2>
-      <div class="pics pics--3">
-        <div class="card addon">
-          <div class="addon__pic" style="--ar:960/440"><img src="../assets/clips/lighter-en.webp" width="960" height="440" alt="待機中のメモリと CPU の使用量が減り、ランチャーがより速く開く様子を比較した図" loading="lazy"></div>
-          <h3>さらに軽くなった Bloom</h3>
-          <p>バックグラウンドのメモリと CPU 使用量が減り、ランチャーがより速く開きます。アドオンの容量とメモリ負荷も軽くなりました。</p>
+      <h2 id="more-title" class="head">よく使う機能をもっと身近に。<span>音量や Wi-Fi、再生中の音楽、よく使う文章まで別のウィンドウを探さずにすぐ操作</span></h2>
+      <div class="pics"><div class="card addon">
+          <div class="addon__pic" style="--ar:640/640"><img src="../assets/clips/system-en.webp" width="640" height="640" alt="システムウィンドウで音量を調整し、Wi-Fi に接続し、Bluetooth デバイスをペアリングして、アプリの音量も下げる画面" loading="lazy"></div>
+          <h3>システム</h3>
+          <p>システムウィンドウ 1 つで Wi-Fi、Bluetooth、音量、明るさ、ダークモード、夜間モード、応答不可を操作できます。アプリごとの音量調整やデバイスバッテリーの確認も可能です。</p>
         </div>
         <div class="card addon">
-          <div class="addon__pic addon__pic--low" style="--ar:960/440"><img src="../assets/clips/snippets-en.webp" width="960" height="400" alt="Ctrl+Alt+V でクリップボードを開き、「定型文」タブに保存した文章をクリックして前面のメールウィンドウに貼り付ける様子" loading="lazy"></div>
-          <h3>定型文</h3>
-          <p>よく使う文章をクリップボード画面（Ctrl+Alt+V）の「定型文」タブに保存しておき、クリックするか Enter を押して前面のウィンドウに貼り付けられます。</p>
-        </div>
-        <div class="card addon">
-          <div class="addon__pic" style="--ar:960/440"><img src="../assets/clips/notices-en.webp" width="960" height="440" alt="タスクバーが下にある画面では下中央に、上にある画面では上中央に通知カードが表示されている様子" loading="lazy"></div>
-          <h3>タスクバー側に出る通知</h3>
-          <p>新しくインストールすると、作業通知カードはタスクバーがある側の中央に表示されます。位置は設定 › 作業通知で変えられます。</p>
+          <div class="addon__pic" style="--ar:640/640"><img src="../assets/clips/player-en.webp" width="640" height="640" alt="ミニプレーヤーのウィンドウを広げるとジャケットが大きくなり、再生キューと他のアプリの曲を順に確認する画面" loading="lazy"></div>
+          <h3>ミニプレーヤー</h3>
+          <p>ウィンドウの大きさに合わせてジャケットとボタンの配置が変わります。複数アプリで再生中でも曲ごとに再生や一時停止ができ、キーボードのメディアキーでも操作できます。</p>
         </div>
       </div>
-      <div class="facts facts--2">
-        <div class="node"><b>初回起動ガイド</b><small>初めて起動したときに、Bloom の開き方、スタイル、ホーム、AI、アドオンを順番に選びながら覚えられます。ランチャーで「Bloom ツアー」を探せばいつでも見直せます。</small></div>
-        <div class="node"><b>AI チャットウィンドウ</b><small>ウィンドウがフルサイズで開き、右側にこの会話の質問一覧が表示されます。Claude のモデル一覧は Claude&nbsp;Code に準拠しており、Fable も選べます。</small></div>
-        <div class="node"><b>見つけやすい設定</b><small>押すと開く行の末尾に › が付いており、機能ごとの詳細設定の一番上ですぐにオンとオフを切り替えられます。設定ウィンドウの検索欄にページ名を入力すると、そのページの項目が先に表示されます。</small></div>
-        <div class="node"><b>列で分けるホーム</b><small>ホームを編集（Ctrl+E）でホームを1列、2列、3列に分けられます。</small></div>
+      <div class="facts facts--3">
+        <div class="node"><b>定型文</b><small>よく使う文章をクリップボード画面（Ctrl+Alt+V）の「定型文」タブに保存しておき、クリックするか Enter を押して前面のウィンドウに貼り付けられます。</small></div>
+        <div class="node"><b>サイレント時間</b><small>決めた時間帯には、承認や返答が必要な通知だけが届きます。通知カードの表示位置も設定 › タスク通知で変えられます。</small></div><div class="node"><b>初回起動ガイド</b><small>初めて起動したときに、Bloom の開き方、スタイル、ホーム、AI、アドオンを順番に選びながら覚えられます。ランチャーで「Bloom ツアー」を探せばいつでも見直せます。</small></div>
+        <div class="node"><b>見つけやすい設定</b><small>ダークモードや文字サイズといった普段の言葉でも設定を探せ、Ctrl+Z で直前に変えた設定から 1 つずつ元に戻せます。</small></div>
+        <div class="node"><b>削除を元に戻す</b><small>消したメモ、タイマー、リマインダー、クリップボード項目を 8 秒以内なら元に戻せます。</small></div>
+        <div class="node"><b>毎日バックアップ</b><small>設定、メモ、AI チャットを 1 日 1 回この PC にバックアップし、最新 7 回分を残します。</small></div>
       </div>
+    
     </div>
+  </section>
+
+  <section class="sec" id="taskbar" aria-labelledby="taskbar-title">
+    <div class="wrap">
+      <h2 id="taskbar-title" class="head">画面の下に浮かぶタスクバー。<span>公式アドオンをオンにすると、Windows タスクバーの代わりにピル型のタスクバーが表示されます。</span></h2>
+      <div class="card ask__shot"><img class="shot" src="../assets/clips/taskbar-ja.webp" width="1184" height="700" alt="タスクバーのフォルダーからアプリを取り出し、実行中のアプリを画面へドラッグして左半分や全画面に広げる画面" loading="lazy"></div>
+      <div class="facts facts--2">
+        <div class="node"><b>独立したアプリ</b><small>エクスプローラーにコードを入れません。止まっても自動で再起動し、繰り返し止まる場合は Windows タスクバーに戻ります。</small></div>
+        <div class="node"><b>ドラッグでウィンドウ配置</b><small>起動中のアプリを画面へドラッグすると、その位置にウィンドウが移ります。中央なら最大化、端ならその半分に収まります。</small></div>
+        <div class="node"><b>見ながらカスタマイズ</b><small>タスクバーを見ながら各部分をクリックして調整したり、用意された見た目へまとめて切り替えたりできます。</small></div>
+        <div class="node"><b>フォルダーと使用量</b><small>アプリアイコンを重ねるとフォルダーにまとまり、アカウントごとの残りの AI の使用量もタスクバーに表示できます。</small></div>
+      </div>
+      <p class="sec__note">以前のように Windows タスクバーの見た目を変える場合は、設定 › アドオン › タスクバーから互換モードを選んでください。<br><a class="textlink" href="https://github.com/hyeon1035298/PillTaskbar_BloomAddon">PillTaskbar のソース</a></p></div>
   </section>
 
   <section class="addons" id="addons" aria-labelledby="addons-title">
@@ -1055,40 +1126,34 @@ a.dl__opt:hover, a.dl__opt:focus-visible { background: var(--color-surface-2); o
       <h2 id="addons-title" class="head">必要な機能だけを選んで追加。<span>Bloom がダウンロード・確認して実行する公式アドオン</span></h2>
       <div class="addons__row">
         <div class="card addon">
-          <div class="addon__pic"><img src="../assets/addons/taskbar.webp" width="960" height="400" alt="上端のアイランドがピル型タスクバーに広がり、フォルダーを開いて中のアプリを起動します" loading="lazy"></div>
-          <h3>タスクバー</h3>
-          <p>Windows 11 のタスクバーを、中央に浮かぶガラスのピル型に変えます。アプリアイコンを重ねてドラッグするとフォルダーにまとめられ、モニターごとに上、下、左、右のどの端にも置けます。</p>
-          <a class="textlink" href="https://github.com/hyeon1035298/PillTaskbar_BloomAddon">PillTaskbar のソース</a>
-        </div>
-        <div class="card addon">
-          <div class="addon__pic"><img src="../assets/addons/alttab.webp" width="960" height="400" alt="カーソルのあるモニターに Alt+Tab が出て、そのモニターのウィンドウだけが並びます" loading="lazy"></div>
+          <div class="addon__pic" style="--ar:800/400"><img src="../assets/clips/alttab-ja.webp" width="800" height="400" alt="カーソルのあるモニターに Alt+Tab が出て、そのモニターのウィンドウだけが並びます" loading="lazy"></div>
           <h3>モニターごとの Alt+Tab</h3>
           <p>モニターが複数あるとき、カーソルのあるモニターに Alt+Tab を出し、そのモニターのウィンドウだけを表示します。</p>
           <a class="textlink" href="https://github.com/hyeon1035298/AltTabPerMonitor_BloomAddon">AltTabPerMonitor のソース</a>
         </div>
         <div class="card addon">
-          <div class="addon__pic"><img src="../assets/addons/memory-en.webp" width="960" height="400" alt="時計の横の RAM モジュールを押すとウィンドウが開き、今すぐ整理でメモリを空けます" loading="lazy"></div>
+          <div class="addon__pic" style="--ar:800/400"><img src="../assets/clips/runcard-ja.webp" width="800" height="400" alt="タスクカードが広がって承認リクエストが表示され、「許可」を押すとターミナルへ移らずに Claude Code へすぐ返答できる様子" loading="lazy"></div>
+          <h3>タスクカード</h3>
+          <p>Claude&nbsp;Code、Codex、omp が作業している間、今行っている内容とステップをカードで表示します。Claude&nbsp;Code の承認や質問にもカードからそのまま答えられます。</p>
+          <a class="textlink" href="https://github.com/hyeon1035298/RunCard_BloomAddon">RunCard のソース</a>
+        </div>
+        <div class="card addon">
+          <div class="addon__pic" style="--ar:800/400"><img src="../assets/clips/memory-ja.webp" width="800" height="400" alt="時計の横の RAM モジュールを押すとウィンドウが開き、今すぐ整理でメモリを空けます" loading="lazy"></div>
           <h3>メモリ整理</h3>
           <p>タスクバーの時計の横にメモリ使用量が出ます。クリックするとメモリを空けて、プログラムを終了できます。</p>
           <a class="textlink" href="https://github.com/hyeon1035298/MemoryClean_BloomAddon">MemoryClean のソース</a>
         </div>
         <div class="card addon">
-          <div class="addon__pic"><img src="../assets/addons/brightness-en.webp" width="960" height="400" alt="時計の横のモニターを押すとウィンドウが開き、スライダーひとつで 2 台が一緒に明るくなり、ホイールでまた暗くします" loading="lazy"></div>
+          <div class="addon__pic" style="--ar:800/400"><img src="../assets/clips/brightness-ja.webp" width="800" height="400" alt="時計の横のモニターを押すとウィンドウが開き、スライダーひとつで 2 台が一緒に明るくなり、ホイールでまた暗くします" loading="lazy"></div>
           <h3>モニターの明るさ調整</h3>
-          <p>時計の横でモニターごとに明るさを合わせます。スライダーひとつで全部のモニターが変わり、ホイールでも変えられます。</p>
+          <p>時計の横からモニターごとの明るさを調整できます。スライダー 1 つで全モニターをまとめて変えられ、スタンドアロンタスクバーではマウスホイールでも操作できます。</p>
           <a class="textlink" href="https://github.com/hyeon1035298/MonitorBrightness_BloomAddon">MonitorBrightness のソース</a>
         </div>
         <div class="card addon">
-          <div class="addon__pic"><img src="../assets/addons/coffee-en.webp" width="960" height="400" alt="コーヒーがオフだと入力なしで 10 分後に画面が消え、1 時間オンにすると同じ 10 分が過ぎても画面はついたままです" loading="lazy"></div>
+          <div class="addon__pic" style="--ar:800/400"><img src="../assets/clips/coffee-ja.webp" width="800" height="400" alt="コーヒーがオフだと入力なしで 10 分後に画面が消え、1 時間オンにすると同じ 10 分が過ぎても画面はついたままです" loading="lazy"></div>
           <h3>コーヒー</h3>
           <p>時計の横のコーヒーカップをオンにすると、PC と画面がスリープしません。オフにするまで、または決めた時間だけ続きます。</p>
           <a class="textlink" href="https://github.com/hyeon1035298/KeepAwake_BloomAddon">KeepAwake のソース</a>
-        </div>
-        <div class="card addon">
-          <div class="addon__pic"><img src="../assets/addons/runcard-en.webp" width="960" height="400" alt="タスクカードが広がって承認リクエストが表示され、「許可」を押すとターミナルへ移らずに Claude Code へすぐ返答できる様子" loading="lazy"></div>
-          <h3>タスクカード</h3>
-          <p>Claude&nbsp;Codeのセッションごとに現在の作業とステップをカードで表示し、承認や質問にカードから直接応答できます。</p>
-          <a class="textlink" href="https://github.com/hyeon1035298/RunCard_BloomAddon">RunCard のソース</a>
         </div>
       </div>
       <p class="addons__note">設定 › アドオンからボタンひとつでダウンロードでき、各アドオンの GitHub リリースに記載された SHA-256 の値と一致するときだけインストールされます。</p>
